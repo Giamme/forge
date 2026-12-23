@@ -1,7 +1,6 @@
 // check.js: what somebody who reviews a design would say of a board before it is built: words that are hard to
 // read on their ground, things that stick out or are too small to press, pictures and pages that are not
 // there. The board's pane shows it, and an AI asks for it.
-import { rgba } from '../~kit/controls.js'
 import { isTorn } from '../doc/board.js'
 import { componentsOf, nameIn } from '../doc/components.js'
 import { componentOf, shownOn } from '../doc/home.js'
@@ -12,21 +11,17 @@ import { calledProp, calledValue } from '../doc/guise.js'
 import { attr, find, inside, isText, parse, texts, value, walk } from '../doc/markup.js'
 import { sheetOf } from '../doc/sizes.js'
 import { isApart, settle } from '../doc/style.js'
-import { apart } from '../doc/text.js'
+import { apart, clip } from '../doc/text.js'
 import { rawColors, tokensOf } from '../doc/tokens.js'
 import { lostOn, wear } from '../doc/variants.js'
+import { covered } from './cover.js'
 import { missing } from './fonts.js'
+import { colour, decorates, isShown, once, says, solid, still, strips } from './shows.js'
 
 const TARGET = 24 // px a thing to press is at least, each way (WCAG 2.2, 2.5.8)
 const TINY = 11 // px under which type is hard to read
 
 const round = (n) => Math.round(n * 10) / 10
-// once has some work done one time for each thing it is asked about: in a long list every row asks about all before it.
-const once = (work, done = new Map()) => (of) => {
-  if (!done.has(of)) done.set(of, work(of))
-  return done.get(of)
-}
-const colour = once(rgba)
 // over is one colour laid on another, each as [red, green, blue, how solid it is].
 function over(top, under) {
   const solid = top[3] + under[3] * (1 - top[3])
@@ -44,24 +39,18 @@ export function contrast(a, b) {
 
 const holds = (a, b) => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.width >= b.x + b.width - 1 && a.y + a.height >= b.y + b.height - 1
 
-const solid = (el) => {
-  const said = parseFloat(getComputedStyle(el).opacity)
-  return Number.isFinite(said) ? said : 1
-}
-
 // eye sees the words of the elements of a view: seen(key, color) is [their colour as it shows, the one behind them],
 // with how faint an element and those around it are. It is null when a picture is behind them, or something that lies
 // under them without holding them, and when they do not show at all.
 function eye(view) {
   const boxOf = once((el) => (view.keyOf(el) ? view.box(view.keyOf(el)) : null))
-  const isFaint = once((el) => !!el && el !== view.view && (solid(el) < 1 || isFaint(el.parentElement)))
-  const covered = (el, box) => {
+  const isFaint = once((el) => !!el && el !== view.view && (solid(getComputedStyle(el)) < 1 || isFaint(el.parentElement)))
+  const beside = once((el) => strips([...el.children].filter(boxOf), boxOf))
+  const order = once((el) => new Map([...el.children].map((kid, i) => [kid, i])))
+  const floats = (el, box) => {
     if (/^(absolute|fixed)$/.test(getComputedStyle(el).position)) return true
-    for (let other = el.previousElementSibling; other; other = other.previousElementSibling) {
-      const under = boxOf(other)
-      if (under && holds(under, box)) return true
-    }
-    return false
+    const place = order(el.parentElement)
+    return beside(el.parentElement)(box).some((under) => holds(boxOf(under), box) && place.get(under) < place.get(el))
   }
   return (key, color) => {
     const box = view.box(key)
@@ -73,9 +62,9 @@ function eye(view) {
         if (style.backgroundImage !== 'none') return null
         lie(colour(style.backgroundColor))
       }
-      const faint = solid(el)
+      const faint = solid(getComputedStyle(el))
       if (faint < 1) [ink, ground, shows] = [[...ink.slice(0, 3), ink[3] * faint], [...ground.slice(0, 3), ground[3] * faint], shows * faint]
-      if (ground[3] < 1 && covered(el, box)) return null
+      if (ground[3] < 1 && floats(el, box)) return null
       if (ground[3] === 1 && !isFaint(el.parentElement)) break
     }
     if (shows < 0.05) return null
@@ -88,12 +77,6 @@ function eye(view) {
   }
 }
 
-const isShown = (view, key) => {
-  const box = view.box(key)
-  return !!box && box.width > 0 && box.height > 0 && view.style(key).visibility === 'visible'
-}
-const says = (page, node) => node.children.some((child) => child.type === 'text' && /[\p{L}\p{N}]/u.test(page.text.slice(child.start, child.end)))
-const decorates = (node) => value(node, 'aria-hidden') === 'true' || attr(node, 'alt')?.value === ''
 const isOff = (node) => value(node, 'disabled') !== null || value(node, 'aria-disabled') === 'true'
 // isEmptyField says that a field shows its hint.
 const isEmptyField = (page, node) => /^(input|textarea)$/.test(node.tag) && !!value(node, 'placeholder')?.trim() && !value(node, 'value') && !says(page, node)
@@ -146,7 +129,7 @@ const CHECKS = {
     return found
   },
 
-  size({ view, frame, nodes }) {
+  size({ view, live, frame, nodes }) {
     const found = []
     const done = []
     for (const node of nodes) {
@@ -159,19 +142,35 @@ const CHECKS = {
       if (far <= 1 || box.x >= frame.width || box.x + box.width <= 0 || isCut(view, node)) continue
       done.push(node)
       const [way] = right > left ? roomFor(view, [node.key]) : []
-      found.push({ key: node.key, title: 'Sticks out', text: `It goes ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(view, way) }) })
+      found.push({ key: node.key, title: 'Sticks out', text: `It goes ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(live, way) }) })
     }
     return found
   },
 
   // A row with too little room squeezes what is in it.
-  tight({ view, nodes }) {
+  tight({ view, live, nodes }) {
     return nodes.flatMap((node) => {
       if (node.svg || !isSqueezed(view, node.key) || !isShown(view, node.key)) return []
       const { width } = view.box(node.key)
       const [way] = roomFor(view, [node.key])
       const where = { wrap: 'On more lines', columns: `In ${way.n} columns` }[way.how] ?? 'One under another'
-      return [{ key: node.key, title: 'Squeezed', text: `It says that it is ${Math.round(widthOf(view, node.key))} px wide, and its row has ${Math.round(width)} left for it. ${where} there is room.`, grave: width < 48, same: `row ${way.key}`, mend: giving(view, way) }]
+      return [{ key: node.key, title: 'Squeezed', text: `It says that it is ${Math.round(widthOf(view, node.key))} px wide, and its row has ${Math.round(width)} left for it. ${where} there is room.`, grave: width < 48, same: `row ${way.key}`, mend: giving(live, way) }]
+    })
+  },
+
+  // What is placed freely may lie over the words of something else, or they over it.
+  covers({ view, page, frame, nodes }) {
+    return covered({ view, page, frame, nodes }).map(({ node, how, parts }) => {
+      const [{ node: under, share, width, height }, ...more] = parts.sort((a, b) => b.share - a.share)
+      const words = `“${clip(texts(page.text, under), 40)}”`
+      const size = `${Math.round(width)} × ${Math.round(height)} px`
+      const others = more.length && (more.length === 1 ? 'another text' : `${more.length} other texts`)
+      const [title, text] = {
+        hides: ['Covers words', `It hides ${share > 0.95 ? 'all' : size} of ${words}${others ? `, and some of ${others}` : ''}.`],
+        words: ['Words over words', `Its words and ${words}${others ? `, and ${others},` : ''} are written over each other, for ${size}.`],
+        under: ['Words over an icon', `${words}${others ? ` and ${others} are` : ' is'} written over it, for ${size}.`],
+      }[how]
+      return { key: node.key, title, text, grave: true, under: parts.map((one) => one.node.key), same: value(node, 'class') && `${how} ${value(node, 'class')}` }
     })
   },
 
@@ -188,6 +187,8 @@ const CHECKS = {
     return nodes.flatMap((node) => {
       const el = view.el(node.key)
       if (!isText(page.text, node) || !isShown(view, node.key)) return []
+      // A dot of words is not for the eye: a page says them to somebody who has it read aloud.
+      if (Math.min(view.box(node.key).width, view.box(node.key).height) <= 2) return []
       const style = view.style(node.key)
       const across = style.overflowX === 'hidden' && el.scrollWidth > el.clientWidth + 1 && style.textOverflow !== 'ellipsis'
       const down = style.overflowY === 'hidden' && el.scrollHeight > el.clientHeight + 4 && style.webkitLineClamp === 'none'
@@ -294,19 +295,24 @@ function isCut(view, node) {
   return false
 }
 
-// checkFrame checks a frame as it is drawn: [{frame, key, keys, kind, title, text, grave, name, mend}], name what the
-// element is called and mend a step that sees to it, {title, work(draft, keys)}. kinds are the checks to make.
+// checkFrame checks a frame as it is drawn: [{frame, key, keys, kind, title, text, grave, name, under, mend}], name what the
+// element is called, under the keys of what it is in the way of, and mend a step that sees to it, {title, work(draft, keys)}.
+// kinds are the checks to make.
 export function checkFrame(board, frame, view, kinds = Object.keys(CHECKS)) {
   const { page } = view
   if (!page) return [{ frame: frame.id, key: null, keys: [], kind: 'files', title: 'Its page is not there', text: `${frame.file} is not in the board’s folder.`, grave: true, name: '' }]
   const nodes = [...walk(page.body)].filter((node) => node.type === 'element')
-  const at = { board, frame, file: frame.file, view, page, nodes }
+  // A mend works later, on the page as it is then: for it the view goes along as it lives.
+  const at = { board, frame, file: frame.file, view: still(view), live: view, page, nodes }
   const found = []
   for (const kind of kinds) {
-    for (const { same = null, key, grave = false, title, text, mend = null, blank = false } of CHECKS[kind](at)) {
+    for (const { same = null, key, grave = false, title, text, under = null, mend = null, blank = false } of CHECKS[kind](at)) {
       const other = same && found.find((one) => one.same === `${kind} ${same}`)
-      if (other) other.keys.push(key)
-      else found.push({ frame: frame.id, key, keys: key ? [key] : [], kind, title, text, grave, name: key ? nameOf(page, page.node(key)) : '', same: same && `${kind} ${same}`, ...(mend && { mend }), ...(blank && { blank }) })
+      if (other) {
+        other.keys.push(key)
+        if (under) other.under.push(...under)
+      }
+      else found.push({ frame: frame.id, key, keys: key ? [key] : [], kind, title, text, grave, name: key ? nameOf(page, page.node(key)) : '', same: same && `${kind} ${same}`, ...(under && { under }), ...(mend && { mend }), ...(blank && { blank }) })
     }
   }
   return found.map(({ same: _, ...one }) => one)

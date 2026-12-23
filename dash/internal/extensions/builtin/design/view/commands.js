@@ -199,7 +199,7 @@ export function atSize(studio, frame, { title, width, height }) {
       showAll(studio, draft, id, frame)
       return id
     },
-    { pick: (id) => [{ frame: id }] },
+    { pick: (id) => [{ frame: id }], isSized: true },
   )
 }
 

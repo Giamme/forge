@@ -4,7 +4,7 @@
 import { flowOf, hold, isFree } from './box.js'
 import { isInCopy } from './home.js'
 import { elements, inside, isText, walk } from './markup.js'
-import { setStyle, unsaid } from './style.js'
+import { said, setStyle, unsaid } from './style.js'
 import { stepsOf, tokensOf } from './tokens.js'
 
 const MOST = 32 // px between things that stood side by side: more was the room between two columns
@@ -15,6 +15,7 @@ const MINOR = 0.2 // of the room: where all the others take no more, as an icon 
 const ENOUGH = 320 // px in which anything finds room: a row that leaves so many to one of its things is not what lacks it
 const COLUMN = 240 // px that are enough for a column, as three quarters of what it has on the wide page are, and
 const TILE = 160 // px for one of small things, as over half of that is
+const NEARLY = 0.8 // of that, where the last line is full so
 const LOW = 120 // px: things no higher are small, as a number with a word below it is
 const PHONE = 600 // px: a narrower window is that of a phone
 const EDGE = 0.25 // of the window: edges that take more of it are those of a wide page, and on a phone
@@ -111,7 +112,8 @@ function wideIn(view, key) {
 }
 function widerIn(view, node, room) {
   const box = view.box(node.key)
-  if (widthOf(view, node.key) > room + 1 || (box.width > room + 1 && (PICTURE.test(node.tag) || isRow(view, node.key)))) return [node.key]
+  const holds = PICTURE.test(node.tag) ? saysOf(view, node.key, 'width').unit !== 'percent' : isRow(view, node.key)
+  if (widthOf(view, node.key) > room + 1 || (box.width > room + 1 && holds)) return [node.key]
   return within(view, node, room)
 }
 const within = (view, node, room) => (PICTURE.test(node.tag) ? [] : inFlow(view, node.key).flatMap((kid) => widerIn(view, kid, room)))
@@ -152,21 +154,26 @@ function turned(view, key, wide) {
 const sizeIn = (view, key, wide) => (widthOf(view, key) ?? (wide?.box(key) ?? view.box(key)).width) + edgesIn(view, key, ['marginLeft', 'marginRight'])
 
 // columnsIn is how many columns there is room for of things that are all as wide on the wide page: 1 where they are not. The last
-// line is to be as full as can be: four things go two by two, and not three and one.
+// line is to be as full as can be: four things go two by two, and not three and one. Where nothing but the width that three say
+// has no room, they stay side by side with a little less for each, rather than two and one.
 function columnsIn(view, key, wide, room) {
   const kids = inFlow(view, key)
   const boxes = kids.map((kid) => (wide ? wide.box(kid.key) : { width: widthOf(view, kid.key) ?? 0, height: view.box(kid.key).height }))
   const most = Math.max(...boxes.map((box) => box?.width ?? 0))
   if (kids.length < 3 || boxes.some((box) => !(most - box?.width <= 4))) return 1
-  const gap = num(view.style(key).columnGap)
+  const style = view.style(key)
+  const isGrid = flowOf(view, key).kind === 'grid'
+  const isSaid = isGrid ? isFixed(said(hold(view, key).rules, 'grid-template-columns')?.value ?? '') : kids.every((kid) => widthOf(view, kid.key) !== null)
   const least = boxes.every(({ height }) => height <= LOW) ? Math.min(most * 0.55, TILE) : Math.min(most * 0.75, COLUMN)
-  const now = flowOf(view, key).kind === 'grid' ? tracksOf(view.style(key)).length : kids.length
-  const fits = Math.min(Math.floor((room + gap) / (least + gap)), now - 1)
+  const now = isGrid ? tracksOf(style).length : kids.length
+  const gap = num(style.columnGap)
+  const each = (n) => (room - gap * (n - 1)) / n
   const full = (n) => (kids.length % n || n) / n
-  let best = Math.max(1, fits)
-  for (let n = fits; n > 1; n--) if (full(n) > full(best)) best = n
-  return best
+  const all = Array.from({ length: isSaid ? now : now - 1 }, (_, i) => i + 1).filter((n) => n > 1)
+  const best = all.filter((n) => each(n) >= least).reduce((one, n) => (one > 1 && full(one) > full(n) ? one : n), 1)
+  return (full(best) < 1 && all.find((n) => n > best && full(n) === 1 && each(n) >= least * NEARLY)) || best
 }
+const isFixed = (columns) => /\d(px|rem|em)\b/.test(columns) && !/fr|auto|min|max|%/.test(columns)
 
 // narrowed is what a page lacks room for where nothing sticks out of it and nothing says so, by the same page on a wider frame, as
 // roomFor says it: things that go past their box, words in a row that go on over more lines in half the width, edges as wide as
@@ -366,7 +373,10 @@ function stack(draft, view, key, n = 1, wide = null) {
     else if (!isGrid && n === 1 && isKey(view, kid) && view.box(kid).width <= room * SMALL) setStyle(draft, view, kid, { 'align-self': style.justifyContent === 'center' ? 'center' : 'flex-start' })
   }
   // What had a good part of the room, as a card, has all of it.
-  fitIn(draft, view, key, n > 1 ? (room - apart * (n - 1)) / n : room * SMALL, room)
+  const each = (room - apart * (n - 1)) / n
+  fitIn(draft, view, key, n > 1 ? each : room * SMALL, room)
+  // A column gets no narrower than what stands in it says to be.
+  if (n > 1) for (const { key: kid } of kids) for (const one of within(view, view.page.node(kid), each - edgesIn(view, kid))) if (!isRow(view, one) && !isInCopy(view.page.node(one))) fill(draft, view, one)
 }
 const isKey = (view, key) => hasGround(view, key) && widthOf(view, key) === null && num(view.style(key).flexGrow) === 0 && isText(view.page.text, view.page.node(key))
 

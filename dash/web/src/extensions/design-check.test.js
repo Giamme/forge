@@ -60,6 +60,13 @@ describe('words', () => {
   it('are too small under 11 px, and cut off where they do not fit', async () => {
     expect(titles(await check('<p id="a">One</p>', { styles: { a: { fontSize: '10px' } } }))).toEqual(['Type of 10 px'])
   })
+  it('are told where a box cuts them off, but not a dot of them that is only read aloud', async () => {
+    const wide = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(180)
+    const cut = { overflowX: 'hidden' }
+    const found = await check('<p id="a">One</p><p id="b">Two</p>', { boxes: { b: [0, 90, 1, 1] }, styles: { a: cut, b: cut } })
+    wide.mockRestore()
+    expect(found).toMatchObject([{ title: 'Words are cut off', name: 'One', text: '180 px of them do not show.' }])
+  })
   it('are judged in the other scheme for their colours alone', async () => {
     const { board } = await boardOf({ home: ['<section style="background-color: rgb(20, 20, 20)"><p id="a">One</p></section>', ''] })
     const { view } = drawnFrame(board, 'home', { styles: { a: { color: 'rgb(40, 40, 40)', fontSize: '9px' } } })
@@ -70,7 +77,7 @@ describe('words', () => {
 
 describe('things', () => {
   it('stick out of the page, once for what holds others, and not where a box cuts them', async () => {
-    const boxes = { a: [300, 0, 180, 40], b: [310, 0, 160, 20], c: [500, 0, 100, 20], d: [380, 0, 60, 20] }
+    const boxes = { a: [300, 0, 180, 40], b: [310, 0, 160, 20], c: [500, 0, 100, 20], d: [380, 60, 60, 20] }
     const found = await check('<div id="a"><p id="b">Out</p></div><p id="c">Beside</p><div id="e"><p id="d">Scrolls</p></div>', { boxes, styles: { e: { overflowX: 'auto' } } })
     expect(found).toMatchObject([{ title: 'Sticks out', text: 'It goes 80 px past the right edge of a page 400 px wide.', grave: true }])
   })
@@ -84,7 +91,7 @@ describe('things', () => {
     expect(low(720)[0].keys).toHaveLength(2)
   })
   it('are too small to press under 24 px, but not a link among words or a field with its label', async () => {
-    const boxes = { small: [0, 0, 20, 18], link: [0, 0, 40, 16], field: [0, 0, 13, 13], label: [0, 0, 120, 30] }
+    const boxes = { small: [0, 0, 20, 18], p: [0, 100, 300, 16], link: [40, 100, 40, 16], field: [0, 200, 13, 13], label: [0, 200, 120, 30] }
     const found = await check('<button id="small">x</button><p>Read <a id="link" href="cart.html">more</a> of it</p><label id="label"><input id="field" type="checkbox" /> Yes</label>', { boxes, styles: { link: { display: 'inline' } } })
     expect(found).toMatchObject([{ title: 'Small to press', text: 'It is 20 × 18 px; 24 px each way is the least.' }])
   })

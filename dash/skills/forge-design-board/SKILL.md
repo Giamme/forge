@@ -60,7 +60,7 @@ the app is open, the canvas follows within a second.
    `variant`. `design__change` with `component` has a copy be one of another component, with its own words kept.
 4. `design__look` after each change, and mend what you see. From a shell it prints where it put the picture:
    open that file.
-5. `design__check` before you say you are done: contrast, what sticks out, small targets, dead links.
+5. `design__check` before you say you are done: contrast, what covers words, what sticks out, small targets, dead links.
 6. `design__notes`, then `design__answer_note` for each that you acted on.
 7. `design__show` gives the person a key that opens the board where you worked.
 

@@ -790,6 +790,18 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   if (forPhone.status !== 0 || !forPhone.stdout.includes('gave way, at its width alone') || !below || !stay2) fail(`an AI's copy for a phone: its cards stand at ${JSON.stringify(await cardsOf('shop-phone'))}, those of the wide page stay ${stay2}: ${forPhone.status} ${forPhone.stdout} ${forPhone.stderr}`)
   else step('an AI that copies a page for a phone gets one that fits there, and is told what gave way')
 
+  // ---- What lies over words is named, to the AI that put it there and to the person, until it stands elsewhere: of a drawing
+  // only what is filled hides something.
+  const sun = '<svg id="sun" viewBox="0 0 160 160" width="160" height="160" style="position: absolute; left: 60px; top: 10px"><circle cx="80" cy="80" r="70" fill="#1f7a5c"/></svg>'
+  const shone = run(['ext', 'call', 'design__write', '--by', 'Claude Code', '--fields', '-'], JSON.stringify({ board: 'tea-shop', frame: 'tea', html: sun }))
+  await frame.evaluate(() => window.studio.pick([]))
+  const named = right.getByRole('button', { name: /Covers words/ })
+  const told = await until(async () => (await named.count()) === 1)
+  const aside = change('tea', [{ element: '#sun', style: { left: '400px' } }])
+  const unsaid = await until(async () => (await named.count()) === 0)
+  if (shone.status !== 0 || !/Covers words\. It hides .* of “Assam”/.test(shone.stdout) || !told || aside.status !== 0 || /Covers words/.test(aside.stdout) || !unsaid) fail(`what lies over words: ${shone.stdout} ${shone.stderr}, in the pane ${!!told}; moved: ${aside.stdout} ${aside.stderr}, still in the pane ${!unsaid}`)
+  else step('what lies over words is named, to the AI that put it there and in the pane, until it stands elsewhere')
+
   // ---- Another page of the app and back: the same things are picked, in the same place.
   const place = () => frame.evaluate(() => JSON.stringify([window.studio.words(), Object.values(window.studio.canvas.stage.at).map((one) => Math.round(one * 10) / 10)]))
   await go('tea')

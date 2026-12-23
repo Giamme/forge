@@ -90,7 +90,7 @@ export class Pane {
           </div>
         </section>
         <section class="fd-section">
-          <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : blank ? nothing : html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'amber' : 'green'}></fd-lamp>`}</h3>
+          <h3>Check<span class="fd-spacer"></span>${left ? html`<small class="fd-caption">${left} to go</small>` : blank ? nothing : html`<fd-lamp state=${found.some((one) => one.grave) ? 'red' : found.length ? 'amber' : 'green'} label=${found.some((one) => one.grave) ? 'Something must be mended' : found.length ? 'Something to look at' : 'Nothing found'}></fd-lamp>`}</h3>
           ${found.length ? found.slice(0, this.shown ? 200 : 6).map((one) => this.problem(one)) : left ? nothing : html`<p class="fd-caption">${blank ? 'As you draw, it says here what sticks out, is hard to read or leads nowhere.' : `Nothing sticks out, is hard to read or leads nowhere${hasDark(board) ? ', in the light and in the dark' : ''}.`}</p>`}
           ${found.length > 6 ? html`<button type="button" class="more" @click=${() => ((this.shown = !this.shown), studio.draw())}>${this.shown ? 'Fewer' : `${found.length - 6} more`}</button>` : nothing}
           ${found.length && !readOnly ? html`<div class="ways"><button type="button" class="fd-key" data-size="small" @click=${() => this.ask(found)}><fd-icon name="sparkles" size="13"></fd-icon>Have the Designer see to ${found.length === 1 ? 'it' : 'them'}</button></div>` : nothing}
@@ -121,7 +121,7 @@ export class Pane {
     }
     const { mend } = one
     return html`<button type="button" class="problem" @click=${go}>
-      <fd-lamp state=${one.grave ? 'red' : 'amber'}></fd-lamp>
+      <fd-lamp state=${one.grave ? 'red' : 'amber'} label=${one.grave ? 'To mend' : 'To look at'}></fd-lamp>
       <span><b>${one.title}${one.keys.length > 1 ? html` <i>× ${one.keys.length}</i>` : nothing}</b>${frame ? html`<small>${[one.name, frame.title || frame.id].filter(Boolean).join(', on ')}</small>` : nothing}<small>${one.text}</small></span>
     </button>${mend && !studio.readOnly ? html`<button type="button" class="fd-key mend" data-size="small" @click=${() => studio.attempt(() => studio.act(mend.title, (draft) => mend.work(draft, one.keys)))}>${mend.title}</button>` : nothing}`
   }

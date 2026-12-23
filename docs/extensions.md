@@ -928,9 +928,10 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
-- **Check**: words that are hard to read or run together, what sticks out or is squeezed by its row, small targets, fields
-  with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is not, and what a merge left
-  to settle.
+- **Check**: words that are hard to read, run together or lie under something else, what sticks out or is squeezed by its
+  row, small targets, fields with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is
+  not, and what a merge left to settle. What lies over a page for a reason, as a dialog, a menu or a bar along an edge does,
+  is left alone.
 - **Pictures**: any frame or element as a PNG, to save or to attach to a message.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
   laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
