@@ -66,11 +66,12 @@ const chordsOf = (command: Command): string[] => chordsFor(command).map((chord) 
 
 // The keys of a terminal's own, which it takes before the program in it.
 const inTerminal = (): Row[] => {
-  const { copy, paste, find, bigger, smaller, line } = KEYS_HERE()
+  const { copy, paste, find, link, bigger, smaller, line } = KEYS_HERE()
   return [
     { what: 'Copy what is selected', keys: [copy] },
     { what: 'Paste', keys: [paste] },
     { what: 'Find', keys: [find] },
+    { what: 'Open a link', keys: [link] },
     { what: 'Bigger or smaller text', keys: [bigger, smaller] },
     { what: 'A new line in a harness, without sending', keys: [line] },
   ]

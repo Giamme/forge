@@ -3,6 +3,7 @@
 import type { ISearchDecorationOptions } from '@xterm/addon-search'
 import type { IDisposable, IParser, ITheme, Terminal } from '@xterm/xterm'
 import { useMemo } from 'react'
+import { toast } from '@/components/ui/toast'
 import { repoOf } from '@/lib/forge'
 import { useLaunchDir } from '@/lib/launch'
 import { useRuns } from '@/lib/live'
@@ -50,12 +51,18 @@ export function monoFont(): string {
   return getComputedStyle(document.documentElement).getPropertyValue('--fd-font-mono').trim() || 'monospace'
 }
 
-// A link opens with Ctrl or Cmd held, in a new tab that cannot reach back into the app, or from the
-// app's own window in the user's browser (openOutside).
+// openLink is a press on a link: with Ctrl or Cmd held it opens, in a new tab that cannot reach back into the app, or
+// from the app's own window in the user's browser (openOutside). Alone, a press is for the terminal: a notice says how,
+// and has a key that opens it.
 export function openLink(event: MouseEvent, uri: string) {
-  if (!(event.ctrlKey || event.metaKey)) return
   if (!/^https?:\/\//i.test(uri)) return
-  openOutside(uri)
+  if (event.ctrlKey || event.metaKey) return openOutside(uri)
+  toast.add({
+    id: 'terminal-link',
+    title: `${KEYS_HERE().link} opens a link`,
+    description: uri.length > 80 ? `${uri.slice(0, 79)}…` : uri,
+    actionProps: { children: 'Open it', onClick: () => openOutside(uri) },
+  })
 }
 
 // keyAction is what the view does itself with a key, before the terminal sees it.
@@ -68,8 +75,8 @@ export const NEW_LINE = '\x1b\r'
 // KEYS_HERE are the keys of the terminal's own, as its menu and the keys sheet show them.
 export const KEYS_HERE = (os: Platform = platform()) =>
   os === 'mac'
-    ? { copy: '⌘C', paste: '⌘V', find: '⌘F', bigger: '⌘+', smaller: '⌘−', line: '⇧Enter' }
-    : { copy: 'Ctrl Shift C', paste: os === 'windows' ? 'Ctrl V' : 'Ctrl Shift V', find: 'Ctrl Shift F', bigger: 'Ctrl +', smaller: 'Ctrl −', line: 'Shift Enter' }
+    ? { copy: '⌘C', paste: '⌘V', find: '⌘F', link: '⌘ click', bigger: '⌘+', smaller: '⌘−', line: '⇧Enter' }
+    : { copy: 'Ctrl Shift C', paste: os === 'windows' ? 'Ctrl V' : 'Ctrl Shift V', find: 'Ctrl Shift F', link: 'Ctrl click', bigger: 'Ctrl +', smaller: 'Ctrl −', line: 'Shift Enter' }
 
 export function keyAction(event: KeyboardEvent, { selected = false, harness = false } = {}, os: Platform = platform()): KeyAction {
   if (match(event)) return 'app'

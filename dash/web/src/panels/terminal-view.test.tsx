@@ -5,6 +5,7 @@ import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toast } from '@/components/ui/toast'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { TerminalInfo } from '@/lib/terminals'
 import { startToType } from '@/workbench/type-ahead'
@@ -27,6 +28,7 @@ const xterm = vi.hoisted(() => {
     clears = 0
     textarea = document.createElement('textarea')
     unicode = { activeVersion: '' }
+    modes = { mouseTrackingMode: 'none' }
     constructor(options: Record<string, unknown>) {
       this.options = { ...options }
       FakeTerminal.all.push(this)
@@ -358,6 +360,47 @@ describe('a terminal view', () => {
     fireEvent.contextMenu(box)
     await user.click(await screen.findByRole('menuitem', { name: /Find/ }))
     expect(onSearch).toHaveBeenCalledOnce()
+  })
+
+  it('says where a link leads as one rests on it, and opens or copies it from its menu', async () => {
+    const user = userEvent.setup()
+    const open = vi.fn()
+    vi.stubGlobal('open', open)
+    const said = vi.spyOn(toast, 'add').mockReturnValue('')
+    const { term } = view()
+    const box = document.querySelector<HTMLElement>('[data-terminal]')!
+    const { activate, hover, leave } = term.options.linkHandler as Record<string, (event: MouseEvent, uri: string) => void>
+    const uri = 'https://example.com/pull/7'
+    hover(new MouseEvent('mousemove'), uri)
+    expect(box.title).toBe(`${uri}\nCtrl click opens it`)
+    fireEvent.contextMenu(box)
+    leave(new MouseEvent('mousemove'), uri) // the pointer goes on to the menu
+    expect(box.title).toBe('')
+    await user.click(await screen.findByRole('menuitem', { name: /Open the link/ }))
+    expect(open).toHaveBeenCalledWith(uri, '_blank', 'noopener,noreferrer')
+    hover(new MouseEvent('mousemove'), uri)
+    fireEvent.contextMenu(box)
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy the link' }))
+    expect(await navigator.clipboard.readText()).toBe(uri)
+    leave(new MouseEvent('mousemove'), uri)
+    fireEvent.contextMenu(box)
+    expect(await screen.findByRole('menuitem', { name: 'Select all' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: /link/ })).toBeNull()
+    // A press says how, unless it was another button's, to mark words, or for a program that takes the mouse.
+    open.mockClear()
+    activate(new MouseEvent('mouseup'), uri)
+    expect(said).toHaveBeenCalledTimes(1)
+    activate(new MouseEvent('mouseup', { button: 2 }), uri)
+    activate(new MouseEvent('mouseup', { button: 2, ctrlKey: true }), uri)
+    term.selected = 'example'
+    activate(new MouseEvent('mouseup'), uri)
+    term.selected = ''
+    term.modes.mouseTrackingMode = 'any'
+    activate(new MouseEvent('mouseup'), uri)
+    expect(said).toHaveBeenCalledTimes(1)
+    expect(open).not.toHaveBeenCalled()
+    activate(new MouseEvent('mouseup', { ctrlKey: true }), uri)
+    expect(open).toHaveBeenCalledOnce()
   })
 
   it('says whether it has the keys', () => {

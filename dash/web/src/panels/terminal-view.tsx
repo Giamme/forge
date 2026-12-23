@@ -18,6 +18,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { copyFromProgram, copyText } from '@/lib/clipboard'
+import { openOutside } from '@/lib/outside'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
 import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
@@ -92,7 +93,8 @@ export function TerminalView({
   const [sought, setSought] = useState<Search>({ text: '', matchCase: false }) // kept while the terminal is, for the next search
   const [matches, setMatches] = useState<Matches | null>(null)
   const field = useRef<HTMLInputElement>(null) // the search's
-  const [asked, setAsked] = useState<{ point: Point; selected: boolean } | null>(null) // its menu, at a right click
+  const [asked, setAsked] = useState<{ point: Point; selected: boolean; link: string | null } | null>(null) // its menu, at a right click
+  const link = useRef<string | null>(null) // the one under the pointer
 
   // look looks for a word: from the match shown, up to an older one or down to a newer one, or, when it is another
   // word, for the newest that is not below that.
@@ -139,6 +141,23 @@ export function TerminalView({
 
   useEffect(() => {
     const element = host.current!
+    // Where a link leads shows as one rests on it: what a program writes for it can say anything.
+    const links = {
+      // xterm tells of every button. A press alone can be for a program that takes the mouse, or have marked words.
+      activate: (event: MouseEvent, uri: string) => {
+        if (event.button !== 0) return
+        const meant = event.ctrlKey || event.metaKey || (term.modes.mouseTrackingMode === 'none' && !term.hasSelection())
+        if (meant) openLink(event, uri)
+      },
+      hover: (_: MouseEvent, uri: string) => {
+        link.current = uri
+        element.title = `${uri}\n${KEYS_HERE().link} opens it`
+      },
+      leave: () => {
+        link.current = null
+        element.removeAttribute('title')
+      },
+    }
     const term = new Terminal({
       ...initial(),
       allowProposedApi: true, // the search add-on's match highlights
@@ -148,13 +167,13 @@ export function TerminalView({
       cursorBlink: true,
       cursorInactiveStyle: 'outline',
       theme: readTheme(),
-      linkHandler: { activate: (event, uri) => openLink(event, uri), allowNonHttpProtocols: false },
+      linkHandler: { ...links, allowNonHttpProtocols: false },
     })
     const fit = new FitAddon()
     const search = new SearchAddon({ highlightLimit: MOST_MATCHES })
     term.loadAddon(fit)
     term.loadAddon(search)
-    term.loadAddon(new WebLinksAddon(openLink))
+    term.loadAddon(new WebLinksAddon(links.activate, links))
     term.loadAddon(new Unicode11Addon())
     term.unicode.activeVersion = '11'
     term.open(element)
@@ -315,10 +334,10 @@ export function TerminalView({
     }),
     [],
   )
-  const copy = () => {
-    const text = parts.current?.term.getSelection()
+  const copied = (text: string | undefined) => {
     if (text) void copyText(text).catch(() => setNotice('The clipboard refused the text'))
   }
+  const copy = () => copied(parts.current?.term.getSelection())
   const paste = () => {
     const read = navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard'))
     read.then(
@@ -352,13 +371,23 @@ export function TerminalView({
         onContextMenu={(event) => {
           event.preventDefault()
           parts.current?.term.focus() // which has the keys again once the menu has closed
-          setAsked({ point: pointOf(event), selected: !!parts.current?.term.hasSelection() })
+          setAsked({ point: pointOf(event), selected: !!parts.current?.term.hasSelection(), link: link.current })
         }}
       >
         <div ref={host} data-terminal="" className="h-full w-full overflow-hidden" style={zoom === 1 ? undefined : { zoom: 1 / zoom }} />
       </div>
       {asked && (
         <PointMenu point={asked.point} onClose={() => setAsked(null)}>
+          {asked.link && (
+            <>
+              <DropdownMenuItem onClick={() => openOutside(asked.link!)}>
+                Open the link
+                <DropdownMenuShortcut>{KEYS_HERE().link}</DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => copied(asked.link!)}>Copy the link</DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           <DropdownMenuItem disabled={!asked.selected} onClick={copy}>
             Copy
             <DropdownMenuShortcut>{KEYS_HERE().copy}</DropdownMenuShortcut>
