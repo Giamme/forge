@@ -28,13 +28,16 @@ const setup = (list: Profile[]) => ({
   models: SCAN,
 })
 
+const command = (n: number, kind: string, state: string) => ({ id: `c${n}`, kind, state, exit: state === 'done' ? 0 : undefined, line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 })
 async function render(list = profiles()) {
+  let n = 0
   const m = await renderPanel(<ProfilesPanel />, {
     routes: {
       '/app/setup': setup(list),
       '/app/models': SCAN,
-      'POST /app/commands': (body: { kind: string }) => ({ id: 'c1', kind: body.kind, state: 'prepared', line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 }),
-      'POST /app/commands/c1/run': { id: 'c1', kind: 'x', state: 'running', line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 },
+      'POST /app/commands': (body: { kind: string }) => command(++n, body.kind, 'prepared'),
+      'POST /app/commands/c1/run': command(1, 'x', 'running'),
+      'POST /app/commands/c2/run': command(2, 'x', 'running'),
     },
   })
   await screen.findByRole('row', { name: /^mine/ })
@@ -150,21 +153,47 @@ describe('profiles', () => {
     expect(sheet.getByRole('button', { name: 'Create profile' })).toBeEnabled()
   })
 
-  it('deletes one of yours, says what that means for the default, and brings it back', async () => {
+  // confirm presses a dialog's key once its command is there, and lets the command end well.
+  async function confirm(m: PanelHarness, title: string, key: string, n: number) {
+    const dialog = await screen.findByRole('alertdialog', { name: title })
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: key })).toBeEnabled())
+    fireEvent.click(within(dialog).getByRole('button', { name: key }))
+    m.event(`command:c${n}`, command(n, 'x', 'done'))
+    await waitFor(() => expect(screen.queryByRole('alertdialog', { name: title })).toBeNull())
+  }
+
+  it('deletes one of yours, says what that means for the default, and brings back both', async () => {
     mount(<Toaster>{null}</Toaster>)
     const m = await render()
     await menu('mine')
     choose('Delete')
-    const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('It is the default: until another is, each run names its models.')
-    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.rm', name: 'mine' }]))
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
-    m.event('command:c1', { id: 'c1', kind: 'profile.rm', state: 'done', exit: 0, line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 })
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('It is the default: until another is, each run names its models.')
+    await confirm(m, 'Delete the profile mine?', 'Delete', 1)
     expect(await screen.findByText('The profile mine is deleted')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Undo'))
-    expect(await screen.findByText('Bring mine back?')).toBeInTheDocument()
-    await waitFor(() => expect(posted(m)).toHaveLength(2))
-    expect(posted(m)[1]).toEqual({ kind: 'profile.create', name: 'mine', body: OWN })
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('After that, you can make it the default again.')
+    await confirm(m, 'Bring mine back?', 'Bring back', 2)
+    expect(await screen.findByText("Route forge's runs by mine?")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(posted(m)).toEqual([
+        { kind: 'profile.rm', name: 'mine' },
+        { kind: 'profile.create', name: 'mine', body: OWN },
+        { kind: 'profile.use', name: 'mine' },
+      ]),
+    )
+  })
+
+  it('asks nothing of the default when another one was it', async () => {
+    mount(<Toaster>{null}</Toaster>)
+    const m = await render(profiles({ default: false }))
+    await menu('mine')
+    choose('Delete')
+    await confirm(m, 'Delete the profile mine?', 'Delete', 1)
+    fireEvent.click(await screen.findByText('Undo'))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('With the models and the rules it had.')
+    await confirm(m, 'Bring mine back?', 'Bring back', 2)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(posted(m)).toHaveLength(2)
   })
 
   it('says that the one of forge takes the place of a copy with its name', async () => {
