@@ -22,6 +22,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -49,7 +50,7 @@ const (
 
 var (
 	ErrReadOnly  = errors.New("the app is read-only: it opens no terminal")
-	ErrTooMany   = errors.New("too many terminals are open: close one first")
+	ErrTooMany   = fmt.Errorf("%d terminals are running, the most there can be: end one first", DefaultMax)
 	ErrClosing   = errors.New("the app is stopping")
 	ErrEnded     = errors.New("the terminal's program has ended")
 	ErrInputFull = errors.New("the program is not reading its input: the input was dropped")

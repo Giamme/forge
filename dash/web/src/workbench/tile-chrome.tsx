@@ -33,7 +33,7 @@ export function TileTitle({ api, title, launch, className }: { api: DockviewPane
   }, [id, short, dir])
   return (
     <>
-      <Lamp state={lamp.state} label={lamp.word} />
+      <Lamp state={lamp.state} label={lamp.word} className="mr-1" />
       <span ref={shown} className={className}>
         {name}
       </span>{' '}

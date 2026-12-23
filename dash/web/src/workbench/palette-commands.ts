@@ -7,6 +7,7 @@ import { askEnd, askName } from '@/lib/terminal-asks'
 import { folderOf, namesOf } from '@/lib/terminal-names'
 import { busyWith, terminalLamp, waitsForYou, type TerminalInfo } from '@/lib/terminals'
 import { format } from './address'
+import { MAX_BAR_VIEWS } from './bar-views'
 import { failed } from './new-workspace'
 import type { PaletteData } from './palette-destinations'
 import type { PaletteItem } from './palette-search'
@@ -55,9 +56,18 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
   if (store.canAddPanel()) {
     commands.push({ id: 'command:add-panel', title: 'Add a panel to this page…', icon: 'plus', words: 'open show view', act: () => store.setAdding(true) })
   }
-  if (store.canAddBarView()) {
-    commands.push({ id: 'command:pin', title: 'Pin this page to the bar…', icon: 'pin', words: 'view own add', act: () => store.setBarDialog({ mode: 'add', fromPage: true }) })
-  }
+  const full = !store.canAddBarView()
+  commands.push({
+    id: 'command:pin',
+    title: 'Pin this page to the bar…',
+    icon: 'pin',
+    words: 'view own add',
+    note: full ? { text: 'the bar is full' } : undefined,
+    act: () => {
+      if (full) toast.add({ title: `The bar holds ${MAX_BAR_VIEWS} views at most`, description: 'Take one off first, in its menu.', data: { lamp: 'amber' } })
+      else store.setBarDialog({ mode: 'add', fromPage: true })
+    },
+  })
   commands.push({
     id: 'command:copy-address',
     title: 'Copy the address of this page',

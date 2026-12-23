@@ -301,8 +301,8 @@
   }
 }
 
-/* The tabs of tiles give way to each other before the row of them scrolls: a name can be cut, and what a program says
-   it is doing goes first. */
+/* The tabs of tiles give way to each other before the row of them scrolls. What a program says it is doing goes first,
+   whole where many share a narrow row; a name is cut only when a tab has no room for it alone. */
 .dockview-theme-forge .dv-tabs-container:has([data-tile]) {
   min-width: 0;
 }
@@ -314,13 +314,16 @@
   min-width: 0;
 }
 [data-tile] > .label-plate {
-  min-width: 2ch;
+  flex-shrink: 0;
+  max-width: calc(100% - 28px); /* the lamp and the gaps */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-[data-tile] > [data-slot='tile-about'] {
-  flex-shrink: 1000;
+@container tile-head (max-width: 640px) {
+  .dv-tabs-container:has(> .dv-tab:nth-child(4)) [data-slot='tile-about'] {
+    display: none;
+  }
 }
 
 /* The gap between two panels, as one takes hold of it: a short bar in the middle, not a line from end to end. */

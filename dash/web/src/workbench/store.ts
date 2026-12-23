@@ -1003,7 +1003,7 @@ export class WorkbenchStore {
     const panel = group?.activePanel
     if (!group || !panel) return
     panel.api.setActive()
-    if (!focusPanel(panel.id) && !panel.id.startsWith('terminals')) focusGroup(group.element, null)
+    if (!focusPanel(panel.id) && panel.id !== 'terminals') focusGroup(group.element, null)
   }
 
   private closeDock(api: DockviewApi, side: DockSide) {
@@ -3082,9 +3082,10 @@ export class WorkbenchStore {
   private focusActiveTab() {
     const group = this.api?.activeGroup
     if (!group) return focusEmptyView()
-    // A panel that takes the keys its own way: there. A tile that is only being drawn has them on its tab till then.
+    // A panel that takes the keys its own way: there. Terminals that are only being drawn have them on their tab till
+    // then.
     const active = group.activePanel
-    if (active && (takesFocus(active.id) || isTile(active.id)) && focusPanel(active.id)) return
+    if (active && (takesFocus(active.id) || isTile(active.id) || active.id === 'terminals') && focusPanel(active.id)) return
     focusGroup(group.element, group.id === this.tabsGroup ? document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]') : null)
   }
 

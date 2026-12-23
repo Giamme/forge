@@ -148,6 +148,19 @@ describe('the drawer', () => {
     expect(field).toHaveFocus()
   })
 
+  // Its terminal is drawn a moment after the page: the keys are on the tab till then.
+  it('has the keys in its terminal again on a page that one left it on', async () => {
+    const { m } = mount('#/home')
+    m.store.openPanel('terminals')
+    m.store.go('#/library/skills')
+    m.store.go('#/home')
+    expect(m.api.activePanel?.id).toBe('terminals')
+    m.store.giveKeys()
+    const terminal = takes('terminals')
+    await settled()
+    expect(terminal).toHaveFocus()
+  })
+
   it('leaves the keys where they are when it closes and has none', () => {
     const { m } = mount('#/runs/k1/tasks')
     m.store.openPanel('terminals')

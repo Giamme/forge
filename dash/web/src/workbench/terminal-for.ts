@@ -47,9 +47,10 @@ async function starting(open: () => Promise<void>) {
   }
 }
 
-// didNotStart says why a terminal did not start.
+// didNotStart says why a terminal did not start, once however often one tries.
 export function didNotStart(error: unknown) {
-  toast.add({ title: 'The terminal did not start', description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+  const why = error instanceof Error ? error.message : String(error)
+  toast.add({ id: 'terminal-did-not-start', title: 'The terminal did not start', description: why.charAt(0).toUpperCase() + why.slice(1), data: { lamp: 'red' } })
 }
 
 // launchFrom is what a choice of the launcher starts: a harness with its model, or a shell, in a folder.

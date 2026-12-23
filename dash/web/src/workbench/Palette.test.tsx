@@ -5,6 +5,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/App'
+import { toast } from '@/components/ui/toast'
 import type { ManifestPiece } from '@/lib/extensions'
 import { PrefsStore } from '@/lib/prefs'
 import type { TerminalInfo } from '@/lib/terminals'
@@ -12,6 +13,7 @@ import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { report } from '@/test/harnesses'
 import { harbor } from '@/test/pieces'
 import { runSummary, whole } from '@/test/runs'
+import { BAR_VIEWS_KEY, MAX_BAR_VIEWS } from './bar-views'
 import { KEYMAP, shortcut, words } from './keys'
 import { BAR_AREAS } from './pages'
 
@@ -301,6 +303,19 @@ describe('the command palette', () => {
     expect(names(await within(dialog).findAllByRole('option'))).toContain('Undo the last change to the page nothing to undo Ctrl Z')
     type(input, 'maximse')
     expect(await within(dialog).findByRole('option', { name: /^Maximise the panel, or restore it/ })).toBeInTheDocument()
+  })
+
+  // Gone from the list, its name was a sentence that nothing matches: the goal of a new run.
+  it('keeps a command that cannot be done now, and says why', async () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('')
+    const views = Array.from({ length: MAX_BAR_VIEWS }, (_, n) => ({ id: `v-full${n}`, name: `View ${n}`, icon: 'star', address: '#/runs/all' }))
+    await renderApp({ [BAR_VIEWS_KEY]: views })
+    const { dialog, input } = await openPalette()
+    fireEvent.change(input, { target: { value: 'pin this page to the bar' } })
+    expect(await within(dialog).findByRole('option', { name: /^Pin this page to the bar… the bar is full/ })).toHaveAttribute('data-highlighted')
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'The bar holds 12 views at most' })))
+    expect(window.location.hash).toBe('#/home')
   })
 
   it('starts a run from a sentence: New run holds it as the goal', async () => {

@@ -231,6 +231,21 @@
   mix-blend-mode: lighten;
 }
 
+/* A terminal's scroll bar is drawn by xterm: as slim and round as the others here, and as wide to the pointer as it was. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  background: transparent !important;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider::after {
+  content: '';
+  position: absolute;
+  inset: 1px 3px 1px 5px;
+  border-radius: 3px;
+  background: var(--fd-rule-2);
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active)::after {
+  background: var(--fd-ink-2);
+}
+
 /* Light stands where work goes on: the lamp of what is running sends out a halo that grows and fades, and a light
    passes along the bar of the stage at work. Nothing else on a page moves by itself. Only transform and opacity change,
    so the browser draws neither again. */
