@@ -24,6 +24,16 @@ body {
   padding: var(--fd-space-3);
   box-sizing: border-box;
 }
+/* A page with a script comes in once, when it stands (come-in.js), or after 400 ms: until then the panel shows its own
+   ground. Held by the delay, which less motion leaves as it is. */
+@keyframes fd-come-in {
+  from {
+    opacity: 0;
+  }
+}
+:where(html:not([data-fd-there]):has(script[type="module"]) > body) {
+  animation: fd-come-in var(--fd-motion-fast) ease-out 400ms backwards;
+}
 /* A section in one of the app's panels is as high as its page (forge-kit.js, fitSection). */
 html[data-fd-fit],
 html[data-fd-fit] body {

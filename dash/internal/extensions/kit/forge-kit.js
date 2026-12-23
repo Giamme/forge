@@ -15,6 +15,7 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { comeIn } from './come-in.js'
 import { toBlob } from './picture.js'
 
 // The stylesheet, linked once, before anything shows (a page may link it in its <head> itself).
@@ -287,6 +288,11 @@ const ready = connect().then(({ hello, port: given }) => {
   return hello
 })
 
+// What a page opens with, where the app has it at hand. A program, the network, a model or the person takes a while: the
+// page shows meanwhile, and says what it waits for.
+const AT_HAND = /^(runs\.(list|get)|(project|selection|scope|state|settings)\.get|store\.(get|keys)|files\.(list|read))$/
+comeIn(() => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method)))
+
 // fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
 // told, up to a section's most, and past it the page scrolls.
 function fitSection() {
@@ -309,7 +315,7 @@ function call(method, params = {}, { signal, within, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
     const id = ++next
-    pending.set(id, { resolve, reject, from: new Error() })
+    pending.set(id, { resolve, reject, method, from: new Error() })
     if (parts) heard.set(id, parts)
     queue.push({ id, method, params, within, transfer })
     signal?.addEventListener('abort', () => {

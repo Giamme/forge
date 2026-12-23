@@ -598,6 +598,10 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 400 icons.
 
+A page comes in once, when it stands: the kit holds it back while it still asks for what the app has at hand (the
+project, its state, its files) and while it draws, 400 ms at the most, so nobody sees it built up. A program, the
+network or a model takes longer: say in the page what it waits for.
+
 Beside it are thirteen modules, for a page that needs them:
 
 | Module | What it gives |
