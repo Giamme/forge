@@ -220,7 +220,12 @@ with a page, four tools, a chat, and a mark on the runs that have a note.
 A chat is the app's own chat, with the model you pick, answered by one of the extension's agents. The
 agent's file says how it works, its skills load for that chat only, and it is given the extension's
 [tools](#tools-for-your-ai), or those the chat names. It reads the picked project and changes nothing
-there but through those tools, so each change shows on the page at once and can be taken back there.
+there but through those tools, so each change shows on the page at once and can be taken back there. It may
+run commands that only read (`git log`, a search); any other is refused by the harness, whatever the agent's
+file or a skill says. With Claude Code, OpenClaude and OpenCode it reads the project's files alone. Codex and
+Grok can also read other files on your computer, and Codex has no network. Grok on Windows knows no such
+limit yet. So a skill there needs no `allowed-tools` or `hooks` (Claude Code then leaves it out), and a
+command in its text (`` !`git diff` ``) does not run: `ext check` points at both.
 
 What goes with your next message stands over the text box as chips, each with a key to leave it out: what
 the page says it is about (`forge.chat.context`, such as the selected frame and its picture), pictures
