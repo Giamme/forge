@@ -74,10 +74,95 @@ describe('a place that is kept', () => {
     expect(at()).toEqual([50, 170, 0.2])
     expect(s.fitted).toBe(true)
   })
+  it('is as near again as it was fitted in, whatever the page fits in with else', () => {
+    s.fit({ x: 0, y: 0, width: 100, height: 50 }, { smooth: false, most: 2 })
+    expect(again(s.place, 0, 0, 600, 400)).toBe(true)
+    expect(at()).toEqual([200, 150, 2])
+    expect(s.back({ fitted: { x: 0, y: 0, width: 100, height: 50 }, most: null }, { most: 3 })).toBe(true) // no end of it, in a file
+    expect(at()).toEqual([150, 125, 3])
+  })
   it('is told from what is none, so that a page can begin as it does the first time', () => {
     s.set({ x: 7, y: 7 })
-    for (const kept of [undefined, null, {}, { x: 1, y: 2, zoom: 3 }]) expect(s.back(kept)).toBe(false)
+    for (const kept of [undefined, null, {}, { x: 1, y: 2, zoom: 3 }, { middle: { x: null, y: null }, zoom: 1 }, { middle: { x: 1, y: 2 } }]) expect(s.back(kept)).toBe(false)
     expect(at()).toEqual([7, 7, 1])
+  })
+  it('is all that there is to see, when it would show none of it', () => {
+    const all = { x: 0, y: 0, width: 1000, height: 300 }
+    expect(s.back({ middle: { x: 9000, y: 0 }, zoom: 1 }, { all })).toBe(true)
+    expect(at()).toEqual([50, 125, 0.5])
+    s.back({ middle: { x: 1290, y: 200 }, zoom: 1 }, { all }) // 10 px of it at the left
+    expect(at()).toEqual([50, 125, 0.5])
+    s.back({ middle: { x: 1200, y: 200 }, zoom: 1 }, { all })
+    expect(at()).toEqual([-900, 0, 1])
+  })
+  it('waits for a view that is not shown yet, unless somebody goes elsewhere', () => {
+    const all = { x: 0, y: 0, width: 1000, height: 300 }
+    becomes(0, 0, 0, 0)
+    expect(s.place).toEqual({ middle: { x: 300, y: 200 }, zoom: 1 }) // as it was when it was last seen
+    expect(s.back({ middle: { x: 100, y: 100 }, zoom: 2 }, { all })).toBe(true)
+    becomes(200, 40, 600, 400)
+    expect(at()).toEqual([100, 0, 2])
+    becomes(0, 0, 0, 0)
+    s.fit(all)
+    becomes(200, 40, 600, 400)
+    expect(at()).toEqual([50, 125, 0.5])
+    becomes(0, 0, 0, 0)
+    s.fit(all)
+    s.set({ x: 1, y: 2, zoom: 3 })
+    becomes(200, 40, 600, 400)
+    expect(at()).toEqual([1, 2, 3])
+  })
+})
+
+describe('a page that has just opened', () => {
+  // Its first drawing may come before its panes have their width.
+  const open = (options) => {
+    place = [200, 40, 604, 400]
+    const view = document.createElement('div')
+    Object.defineProperties(view, { clientWidth: { get: () => place[2] }, clientHeight: { get: () => place[3] } })
+    view.getBoundingClientRect = () => new DOMRect(...place)
+    s = stage(view, view.appendChild(document.createElement('div')), { padding: 50, ...options })
+  }
+  it('comes to the very place it was left at, once it has its size', () => {
+    for (const [kept, there] of [
+      [{ fitted: { x: 0, y: 0, width: 1000, height: 300 } }, [50, 125, 0.5]],
+      [{ middle: { x: 100, y: 100 }, zoom: 2 }, [100, 0, 2]],
+    ]) {
+      open()
+      s.back(kept)
+      becomes(200, 40, 600, 400)
+      expect(at()).toEqual(there)
+      becomes(200, 40, 800, 400) // from then on it is a window that changes
+      expect(at()).toEqual(kept.fitted ? [50, 95, 0.7] : there)
+    }
+  })
+  it('stays where somebody has gone by then', () => {
+    open()
+    s.back({ middle: { x: 100, y: 100 }, zoom: 2 })
+    s.set({ x: 1, y: 2, zoom: 3 })
+    becomes(200, 40, 600, 400)
+    expect(at()).toEqual([1, 2, 3])
+  })
+  it('glides on when it has the size that it had', () => {
+    open()
+    s.set({ x: 0, y: 0, zoom: 1 })
+    s.fit({ x: 0, y: 0, width: 1000, height: 300 })
+    becomes(200, 40, 604, 400)
+    expect(at()).toEqual([0, 0, 1])
+    s.stop()
+  })
+})
+
+describe('the name of what is fitted in', () => {
+  it('has its room over it, from wherever one comes', () => {
+    const view = document.createElement('div')
+    Object.defineProperties(view, { clientWidth: { get: () => 600 }, clientHeight: { get: () => 400 } })
+    s = stage(view, view.appendChild(document.createElement('div')), { padding: 50, head: 20 })
+    for (const zoom of [0.1, 1, 8]) {
+      s.set({ zoom })
+      s.fit({ x: 0, y: 0, width: 200, height: 560 }, { smooth: false })
+      expect(at()).toEqual([250, 70, 0.5])
+    }
   })
 })
 
@@ -107,5 +192,51 @@ describe('when the view gets another size', () => {
     expect(at()).toEqual([250, 50, 0.5]) // in the middle of the upper 300 px
     becomes(200, 40, 600, 700)
     expect(at()).toEqual([200, 100, 1])
+  })
+})
+
+describe('the keys that zoom', () => {
+  let box
+  beforeEach(() => {
+    const view = document.createElement('div')
+    Object.defineProperties(view, { clientWidth: { value: 600 }, clientHeight: { value: 400 } })
+    view.getBoundingClientRect = () => new DOMRect(...place)
+    s = stage(view, view.appendChild(document.createElement('div')), { padding: 50, about: () => box })
+  })
+  it('go in on what is picked, which comes to the middle, and out around it', () => {
+    box = { x: 100, y: 100, width: 100, height: 100 }
+    s.zoomTo(2, { smooth: false })
+    expect(at()).toEqual([-75, -125, 2])
+    s.zoomTo(1, { smooth: false })
+    expect(at()).toEqual([75, 25, 1])
+  })
+  it('go in on the middle of the view when nothing is picked, or it is out of sight', () => {
+    box = null
+    s.zoomTo(2, { smooth: false })
+    expect(at()).toEqual([-300, -200, 2])
+    s.set({ x: 0, y: 0, zoom: 1 })
+    box = { x: 2000, y: 100, width: 100, height: 100 }
+    s.zoomTo(2, { smooth: false })
+    expect(at()).toEqual([-300, -200, 2])
+  })
+})
+
+describe('the space bar', () => {
+  const key = (target, type, code, more = {}) => target.dispatchEvent(Object.assign(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : code, bubbles: true, cancelable: true }), more))
+  const button = () => document.body.appendChild(document.createElement('button'))
+  it('is the button’s that the keyboard went to, and the view’s after a press with the pointer', () => {
+    const one = button()
+    key(one, 'keydown', 'Tab')
+    key(one, 'keydown', 'Space')
+    expect(s.panning).toBe(false)
+    key(one, 'keyup', 'Space')
+    one.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    key(one, 'keydown', 'Space')
+    expect(s.panning).toBe(true)
+    key(one, 'keyup', 'Space')
+    expect(s.panning).toBe(false)
+    key(one, 'keydown', 'Tab')
+    key(one, 'keydown', 'Space')
+    expect(s.panning).toBe(false)
   })
 })

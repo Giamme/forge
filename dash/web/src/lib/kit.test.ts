@@ -963,20 +963,26 @@ describe("the kit's elements", () => {
 })
 
 // components.json is what `forge dash ext schema` tells an author about the elements: the tags
-// elements.js and controls.js define, each attribute an element watches, and each property it has.
+// elements.js, controls.js and ramp.js define, each attribute an element watches, and each property it has.
 describe("the kit's list of elements", () => {
   it('is the elements as they are', async () => {
+    // @ts-expect-error -- plain JavaScript, which a page imports by its address
+    await import('../../../internal/extensions/kit/ramp.js')
     const { components } = (await import('../../../internal/extensions/kit/components.json')).default as {
       components: { tag: string; attributes?: Record<string, string>; properties?: Record<string, string>; methods?: Record<string, string> }[]
     }
     const listed = components.map((c) => c.tag).sort()
-    expect(listed).toHaveLength(28)
+    expect(listed).toHaveLength(29)
     for (const c of components) {
       const element = customElements.get(c.tag) as (CustomElementConstructor & { observedAttributes?: string[] }) | undefined
       expect(element, c.tag).toBeDefined()
       for (const name of element!.observedAttributes ?? []) expect(Object.keys(c.attributes ?? {}), `${c.tag} [${name}]`).toContain(name)
       for (const name of Object.keys(c.properties ?? {})) expect(name in element!.prototype, `${c.tag}.${name}`).toBe(true)
       for (const name of Object.keys(c.methods ?? {})) expect(name.replace(/\(.*$/, '') in element!.prototype, `${c.tag}.${name}`).toBe(true)
+      // What a page or its templates do to any element, remove() say, does the same to these. Two are meant: the focus goes
+      // to the control inside, and a log takes lines.
+      const own = Object.getOwnPropertyNames(element!.prototype).filter((name) => !['constructor', 'focus', 'append'].includes(name) && name in HTMLElement.prototype)
+      expect(own, c.tag).toEqual([])
     }
   })
 })

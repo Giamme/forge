@@ -8,7 +8,7 @@ const JOIN = 1200 // ms: changes of the same thing within it are one step
 const PAST = 40 // drawings kept as they were
 const PAUSE = 50 // ms between two looks at whether a hand has let go
 
-const missing = (path) => Object.assign(new Error(`there is no ${path}`), { kind: 'unavailable', gone: true })
+export const missing = (path) => Object.assign(new Error(`there is no ${path}`), { kind: 'unavailable', gone: true })
 
 export class Doc {
   // tell is as Owed takes it. Without it a change that the file does not get is not tried again: whoever made it is told,
