@@ -195,7 +195,8 @@
 #   3. planning: the spec is --planner, else the routing.planner of the profile the plan flags
 #      select (neither: exit 2). A preflight (forge-dispatch.sh doctor) runs before any model
 #      call, the planner is dispatched into the plan dir (with the fast tier when planner is a
-#      fast role), and its reply is parsed strictly by forge-planner.py parse
+#      fast role), and its reply is parsed strictly by forge-planner.py parse. With --after it
+#      reads a checkout of the commit the plan starts from, not the repo as it is
 #   4. `plan` with every flag before `--` that is not auto's own, plus --collapse-chains unless
 #      --no-collapse. When its gates send items back (plan.sendback.md, exit 4), the planner is
 #      re-dispatched once with that file appended and the reply planned again
@@ -4554,15 +4555,17 @@ forge_auto_record_planner() { # forge_auto_record_planner <plan>
 # One planner dispatch: prompt in $PLAN/planner.prompt, reply in $PLAN/planner.last. Sets
 # AUTO_RC (0, 4 or 8) for the caller instead of exiting, so a send-back can reuse it.
 forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <repo> <spec> <fast-option-or-empty>
-  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0
+  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0 reads="$2"
   AUTO_RC=0
   AUTO_PLANNER_RECORDED=0
+  [ -z "${CHAIN_PREV:-}" ] || reads="$(plans_chain_tree "$plan" "$repo")" || exit $?
   note "auto: dispatching the planner ($spec) for the whole plan"
   # Last. The planner runs before `plan` stores retro_mode; AUTO_RETRO_FLAG says whether
   # this call's flags will turn it on. Off appends nothing, so the file stays as written.
   forge_retro_prompt "$plan" planner >> "$plan/planner.prompt"
-  bash "$DISPATCH" planner "$spec" --repo "$repo" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
+  bash "$DISPATCH" planner "$spec" --repo "$reads" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
     --output summary ${tier:+$tier} >&2 || rc=$?
+  [ "$reads" = "$repo" ] || plans_chain_tree_drop "$plan" "$repo"
   # No task: the planner is the whole plan. Its result is AUTO_RC, set below, not this.
   # run_id is written by `plan`, which has not run yet on a new directory. Record now only
   # when that file is already there (a send-back); otherwise the caller records after `plan`.
@@ -4639,6 +4642,8 @@ do_auto() {
   fi
   local PLANNER_PY="$SKILL_DIR/scripts/forge-planner.py" REQUEST="$PLAN/request.md" rc=0 from_planner=0 fast_tier=""
   PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
+  # What `plan` refuses of --after is refused before the planner is paid for.
+  plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
 

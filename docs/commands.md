@@ -59,7 +59,8 @@ Plans a run and starts it from a plain terminal or a program, with no agent sess
 planner and stops there, you look at the table, and `start` runs it. The dashboard app's New run uses it.
 
 ```
-forge run plan --repo DIR --goal-file FILE|- [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
+forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
+forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
 forge run verify PLAN_DIR [verify flags…]
@@ -79,7 +80,14 @@ forge run discard PLAN_DIR
   `plan` copies that output to stderr, waits, and exits with `auto`'s code; with `--detach` it prints the state
   (`planning`) at once and exits 0, and the planning goes on when the terminal or the program that started it
   closes. `--replace` names a plan the new one takes the place of, one that failed or was not approved: it is
-  discarded, as `discard` does, once the new planning has started.
+  discarded, as `discard` does, once the new planning has started. `--after` names a plan whose tasks are all
+  merged: the new one [goes on from its work](../references/decompose-integration.md#chained-plans), which its
+  planner reads, whether or not that work is in your branch yet.
+- **`next`** plans the next stage of a goal that PLAN_DIR's planner found
+  [larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan), once PLAN_DIR has merged:
+  `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags given here (of a
+  flag given twice, the later wins). It goes on from PLAN_DIR's work, and prints, waits and exits as `plan` does. With
+  no stage left to plan, or tasks that are not merged, it is refused (exit 3) and leaves nothing behind.
 - **`show`** prints the plan's state, as below. It works on any plan dir, made by `plan` or by a `/forge` session.
 - **`start`** runs a plan that waits for approval, detached: `forge-parallel.sh run PLAN_DIR` with the run flags
   `plan` kept, then the ones given here (of a flag given twice, the later wins). Its output goes to
@@ -99,15 +107,16 @@ forge run discard PLAN_DIR
   that ran is kept: `forge runs rm` removes it, with an archive.
 
 Each command prints one JSON object on stdout (`plan` without `--detach`: once `auto` ended): `plan_dir`,
-`state`, `repo`, `goal` (the request's first line) and `made` (when `plan` made it, in epoch seconds; `null`
-for a plan made another way), and by state:
+`state`, `repo`, `goal` (the request's first line), `made` (when `plan` made it, in epoch seconds; `null`
+for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage}`, where `stage` is the
+number of the stage it is of a larger goal; else `null`), and by state:
 
 | `state` | When | Also |
 |---|---|---|
 | `planning` | `auto` is at work | `plan: {pid, log, started}`, `request` (the whole goal) and `log` (the last `--log-lines` lines of `plan.log`, 40 by default) |
 | `failed` | `auto` ended without a plan | `plan: {exit, log}`, `failure`, `request` and `log` |
 | `stopped` | `auto` was stopped before it ended | `plan: {log}`, `failure`, `request` and `log` |
-| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `groups: [{id, title, goal, members, review}]` (`[]` for a plan without), `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
+| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `groups: [{id, title, goal, members, review}]` (`[]` for a plan without), `later: [{title, goal}]` (the stages of its goal that are planned after it), `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
 | `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way, and `after: {verify, review, integrate}`, the last of each that `forge run` started, with the same keys |
 
 `failure` says why there is no plan: `text`, a sentence; `code`, `auto`'s exit code (`null`: it wrote none); and

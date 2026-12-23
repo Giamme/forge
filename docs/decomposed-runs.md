@@ -715,7 +715,9 @@ bash scripts/forge-parallel.sh next "$PLAN"   # the new plan dir is <first plan 
 
 `next` refuses unless every task of `$PLAN` is `MERGED`. The new plan starts from `$PLAN`'s
 integration branch (as `plan --after` does), takes its pools, options and limits, and is planned
-by the same planner (`--planner SPEC` names another) from the code as it now is. It stops at the
+by the same planner (`--planner SPEC` names another) from the code as it now is: a checkout of that
+branch, whether or not the work is in yours yet. A stage whose planning failed is planned again by
+the same command. `forge run next "$PLAN"` does the same from outside a session. It stops at the
 table: each plan of a chain is approved on its own, then run. `integrate --approved` on the
 last plan brings the whole chain.
 

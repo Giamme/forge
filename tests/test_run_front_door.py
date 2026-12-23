@@ -100,6 +100,71 @@ class PlanTests(FrontDoorCase):
         shown = self.state(self.front('show', plan))
         self.assertEqual((shown['state'], len(shown['tasks']), shown['groups']), ('waiting', 2, []))
 
+    def test_a_plan_goes_on_from_the_work_of_a_run_that_is_not_taken_in(self):
+        first, _ = self.planned(task('a'))
+        self.assertEqual(self.front('start', first).returncode, 0)
+        self.ended(first)
+        self.env['SEES'] = str(self.root / 'sees')
+        before = self.git('worktree', 'list')
+        # The path counts from where the person is, not from where forge works.
+        plan, shown = self.planned(task('b'), args=('--after', os.path.relpath(first, self.repo)))
+        self.assertEqual(shown['follows'], dict(plan_dir=str(first), goal='Add a limits section to the config.', stage=None))
+        self.assertEqual((plan / 'after').read_text().strip(), str(first))
+        # Its planner read that work, which the person's own checkout does not have, and nothing of that is left.
+        self.assertEqual((self.root / 'sees').read_text().split(), ['qa', 'a.txt', 'base.txt'])
+        self.assertFalse((self.repo / 'a.txt').exists())
+        self.assertEqual((self.git('worktree', 'list'), (plan / 'planner.tree').exists()), (before, False))
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        self.ended(plan)
+        result = self.front('integrate', plan, '--approved')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.until(plan, lambda s: s['after'].get('integrate', {}).get('exit') == 0, 'the chain was not taken in')
+        self.assertTrue((self.repo / 'a.txt').exists() and (self.repo / 'b.txt').exists())
+
+    def test_a_run_with_work_left_is_not_gone_on_from_and_no_planner_is_called(self):
+        first, _ = self.planned(task('a'))
+        called = len(self.calls())
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--after', first, *PLAN_FLAGS)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        shown = self.state(result)
+        self.assertEqual((shown['state'], shown['failure']['text']), ('failed', 'forge could not start the planning.'))
+        self.assertIn('not finished: not merged yet: a (PENDING)', shown['failure']['words'])
+        self.assertEqual(shown['follows']['plan_dir'], str(first))
+        self.assertEqual(len(self.calls()), called)
+
+    def test_next_plans_the_stage_that_follows(self):
+        first, _ = self.planned(task('a'))
+        result = self.front('next', first)
+        self.assertEqual(result.returncode, 3)
+        self.assertIn('has no later stage', self.state(result)['error'])
+        stages = [dict(title='The second stage', goal='Add b on top of a.'), dict(title='The third', goal='Add c.')]
+        (first / 'later.json').write_text(json.dumps(dict(later=stages)))
+        self.assertEqual(self.show(first)['later'], stages)
+        made = len(list(first.parent.iterdir()))
+        result = self.front('next', first)
+        self.assertEqual(result.returncode, 3)
+        self.assertIn('1 task(s) have not: a', self.state(result)['error'])
+        self.assertEqual(len(list(first.parent.iterdir())), made)       # refused at once, with no plan left behind
+        self.assertEqual(self.front('start', first).returncode, 0)
+        self.ended(first)
+        self.planner_says('No plan at all.')
+        result = self.front('next', first)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        failed = self.state(result)
+        self.assertEqual((failed['state'], failed['failure']['cause'], failed['goal']), ('failed', 'no_plan', 'The second stage'))
+        self.assertEqual(failed['follows'], dict(plan_dir=str(first), goal='Add a limits section to the config.', stage=2))
+        self.planner_says(reply(task('b')))
+        result = self.front('next', first, '--replace', failed['plan_dir'], '--detach', '--', '--timeout', '900')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = self.until(self.state(result)['plan_dir'], lambda s: s['state'] != 'planning', 'the stage was not planned')
+        self.assertEqual((shown['state'], shown['planner'], shown['later']), ('waiting', 'sol', stages[1:]))
+        self.assertEqual(shown['run_command']['argv'][-4:], ['--max-parallel', '2', '--timeout', '900'])     # the first as the stage before it
+        self.assertFalse(Path(failed['plan_dir']).exists())
+        branches = self.git('branch', '--list', 'forge/*').decode()
+        self.assertIn(shown['run_id'], branches)
+        self.assertEqual(self.front('discard', shown['plan_dir']).returncode, 0)
+        self.assertEqual(self.git('branch', '--list', 'forge/*').decode(), branches.replace(f'  forge/{shown["run_id"]}-integration\n', ''))
+
     def test_a_goal_taken_for_one_task_was_planned_by_nobody(self):
         plan, shown = self.planned(args=('--plan', 'never'))
         self.assertEqual([(t['id'], t['files']) for t in shown['tasks']], [('task', ['.'])])
@@ -390,6 +455,17 @@ class DiscardTests(FrontDoorCase):
             self.assertIn('forge runs rm', self.state(refused)['error'])
         self.assertTrue((plan / 'tasks.tsv').exists())
         self.assertEqual([p.name for p in plan.parent.iterdir()], [plan.name])
+
+    def test_discard_stops_a_planner_that_reads_another_runs_work(self):
+        first, _ = self.planned(task('a'))
+        self.assertEqual(self.front('start', first).returncode, 0)
+        self.ended(first)
+        before = self.git('worktree', 'list')
+        self.scenario({'change.qa.*': {'sleep': 30, 'findings': reply(task('b')), 'verdict': 'none'}})
+        plan = Path(self.state(self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--after', first, '--detach', *PLAN_FLAGS))['plan_dir'])
+        self.until(plan, lambda s: (plan / 'planner.tree' / 'a.txt').exists(), 'the planner has nothing to read')
+        self.assertEqual(self.front('discard', plan).returncode, 0)
+        self.assertEqual((plan.exists(), self.git('worktree', 'list')), (False, before))
 
     def test_a_new_plan_takes_the_place_of_one_that_failed(self):
         self.planner_says('No plan here.')

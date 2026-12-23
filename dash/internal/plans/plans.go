@@ -273,6 +273,14 @@ func (m *Manager) show(ctx context.Context, key, dir string, mine bool, logLines
 	}
 	fields["key"], _ = json.Marshal(key)
 	fields["app"], _ = json.Marshal(mine)
+	// The plan it goes on from has a page too.
+	var follows map[string]any
+	if json.Unmarshal(fields["follows"], &follows) == nil {
+		if dir, ok := follows["plan_dir"].(string); ok {
+			follows["key"] = Key(dir)
+			fields["follows"], _ = json.Marshal(follows)
+		}
+	}
 	return json.Marshal(fields)
 }
 
@@ -363,7 +371,7 @@ func (m *Manager) Ended(kind, key string, state command.State) string {
 		return key
 	}
 	switch kind {
-	case "run.plan":
+	case "run.plan", "run.next":
 		var printed struct {
 			PlanDir string `json:"plan_dir"`
 		}
