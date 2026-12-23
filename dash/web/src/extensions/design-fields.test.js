@@ -89,3 +89,24 @@ describe('words typed in the right pane', () => {
     expect(await made.text()).toContain('<p id="bag">Bags</p>')
   })
 })
+
+describe('a style that a text has from the box it is in', () => {
+  it('shows by the name of its token, and what a browser gives a heading of its own does not', async () => {
+    made.studio.close()
+    const TOKENS = ':root {\n  --text: #222222;\n  --md: 16px;\n  --sans: Inter, sans-serif;\n}\nbody { color: var(--text); font-size: var(--md); font-family: var(--sans); }\n'
+    const page = { color: 'rgb(34, 34, 34)', fontSize: '16px', fontFamily: 'Inter, sans-serif' }
+    made = await studioOf({ home: ['<main><h1 id="title">Hello</h1><p id="words">Words</p></main>', ''] }, { home: { styles: { body: page, main: page, words: page, title: { ...page, fontSize: '32px' } } } }, { 'shop/tokens.css': TOKENS })
+    const { studio } = made
+    const inspector = new Inspector(studio, el, { components: () => nothing, board: () => {} })
+    studio.paint = () => inspector.draw()
+    made.pick(['words'])
+    studio.now()
+    expect(el.querySelector('[label="Text colour"]').value).toBe('var(--text)')
+    expect(el.querySelector('[label="Typeface"]').value).toBe('var(--sans)')
+    expect(el.querySelector('[aria-label="Size: the token --md"]')).toBeTruthy()
+    made.pick(['title'])
+    studio.now()
+    expect(el.querySelector('[aria-label="Size: the token --md"]')).toBeNull()
+    expect(el.querySelector('[label="Text colour"]').value).toBe('var(--text)')
+  })
+})

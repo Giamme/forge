@@ -1,8 +1,12 @@
 // adding.js: where a new thing goes: one from the assets, a picture, or what was copied (gestures.js says what a thing is).
-import { flowOf, isFree } from '../doc/box.js'
-import { addFrame, isLocked } from '../doc/edit.js'
+import { flowOf, hold, isFree, pinOf, settle } from '../doc/box.js'
+import { addFrame, isLocked, removeAll } from '../doc/edit.js'
+import { ownOf } from '../doc/lean.js'
 import { elements, takes, value } from '../doc/markup.js'
+import { takePlace } from '../doc/place.js'
 import { addAt, FRAME, letGo, placeAt, put, write } from './gestures.js'
+import { keepSizes } from './stand.js'
+import { tops } from './studio.js'
 
 // spotOf is where a new frame stands: in the middle of what a person sees. Where others are in the way it says nothing,
 // and the frame goes beside them (addFrame).
@@ -68,3 +72,43 @@ export function add(studio, thing, { title = `Add ${thing.title.toLowerCase()}`,
   return addAt(studio, place, thing, title)
 }
 
+// over puts a new thing in the place of each of some others: among the same neighbours, or free, on the side that held that
+// one, and as large as it was where it comes from.
+export function over(studio, items, { dress, ...thing }, title) {
+  const olds = tops(items).map((item) => ({ key: item.key, old: studio.hold(item) }))
+  if (!olds.length) return undefined
+  const [{ frame, file }] = items
+  return studio.throughout(() => {
+    const draft = studio.board.draft()
+    const drawn = () => (studio.show(draft), studio.canvas.viewOf(frame.id))
+    dress?.(draft, file)
+    const made = olds.flatMap(({ key, old }) => {
+      const node = draft.page(file).node(key)
+      const keys = write(draft, file, node.parent.key, elements(node.parent).indexOf(node), thing)
+      removeAll(draft, file, [key])
+      return keys.map((one, i) => ({ key: one, old, size: thing.sizes?.[i], from: thing.sizes?.[0] }))
+    })
+    const before = drawn()
+    for (const { key, old } of made) takePlace(draft, hold(before, key), old)
+    const free = made.filter(({ old }) => old.free && old.box)
+    if (free.length) {
+      const view = drawn()
+      const wide = ({ key, old }, axis, size) => (pinOf(old, axis) === 'both' ? { [size]: ownOf(view, key)[size] } : null)
+      keepSizes(studio, draft, frame, free.filter(({ size }) => size).map((one) => ({ ...hold(before, one.key), box: { ...one.size, ...wide(one, 'x', 'width'), ...wide(one, 'y', 'height') } })))
+      const now = drawn()
+      for (const one of free) {
+        const box = ownOf(now, one.key)
+        settle(draft, now, one.key, { x: standsAt(one, 'x', 'width', box), y: standsAt(one, 'y', 'height', box) }, { whole: true })
+      }
+    }
+    return studio.commit(draft, title, { picks: made.map(({ key }) => ({ frame: frame.id, key })) })
+  })
+}
+
+// standsAt is where one that takes the place of another begins along an axis: by the side, or the middle, that held that one.
+// Of several each stands where it did beside the first.
+function standsAt({ old, size, from }, axis, long, box) {
+  const room = old.box[long] - box[long]
+  const beside = size && from ? size[axis] - from[axis] : 0
+  return old.box[axis] + beside + { near: 0, both: 0, far: room, middle: room / 2 }[pinOf(old, axis)]
+}

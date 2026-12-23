@@ -87,6 +87,15 @@ describe('what is done to the project’s drawings', () => {
     expect(await text('art/bell.svg')).toBe(page(''))
   })
 
+  it('copies what a drawing says now, also when the library read it before the last change', async () => {
+    const { at, text } = await desk({ 'art/bell.svg': page('<path fill="#f00" d="M0 0h4v4z"/>') })
+    await at.library.text(at.library.entry('art/bell.svg'))
+    await acts.recolorAll(at, ['art/bell.svg'], '#ff0000', 'currentColor', 'You')
+    await acts.copyAll(at, ['art/bell.svg'], 'You')
+    expect(await text('art/bell-copy.svg')).toBe(page('<path fill="currentColor" d="M0 0h4v4z"/>'))
+    await expect(acts.copyAll(at, ['art/gone.svg'], 'You')).rejects.toThrow('there is no art/gone.svg')
+  })
+
   it('makes one of a drawing for the ground that it is lost on, and calls it so', async () => {
     const logo = (word, leaf = '#f2b33d') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><path fill="${leaf}" d="M0 0h30v30H0z"/><path fill="${word}" d="M40 5h40v20H40z"/></svg>\n`
     const { at, text } = await desk({ 'brand/logo.svg': logo('#1d2b26'), 'brand/bell-ring.svg': page(''), 'marks/SignLight.svg': logo('#f6f2ea', '#8a2432'), 'marks/BellRing.svg': page('') })

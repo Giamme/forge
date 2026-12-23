@@ -2,9 +2,10 @@
 // A ruler counts from the corner of the frame that something is picked on, and marks how far that reaches. A
 // guide is of a frame (doc/guides.js): what is moved or drawn there lines up with it.
 import { html, nothing, svg } from '../~kit/html.js'
-import { snap, union } from '../~kit/snap.js'
+import { snap } from '../~kit/snap.js'
 import { guidesOf, setGuides } from '../doc/guides.js'
 import { elements } from '../doc/markup.js'
+import { edges } from './columns.js'
 
 const WIDE = 20 // px a ruler takes of the canvas
 const APART = 60 // px between two of its numbers, at least
@@ -34,7 +35,7 @@ export function rulers(canvas) {
   const { studio, stage } = canvas
   const ids = new Set(studio.picked.map((item) => item.frame))
   const frame = ids.size === 1 ? studio.board.frame([...ids][0]) : null
-  const box = union(studio.picked.map((item) => canvas.boxOf(item)))
+  const box = canvas.around()
   return html`${['x', 'y'].map((axis) => ruler(canvas, axis, { zero: frame?.[axis] ?? 0, box, seen: stage.seen(), zoom: stage.at.zoom }))}<i class="ruler-corner"></i>`
 }
 
@@ -82,9 +83,12 @@ export function guides(canvas, frames) {
   return frames.flatMap((frame) => ['x', 'y'].flatMap((axis) => guidesOf(frame)[axis].map((at) => line(frame, axis, at))))
 }
 
-// rulesOf are a frame's guides as boxes on the board, for things to line up with; none while they do not show.
-export const rulesOf = (studio, frame) =>
-  studio.rulers ? ['x', 'y'].flatMap((axis) => guidesOf(frame)[axis].map((at) => ({ x: frame.x, y: frame.y, width: frame.width, height: frame.height, [axis]: frame[axis] + at, [SIZES[axis]]: 0 }))) : []
+// rulesOf are a frame's guides, and the edges of its columns, as boxes on the board, for things to line up with; none while
+// they do not show.
+export const rulesOf = (studio, frame) => [
+  ...edges(studio, frame),
+  ...(studio.rulers ? ['x', 'y'] : []).flatMap((axis) => guidesOf(frame)[axis].map((at) => ({ x: frame.x, y: frame.y, width: frame.width, height: frame.height, [axis]: frame[axis] + at, [SIZES[axis]]: 0 }))),
+]
 
 // pull drags a guide for places along an axis: a new one out of a ruler, or was, {frame, at}, one that is there.
 // It is of the frame it is over: let go beside the frames, or back on the ruler, it is none.

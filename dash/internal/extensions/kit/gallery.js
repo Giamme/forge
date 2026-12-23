@@ -6,6 +6,7 @@
 import './forge-kit.js'
 import { icon } from './controls.js'
 import { ICONS } from './icons.js'
+import './ramp.js'
 
 const STATES = ['green', 'amber', 'red', 'off', 'hollow-red', 'hollow-amber', 'hollow-green', 'route']
 
@@ -44,6 +45,8 @@ function controls() {
   const [red, ink] = [own('lamp-red'), own('ink')]
   const fill = el('fd-color', { label: 'Fill', value: red.shows })
   fill.swatches = [red, ink]
+  const ramp = el('fd-ramp', { label: 'Colours of the fill' })
+  ramp.stops = [{ at: 0, color: red.shows }, { at: 1, color: ink.shows }]
   return [
     el('fd-number', { label: 'W', value: '390', unit: 'px', min: '0', digits: '0' }),
     el('fd-number', { label: 'Opacity', value: '80', unit: '%', min: '0', max: '100', disabled: true }),
@@ -52,6 +55,7 @@ function controls() {
     align,
     mode,
     fill,
+    ramp,
     el('fd-search', { placeholder: 'Find a layer' }),
     el('fd-switch', { label: 'Snap to the grid', checked: true }),
     el('fd-progress', { value: '0.4', label: 'Fetching the model' }),
@@ -107,7 +111,7 @@ export function showGallery(root = document.body) {
 .fd-gallery-row > fd-table, .fd-gallery-row > fd-list, .fd-gallery-row > fd-log, .fd-gallery-row > fd-diff,
 .fd-gallery-row > fd-markdown, .fd-gallery-row > fd-tabs, .fd-gallery-row > fd-empty { flex: 1 1 320px; }
 .fd-gallery-row > fd-number, .fd-gallery-row > fd-color, .fd-gallery-row > fd-select { width: 132px; }
-.fd-gallery-row > fd-slider, .fd-gallery-row > fd-search, .fd-gallery-row > fd-progress { width: 180px; }
+.fd-gallery-row > fd-slider, .fd-gallery-row > fd-ramp, .fd-gallery-row > fd-search, .fd-gallery-row > fd-progress { width: 180px; }
 .fd-gallery-app { display: flex; flex: 1 1 100%; flex-direction: column; height: 260px; overflow: hidden; border: 1px solid var(--fd-rule); border-radius: var(--fd-radius-panel); }
 .fd-gallery-app > .fd-columns { flex: 1; min-height: 0; }
 .fd-gallery-ground { display: flex; flex: 1; flex-wrap: wrap; align-content: start; gap: var(--fd-space-3); padding: var(--fd-space-4); }

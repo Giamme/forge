@@ -45,3 +45,18 @@ export function shortIcons(html, all) {
   }
   return apply(html, edits)
 }
+
+const KIN = 21 // icons that are like one
+// kinOf lists the icons of the library that are for the same things as one of them, the closest first.
+export function kinOf(all, name) {
+  if (!all.has(name)) return []
+  const wordsOf = (one) => new Set([...one.split('-').filter((word) => /[a-z]{3}/.test(word)), ...all.get(one)[0].split(', ')])
+  const own = wordsOf(name)
+  const near = (one) => [...wordsOf(one)].filter((word) => own.has(word)).length + (one.startsWith(`${name}-`) || name.startsWith(`${one}-`) ? 2 : 0)
+  return [...all.keys()]
+    .map((one) => ({ one, n: one === name ? Infinity : near(one) }))
+    .filter(({ n }) => n > 0)
+    .sort((a, b) => b.n - a.n || a.one.length - b.one.length)
+    .slice(0, KIN)
+    .map(({ one }) => one)
+}

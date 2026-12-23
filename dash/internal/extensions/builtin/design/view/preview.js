@@ -1,46 +1,65 @@
 // preview.js: <design-view>, a small picture of a page of a board, or of one thing on it: a component among
 // the assets, a board in the gallery. It is drawn once it comes into view.
+import { isFull } from '../doc/framing.js'
 import { FrameView } from './frame.js'
 
-const seen = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) {
-    if (!isIntersecting) continue
-    seen.unobserve(target)
-    target.there = true
-    target.draw()
-  }
-})
+const STRIP = 6 // so many times as wide as high
+
+let looking = null
+const seen = () =>
+  (looking ??= new IntersectionObserver((entries) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue
+      looking.unobserve(target)
+      target.there = true
+      target.draw()
+    }
+  }))
 
 customElements.define(
   'design-view',
   class extends HTMLElement {
-    // what is {board, file, width, height, scheme, key}: with a key, the picture is of that element.
+    // what is {board, file, width, height, scheme, key, guise, wider}: with a key, the picture is of that element, guise is the
+    // variant that a component is seen as, and wider are widths to try where the element has no room at the first one.
     set what(what) {
       this.of = what
       this.draw()
     }
     connectedCallback() {
       if (this.there) this.draw()
-      else seen.observe(this)
+      else seen().observe(this)
     }
     disconnectedCallback() {
-      seen.unobserve(this)
+      looking?.unobserve(this)
       this.view?.stop()
     }
     draw() {
       if (!this.there || !this.isConnected || !this.of?.board) return
-      const { board, file, width, height, scheme, key } = this.of
+      const { board, file, height, scheme, key, guise = null, wider = [] } = this.of
+      let { width } = this.of
       if (!this.view) {
         this.host = this.appendChild(document.createElement('div'))
         this.view = new FrameView(this.host)
         // What an element throws past its page, a shadow, shows as well.
         this.host.toggleAttribute('data-open', !!key)
       }
-      this.view.draw(board, file, { width, height, scheme })
+      const said = [board.text(file), board.text('components.css')]
+      const known = wider.length && this.found?.said.every((text, i) => text === said[i])
+      if (known) width = this.found.width
+      const draw = () => this.view.draw(board, file, { width, height, scheme, guise })
+      draw()
+      for (const next of known ? [] : wider) {
+        if (next <= width || !isFull(this.view.el(key))) continue
+        width = next
+        draw()
+      }
+      this.found = { said, width }
       // The page's ground goes on around it.
       if (key) this.style.background = getComputedStyle(this.view.paint).backgroundColor
       const box = (key && this.view.box(key)) || { x: 0, y: 0, width, height }
       if (!box.width || !box.height) return
+      // One that is a strip, such as the header of a page, asks for a row of its own (design.css).
+      this.toggleAttribute('data-strip', !!key && box.width > STRIP * box.height)
       const pad = key ? 10 : 0
       const [w, h] = [this.clientWidth - 2 * pad, this.clientHeight - 2 * pad]
       const scale = key ? Math.min(1, w / box.width, h / box.height) : w / box.width

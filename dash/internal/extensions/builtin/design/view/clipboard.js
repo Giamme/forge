@@ -5,7 +5,7 @@ import { filesOf, packPage, sent, unpackPage } from '../doc/abroad.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, clean, relink } from '../doc/edit.js'
 import { outer } from '../doc/markup.js'
-import { add } from './adding.js'
+import { add, over } from './adding.js'
 import { copyFiles } from './files.js'
 import { tops } from './studio.js'
 
@@ -17,12 +17,14 @@ let from = null
 export const hasCopied = () => kept.size > 0
 // isForeign says that what was copied comes from another board.
 export const isForeign = ({ board, project }) => !!from && !!board && (from.board !== board.name || from.project !== project?.id)
+// hasThings says that elements were copied, not frames.
+export const hasThings = () => !!from?.things
 
 export function copy(studio, data = null) {
   const said = copied(studio)
   if (!said) return false
   kept = said
-  from = { board: studio.board.name, project: studio.project?.id }
+  from = { board: studio.board.name, project: studio.project?.id, things: studio.frames.length === 0 }
   if (data) for (const [type, text] of said) data.setData(type, text)
   else studio.bridge.ui.copy({ text: said.get('text/plain') }).catch(() => {})
   return true
@@ -56,13 +58,19 @@ export async function paste(studio, data = null, event = null, { match = false }
   return add(studio, { title: 'what was copied', html }, { title: 'Paste', event })
 }
 
-// pasteOurs puts what Design copied: on another board the files that it shows come along.
-async function pasteOurs(studio, said, { event, at, match }) {
+// pasteOver puts what was copied in the place of each thing that is picked now, though the files of another board take a moment.
+export function pasteOver(studio) {
+  const { picked } = studio
+  return pasteOurs(studio, JSON.parse(kept.get(OURS)), { put: (thing) => over(studio, studio.itemsOf(picked), thing, `Paste in ${picked.length > 1 ? 'their' : 'its'} place`) })
+}
+
+// pasteOurs puts what Design copied: on another board the files that it shows come along. put says where elements go.
+async function pasteOurs(studio, said, { event = null, at = null, match = false, put = (thing) => add(studio, thing, { title: 'Paste', event }) }) {
   const { board, project } = studio
   const same = said.project === project?.id
   if (same && said.board === board.name) {
     if (said.frames) return pasteFrames(studio, said.frames, at)
-    return add(studio, { title: 'what was copied', html: said.html, sizes: said.sizes, unpack: (...place) => unpack(...place, said) }, { title: 'Paste', event })
+    return put({ title: 'what was copied', html: said.html, sizes: said.sizes, unpack: (...place) => unpack(...place, said) })
   }
   const packs = said.frames ? said.frames.map((frame) => frame.page) : [said]
   // The app reads no project but the one that is picked: the files of another stay behind.
@@ -73,7 +81,7 @@ async function pasteOurs(studio, said, { event, at, match }) {
   if (said.frames) return pasteFrames(studio, said.frames.map((frame, i) => ({ ...frame, html: undefined, page: come[i] })), at, { dress, match })
   const [one] = come
   one.html = clean(one.html)
-  return add(studio, { title: 'what was copied', html: one.html, sizes: one.sizes, dress, unpack: (...place) => unpack(...place, one, { match }) }, { title: 'Paste', event })
+  return put({ title: 'what was copied', html: one.html, sizes: one.sizes, dress, unpack: (...place) => unpack(...place, one, { match }) })
 }
 
 // pasteFrames puts frames on the board: html is one's page as it is, page what packPage took of it on another board. Two
@@ -85,9 +93,9 @@ function pasteFrames(studio, frames, at, { dress = () => {}, match = false } = {
   const work = (draft) => {
     dress(draft)
     const files = new Map() // the page a frame had -> the one it gets
-    const ids = frames.map(({ title: called, width, height, note, guides, file, html, page, x, y }) => {
+    const ids = frames.map(({ title: called, width, height, note, guides, grid, file, html, page, x, y }) => {
       const there = files.get(file)
-      const id = addFrame(draft, { title: called, width, height, note, guides, ...place({ x, y }), ...(there ? { file: there } : { html }) })
+      const id = addFrame(draft, { title: called, width, height, note, guides, grid, ...place({ x, y }), ...(there ? { file: there } : { html }) })
       const made = draft.data.frames.find((frame) => frame.id === id).file
       if (html === undefined && !there) unpackPage(draft, made, page, { match })
       if (file) files.set(file, made)
