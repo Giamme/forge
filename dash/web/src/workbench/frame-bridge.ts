@@ -282,7 +282,7 @@ function useWholePage(
   frameNow: () => HTMLIFrameElement | null,
   connection: RefObject<Connection | null>,
   key: string,
-  stopped: RefObject<Stopped | null>,
+  stoppedNow: () => Stopped | null,
   broke: (stopped: Stopped | null) => void,
 ) {
   const whole = useMemo(
@@ -299,18 +299,19 @@ function useWholePage(
           if (element) window.setTimeout(dress, 2 * QUIET, element)
         },
         lost: (loss) => {
-          if (stopped.current && !stopped.current.loss) return
+          const stopped = stoppedNow()
+          if (stopped && !stopped.loss) return
           const why = lostWords(loss)
           if (loss.file) report(key, 'script', 'script', why)
           if (!connection.current && !loss.sheet) broke({ why, loss })
         },
       }),
-    [src, reload, frameNow, connection, key, stopped, broke],
+    [src, reload, frameNow, connection, key, stoppedNow, broke],
   )
   useEffect(() => () => whole.stop(), [whole])
   const back = useSocketState() === 'open'
   const comeBack = useEffectEvent(() => {
-    if (stopped.current?.loss) whole.again()
+    if (stoppedNow()?.loss) whole.again()
   })
   useEffect(() => {
     if (back) comeBack()
@@ -437,6 +438,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const { latest, onProject } = useLatest(extension, project, there)
   const [stopped, setStopped] = useState<Stopped | null>(null)
   const why = useRef<Stopped | null>(null) // the same, as it is told
+  const stoppedNow = useCallback(() => why.current, [])
   const broke = useCallback(
     (now: Stopped | null) => {
       why.current = now
@@ -472,7 +474,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     }),
     [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
-  const whole = useWholePage(src, reload, frameNow, connection, key, why, broke)
+  const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
   const again = useCallback(() => whole.again(), [whole])
   const listen = useHello(frameNow, connection, key, env, latest, where, src, whole, broke)
   useFrameEvents(connection, extension, again)
