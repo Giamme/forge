@@ -72,7 +72,8 @@ written), and the reader must never raise because of one.
 | `attempts/<role>-<uuid>/` | one *execution* (below) of the run itself: `parallel` (a `run`) or `verification` |
 | `final-review-<epoch>-<pid>/` | one whole-run review: `qa.input`, `qa.last`, `verdict` (`PASS FAIL UNKNOWN INVALIDATED ACCEPTED`; absent while it runs or when nothing was judged), `qa.infra`, `qa.gate`, `known_issues.md`, `review.meta` (`key=value`: `base tip source spec threshold integration`, `threshold=none` when unset; `integration` is the integration-branch commit the reviewed result contains and is absent on older runs), `tasks.summary`, `attempts/qa-<uuid>/` |
 | `final-review` | a symlink to the newest *published* review dir; `final-review.verdict` a copy of its verdict |
-| `integrate-<epoch>-<pid>/` | one `integrate`: `setup.log`, `merge.log`, `verification.*`, `attempts/verification-<uuid>/`, `final-review/` (a review dir as above) when it ran one, `integrate.result` (`key=value`: `state` `trying`, `conflict`, `checks`, `review`, `moved` or `merged`, `branch`, `parent`, `commit` once merged, `at`) and `conflict.files`, one path per line |
+| `integrated` | a copy of the `integrate.result` of the last `integrate` that merged; all of the run's work is in its `branch` while its `target` is `accepted.integration` |
+| `integrate-<epoch>-<pid>/` | one `integrate`: `setup.log`, `merge.log`, `verification.*`, `attempts/verification-<uuid>/`, `final-review/` (a review dir as above) when it ran one, `integrate.result` (`key=value`: `state` `trying`, `conflict`, `checks`, `review`, `moved` or `merged`, `branch`, `parent`, `target` the run's own commit, `commit` once merged, `at`) and `conflict.files`, one path per line |
 | `tasks/<id>/merged` | exists when the task was merged; its mtime is when |
 | `tasks/<id>/status` | one word: `RUNNING PASS FAIL ERROR INFRA TIMEOUT UNKNOWN INVALIDATED BLOCKED INTERRUPTED NOCHANGES CONFLICT NEEDS_INPUT NEEDS_DECISION IMPLEMENTED`. `IMPLEMENTED` means the member's own work is in and it is waiting for its group's review |
 | `tasks/<id>/attempt` | the current attempt number |
@@ -295,6 +296,8 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `GET /api/runs/<key>/final-reviews/<name>/diff` | `200 DiffDetail` |
 | `GET /api/runs/<key>/adoptions/<name>` | `200 AdoptionDetail`; `<name>` is the `adopt-<e>-<p>` an `adoptions.tsv` row names: `{name, adoption, verdict, threshold, gate, started, ended, duration_s, qa_input, qa_last, known_issues, findings, tests, diff}` (`adoption` is its row in `RunDetail.adoptions`; `diff` says the range's diff is there) |
 | `GET /api/runs/<key>/adoptions/<name>/diff` | `200 DiffDetail` of the range (`range.diff`, else the prompt's fence), the review's findings pinned; unavailable with a reason past the 400 KB inline limit |
+| `GET /api/runs/<key>/diff` | `200 DiffDetail` of everything the run changed so far, read from its repository; `404` for a solo run |
+| `GET /api/runs/<key>/landing` | `200 RunLanding`: the branch the run would be taken into now, and whether it can be; `404` for a solo run |
 | `GET /api/runs/<key>/files` | `200 Files` |
 | `GET /api/runs/<key>/findings` | `200 RunFindings` |
 | `GET /api/runs/<key>/executions/<qa-or-dwarf>/transcript` | `200 ExecutionTranscript` |
@@ -451,6 +454,9 @@ nothing when there is none. Every other response keeps
   `verify`, `integrate`, `retry`...), else the scheduler in `scheduler.live` (`run`). `at` is when it began.
   Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
   an answer) has it and no task `RUNNING`; a run that stopped has not.
+- `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
+  epoch or `null`. Absent before that, and again once the run accepted more work since. A merge made any other way
+  (by hand, through a pull request) is not known here: `RunLanding.has` asks git.
 - `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
   exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
   run it again: the page shows `note` and offers no control that would.
@@ -1213,7 +1219,7 @@ of Findings, in place of the summary), `tests` (as on a TaskDetail review), `tru
 
 | Field | Meaning |
 |---|---|
-| `source.kind` | `task`, `execution` or `final_review`; `id` the task id, execution name or review name |
+| `source.kind` | `task`, `execution`, `final_review` or `run`; `id` the task id, execution name, review name or the run's key |
 | `source.which` | `current` `prev` `committed` `existing` (task), `reviewed` (execution, final review) |
 | `source.execution`, `attempt` | the qa execution whose prompt held the diff (a final review: its newest), its attempt; a task's `current` and `committed` carry the task's attempt, `prev` and `existing` `null` |
 | `source.file` | the file read, relative to the run dir; `null` when none was |
@@ -1232,11 +1238,14 @@ execution's is the last fence of its `qa.prompt` copy; a running one's, of its o
 `qa.delivered`, `.prompt`, then `.input`; a shadow's falls back to its dir's `qa.input`; a
 dwarf's is its attempt's primary review's (same parent, else same attempt). A final review's
 is `combined.diff`, else the fence of its newest execution's `qa.prompt`, then of its
-`qa.input`.
+`qa.input`. A run's is `git diff` from `integration.base` to `accepted.integration` in its repository
+(`source.file` `null`, no `sources`), kept by those two commits; `reason` is `no task has merged yet`, `the
+repository is not there` or `git could not compare the two commits`.
 
 Which findings: a task diff gets every review (primary, the task's own `qa.last` when no copy
 matches it, shadows) of the task's latest attempt; an execution diff that review's (a
-primary's also brings the shadows of its attempt); a final review's its `qa.last`'s.
+primary's also brings the shadows of its attempt); a final review's its `qa.last`'s; a run's the
+published final review's, unless the run accepted more work since (`final_review_outdated`).
 
 Parsing: `git diff --binary` output and plain unified diffs; renames, copies, mode changes,
 `/dev/null`, C-quoted paths (`"a/caf\303\251"`), CRLF, the mnemonic and no-prefix forms.
@@ -1459,6 +1468,25 @@ lines follow, a line was cut, or reaching them took more than 64 MB of reading.
   forge-schedule's rule (equal, one a dir above the other, or either `.`) or that touched a
   file in common (`touched`, sorted); `same_wave` from `waves.tsv`.
 - At most 2,000 files, 300 tasks and 5,000 overlaps; past them `truncated` is true.
+
+## RunLanding (`forge_ui/landing.py`)
+
+`GET /api/runs/<key>/landing`: where `forge integrate` would take the run's work now. Read from git at each request and
+part of no summary: the branch and the changes nobody committed are the user's, and move while the run lies still.
+
+```json
+{"run": "3f9a0c1d2e4b", "gone": false, "branch": "main", "has": false,
+ "dirty": {"total": 2, "paths": ["README.md", "notes.txt"]},
+ "change": {"files": 12, "added": 340, "removed": 25}}
+```
+
+- `gone`: the run's repository is not there (the other fields are `null`).
+- `branch`: the one checked out in it, which `integrate` merges into; `null` when none is, and `integrate` refuses.
+- `has`: whether that branch holds all the work the run accepted, however it got there; `null` before the first merge
+  or when git did not say.
+- `dirty`: what is changed and not committed, on which `integrate` refuses, without forge's own `.forge/memory.md` and
+  `.forge/ledger.tsv`: how many paths, and the first 10. `null` when git did not say.
+- `change`: the files and lines the run changed in all, `.forge` left out; `null` before the first merge.
 
 ## Models
 

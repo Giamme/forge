@@ -1,0 +1,126 @@
+"""Where a finished run's work goes (GET /api/runs/<key>/landing), the whole of what it changed (/diff) and what the run
+list says once forge took it in (RunSummary `landed`), on a real repository."""
+import os
+import subprocess
+from pathlib import Path
+import tempfile
+import unittest
+
+from forge_ui import reader, server
+import run_fixture as F
+
+ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1', GIT_AUTHOR_NAME='Ada', GIT_AUTHOR_EMAIL='ada@example.com',
+           GIT_COMMITTER_NAME='Ada', GIT_COMMITTER_EMAIL='ada@example.com')
+
+
+class Landing(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        base = Path(temp.name)
+        self.repo = base / 'shop'
+        self.repo.mkdir()
+        self.git('init', '-q', '-b', 'main')
+        self.git('config', 'core.autocrlf', 'false')
+        self.save('One', {'a.txt': 'one\ntwo\n', 'old name.txt': 'the same\nlines\nstay\n'})
+        self.base = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '-q', '-b', 'forge/r1-integration')
+        self.save('Two', {'a.txt': 'one\nTWO\n', 'caf\u00e9.txt': 'new\n'})
+        self.accepted = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '-q', 'main')
+        self.plan = base / 'plan'
+        for name, value in {'run_id': 'r1', 'repo': str(self.repo), 'goal.txt': 'Two', 'tasks/t1/status': 'MERGED',
+                            'integration.base': self.base, 'accepted.integration': self.accepted}.items():
+            F.write(self.plan / name, value + '\n')
+        F.write(self.plan / 'tasks.tsv', 't1\t-\tlow\ta.txt\tluna\topus\tTwo\n')
+        self.catalog = reader.Catalog(plans=[self.plan], registry=False)
+        self.key = reader.run_key(self.plan)
+
+    def git(self, *args):
+        return subprocess.run(['git', '-C', str(self.repo), *args], check=True, capture_output=True, text=True, env=ENV).stdout.strip()
+
+    def save(self, message, files):
+        for name, text in files.items():
+            (self.repo / name).write_text(text, encoding='utf-8', newline='\n')
+        self.git('add', '-A')
+        self.git('commit', '-qm', message)
+
+    def get(self, path):
+        return server.api_get(self.catalog, f'/api/runs/{self.key}/{path}')
+
+    def test_the_branch_it_goes_into_and_how_much_it_brings(self):
+        self.assertEqual(self.get('landing'), {
+            'run': self.key, 'gone': False, 'branch': 'main', 'has': False, 'dirty': {'paths': [], 'total': 0},
+            'change': {'files': 2, 'added': 2, 'removed': 1}})
+        self.git('checkout', '-q', '-b', 'mine')
+        self.assertEqual(self.get('landing')['branch'], 'mine')
+        self.git('checkout', '-q', '--detach')
+        self.assertIsNone(self.get('landing')['branch'])
+
+    def test_it_is_there_however_it_got_there(self):
+        self.git('merge', '-q', '--no-ff', '-m', 'By hand', self.accepted)
+        self.assertTrue(self.get('landing')['has'])
+
+    def test_what_forge_would_refuse_on(self):
+        (self.repo / 'a.txt').write_text('mine\n')
+        (self.repo / 'caf\u00e9.txt').write_text('mine\n')
+        self.git('mv', 'old name.txt', 'new name.txt')
+        (self.repo / '.forge').mkdir()
+        (self.repo / '.forge/memory.md').write_text("forge's own\n")
+        dirty = self.get('landing')['dirty']
+        self.assertEqual((sorted(dirty['paths']), dirty['total']), (['a.txt', 'caf\u00e9.txt', 'new name.txt'], 3))
+        for n in range(12):
+            (self.repo / f'{n}.txt').write_text('mine\n')
+        dirty = self.get('landing')['dirty']
+        self.assertEqual((len(dirty['paths']), dirty['total']), (10, 15))
+
+    def test_no_repository_and_no_work_yet(self):
+        F.write(self.plan / 'accepted.integration', '')
+        self.assertEqual({k: self.get('landing')[k] for k in ('has', 'change', 'branch')}, {'has': None, 'change': None, 'branch': 'main'})
+        self.assertEqual((self.get('diff')['available'], self.get('diff')['reason']), (False, 'no task has merged yet'))
+        F.write(self.plan / 'accepted.integration', self.accepted + '\n')
+        F.write(self.plan / 'repo', str(self.repo) + '-gone\n')
+        self.assertEqual(self.get('landing'), {'run': self.key, 'gone': True, 'branch': None, 'has': None, 'dirty': None, 'change': None})
+        F.write(self.plan / 'accepted.integration', 'f' * 40 + '\n')
+        self.assertEqual(self.get('diff')['reason'], 'the repository is not there')
+
+    def test_what_is_no_commit_never_reaches_git(self):
+        F.write(self.plan / 'accepted.integration', '--output=/tmp/x\n')
+        self.assertEqual((self.get('landing')['has'], self.get('landing')['change'], self.get('diff')['available']), (None, None, False))
+
+    def test_the_whole_diff_with_the_final_reviews_findings(self):
+        data = self.get('diff')
+        self.assertEqual([(f['old'], f['new'], f['additions'], f['deletions']) for f in data['files']],
+                         [('a.txt', 'a.txt', 1, 1), (None, 'caf\u00e9.txt', 1, 0)])
+        self.assertEqual((data['source'], data['sources'], data['available'], data['findings']),
+                         ({'kind': 'run', 'id': self.key, 'which': None, 'execution': None, 'attempt': None, 'file': None}, [], True, []))
+        review = 'final-review-1760620000-7'
+        F.write(self.plan / review / 'qa.last', 'VERDICT: FAIL\n- [P1] [CONFIRMED] a.txt:2 shouts\n')
+        F.write(self.plan / review / 'verdict', 'FAIL\n')
+        F.write(self.plan / review / 'review.meta', f'source=review\nintegration={self.accepted}\n')
+        (self.plan / 'final-review').symlink_to(review)
+        [found] = self.get('diff')['findings']
+        self.assertEqual((found['severity'], found['pin']['path'], found['pin']['line']), ('P1', 'a.txt', 2))
+        # What is merged since is not what that review read.
+        self.git('checkout', '-q', 'forge/r1-integration')
+        self.save('Three', {'c.txt': 'three\n'})
+        F.write(self.plan / 'accepted.integration', self.git('rev-parse', 'HEAD') + '\n')
+        self.assertEqual((len(self.get('diff')['files']), self.get('diff')['findings']), (3, []))
+
+    def test_the_list_says_where_it_landed_until_the_run_does_more(self):
+        self.assertNotIn('landed', self.catalog.runs()[0])
+        F.write(self.plan / 'integrated', f'state=merged\nbranch=main\nparent={self.base}\ntarget={self.accepted}\ncommit={self.accepted}\nat=1760621000\n')
+        self.assertEqual(self.catalog.runs()[0]['landed'], {'branch': 'main', 'at': 1760621000.0})
+        self.assertEqual(self.catalog.get(self.key)['landed'], {'branch': 'main', 'at': 1760621000.0})
+        F.write(self.plan / 'accepted.integration', 'c' * 40 + '\n')
+        self.assertNotIn('landed', self.catalog.runs()[0])
+
+    def test_a_solo_run_has_neither(self):
+        solo = F.make_solo(self.plan.parent)
+        catalog = reader.Catalog(plans=[solo], registry=False)
+        for path in ('landing', 'diff'):
+            self.assertIsNone(server.api_get(catalog, f'/api/runs/{reader.run_key(solo)}/{path}'))
+
+
+if __name__ == '__main__':
+    unittest.main()

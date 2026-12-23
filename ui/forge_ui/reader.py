@@ -27,7 +27,7 @@ finally:
     if _inserted and _SCRIPTS in sys.path:
         sys.path.remove(_SCRIPTS)
 
-from forge_ui import checks, diffs, executions, findings, groups, links, repos, skillsets, transcripts
+from forge_ui import checks, diffs, executions, findings, groups, landing, links, repos, skillsets, transcripts
 from forge_ui.findings import verdict as _verdict
 
 
@@ -796,6 +796,10 @@ def _summary(reader, source):
     at_work = _at_work(reader)
     if at_work is not None:
         result['at_work'] = at_work
+    # The branch `forge integrate` took all of its work into. Absent before, and once the run did more since.
+    landed = _landed(reader)
+    if landed is not None:
+        result['landed'] = landed
     # A plan that was planned and never ran waits for its approval (#328). Absent on any other plan.
     if _waits_for_approval(reader, tasks):
         result['approval'] = 'waiting'
@@ -807,6 +811,21 @@ def _summary(reader, source):
                   scripted=scripted, final_review=final_review, final_review_outdated=final_review_outdated,
                   after=after)
     return result, tasks
+
+
+def _landed(reader):
+    """{branch, at} of the last `forge integrate` that took this run in (`integrated`, a copy of its integrate.result),
+    while the commit it took is still all the run accepted; else None."""
+    if not reader.exists('integrated'):
+        return None
+    record = executions.parse_resolved(reader.text('integrated'))
+    if not record.get('target') or record['target'] != reader.line('accepted.integration'):
+        return None
+    try:
+        at = _finite(float(record.get('at') or ''))
+    except ValueError:
+        at = None
+    return dict(branch=record.get('branch') or None, at=at)
 
 
 # What `run` writes as it starts, and what `forge run start` writes before it starts one (scripts/forge-run.py).
@@ -3770,6 +3789,39 @@ def final_review_diff(path, name, source='plan'):
                         _NOT_INLINED if prompted else 'no review prompt yet', [review])
 
 
+# --- where a finished run's work goes ------------------------------------------------------
+
+def run_landing(path, source='plan'):
+    """RunLanding: the branch `forge integrate` would take this run into now, whether the run's work is in it already,
+    what it would refuse on, and how much the run changed. None for a solo run, which has no branch of its own."""
+    reader = _Read(path)
+    if _kind(reader.path) != 'plan':
+        return None
+    found = landing.landing(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
+    return dict(found or dict(branch=None, has=None, dirty=None, change=None), run=run_key(reader.path), gone=found is None)
+
+
+def run_diff(path, source='plan'):
+    """DiffDetail of everything a run changed so far: from where it started to the commit it accepted, read from the
+    repository. Its findings are the published final review's, while that is a review of the same work."""
+    reader = _Read(path)
+    if _kind(reader.path) != 'plan':
+        return None
+    loaded, reason = landing.whole_diff(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
+    reviews, published = [], _published(reader)
+    if published is not None and _published_outdated(reader, _tasks(reader)) is False:
+        # `final-review-<e>-<p>`, or the `final-review` of an `integrate-<e>-<p>`.
+        folder, name = os.path.split(published)
+        ctx = _diff_final(reader, os.path.basename(folder) if name == 'final-review' else name)
+        if ctx is not None:
+            summary = ctx['summary']
+            reviews = [_diff_review('final', None, None, summary['spec'], summary['verdict'], ctx['dir'] + '/qa.last', [],
+                                    summary['execution'])]
+    key = run_key(reader.path)
+    origin = dict(kind='run', id=key, which=None, execution=None, attempt=None, file=None)
+    return _diff_detail(reader, key, origin, [], loaded, reason, reviews)
+
+
 # --- findings: every review's findings of a run, for the stage's marks ---------------------
 
 def _finding_id(review, index):
@@ -4184,6 +4236,12 @@ class Catalog:
 
     def final_review_diff(self, key, name):
         return self._find(key, final_review_diff, name)
+
+    def landing(self, key):
+        return self._find(key, run_landing)
+
+    def run_diff(self, key):
+        return self._find(key, run_diff)
 
     def adoption(self, key, name):
         return self._find(key, adoption_detail, name)
