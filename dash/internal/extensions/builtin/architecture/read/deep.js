@@ -4,7 +4,7 @@
 import { breath, pace } from './breath.js'
 import { broughtAs, packageIn, spread, typeIn, typesIn, usesOf, wiredOf } from './calls.js'
 import { insideOf } from './inside.js'
-import { factsOf, isTest, languageOf } from './languages.js'
+import { factsOf, isComponent, isTest, languageOf } from './languages.js'
 import { baseOf, dirOf } from './resolve.js'
 import { standsIn, Types } from './types.js'
 
@@ -192,6 +192,8 @@ export class Deep {
     if (one.through && (one.through.name.split('.').pop() === name || (name === SELF && one.through.given))) return -1
     const at = one.things.findIndex((thing) => thing.over < 0 && (thing.name === name || (name === SELF && thing.given) || thing.names?.includes(name)))
     if (at >= 0) return at
+    // What a component gives is the whole of it, by whatever name it goes elsewhere.
+    if (isComponent(one.language) && (name === SELF || /^[A-Z]/.test(name))) return -1
     const inner = one.things.findIndex((thing) => thing.name === name && (thing.kind === 'class' || thing.kind === 'type'))
     return inner >= 0 ? inner : null
   }

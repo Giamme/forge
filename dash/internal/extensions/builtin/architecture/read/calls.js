@@ -89,6 +89,13 @@ export function broughtAs(one, name) {
   return one.brought.get(name)
 }
 
+// calledHere are the names that a file has for what another one calls so, that name first. given: what its file gives as
+// its own goes by any name.
+export function calledHere(one, name, given = false) {
+  broughtAs(one, name)
+  return [name, ...[...one.brought].filter(([here, { name: there }]) => here !== name && (there === name || (given && there === 'default'))).map(([here]) => here)]
+}
+
 // aliases are the other names a language's imports give to what they bring: use a::b as c.
 const aliases = (text) => new Map([...text.matchAll(/^[ \t]*(?:pub\s+)?(?:use|import|using)\b[^;\n]*/gm)].flatMap(([line]) => [...line.matchAll(/(\w+)\s+as\s+(\w+)/g)].map(([, name, here]) => [here, name])))
 
@@ -114,6 +121,16 @@ function nameBefore(text, end) {
   return text.slice(from, to)
 }
 
+// What a function called so gives is asked for things of its own: const cart = useCart(), then cart.clear().
+const GIVES = /^use[A-Z]/
+// givenBy are the names, or the lists of names in brackets, that such functions fill in a script: [name, function].
+function* givenBy(text) {
+  for (const m of text.matchAll(/(?:([\w$]+)|\{([^{}]*)\})\s*(?::[^={}]*)?=\s*(?:\w+\(\s*)?(use[A-Z][\w$]*)\s*(?:<[^>()\n]*>)?\(/g)) {
+    // useStore().selection is not what useStore gives.
+    const end = closing(text, m.index + m[0].length - 1)
+    if (end > 0 && !/^\s*\)?\s*(?:\??\.|\[|\()/.test(text.slice(end + 1, end + 40))) yield [m[1], m[2], m[3]]
+  }
+}
 // typed are the variables, fields and arguments that are said to be of a type the file knows: Map(name -> type). This is
 // how one finds out what orders.save(order) calls.
 function typed(inside, isType, language) {
@@ -150,6 +167,7 @@ function saysOf(text, language) {
     return /[!?=<>]/.test(text[end - 1] ?? '') ? '' : nameBefore(text, end)
   }
   for (const { index, 1: type } of text.matchAll(/=\s*(?:await\s+|&\s*)?(?:new\s+)?(?:[\w$]+(?:\.|::))*?(?:New)?([A-Z][\w$]*)\s*(?:<[^>()\n]*>)?(?:\(|\{|::\w+|\.(?:new|create|getInstance|builder|build|instance|shared)\b)/g)) put(before(index), type)
+  if (SCRIPT.has(language)) for (const [name, , from] of givenBy(text)) if (name) put(name, from)
   // order = Order.find(id): what a type gives under its own name is one of it.
   for (const { index, 1: type } of text.matchAll(/=\s*(?:await\s+)?([A-Z]\w*)(?:\.|::|->)\w+/g)) {
     const name = before(index)
@@ -241,7 +259,19 @@ export function typesIn(inside, language) {
   return new Set([...[...keptOf(inside, language).values()].map((type) => type.split('.').pop()), ...own])
 }
 // keptOf are the types of the names in a file, once for each file.
-const keptOf = (inside, language) => (inside.kept ??= typed(inside, (one) => /^(?:\w+\.)?[A-Z]/.test(one), language))
+const keptOf = (inside, language) => (inside.kept ??= typed(inside, (one) => /^(?:\w+\.)?[A-Z]/.test(one) || GIVES.test(one), language))
+// takenIn are the names a script takes out of what such a function gives, const { add, clear: empty } = useCart():
+// Map(name here -> [name there, function]).
+function takenIn(text) {
+  const out = new Map()
+  for (const [, names, from] of givenBy(text)) {
+    for (const one of names?.split(',') ?? []) {
+      const [, there, here = there] = /^\s*([\w$]+)\s*(?::\s*([\w$]+))?/.exec(one) ?? []
+      if (there) out.set(here, [there, from])
+    }
+  }
+  return out
+}
 
 // usesOf answers for each thing of a file what it uses: a list for each, in the order of its lines, of
 //   { own, name }      the place in the list of another thing of the file, with a name where that class is asked for
@@ -450,7 +480,7 @@ function readerOf({ path, inside, links, facts, wired = {}, types: gone }) {
       if (box && inner) take(i, `far ${box.path} ${names[0]}.${inner} ${called}`, { path: box.path, name: called, of: box.name === 'default' ? names[0] : box.name, field: inner }, line, 'call')
       return
     }
-    const known = names.findIndex((name, at) => (at || !self) && far.has(types.get(name)))
+    const known = names.findIndex((name, at) => (at || !self) && far.has(types.get(name)) && !GIVES.test(types.get(name)))
     // A trait of Rust holds nothing, and what the class says of a field itself is not said by the one before it.
     const before = self && language !== 'rs' && !types.has(names[1])
     const type = known >= 0 ? types.get(names[known]) : before ? bases?.find((base) => far.has(base)) : null
@@ -469,6 +499,8 @@ function readerOf({ path, inside, links, facts, wired = {}, types: gone }) {
     if (!locals.has(i)) locals.set(i, localsOf(things[i], text.slice(starts[things[i].line - 1], starts[things[i].end] ?? text.length)))
     return locals.get(i).has(name)
   }
+  // What a component of Vue shows asks for what it holds: its data, what it works out, its methods.
+  const given = things.findIndex((one) => one.given && one.over < 0)
   // Go names what a method belongs to as it likes, and says of the rest where it takes or makes it.
   const part = (i) => text.slice(starts[things[i].line - 1], starts[things[i].end] ?? text.length)
   const self = (i) => {
@@ -477,7 +509,9 @@ function readerOf({ path, inside, links, facts, wired = {}, types: gone }) {
   }
   const typeIs = language === 'go' && gone ? goNames({ path, types: gone, part, tops, far, spaces, self, isLocal }) : null
 
+  const taken = SCRIPT.has(language) ? takenIn(text) : new Map()
   const known = (one) => tops.has(one) || far.has(one)
+  const named = (one) => known(one) || taken.has(one)
   const word = (i, { name, index, of, over, sign, how, tag, symbol, leads }) => {
     const line = lineAt(index)
     const box = classOf(i)
@@ -500,7 +534,10 @@ function readerOf({ path, inside, links, facts, wired = {}, types: gone }) {
         if (at) toFar(i, { path: at, name }, line, how)
       } else {
         const known = tops.has(of) || far.has(of) || of === whole
-        const type = known && !isLocal(i, of) ? of : (types.get(of) ?? (known ? of : null))
+        // What useCart gave is only asked of it where it does something: cart.clear(), not cart.lines.
+        const kept = types.get(of)
+        const said = GIVES.test(kept ?? '') && (how !== 'call' || over?.over) ? undefined : kept
+        const type = known && !isLocal(i, of) ? of : (said ?? (known ? of : null))
         if (type && how !== 'name') member(i, type, name, line, how)
         // this.orders.save(order), where orders is a field of the class this one is made after; order.store.save(order),
         // where it is one of order's: its type is known where that class is written.
@@ -519,7 +556,18 @@ function readerOf({ path, inside, links, facts, wired = {}, types: gone }) {
       toOwn(i, mate, line, language === 'rb' && !symbol ? 'call' : how)
       return
     }
+    if (taken.has(name) && !known(name) && known(taken.get(name)[1]) && (how === 'call' || things[i].kind === 'markup')) {
+      const [there, from] = taken.get(name)
+      member(i, from, there, line, how)
+      return
+    }
     if (isLocal(i, name) && how !== 'new' && !tag) return
+    if (things[i].kind === 'markup' && !known(name) && mates.get(given)?.has(name)) {
+      toOwn(i, mates.get(given).get(name), line, how)
+      return
+    }
+    // Vue's list of the components that it shows, components: { PayButton }, says less than their tags.
+    if (things[i].given && how === 'name' && language === 'vue' && new RegExp(String.raw`<${name}(?![\w$])`).test(inside.text)) return
     // What stands before a dot is told by what stands after it.
     if (leads && (tops.has(name) || far.has(name) || spaces.has(name))) return
     if (tops.has(name)) toOwn(i, tops.get(name), line, how)
@@ -556,7 +604,7 @@ function readerOf({ path, inside, links, facts, wired = {}, types: gone }) {
 
   return (i) => {
     out[i] = new Map()
-    for (const [from, to] of parts[i]) for (const one of wordsOf(text, language, known, from, to)) word(i, one)
+    for (const [from, to] of parts[i]) for (const one of wordsOf(text, language, named, from, to)) word(i, one)
     lines(i)
     const uses = [...out[i].values()].sort((a, b) => a.line - b.line)
     delete out[i]

@@ -35,6 +35,27 @@ export function closing(text, from, most = 4000) {
   return -1
 }
 
+// pieces are the places between the commas of a list, but for those of the lists in it: [[from, to]]; null where a bracket
+// in it is not closed.
+export function pieces(text, from, to) {
+  const out = []
+  let start = from
+  for (let i = from; i < to; i++) {
+    if (text[i] === '"' || text[i] === "'") {
+      const end = text.indexOf(text[i], i + 1)
+      if (end > 0 && end < to && !text.slice(i, end).includes('\n')) i = end
+    } else if ('({['.includes(text[i])) {
+      const end = closing(text, i, to - i + 1)
+      if (end < 0) return null
+      i = end
+    } else if (text[i] === ',') {
+      out.push([start, i])
+      start = i + 1
+    }
+  }
+  return [...out, [start, to]].filter(([a, b]) => text.slice(a, b).trim())
+}
+
 // bodyOf is where the body begins of what is called with the brackets at a place, -1 when it has none: in C a line that
 // only tells that there is such a function looks the same.
 export function bodyOf(text, from) {

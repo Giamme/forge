@@ -7,7 +7,7 @@ import { pace } from './breath.js'
 import { languageOf } from './languages.js'
 
 // The form of the facts: what an older version of the scanner kept is read anew.
-const FORM = 12
+const FORM = 13
 const OWN = '~own'
 const SHELF = 'read'
 const SHARE = 1_500_000 // letters of one file before they are packed: the app writes 2 MB at once

@@ -96,6 +96,65 @@ describe('how far a change is felt', () => {
     const shop = (rate) => ({ ...SHOP, 'api/src/till.ts': `export class Till {\n  open() {\n    return 1\n  }\n  count() {\n    return ${rate}\n  }\n}\nexport const till = new Till()\n` })
     expect((await felt(shop(3), shop(2))).starts.starts.map(({ id }) => id)).toEqual(['Till.count'])
   })
+  it('feels what only a text in backticks, a pattern or a long text says', async () => {
+    const began = async (files, before) => (await felt({ ...SHOP, ...files }, { ...SHOP, ...before })).starts.starts.map(({ id }) => id)
+    const ts = (sql, pattern, more = '') => ({ 'api/src/find.ts': `import { Pool } from 'pg'\n\nconst pool = new Pool()\n${more}\nexport const all = () => pool.query(\`\n  SELECT ${sql}\n  FROM orders\n\`)\n\nexport const isId = (text: string) => /${pattern}/.test(text)\n\nexport const page = (id: string) => \`<b>\${id}</b>\`\n` })
+    expect(await began(ts('id, sum', '^\\d+$'), ts('id', '^\\d+$'))).toEqual(['all'])
+    expect(await began(ts('id', '^\\w+$'), ts('id', '^\\d+$'))).toEqual(['isId'])
+    expect(await began(ts('id', '^\\d+$', '// It keeps `them`.\n'), ts('id', '^\\d+$'))).toEqual([])
+    const py = (sql, about) => ({ 'report/main.py': `import psycopg\n\ndef report(db):\n    \"\"\"${about}\n    \"\"\"\n    return db.execute(\n        \"\"\"\n        SELECT ${sql}\n        FROM orders\n        \"\"\"\n    )\n` })
+    expect(await began(py('id, sum', 'All.'), py('id', 'All.'))).toEqual(['report'])
+    expect(await began(py('id', 'All of them.'), py('id', 'All.'))).toEqual([])
+  })
+  it('takes of a value that holds many by their names only those who ask for one that changed', async () => {
+    const shop = (settings, more = {}) => ({
+      ...SHOP,
+      'api/src/config.ts': `export const config = {\n${settings}\n}\n`,
+      'api/src/tax.ts': "import { config } from './config'\n\nexport const taxed = (sum: number) => sum * config.rate\n",
+      'api/src/mail.ts': "import { config as own } from './config'\n\nexport function send(text: string) {\n  return fetch(own?.mail, { method: 'POST', body: text })\n}\n",
+      'api/src/start.ts': "import { config } from './config'\n\nexport function start() {\n  const { port, rate: tax } = config\n  return [port, tax]\n}\n",
+      'api/src/show.ts': "import { config } from './config'\n\nexport const show = () => JSON.stringify(config)\n",
+      ...more,
+    })
+    const [PORT, RATE, MAIL] = ['  port: 80,', '  rate: 0.2,', "  mail: 'http://mail',"]
+    const was = shop([PORT, RATE, MAIL].join('\n'))
+    const feels = async (after, before = was) => [...(await felt(after, before)).felt.nodes.values()].filter(({ far }) => far === 1).map(({ id }) => id).sort()
+    expect(await feels(shop([PORT, '  rate: 0.22,', MAIL].join('\n')))).toEqual(['show', 'start', 'taxed'])
+    expect(await feels(shop([PORT, RATE, "  mail: 'http://post',"].join('\n')))).toEqual(['send', 'show'])
+    expect(await feels(shop([MAIL, RATE, PORT].join('\n')))).toEqual([])
+    // One that is new is asked for by nobody who was there; one that came from elsewhere may be any of them.
+    expect(await feels(shop([PORT, RATE, MAIL, '  most: 8,'].join('\n')))).toEqual(['show'])
+    expect(await feels(shop([PORT, RATE, MAIL, '  ...process.env,'].join('\n')))).toEqual(['send', 'show', 'start', 'taxed'])
+  })
+  it('tells small values that stand together apart too', async () => {
+    const shop = (values) => ({
+      ...SHOP,
+      'api/src/limits.ts': `${values.join('\n')}\n`,
+      'api/src/tries.ts': "import { TRIES, WAIT as PAUSE } from './limits'\n\nexport const again = (count: number) => count < TRIES\nexport const wait = () => PAUSE\n",
+      'api/src/size.ts': "import * as limits from './limits'\n\nexport const fits = (size: number) => size < limits.SIZE\n",
+    })
+    const [TRIES, WAIT, SIZE] = ['export const TRIES = 3', 'export const WAIT = 100 * TRIES', 'export const SIZE = 4096']
+    const feels = async (after, before) => [...(await felt(shop(after), shop(before))).felt.nodes.values()].filter(({ far }) => far === 1).map(({ id }) => id).sort()
+    expect(await feels([TRIES, WAIT, 'export const SIZE = 8192'], [TRIES, WAIT, SIZE])).toEqual(['fits'])
+    // One that is made of another changes with it.
+    expect(await feels(['export const TRIES = 4', WAIT, SIZE], [TRIES, WAIT, SIZE])).toEqual(['again', 'wait'])
+    // A new one before the others gives the group another name, and changes none of them.
+    expect(await feels(['export const MOST = 9', TRIES, WAIT, SIZE], [TRIES, WAIT, SIZE])).toEqual([])
+    // Two stand each by itself, three as one.
+    expect(await feels([TRIES, 'export const WAIT = 200', SIZE], [TRIES, SIZE])).toEqual(['wait'])
+  })
+  it('and those of a block of Go, where the bracket at its end belongs to none', async () => {
+    const shop = (rows) => ({
+      'go.mod': 'module shop\n\ngo 1.24\n',
+      'money/rates.go': `package money\n\nconst (\n${rows.map((row) => `\t${row}\n`).join('')})\n`,
+      'money/sum.go': 'package money\n\nfunc Sum(net int) int {\n\treturn net * Rate\n}\n\nfunc Many(count int) bool {\n\treturn count > Most\n}\n',
+    })
+    const feels = async (after, before) => [...(await felt(shop(after), shop(before))).felt.nodes.values()].filter(({ far }) => far === 1).map(({ id }) => id).sort()
+    expect(await feels(['Most = 9', 'Rate = 4'], ['Most = 9', 'Rate = 3'])).toEqual(['Sum'])
+    expect(await feels(['Most = 9', 'Rate = 3', 'More = 1'], ['Most = 9', 'Rate = 3'])).toEqual([])
+    // What Go counts goes by its place.
+    expect(await feels(['Least = iota', 'Most', 'Rate'], ['Most = iota', 'Rate'])).toEqual(['Many', 'Sum'])
+  })
   it('knows a new address, and what no test calls', async () => {
     const more = { ...SHOP, 'api/src/server.ts': `${SHOP['api/src/server.ts']}app.delete('/api/orders/:id', drop)\n`.replace('place, refund }', 'drop, place, refund }'), 'api/src/orders.ts': `${SHOP['api/src/orders.ts']}\nexport function drop(req, res) {\n  return move(req.params.id, 'gone')\n}\n` }
     const { atlas, felt: got } = await felt(more)

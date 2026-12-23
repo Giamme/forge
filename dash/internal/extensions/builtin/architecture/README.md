@@ -19,18 +19,21 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows onl
 
 **`read/`, a project's files.** `git.js` asks git. `languages.js` says which files are source, and what the text of one
 says of the architecture; its readers are in `lang/`, one file for a language or some that are alike. `manifests.js`
-reads the packages, `resolve.js` finds where an import leads, `outside.js` which system stands behind a package,
-`wires.js` who calls whose addresses, `pages.js` the addresses a framework takes from the names of files, and `papers.js`
-what a README says of the folders. `hidden.js` knows the letters that do not show, for all that people and an AI are
-shown of the files. `scan.js` puts it together: a *state*. `shares.js` gives every folder its share where
-there are more files than are read. `keep.js` keeps what was read. The work goes on in threads of its own (`aside.js`,
-`worker.js`).
+reads the packages, and with `lang/bundler.js` the short names of folders in the settings of Vite, webpack and their
+like. `resolve.js` finds where an import leads, and what Nuxt brings to a file without one; `outside.js` which system
+stands behind a package, `wires.js` who calls whose addresses, `pages.js` the addresses a framework takes from the
+names of files, with what it loads for a page and lays around it, and `papers.js` what a README says of the folders.
+`hidden.js` knows the letters that do not show, for all that people and an AI are shown of the files. `scan.js` puts it
+together: a *state*. `shares.js` gives every folder its share where there are more files than are read. `keep.js` keeps
+what was read. The work goes on in threads of its own (`aside.js`, `worker.js`).
 
 **`read/`, what is in a file.** `inside.js` cuts a file into its functions, classes and types, and `calls.js` says what
 each of them uses. Both are asked when somebody looks into a file, not when the project is read. `types.js` and
-`lang/gotypes.js` know what a name in Go is of, `near.js` what files of one folder use of each other without an import.
-`deep.js` finds, over all files, which function a call means. On it stand `walk.js`, which goes from a place on to what
-happens there, and `reach.js`, which goes back to who calls it.
+`lang/gotypes.js` know what a name in Go is of, `near.js` what files of one folder use of each other without an import,
+and `markup.js` the code in what a component of Vue, Svelte or Astro shows. Such a file counts as one (`isComponent`):
+who shows it runs all that is in it. `deep.js` finds, over all files, which function a call means. On it stand
+`walk.js`, which goes from a place on to what happens there, and `reach.js`, which goes back to who calls it.
+`members.js` says which names of a value changed, so that a new setting is not felt by all who ask for another one.
 
 **`map/`.** `atlas.js` holds the parts and the links between them at every level, of one state or of two that are
 compared; `things.js` and `ties.js` add what is in the files that are open. On it stand `compare.js` (what a change does,

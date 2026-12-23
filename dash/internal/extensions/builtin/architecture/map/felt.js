@@ -1,6 +1,7 @@
 // felt.js: how far a change is felt: by what calls the functions that changed, and what calls those, up to the pages,
 // the addresses and the commands somebody comes in by (read/reach.js); and which tests would notice. The same is asked of
 // a function nobody changed yet: that is what a change there would reach.
+import { changedIn, sayingOf } from '../read/members.js'
 import { reach, testsOf, wayTo } from '../read/reach.js'
 import { baseOf } from '../read/resolve.js'
 import { doorsOf, flowOf, titleOfDoor } from './found.js'
@@ -13,14 +14,11 @@ const ORDER = ['page', 'route', 'rpc', 'command', 'take', 'start']
 const RUNS = new Set(['function', 'method', 'component', 'class', 'route', 'page', 'command', 'rpc', 'take'])
 export const runs = (thing) => RUNS.has(thing?.kind)
 
-// codeOf is what a thing says without its comments and its spaces: only that is felt.
-const codeOf = (one, thing) => {
-  const rows = (one.said ??= one.text.split('\n'))
-  return linesOf(thing).map((line) => rows[line - 1] ?? '').join('').replace(/\s+/g, '')
-}
+const said = (one, thing) => sayingOf(one, linesOf(thing))
 
 // startsOf are the functions a comparison changed, where a change of theirs is felt: { starts, lines, also, some }
-//   starts  [{ path, id, was, thing }], of a class only its methods where nothing else of it changed
+//   starts  [{ path, id, was, thing, only }], of a class only its methods where nothing else of it changed; only says
+//           which names of a value changed where it holds many (members.js)
 //   lines   Map(path -> Set of the numbers of its lines that changed), of files that were there before
 //   also    the files that ask a table that changed, as reach() takes them
 //   some    [read, all], how many of the changed files were read
@@ -37,12 +35,15 @@ export function startsOf(atlas, inside) {
     read++
     const { path } = after
     const changed = new Set()
+    const then = pairs.find(({ was, old }) => old || was === 'gone')
     for (const one of pairs) {
       const { id, thing, was, old } = one
       if (was !== 'new' && was !== 'changed') continue
       for (const line of linesIn(one)) changed.add(line)
-      if (was === 'changed' && (codeOf(one.one, thing) === codeOf(old.one, old.thing) || !ownIn(one, pairs))) continue
-      const start = { path, id, was, thing }
+      if (was === 'changed' && (said(one.one, thing) === said(old.one, old.thing) || !ownIn(one, pairs))) continue
+      const only = then && changedIn(one.one, thing, then.old?.one ?? then.one, old?.thing)
+      if (only && !only.names.size) continue
+      const start = { path, id, was, thing, ...(only && { only }) }
       starts.push(start)
       if (thing.kind !== 'table') continue
       const own = new Set(linesOf(thing))

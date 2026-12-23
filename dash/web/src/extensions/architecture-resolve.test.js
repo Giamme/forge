@@ -49,6 +49,26 @@ describe('JavaScript and TypeScript', () => {
     expect(linksIn(state)).toEqual(['app/main.ts -> packages/bare', 'app/main.ts -> packages/ui/src/index.ts', 'app/main.ts -> packages/ui/src/parts/card.ts'])
     expect(outsideOf(state)).toEqual([])
   })
+  it('follows the short ways that the settings of a bundler give, each in its own package', () => {
+    const state = readProject({
+      'package.json': `{ "workspaces": ["web", "desk"] }`,
+      'web/package.json': `{ "name": "web" }`,
+      // A helper makes them for the settings that stand further up.
+      'web/build/webpack.base.js': "module.exports = { resolve: { modules: [path.join(__dirname, '../lib'), 'node_modules'], alias: { parts: path.join(__dirname, '../src/parts'), 'vue$': 'vue/dist/vue.js', gone: path.join(__dirname, '../src/gone') } } }",
+      'web/src/main.js': "import 'parts/card'\nimport 'parts'\nimport 'vue'\nimport 'money'\nimport 'gone/x'",
+      'web/src/parts/card.js': '',
+      'web/src/parts/index.js': '',
+      'web/lib/money.js': '',
+      'desk/package.json': `{ "name": "desk", "dependencies": { "parts": "1" } }`,
+      'desk/main.js': "import 'parts/card'",
+    })
+    expect(linksIn(state)).toEqual(['web/src/main.js -> web/lib/money.js', 'web/src/main.js -> web/src/parts/card.js', 'web/src/main.js -> web/src/parts/index.js'])
+    expect(outsideOf(state)).toEqual(expect.arrayContaining(['npm:parts', 'npm:vue']))
+  })
+  it('goes by tsconfig before a bundler', () => {
+    const files = { 'tsconfig.json': `{ "compilerOptions": { "paths": { "@/*": ["./app/*"] } } }`, 'vite.config.ts': "export default { resolve: { alias: { '@': '/src' } } }", 'app/a.ts': '', 'src/a.ts': '', 'src/b.ts': '', 'main.ts': "import '@/a'\nimport '@/b'" }
+    expect(linksIn(readProject(files))).toEqual(['main.ts -> app/a.ts', 'main.ts -> src/b.ts'])
+  })
   it('takes the usual short ways, #imports, and what people said an import stands for', () => {
     const files = {
       'package.json': `{ "imports": { "#lib/*": "./src/lib/*.js" } }`,

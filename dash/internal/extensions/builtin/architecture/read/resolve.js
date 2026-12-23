@@ -189,7 +189,26 @@ export class Finder {
     const [head, tail] = key.split('*')
     return map[key].map((path) => path.replaceAll('*', name.slice(head.length, name.length - tail.length)))
   }
-  // configs are what the tsconfig files over a folder say, with those they extend.
+  // shortened are the short ways that the settings of bundlers give, each file's for the package it stands in: only those
+  // that lead to something of the project. A helper often makes them from a folder further up.
+  shortened() {
+    return this.once('short ways', () =>
+      this.kind('bundler').map(([at, said, path]) => {
+        const over = up(at)
+        const here = (way) => over.map((one) => join(one, way)).find((one) => one !== null && (this.folders.has(one) || this.script(one)))
+        const map = {}
+        for (const [name, way] of said.ways ?? []) {
+          const found = here(way.replace(/\/\*$/, ''))
+          if (found === undefined || !found) continue
+          const own = name.replace(/\/\*$/, '').replace(/\$$/, '')
+          if (!name.endsWith('/*') && !name.endsWith('/')) map[own] ??= [found]
+          if (own === name || name.endsWith('/*')) map[`${own.replace(/\/$/, '')}/*`] ??= [`${found}/*`]
+        }
+        return [this.above('npm', path)?.[0] ?? at, { map, bases: (said.folders ?? []).map(here).filter(Boolean) }]
+      }),
+    )
+  }
+  // configs are what the tsconfig files over a folder say, with those they extend, and then the settings of bundlers.
   configs(folder) {
     return this.once(`configs ${folder}`, () => {
       const all = this.once('ts', () => {
@@ -208,6 +227,9 @@ export class Finder {
         }
       }
       for (const one of up(folder)) for (const [path, said] of all.get(one) ?? []) take(path, said)
+      for (const one of up(folder)) {
+        for (const [at, { map, bases }] of this.shortened()) if (at === one) out.push({ map, at: '' }, ...bases.map((base) => ({ base })))
+      }
       return out.filter(({ at, base }) => (at ?? base) !== null)
     })
   }
@@ -260,8 +282,44 @@ export class Finder {
 
 // ---- where a type stands that a file only names; each answers how to look one up from a file, as a set of files
 
+// Nuxt, and plugins of Vite that do as it does, bring what a project has to its files without an import.
+const BRINGERS = /^(?:nuxt(?:-edge|-nightly|3)?|unplugin-(?:vue-components|auto-import))$/
+// titlesOf are the names of a component by the folders and the file it stands in, under components/: nav/button/Home.vue is
+// NavButtonHome or Home, and status/StatusCard.vue is StatusCard.
+const wordsIn = (name) => name.split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/).filter(Boolean)
+function titlesOf(path) {
+  const steps = path.replace(/\.\w+$/, '').replace(/\.(?:client|server|global|island)$/, '').split('/')
+  const last = steps.pop()
+  const own = last === 'index' ? [] : wordsIn(last)
+  const over = steps.flatMap(wordsIn)
+  const said = (words) => words.map((word) => word.slice(0, 1).toUpperCase() + word.slice(1)).join('')
+  let same = Math.min(over.length, own.length)
+  while (same && said(over.slice(-same)) !== said(own.slice(0, same))) same--
+  return [said([...over.slice(0, over.length - same), ...own]), said(own.length ? own : over.slice(-1))]
+}
+
 const CS = ['cs', 'razor']
 const NAMES = {
+  // The components of a project go by the names of their paths, and what its composables/ and utils/ give by its own.
+  js(from) {
+    const pack = this.above('npm', from)
+    if (!pack || ![...Object.keys(pack[1].needs), ...(pack[1].dev ?? [])].some((name) => BRINGERS.test(name))) return null
+    const all = this.once(`brought to ${pack[0]}`, () => {
+      const map = new Map()
+      const add = (name, path) => map.get(name)?.add(path) ?? map.set(name, new Set([path]))
+      for (const [path, said] of this.facts) {
+        if (pack[0] && !path.startsWith(`${pack[0]}/`)) continue
+        const [, shown] = /(?:^|\/)components\/(.+\.vue)$/.exec(path) ?? []
+        const [title, short] = shown ? titlesOf(shown) : []
+        if (title) add(title, path)
+        if (short && short !== title) add(` ${short}`, path)
+        if (title) continue
+        if (/(?:^|\/)(?:composables|utils|stores|shared)\//.test(path) && !isTest(path)) for (const [, name] of said.names) add(name, path)
+      }
+      return map
+    })
+    return (word) => all.get(word) ?? all.get(` ${word}`)
+  },
   // A C# file sees the types of its own namespace and of those around it, of those it says it uses, and of those its
   // project uses in all files.
   cs(from) {

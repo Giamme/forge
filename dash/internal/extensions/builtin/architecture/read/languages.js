@@ -26,7 +26,7 @@ import { python } from './lang/python.js'
 import { c, css, dart, elixir, graphql, haskell, lua, perl, prisma, proto, shell, sql, swift, terraform, zig } from './lang/rest.js'
 import { ruby } from './lang/ruby.js'
 import { rust } from './lang/rust.js'
-import { component, page, script } from './lang/script.js'
+import { component, js, page, vue } from './lang/script.js'
 import { starts } from './lang/starts.js'
 
 const MOST = { names: 800, uses: 1500, offers: 900, words: 2000 }
@@ -34,9 +34,9 @@ const MOST = { names: 800, uses: 1500, offers: 900, words: 2000 }
 // ---- the languages: their name, the ends of their files, how their comments look, and what reads them
 
 export const LANGUAGES = {
-  ts: { title: 'TypeScript', ends: 'ts tsx mts cts', comments: 'slashes', read: script },
-  js: { title: 'JavaScript', ends: 'js jsx mjs cjs', comments: 'slashes', read: script },
-  vue: { title: 'Vue', ends: 'vue', comments: 'slashes', read: component },
+  ts: { title: 'TypeScript', ends: 'ts tsx mts cts', comments: 'slashes', read: js },
+  js: { title: 'JavaScript', ends: 'js jsx mjs cjs', comments: 'slashes', read: js },
+  vue: { title: 'Vue', ends: 'vue', comments: 'slashes', read: vue },
   svelte: { title: 'Svelte', ends: 'svelte', comments: 'slashes', read: component },
   astro: { title: 'Astro', ends: 'astro', comments: 'slashes', read: component },
   py: { title: 'Python', ends: 'py pyi', comments: 'hash', read: python },
@@ -89,6 +89,8 @@ const TEST = /(^|\/)(tests?|__tests__|specs?|e2e|testing|test[_-]?(data|fixtures
 
 export const isTheirs = (path) => THEIRS.test(path) || MADE.test(path) || (WRITTEN.test(path) && !/\.[cm]?[jt]sx?$/.test(path))
 export const isTest = (path) => TEST.test(path)
+// A file of these languages is a component, its code and what it shows in one: who shows it runs all that is in it.
+export const isComponent = (language) => language === 'vue' || language === 'svelte' || language === 'astro'
 
 // isPacked says whether many files were packed into one, isMade whether its name or its first lines tell that a program
 // wrote it.

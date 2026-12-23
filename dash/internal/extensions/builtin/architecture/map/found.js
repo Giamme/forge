@@ -77,7 +77,16 @@ export function chosen(doors, leans = () => 0) {
 // ---- a way as a flow
 
 const refer = ({ path, id }) => (id ? `${path}#${id}` : path)
-const nameOf = ({ path, thing }) => (thing ? nameOfThing(thing) : baseOf(path))
+// What a component shows is that component, by its file. Where a framework takes an address from the names of files, one of
+// them says little without its folder: orders/[id], checkout/+page.svelte.
+const BLAND = /^(?:index|page|layout|route|\+[\w.-]+|[[$_@].*)$/
+const nameOf = ({ path, thing }) => {
+  const file = baseOf(path)
+  const own = thing && thing.kind !== 'markup'
+  const name = own ? nameOfThing(thing) : file
+  const stem = file.replace(/\.[^.]+$/, '')
+  return BLAND.test(stem) && (!own || (thing.given && name === stem)) && dirOf(path) ? `${baseOf(dirOf(path))}/${name}` : name
+}
 
 // titleOfDoor is what a way is called by where it begins.
 export const titleOfDoor = (atlas, { kind, text, path }) => (kind === 'start' ? `${titleOf(atlas, path)} starts` : kind === 'page' ? `Page ${text}` : text)
@@ -98,6 +107,13 @@ export function flowOf(atlas, deep, door, way) {
     systems: [...new Set(all.flatMap(({ table, system }) => (system ? [`system:${system}`] : table && bases.length === 1 ? [bases[0].id] : [])))].filter((id) => atlas.get(id)),
   })
   const row = (path, line) => deep.all.get(path)?.raw.split('\n')[line - 1]?.trim().slice(0, CODE) ?? ''
+  // A page that goes by the name of its file begins where what it gives does, or what it shows.
+  const begin = () => {
+    const { path, thing } = way.start
+    if (door.kind !== 'page' || (path === door.path && thing && door.line >= thing.top && door.line <= thing.end)) return { path: door.path, line: door.line }
+    return { path, line: (thing ?? deep.all.get(path)?.things.find(({ kind }) => kind === 'markup'))?.line || door.line }
+  }
+  const first = begin()
   const placeOf = (place) => ({ to: refer(place), name: nameOf(place), of: place.thing?.of?.split('.').pop() ?? '', path: place.path, line: place.thing?.line || 1, about: place.thing?.about ?? '' })
   return {
     id: door.id,
@@ -105,13 +121,13 @@ export function flowOf(atlas, deep, door, way) {
     door,
     found: true,
     steps: [
-      { ...placeOf(way.start), ...dataOf(way.data), at: { path: door.path, line: door.line }, code: row(door.path, door.line), far: 0 },
-      ...way.steps.map(({ from, to, line, how, text, far, data }) => ({
+      { ...placeOf(way.start), ...dataOf(way.data), at: first, code: row(first.path, first.line), far: 0 },
+      ...way.steps.map(({ from, to, line, at = { path: from.path, line }, how, text, far, data }) => ({
         from: refer(from),
         ...placeOf(to),
         ...dataOf(data),
-        code: row(from.path, line),
-        at: { path: from.path, line },
+        code: row(at.path, at.line),
+        at,
         ...((how === 'http' || how === 'sent') && text && { via: { kind: how, text } }),
         far,
       })),

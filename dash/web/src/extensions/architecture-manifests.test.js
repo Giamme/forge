@@ -45,6 +45,22 @@ describe('a package', () => {
     expect(isManifest(path)).toBe(true)
     expect(manifestOf(path, text)).toEqual(said)
   })
+  it.each([
+    ['vue.config.js', `const path = require('path')\nfunction at(dir) { return path.join(__dirname, dir) }\nmodule.exports = { chainWebpack: (config) => {\n config.resolve.alias\n   .set('@', at('src'))\n   .set('assets', at('src/assets'))\n   .delete('x')\n   .set('parts', at('src/parts'))\n } }`, { ways: [['@', 'src'], ['assets', 'src/assets'], ['parts', 'src/parts']] }],
+    ['vite.config.ts', `export default defineConfig({ resolve: { alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }, { find: /^~ui\\/(.*)$/, replacement: path.resolve(__dirname, '../ui/src') + '/$1' }, { find: /^(a|b)$/, replacement: 'x' }, { replacement: '/src/shared', find: 'shared' }] } })`, { ways: [['@', './src'], ['~ui/', '../ui/src/'], ['shared', '/src/shared']] }],
+    ['webpack.common.js', `module.exports = { resolve: { modules: [path.resolve(__dirname, 'app'), 'node_modules'], alias: { Utilities: path.resolve(__dirname, 'src/utilities/'), unknown: path.join(paths.appSrc, 'x') } } }`, { ways: [['Utilities', 'src/utilities/']], folders: ['app'] }],
+    ['svelte.config.js', `// alias: { $no: 'no' }\nconst config = { kit: { adapter: adapter(), alias: { $parts: 'src/parts', '$db/*': './src/server/db/*' } } }`, { ways: [['$parts', 'src/parts'], ['$db/*', './src/server/db/*']] }],
+    ['next.config.mjs', `export default { webpack: (config) => { config.resolve.alias['@core'] = path.join(__dirname, 'packages/core/src'); config.resolve.alias.ui = path.join(__dirname, 'ui'); return config } }`, { ways: [['@core', 'packages/core/src'], ['ui', 'ui']] }],
+    ['.babelrc', `{ "plugins": [["module-resolver", { "root": ["./src"], "alias": { "@app": "./src/app" } }]] }`, { ways: [['@app', './src/app']] }],
+    ['vitest.config.ts', `const aliases: Record<string, string> = { '@/': \`\${root}/\` }\nconst root = path.resolve(__dirname, 'app/js')`, { ways: [['@/', 'app/js/']] }],
+  ])('of a bundler are its short ways: %s', (path, text, said) => {
+    expect(isManifest(path)).toBe(true)
+    expect(manifestOf(path, text)).toEqual({ kind: 'bundler', ...said })
+  })
+  it('of a bundler without any says nothing', () => {
+    expect(manifestOf('vite.config.ts', 'export default defineConfig({ plugins: [react()] })')).toBeNull()
+    for (const text of ['alias: {', "alias.set('@', ", "alias['@'] =", 'alias: [{ find: /', 'modules: [']) expect(() => manifestOf('webpack.config.js', text)).not.toThrow()
+  })
   it('of a compose file tells the containers, what they are made of and what they wait for', () => {
     const said = manifestOf('compose.yaml', `services:\n  web:\n    build: ./web\n    depends_on: [api]\n  api:\n    build:\n      context: ./api\n    depends_on:\n      db:\n        condition: service_healthy\n  db:\n    image: postgres:16\nvolumes:\n  data:\n`)
     expect(said.services).toEqual({ web: { build: './web', after: ['api'] }, api: { build: './api', after: ['db'] }, db: { image: 'postgres:16', after: [] } })

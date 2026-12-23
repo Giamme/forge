@@ -2,11 +2,12 @@
 // that comes in, or any function. It goes from function to function as the program does, in the order of the lines, and
 // keeps the way that says something: the one that leads to other parts, to the data, to a message or to a system outside.
 import { RANK } from './calls.js'
-import { isTest } from './languages.js'
+import { isComponent, isTest } from './languages.js'
 import { doneBy } from './lang/data.js'
 import { closing } from './lang/each.js'
 import { controllerOf } from './lang/rails.js'
 import { SQL } from './outside.js'
+import { layoutsOver, loadsBeside } from './pages.js'
 import { dirOf } from './resolve.js'
 
 const FAR = 9 // calls deep
@@ -36,6 +37,8 @@ const LOOPS = /(?:^|_)(?:main|run|loop|serve|listen|start)(?:_|$)|(?:Main|Run|Lo
 // A page that is written in words of its own holds more than its functions, and a widget keeps its state in a class
 // beside it.
 const PAGES = new Set(['vue', 'svelte', 'astro', 'razor', 'html', 'php', 'dart', 'swift'])
+// What a framework calls by its name when it opens a page: the loader of Remix, load and actions of SvelteKit.
+const LOADS = /^(?:loader|action|clientLoader|clientAction|load|actions|getServerSideProps|getStaticProps|getInitialProps|generateMetadata)$/
 
 // What one asks of a job, a mailer or a service that its class has from elsewhere: OrderMailer.deliver_later(order).
 const STARTS = /^(?:perform|dispatch|deliver|call|run|enqueue|delay|execute|invoke|handle|send|apply|start|schedule)/i
@@ -69,9 +72,26 @@ export function answererOf(deep, { path, by }) {
   return other && deep.state.files.has(other) ? other : null
 }
 
-// doorAt is where an address, a page, a command or a message is answered: { path, id, lines }, lines being the part of
-// what holds it that belongs to this one, null for all of it.
-export async function doorAt(deep, { path, line = 1, kind = '', text = '', by }) {
+// loadsOf are the functions a framework calls when it opens a page that stands in some files: [{ path, id, line }].
+async function loadsOf(deep, paths) {
+  const ones = await deep.read([...new Set(paths.flatMap((path) => [path, ...loadsBeside(deep.state, path)]))])
+  return ones.flatMap((one) =>
+    (one?.things ?? []).flatMap((thing, i) => {
+      if (thing.over >= 0 || !LOADS.test(thing.name)) return []
+      const inner = one.things.filter((other) => other.over === i)
+      return (inner.length ? inner : [thing]).map(({ id, line }) => ({ path: one.path, id, line }))
+    }),
+  )
+}
+
+// doorAt is where an address, a page, a command or a message is answered: { path, id, lines, loads }, lines being the
+// part of what holds it that belongs to this one, null for all of it; loads what else runs when a page opens.
+export async function doorAt(deep, door) {
+  const at = await answeredAt(deep, door)
+  const loads = door.kind === 'page' ? (await loadsOf(deep, [door.path, at.path])).filter(({ path, id }) => path !== at.path || (id !== at.id && !at.page)) : []
+  return loads.length ? { ...at, loads } : at
+}
+async function answeredAt(deep, { path, line = 1, kind = '', text = '', by }) {
   const other = answererOf(deep, { path, by })
   if (other) {
     const there = await deep.one(other)
@@ -83,7 +103,11 @@ export async function doorAt(deep, { path, line = 1, kind = '', text = '', by })
   const all = { path, id: '', lines: null, ...(text && { text }) }
   if (!one) return all
   let place = deep.thingAt(one, line)
-  if (kind === 'page' && PAGES.has(one.language) && !(place >= 0 && one.things[place].kind === 'function')) return { ...all, page: true }
+  if (kind === 'page' && PAGES.has(one.language) && !(place >= 0 && one.things[place].kind === 'function')) {
+    // Where the file of a page is empty, the layout beside it shows it all.
+    const layout = !one.things.length && layoutsOver(deep.state, path).find((other) => other.endsWith('.svelte') && dirOf(other) === dirOf(path))
+    return { ...all, path: layout || path, page: true }
+  }
   if (kind === 'take' || kind === 'command') {
     // A class takes it, or is the command: by the method that is made for it.
     if (place < 0 && !one.through) place = one.things.findIndex((of) => of.kind === 'class' && of.over < 0)
@@ -139,7 +163,8 @@ function usesFrom(one, place, lines) {
 //   start  { path, id, thing }
 //   steps  [{ from, to, line, how, text, data, far }] in the order the program takes them: from and to are
 //          { path, id, thing }, line is in the file of from, data is what to does itself to tables and systems outside,
-//          [{ table, verbs, line } | { system, line }], and far says how deep the step is
+//          [{ table, verbs, line } | { system, line }], and far says how deep the step is; at is the line that says
+//          so where that is in another file, { path, line }
 //   data   the same of the place it starts at
 //   left   how many steps were left out, as they say least
 // partOf(path) names the part of the map a file is in: a step into another one says more.
@@ -154,30 +179,33 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
     if (!crowds.has(path)) crowds.set(path, usersOf(deep, path).size > CROWD)
     return crowds.get(path)
   }
-  const make = ({ path, id, lines = null, made = false, verbs = false }, far) => {
+  const make = ({ path, id, lines = null, made = false, verbs = false, page = false }, far) => {
     const found = at(path, id)
     if (!found) return null
-    const node = { ...found, far, lines, made, verbs, kids: [], ends: [] }
+    const node = { ...found, far, lines, made, verbs, page, kids: [], ends: [] }
     all.set(key(node), node)
     return node
   }
   await deep.one(start.path)
   const first = make(start, 0)
   if (!first) return { start, steps: [], data: [], nodes: 0, left: 0 }
-  first.page = !!start.page
+  // What the framework calls beside it is told by the line it begins on.
+  const loads = (start.loads ?? []).map(({ path, id, line }) => ({ ...(path === start.path ? { own: first.one.places.get(id) } : { path, name: id }), loads: { path, id }, at: { path, line }, line, lines: [line], times: 1, how: 'name' }))
 
   // ---- what leads where, one depth after the other: all files of one are read together
 
   let next = [first]
   for (let far = 0; next.length && far < FAR && all.size < nodes; far++) {
-    const asked = next.flatMap((node) => [...filters(node), ...placesOf(deep, node).flatMap((place) => usesFrom(node.one, place, node.lines))].map((use) => ({ node, use })))
+    const asked = next.flatMap((node) => [...filters(node), ...(node === first ? loads : []), ...placesOf(deep, node).flatMap((place) => usesFrom(node.one, place, node.lines))].map((use) => ({ node, use })))
     const ways = asked.filter(({ use }) => use.path && use.how !== 'mark' && use.how !== 'type')
     await deep.led(ways.map(({ use }) => use))
     // Where each of them goes on is asked of all at once too.
     const led = await Promise.all(asked.map(async ({ node, use }) => {
       if (use.system || use.table || use.how === 'mark' || use.how === 'type' || (node.one.language === 'rb' && use.how === 'name' && !use.filter)) return null
-      const found = use.own !== undefined ? { path: node.path, id: node.one.things[use.own].id, sure: !use.name } : deep.leads(use)
-      if (found.wants || (!found.id && !use.answered && !deep.all.get(found.path)?.through)) return null
+      const found = use.loads ? { ...use.loads, sure: true } : use.own !== undefined ? { path: node.path, id: node.one.things[use.own].id, sure: !use.name } : deep.leads(use)
+      const there = deep.all.get(found.path)
+      if (!found.wants && found.path !== node.path && !use.answered && isComponent(there?.language) && (!found.id || there.things[there.places.get(found.id)].given)) return { found, to: { path: found.path, id: '', page: true } }
+      if (found.wants || (!found.id && !use.answered && !there?.through)) return null
       return { found, to: await landed(deep, found, use, node === first && !!node.lines) }
     }))
     next = []
@@ -190,7 +218,7 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
       const outside = found.id ? deep.systemsOf(found.path, found.id) : []
       for (const system of outside) node.ends.push({ system, line: use.line })
       // Asked for something that is not written there, orders.Context.Orders: that says nothing but where it was asked.
-      const asks = !found.sure && !use.answered && use.how !== 'new'
+      const asks = !found.sure && !use.answered && use.how !== 'new' && !to?.page
       if (outside.length || !to || isTest(to.path) || (to.path === node.path && to.id === node.id) || (asks && !to.keeps && to.path === found.path && to.id === found.id)) continue
       const known = all.get(key(to))
       const kid = known ?? (all.size < nodes ? make(to, far + 1) : null)
@@ -253,15 +281,16 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
   const tell = (node, far) => {
     const asks = node.ends.some(({ table }) => table) // it says itself what it wants of the database
     for (const { to, use } of [...node.kids].sort((a, b) => a.use.line - b.use.line)) {
-      if (been.has(to) || (use.how !== 'name' && small(to))) continue
+      const over = use.how === 'http' || use.how === 'sent' // to another program: that is told, however short it is there
+      if (been.has(to) || (use.how !== 'name' && !over && small(to))) continue
       const there = reaches(to)
       if (asks && there.size && [...there].every((one) => DATABASES.has(one))) continue
       const other = partOf(to.path) !== partOf(node.path)
-      const own = worth.get(to) + (use.how === 'sent' || use.how === 'http' ? 3 : 0) + (other && !crowded(to.path) ? 1 : 0) + (broad ? breadth(node, to) : 0)
+      const own = worth.get(to) + (over ? 3 : 0) + (other && !crowded(to.path) ? 1 : 0) + (broad ? breadth(node, to) : 0)
       // What answers an address is told in any case.
       if (own < 1 && !(node === first && node.lines && use.how === 'name')) continue
       been.add(to)
-      steps.push({ from: node, to, line: use.line, how: use.how, text: use.text, far, data: dataOf(to), worth: own })
+      steps.push({ from: node, to, line: use.line, at: use.at, how: use.how, text: use.text, far, data: dataOf(to), worth: own })
       tell(to, far + 1)
     }
   }
@@ -306,7 +335,7 @@ export async function walk(deep, start, { most = STEPS, nodes = NODES, partOf = 
   return {
     start: plain(first),
     data: dataOf(first),
-    steps: steps.filter((step) => kept.has(step)).map(({ from, to, line, how, text, data, far }) => ({ from: plain(from), to: plain(to), line, how, far, data, ...(text && { text }) })),
+    steps: steps.filter((step) => kept.has(step)).map(({ from, to, line, at, how, text, data, far }) => ({ from: plain(from), to: plain(to), line, how, far, data, ...(text && { text }), ...(at && { at }) })),
     nodes: all.size,
     left: steps.length - kept.size,
   }
@@ -330,6 +359,12 @@ function filters({ one, thing, path }) {
 // placesOf are the places of a node's own code: of a class as a whole its constructor and what it is asked for.
 function placesOf(deep, { one, id, thing, page, made, verbs }) {
   const place = id ? one.places.get(id) : -1
+  // Of a component what it shows, what runs when it is made, and the functions that nothing in it asks for: one comes to
+  // the others from there.
+  if (page && isComponent(one.language)) {
+    const asked = new Set(one.uses.flatMap((uses, i) => uses.flatMap(({ own }) => (own === undefined || own === i ? [] : [own]))))
+    return one.things.flatMap(({ kind }, i) => (asked.has(i) && HOLDS.has(kind) ? [] : [i]))
+  }
   // Of a page all that is in it: what it shows, what it does when it opens, and then what it does when asked.
   if (page) {
     const own = one.things.flatMap((_, i) => [i])
@@ -351,6 +386,7 @@ function keepsOf(one, place, name) {
 async function landed(deep, found, use, door = false) {
   const one = deep.all.get(found.path)
   if (!one) return null
+  if (use.loads) return { ...use.loads, lines: null }
   if (use.answered) {
     const place = one.places.get(found.id)
     const thing = one.things[place]

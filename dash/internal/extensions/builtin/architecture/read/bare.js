@@ -31,11 +31,14 @@ export function* found(text, kind) {
   for (const match of text.matchAll(KINDS[kind])) yield { at: match.index, words: match[0], comment: isComment[kind].test(match[0]) }
 }
 
-export function bare(text, kind) {
+// With words those texts stay too, as they count when two states of a file are set beside each other. What Python and
+// Elixir say of a thing in such a text is a comment all the same.
+export function bare(text, kind, { words = false } = {}) {
   const comments = isComment[kind]
   if (!comments) return text
-  return text.replace(KINDS[kind], (found) => {
+  return text.replace(KINDS[kind], (found, ...more) => {
     if (comments.test(found)) return blank(found)
+    if (words) return kind === 'hash' && isAbout(text, more.at(-2), found) ? blank(found) : found
     // The words of a long text: a shell's strings hold its commands and stay.
     if (kind === 'shell' || !found.includes('\n')) return found
     // An address may be put together over some lines: `/orders/${id}${query({ ... })}`.
@@ -44,11 +47,22 @@ export function bare(text, kind) {
   })
 }
 
+const isAbout = (text, at, found) => {
+  const [, head] = /^("""|''')/.exec(found) ?? []
+  const before = head && text.slice(Math.max(0, at - 400), at)
+  if (!head) return false
+  if (/@(?:module|type)?doc\s+$/.test(before)) return true
+  // It stands by itself on its line, under the one that begins what it is about, or first in the file.
+  const over = before.replace(/#[^\n"']*\n\s*$/, '').trimEnd()
+  return /(?:^|\n)[^\S\n]*$/.test(before) && (over.endsWith(':') || (!over && at < 400))
+}
+
 // bareScript does the same for JavaScript where the code is read more closely: what a text in backticks fills in,
 // `${price(order)}`, is code, however deep such texts stand in each other, and only its words are blanked out. A tag
 // that takes such a text, html`...`, is left as what it is, a function that is called: html(...).
 const TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|(?<=(?:^|[(,=:[!&|?{;\n]|=>|\breturn|\bcase)[ \t]*)\/(?![*/>])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*|[`{}]/g
-export function bareScript(text) {
+export function bareScript(text, { words: whole = false } = {}) {
+  const hide = whole ? (some) => some : blank
   let out = ''
   let done = 0
   const deep = [] // for each text in backticks that is open: how many braces stand open in what it fills in
@@ -60,9 +74,9 @@ export function bareScript(text) {
   const words = (from) => {
     let i = from
     while (i < text.length && text[i] !== '`' && !(text[i] === '$' && text[i + 1] === '{')) i += text[i] === '\\' ? 2 : 1
-    take(Math.min(i, text.length), blank)
+    take(Math.min(i, text.length), hide)
     if (text[i] !== '`') {
-      take(i + 2, blank)
+      take(i + 2, hide)
       return i + 2
     }
     const { call } = deep.pop()
@@ -86,7 +100,7 @@ export function bareScript(text) {
       if (deep.length && deep.at(-1).braces-- === 0) {
         deep.at(-1).braces = 0
         take(index)
-        take(index + 1, blank)
+        take(index + 1, hide)
         TOKEN.lastIndex = words(done)
       }
     } else if (found.startsWith('//') || found.startsWith('/*')) {
@@ -95,7 +109,7 @@ export function bareScript(text) {
     } else if (found[0] === '/') {
       // What a pattern looks for is no code either.
       take(index + 1)
-      take(index + found.length, blank)
+      take(index + found.length, hide)
     }
   }
   take(text.length)

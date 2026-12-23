@@ -1,15 +1,16 @@
 // pages.js: addresses that no file says of itself, because a framework takes them from the names of its files and
 // folders: the pages and endpoints of Next.js, SvelteKit, Nuxt, Astro, Remix and Expo, and the commands of Django. Where
 // a project shows its pages by a rule of its own they go by their names: CheckoutPage, ForYouScreen.
-import { isTest, languageOf } from './languages.js'
+import { isComponent, isTest, languageOf } from './languages.js'
 import { baseOf, dirOf } from './resolve.js'
 
 const VERBS = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/
 const bare = (path) => path.replace(/\.[^./]+$/, '')
 
-// step writes one folder or file as an address has it: [id] is :id, [...all] a star, (group) and @slot nothing.
+// step writes one folder or file as an address has it: [id] is :id, @[name] is @:name, [...all] a star, (group) and @slot
+// nothing.
 function step(name) {
-  if (/^\(.*\)$/.test(name) || name.startsWith('@') || name === 'index') return ''
+  if (/^\(.*\)$/.test(name) || /^@[^[]*$/.test(name) || name === 'index') return ''
   if (/^\[{1,2}\.\.\./.test(name) || name === '$') return '*'
   return name
     .replace(/^\(\.+\)/, '')
@@ -74,6 +75,22 @@ const FRAMEWORKS = [
   },
 ]
 
+// loadsBeside are the files whose functions a framework calls when it opens a page that stands in another: those of
+// SvelteKit; and layoutsOver those it shows around it, the nearest first, with what they load.
+const some = (state, paths) => paths.filter((path) => state.files.has(path))
+export function loadsBeside(state, path) {
+  if (!/^\+(?:page|layout)\.svelte$/.test(baseOf(path))) return []
+  return some(state, ['.ts', '.js', '.server.ts', '.server.js'].map((end) => path.replace(/\.svelte$/, end)))
+}
+export function layoutsOver(state, path) {
+  const [, root] = /^((?:.*\/)?(?:app|routes))\/(?:.*\/)?(?:page\.[jt]sx?|\+page\.svelte)$/.exec(path) ?? []
+  if (!root) return []
+  const names = path.endsWith('.svelte') ? ['+layout.svelte', '+layout.ts', '+layout.js', '+layout.server.ts', '+layout.server.js'] : ['layout.tsx', 'layout.jsx', 'layout.js', 'template.tsx', 'template.jsx']
+  const out = []
+  for (let dir = dirOf(path); dir.length >= root.length; dir = dirOf(dir)) out.push(...some(state, names.map((name) => `${dir}/${name}`)))
+  return out
+}
+
 // screenOf is what a page goes by that only its name tells of: 'For You' of ForYouScreen; null for what is none. In an app
 // for a phone its file is called as it is.
 function screenOf(path, language, name) {
@@ -110,7 +127,7 @@ export function pagesOf({ facts, finder }) {
       const at = folder.exec(rest)
       const found = at && look(rest.slice(at[0].length), at)
       if (!found) continue
-      const line = said.names[0]?.[0] ?? 1
+      const line = isComponent(language) ? 1 : (said.names[0]?.[0] ?? 1)
       if (found.page !== undefined) add(path, [[line, 'page', found.page]])
       else if (found.route) add(path, [[line, 'route', `${found.route} ${found.at}`]])
       else {

@@ -39,8 +39,12 @@ const onlyTypes = (words) => {
   return !!names?.length && names.every((name) => name.startsWith('type '))
 }
 
-export function script(text, lines, out) {
-  each(text, lines, JS.from, ([, , type, words, , spec], line) => out.use(line, spec, type || onlyTypes(words) ? 'type' : '', clause(words)))
+// asked hears what each import takes, as it is written.
+export function script(text, lines, out, asked = []) {
+  each(text, lines, JS.from, ([, , type, words, , spec], line) => {
+    asked.push(words)
+    out.use(line, spec, type || onlyTypes(words) ? 'type' : '', clause(words))
+  })
   each(text, lines, JS.bare, ([, , spec], line) => out.use(line, spec))
   each(text, lines, JS.late, ([, how, , spec], line) => out.use(line, spec, how === 'import' ? 'late' : ''))
   each(text, lines, JS.url, ([, , spec], line) => out.use(line, spec, 'late'))
@@ -75,6 +79,29 @@ export function script(text, lines, out) {
   each(text, lines, JS.procedure, ([, name], line) => out.offer(line, 'rpc', name), /rocedure\b/)
 }
 
+// Nuxt brings what a project has to its files without an import: components by their tags, <StatusCard> or <status-card>,
+// and functions and values by their names. unasked lists what a file names so and neither imports nor makes itself.
+const TAG = /<(?:([A-Z]\w*)|([a-z]\w*(?:-\w+)+))(?=[\s/>])/g
+const CALLED = /(?<![\w$.#@])([a-z_$][\w$]*)(?:\s*(?:<[^<>()\n]*(?:<[^<>()\n]*>[^<>()\n]*)*>)?\(|\??\.value\b)/g
+const MADE = /\b(?:const|let|var|function\s*\*?|class)\s+([\w$]+)|\b(?:const|let|var)\s*[{[]([^}\]=]*)[}\]]/g
+// Those everybody calls: the words of the language and of Vue.
+const COMMON = /^(?:if|for|while|switch|catch|return|await|typeof|function|super|import|require|parse(?:Int|Float)|(?:set|clear)(?:Timeout|Interval)|structuredClone|fetch|define(?:Props|Emits|Expose|Model|Slots|Options)|withDefaults|ref|shallowRef|toRefs?|unref|computed|reactive|readonly|watch(?:Effect)?|nextTick|on(?:Before)?(?:Mount|Unmount|Update)(?:ed)?|provide|inject|h)$/
+// A script that calls one of these and does not say from where is brought them.
+const BRINGS = /(?<![\w$.])(define(?:Nuxt\w+|(?:Cached)?EventHandler|Store|PageMeta)|use(?:NuxtApp|RuntimeConfig|State|Fetch|LazyFetch|AsyncData|Route|Router|Head)|navigateTo|\$fetch|ref|shallowRef|computed|reactive)\s*(?:<[^()\n]*>)?\(/g
+const large = (name) => name.split('-').map((part) => part.slice(0, 1).toUpperCase() + part.slice(1)).join('')
+function unasked(text, lines, out, { asked, vue = false }) {
+  const calls = vue ? [] : [...text.matchAll(BRINGS)]
+  if (!vue && !calls.length) return
+  const own = new Set()
+  const add = (list) => list.split(',').forEach((one) => own.add(/([\w$]+)\s*$/.exec(one)?.[1]))
+  for (const words of asked) add(words.replace(/[{}]/g, ','))
+  if (!vue && !calls.some(([, name]) => !own.has(name))) return
+  for (const [, name, list] of text.matchAll(MADE)) add(name ?? list.replace(/\s*=[^,]*/g, ''))
+  const word = (name, line) => own.has(name) || COMMON.test(name) || out.word(line, name)
+  if (vue) each(text, lines, TAG, ([, name, small], line) => word(name ?? large(small), line))
+  each(text, lines, CALLED, ([, name], line) => word(name, line))
+}
+
 // A page made of markup and scripts: the scripts are read, and what the markup loads.
 export function page(text, lines, out) {
   each(text, lines, /<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi, ([, spec], line) => out.use(line, spec))
@@ -82,7 +109,17 @@ export function page(text, lines, out) {
   // A template is filled into another by its name: of Django and Jinja, or of Thymeleaf.
   each(text, lines, /\{%-?\s*(?:extends|include|import|from)\s+["']([\w./-]+)["']|~\{\s*([\w/-]+)\s*::/g, ([, whole, bare], line) => out.use(line, whole ?? `${bare}.html`, 'name'))
 }
-export const component = (text, lines, out) => {
-  script(text, lines, out)
+export const component = (text, lines, out, asked = []) => {
+  script(text, lines, out, asked)
   page(text, lines, out)
+}
+export const vue = (text, lines, out) => {
+  const asked = []
+  component(text, lines, out, asked)
+  unasked(text, lines, out, { asked, vue: true })
+}
+export const js = (text, lines, out) => {
+  const asked = []
+  script(text, lines, out, asked)
+  unasked(text, lines, out, { asked })
 }

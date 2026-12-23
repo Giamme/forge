@@ -4,7 +4,8 @@
 import { bare, bareScript } from './bare.js'
 import { bodyOf, closing, extents } from './lang/each.js'
 import { definesOf, WORDS } from './lang/defines.js'
-import { factsOf, languageOf, LANGUAGES } from './languages.js'
+import { factsOf, isComponent, languageOf, LANGUAGES } from './languages.js'
+import { codeIn } from './markup.js'
 import { baseOf } from './resolve.js'
 
 const MOST = 1200 // things of one file: a longer list is no longer read by anybody
@@ -18,21 +19,35 @@ const isArrow = (rest) => {
   const from = rest.replace(/^async\b\s*/, '').replace(/^<(?:[^<>]|<[^<>]*>)*>\s*/, '')
   if (/^[\w$]+\s*=>/.test(from)) return true
   if (from[0] !== '(') return false
-  const end = closing(from, 0)
+  const end = closing(from, 0, 20_000)
   return end > 0 && /^\s*(?::(?:[^={;]|\{[^}]*\}|=(?=>))+?)?=>/.test(from.slice(end + 1, end + 300))
 }
 const isFunction = (rest) => /^(?:async\s+)?function\b/.test(rest) || isArrow(rest)
 // whatIs tells what stands after `const name =`: a function, a class, an object that may hold functions, what another
-// file gives, or a plain value. One that is handed to a wrapper, such as memo(() => ...), is still what it is.
-export function whatIs(text) {
+// file gives, or a plain value. One that is handed to a wrapper, such as memo(() => ...), is still what it is, and so is
+// one in brackets, (async () => { ... }) satisfies Load, unless something is done with it at once. more is a longer piece of
+// the text, for what takes a page of arguments.
+export function whatIs(text, more = text) {
   const rest = text.trimStart()
   if (/^(?:await\s+)?(?:import|require)\s*\(/.test(rest)) return 'import'
   const of = (some) => (isFunction(some) ? 'function' : /^class\b/.test(some) ? 'class' : some[0] === '{' ? 'object' : 'value')
   const own = of(rest)
   if (own !== 'value') return own
+  if (rest[0] === '(') {
+    const whole = more.trimStart()
+    if (isArrow(whole)) return 'function'
+    const end = closing(whole, 0, 60_000)
+    return end > 0 && ALONE.test(whole.slice(end + 1, end + 60)) ? of(whole.slice(1).trimStart()) : 'value'
+  }
   const call = /^(?:await\s+)?(?:new\s+)?([\w$.]+)(?:<(?:[^<>()]|<[^<>]*>)*>)?\(\s*/.exec(rest)
-  return call && !RUNS.test(call[1]) ? of(rest.slice(call[0].length)) : 'value'
+  if (!call || RUNS.test(call[1])) return 'value'
+  const first = rest.slice(call[0].length)
+  // defineStore('cart', { ... }) says its name before what it is.
+  return of(MAKES.test(call[1]) ? first.replace(/^(?:"[^"\n]*"|'[^'\n]*')\s*,\s*/, '') : first)
 }
+const MAKES = /(?:^|\.)(?:define|create|make|with)\w*$/
+// What comes after a bracket whose content is meant as it is: the end of its line, another value, or its type.
+const ALONE = /^(?!\s*(?:\(|\[|\??\.|`))[ \t]*(?:$|[\n;,)}\]]|as\b|satisfies\b)/
 // Those that call what they are handed at once: what they give is a value.
 const RUNS = /(?:\.(?:map|flatMap|filter|reduce|reduceRight|find|findLast|findIndex|some|every|sort|toSorted|forEach|then|catch|finally|from|fromEntries)|^(?:useMemo|useState|setTimeout|setInterval|Promise|.*\.Promise))$/
 
@@ -40,7 +55,7 @@ const RUNS = /(?:\.(?:map|flatMap|filter|reduce|reduceRight|find|findLast|findIn
 const TOLD = /__(?:attribute__|declspec)\s*\(\((?:[^()]|\([^()]*\))*\)\)|__declspec\s*\([^()]*\)/g
 
 // pastType is the place after the = that ends the type of a value.
-function pastType(text, from) {
+export function pastType(text, from) {
   for (let i = from; i < Math.min(text.length, from + 3000); i++) {
     if (text[i] === '=' && text[i + 1] !== '>') return i + 1
     if (text[i] === ';') return text.length
@@ -50,16 +65,28 @@ function pastType(text, from) {
 }
 
 // scripts is the text of a page with only its scripts left, each in its place.
+const SCRIPTS = /<script\b[^>]*>([\s\S]*?)<\/script>|^---\n([\s\S]*?)\n---/gm
 const scripts = (text) => {
   let out = ''
   let from = 0
-  for (const m of text.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>|^---\n([\s\S]*?)\n---/gm)) {
+  for (const m of text.matchAll(SCRIPTS)) {
     const inner = m[1] ?? m[2]
     const at = m.index + m[0].indexOf(inner)
     out += text.slice(from, at).replace(/[^\n]/g, ' ') + inner
     from = at + inner.length
   }
   return out + text.slice(from).replace(/[^\n]/g, ' ')
+}
+
+const plainly = (whole) => (whole.startsWith('\uFEFF') ? whole.slice(1) : whole).replace(/\r\n?/g, '\n')
+
+// uncommented is what a file says: its text without its comments, each thing in its place, with all the words of its texts and
+// patterns. Where that is the same, nothing changed that anybody feels.
+export function uncommented(path, whole) {
+  const id = languageOf(path)
+  const raw = plainly(whole)
+  if (!isComponent(id)) return SCRIPT.has(id) ? bareScript(raw, { words: true }) : bare(raw, LANGUAGES[id]?.comments, { words: true })
+  return bare(raw, 'markup').replace(SCRIPTS, (all, one, two) => all.replace(one ?? two, () => bareScript(one ?? two, { words: true })))
 }
 
 // insideOf answers { things, through, text }, text without its comments. A thing is
@@ -69,19 +96,19 @@ const scripts = (text) => {
 //   over   the place in the list of the one that holds it, -1 for none; of its name
 //   top    the first line with what is said of it, line the one it begins on, end the last; more: [[from, to]], further
 //          lines of a type whose methods are written beside it
-//   names  those of a few small values that stand together
+//   names  those of a few small values that stand together; lines: where each of them begins
 //   offers what it answers, [[line, kind, text]]
 // through is the one class that a file is all about: its methods stand for the file, and it is not listed.
 export function insideOf(path, whole) {
   const id = languageOf(path)
   const how = definesOf(id)
-  const raw = (whole.startsWith('\uFEFF') ? whole.slice(1) : whole).replace(/\r\n?/g, '\n')
+  const raw = plainly(whole)
   const plain = () => {
     const last = raw.trimEnd().split('\n').length
     return raw.trim() ? [{ id: 'text', name: baseOf(path), kind: 'text', of: '', over: -1, more: [], top: 1, line: 1, end: last }] : []
   }
   if (!how) return { things: plain(), through: null, text: raw }
-  const mixed = id === 'vue' || id === 'svelte' || id === 'astro'
+  const mixed = isComponent(id)
   // The scripts of a page are read by themselves: an apostrophe in its words begins no string.
   const text = SCRIPT.has(id) ? bareScript(mixed ? scripts(raw) : raw) : bare(raw, LANGUAGES[id].comments)
   const { lines, deep, end } = extents(text, how)
@@ -156,8 +183,9 @@ export function insideOf(path, whole) {
       let as = ways
       if (ways.ask) {
         const at = starts[n - 1] + match[0].length
-        const rest = ways.typed ? text.slice(pastType(text, at), pastType(text, at) + 1200) : text.slice(at, at + 1200)
-        const is = whatIs(rest)
+        const from = ways.typed ? pastType(text, at) : at
+        const rest = text.slice(from, from + 1200)
+        const is = whatIs(rest, text.slice(from, from + 60_000))
         if (is === 'import') break
         if (ways.whole && /^\s*[\w$.]+\s*(?:;|\n|$)/.test(rest)) {
           given = rest.trim().match(/^[\w$]+/)[0]
@@ -191,13 +219,13 @@ export function insideOf(path, whole) {
     let name = found.name
     if (!name) {
       if (ways.tail) name = /\}\s*\*?(\w+)/.exec(lines[last - 1])?.[1]
-      else if (found.kind === 'values') name = [...lines.slice(n, last)].map((line) => how.each?.exec(line)?.[1]).filter(Boolean)
+      else if (found.kind === 'values') name = lines.slice(n, last).flatMap((line, i) => (how.each?.test(line) ? [[how.each.exec(line)[1], n + 1 + i]] : []))
       else name = stemOf(path)
       if (!name?.length) continue
     }
     const over = member ? box.at : -1
     if (Array.isArray(name)) {
-      add({ name: name[0], names: name, kind: 'values', line: n, end: last })
+      add({ name: name[0][0], names: name.map(([one]) => one), lines: name.map(([, line]) => line), kind: 'values', line: n, end: last })
       n = last
       continue
     }
@@ -266,8 +294,19 @@ export function insideOf(path, whole) {
   rest(inside, lines, id)
   lift(inside)
   name(inside, { id, path })
+  if (mixed) inside.text = laidOver(text, codeIn(id, raw))
   if (!inside.things.length) inside.things = plain()
   return inside
+}
+
+// laidOver puts two texts of the same shape over each other: where the one has something, the other is blank.
+function laidOver(one, other) {
+  const rows = other.split('\n')
+  const both = (a, b) => Array.from(a, (_, i) => (a[i] === ' ' ? b[i] : a[i])).join('')
+  return one
+    .split('\n')
+    .map((row, i) => (!row.trim() ? rows[i] : rows[i].trim() ? both(row, rows[i]) : row))
+    .join('\n')
 }
 
 // placeOf is the line a place is on, of which the first is 1.
@@ -424,9 +463,9 @@ function saidOf(thing, { written, lines, text, starts, id }) {
 // doors gives each thing what it answers; what no function holds, such as router.get('/orders', list), is one itself.
 function doors(inside, offers, reach) {
   const { things } = inside
-  const around = (line) => {
+  const around = (line, all) => {
     let best = null
-    for (const one of things) if (one.line && line >= one.top && line <= one.end && (!best || one.end - one.top < best.end - best.top)) best = one
+    for (const one of all) if (one.line && line >= one.top && line <= one.end && (!best || one.end - one.top < best.end - best.top)) best = one
     return best
   }
   const own = offers.filter(([, kind]) => DOORS.has(kind))
@@ -436,8 +475,10 @@ function doors(inside, offers, reach) {
     if (!things.some((one) => one.over >= 0)) things.splice(things.indexOf(thing), 1)
   }
   const made = new Map()
+  const written = [...things]
   for (const [line, kind, text] of offers) {
-    const thing = around(line)
+    // An address in the list of another one stands for itself.
+    const thing = around(line, DOORS.has(kind) ? written : things)
     if (thing) (thing.offers ??= []).push([line, kind, text])
     else if (DOORS.has(kind)) {
       if (made.has(line)) made.get(line).offers.push([line, kind, text])
@@ -525,7 +566,8 @@ function lift(inside) {
     const [one] = tops
     const at = things.indexOf(one)
     const own = things.filter((other) => other.over === at)
-    if (tops.length !== 1 || own.length < (turn ? 1 : 2)) return
+    // A list of pages with a function in it, { routes: [{ path, component, redirect: () => ... }] }, stands for itself.
+    if (tops.length !== 1 || own.length < (turn ? 1 : 2) || (one.kind === 'value' && one.offers?.length)) return
     inside.through = inside.through ? { ...inside.through, name: `${inside.through.name}.${one.name}`, bases: one.bases } : { ...one }
     inside.things = things.filter((other) => other !== one)
     for (const other of inside.things) other.over = other.over === at ? -1 : other.over > at ? other.over - 1 : other.over

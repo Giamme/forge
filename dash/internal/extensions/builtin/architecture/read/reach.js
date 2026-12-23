@@ -1,7 +1,9 @@
 // reach.js: the way back: what leads to a function. It goes from those that call it to those that call them, over an
 // address or a message where one is asked or sent, up to the places where something comes in: a page, an address, a
 // command. That is how far a change is felt. On the way it hears which tests call any of them.
-import { isTest } from './languages.js'
+import { isComponent, isTest } from './languages.js'
+import { linesFor } from './members.js'
+import { layoutsOver, loadsBeside } from './pages.js'
 import { answererOf, doorAt } from './walk.js'
 
 const FAR = 7 // calls
@@ -20,14 +22,22 @@ export const keyOf = ({ path, id }) => `${path}#${id}`
 //          from there and line where in the file of the door
 //   tests  Map(path -> { path, line, to }) of the test files that call one of the nodes, with the nearest of them
 //   left   how many functions were not followed, as there were too many
-// starts are [{ path, id }], id '' for what no function of a file holds. doors are those of the project, each
+// starts are [{ path, id, only }], id '' for what no function of a file holds, and only the names that changed of a value
+// that holds many (members.js): what asks for others does not feel it. doors are those of the project, each
 // { id, kind, text, path, line, by }. touched(door, lines) says of one that only some lines of a start answer whether
 // those are meant. also are files that lead to a start in a way of their own, as those that ask a table do, each by the
 // first line of it that does, with fits(use) for the others: [{ path, line, how, fits, to: { path, id } }]. news(got)
 // tells that one more step back was taken, with what there is so far; on() says whether to go on.
 export async function reach(deep, starts, { doors = [], also = [], far = FAR, most = MOST, touched = () => true, news = () => {}, on = () => true } = {}) {
   const { state } = deep
-  const by = Map.groupBy(doors, (door) => answererOf(deep, door) ?? door.path)
+  const around = new Map() // a layout to the pages it is shown around
+  // A page is felt through its own file, through those that load for it, and through what is shown around it.
+  const by = new Map()
+  for (const door of doors) {
+    const page = door.kind === 'page'
+    for (const path of [answererOf(deep, door) ?? door.path, ...(page ? loadsBeside(state, door.path) : [])]) by.get(path)?.push(door) ?? by.set(path, [door])
+    for (const path of page ? layoutsOver(state, door.path) : []) around.get(path)?.push(door) ?? around.set(path, [door])
+  }
   const asked = new Map() // the line that answers an address or a message to those that ask it
   for (const [how, calls] of [['http', state.wires.calls], ['sent', state.wires.sent ?? []]]) {
     for (const { from, to, line, answered } of calls) {
@@ -37,10 +47,18 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
     }
   }
 
-  // spots are the places of a file where something comes in: [{ door, id, lines }], lines null for all of a function.
+  // spots are the places of a file where something comes in: [{ door, id, lines, page }], lines null for all of a
+  // function, and page where all that is in the file is of it.
   const spots = new Map()
+  const look = async (path) => {
+    const all = await Promise.all((by.get(path) ?? []).map(async (door) => [door, await doorAt(deep, door)]))
+    return [
+      ...all.flatMap(([door, { loads = [], ...at }]) => [{ door, ...at }, ...loads.map((load) => ({ door, path: load.path, id: load.id, lines: null }))]).filter((one) => one.path === path),
+      ...(around.get(path) ?? []).map((door) => ({ door, path, id: '', lines: null, page: true })),
+    ]
+  }
   const spotsIn = async (path) => {
-    if (!spots.has(path)) spots.set(path, by.has(path) ? Promise.all(by.get(path).map(async (door) => ({ door, ...(await doorAt(deep, door)) }))).then((all) => all.filter((one) => one.path === path)) : [])
+    if (!spots.has(path)) spots.set(path, by.has(path) || around.has(path) ? look(path) : [])
     return spots.get(path)
   }
 
@@ -81,7 +99,7 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
     const given = []
     for (const node of now) {
       for (const spot of await spotsIn(node.path)) {
-        if (spot.id !== node.id) continue
+        if (spot.id !== node.id && !spot.page) continue
         if (!spot.lines) come(spot, node, spot.door.line)
         else if (began.has(keyOf(node)) && touched(spot.door, spot.lines)) given.push([spot, node])
       }
@@ -91,9 +109,12 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
       await Promise.all(files.map(async (path) => users.set(path, (await deep.users(path)).by)))
       for (const node of now) {
         const one = ones.get(node.path)
-        const named = node.id && TYPES.has(one?.things[one.places.get(node.id)]?.kind)
-        for (const use of [...deep.within(node.path, node.id), ...(users.get(node.path).get(node.id) ?? [])]) {
-          if (QUIET.has(use.how) || (named && use.how === 'name') || passesOn(deep, use)) continue
+        const thing = one?.things[one.places.get(node.id)]
+        const named = node.id && TYPES.has(thing?.kind)
+        for (const all of [...deep.within(node.path, node.id), ...namesOf(one, thing, node.id).flatMap((id) => users.get(node.path).get(id) ?? [])]) {
+          if (QUIET.has(all.how) || (named && all.how === 'name') || passesOn(deep, all)) continue
+          const use = node.only && thing ? narrowed(all, linesFor(deep.all.get(all.path), all.lines, thing, node.only)) : all
+          if (!use.lines.length) continue
           if (isTest(use.path)) {
             notice(use.path, use.line, node)
             continue
@@ -123,6 +144,18 @@ export async function reach(deep, starts, { doors = [], also = [], far = FAR, mo
   }
   return got
 }
+
+// namesOf are the names by which others ask for one: its own, and that of the whole component for what that shows, what
+// runs when it is made, and what it holds.
+function namesOf(one, thing, id) {
+  if (!isComponent(one?.language) || !thing) return [id]
+  const given = one.things.findIndex((other) => other.given && other.over < 0)
+  const whole = thing.kind === 'markup' || thing.kind === 'start' || (given >= 0 && (thing.over === given || thing.given))
+  return whole ? [...new Set([id, '', ...(given >= 0 ? [one.things[given].id] : [])])] : [id]
+}
+
+// narrowed is a use on only some of its lines.
+const narrowed = (use, lines) => ({ ...use, lines, line: lines.includes(use.line) ? use.line : lines[0], hows: use.hows.filter((_, i) => lines.includes(use.lines[i])) })
 
 // passesOn says of a use that it is a file handing on what another holds, export { save } from './orders': nothing in it
 // calls anything.

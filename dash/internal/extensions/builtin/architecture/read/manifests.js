@@ -4,9 +4,10 @@
 // manifestOf(path, text) answers null for a file that is not one, or some of
 //   { kind, name, about, needs: {package: version}, dev: [package] }   and by kind
 //   npm: entry, exports, imports, members · ts: base, paths, up · go: module, moved · cargo: at, lib, bins, away
-//   php: roots · cs: uses, usings · swift: targets · compose: services
+//   php: roots · cs: uses, usings · swift: targets · compose: services · bundler: ways, folders (lang/bundler.js)
 //   readme, paper: parts, {path: [line, what it says of it]}
 import { bare } from './bare.js'
+import { bundler } from './lang/bundler.js'
 import { listed, readme } from './papers.js'
 
 const nameOf = (path) => path.slice(path.lastIndexOf('/') + 1)
@@ -245,6 +246,7 @@ function parts(text) {
 const KINDS = [
   [/^package\.json$/, npm],
   [/^(tsconfig|jsconfig)([.-][\w.-]+)?\.json$/, ts],
+  [/^(?:(?:vite|vitest|vue|webpack|rspack|rsbuild|rollup|svelte|astro|nuxt|next|quasar|craco|metro|babel)(?:\.[\w-]+)+\.[cm]?[jt]s|\.babelrc(?:\.\w+)?|config-overrides\.js)$/, bundler],
   [/^go\.mod$/, gomod],
   [/^Cargo\.toml$/, cargo],
   [/^pyproject\.toml$/, pyproject],
