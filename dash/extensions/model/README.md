@@ -30,8 +30,9 @@ bodies, cut one out of another, or have them run into one another like clay. Eac
 still move the hole. Copies in a row, round a circle or in a mirror stay one object.
 
 **Give it a look.** 44 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
-how clear, or lay a picture of the project over it. Six kinds of light all around, and lamps, spots and suns of your
-own. Hold still for a moment, and the shadows turn soft.
+how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
+is on. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
+turn soft.
 
 **Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in
 the timeline, or record: move the time, move the part. A model can have many clips, each with a name. On the first page
@@ -184,8 +185,9 @@ What holds it together:
 - **One mesh for everybody** (`build.js`). What you see is what the check measures and what the `.glb` holds.
 - **It draws when something is another**, and then not again. While something moves it draws plainly; when all is still
   it takes many pictures, each with the light from another part of the sky, and shows their mean (`painter.js`). What is
-  pointed at or picked is an outline over the picture that is there. A computer without a graphics card gets the same
-  view: `stage.js` sees that it is slow and draws what moves at half the size.
+  pointed at or picked is an outline over the picture that is there. The graphics card is asked for more pictures only once
+  it has drawn the last ones (`pace.js`), so a hand never waits for a heap of them. A slow one, or a computer that has
+  none, gets the same view: `stage.js` sees that it is slow and draws what moves at half the size.
 - **It is there at once.** The small pictures of the first page are kept (`album.js`), those of the starters for all
   projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`).
 - **Joining runs beside the page** (`worker.js`), so that a hand is never held up. Of several orders for one object only

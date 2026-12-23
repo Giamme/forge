@@ -43,6 +43,7 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
 } from '../vendor/three.js'
+import { Pace } from './pace.js'
 import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
 
 export const SAMPLES = 96 // pictures whose mean is shown when all is still
@@ -267,6 +268,7 @@ export class Painter {
     this.uniforms = { skyShare: { value: 1 }, skyFrom: { value: new Vector3() } }
     this.skies = new Map()
     this.taken = 0
+    this.pace = new Pace(gl)
 
     this.rig = new Group()
     this.key = new DirectionalLight('#ffffff', 1)
@@ -624,21 +626,25 @@ export class Painter {
     return true
   }
 
-  // settle adds pictures to the mean for about `budget` milliseconds and shows it once there are enough. It gives how
-  // many there are: at SAMPLES it is done.
+  // settle adds pictures to the mean, as many as the card has time for in a frame, and shows it once there are enough. It
+  // gives how many there are: at SAMPLES it is done. budget is for how many milliseconds it may keep the page from all else.
   settle(world, eye, options = {}, budget = 12, most = SAMPLES) {
-    const { film } = this
+    const { film, pace, soft, taken } = this
+    if (!taken) pace.begin()
+    else if (!pace.ready()) return taken
     const of = this.ready(world, { grid: options.grid, eye: eye.state })
     const camera = eye.frame(film.width / film.height, world.boxOf())
     const end = performance.now() + budget
+    const last = Math.min(most, taken + (soft ? 1 : pace.many))
     do {
       this.add(of, camera, film, this.taken++)
-    } while (this.taken < most && performance.now() < end)
+    } while (this.taken < last && performance.now() < end)
     if (this.taken >= Math.min(most, 12)) {
       const again = this.shown?.film === film
       this.shown = { of, camera, film, image: this.meanOf(film, this.taken - 1).texture }
       this.finish(options, again)
     }
+    if (!soft && this.taken < most) pace.ask(this.taken - taken)
     return this.taken
   }
 
