@@ -11,7 +11,7 @@ import { noteKey, placesOf } from '../map/told.js'
 import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
 import { around, still } from '../view/picture.js'
 import { known, learn } from '../view/pictures.js'
-import { atlasAt, comparisonOf, isSame, namedOf, nearIn, openOf, pairOf, partOf } from './ask.js'
+import { atlasAt, comparisonOf, isSame, namedOf, nearIn, openOf, pairOf, partOf, restIn } from './ask.js'
 
 const MOST = 60_000 // characters of one answer
 const PICTURE = { width: 1200, height: 800 }
@@ -84,6 +84,7 @@ export function toolsOf(desks, { picture, shown }) {
         if (one === two) throw new Error('These are the same part.')
         const [outer, inner] = atlas.holds(one, two) ? [one, two] : [two, one]
         if (atlas.holds(outer, inner)) throw new Error(`${nameOf(atlas, inner)} is inside ${nameOf(atlas, outer)}. part tells what each of them uses.`)
+        atlas = await restIn(desk, project, atlas, [one, two])
         const { over } = atlas.meet({ from: one, to: two })
         if (over === atlas.get(one).over && over === atlas.get(two).over) atlas = await nearIn(desk, project, atlas, [over])
         return cut(linkWords(atlas, one, two), 'Name smaller parts.')

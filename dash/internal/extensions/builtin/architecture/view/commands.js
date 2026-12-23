@@ -111,8 +111,10 @@ export function press(studio, event) {
   const said = chord(event)
   const found = COMMANDS.find((one) => one.keys === (ALSO[said] ?? said))
   if (found) {
-    // Undo and redo wait for their turn: what there is to take back is known once the step before is over.
+    // Undo and redo wait for their turn: what there is to take back is known once the step before is over. A key that is
+    // held goes on as fast as that is written, and ends when it is let go.
     if (!(found.takes ?? found.when)(studio)) return false
+    if (found.takes && event.repeat && studio.desk.book.waiting) return true
     studio.attempt(() => found.run(studio))
     return true
   }

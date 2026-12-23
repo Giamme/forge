@@ -65,9 +65,20 @@ export async function atlasAt(desk, project, ref = 'now') {
   return desk.atlas({ after, name: project.name })
 }
 
-// near has a folder's files looked at for what they use of each other where the language needs no import for that.
-// It answers the atlas with it.
-export async function nearIn(desk, project, atlas, ids) {
+// restIn has files read that the map of a very large project has by name only: those of the parts somebody asks for. It
+// answers the atlas with them.
+const REST = 4000
+export async function restIn(desk, project, atlas, ids) {
+  if (!atlas.root.unread) return atlas
+  const paths = ids.flatMap((id) => (id === '' ? [] : atlas.under(id))).filter((path) => atlas.get(path)?.unread).slice(0, REST)
+  const news = paths.length > 0 && (await desk.more([atlas.before, atlas.after], paths))
+  return news ? desk.atlas({ ...atlas, name: project.name }) : atlas
+}
+
+// nearIn does so too, and has a folder's files looked at for what they use of each other where the language needs no
+// import for that. It answers the atlas with it.
+export async function nearIn(desk, project, had, ids) {
+  const atlas = await restIn(desk, project, had, ids)
   const folders = ids.flatMap((id) => {
     const part = atlas.get(id)
     return part.outside ? [] : atlas.foldersOf(part.kind === 'file' ? part.over : id)

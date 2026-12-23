@@ -533,7 +533,7 @@ export class Solid extends Painter {
           const pad = Math.min(wide, high) * 0.16
           const words = labelOf(atlas, id)
           const name = fitted(ctx, colours, words, { width: wide - pad * 2, height: high - pad * 1.4, most: Math.min(high * 0.46, wide * 0.2, 30), least: SMALL, weight: 500, lead: 1.12, short: words.replace(/(.)\.[^.]+$/, '$1') })
-          ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : colours.ink
+          ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : part.unread ? this.faint : colours.ink
           this.name(name.rows, pad, high / 2, name, { weight: 500, lead: 1.12 })
         })
       },

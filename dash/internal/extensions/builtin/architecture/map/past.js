@@ -95,9 +95,9 @@ export function everOf(states) {
 }
 
 export class Past {
-  // git, keep: what the states are read with. commit: where it ends. aliases: what people said imports stand for.
-  constructor({ git, keep, commit, aliases = {} }) {
-    Object.assign(this, { git, keep, commit, aliases })
+  // git, keep: what the states are read with, and how: the rest of what scan.js takes. commit: where it ends.
+  constructor({ git, keep, commit, ...how }) {
+    Object.assign(this, { git, keep, commit, how })
     this.stops = [] // {at, commit, time, name, since, state}, from the first to the last; since: how many commits
     this.looked = [] // these, and those where nothing had happened
     this.ready = false
@@ -144,7 +144,7 @@ export class Past {
   // one may stop it, and go on later. news hears of each stop that is there.
   async read({ signal, work = () => {}, news = () => {} } = {}) {
     if (this.ready) return
-    const { git, keep, aliases } = this
+    const { git, keep, how } = this
     const told = () => {
       work(this.stops.filter(({ state }) => state).length, this.most)
       news()
@@ -152,7 +152,7 @@ export class Past {
     const read = async (stop) => {
       if (stop.state) return
       if (signal?.aborted) throw signal.reason
-      stop.state = await scan({ git, keep, commit: stop.commit, aliases, signal })
+      stop.state = await scan({ ...how, git, keep, commit: stop.commit, signal })
       this.choose()
       told()
     }

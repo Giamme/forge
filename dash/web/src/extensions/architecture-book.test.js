@@ -92,6 +92,24 @@ describe('steps', () => {
     expect(text().parts).toEqual({ core: { title: 'C' }, store: { title: 'S' }, web: { title: 'A' } })
     expect(two.steps.list.map((step) => step.title)).toEqual(['One', 'Two', 'Three'])
   })
+  it('stay in their order on a slow disk, and a look at the file in between takes no word back', async () => {
+    let wait = 40 // each answer comes sooner than the one before: what was read first is heard last
+    const late = (of) => Object.fromEntries(Object.entries(of).map(([name, ask]) => [name, async (asked) => {
+      const said = await ask(asked)
+      await new Promise((done) => setTimeout(done, (wait = Math.max(0, wait - 4))))
+      return said
+    }]))
+    const book = await Book.open({ ...bridge, files: late(bridge.files), store: late(bridge.store) })
+    const looks = [book.read()]
+    const named = book.change({ title: 'One', edits: title('A') })
+    looks.push(book.read())
+    const steps = [named, book.change({ title: 'Two', edits: title('B') }), book.undo(), book.redo(), book.undo()]
+    expect(book.waiting).toBe(7)
+    expect((await Promise.all(steps)).map((one) => one.title ?? one)).toEqual([true, true, 'Two', 'Two', 'Two'])
+    // Nobody but this page wrote the file.
+    expect(await Promise.all(looks)).toEqual([false, false])
+    expect([book.data.parts.web.title, text().parts.web.title, book.steps.at, book.waiting]).toEqual(['A', 'A', 1, 0])
+  })
   it('are not written over a file that is broken', async () => {
     const book = await Book.open(bridge)
     await book.change({ title: 'One', edits: title('A') })

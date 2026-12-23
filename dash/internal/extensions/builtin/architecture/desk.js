@@ -11,10 +11,11 @@ import { Deep } from './read/deep.js'
 import { Git } from './read/git.js'
 import { hash, Keep } from './read/keep.js'
 import { isNear, nearBy } from './read/near.js'
-import { scan, stateOf } from './read/scan.js'
+import { more, planOf, scan, stateOf } from './read/scan.js'
 import { dirOf } from './read/resolve.js'
 
 const STATES = 8 // held at once: a state of a large project takes some megabytes
+const LARGE = 1_500 // files read, from which on what takes a while is done beside the page
 const RECENT = 12_000_000 // letters of the files read last
 const HEADLINES = 240 // kept in the store
 const HEADLINE = 1 // the form of them: what an older version kept is told anew
@@ -26,9 +27,12 @@ const LONG_AGO = 1_800_000 // letters kept of what files said at earlier commits
 const TRUNKS = ['dev', 'develop', 'main', 'master', 'trunk']
 
 export class Desk {
-  // bridge: the page's, or that of a call, which works in the project the call is about
-  constructor(bridge) {
+  // bridge: the page's, or that of a call, which works in the project the call is about; aside: who does what takes a
+  // while beside the page (aside.js); states: how many it holds
+  constructor(bridge, { aside = null, states = STATES } = {}) {
     this.bridge = bridge
+    this.aside = aside
+    this.most = states
     this.git = new Git(bridge)
     this.keep = new Keep(bridge.store)
     this.book = new Book(bridge)
@@ -36,6 +40,8 @@ export class Desk {
     this.pairs = new Map()
     this.recent = new Map() // the mark of a file's contents to its text
     this.kept = null
+    this.plan = null // which files of a very large project are read (scan.js: planOf), the same in all its states
+    this.also = new Set() // and those that somebody looked at since, whatever the plan says
   }
 
   // lend has the desk work through another bridge from now on: that of the call it is asked by.
@@ -82,31 +88,53 @@ export class Desk {
 
   // ---- states
 
-  // state reads the project at a commit; with now, as it stands on the disk. The same state is the same object.
-  async state(commit, { now = false, work, signal } = {}) {
+  // state reads the project at a commit; with now, as it stands on the disk. The same state is the same object. sketch
+  // hears of its files by their names when it takes a while to read them.
+  async state(commit, { now = false, work, signal, sketch } = {}) {
     const { aliases } = this.book.data
     const aka = JSON.stringify(aliases)
+    const how = { ...this.reading, work, signal, sketch }
     if (!now) {
       const name = `${commit} ${aka}`
       let asked = this.states.get(name)
       if (!asked) {
-        asked = scan({ git: this.git, keep: this.keep, commit, aliases, work, signal })
+        asked = scan({ ...how, commit })
         asked.catch(() => this.states.delete(name))
       }
       // The one asked for last is the last to go.
       this.states.delete(name)
       this.states.set(name, asked)
-      if (this.states.size > STATES) this.states.delete(this.states.keys().next().value)
+      if (this.states.size > this.most) this.states.delete(this.states.keys().next().value)
       return asked
     }
     const status = await this.status()
     if (!status.commit) return null
-    if (!status.files.length) return this.state(status.commit, { work, signal })
-    const state = await scan({ git: this.git, keep: this.keep, commit: status.commit, now: status, aliases, work, signal })
+    if (!status.files.length) return this.state(status.commit, { work, signal, sketch })
+    const state = await scan({ ...how, commit: status.commit, now: status })
     // Nothing was written since: what was made of it stands.
     if (this.lastNow?.sign === state.sign && this.lastNow.aka === aka) return this.lastNow.state
     this.lastNow = { sign: state.sign, aka, state }
     return state
+  }
+
+  // reading is what every state of this project is read with.
+  get reading() {
+    return { git: this.git, keep: this.keep, aliases: this.book.data.aliases, plan: (paths) => (this.plan ??= planOf(paths)), also: this.also, looks: this.aside?.looks }
+  }
+  // more reads files of some states that were there by their names only. It answers whether there were any.
+  async more(states, paths, { work, signal } = {}) {
+    for (const path of paths) this.also.add(path)
+    const news = []
+    for (const state of states.filter(Boolean)) news.push(await more({ ...this.reading, state, paths, work, signal }))
+    return news.some(Boolean)
+  }
+  // even has two states read as far as each other, and all that lies between them: else what was not read in one of them
+  // would look new, or gone.
+  async even(before, after, changed, { work, signal } = {}) {
+    if (!before.unread && !after.unread) return
+    const only = (one, other) => [...one.facts].filter(([path, said]) => !said.unread && other.facts.get(path)?.unread).map(([path]) => path)
+    await this.more([before], [...changed.map(({ from, path }) => from ?? path), ...only(after, before)], { work, signal })
+    await this.more([after], [...changed.map(({ path }) => path), ...only(before, after)], { work, signal })
   }
 
   // resolve leads what one asks for to a commit: a branch, a tag, a commit, or 'now' for the disk. A branch that only a
@@ -118,13 +146,14 @@ export class Desk {
     return { commit, now: false }
   }
 
-  // between reads two states, what moved from one to the other, and how many lines came and went in each file. Of a branch the comparison begins where it left
-  // the other, unless direct is set.
+  // between reads two states, what moved from one to the other, and how many lines came and went in each file. Of a
+  // branch the comparison begins where it left the other, unless direct is set.
   async between({ from, to, direct = false, work, signal }) {
     const two = await this.resolve(to)
     const start = await this.resolve(from)
     const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
     const [before, after, changed] = [await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal }), await this.git.changed(one, two.now ? null : two.commit)]
+    await this.even(before, after, changed, { work, signal })
     const { moved, sizes } = movesOf(changed)
     if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
     return { one, two: two.commit, now: two.now, before, after, moved, sizes }
@@ -137,10 +166,10 @@ export class Desk {
     if (this.life?.commit !== commit || this.life.aka !== aka) {
       this.keepsPast ??= new Keep(this.keep.store, { name: 'past', most: LONG_AGO, under: this.keep })
       this.keepsPast.store = this.keep.store
-      const past = new Past({ git: this.git, keep: this.keepsPast, commit, aliases: this.book.data.aliases })
+      const past = new Past({ ...this.reading, keep: this.keepsPast, commit })
       const life = (this.life = { commit, aka })
-      life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, { files }]) => {
-        await past.plan({ refs, size: files.size })
+      life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, { files, unread }]) => {
+        await past.plan({ refs, size: files.size - unread })
         return past
       })
       life.past.catch(() => this.life === life && (this.life = null))
@@ -303,7 +332,7 @@ export class Desk {
 
   // aliased leads the imports again with what people said certain names stand for; nothing is read.
   aliased(state) {
-    return stateOf({ ...state, aliases: this.book.data.aliases })
+    return stateOf({ ...state, facts: state.own, aliases: this.book.data.aliases })
   }
 
   // ---- what a branch, a run or a commit does, in a few words
@@ -316,10 +345,20 @@ export class Desk {
     const name = `${one.slice(0, 12)}..${two.commit.slice(0, 12)}`
     const kept = two.now ? null : (await this.headlines())[name]
     if (kept || known) return kept ? { ...kept, one, two: two.commit } : null
-    const both = await this.between({ from: one, to: two.now ? 'now' : two.commit, direct: true, signal })
-    const said = tell(this.atlas(both))
+    const said = await this.telling({ from: one, to: two.now ? 'now' : two.commit, direct: true }, { signal })
     if (!two.now) await this.keepHeadline(name, said)
     return { ...said, one, two: two.commit }
+  }
+  // telling works that out: of a large project beside the page, unless both states are here already.
+  async telling(pair, { signal }) {
+    const here = [pair.from, pair.to].every((commit) => this.states.has(`${commit} ${JSON.stringify(this.book.data.aliases)}`))
+    if (!here && this.aside && (await this.mapped()) && this.keep.all.size > LARGE) {
+      // The other desk begins with what this one kept.
+      await this.keep.saving
+      const said = await this.aside.told(this, pair, { signal })
+      if (said) return said
+    }
+    return tell(this.atlas(await this.between({ ...pair, signal })))
   }
   // headlines are those kept, by '<one>..<two>'. The names, layers and rules people gave are in them, so with
   // another map file they are told anew.

@@ -38,6 +38,7 @@
     }
   ],
   "background": "background.html",
+  "capabilities": ["workers"],
   "pieces": [
     { "id": "run-mark", "slot": "run.header", "kind": "mark", "title": "Architecture", "icon": "waypoints", "open": "run" },
     { "id": "run-part", "slot": "run.sections", "kind": "section", "title": "Architecture", "icon": "waypoints", "page": "pieces.html", "state": true },
@@ -531,8 +532,8 @@
       "cwd": "project"
     },
     "history": {
-      "title": "Read what each commit changed",
-      "run": ["git", "log", "--first-parent", "-m", "--raw", "--abbrev=40", "--no-renames", "--format=%x01%H%x00%P%x00%ct%x00%an%x00%s", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
+      "title": "Read the last commits of a branch",
+      "run": ["git", "log", "--first-parent", "--format=%H%x00%P%x00%ct%x00%an%x00%s", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
       "fields": {
         "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
         "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" },
@@ -553,7 +554,7 @@
     },
     "together": {
       "title": "Read which files change together",
-      "run": ["git", "log", "--no-merges", "--numstat", "--no-renames", "--format=%x01%H%x00%ct%x00%an", "-n", "{count}", "{commit}", "--"],
+      "run": ["git", "-c", "log.showRoot=false", "log", "--no-merges", "--numstat", "--no-renames", "--format=%x01%H%x00%ct%x00%an", "-n", "{count}", "{commit}", "--"],
       "fields": {
         "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
         "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" }

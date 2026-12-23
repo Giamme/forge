@@ -177,7 +177,7 @@ function parted(atlas, groups) {
     out.parts.set(over, { ...folder, parts: [...some.map(({ id }) => id), ...folder.parts.filter((one) => !held.has(one))] })
   }
   for (const { id, over, parts, title, first, rest, name, short } of groups) {
-    const group = { id, kind: 'folder', group: true, over, path: atlas.get(over).path, name, short, title, first, rest, deep: atlas.get(over).deep + 1, parts, files: 0, lines: 0, languages: {}, was: '', changed: 0, more: 0, less: 0, count: { new: 0, gone: 0 } }
+    const group = { id, kind: 'folder', group: true, over, path: atlas.get(over).path, name, short, title, first, rest, deep: atlas.get(over).deep + 1, parts, files: 0, unread: 0, lines: 0, languages: {}, was: '', changed: 0, more: 0, less: 0, count: { new: 0, gone: 0 } }
     for (const one of parts) {
       const part = out.parts.get(one)
       out.parts.set(one, { ...part, over: id })

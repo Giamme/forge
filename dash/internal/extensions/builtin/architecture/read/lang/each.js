@@ -1,8 +1,10 @@
 // each.js: what the readers of all languages share: running a pattern over a text, how far what begins on a line goes,
 // and addresses put together from where a router stands and what it answers there.
 
-// each runs over every match of a pattern: work(match, line).
-export function each(text, lines, pattern, work) {
+// each runs over every match of a pattern: work(match, line). hint is a simpler one that fits wherever the pattern
+// does: most files have neither, and that is quickly seen.
+export function each(text, lines, pattern, work, hint = null) {
+  if (hint && !hint.test(text)) return
   for (const match of text.matchAll(pattern)) work(match, lines.at(match.index + (match[0].length - match[0].trimStart().length)))
 }
 

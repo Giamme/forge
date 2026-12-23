@@ -32,7 +32,7 @@ export function layered(atlas) {
       else if (!mixed.has(id)) part.parts = part.parts.map((child) => put(child, id))
       else {
         // Its sums are those of what is left.
-        Object.assign(part, { rest: true, files: 0, lines: 0, languages: {}, changed: 0, more: 0, less: 0, count: { new: 0, gone: 0 } })
+        Object.assign(part, { rest: true, files: 0, unread: 0, lines: 0, languages: {}, changed: 0, more: 0, less: 0, count: { new: 0, gone: 0 } })
         part.parts = part.parts.filter(keeps).map((child) => put(child, id))
         for (const child of part.parts) out.sum(part, out.parts.get(child))
         out.close(part)

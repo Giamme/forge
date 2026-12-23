@@ -97,7 +97,7 @@ describe('what is outside', () => {
   it('is a part beside the project’s own, with the files that use it', () => {
     const [postgres] = atlasOf(SHOP).outside()
     expect(postgres).toMatchObject({ id: 'system:postgres', title: 'PostgreSQL', sort: 'database', was: '' })
-    expect(postgres.at.map(({ path, line }) => `${path}:${line}`)).toEqual(['store/db/index.ts:1', 'store/db/fast.ts:1'])
+    expect(postgres.at.map(({ path, line }) => `${path}:${line}`)).toEqual(['store/db/fast.ts:1', 'store/db/index.ts:1'])
   })
 })
 

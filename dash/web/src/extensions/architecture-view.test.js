@@ -5,7 +5,7 @@ import { html, render } from '../../../internal/extensions/kit/html.js'
 import { ICONS } from '../../../internal/extensions/kit/icons.js'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
-import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
+import { Book, tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { changesOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { findingsOf } from '../../../internal/extensions/builtin/architecture/map/health.js'
 import { cameraOf } from '../../../internal/extensions/builtin/architecture/view/camera.js'
@@ -30,6 +30,7 @@ import { lensOf, marksOf, spotFor, wrongOf } from '../../../internal/extensions/
 import { Theirs } from '../../../internal/extensions/builtin/architecture/view/theirs.js'
 import { wishOf } from '../../../internal/extensions/builtin/architecture/view/wish.js'
 import { address, ago, evidence, within } from '../../../internal/extensions/builtin/architecture/view/words.js'
+import { fakeBridge } from './fake-bridge.js'
 import { readProject } from './read-project.js'
 
 const FILES = {
@@ -476,6 +477,25 @@ describe('keys', () => {
     expect(studio.pick).toHaveBeenCalledWith(['core'], { show: true })
     expect(press(studio, key('x'))).toBe(false)
     expect(command('undo').when({ ...studio, readOnly: true })).toBe(false)
+  })
+  it('take back each step they are pressed for, however quickly, and end when a held one is let go', async () => {
+    const { bridge } = fakeBridge()
+    const book = await Book.open(bridge)
+    const told = []
+    const studio = { atlas: atlasOf(), desk: { book }, picked: [], view: {}, attempt: (work) => work(), undo: () => book.undo(), redo: () => book.redo(), tell: (step, word) => told.push(step && `${word} ${step.title}`) }
+    const [undo, redo] = [key('z', { ctrlKey: true }), key('Z', { ctrlKey: true, shiftKey: true })]
+    for (const name of ['A', 'B', 'C', 'D']) void book.change({ title: name, edits: [[['parts', 'web', 'title'], name]] })
+    // None of them is written yet, so there is nothing to take back as far as the keys in the header know.
+    expect(command('undo').when(studio)).toBe(false)
+    expect([undo, undo, redo].map((one) => press(studio, one))).toEqual([true, true, true])
+    // The same key again while the last is still at work, because it is held.
+    for (let i = 0; i < 20; i++) expect(press(studio, { ...redo, repeat: true })).toBe(true)
+    while (book.waiting) await book.busy
+    expect(told).toEqual(['Undone D', 'Undone C', 'Done again C'])
+    expect(book.data.parts.web.title).toBe('C')
+    press(studio, { ...redo, repeat: true })
+    while (book.waiting) await book.busy
+    expect([told.at(-1), book.data.parts.web.title]).toEqual(['Done again D', 'D'])
   })
 })
 

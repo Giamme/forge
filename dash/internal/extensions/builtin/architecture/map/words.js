@@ -40,7 +40,7 @@ export function partWords(atlas, id, { most = 12, lines = 3, history = null } = 
   const out = [`## ${titleOf(atlas, id)}`]
   if (part.outside) out.push(`Outside the project: ${part.sort ?? 'a package'}.`)
   else if (part.kind === 'file') out.push(`${part.path}: a file of ${many(part.lines, 'line')}, in ${nameOf(atlas, part.over)}.${layer ? ` Layer: ${layer.title}.` : ''}`)
-  else out.push(`${part.path || 'The whole project'}: ${many(part.files, 'file')}, ${many(part.lines, 'line')}, ${list(languagesOf(part).map((one) => one.title), 3)}${part.over ? `, in ${nameOf(atlas, part.over)}` : ''}.${layer ? ` Layer: ${layer.title}.` : ''}`)
+  else out.push(`${part.path || 'The whole project'}: ${many(part.files, 'file')}, ${many(part.lines, 'line')}, ${list(languagesOf(part).map((one) => one.title), 3)}${part.over ? `, in ${nameOf(atlas, part.over)}` : ''}.${layer ? ` Layer: ${layer.title}.` : ''}${unreadOf(part)}`)
   if (about.text) out.push(about.text)
   if (part.was) out.push(`In this comparison it is ${part.was}.`)
 
@@ -63,10 +63,13 @@ export function partWords(atlas, id, { most = 12, lines = 3, history = null } = 
   return out.join('\n')
 }
 
+// unreadOf says how much of a part of a very large project the map has by name only.
+const unreadOf = ({ files, unread, kind }) => (!unread ? '' : kind === 'file' ? ' It was not read yet.' : ` Of these ${files - unread} were read, as many of each large folder as of the others, and the lines of the rest are a guess. What the rest uses is missing here: ask for one folder of it as a part, and it is read too.`)
+
 // overviewWords tells a project, or one folder of it, part by part down to a depth: what each is for, and what it uses.
 export function overviewWords(atlas, { of = '', depth = 2, most = 90 } = {}) {
   const top = atlas.get(of)
-  const out = [`# ${of === '' ? atlas.name : nameOf(atlas, of)}`, `${many(top.files, 'file')}, ${many(top.lines, 'line')}: ${list(languagesOf(top).map(({ title, share }) => `${title} ${Math.round(share * 100)}%`), 4)}. Tests are left out.`]
+  const out = [`# ${of === '' ? atlas.name : nameOf(atlas, of)}`, `${many(top.files, 'file')}, ${many(top.lines, 'line')}: ${list(languagesOf(top).map(({ title, share }) => `${title} ${Math.round(share * 100)}%`), 4)}. Tests are left out.${unreadOf(top)}`]
   const { text } = aboutOf(atlas, of)
   if (text) out.push(text)
 
@@ -166,7 +169,7 @@ export function linkWords(atlas, from, to, { most = 60 } = {}) {
   const [there, back] = [one(from, to), one(to, from)]
   if (there && back) return `${there}\n\nAnd the other way, so they need each other:\n${back}`
   if (there || back) return there ?? `${titleOf(atlas, from)} does not use ${titleOf(atlas, to)} itself. It is the other way:\n${back}`
-  return [way(from, to), way(to, from)].filter(Boolean).join('\n\n') || `Nothing in the code joins ${nameOf(atlas, from)} and ${nameOf(atlas, to)}, in either direction, not even by way of others.`
+  return [way(from, to), way(to, from)].filter(Boolean).join('\n\n') || `Nothing in the code${atlas.root.unread ? ' that was read' : ''} joins ${nameOf(atlas, from)} and ${nameOf(atlas, to)}, in either direction, not even by way of others.`
 }
 const stepWords = (atlas, files) => files.slice(1).map((path, i) => `- ${usesOf((atlas.from.get(files[i]) ?? []).filter((link) => link.to === path), 1)} → ${path}`).join('\n')
 

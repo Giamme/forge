@@ -37,6 +37,7 @@ export function up(folder) {
 
 const NOTHING = { nothing: true } // it comes with the language, or says nothing of a file
 const LOST = { lost: true }
+const NONE = {} // no manifest asks for anything
 const to = (...paths) => ({ to: [...new Set(paths)] })
 const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', scala: 'java', groovy: 'java', razor: 'cs', cpp: 'c', objc: 'c' }
 
@@ -66,7 +67,8 @@ export class Finder {
     this.kept = new Map()
   }
 
-  // once works something out on its first use: most projects need the tables of one or two languages.
+  // once works something out on its first use: most projects need the tables of one or two languages. It is kept by a
+  // name, or by the object it is of.
   once(name, make) {
     if (!this.kept.has(name)) this.kept.set(name, make())
     return this.kept.get(name)
@@ -77,15 +79,20 @@ export class Finder {
   // above is the nearest manifest of a kind that stands in a file's folder or over it.
   above(kind, path) {
     const all = this.once(`above ${kind}`, () => new Map(this.kind(kind).map((one) => [one[0], one])))
-    for (const folder of up(dirOf(path))) if (all.has(folder)) return all.get(folder)
-    return null
+    let folder = dirOf(path)
+    while (folder && !all.has(folder)) folder = dirOf(folder)
+    return all.get(folder) ?? null
   }
   // meant is the project's own package that a file names: [folder, what its manifest says], of several the nearest. One
   // that stands among the tests often has the name of what it stands in for: only a test means that.
   meant(kind, name, from) {
     const all = this.once(`named ${kind}`, () => Map.groupBy(this.kind(kind).filter(([, said]) => said.name), ([, said]) => (kind === 'cargo' ? crateOf(said.lib ?? said.name) : said.name))).get(name)
-    const fits = (all ?? []).filter(([folder]) => isTest(from) || !isTest(`${folder}/`))
-    return fits.sort(([a], [b]) => near(`${b}/x`, from) - near(`${a}/x`, from) || a.length - b.length)[0] ?? null
+    if (!all) return null
+    const test = isTest(from)
+    return this.once(`meant ${kind} ${name} ${test} ${dirOf(from)}`, () => {
+      const fits = all.filter(([folder]) => test || !isTest(`${folder}/`))
+      return fits.sort(([a], [b]) => near(`${b}/x`, from) - near(`${a}/x`, from) || a.length - b.length)[0] ?? null
+    })
   }
   // ending finds the file whose path ends so, nearest to the one that asks.
   ending(path, from, fits = () => true) {
@@ -136,19 +143,24 @@ export class Finder {
   }
 
   outside(kind, spec, from) {
-    const folder = dirOf(from)
-    return this.once(`out ${kind} ${folder} ${spec}`, () => {
-      const found = packageOf(kind, spec, this.needs(kind, folder))
-      return found ? { out: found } : NOTHING
-    })
+    const needs = this.needs(kind, dirOf(from))
+    const known = this.once(needs, () => new Map())
+    const name = `${kind} ${spec}`
+    if (!known.has(name)) {
+      const found = packageOf(kind, spec, needs)
+      known.set(name, found ? { out: found } : NOTHING)
+    }
+    return known.get(name)
   }
-  // needs are the packages that the manifests in a folder and over it ask for.
+  // needs are the packages that the manifests in a folder and over it ask for: one object for all folders under the
+  // same manifests.
   needs(kind, folder) {
     const family = { npm: 'npm', py: 'py', go: 'go', crate: 'cargo', cs: 'cs' }[kind]
-    if (!family) return {}
+    if (!family) return NONE
     return this.once(`needs ${family} ${folder}`, () => {
-      const all = this.once(`needs ${family}`, () => Map.groupBy(this.kind(family), ([at]) => at))
-      return Object.assign({}, ...up(folder).toReversed().flatMap((at) => (all.get(at) ?? []).map(([, said]) => said.needs)))
+      const own = this.once(`needs ${family}`, () => Map.groupBy(this.kind(family), ([at]) => at)).get(folder)
+      const over = folder ? this.needs(kind, dirOf(folder)) : NONE
+      return own ? Object.assign({}, over, ...own.map(([, said]) => said.needs)) : over
     })
   }
 
@@ -257,14 +269,17 @@ const NAMES = {
     const { says, uses } = this.facts.get(from)
     const around = says.flatMap((name) => name.split('.').map((_, i, steps) => steps.slice(0, steps.length - i).join('.')))
     const project = this.above('cs', from)
-    const everywhere = this.once(`cs ${project?.[0]}`, () => {
-      const all = new Set(project?.[1].usings ?? [])
-      for (const [path, said] of this.facts) {
-        if (!CS.includes(languageOf(path)) || (project?.[0] && !path.startsWith(`${project[0]}/`))) continue
-        for (const [, spec, kind] of said.uses) if (kind === 'global' || (languageOf(path) === 'razor' && baseOf(path) === '_Imports.razor')) all.add(spec)
-      }
-      return [...all]
-    })
+    const global = this.once('cs global', () =>
+      [...this.facts].flatMap(([path, said]) => {
+        const language = languageOf(path)
+        const all = language === 'razor' && baseOf(path) === '_Imports.razor'
+        const specs = CS.includes(language) ? said.uses.filter(([, , kind]) => all || kind === 'global').map(([, spec]) => spec) : []
+        return specs.length ? [[path, specs]] : []
+      }),
+    )
+    const everywhere = this.once(`cs ${project?.[0]}`, () => [
+      ...new Set([...(project?.[1].usings ?? []), ...global.filter(([path]) => !project?.[0] || path.startsWith(`${project[0]}/`)).flatMap(([, specs]) => specs)]),
+    ])
     const spaces = [...new Set([...around, ...uses.filter(([, , kind]) => kind !== 'name').map(([, spec]) => spec), ...everywhere])]
     const pages = this.once('razor', () => {
       const map = new Map()
@@ -382,13 +397,14 @@ const WAYS = {
         .filter(([name, folder]) => name && folder !== null)
         .sort((a, b) => b[0].length - a[0].length),
     )
-    const [name, root] = modules.find(([one]) => spec === one || spec.startsWith(`${one}/`)) ?? []
+    const [name, root] = this.once(`go of ${spec}`, () => modules.find(([one]) => spec === one || spec.startsWith(`${one}/`)) ?? [])
     if (name === undefined) return this.outside('go', spec, from)
     const folder = join(root, spec.slice(name.length))
     if (!this.folders.has(folder)) return LOST
     const defined = this.once(`go ${folder}`, () => {
       const map = new Map()
-      for (const [path, said] of this.facts) if (dirOf(path) === folder && path.endsWith('.go')) for (const [, one] of said.names) if (!map.has(one)) map.set(one, path)
+      const files = this.once('go files', () => Map.groupBy([...this.facts.keys()].filter((path) => path.endsWith('.go')), dirOf))
+      for (const path of files.get(folder) ?? []) for (const [, one] of this.facts.get(path).names) if (!map.has(one)) map.set(one, path)
       return map
     })
     const files = [...new Set((names ?? []).map((one) => defined.get(one)).filter(Boolean))]
@@ -435,15 +451,18 @@ const WAYS = {
       return found ? to(found) : NOTHING
     }
     // One that comes from another repository is not the one here that goes by its name.
-    const away = this.once('away', () => new Map(this.kind('cargo').filter(([, said]) => said.away).map(([at, said]) => [at, said.away])))
-    const crate = up(dirOf(from)).some((at) => away.get(at)?.includes(steps[0])) ? null : this.meant('cargo', steps[0], from)
+    const away = this.once(`away ${dirOf(from)}`, () => {
+      const all = this.once('away', () => new Map(this.kind('cargo').filter(([, said]) => said.away).map(([at, said]) => [at, said.away])))
+      return new Set(up(dirOf(from)).flatMap((at) => all.get(at) ?? []))
+    })
+    const crate = away.has(steps[0]) ? null : this.meant('cargo', steps[0], from)
     if (crate) {
       const [at, its] = crate
       const first = this.once(`crate ${at}`, () => begins(at, its))
       return to(first ? (module(dirOf(first), steps.slice(1)) ?? first) : at)
     }
     const beside = module(own, steps)
-    return beside && beside !== from ? to(beside) : this.outside('crate', spec, from)
+    return beside && beside !== from ? to(beside) : this.outside('crate', steps[0] ?? '', from)
   },
 
   java(from, spec) {
@@ -462,7 +481,8 @@ const WAYS = {
     // A file is in its own namespace anyway; and which files of another are meant, the names in it tell.
     if (all) return all.has(from) || kind === 'global' || this.words(from).some(({ to: path }) => all.has(path)) ? NOTHING : to(this.folderOf(all, from))
     if (names.has(spec)) return to(this.nearest(names.get(spec), from))
-    return [...spaces.keys()].some((name) => name.startsWith(`${spec}.`)) ? NOTHING : this.outside('cs', spec, from)
+    const over = this.once('cs over', () => new Set([...spaces.keys()].flatMap((name) => name.split('.').map((_, i, steps) => steps.slice(0, i).join('.')))))
+    return over.has(spec) ? NOTHING : this.outside('cs', spec, from)
   },
 
   php(from, spec) {
@@ -521,7 +541,7 @@ const WAYS = {
       const at = [said.targets[spec], `Sources/${spec}`, spec].filter(Boolean).map((path) => join(folder, path)).find((path) => this.folders.has(path))
       if (at !== undefined) return from.startsWith(`${at}/`) ? NOTHING : to(at)
     }
-    const own = [...this.folders].find((folder) => baseOf(folder) === spec)
+    const own = this.once('folders', () => new Map([...this.folders].toReversed().map((folder) => [baseOf(folder), folder]))).get(spec)
     return own ? (from.startsWith(`${own}/`) ? NOTHING : to(own)) : this.outside('swift', spec, from)
   },
 
@@ -596,11 +616,13 @@ const WAYS = {
   },
 }
 
-// linksOf leads every use of every file somewhere. It answers
+const PAUSE = 4_000 // files, after which others may have their turn
+
+// linksOf leads every use of every file somewhere, in steps between which one can do something else. In the end it has
 //   links: [{from, to, at: [[line, kind, names]]}]   one for each pair, to a file or a folder
 //   outside: Map(name -> {kind, name, at: [[path, line, kind]]})
 //   lost: [[path, line, spec]]
-export function linksOf(finder, files) {
+export function* linksOf(finder, files) {
   const links = new Map()
   const outside = new Map()
   const lost = []
@@ -611,7 +633,8 @@ export function linksOf(finder, files) {
     if (links.has(key)) links.get(key).at.push(at)
     else links.set(key, { from, to, at: [at] })
   }
-  for (const from of files) {
+  for (const [i, from] of files.entries()) {
+    if (i && i % PAUSE === 0) yield
     for (const use of finder.facts.get(from)?.uses ?? []) {
       const [line, spec, kind = '', names] = use
       const found = finder.find(from, use)

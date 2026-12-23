@@ -24,6 +24,7 @@ export function reached(pane, felt) {
   const others = nodes.size - starts.length
   const far = Math.max(0, ...[...nodes.values()].map((node) => node.far))
   const looking = html`<p class="fd-caption looking" role="status"><fd-icon class="turning" name="loader" size="13"></fd-icon>Going back along the calls</p>`
+  const { files, unread } = atlas.root
   const said =
     others > 0
       ? `${plural(others, 'function')} ${others === 1 ? 'calls' : 'call'} ${compared ? 'what changed' : 'it'}${far > 1 ? `, up to ${calls(far)} away` : ''}${left ? ', and more' : ''}.`
@@ -46,7 +47,7 @@ export function reached(pane, felt) {
       compared ? 'Felt in' : 'A change is felt in',
       html`${doors.length ? html`<div class="tos">${pane.some(`felt ${of}`, doors, door, 10)}</div>` : nothing}
         ${busy ? looking : html`<p class="fd-caption">${doors.length ? '' : `No page, address or command leads ${compared ? 'to what changed' : 'here'}. `}${said}</p>`}
-        ${done && some && some[0] < some[1] ? html`<p class="fd-caption">Told by the first ${number(some[0])} of ${number(some[1])} files.</p>` : nothing}`,
+        ${done && some && some[0] < some[1] ? html`<p class="fd-caption">Told by the first ${number(some[0])} of ${number(some[1])} files.</p>` : done && unread ? html`<p class="fd-caption">Told by the ${number(files - unread)} files that are read, of ${number(files)}.</p>` : nothing}`,
       { count: doors.length },
     )}
     ${tests.length ? pane.section('Tests that call it', html`<div class="tos">${pane.some(`tests ${of}`, tests, test, 5)}</div>`, { count: tests.length }) : nothing}

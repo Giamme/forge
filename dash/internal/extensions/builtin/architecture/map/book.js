@@ -111,6 +111,7 @@ export class Book {
     this.text = null
     this.steps = { list: [], at: 0 }
     this.busy = Promise.resolve()
+    this.waiting = 0 // changes that are not written yet
   }
 
   static async open(bridge) {
@@ -119,8 +120,12 @@ export class Book {
     return book
   }
 
-  // read takes the file in as it stands; it answers whether something changed.
-  async read() {
+  // read takes the file in as it stands; it answers whether something changed. It waits for its turn: what it was told
+  // before a word was written would take that word back.
+  read() {
+    return this.next(() => this.take())
+  }
+  async take() {
     let said = null
     try {
       said = (await this.bridge.files.read({ folder: FOLDER, path: FILE })).text ?? null
@@ -146,7 +151,8 @@ export class Book {
 
   // one after the other: each change reads the file first, so what another page or a person wrote stays.
   next(work) {
-    const run = this.busy.then(work)
+    this.waiting++
+    const run = this.busy.then(work).finally(() => this.waiting--)
     this.busy = run.catch(() => {})
     return run
   }
@@ -165,7 +171,7 @@ export class Book {
   // change carries out edits as one step: {title, by, edits}.
   change({ title, by = 'You', edits }) {
     return this.next(async () => {
-      await this.read()
+      await this.take()
       const { book, back } = put(this.data, edits)
       if (written(book) === written(this.data)) return false
       await this.save(tidy(book))
@@ -193,7 +199,7 @@ export class Book {
   // undo takes the last step back; with by, only when that one made it. It answers the step, or null.
   undo(by = null) {
     return this.next(async () => {
-      await this.read()
+      await this.take()
       const step = this.steps.list[this.steps.at - 1]
       if (!step || (by && step.by !== by)) return null
       await this.save(tidy(put(this.data, step.back).book))
@@ -203,7 +209,7 @@ export class Book {
   }
   redo() {
     return this.next(async () => {
-      await this.read()
+      await this.take()
       const step = this.steps.list[this.steps.at]
       if (!step) return null
       await this.save(tidy(put(this.data, step.edits).book))

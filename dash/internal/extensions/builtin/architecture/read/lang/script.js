@@ -1,14 +1,16 @@
 // script.js: JavaScript and TypeScript, also inside Vue, Svelte and Astro files, and pages made of markup.
 import { address, answers, each, NAMED } from './each.js'
 
+const ANSWERS = /\.\s*(?:get|post|put|patch|delete|all)\s*[<(]/
 const JS = {
   // Without semicolons one statement may stand right before the next, so its words hold no other import.
   from: /(?:^|[;}\s])(import|export)\s+(type\s+)?((?:(?!\b(?:import|export)\s)[\w$\s{},*'"-])*?)\s*\bfrom\s*(['"])([^'"\n]+)\4/g,
   bare: /(?:^|[;}\s])import\s*(['"])([^'"\n]+)\1/g,
   late: /\b(import|require|require\.resolve)\s*\(\s*(['"`])([^'"`\n$]+)\2/g,
   url: /\bnew\s+URL\(\s*(['"])(\.[^'"\n]+)\1\s*,\s*import\.meta\.url/g,
-  exports: /^\s*export\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var|interface|type|enum|namespace)\s+([\w$]+)/gm,
-  listed: /^\s*export\s*\{([^}]*)\}(?!\s*from\b)/gm,
+  // The word itself is quickly found; then it is seen whether it begins its line.
+  exports: /export(?<=^[^\S\n]*export)\s+(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:function\s*\*?|class|const|let|var|interface|type|enum|namespace)\s+([\w$]+)/gm,
+  listed: /export(?<=^[^\S\n]*export)\s*\{([^}]*)\}(?!\s*from\b)/gm,
   tops: /^(?:async\s+)?(?:function\s*\*?|class)\s+([\w$]+)/gm,
   // A router is known by its name, or by what it is made with in the same file.
   router: /\b(?:const|let|var)\s+([\w$]+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?:\w+\.)?(?:Hono|OpenAPIHono|[rR]outer|KoaRouter|[eE]xpress|[fF]astify|Elysia|polka|restana|restify|itty|AutoRouter)\s*(?:<[^>\n]*>)?\(/g,
@@ -52,7 +54,7 @@ export function script(text, lines, out) {
   })
   if (!out.names.length) each(text, lines, JS.tops, ([, name], line) => out.name(line, name))
   const routers = [...text.matchAll(JS.router)].map(([, name]) => name)
-  for (const pattern of [JS.route(routers), ...(routers.length ? [JS.chained] : [])]) each(text, lines, pattern, ([, method, , path], line) => out.offer(line, 'route', `${method === 'all' ? 'ANY' : method.toUpperCase()} ${path}`))
+  for (const pattern of [JS.route(routers), ...(routers.length ? [JS.chained] : [])]) each(text, lines, pattern, ([, method, , path], line) => out.offer(line, 'route', `${method === 'all' ? 'ANY' : method.toUpperCase()} ${path}`), ANSWERS)
   const stands = [...text.matchAll(JS.stands)]
   if (stands.length) {
     each(text, lines, JS.answers, (match, line) => {
@@ -70,7 +72,7 @@ export function script(text, lines, out) {
   each(text, lines, JS.table, (m, line) => out.offer(line, 'table', m[2] ?? m[4] ?? m[6] ?? m[8]))
   each(text, lines, JS.setting, ([, name], line) => out.offer(line, 'setting', name))
   each(text, lines, JS.command, ([, , name], line) => out.offer(line, 'command', name))
-  each(text, lines, JS.procedure, ([, name], line) => out.offer(line, 'rpc', name))
+  each(text, lines, JS.procedure, ([, name], line) => out.offer(line, 'rpc', name), /rocedure\b/)
 }
 
 // A page made of markup and scripts: the scripts are read, and what the markup loads.

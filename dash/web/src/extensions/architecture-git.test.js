@@ -60,12 +60,21 @@ describe('a repository', () => {
     const many = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`src/big/${i}.js`, line.repeat(1800) + i]))
     const commit = repo.commit({ ...FIRST, ...many })
     const files = await git.tree(commit)
-    // Said to be small, they are asked for together: the answer is refused, and halves are asked for.
+    // Said to be small, they are asked for together: the answer is cut off, and halves are asked for.
+    const small = gitBridge(repo.folder, manifest, { most: 1 << 20 })
     const texts = []
-    await git.blobs(files.map(({ blob }) => ({ blob, size: 1 })), (blob, text) => texts.push(text))
+    await new Git(small).blobs(files.map(({ blob }) => ({ blob, size: 1 })), (blob, text) => texts.push(text))
     expect(texts).toHaveLength(files.length)
-    expect(bridge.asked.filter((name) => name === 'blobs').length).toBeGreaterThan(2)
-
+    expect(small.asked.filter((name) => name === 'blobs').length).toBeGreaterThan(2)
+  })
+  it('looks at fewer commits where they changed more than an answer holds', async () => {
+    for (let i = 0; i < 40; i++) repo.commit({ [`src/${i}.js`]: `${i}\n`, 'src/all.js': `${i}\n` }, `Step ${i}`)
+    const main = await git.commit('main')
+    const [all, some] = [await git.together(main), await new Git(gitBridge(repo.folder, manifest, { most: 2600 })).together(main)]
+    expect(all).toHaveLength(40)
+    expect(some.length).toBeLessThan(40)
+    expect(some).toEqual(all.slice(0, some.length))
+    await expect(new Git(gitBridge(repo.folder, manifest, { most: 100 })).together(main)).rejects.toMatchObject({ kind: 'too_large' })
   })
   it('lists the files of a very large project folder by folder, as many in one call as it takes', async () => {
     const many = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`src/part${i}/${i}.js`, `${i}`]))
@@ -185,12 +194,12 @@ describe('the history', () => {
     const main = await git.commit('main')
     const [merge, first] = await git.history(main)
     expect(merge).toMatchObject({ parent: one, who: 'Tester', about: 'forge: merge login' })
-    expect(merge.files.map(({ path, state }) => [path, state])).toEqual([['src/login.js', 'new'], ['src/ü.js', 'new']])
     expect(first).toMatchObject({ commit: one, parent: null, about: 'First' })
     expect(await git.history(main, 1, 1)).toHaveLength(1)
 
     const all = await git.together(main)
-    expect(all.map(({ files }) => files)).toEqual([[['src/login.js', 1], ['src/ü.js', 0]], [['src/login.js', 1]], expect.arrayContaining([['src/main.js', 1]])])
+    // The first commit brings all there is: it says nothing of what changes together.
+    expect(all.map(({ files }) => files)).toEqual([[['src/login.js', 1], ['src/ü.js', 0]], [['src/login.js', 1]], []])
   })
   it('reads the odd letters git writes', () => {
     expect([unquote('a.js'), unquote('"caf\\303\\251 \\"x\\".js"'), unquote('"a\\tb"')]).toEqual(['a.js', 'café "x".js', 'a\tb'])

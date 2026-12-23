@@ -10,6 +10,14 @@ const TYPES = String.raw`(?:<[^()]{0,400}?>)?`
 const METHOD = '(?<method>get|post|put|patch|delete)'
 const all = (...patterns) => patterns.map((pattern) => new RegExp(pattern, 'g'))
 
+// What is simpler to see, and stands wherever one of the patterns fits: by language, one for each.
+const HINTS = {
+  js: [/\.\s*(?:get|post|put|patch|delete)\s*[<(]/, /(?:equest|etch|pi|ttp)(?:Get|Post|Put|Patch|Delete)\s*[<(]/, /['"](?:GET|POST|PUT|PATCH|DELETE)['"]\s*,/, /\burl\s*:/, /\bmethod\s*:/],
+  java: [null, /est\w*\.(?:get|post|put|delete|patch)/],
+  go: [null, null, /lient\.(?:Get|Post|Put|Patch|Delete)\(/],
+  rs: [/reqwest|client/],
+  dart: [/(?:http|dio|client|api)\./],
+}
 const CLIENTS = {
   js: all(
     // axios.get('/x'), api().post('/x'), ordersApi.delete(`/x/${id}`)
@@ -45,6 +53,7 @@ const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', html: 'js', kt:
 
 // fetch('/x', { method: 'POST' }): what it does stands after the address, or nowhere.
 const FETCH = new RegExp(String.raw`\b(?:\$?fetch(?:Json|Text|Blob)?|axios|request|use(?:SWR|Fetch)|\w+Fetch)\s*${TYPES}\(\s*${SAID}`, 'g')
+const FETCHES = /(?:etch(?:Json|Text|Blob)?|axios|request|useSWR)\s*[<(]/
 const methodAfter = (rest, quote) => {
   const said = rest.slice(0, rest.slice(1).search(/\b\w*fetch\w*\s*[<(]|\bfunction\b|\n\s*\n/) + 1 || undefined)
   const [, method] = /\bmethod\s*:\s*['"](\w+)['"]/.exec(said) ?? []
@@ -72,14 +81,13 @@ function sharp(text, lines, out) {
 export function clients(language, text, lines, out) {
   if (language === 'cs' || language === 'razor') return sharp(text, lines, out)
   const family = FAMILY[language] ?? language
-  for (const pattern of CLIENTS[family] ?? []) {
-    each(text, lines, pattern, ({ groups: { method = 'any', path } }, line) => {
-      // Retrofit has a base of its own and says orders/{id}; elsewhere an address without a stroke is a word.
-      if (path.includes('/') || (family === 'java' && /^[\w-]+$/.test(path) && /[A-Z]/.test(method))) out.call(line, method, path)
-    })
+  const calls = ({ groups: { method = 'any', path } }, line) => {
+    // Retrofit has a base of its own and says orders/{id}; elsewhere an address without a stroke is a word.
+    if (path.includes('/') || (family === 'java' && /^[\w-]+$/.test(path) && /[A-Z]/.test(method))) out.call(line, method, path)
   }
+  CLIENTS[family]?.forEach((pattern, i) => each(text, lines, pattern, calls, HINTS[family]?.[i]))
   if (family === 'js') {
-    each(text, lines, FETCH, ({ 0: all, index, groups: { quote, path } }, line) => path.includes('/') && out.call(line, methodAfter(text.slice(index + all.length, index + all.length + 500), quote), path))
+    each(text, lines, FETCH, ({ 0: all, index, groups: { quote, path } }, line) => path.includes('/') && out.call(line, methodAfter(text.slice(index + all.length, index + all.length + 500), quote), path), FETCHES)
   }
   if (/<\w/.test(text)) {
     each(text, lines, FORM, ([, path, method = 'get'], line) => path.includes('/') && out.call(line, method, path))

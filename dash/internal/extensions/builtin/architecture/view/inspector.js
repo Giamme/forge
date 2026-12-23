@@ -13,7 +13,7 @@ import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
 import { absent, atStop, overTime } from './story.js'
 import { followKey, insideList, thingPane } from './thing.js'
-import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
+import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey, unreadOf } from './words.js'
 
 const FEW = 8
 
@@ -82,6 +82,7 @@ export class Inspector {
         ${this.words(about, ['parts', key, 'about'], { said: said.about, name: 'What it is for', ask: `What is \`${id}\` for? Read it, then name and describe it on the map.` })}
         <p class="facts">${pack && pack !== labelOf(atlas, id) ? html`<span><fd-icon name="package" size="13"></fd-icon>${pack}</span>` : nothing}${file ? nothing : html`<span>${plural(part.files, 'file')}</span>`}<span>${plural(part.lines, 'line')}</span>${turns ? html`<span title=${`Of the last ${history.commits} commits`}>changed ${turns === 1 ? 'once' : `${number(turns)} times`}</span>` : nothing}</p>
         ${this.languages(part)}
+        ${unreadOf(studio, id)}
         ${compare ? this.counts(part) : nothing}
         <div class="keys">
           ${file ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: id })}><fd-icon name=${part.was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${part.was === 'changed' ? 'See what changed' : 'Read it'}</button>${atlas.opens(id) ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.go(id))}><fd-icon name="maximize" size="14"></fd-icon>Open it</button>`}${reachKey(studio, id)}` : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>`}
@@ -172,7 +173,11 @@ export class Inspector {
   uses(id, dir, title, atlas = this.studio.atlas) {
     const { studio } = this
     const all = atlas.neighbours(id, dir)
-    if (!all.length) return html`<div class="fd-section"><h3>${title}<span class="fd-spacer"></span><small>${dir === 'from' ? 'nothing here' : 'nothing here does'}</small></h3></div>`
+    // Of what was not read yet one can't say that it uses nothing, nor that nothing uses it.
+    const { files, unread } = atlas.get(id)
+    if (!all.length && (studio.early || (unread && unread === files))) return nothing
+    const none = (dir === 'from' ? unread : atlas.root.unread) ? 'nothing found yet' : dir === 'from' ? 'nothing here' : 'nothing here does'
+    if (!all.length) return html`<div class="fd-section"><h3>${title}<span class="fd-spacer"></span><small>${none}</small></h3></div>`
     // Bars tell which it leans on the most: of equals they would tell nothing.
     const most = all[0].weight > all.at(-1).weight ? all[0].weight : Infinity
     return this.section(
@@ -343,8 +348,10 @@ export class Inspector {
       <header class="who"><span class="picture"><fd-icon name="boxes" size="18"></fd-icon></span><b class="name">${studio.project.name}</b><small class="where">${studio.project.root}</small></header>
       <div class="pad">
         ${this.words(aboutOf(atlas, ''), ['about'], { said: book.about || undefined, name: 'What the project is' })}
-        <p class="facts"><span>${plural(root.files, 'file')}</span><span>${plural(root.lines, 'line')}</span>${studio.state?.left ? html`<span title="The map reads the ${number(24_000)} files nearest to the top">${number(studio.state.left)} not read</span>` : nothing}</p>
+        <p class="facts"><span>${plural(root.files, 'file')}</span><span>${plural(root.lines, 'line')}</span></p>
         ${this.languages(root)}
+        ${root.unread ? html`<p class="fd-caption">${number(root.files - root.unread)} of them are read, as many of each large part as of the others. The rest is read where you look closer.</p>` : nothing}
+        ${studio.state?.left ? html`<p class="fd-caption">${plural(studio.state.left, 'more file')} ${studio.state.left === 1 ? 'has' : 'have'} no place on the map.</p>` : nothing}
         ${bare && !readOnly
           ? html`<div class="nudge"><p><b>The map knows what the code is. You know what it is for.</b> Let the Architect name the parts, say what each does and put them in layers. It is kept in docs/architecture, for all who work here.</p>
               ${talkKey(studio, 'Write the map', 'Read this project and write its map: name the main parts, say what each is for in a sentence, put them in layers, and note the rules the code already follows.', { variant: 'primary' })}</div>`

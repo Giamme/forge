@@ -118,4 +118,12 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
 }
 
 // share is a bar of parts with their colours: [{share, colour, title}]
+// unreadOf says how much of a part was read, where a project is too large to read all of it at once, with a key for the
+// rest. What is in a file is read as soon as one picks it.
+export function unreadOf(studio, id) {
+  const { files, unread, kind } = studio.atlas.get(id)
+  if (!unread || kind === 'file') return nothing
+  return html`<p class="fd-line"><span class="fd-caption fd-grow">${unread === files ? 'None of its files is read yet.' : `${number(files - unread)} of its files ${files - unread === 1 ? 'is' : 'are'} read.`}</span><button type="button" class="fd-key" data-size="small" ?disabled=${!!studio.work} @click=${() => studio.attempt(() => studio.readRest(id))}>Read the rest</button></p>`
+}
+
 export const shares = (all) => html`<div class="shares" role="img" aria-label=${all.map((one) => `${one.title} ${Math.round(one.share * 100)} per cent`).join(', ')}>${all.map((one) => html`<i style=${`flex-grow: ${one.share}; background: ${one.colour}`} title=${one.title}></i>`)}</div>`

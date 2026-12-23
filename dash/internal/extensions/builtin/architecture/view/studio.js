@@ -7,6 +7,7 @@ import { doorsOf, Found } from '../map/found.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
+import { Aside } from '../aside.js'
 import { Desk } from '../desk.js'
 import { Fields } from './fields.js'
 import { Film } from './film.js'
@@ -20,12 +21,15 @@ import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, spotOfPart
 // (heights.js), and floors has each layer lie on one of its own.
 const OPEN = 12 // how many files show what is in them at a time
 const READ = 160 // files of a comparison that are read to name the functions that changed
+const READING = 'Reading the project'
+const NEAR = 600 // files of a very large project that are read at a time where one looks closer
 const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, groups: true, every: false, minimap: true, solid: false, height: 'lines', floors: true }
 
 export class Studio {
   // paint draws the page, or with 'map' only what lies on the map
   constructor(forge, { readOnly = false, paint, view = {} }) {
     Object.assign(this, { forge, readOnly, paint })
+    this.aside = new Aside(forge.worker && (() => forge.worker('./worker.js', { name: 'reader' })))
     this.view = { ...VIEW, ...Object.fromEntries(Object.entries(view).filter(([key]) => key in VIEW)) }
     this.map = null
     this.home = null // the comparison a run's page is about: one goes back to it where another page leaves one
@@ -39,7 +43,7 @@ export class Studio {
   clear() {
     this.abort?.abort()
     this.film.clear()
-    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null, reached: null })
+    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null, reached: null })
     this.letGo()
   }
   // letGo picks nothing.
@@ -78,13 +82,15 @@ export class Studio {
 
   // ---- the project
 
-  async open(project) {
+  // open shows a project. first hears when the map is there before its files were read.
+  async open(project, { first } = {}) {
     this.clear()
+    this.first = first
     this.fields.fresh()
     this.project = project ?? null
     this.draw()
     if (!project || project.missing) return
-    this.desk = new Desk(this.forge)
+    this.desk = new Desk(this.forge, { aside: this.aside })
     await this.start()
   }
   // start shows what the page is about: the project as it is now, or what its run changed.
@@ -122,7 +128,13 @@ export class Studio {
       clearTimeout(slow)
       if (this.work === mine) this.work = null
       this.draw()
+      // What came between the reading of the project is done: it goes on.
+      if (!this.work && this.early && text !== READING) this.attempt(() => this.load())
     }
+  }
+  // early tells that the map shows the files by their names and sizes, while they are still read.
+  get early() {
+    return this.sketch && !this.compare && !this.film.on
   }
 
   // load reads the state the map shows, and what was written of it.
@@ -130,16 +142,23 @@ export class Studio {
     const { desk } = this
     this.problem = null
     try {
-      await this.during('Reading the project', async (how) => {
+      await this.during(READING, async (how) => {
         await desk.open()
         await learn(desk.book.data)
         const { commit, now } = await desk.resolve(ref)
         if (!commit) throw Object.assign(new Error(''), { kind: 'empty' })
-        const state = await desk.state(commit, { now, ...how })
+        // A large project shows at once, by the names of its files.
+        const sketch = (state) => {
+          if (desk !== this.desk || this.atlas) return
+          Object.assign(this, { state, ref, compare: null, sketch: true })
+          this.use()
+          this.first?.()
+        }
+        const state = await desk.state(commit, { now, ...how, sketch })
         await this.ahead(desk, [state])
         if (desk !== this.desk) return
         this.film.clear()
-        Object.assign(this, { state, ref, compare: null })
+        Object.assign(this, { state, ref, compare: null, sketch: false })
         this.use()
       })
     } catch (error) {
@@ -198,7 +217,7 @@ export class Studio {
       await this.ahead(desk, [state])
       if (desk !== this.desk || this.compare) return false
       if (state !== this.state) {
-        this.state = state
+        Object.assign(this, { state, sketch: false })
         same = false
       }
     }
@@ -391,17 +410,28 @@ export class Studio {
     return led ? this.film.follow() : this.map.fit('')
   }
 
-  // lookInto reads what the files of the open folders use of each other, where no import says it.
+  // states are those the map is made of.
+  get states() {
+    return this.compare ? [this.compare.before, this.compare.after] : [this.state]
+  }
+  // unread are the files among some that the map has by name only.
+  unread(paths) {
+    const { files } = this.atlas
+    return paths.map((path) => files.get(path)).flatMap((file) => [file?.before, file?.after].filter((side) => side?.unread).map(({ path }) => path))
+  }
+  // lookInto reads what the open folders hold that was not read yet, and what the files in them use of each other where
+  // no import says it.
   async lookInto(folders) {
-    const { desk, compare, state } = this
+    const { desk, compare, state, states } = this
     if (!desk || this.looking || this.work || this.film.on) return
-    const states = compare ? [compare.before, compare.after] : [state]
-    const paths = folders.map((folder) => this.atlas.get(folder).path)
-    const wanted = states.map((one) => [one, paths.filter((path) => desk.wantsNear(one, path)).slice(0, 12)]).filter(([, some]) => some.length)
-    if (!wanted.length) return
+    const parts = folders.map((folder) => this.atlas.get(folder))
+    const late = state?.unread || compare ? this.unread(parts.flatMap((part) => part.parts)).slice(0, NEAR) : []
+    const wanted = states.map((one) => [one, parts.map(({ path }) => path).filter((path) => desk.wantsNear(one, path)).slice(0, 12)]).filter(([, some]) => some.length)
+    if (!wanted.length && !late.length) return
     this.looking = true
     try {
-      const news = (await Promise.all(wanted.map(([one, some]) => desk.near(one, some)))).some(Boolean)
+      const read = late.length > 0 && (await desk.more(states, late))
+      const news = (await Promise.all(wanted.map(([one, some]) => desk.near(one, some)))).some(Boolean) || read
       if (news && desk === this.desk && (compare ? compare === this.compare : state === this.state)) this.use()
     } catch {
       // The map does without them.
@@ -409,6 +439,16 @@ export class Studio {
       this.looking = false
       this.draw('map')
     }
+  }
+
+  // readRest reads the files of a part that the map has by name only: with a word where that takes a while.
+  async readRest(id) {
+    const { desk, states } = this
+    const late = this.unread(this.atlas.under(id))
+    if (!late.length) return
+    const read = (how) => desk.more(states, late, how)
+    const news = await (late.length > NEAR ? this.during(`Reading the rest of ${this.nameOf(id)}`, read) : read())
+    if (news && desk === this.desk && !this.film.on) this.use()
   }
 
   // ---- comparing
@@ -464,7 +504,7 @@ export class Studio {
     if (this.home) return this.attempt(() => this.compareWith(this.home))
     this.compare = null
     this.letGo()
-    return this.state ? this.use() : this.load()
+    return this.state && !this.sketch ? this.use() : this.load()
   }
 
   // ---- what is picked
@@ -479,6 +519,8 @@ export class Studio {
     if (tab) this.view = { ...this.view, tab }
     if (show) this.reveal()
     this.askUsers()
+    // What is picked is read, if it was not yet: one wants to know what it uses.
+    for (const id of this.picked) if (this.atlas.get(id).unread && this.atlas.get(id).files <= NEAR && !this.film.on) this.attempt(() => this.readRest(id))
     this.draw()
   }
   pickRoad(from, to, { show = false } = {}) {
@@ -562,7 +604,7 @@ export class Studio {
     return this.compare?.changes?.find((one) => one.id === this.change) ?? null
   }
   get findings() {
-    return this.atlas ? findingsOf(this.atlas, this.history) : []
+    return this.atlas && !this.early ? findingsOf(this.atlas, this.history) : []
   }
   get openFinding() {
     return this.finding ? (this.findings.find((one) => one.id === this.finding) ?? null) : null

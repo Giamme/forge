@@ -120,8 +120,9 @@ export function sentOf(facts) {
 //   sent: [{from, to, line, answered, text}]           a message and the file and line that take it
 //   tables: Map(key -> {name, at, by})                 the tables, where each is made, and who reads and writes it
 //   systems: Map(id -> {id, title, sort, at: [[path, line, text]]})   what the project talks to outside
-// A compose file tells of a whole folder, so what it says has the folder for its path, no line, and a text.
-export function wiresOf({ facts, manifests, finder }) {
+// A compose file tells of a whole folder, so what it says has the folder for its path, no line, and a text. outside are
+// the packages the files import, as linksOf has them.
+export function wiresOf({ facts, manifests, finder, outside }) {
   const answers = []
   for (const [path, said] of facts) {
     if (isTest(path)) continue
@@ -139,6 +140,10 @@ export function wiresOf({ facts, manifests, finder }) {
     if (!systems.has(system.id)) systems.set(system.id, { ...system, at: [] })
     systems.get(system.id).at.push(text ? [path, line, text] : [path, line])
   }
+  // Two addresses are held against each other from their ends on: one that ends in a word is answered by those that do so
+  // too, or in what is filled in.
+  const ends = new Map()
+  const near = (end) => ends.get(end) ?? ends.set(end, answers.filter(({ steps }) => ['*', end].includes(steps.at(-1)))).get(end)
   const calls = []
   for (const [path, said] of facts) {
     if (isTest(path)) continue
@@ -153,7 +158,7 @@ export function wiresOf({ facts, manifests, finder }) {
       }
       let best = null
       let tie = false
-      for (const one of answers) {
+      for (const one of near(called.steps.at(-1))) {
         if (one.path === path || (one.verb !== verb && one.verb !== 'ANY' && verb !== 'ANY')) continue
         const score = fits(called.steps, one.steps, called.open)
         if (!score || (best && score < best.score)) continue
@@ -163,12 +168,10 @@ export function wiresOf({ facts, manifests, finder }) {
       // Two files that answer alike leave it open which is meant, so nothing is said.
       if (best && !tie) calls.push({ from: path, to: best.one.path, line, answered: best.one.line, text: best.one.text })
     }
-    for (const use of said.uses) {
-      if (use[2] === 'type') continue
-      const found = finder.find(path, use)
-      const system = found.out && systemOf(found.out.kind, found.out.name)
-      if (system) talk(system, path, use[0])
-    }
+  }
+  for (const { kind, name, at } of outside.values()) {
+    const system = systemOf(kind, name)
+    if (system) for (const [path, line, as] of at) if (as !== 'type' && !isTest(path)) talk(system, path, line)
   }
   for (const [path, said] of manifests) {
     if (said.kind !== 'compose' || isTest(path)) continue

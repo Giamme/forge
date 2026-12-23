@@ -4,7 +4,7 @@ import { html, nothing, render } from '../~kit/html.js'
 import { labelOf } from '../map/names.js'
 import { search } from '../map/find.js'
 import { pictureOf } from './pictures.js'
-import { number, plural } from './words.js'
+import { number } from './words.js'
 
 export class Parts {
   constructor(studio, el) {
@@ -152,4 +152,3 @@ function noteOf(part, { compare }) {
   if (part.outside) return part.parts.length ? number(part.parts.length) : ''
   return part.kind === 'folder' ? number(part.files) : ''
 }
-export const sizeOf = (part) => `${plural(part.files, 'file')}, ${plural(part.lines, 'line')}`

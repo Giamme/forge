@@ -84,18 +84,25 @@ export class Keep {
     this.changed = true
   }
 
-  // save writes it all, and when that is too much, only what this visit asked for.
+  // save writes it all. When that is too much it is only what this visit asked for, and of that as much as there is room
+  // for: always the same, so the next visit has less to read.
   save() {
     if (!this.changed || this.held) return this.saving
     this.changed = false
     this.saving = (this.saving ?? Promise.resolve()).then(async () => {
       try {
-        let text = await pack(Object.fromEntries(this.all))
+        let some = [...this.all]
+        let text = await pack(Object.fromEntries(some))
         if (text.length > this.most) {
           for (const name of this.all.keys()) if (!this.touched.has(name)) this.all.delete(name)
-          text = await pack(Object.fromEntries(this.all))
+          some = [...this.all]
+          text = await pack(Object.fromEntries(some))
         }
-        if (text.length > this.most) return
+        while (text.length > this.most && some.length) {
+          some = some.slice(0, Math.floor((some.length * this.most * 0.95) / text.length))
+          text = await pack(Object.fromEntries(some))
+        }
+        if (!some.length) return
         const pieces = Math.ceil(text.length / PIECE)
         for (let i = 0; i < pieces; i++) await this.store.set({ key: `${this.name}.${i}`, scope: 'project', value: text.slice(i * PIECE, (i + 1) * PIECE) })
         await this.store.set({ key: this.name, scope: 'project', value: { form: FORM, pieces } })

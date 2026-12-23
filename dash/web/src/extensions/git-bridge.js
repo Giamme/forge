@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 // The git actions an extension's manifest declares, run for real in a folder, as the app's broker runs them: each
-// field checked, the words filled in, the answer refused when it would not fit through the bridge.
-export function gitBridge(folder, { actions }) {
+// field checked, the words filled in, and a program that says more than most bytes stopped there.
+export function gitBridge(folder, { actions }, { most = 4 << 20 } = {}) {
   const asked = []
   const failure = (kind, message) => Object.assign(new Error(message), { kind })
   return {
@@ -21,9 +21,7 @@ export function gitBridge(folder, { actions }) {
       if (action.stdin && fields[action.stdin].length > 64 << 10) throw failure('too_large', 'more than is piped in')
       const [program, ...args] = action.run.map((word) => word.replace(/\{([a-z]\w*)\}/g, (_, field) => fields[field]))
       const { stdout, stderr, status } = spawnSync(program, args, { cwd: folder, input: action.stdin ? fields[action.stdin] : '', maxBuffer: 1 << 28 })
-      const answer = { stdout: stdout.toString('utf8'), stderr: stderr.toString('utf8'), code: status }
-      if (Buffer.byteLength(JSON.stringify(answer)) > 1 << 20) throw failure('too_large', 'the answer is over 1 MB: ask for less')
-      return answer
+      return { stdout: stdout.subarray(0, most).toString('utf8'), stderr: stderr.toString('utf8'), code: status, truncated: stdout.length > most }
     },
   }
 }

@@ -606,17 +606,23 @@ async function showFile(file) {
 async function begin(project, context = null) {
   if (project?.id !== studio.project?.id || (!studio.atlas && !studio.problem)) {
     for (const list of [...Object.values(lists), inspector]) list.fresh()
-    await studio.open(project)
+    // Where one was the last time; the map may be there before its files were read, and stays where one goes then.
+    const at = project && kept.places[project.id]
+    let there = false
+    const first = () => {
+      there = true
+      if (at && studio.atlas.get(at.id)) map.hold(at)
+      else map.fit('', { smooth: false })
+    }
+    await studio.open(project, { first })
     if (!project || project.missing) return
     forge.files.watch({ folder: FOLDER }).catch(() => {}) // the folder comes with the first word that is written
-    if (studio.atlas && !studio.compare) {
-      const at = kept.places[project.id]
+    if (studio.atlas && !studio.compare && !there) {
       room()
       // One may have been in a file, which is opened for that.
       const file = at && fileOf(at.id)
       if (file && studio.atlas.get(file)?.kind === 'file') await studio.enter([file], { smooth: false })
-      if (at && studio.atlas.get(at.id)) map.hold(at)
-      else map.fit('', { smooth: false })
+      first()
     }
   }
   await show(context)

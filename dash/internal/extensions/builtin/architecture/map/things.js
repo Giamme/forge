@@ -90,7 +90,7 @@ export function enter(atlas, insides) {
   atlas.things.clear()
   for (const ends of [atlas.from, atlas.to]) for (const id of atlas.entered ?? []) for (const key of [...ends.keys()]) if (key.startsWith(`${id}#`)) ends.delete(key)
   // What was worked out of their folders holds; what is said of them does not.
-  for (const key of [...atlas.kept.keys()]) if (key.includes('#') || key === 'layered' || key === 'crowded' || key.startsWith('inside ') || key.startsWith('within ')) atlas.kept.delete(key)
+  for (const all of [atlas.kept, atlas.kept.get('chains') ?? new Map()]) for (const key of [...all.keys()]) if (key.includes('#') || key === 'layered' || key === 'crowded' || key.startsWith('inside ') || key.startsWith('within ')) all.delete(key)
   atlas.entered = [...insides.keys()].filter((path) => atlas.parts.get(path)?.kind === 'file')
   for (const path of atlas.entered) fill(atlas, atlas.parts.get(path), insides.get(path))
   join(atlas, insides)

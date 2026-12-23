@@ -87,7 +87,7 @@ const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', sca
 // A row may be asked for first and then act by itself: order = Order.find(1), order.save!. HOLDS say what a name stands
 // for, the latest before it is used; ACTS what is done with one.
 const HOLDS = {
-  js: [/\b(?:const|let|var)\s+(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?<of>[A-Z]\w+)(?:\.(?:find|create|build)\w*)?\(/g, /(?<=(?<name>\w+)\s*[?!]?\s*:\s*\w*)(?:Repository|Model)<\s*(?<of>[A-Z]\w+)/g],
+  js: [/\b(?:const|let|var)\s+(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?<of>[A-Z]\w+)(?:\.(?:find|create|build)\w*)?\(/g, /\b(?<name>\w+)\s*[?!]?\s*:\s*\w*(?:Repository|Model)<\s*(?<of>[A-Z]\w+)/g],
   py: [
     /\b(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:models\.)?(?<of>[A-Z]\w+)(?:\.objects(?:\.\w+\([^()\n]*\))*\.(?:a?get|a?create|a?first|a?last|get_or_create)|\.(?:model_validate|from_orm|parse_obj))?\(/g,
     /\b(?<name>\w+)\s*=\s*(?:await\s+)?[\w.]*session\.(?:get|merge|scalars?|exec|execute|query)\(\s*(?:select\(\s*)?(?:models\.)?(?<of>[A-Z]\w+)/g,
@@ -100,13 +100,14 @@ const HOLDS = {
   go: [/\b(?<name>[a-z]\w*)\s+(?:\[\])?\*?(?:\w+\.)?(?<of>[A-Z]\w+)(?=[\s,){]|$)/gm, /\b(?<name>[a-z]\w*)\s*:?=\s*&?(?:\[\]\*?)?(?:\w+\.)?(?<of>[A-Z]\w+)\{/g],
 }
 const ACTS = {
-  js: /(?<name>\w+)\.(?<verb>save|remove|destroy|delete\w*|update\w*|insert\w*|upsert|softDelete|find\w*|count|create\w*|exists?)\(/g,
+  js: /\b(?<name>\w+)\.(?<verb>save|remove|destroy|delete\w*|update\w*|insert\w*|upsert|softDelete|find\w*|count|create\w*|exists?)\(/g,
   py: /(?:(?<=\bself\.)|(?<!\w\.))\b(?<name>\w+)\.a?(?<verb>save|delete)\(|\bsession\.(?<verb2>add|delete|merge)\(\s*(?<name2>\w+)\s*[,)]/g,
-  rb: /(?<name>@?\w+)\.(?<verb>save|update|destroy|delete|touch|increment|decrement|toggle)\w*!?/g,
+  rb: /(?<name>@?\b\w+)\.(?<verb>save|update|destroy|delete|touch|increment|decrement|toggle)\w*!?/g,
   php: /\$(?:this->)?(?<name>\w+)->(?<verb>save|update|delete|forceDelete|restore|push|touch|increment|decrement)\w*\(/g,
   java: /\b(?:em|entityManager|session)\.(?<verb>persist|merge|remove|save|update|delete|saveOrUpdate)\(\s*(?<name>\w+)\s*\)/g,
   go: /\.(?<verb>Create|Save|Delete|Updates|FirstOrCreate|First|Find|Take|Last)\(\s*&?(?<name>\w+)\s*[,)]/g,
 }
+const HINTS = { py: /\.a?(?:save|delete)\(|session\.(?:add|merge)\(/ } // as in clients.js
 // Those of another are its table too: account.statuses.create!, $user->orders()->where(...), user.order_set.filter(...).
 const JOINED = {
   rb: [/(?<=[\w)\]])\.([a-z]\w*s)\.(create|build|find\w*|where|exists|delete_all|destroy_all|update_all|insert_all|pluck|count|order|includes|joins|reorder|select|in_batches|each)\b/g],
@@ -138,7 +139,7 @@ function asked(family, text, lines, say) {
     const [, table] = all.filter(([place]) => place < index).sort((a, b) => b[0] - a[0])[0] ?? (name[0] === '@' ? all[0] : [])
     const done = OFTEN.test(verb) ? 'WRITE' : doneBy(verb)
     if (table && done) say(done, table, line)
-  })
+  }, HINTS[family])
 }
 
 const HERE = { selectfrom: 'READ', innerjoin: 'READ', leftjoin: 'READ', rightjoin: 'READ', fulljoin: 'READ', table: 'READ', into: 'WRITE' }

@@ -182,7 +182,9 @@ export class SvgPen {
     const anchor = { center: ' text-anchor="middle"', right: ' text-anchor="end"' }[this.textAlign] ?? ''
     // Viewers differ on dominant-baseline: the middle of the letters is set by hand.
     const down = this.textBaseline === 'middle' ? Number(size) * 0.35 : 0
-    this.write(`<text x="${round(x)}" y="${round(y + down)}" font-family="${safe(family)}" font-size="${size}" font-weight="${weight}" fill="${this.fillStyle}"${anchor}${this.seen}${this.place}>${safe(text)}</text>`)
+    // Where the font is not at hand another one stands in, which may be wider: the words keep the room they had.
+    const wide = text.length > 1 ? ` textLength="${round(this.measureText(text).width)}" lengthAdjust="spacingAndGlyphs"` : ''
+    this.write(`<text x="${round(x)}" y="${round(y + down)}"${wide} font-family="${safe(family)}" font-size="${size}" font-weight="${weight}" fill="${this.fillStyle}"${anchor}${this.seen}${this.place}>${safe(text)}</text>`)
   }
 
   text() {

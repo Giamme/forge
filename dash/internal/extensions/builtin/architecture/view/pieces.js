@@ -5,8 +5,9 @@ import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { toBlob } from '../~kit/picture.js'
-import { partWords } from '../map/words.js'
+import { Aside } from '../aside.js'
 import { Desk } from '../desk.js'
+import { partWords } from '../map/words.js'
 import { search } from '../map/find.js'
 import { FOLDER } from '../map/book.js'
 import { changesOf, headline } from '../map/compare.js'
@@ -29,7 +30,8 @@ const slot = hello.piece?.slot
 const picks = hello.piece?.kind === 'provider'
 let context = hello.context ?? {}
 let project = null
-let desk = new Desk(forge)
+const aside = new Aside(() => forge.worker('./worker.js', { name: 'reader' }))
+let desk = new Desk(forge, { aside })
 let shown = null // what the page shows, once it is read
 let wrong = '' // why it could not be
 
@@ -237,7 +239,7 @@ async function look() {
   const mine = ++turn
   try {
     const now = await forge.project.get()
-    if (now?.root !== project?.root) [desk, shown] = [new Desk(forge), null]
+    if (now?.root !== project?.root) [desk, shown] = [new Desk(forge, { aside }), null]
     project = now
     if (!project || project.missing) throw new Error(project ? 'The project’s folder is not there.' : 'No project is picked.')
     await desk.open()

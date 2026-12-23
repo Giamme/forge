@@ -78,7 +78,8 @@ export class Atlas {
         const here = side === 'before' ? this.nowAt(path) : path
         if (like && !like.files.has(here)) continue
         const one = files.get(here) ?? files.set(here, {}).get(here)
-        one[side] = { path, blob: file.blob, lines: state.facts.get(path).lines, said: state.facts.get(path) }
+        const said = state.facts.get(path)
+        one[side] = { path, blob: file.blob, lines: said.lines, unread: !!said.unread, said }
       }
     }
     this.files = files
@@ -123,11 +124,12 @@ export class Atlas {
 
   add({ id, kind, over, path }) {
     const from = over === null ? '' : (this.parts.get(over)?.path ?? '')
-    const part = { id, kind, over, path, name: over === null ? this.name : from ? path.slice(from.length + 1) : path, deep: over === null ? 0 : this.parts.get(over).deep + 1, parts: [], files: 0, lines: 0, languages: {}, was: '', changed: 0, more: 0, less: 0 }
+    const part = { id, kind, over, path, name: over === null ? this.name : from ? path.slice(from.length + 1) : path, deep: over === null ? 0 : this.parts.get(over).deep + 1, parts: [], files: 0, unread: 0, lines: 0, languages: {}, was: '', changed: 0, more: 0, less: 0 }
     if (kind === 'file') {
       const { before, after } = this.files.get(path)
       const said = after ?? before
       part.files = 1
+      part.unread = said.unread ? 1 : 0
       part.lines = said.lines
       part.languages[languageOf(path)] = said.lines
       part.was = !this.before ? '' : !before ? 'new' : !after ? 'gone' : before.blob !== after.blob || (!after.blob && this.after.now) ? 'changed' : ''
@@ -149,7 +151,7 @@ export class Atlas {
     const all = this.outside()
     const root = this.parts.get('')
     const add = (id, kind, over, one) => {
-      const part = { id, kind, over, path: id, name: one.title, sort: one.sort, deep: this.parts.get(over).deep + 1, parts: [], files: 0, lines: 0, languages: {}, was: one.was, changed: 0, more: 0, less: 0, outside: true }
+      const part = { id, kind, over, path: id, name: one.title, sort: one.sort, deep: this.parts.get(over).deep + 1, parts: [], files: 0, unread: 0, lines: 0, languages: {}, was: one.was, changed: 0, more: 0, less: 0, outside: true }
       this.parts.set(id, part)
       this.parts.get(over).parts.push(id)
       return part
@@ -165,6 +167,7 @@ export class Atlas {
 
   sum(part, child) {
     part.files += child.files
+    part.unread += child.unread
     part.lines += child.lines
     part.changed += child.changed
     part.more += child.more
@@ -229,11 +232,12 @@ export class Atlas {
   }
   // over lists the parts that hold one, from the project down to itself.
   chain(id) {
-    return this.once(`chain ${id}`, () => {
-      const out = []
-      for (let at = id; at !== null; at = this.get(at).over) out.unshift(at)
-      return out
-    })
+    const chains = this.once('chains', () => new Map())
+    if (!chains.has(id)) {
+      const { over } = this.get(id)
+      chains.set(id, over === null ? [id] : [...this.chain(over), id])
+    }
+    return chains.get(id)
   }
   holds(outer, inner) {
     if (outer === '' || inner === outer) return true

@@ -35,6 +35,7 @@ export class Flows {
     const { studio } = this
     if (!studio.atlas) return render(nothing, this.el)
     if (studio.film.on) return render(today(studio, 'flows', 'The flows'), this.el)
+    if (studio.early) return render(html`<p class="fd-caption pad">Reading the project.</p>`, this.el)
     const flow = studio.openFlow
     render(flow?.found ? this.way(flow) : flow ? this.one(flow) : studio.record ? this.recording() : this.all(), this.el)
     this.bringUp()

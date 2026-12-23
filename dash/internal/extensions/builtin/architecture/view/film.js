@@ -57,6 +57,7 @@ export class Film {
     const { desk, map, view } = studio
     if (this.on || !studio.atlas || studio.home) return
     if (!studio.state) await studio.load()
+    if (studio.early) return studio.note('The project is still read: how it grew can be looked at in a moment', 'info')
     const { commit } = studio.state
     const back = { opened: studio.opened, place: map.place, tab: view.tab, picked: studio.compare ? [] : studio.picked }
     studio.leaveCompare()

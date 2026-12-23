@@ -745,7 +745,7 @@ export class Painter {
     const middle = tall ? at.y + pad + most * 0.6 : at.y + at.height / 2
     // Its lines, or in a comparison how many came and went.
     const past = this.look.mode === 'past'
-    const facts = at.width <= 118 ? [] : was && !past ? [part.less && [`−${count(part.less)}`, colours.delInk], part.more && [`+${count(part.more)}`, colours.addInk]].filter(Boolean) : [[count(part.lines), this.faint]]
+    const facts = at.width <= 118 ? [] : was && !past ? [part.less && [`−${count(part.less)}`, colours.delInk], part.more && [`+${count(part.more)}`, colours.addInk]].filter(Boolean) : [[part.unread ? 'not read' : count(part.lines), this.faint]]
     ctx.font = font(colours, Math.min(11, most))
     const wide = facts.reduce((sum, [words]) => sum + widthOf(ctx, words) + 5, facts.length ? 3 : 0)
     // Without its ending a name still says which file it is.
@@ -755,7 +755,7 @@ export class Painter {
     let name = fit(room - wide)
     const shown = name.whole || !facts.length || was
     if (!shown) name = fit(room)
-    ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : colours.ink
+    ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : part.unread ? this.faint : colours.ink
     this.name(name.rows, at.x + pad, middle, name, { weight: 500 })
     if (facts.length && shown) {
       ctx.save()
@@ -1156,7 +1156,9 @@ export function factsOf(part, mode, short = false) {
     if (short && [fresh, gone, other].filter(Boolean).length > 1) return `${count(part.changed)} changed`
     return [fresh && `${count(fresh)} new`, gone && `${count(gone)} gone`, other && `${count(other)} changed`].filter(Boolean).join(' · ')
   }
-  return short ? many(part.files, 'file') : `${many(part.files, 'file')} · ${many(part.lines, 'line')}`
+  if (short) return many(part.files, 'file')
+  // Of a very large project one should know how much of a part was read: the rest is there by name.
+  return `${many(part.files, 'file')} · ${part.unread ? (part.unread === part.files ? 'not read' : `${count(part.files - part.unread)} read`) : many(part.lines, 'line')}`
 }
 
 // grownBy is by how many lines a part grew since the stop before, where that is worth a word.

@@ -3,7 +3,7 @@
 import { html, nothing } from '../~kit/html.js'
 import { summed } from '../map/atlas.js'
 import { refOf, titleOf } from '../map/names.js'
-import { number, partKey, plural, sizes, talkKey } from './words.js'
+import { number, partKey, plural, sizes, talkKey, unreadOf } from './words.js'
 
 const WHY = {
   '': (folder) => `They have more to do with each other than with the rest of ${folder}.`,
@@ -25,6 +25,7 @@ export function groupPane(inspector, id) {
       <p>${WHY[part.title](folder)}</p>
       <p class="facts"><span>${plural(part.files, 'file')}</span><span>${plural(part.lines, 'line')}</span></p>
       ${inspector.languages(part)}
+      ${unreadOf(studio, id)}
       ${compare ? inspector.counts(part) : nothing}
       <div class="keys">
         <button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>
