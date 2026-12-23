@@ -28,6 +28,9 @@
   justify-items: center;
   justify-self: center;
 }
+.begin[data-first] > .ask {
+  justify-self: stretch; /* a field is else only as wide as the words in it */
+}
 .begin > h1 {
   margin: 0;
   color: var(--fd-ink-strong);
