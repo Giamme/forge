@@ -14,6 +14,12 @@ import ChatPanel from './chat'
 import { Composer } from './chat-parts'
 import ChatsPanel from './chats'
 
+// What is drawn as Markdown is counted: a long talk is not drawn anew for a letter typed below it.
+vi.mock('@/components/forge/markdown', async (original) => {
+  const { Markdown } = await original<typeof import('@/components/forge/markdown')>()
+  return { Markdown: vi.fn(Markdown) }
+})
+
 afterEach(() => {
   clearDesk('talk\nc1') // a desk outlives the panel that shows it
   vi.unstubAllGlobals()
@@ -109,6 +115,19 @@ describe('Chat', () => {
     await waitFor(() => expect(posts).toEqual([{ path: 'stop', body: {} }]))
   })
 
+  it('draws what was said once, while you write below it and while the next answer grows', async () => {
+    let text = 'One'
+    const answering = () => chat({ state: 'replying', turn: { n: 3, kind: 'reply', model: 'opus:high', started: NOW - 3, events: [], steps: [], text } })
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: answering } })
+    await screen.findByText('One')
+    const drawn = vi.mocked(Markdown).mockClear()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'By page')
+    text = 'One page'
+    h.send('chats', { at: 2, key: 'c1' })
+    await screen.findByText('One page')
+    expect(new Set(drawn.mock.calls.map(([{ text }]) => text))).toEqual(new Set(['One', 'One page']))
+  })
+
   it('shows the answer as the model writes it', async () => {
     const turn = {
       n: 2,
@@ -178,7 +197,7 @@ describe('Chat', () => {
     // The end of the log is there for who asks.
     expect(said).not.toHaveTextContent('claude exited 1')
     fireEvent.click(within(said).getByText('What it said'))
-    expect(await within(said).findByRole('region', { name: 'The end of its log' })).toHaveTextContent('forge: claude exited 1')
+    expect(await within(said).findByRole('group', { name: 'The end of its log' })).toHaveTextContent('forge: claude exited 1')
 
     await userEvent.click(screen.getByRole('button', { name: /^Model\s*opus\s*high/ }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')

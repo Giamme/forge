@@ -31,6 +31,11 @@ describe('what happened to a task', () => {
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1 }), NOW).text).toBe('It passed its review and is merged.')
     expect(storyOf(task({ status: 'MERGED', attempt: 3, attempts_total: 3 }), NOW).text).toBe('It passed its review on try 3, and is merged.')
     expect(storyOf(task({ status: 'MERGED', accepted: true }), NOW).text).toBe('It is merged as it was, over what its review found.')
+    const kept = { actor: 'ui', at: 1, chars: 10, text: 'round once,\nat the end' }
+    expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept] }), NOW).text).toBe(
+      'It passed its review and is merged. It never read what was kept for its next try: “round once, at the end”.',
+    )
+    expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept, kept] }), NOW).text).toContain('It never read the 2 messages kept for its next try.')
   })
 
   it('names what it waits for, and what it does now', () => {
@@ -71,6 +76,7 @@ describe('the tries of a task', () => {
     expect(one({ status: 'RUNNING' }, step('dwarf', 1, 90), step('qa', 1, 20, { state: 'running', ended: null })).words).toBe('is in review')
     expect(one({ status: 'INFRA' }, step('dwarf', 1, 90, { infra_class: 'usage_limit', exit_code: 1 }))).toMatchObject({ lamp: 'hollow-amber', words: 'was stopped by the provider' })
     expect(one({ status: 'NEEDS_INPUT' }, step('dwarf', 1, 90))).toMatchObject({ lamp: 'hollow-red', words: 'asked a question' })
+    expect(one({ status: 'NEEDS_DECISION', attempts: [{ attempt: 1, status: 'FAIL', infra: null }] }, step('dwarf', 1, 90))).toMatchObject({ lamp: 'red', words: 'changed nothing' })
     expect(one({ status: 'INTERRUPTED' }, step('dwarf', 1, 90, { state: 'orphaned', ended: null, exit_code: null })).words).toBe('was cut off')
   })
 
@@ -103,6 +109,8 @@ describe('the ways on for a task that stopped', () => {
     expect(waysOn(task({ status: 'ERROR' }))).toEqual(['retry', 'dwarf'])
     expect(waysOn(task({ status: 'CONFLICT' }))).toEqual(['retry'])
     expect(waysOn(task({ status: 'PENDING', waiting: { kind: 'escalation' } }))).toEqual(['retry', 'dwarf'])
+    // What a person has to decide has its own keys.
+    expect(waysOn(task({ status: 'NEEDS_DECISION', waiting: { kind: 'escalation' } }))).toEqual([])
     for (const status of ['MERGED', 'RUNNING', 'PENDING', 'BLOCKED', 'NEEDS_INPUT', 'INFRA', 'INTERRUPTED']) expect(waysOn(task({ status, waiting: null }))).toEqual([])
   })
 })

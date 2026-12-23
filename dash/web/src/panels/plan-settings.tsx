@@ -12,14 +12,13 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useChatModels } from '@/lib/chats'
 import { TIER_NAME, TIERS } from '@/lib/controls'
-import { useAppStatus, useRun } from '@/lib/live'
-import { DEFAULT_DRAFT, draftProblem, goalOf, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
-import { usePrefsStore } from '@/lib/prefs'
+import { useRun } from '@/lib/live'
+import { DEFAULT_DRAFT, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
 import { usePickedPlan } from '@/workbench/context'
 import { SpecField } from './chat-parts'
 import { Setting } from './library-parts'
 import { PlanModels } from './plan-models'
-import { usePlanIt } from './use-next-run'
+import { usePlanOnce } from './use-next-run'
 
 export default function PlanSettingsPanel() {
   const [key] = usePickedPlan()
@@ -31,29 +30,27 @@ export default function PlanSettingsPanel() {
 }
 
 function BesidePlan({ planKey }: { planKey: string }) {
-  const plan = usePlan(planKey).value
+  const read = usePlan(planKey)
+  const gone = read.error === 'not found' // discarded, here or in another window
+  const plan = gone ? undefined : read.value
   const waiting = plan?.state === 'waiting'
   const run = useRun(waiting ? planKey : null).value
-  // One that is being made can be planned again once it is there, and one that started is a run: what changes here
-  // then is for another goal.
-  const next = plan?.state === 'planning' || plan?.state === 'started'
+  // One that is being made can be planned again once it is there, one that started is a run, and one that is gone is
+  // nothing any more: what changes here then is for another goal.
+  const next = gone || plan?.state === 'planning' || plan?.state === 'started'
   return (
     <>
-      <Settings title={next ? 'For your next plan' : 'To plan it again'} before={waiting ? <PlanModels planKey={planKey} /> : undefined} />
+      <Settings title={next ? 'For your next plan' : 'To plan it again'} stage={!next && !!plan?.follows?.stage} before={waiting ? <PlanModels planKey={planKey} /> : undefined} />
       {waiting && <PlanAgain plan={plan} request={run?.request} />}
     </>
   )
 }
 
 function PlanAgain({ plan, request }: { plan: Plan; request?: string | null }) {
-  const [draft] = useDraft()
-  const prefs = usePrefsStore()
-  const planIt = usePlanIt()
-  const readOnly = useAppStatus()?.read_only ?? false
-  const whole = { ...draft, goal: goalOf(prefs, plan, request), repo: plan.repo ?? '' }
+  const planOnce = usePlanOnce(plan, request)
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-rule px-3 py-2.5">
-      <Button variant="outline" disabled={readOnly || draftProblem(whole) !== null} onClick={() => planIt(whole, { again: true })}>
+      <Button variant="outline" disabled={!planOnce} onClick={() => planOnce?.({ again: true })}>
         Plan again
         <Icon name="arrow" size={13} />
       </Button>
@@ -75,7 +72,8 @@ const GATES: { value: Draft['gate']; label: string }[] = [
   { value: 'never', label: 'Never, as one task' },
 ]
 
-function Settings({ title, before }: { title?: string; before?: ReactNode }) {
+// stage: what is planned again is a stage of a larger goal. Its models are those of the run before it.
+function Settings({ title, stage = false, before }: { title?: string; stage?: boolean; before?: ReactNode }) {
   const [draft, change] = useDraft()
   const profiles = useProfiles()
   const { models } = useChatModels()
@@ -98,19 +96,33 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
       <form aria-label="Plan settings" onSubmit={(event) => event.preventDefault()} className="flex flex-col">
         <div className="flex flex-col gap-2.5 px-3 py-3">
           {title && <h3 className="m-0 mb-0.5 text-item text-ink-strong">{title}</h3>}
-          <Setting label="Profile" htmlFor={`${id}-profile`}>
-            <NativeSelect id={`${id}-profile`} wide value={draft.profile} onChange={(event) => change({ profile: event.target.value })}>
-              <NativeSelectOption value="">{defaultLabel(profiles.value, profiles.routed)}</NativeSelectOption>
-              {(profiles.value ?? []).map((p) => (
-                <NativeSelectOption key={p.name} value={p.name} disabled={p.odd}>
-                  {p.odd ? `${p.name} (cannot be used)` : p.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Setting>
-          {note && <FieldDescription className="pl-[100px]">{note}</FieldDescription>}
+          {stage ? (
+            <p className="m-0 text-body text-ink-2">Its models are those of the run before it. What you pick here is used in their place.</p>
+          ) : (
+            <>
+              <Setting label="Profile" htmlFor={`${id}-profile`}>
+                <NativeSelect id={`${id}-profile`} wide value={draft.profile} onChange={(event) => change({ profile: event.target.value })}>
+                  <NativeSelectOption value="">{defaultLabel(profiles.value, profiles.routed)}</NativeSelectOption>
+                  {(profiles.value ?? []).map((p) => (
+                    <NativeSelectOption key={p.name} value={p.name} disabled={p.odd}>
+                      {p.odd ? `${p.name} (cannot be used)` : p.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Setting>
+              {note && <FieldDescription className="pl-[100px]">{note}</FieldDescription>}
+            </>
+          )}
           <Setting label="Planner" htmlFor={`${id}-planner`}>
-            <SpecField id={`${id}-planner`} label="Planner" value={draft.planner} standard={standard} models={models} onPick={(planner) => change({ planner })} />
+            <SpecField
+              id={`${id}-planner`}
+              label="Planner"
+              value={draft.planner}
+              standard={stage ? '' : standard}
+              whose={stage ? 'the same as before' : undefined}
+              models={models}
+              onPick={(planner) => change({ planner })}
+            />
           </Setting>
           <Setting label="Split" htmlFor={`${id}-level`}>
             <NativeSelect id={`${id}-level`} wide value={draft.level} onChange={(event) => change({ level: event.target.value as Level })}>
@@ -121,17 +133,19 @@ function Settings({ title, before }: { title?: string; before?: ReactNode }) {
               ))}
             </NativeSelect>
           </Setting>
-          <Setting label="Make a plan" htmlFor={`${id}-gate`}>
-            <NativeSelect id={`${id}-gate`} wide value={draft.gate} onChange={(event) => change({ gate: event.target.value as Draft['gate'] })}>
-              {GATES.map((g) => (
-                <NativeSelectOption key={g.value} value={g.value}>
-                  {g.label}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Setting>
+          {!stage && (
+            <Setting label="Make a plan" htmlFor={`${id}-gate`}>
+              <NativeSelect id={`${id}-gate`} wide value={draft.gate} onChange={(event) => change({ gate: event.target.value as Draft['gate'] })}>
+                {GATES.map((g) => (
+                  <NativeSelectOption key={g.value} value={g.value}>
+                    {g.label}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Setting>
+          )}
         </div>
-        <WhoDoesWhat routing={profile?.routing} reading={!profiles.value && !profiles.error} />
+        {!stage && <WhoDoesWhat routing={profile?.routing} reading={!profiles.value && !profiles.error} />}
         <section aria-label="While it runs" className="flex flex-col gap-2.5 border-t border-rule px-3 py-3">
           <h3 className="m-0 mb-0.5 text-item text-ink-strong">While it runs</h3>
           <Setting label="Tasks at once" htmlFor={`${id}-parallel`}>

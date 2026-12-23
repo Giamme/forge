@@ -151,6 +151,12 @@ class _Keep:
                     del self.items[next(iter(self.items))]
         return value
 
+    def drop(self, real):
+        """Forget what is kept of one run, however it was found."""
+        with self.lock:
+            for key in [key for key in self.items if key[0] == real]:
+                del self.items[key]
+
 
 _SUMMARIES = _Keep(50000)
 
@@ -531,9 +537,13 @@ _DISPATCHING_HOLDERS = ('run', 'retry')
 
 
 def _process(reader, name):
-    """What a JSON file of the run dir says of the forge process it names ({pid, ...}) while that one runs, or None."""
+    """What a JSON file of the run dir says of the forge process it names ({pid, ...}) while that one runs, or None.
+    No file says that it ends, so an answer that found it alive is not kept."""
     record = (reader.object(name) or {}) if reader.exists(name) else {}
-    return record if forge_proc.still_running(record.get('pid'), record.get('id')) else None
+    if not forge_proc.still_running(record.get('pid'), record.get('id')):
+        return None
+    _unsettled()
+    return record
 
 
 def run_live(reader):
@@ -614,8 +624,9 @@ def _worked(path):
         with os.scandir(path) as entries:
             for entry in entries:
                 match = _LAUNCH_DONE.fullmatch(entry.name)
-                if match:
-                    times.append(max(0.0, entry.stat().st_mtime - int(match[1])))
+                info = _look(entry.path) if match else None
+                if info is not None:
+                    times.append(max(0.0, info.st_mtime - int(match[1])))
     except (OSError, ValueError):
         pass
     return sum(times) if times else None
@@ -666,18 +677,60 @@ def _predecessor(reader):
 
 
 def _note_followers(runs):
-    """Set `followed_by` on each listed run: `{key, run_id}` of the runs whose `after` names it.
+    """Set `followed_by` on each listed run: `{key, run_id}` of the runs whose `after` names it. A plan whose
+    planning failed goes on from nothing.
 
     Paths are the resolved ones `_predecessor` stored, so a symlink in an `after` file still matches.
     """
     by_predecessor = {}
     for run in runs:
         after = run.get('after')
-        if not after or not after.get('path'):
+        if not after or not after.get('path') or run.get('approval') == 'failed':
             continue
         by_predecessor.setdefault(after['path'], []).append(dict(key=run['key'], run_id=run['run_id']))
     for run in runs:
         run['followed_by'] = by_predecessor.get(run['path'], [])
+    _land_before(runs)
+
+
+def _land_before(runs):
+    """A branch that took in a run has the work of the runs before it too: set their `landed`, along each chain."""
+    by_path = {run['path']: run for run in runs}
+    for run in runs:
+        while run.get('landed') and run.get('after'):
+            before = by_path.get(run['after']['path'])
+            if before is None or before.get('landed') or not _starts_where(run['path'], before['path']):
+                break
+            before['landed'] = dict(run['landed'])
+            run = before
+
+
+def _starts_where(path, before):
+    """Whether the plan `path` started from the commit the run `before` ended with, and that one did no more since."""
+    base = _first_line(path, 'integration.base')
+    return base is not None and base == _first_line(before, 'accepted.integration')
+
+
+def _landed_after(found, path):
+    """`landed` of a run of discover() that goes on from `path`, or from one that does, once that one was taken in;
+    or None."""
+    links = {}
+    for follower, _source in found:
+        named = _first_line(follower, 'after')
+        if named is not None:
+            links.setdefault(_real_path(named), []).append(_real_path(follower))
+    todo, seen = [path], {path}
+    while todo:
+        before = todo.pop()
+        for follower in links.get(before, ()):
+            if follower in seen or not _starts_where(follower, before):
+                continue
+            landed = _landed(_Read(follower))
+            if landed is not None:
+                return landed
+            seen.add(follower)
+            todo.append(follower)
+    return None
 
 
 def _followers(found, target):
@@ -694,6 +747,9 @@ def _followers(found, target):
             continue
         named = _first_line(path, 'after')
         if named is None or _real_path(named) != want:
+            continue
+        reader = _Read(path)
+        if _approval(reader, _tasks(reader)) == 'failed':
             continue
         followers.append(dict(key=_key_of(path), run_id=_first_line(path, 'run_id')))
     return followers
@@ -4014,7 +4070,11 @@ def run_landing(path, source='plan'):
     reader = _Read(path)
     if _kind(reader.path) != 'plan':
         return None
-    found = landing.landing(reader.line('repo'), reader.line('integration.base'), reader.line('accepted.integration'))
+    accepted = reader.line('accepted.integration')
+    seen = landing.seen_in(accepted)
+    found = landing.landing(reader.line('repo'), reader.line('integration.base'), accepted)
+    if landing.seen_in(accepted) != seen:
+        _SUMMARIES.drop(reader.dir)     # its `landed`: no file of the run says that somebody merged it by hand
     return dict(found or dict(branch=None, has=None, dirty=None, change=None), run=run_key(reader.path), gone=found is None)
 
 
@@ -4430,6 +4490,10 @@ class Catalog:
         with executions._CACHE.turn(('run', key)):  # its page, the notes and another window ask at the same moment
             result = _with_repo(detail(path, source=source), identity)
         result['followed_by'] = _followers(found, result['path'])
+        if result['followed_by'] and 'landed' not in result:
+            landed = _landed_after(found, result['path'])
+            if landed is not None:
+                result['landed'] = landed
         return result
 
     def task(self, key, task_id):

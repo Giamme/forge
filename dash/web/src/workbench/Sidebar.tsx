@@ -426,8 +426,7 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
 function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string; current: boolean; onOpen?: () => void }) {
   const state = runState(run)
   const tag = runTag(run)
-  const lamp = state === 'planned' && tag?.alert ? PLAN_LOOKS.waiting.lamp : RUN_STATES[state].lamp
-  return <SideRow href={href} label={runTitle(run)} lamp={lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
+  return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 
 const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), plan.repo ? repoName(plan.repo) : null, plan.key)

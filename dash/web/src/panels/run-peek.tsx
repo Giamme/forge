@@ -15,6 +15,7 @@ import { clock, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { PieceSections } from '@/workbench/PieceSections'
+import { RunChain } from './chain-parts'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 
 export function RunPeek({ run }: { run: string | null }) {
@@ -61,6 +62,7 @@ export function RunPeek({ run }: { run: string | null }) {
           <KeyValue name="Kind">
             <span>{detail.kind === 'solo' ? 'Solo' : totals.split ? `Plan, ${totals.split} of its tasks split` : 'Plan'}</span>
           </KeyValue>
+          <RunChain run={detail} />
           <FindingCounts totals={totals} />
           <RunVerdicts run={detail} />
           <RunModels run={detail} />

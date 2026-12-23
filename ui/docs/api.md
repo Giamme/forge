@@ -62,7 +62,7 @@ written), and the reader must never raise because of one.
 | `groups/<gid>/rounds.tsv` | `round<TAB>epoch<TAB>status<TAB>implicated<TAB>reviewer` per line. `implicated` is a comma list of task ids or `-`. A row whose round or epoch does not parse is warned and skipped |
 | `groups/<gid>/members.tsv` | `round<TAB>task<TAB>commit<TAB>attempt` per line: who was in each round. Returned on the group detail as `members_by_round` |
 | `groups/<gid>/attribution.json` | `{round, findings: [{n, severity, status, file, line, tasks, blocking, ambiguous}], implicated, ambiguous}`, and `blocking` when it is a boolean. Returned as `attribution` |
-| `groups/<gid>/decision.md` | the group's decision; the detail keeps its first line |
+| `groups/<gid>/decision.md` | the group's decision; its first line is kept, and the findings it lists while the group's status is `NEEDS_DECISION` |
 | `groups/<gid>/qa.last`, `qa.gate`, `known_issues.md` | the group's review, as a task's: the reply, the gate line, the tolerated findings. `qa.last` and `known_issues.md` are returned on the group detail |
 | `groups/<gid>/candidate.base`, `candidate.commit` | one commit each: the base the group reviewed and the candidate it reviewed. Returned as `candidate` `{base, commit}` |
 | `groups/<gid>/qa.input`, `qa.out`, `qa.log` (or `.gz`), `qa.clock` | the group's QA dispatch, sitting in the group dir as a task's sit in its task dir |
@@ -458,9 +458,13 @@ nothing when there is none. Every other response keeps
   Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
   an answer) has it and no task `RUNNING`; a run that stopped has not.
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
-  epoch or `null`. Absent before that, and again once the run accepted more work since. A merge made any other way
-  (by hand, through a pull request) is known here, with `at` `null`, once `GET /api/runs/<key>/landing` found the work
-  in the branch: this list asks git nothing itself.
+  epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
+  from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
+  merge made any other way (by hand, through a pull request) is known here, with `at` `null`, once `GET
+  /api/runs/<key>/landing` found the work in the branch: this list asks git nothing itself.
+- `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
+  `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
+  without a plan whose planning failed. Both on RunDetail too.
 - `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
   exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
   run it again: the page shows `note` and offers no control that would.
@@ -974,6 +978,9 @@ empty cell.
 - `rounds` comes from `rounds.tsv`. `implicated` on the summary is the last parsed round's
   `implicated` (`null` for `-`, or when there is no round). `decision` is the first line of
   `decision.md`, or `null`. A row with a round or epoch that does not parse is warned and skipped.
+- `asks` is there only while `status` is `NEEDS_DECISION`: the findings of `decision.md`, which are the
+  ones no member of the group owns, in the shape a task's review lists its findings in. `[]` when it
+  lists none, as for a group that is too large for one review.
 - A `review` other than `task` or `group` is warned and the row is still returned, without the
   review-state fields. `review` of `-` is `null` and warned the same way. A bad id and a repeated id are warned and skipped; the first copy wins.
   Missing files are `null` or `[]` or `false`, not warnings. Nothing in a malformed file raises.
@@ -1638,8 +1645,8 @@ Task (in RunDetail `tasks` and in TaskDetail), only on a plan with `decompositio
   planning_last approach retry_findings needs_input dwarf_input error last_line message excerpt tail lines call split detail`.
   Under each brief `questions` or `parked` entry it also nulls `why`, `options`, `default` and `answer`
   (`scope`, `state`, `id`, `must_answer` and `possibly_stale` stay; a late answer's `text` is in the list above).
-  Under each group, on RunDetail `groups` and on `GET …/groups/<gid>`, it nulls `goal` and `decision`
-  (the planner's line and the first line of `decision.md`). The run's own `goal` stays, and so does a
+  Under each group, on RunDetail `groups` and on `GET …/groups/<gid>`, it nulls `goal`, `decision` and `asks`
+  (the planner's line, and the first line and the findings of `decision.md`). The run's own `goal` stays, and so does a
   group's `title`. A task's `decision` object stays, with its `text` nulled by the list above.
   It stores no diff, no transcript, no checks and no environment problems (a command is a text). A finding keeps its `summary`, a failing test its `name`.
 - `paths=0` (the default) makes every string that is a whole absolute path (but `/api/…`, `url`s

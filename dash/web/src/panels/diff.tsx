@@ -32,7 +32,6 @@ import {
   pathOf,
   placeOf,
   reviewWords,
-  said,
   sizeOf,
   taskFor,
   whereOf,
@@ -47,6 +46,7 @@ import {
 import { FilesAnswer } from '@/lib/files'
 import { repoOf, type RunDetail } from '@/lib/forge'
 import { useRead, useRun } from '@/lib/live'
+import { said } from '@/lib/results'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useDiffPick, usePickToDraw, useSelection } from '@/workbench/context'
@@ -89,6 +89,11 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const [at, setAt] = useState<At>(NOWHERE)
   const steps = useRef<Steps | null>(null)
   const review = where?.review ? run.final_reviews.find((r) => r.name === where.review) : undefined
+  // The whole is read from the repository, a task's changes are not: where that has moved, the page opens at the picked
+  // task's, or at the ones that merged last. Asked for the whole, it says why there is none.
+  const merged = run.tasks.some((task) => task.id === picked && task.merged_at !== null) ? picked : lastMerged(run, null)
+  const instead = !pick && where?.kind === 'run' && live.value?.available === false ? merged : null
+  if (instead) return <RunDiff key={instead} run={run} url={diffURL.task(run.key, instead)} pick={null} picked={instead} />
   return (
     <div data-slot="diff" className="flex h-full min-h-0 flex-col [container-type:inline-size]">
       <Sources run={run} url={url} where={where} detail={detail} picked={picked} at={detail?.available ? at : NOWHERE} steps={steps} onShow={show} />

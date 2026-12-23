@@ -79,7 +79,7 @@ export type RunState = 'running' | 'needs-you' | 'planned' | 'finished' | 'faile
 export const RUN_STATES: Record<RunState, Look> = {
   running: { lamp: 'amber', word: 'Running' },
   'needs-you': { lamp: 'hollow-red', word: 'Needs you' },
-  planned: { lamp: 'off', word: 'Planned' },
+  planned: { lamp: 'hollow-red', word: 'Plan waiting' },
   finished: { lamp: 'green', word: 'Finished' },
   failed: { lamp: 'red', word: 'Failed' },
   stopped: { lamp: 'hollow-amber', word: 'Stopped' },
@@ -101,14 +101,21 @@ export function allDone(run: Counted): boolean {
   return total > 0 && done === total
 }
 
+// mayWork: a task of it works, or one may yet. In a run whose tasks are all in there is nothing to follow.
+export const mayWork = (run: Counted & Parameters<typeof working>[0]): boolean => working(run) || !allDone(run)
+
 // asksForChanges: the final review of this very work did not pass it.
 export function asksForChanges(run: Pick<RunSummary, 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): boolean {
   const verdict = finalVerdict(run)
   return !!verdict && verdict.toUpperCase() !== 'PASS' && !run.final_review_outdated
 }
 
+// goesOn: another run took up this one's work, and it is not in your branch yet. What is wrong with it, or left to do,
+// is looked at there.
+export const goesOn = (run: Pick<RunSummary, 'landed' | 'followed_by'>): boolean => !run.landed && !!run.followed_by?.length
+
 export type Stated = Counted &
-  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }
+  Pick<RunSummary, 'verification_status' | 'approval' | 'at_work' | 'final_review_outdated' | 'landed' | 'followed_by'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }
 
 export function runState(run: Stated): RunState {
   if (working(run)) return 'running'
@@ -118,7 +125,7 @@ export function runState(run: Stated): RunState {
   // One whose tasks are all to come was planned; without an approval to wait for, it ended before its first task.
   if (pending === total) return run.approval === 'waiting' ? 'planned' : run.approval === 'failed' ? 'failed' : 'stopped'
   if (broken > 0) return 'failed'
-  if (done === total) return run.verification_status === 'FAIL' || asksForChanges(run) ? 'failed' : 'finished'
+  if (done === total) return (run.verification_status === 'FAIL' || asksForChanges(run)) && !run.landed && !goesOn(run) ? 'failed' : 'finished'
   return 'stopped' // interrupted, stopped by the provider, or left part done
 }
 

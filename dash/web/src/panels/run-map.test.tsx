@@ -123,11 +123,12 @@ describe('Run map', () => {
     expect(bars('tests')).toEqual([])
   })
 
-  it('keeps the replay speed in the settings', async () => {
+  it('replays at a speed that fits the run, and keeps the one picked in the settings', async () => {
     const m = await renderPanel(<RunMapPanel />, { values: { ...PICKED, 'runmap.drawing': '2d' } })
     m.send('run:k1', runDetail())
-    await userEvent.click(await screen.findByRole('button', { name: 'Replay speed ×60' }, { timeout: 5000 }))
-    expect(m.saved.get('runmap.speed')).toBe(600)
+    await userEvent.click(await screen.findByRole('button', { name: 'Replay speed ×10' }, { timeout: 5000 }))
+    expect(m.saved.get('runmap.speed')).toBe(60)
+    expect(screen.getByRole('button', { name: 'Replay speed ×60' })).toBeInTheDocument()
   })
 
   it('has no View menu without the 3D stage', async () => {

@@ -88,7 +88,7 @@ describe('Task', () => {
     const trail = [{ attempt: 1, dwarf: 'sonnet:high', verdict: 'FAIL', findings: null, worst: null, reason: 'first', executions: [] }]
     const { h } = await panel('tests', controlsAnswer(), with_(task({ id: 'tests', status: 'FAIL', trail, executions: steps })))
     expect(within(await screen.findByRole('region', { name: 'Its one try' })).getByText('Try 1 failed its review')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'The review of try 1' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Its review, try 1' }))
     expect(h.store.selection.getConvo()).toMatchObject({ task: 'tests', execution: 'qa-1' })
   })
 

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from forge_ui import reader, server
 import run_fixture as F
@@ -65,6 +66,7 @@ class Landing(unittest.TestCase):
         self.assertEqual(self.get('landing')['change'], {'files': 3, 'added': 2, 'removed': 1})
         self.assertEqual([f['status'] for f in self.get('diff')['files']], ['modified', 'added', 'renamed'])
 
+    @patch.object(reader, '_SETTLE_S', -1)     # the list keeps what it read, however young the files are
     def test_it_is_there_however_it_got_there(self):
         self.assertNotIn('landed', self.catalog.runs()[0])
         self.git('merge', '-q', '--no-ff', '-m', 'By hand', self.accepted)
@@ -136,6 +138,41 @@ class Landing(unittest.TestCase):
         self.assertEqual(self.catalog.get(self.key)['landed'], {'branch': 'main', 'at': 1760621000.0})
         F.write(self.plan / 'accepted.integration', 'c' * 40 + '\n')
         self.assertNotIn('landed', self.catalog.runs()[0])
+
+    def test_the_runs_before_the_last_of_a_chain_land_with_it(self):
+        def stage(name, before, base, accepted):
+            plan = self.plan.with_name(name)
+            F.write(plan / 'tasks.tsv', (self.plan / 'tasks.tsv').read_text())
+            for file, text in (('repo', self.repo), ('after', before), ('integration.base', base), ('accepted.integration', accepted)):
+                F.write(plan / file, f'{text}\n')
+            return plan
+
+        two, three = 'a' * 40, 'b' * 40
+        second = stage('second', self.plan, self.accepted, two)
+        third = stage('third', second, two, three)
+        failed = stage('failed', self.plan, self.accepted, self.accepted)
+        F.write(failed / 'plan.done', '4\n')
+        plans = self.plan, second, third
+        catalog = reader.Catalog(plans=(*plans, failed), registry=False)
+        # A plan that failed goes on from nothing.
+        keys = [reader.run_key(plan) for plan in plans]
+        listed = {run['key']: run for run in catalog.runs()}
+        for key, followers in zip(keys, ([keys[1]], [keys[2]], [])):
+            for run in (listed[key], catalog.get(key)):
+                self.assertEqual([follower['key'] for follower in run['followed_by']], followers)
+
+        def landed():
+            listed = {run['key']: run.get('landed') for run in catalog.runs()}
+            self.assertEqual([catalog.get(key).get('landed') for key in keys], [listed[key] for key in keys])
+            return [listed[key] for key in keys]
+
+        self.assertEqual(landed(), [None] * 3)
+        F.write(third / 'integrated', f'state=merged\nbranch=main\ntarget={three}\ncommit={three}\nat=1760621000\n')
+        taken = {'branch': 'main', 'at': 1760621000.0}
+        self.assertEqual(landed(), [taken] * 3)
+        # What the first did after the second began is not in it.
+        F.write(self.plan / 'accepted.integration', 'c' * 40 + '\n')
+        self.assertEqual(landed(), [None, taken, taken])
 
     def test_a_solo_run_has_neither(self):
         solo = F.make_solo(self.plan.parent)

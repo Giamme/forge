@@ -7,7 +7,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
 import { keep } from './fakegh/keep.mjs'
-import { pressOn, tabThrough } from './hands.mjs'
+import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:ci'
 const FAILED = 'the arrow keys move over what was found' // the test that fails on feat/search
@@ -127,7 +127,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await picture('runs')
   await goTo(`#/runs/${encodeURIComponent(search.key)}`)
   const says = await shown(page.locator('button[data-piece="ci/run"]'), /Checks failed/)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const section = page.getByRole('region', { name: 'Checks' })
   await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
   const inside = section.frameLocator('iframe')
@@ -137,7 +137,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   const tab = await shown(page.frameLocator('iframe[data-extension=ci][title="CI runs, CI"]').locator('#pane'), /feat\/search .*Tests/, 30)
   await picture('run-tab')
   await goTo(`#/runs/${encodeURIComponent(search.key)}`)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
   await shown(inside.locator('.checks'), new RegExp(FAILED))
   await pressOn(page, inside.getByRole('button', { name: /Tests/ }).first())

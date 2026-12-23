@@ -37,12 +37,13 @@ import {
   type Level,
   type Role,
 } from '@/lib/controls'
-import { diffURL, said } from '@/lib/diff'
-import { aboutTask } from '@/lib/extension-pieces'
+import { diffURL } from '@/lib/diff'
+import { aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import { nextOf } from '@/lib/next'
+import { said } from '@/lib/results'
 import { totalsOf } from '@/lib/runtotals'
 import { useSettled } from '@/lib/settled'
 import { isDone, taskLook } from '@/lib/status'
@@ -50,11 +51,14 @@ import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-s
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital, tryName } from '@/lib/transcript'
+import { ended } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
+import { PieceSections } from '@/workbench/PieceSections'
 import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, Labelled, Note, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
+import { RunChain } from './chain-parts'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
 import { TaskWays } from './task-ways'
@@ -90,26 +94,30 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-// RunPage is the run itself: what was asked for, its numbers and what came of it.
+// RunPage is the run itself: what was asked for, its numbers and what came of it, and what extensions say of it.
 function RunPage({ run }: { run: RunDetail }) {
   const now = useNow(60_000) / 1000
   const totals = totalsOf(run, now)
   const more = beyondGoal(run)
   if (!run.tasks.length) return <Note>This run has no task yet: they come with its plan.</Note>
   return (
-    <div data-slot="details-run" className="flex flex-col gap-3 p-3">
-      {more && (
-        <Clamp lines={8} className="text-body">
-          <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
-        </Clamp>
-      )}
-      <RunStats totals={totals} />
-      <div>
-        <RunVerdicts run={run} />
-        <FindingCounts totals={totals} />
-        <RunModels run={run} />
+    <div data-slot="details-run">
+      <div className="flex flex-col gap-3 p-3">
+        {more && (
+          <Clamp lines={8} className="text-body">
+            <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
+          </Clamp>
+        )}
+        <RunStats totals={totals} />
+        <div>
+          <RunChain run={run} />
+          <RunVerdicts run={run} />
+          <FindingCounts totals={totals} />
+          <RunModels run={run} />
+        </div>
+        <p className="m-0 mono-meta text-muted-foreground">Pick a task to see what happened to it.</p>
       </div>
-      <p className="m-0 mono-meta text-muted-foreground">Pick a task to see what happened to it.</p>
+      <PieceSections slot="run.sections" context={aboutRun(run)} />
     </div>
   )
 }
@@ -222,7 +230,7 @@ function Told({ run, task, story, now, children }: { run: RunDetail; task: Task;
     if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(true)} small={null} />
     return (
       <p className="m-0 text-body text-ink-2">
-        {askOf(task).title} <span className="text-muted-foreground">Answer it at the top of the page.</span>
+        {ended(askOf(task).title)} <span className="text-muted-foreground">Answer it at the top of the page.</span>
       </p>
     )
   }
@@ -300,8 +308,8 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {one.spec && <Spec spec={one.spec} />}
-                {read('Its session', one.dwarf, `The session of ${name}`)}
-                {read('Its review', one.qa, `The review of ${name}`)}
+                {read('Its session', one.dwarf, `Its session, ${name}`)}
+                {read('Its review', one.qa, `Its review, ${name}`)}
               </div>
             </div>
           </li>

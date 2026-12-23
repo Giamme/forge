@@ -6,7 +6,8 @@ A malformed one is a warning on `reader.warnings` and whatever rows could still 
 `groups.tsv` is `id review qa members title goal`, tab-separated, `#` comments and blank lines ignored.
 `-` in a cell is `None`. `members` is a list of task ids. A `review=task` group is that identity only.
 A `review=group` group also has the review state in its directory: `status`, `round`, `merged`,
-`rounds.tsv` (`round epoch status implicated reviewer`), and the first line of `decision.md`.
+`rounds.tsv` (`round epoch status implicated reviewer`), and the first line of `decision.md`; while the
+group waits for that decision, the findings it is about too.
 `group()` adds the review itself: `attribution.json`, `members.tsv`, `qa.last`, `known_issues.md`,
 `candidate.base` and `candidate.commit`, and the QA dispatch `executions.scan` reads from
 `groups/<gid>/attempts/` — the same builder a task's QA dispatch uses.
@@ -16,7 +17,7 @@ from __future__ import annotations
 import math
 import re
 
-from forge_ui import executions
+from forge_ui import executions, findings
 
 
 # The same shape forge_groups accepts, and the shape the group route matches.
@@ -79,10 +80,15 @@ def _state(reader, gid):
     prefix = f'groups/{gid}'
     rounds = _rounds(reader, prefix + '/rounds.tsv')
     last = rounds[-1] if rounds else None
-    return dict(status=reader.word(prefix + '/status'), round=reader.number(prefix + '/round', int),
-                merged=reader.exists(prefix + '/merged'),
-                implicated=None if last is None else last['implicated'],
-                decision=reader.line(prefix + '/decision.md'), rounds=rounds)
+    status = reader.word(prefix + '/status')
+    state = dict(status=status, round=reader.number(prefix + '/round', int),
+                 merged=reader.exists(prefix + '/merged'),
+                 implicated=None if last is None else last['implicated'],
+                 decision=reader.line(prefix + '/decision.md'), rounds=rounds)
+    if status == 'NEEDS_DECISION':
+        # forge writes there what no member owns: the person says who has to change.
+        state['asks'] = findings.listing(reader.text(prefix + '/decision.md')) or []
+    return state
 
 
 def groups(reader) -> list:

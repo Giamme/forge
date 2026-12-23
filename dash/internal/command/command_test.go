@@ -254,6 +254,9 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 			`forge control steer '/work/runs/plan one' t1 --file - --now --actor ui`},
 		{`{"kind":"control.done","run":"p1","task":"deploy","evidence":"https://ci.example/run/7  deployed"}`,
 			`forge control done '/work/runs/plan one' deploy '--evidence=https://ci.example/run/7 deployed' --actor ui`},
+		{`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart","api.v2"]}`,
+			`forge group retry '/work/runs/plan one' w1 --tasks cart,api.v2`},
+		{`{"kind":"group.retry","run":"p1","group":"w1"}`, `forge group retry '/work/runs/plan one' w1`},
 		{`{"kind":"runs.rm","run":"solo1","dry_run":true,"worktrees":true,"branches":true,"archive":false}`,
 			`forge runs rm /work/runs/solo --dry-run --no-archive --worktrees --branches`},
 		{`{"kind":"handoff.note","run":"solo1","text":"back after\tlunch"}`,
@@ -318,6 +321,10 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"control.drain","run":"gone"}`:                                                          "does not list",
 		`{"kind":"handoff.note","run":"p1","text":"-- later"}`:                                           "cannot start with -",
 		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                              "evidence must not be empty",
+		`{"kind":"group.retry","run":"p1","group":"../w1"}`:                                              "one of the plan's groups",
+		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a","a"]}`:                               "tasks must hold task ids, each once",
+		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a,b"]}`:                                 "tasks must hold task ids, each once",
+		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a"],"retry":["a"]}`:                     "retry goes with go_on",
 		`{"kind":"profile.use","name":"--none"}`:                                                         "not a profile's name",
 		`{"kind":"profile.use"}`:                                                                         "not a profile's name",
 		`{"kind":"profile.use","name":"lite","none":true}`:                                               "a name or none, not both",
@@ -417,6 +424,20 @@ func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
 	_, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"control.retry","run":"p1","task":"t1","take_over":true}`))
 	if err == nil || !strings.Contains(err.Error(), "take_over goes with go_on") {
 		t.Errorf("take_over alone: %v", err)
+	}
+}
+
+func TestTheDecisionOfAGroupTriesItsTasksAgainThenGoesOn(t *testing.T) {
+	h := newHarness(t, "echo")
+	state := h.prepare(`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart"],"retry":["cart","prices"],"go_on":true}`)
+	want := []string{
+		`forge group retry '/work/runs/plan one' w1 --tasks cart`,
+		`forge control retry '/work/runs/plan one' cart --actor ui`,
+		`forge control retry '/work/runs/plan one' prices --actor ui`,
+		`forge handoff resume '/work/runs/plan one' --harness forge-dash`,
+	}
+	if !slices.Equal(state.Steps, want) {
+		t.Errorf("steps %q\n want %q", state.Steps, want)
 	}
 }
 

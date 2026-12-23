@@ -31,7 +31,7 @@ export function sayLine(run: Pick<RunDetail, 'kind'>, task: Task): SayLine | nul
   if (waysOn(task).includes('retry')) return { kind: 'retry', hint: `Tell ${id} what to do differently`, action: 'Try again' }
   if (typeof task.steer_live === 'number') return { kind: 'now', hint: `Tell ${id} something while it works`, action: 'Send' }
   if (!atWork(task) && !sessionSteps(task).length) return { kind: 'start', hint: `Tell ${id} something before it starts`, action: 'Keep it', why: `${id} reads it when it starts.` }
-  const step = task.executions.find((one) => one.state === 'running' && !one.shadow)
+  const step = sessionSteps(task).find((one) => one.state === 'running' && !one.shadow)
   const harness = step?.model?.harness
   const why =
     step?.role === 'qa'

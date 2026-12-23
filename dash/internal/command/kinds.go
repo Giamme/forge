@@ -37,6 +37,9 @@ import (
 //	control.accept  task, reason, go_on?        forge control accept PLAN ID --reason=TEXT --approved
 //	control.steer   task, text, now?            forge control steer PLAN ID --file - [--now]  (the text on stdin)
 //	control.done    task, evidence, go_on?      forge control done PLAN ID --evidence=TEXT   (an external step)
+//	group.retry     group, tasks?, retry?,      forge group retry PLAN GID [--tasks ID,ID]   (one review for several
+//	                go_on?                      tasks: tasks are the ones that have to change after it. retry: then
+//	                                            forge control retry PLAN ID for each, before the run goes on)
 //	runs.rm         dry_run?, archive?,         forge runs rm RUN_DIR --dry-run | --yes [--no-archive] [--worktrees] [--branches]
 //	                worktrees?, branches?
 //	handoff.note    text                        forge handoff note RUN_DIR TEXT
@@ -75,6 +78,7 @@ var (
 	runKey   = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 	profile  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	taskID   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+	groupID  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 	skillRef = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$`)
 	decision = regexp.MustCompile(`^(retry=([1-9]|1[0-9]|20)|threshold=P[0-3])$`)
 	spaces   = regexp.MustCompile(`\s+`)
@@ -92,6 +96,9 @@ type request struct {
 	Kind      string          `json:"kind"`
 	Run       string          `json:"run"`
 	Task      string          `json:"task"`
+	Group     string          `json:"group"`
+	Tasks     []string        `json:"tasks"`
+	Retry     []string        `json:"retry"`
 	Key       string          `json:"key"`
 	Value     string          `json:"value"`
 	Tier      string          `json:"tier"`
@@ -124,6 +131,7 @@ type request struct {
 // built is a command's arguments after the program, the text for its stdin, and its dry-run gate.
 type built struct {
 	args   []string
+	then   [][]string // the commands after it, once it ended well
 	input  string
 	gate   string // the choices a delete and its dry run share
 	dryRun bool
@@ -350,6 +358,23 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"control", "done", run.Dir, task, "--evidence=" + evidence}, actorUI...)}, nil
 	}},
+	"group.retry": {fields: []string{"group", "tasks", "retry", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+		if !groupID.MatchString(q.Group) {
+			return built{}, invalid("group must be the id of one of the plan's groups")
+		}
+		if err := taskIDs("tasks", q.Tasks); err != nil {
+			return built{}, err
+		}
+		args := []string{"group", "retry", run.Dir, q.Group}
+		if len(q.Tasks) > 0 {
+			args = append(args, "--tasks", strings.Join(q.Tasks, ","))
+		}
+		if len(q.Retry) > 0 && !q.GoOn {
+			return built{}, invalid("retry goes with go_on: a live run tries its failed tasks again by itself")
+		}
+		then, err := retries(run.Dir, q.Retry)
+		return built{args: args, then: then}, err
+	}},
 	"runs.rm": {fields: []string{"dry_run", "archive", "worktrees", "branches"}, runs: anyRun, timeout: deleteTimeout,
 		build: func(q *request, run Run) (built, error) {
 			args := []string{"runs", "rm", run.Dir}
@@ -493,6 +518,30 @@ func goOn(dir string, takeOver bool) []string {
 		args = append(args, "--take-over")
 	}
 	return args
+}
+
+// retries are the commands that make each of these tasks ready for another try.
+func retries(dir string, tasks []string) ([][]string, error) {
+	if err := taskIDs("retry", tasks); err != nil {
+		return nil, err
+	}
+	var steps [][]string
+	for _, task := range tasks {
+		steps = append(steps, append([]string{"control", "retry", dir, task}, actorUI...))
+	}
+	return steps, nil
+}
+
+func taskIDs(name string, tasks []string) error {
+	if len(tasks) > maxRetried {
+		return invalid("%s is a list of at most %d tasks", name, maxRetried)
+	}
+	for i, task := range tasks {
+		if !taskID.MatchString(task) || contains(tasks[:i], task) {
+			return invalid("%s must hold task ids, each once", name)
+		}
+	}
+	return nil
 }
 
 func plain(action string) func(*request, Run) (built, error) {

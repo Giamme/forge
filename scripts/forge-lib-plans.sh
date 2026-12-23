@@ -327,6 +327,26 @@ plans_chain_store() { # plans_chain_store <plan> <repo> <run id>
   printf '%s\n' "$CHAIN_BASE" > "$plan/integration.base" || die "could not write $plan/integration.base" 3
 }
 
+# `auto` on a chained plan: its planner reads the code the plan starts from, which the user's checkout does not have
+# before the plan it follows was taken in. That is a checkout of CHAIN_BASE in the plan's own directory, there while
+# the planner works. Prints its path.
+plans_chain_tree() { # plans_chain_tree <plan> <repo>
+  local tree="$1/planner.tree" err
+  plans_chain_tree_drop "$1" "$2"
+  err="$(git -C "$2" worktree add --detach "$tree" "$CHAIN_BASE" 2>&1 >/dev/null)" \
+    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s' "$err" | tail -1)" 3
+  populate_submodules "$2" "$tree" "$1" planner >&2
+  rm -f "$1/submodules.txt"
+  printf '%s\n' "$tree"
+}
+
+plans_chain_tree_drop() { # plans_chain_tree_drop <plan> <repo>
+  [ -e "$1/planner.tree" ] || return 0
+  git -C "$2" worktree remove --force "$1/planner.tree" >/dev/null 2>&1 \
+    || { rm -rf "$1/planner.tree"; git -C "$2" worktree prune >/dev/null 2>&1; }
+  return 0
+}
+
 # The table's line for a chained plan. Nothing without `after`.
 plans_chain_line() { # plans_chain_line <plan>
   [ -s "$1/after" ] || return 0

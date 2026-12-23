@@ -1,6 +1,6 @@
 // What stays of a run (E14): its retro, the notes for the next session, where it lives, Export and Delete, the delete only
 // after its dry run; and Finish line, the same under how the run ended.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -131,7 +131,7 @@ describe('Finish line', () => {
     const link = within(dialog).getByRole('button', { name: 'Export' })
     expect(link).toHaveAttribute('href', '/api/runs/k1/export?texts=0&paths=0')
     expect(link).toHaveAttribute('download')
-    await userEvent.click(within(dialog).getByLabelText(/Prompts, reports, logs and diffs/))
+    await userEvent.click(within(dialog).getByLabelText(/With prompts, reports, logs and diffs/))
     await userEvent.click(within(dialog).getByLabelText(/Hide local paths/))
     expect(link).toHaveAttribute('href', '/api/runs/k1/export?texts=1&paths=1')
     expect(within(dialog).getByText(/Share this file only with people who may read/)).toBeInTheDocument()
@@ -146,10 +146,10 @@ describe('Finish line', () => {
     const dialog = await screen.findByRole('alertdialog')
     await waitFor(() => expect(within(dialog).getByText('Delete this run?')).toBeInTheDocument())
     expect(bodies).toEqual([{ kind: 'runs.rm', run: 'k1', archive: true, worktrees: true, branches: false, dry_run: true }])
-    fireEvent.click(await within(dialog).findByRole('button', { name: 'Dry run' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
     expect(bodies).toHaveLength(1) // nothing but the dry run so far
-    h.event('command:c1', { ...prepared({ kind: 'runs.rm', dry_run: true }), state: 'done', exit: 0, output: [{ stream: 'out', text: 'forge runs rm: dry run, nothing was changed\n' }] })
+    h.event('command:c1', { ...prepared({ kind: 'runs.rm', dry_run: true }), state: 'done', exit: 0, output: [{ stream: 'out', text: '  ok   remove     would remove /plans/p1 (144.5 KB)\n  worktree  /w/a  forge/p1/a  (run)\nforge runs rm: dry run, nothing was changed\n' }] })
+    expect(await within(dialog).findByText("Its files go (144.5 KB), with a copy in forge's archive. Its worktree goes.")).toBeInTheDocument()
     await waitFor(() => expect(bodies).toHaveLength(2))
     expect(bodies[1]).toEqual({ kind: 'runs.rm', run: 'k1', archive: true, worktrees: true, branches: false })
     const del = await within(screen.getByRole('alertdialog')).findByRole('button', { name: 'Delete' })

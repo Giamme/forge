@@ -35,6 +35,7 @@ import {
   runCommand,
   succeeded,
   useCommand,
+  whyFailed,
   type CommandRequest,
   type CommandState,
 } from '@/lib/commands'
@@ -44,6 +45,7 @@ import { useAppStatus } from '@/lib/live'
 import { useOnceQuiet, watchTyping } from '@/lib/unasked'
 import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 
 interface Watched {
   id: string
@@ -117,7 +119,7 @@ function Watcher({ id, ask, onEnd }: { id: string; ask: Ask; onEnd: (id: string)
     const { goOn } = ask
     toast.add({
       title: `${ask.action}: ${outcome(state)}`,
-      description: linesOf(state)[0],
+      description: upper(whyFailed(state) ?? '') || linesOf(state)[0],
       data: { lamp: lampOf(state) },
       actionProps: goOn && succeeded(state) ? { children: 'Show', onClick: () => goOn(state) } : undefined,
     })
@@ -261,6 +263,16 @@ function CommandDialog({
     })
   }
 
+  // A dry run that was just asked for by its own key needs no second press: it changes nothing.
+  const goes = ask.dryRun === 'now' && isDryStep && canRun
+  const go = useRef(confirm)
+  useEffect(() => {
+    go.current = confirm
+  })
+  useEffect(() => {
+    if (goes) go.current()
+  }, [goes])
+
   // stopWaiting cancels an update that waits, before it ran: the topic then says it did not run.
   const stopWaiting = () => {
     if (!waiting || cancelling) return
@@ -293,8 +305,8 @@ function CommandDialog({
   const action = useRef<HTMLButtonElement>(null)
   const ready = canRun && !ask.destructive && !ask.unasked
   useEffect(() => {
-    const at = document.activeElement
-    if (ready && (at === popup.current || at === document.body)) action.current?.focus()
+    const doc = popup.current?.ownerDocument
+    if (ready && doc && (doc.activeElement === popup.current || doc.activeElement === doc.body)) action.current?.focus()
   }, [ready])
 
   const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
@@ -451,38 +463,40 @@ function Lines({ state }: { state: CommandState }) {
   )
 }
 
-// Ran is a command that runs or ran: its line, its output as it comes, and how it ended.
+// Ran is a command that runs or ran: its line, its output as it comes, and how it ended. What it printed folds away once
+// a sentence says the same.
 function Ran({ label, state, summary }: { label: string; state: CommandState; summary?: Ask['summary'] }) {
   const said = summary && ended(state) ? summary(state) : null
+  const why = said ? null : whyFailed(state)
   return (
     <div className="flex flex-col gap-1">
       <div className="label-small text-muted-foreground">{label}</div>
       <Lines state={state} />
       {state.state === 'waiting' && <WaitsFor state={state} />}
-      {said ? (
-        <>
-          <div data-slot="command-summary" className="rounded-md border border-rule bg-field px-3 py-2 text-body text-ink">
-            {said}
-          </div>
-          <details className="text-[12px] text-muted-foreground">
-            <summary className="cursor-pointer select-none">What forge printed</summary>
-            <Output state={state} />
-          </details>
-        </>
+      {said && (
+        <div data-slot="command-summary" className="rounded-md border border-rule bg-field px-3 py-2 text-body text-ink">
+          {said}
+        </div>
+      )}
+      {said || why ? (
+        <details className="text-[12px] text-muted-foreground">
+          <summary className="cursor-pointer select-none">What forge printed{why && `, exit ${state.exit ?? '?'}`}</summary>
+          <Output state={state} />
+        </details>
       ) : (
         <Output state={state} />
       )}
-      <Outcome state={state} />
+      <Outcome state={state} why={why} />
     </div>
   )
 }
 
-function Outcome({ state }: { state: CommandState }) {
+function Outcome({ state, why }: { state: CommandState; why?: string | null }) {
   const failed = state.state === 'failed' || state.state === 'error'
   return (
-    <div role={failed ? 'alert' : 'status'} className="flex items-center gap-2 text-[13px]">
-      <Lamp state={lampOf(state)} decorative />
-      <span className={cn(failed ? 'text-alert-ink' : 'text-ink-strong')}>{outcome(state)}</span>
+    <div role={failed ? 'alert' : 'status'} className="flex items-start gap-2 text-[13px]">
+      <Lamp state={lampOf(state)} decorative className="mt-[5px]" />
+      <span className={cn('min-w-0 wrap-anywhere', failed ? 'text-alert-ink' : 'text-ink-strong')}>{why ? `Failed: ${why}` : outcome(state)}</span>
       {state.detail && <span className="text-[12px] text-ink-2">{state.detail}</span>}
     </div>
   )

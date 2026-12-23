@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reviewersOf } from '@/lib/acts'
 import type { CommandState } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
+import { draftNow } from '@/lib/plans'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runDetail, task } from '@/test/runs'
+import { finding, runDetail, runSummary, task } from '@/test/runs'
 import { RunNext } from './run-next'
 
 afterEach(() => {
@@ -124,6 +125,25 @@ describe('what comes next, on the run page', () => {
     expect(bodies.at(-1)).toMatchObject({ kind: 'control.answer', text: 'The first', go_on: true })
   })
 
+  it('asks which task puts right what one review for several found, and tries it again', async () => {
+    const waits = (id: string) => task({ id, status: 'IMPLEMENTED', merged_at: null })
+    const group = { id: 'w1', title: 'The cart', goal: null, members: ['prices', 'cart', 'receipt'], review: 'group', status: 'NEEDS_DECISION', merged: false, implicated: ['receipt'], decision: 'reasons: ambiguous', asks: [finding({ summary: '- [P1][CONFIRMED] src/a.py:4 — rounded twice' })] }
+    const run = runDetail({ tasks: [waits('prices'), waits('cart'), waits('receipt')], counts: { IMPLEMENTED: 3 }, task_count: 3, groups: [group] })
+    const { h, bodies } = await next(run)
+    await userEvent.click(await key('Say who fixes it'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('The task you pick gets another try with what was found, and so does receipt.')
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Task' }), 'cart')
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.retry', run: 'k1', group: 'w1', tasks: ['cart'], retry: ['cart', 'receipt'], go_on: true }))
+    await userEvent.selectOptions(within(dialog).getByRole('combobox', { name: 'Task' }), 'All of them')
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ tasks: ['prices', 'cart', 'receipt'], retry: ['prices', 'cart', 'receipt'] }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    // A run at work tries them again by itself.
+    h.send('run:k1', { ...run, at_work: { command: 'run', at: 1 }, scheduler: { live: true, drained: false, stopping: null, max_parallel: 4, pauses: [] } })
+    await userEvent.click(await key('Say who fixes it'))
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.retry', run: 'k1', group: 'w1', tasks: ['prices'] }))
+  })
+
   it('shows what failed, and the task that did', async () => {
     const { h } = await next(done({ verification_status: 'FAIL' }))
     const open = vi.spyOn(h.store, 'openRun')
@@ -133,6 +153,74 @@ describe('what comes next, on the run page', () => {
     h.send('run:k1', runDetail({ tasks: [task({ id: 'cart', status: 'FAIL', merged_at: null })], counts: { FAIL: 1 }, task_count: 1 }))
     await userEvent.click(await key('See cart'))
     expect(openTask).toHaveBeenCalledWith('k1', 'cart')
+  })
+})
+
+describe('going on from a finished run', () => {
+  const checks = { status: 'FAIL', command: 'npm test', state: 'done', mode: 'single', log_tail: 'AssertionError: 1900 != 1899' }
+  const review = { name: 'final-review-5-1', at: 5, verdict: 'FAIL', published: true, findings: { total: 1, confirmed: 1, worst: 'P1' } } as unknown as RunDetail['final_review']
+
+  it('writes the goal of a fix from what the checks printed, on the work of the run', async () => {
+    const { h, bodies } = await next(done({ goal: 'Carts that remember', verification_status: 'FAIL', verification: checks }))
+    await userEvent.click(await key('Plan a fix'))
+    await waitFor(() => expect(window.location.hash).toBe('#/new/describe'))
+    const draft = draftNow(h.prefs)
+    expect(draft).toMatchObject({ repo: runDetail().repo_root, after: { key: 'k1', title: 'Carts that remember' } })
+    expect(draft.goal).toMatch(/^Make the checks pass after "Carts that remember"\n/)
+    expect(draft.goal).toContain('AssertionError: 1900 != 1899')
+    // Nothing is asked of forge before the goal was read.
+    expect(bodies).toEqual([])
+  })
+
+  it('has the findings of the final review in the goal, and shows them on their own', async () => {
+    const found = { findings: [finding({ severity: 'P1', location: 'src/cart.py:12', summary: '- [P1][CONFIRMED] src/cart.py:12 — Totals are rounded twice', facts: null })] }
+    const { h } = await next(done({ final_review: review }), LANDING, { '/api/runs/k1/final-reviews/final-review-5-1': found })
+    const open = vi.spyOn(h.store, 'openRun')
+    await userEvent.click(await key('See its findings'))
+    expect(open).toHaveBeenCalledWith('k1', 'changes')
+    await userEvent.click(await key('Plan a fix'))
+    await waitFor(() => expect(draftNow(h.prefs).goal).toContain('- **P1** in `src/cart.py:12`: Totals are rounded twice'))
+  })
+
+  it('leaves the goal of a follow-up to you', async () => {
+    const { h } = await next(done())
+    await userEvent.click(await key('Plan a follow-up'))
+    await waitFor(() => expect(draftNow(h.prefs)).toMatchObject({ goal: '', after: { key: 'k1' } }))
+  })
+
+  it('plans the next stage of its goal once you said so', async () => {
+    const { h, bodies } = await next(done({ later: { stages: [{ title: 'Orders from a cart', goal: '' }, { title: 'Receipts', goal: '' }], stage: null } }))
+    expect(await screen.findByText(/^This is stage 1 of 3 of its goal\. Next: Orders from a cart\./)).toBeInTheDocument()
+    await userEvent.click(await key('Plan the next stage'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Plan the next stage?')).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('“Orders from a cart”: forge calls the planner alone')
+    expect(bodies).toEqual([{ kind: 'run.next', plan: 'k1' }])
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Plan it' }))
+    await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
+    h.event('command:c1', { ...prepared({ kind: 'run.next' }), state: 'done', exit: 0, plan: 'k2' })
+    await waitFor(() => expect(window.location.hash).toBe('#/new/plan?plan=k2'))
+  })
+
+  it('leads to the run that goes on from it, and says what taking it in brings', async () => {
+    const run = done({ goal: 'Carts that remember', after: { key: 'k0', run_id: null, path: '/plans/k0' } })
+    const { h } = await next(run)
+    const before = runSummary({ key: 'k0', goal: 'Prices in cents', counts: { MERGED: 1 }, task_count: 1, verification_status: 'FAIL' })
+    h.send('runs', { runs: [run, before] })
+    expect(await screen.findByText(/Taking it in brings “Prices in cents” too\.$/)).toBeInTheDocument()
+    h.send('runs', { runs: [run, before, runSummary({ key: 'k2', goal: 'Refunds', after: { key: 'k1', run_id: null, path: '/plans/k1' }, counts: { RUNNING: 1 }, task_count: 1, created: 9 })] })
+    expect(await screen.findByText('“Refunds” goes on from here: it is at work.')).toBeInTheDocument()
+    const open = vi.spyOn(h.store, 'openRun')
+    await userEvent.click(await key('Open that run'))
+    expect(open).toHaveBeenCalledWith('k2')
+  })
+
+  it('has no key to the page that is shown', async () => {
+    const { h } = await next(done({ verification_status: 'FAIL', verification: checks }))
+    expect(await key('See what failed')).toBeInTheDocument()
+    act(() => h.store.openRun('k1', 'verification'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'See what failed' })).toBeNull())
+    expect(await key('Plan a fix')).toBeInTheDocument()
   })
 })
 

@@ -14,14 +14,17 @@ import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/
 import { useAsk } from '@/lib/ask'
 import { beyondGoal, repoName, type RunDetail } from '@/lib/forge'
 import { useAppStatus, useRun, useRuns } from '@/lib/live'
-import { dwarvesOf, goalOf, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
+import { messageBox } from '@/lib/message-boxes'
+import { afterOf, dwarvesOf, goalOf, PLAN_LOOKS, plannerOf, planTitle, useDraft, usePlan, usePlans, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { runState } from '@/lib/status'
 import { ago, duration, useNow } from '@/lib/time'
+import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
 import { Note } from './controls-parts'
 import { PlanFailed } from './plan-failed'
+import { GoesOnFrom } from './chain-parts'
 import { DiscardKey, EditGoal } from './plan-keys'
 import { PlanRead } from './plan-read'
 import { PlannerLog } from './planner'
@@ -87,6 +90,7 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const planner = plannerOf(plan)
   const started = plan.plan?.started
   const tasks = plan.tasks?.length
+  const after = afterOf(plan)
   return (
     <div className="flex flex-col gap-2.5 border-b border-rule px-3.5 py-3">
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
@@ -108,7 +112,9 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
               tasks === 1 && <span>no planner asked: the goal goes to its dwarf as it is</span>
             )}
             {plan.state !== 'planning' && plan.made ? <span>{ago(now - plan.made * 1000)}</span> : null}
+            {after && <GoesOnFrom run={after} />}
           </div>
+          <Stages plan={plan} />
         </div>
         <span className="flex flex-none flex-wrap gap-1.5">
           {more && (
@@ -124,6 +130,20 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
   )
 }
 
+// Stages says that the plan is a part of its goal, and which parts come after it: each is planned once the one before
+// it is done.
+function Stages({ plan }: { plan: Plan }) {
+  const later = plan.later ?? []
+  const stage = plan.follows?.stage ?? (later.length ? 1 : null)
+  if (stage === null) return null
+  return (
+    <p className="m-0 text-body text-ink-2">
+      {`Stage ${stage}${plan.later ? ` of ${stage + later.length}` : ''} of its goal.`}
+      {later.length > 0 && ` Planned after it: ${listed(later.slice(0, 4).map((one) => one.title.replace(/[.\s]+$/, '')))}${later.length > 4 ? ` and ${later.length - 4} more` : ''}.`}
+    </p>
+  )
+}
+
 function WholeGoal({ text }: { text: string }) {
   const scroll = useScrollFocus<HTMLDivElement>()
   return (
@@ -134,10 +154,10 @@ function WholeGoal({ text }: { text: string }) {
 }
 
 // Foot is the row of keys under a plan: on the left what they do in words, and under it a note, or what
-// forge itself said or would run.
+// forge itself said or would run. A notice does not come over it.
 function Foot({ children, title, note, line }: { children: React.ReactNode; title: string; note?: string; line?: string }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
+    <div ref={messageBox} className="flex flex-wrap items-center gap-x-3 gap-y-2.5 border-t border-rule bg-module-2 px-3.5 py-2.5">
       <div className="min-w-0 flex-[1_1_260px]">
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
@@ -189,7 +209,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
       request: { kind: 'run.start', plan: plan.key },
       // The composer keeps what it holds, unless that is this plan's own goal.
       onDone: () => {
-        if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '' })
+        if (plan.goal && draft.goal.trim().startsWith(plan.goal)) change({ goal: '', after: null })
         store.planOver(plan.key)
       },
       goOn: () => store.openRun(plan.key),

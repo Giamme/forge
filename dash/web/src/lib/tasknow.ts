@@ -75,7 +75,8 @@ export function nowText(task: Task, now: number, all: readonly Task[] = []): Now
     if (n.purpose === 'merge') return { text: 'Settles a conflict', code: what.code, detail: what.detail, quiet, tone: 'live' }
     return { ...what, quiet, tone: 'live' }
   }
-  const w = task.waiting
+  // The retry policy may have stopped it too: what waits then is the person's decision.
+  const w = task.status === 'NEEDS_DECISION' ? null : task.waiting
   if (w) {
     switch (w.kind) {
       case 'deps': {

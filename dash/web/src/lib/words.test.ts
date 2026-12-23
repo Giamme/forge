@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { listed, sentence, upper } from './words'
+import { listed, quoted, sentence, upper } from './words'
 
 describe('upper', () => {
   it('begins a sentence', () => {
@@ -39,5 +39,12 @@ describe('sentence', () => {
   it('puts no stop behind a path or an address, which are there to be copied', () => {
     expect(sentence('no such file: /tmp/a.json')).toBe('No such file: /tmp/a.json')
     expect(sentence('see https://example.com/x')).toBe('See https://example.com/x')
+  })
+})
+
+describe('quoted', () => {
+  it('cuts a title that would run on', () => {
+    expect(quoted('Orders')).toBe('“Orders”')
+    expect(quoted('Orders from a cart', 9)).toBe('“Orders…”')
   })
 })

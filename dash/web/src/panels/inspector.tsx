@@ -29,12 +29,13 @@ import {
   type RunDetail,
   type Task,
 } from '@/lib/forge'
-import { diffURL, said } from '@/lib/diff'
+import { diffURL } from '@/lib/diff'
 import { aboutRun } from '@/lib/extension-pieces'
 import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
@@ -51,6 +52,7 @@ import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
 import { PieceSections } from '@/workbench/PieceSections'
+import { RunChain } from './chain-parts'
 import { FindingCounts as RunFindings, RunModels, RunStats } from './run-facts'
 
 type Tab = 'task' | 'run' | 'prompts'
@@ -530,6 +532,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
         {more && <p className="m-0 text-body whitespace-pre-wrap text-ink-2">{more}</p>}
         <RunStats totals={totals} />
         <div>
+          <RunChain run={run} />
           <RunFindings totals={totals} />
           <RunModels run={run} />
           {verification?.status && (

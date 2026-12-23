@@ -46,7 +46,7 @@ describe('Runs', () => {
     const ask = within(list).getByRole('option', { name: /Split the billing module/ })
     expect(ask).toHaveTextContent('payments-api')
     expect(ask).toHaveTextContent('Needs input')
-    expect(within(list).getByRole('option', { name: /Dark mode/ })).toHaveTextContent('Review asks changes')
+    expect(within(list).getByRole('option', { name: /Dark mode/ })).toHaveTextContent('Review failed')
     await userEvent.click(screen.getByRole('button', { name: 'All' }))
     expect(options(list)).toEqual(['work', 'ask', 'web', 'old'])
     expect(m.saved.get('runs.scope')).toBe('all')

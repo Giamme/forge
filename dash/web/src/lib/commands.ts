@@ -40,6 +40,7 @@ export type CommandRequest =
   | ({ kind: 'control.accept'; run: string; task: string; reason: string } & GoOn)
   | { kind: 'control.steer'; run: string; task: string; text: string; now?: boolean }
   | ({ kind: 'control.done'; run: string; task: string; evidence: string } & GoOn)
+  | ({ kind: 'group.retry'; run: string; group: string; tasks?: string[]; retry?: string[] } & GoOn)
   | { kind: 'runs.rm'; run: string; dry_run?: boolean; archive?: boolean; worktrees?: boolean; branches?: boolean }
   | { kind: 'handoff.note'; run: string; text: string }
   // No run: the models every run uses, and the agent harnesses on this machine.
@@ -63,7 +64,10 @@ export type CommandRequest =
       max_parallel?: number
       timeout?: number
       replaces?: string // the plan it takes the place of, one that failed
+      after?: string // the run whose work it goes on from, taken in or not
     }
+  // The next stage of the goal of plan, which its planner found larger than one plan.
+  | { kind: 'run.next'; plan: string; planner?: string; decompose_level?: 'low' | 'medium' | 'high'; max_parallel?: number; timeout?: number; replaces?: string }
   | { kind: 'run.start'; plan: string; max_parallel?: number; timeout?: number }
   | { kind: 'run.discard'; plan: string }
   // What goes on with a run that stopped (each task of retry made ready for another try first), and what ends one:
@@ -193,6 +197,14 @@ export function linesOf(state: CommandState): string[] {
 
 export function succeeded(state: CommandState | undefined): boolean {
   return state?.state === 'done'
+}
+
+// whyFailed is why a command of forge's failed, in its own words: the last line of its error output, which starts with
+// the command's name ("forge run start: the plan is started, …"). Null when it ended with anything else.
+export function whyFailed(state: CommandState): string | null {
+  if (state.state !== 'failed') return null
+  const said = state.output.filter((segment) => segment.stream === 'err').map((segment) => segment.text)
+  return /(?:^|\n)forge(?: [\w-]+)*: (.+)$/.exec(said.join('').trimEnd())?.[1] ?? null
 }
 
 // lastLines is the end of a command's output, for a failure: its last n lines that hold anything.

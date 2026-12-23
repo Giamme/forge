@@ -1,0 +1,78 @@
+// The goal of a plan that puts right what a finished run left wrong: its checks fail, or its final review asks for
+// changes. The planner reads the run's work and what went wrong with it; you read the goal first, and change it.
+import type { Finding, RunDetail } from './forge'
+import { said } from './results'
+import { runTitle } from './runview'
+
+const MOST = 12 // tests or findings told one by one
+const LINES = 40 // of what the checks printed last
+
+type Checks = NonNullable<RunDetail['verification']>
+type Failing = NonNullable<Checks['failing']>[number]
+
+const named = (run: Parameters<typeof runTitle>[0]) => `"${runTitle(run)}"`
+const more = (all: readonly unknown[]) => (all.length > MOST ? [`- and ${all.length - MOST} more`] : [])
+
+// The checks ran in a copy of the whole run: its paths are the repository's own.
+const own = (text: string, run: Pick<RunDetail, 'run_id'>) => (run.run_id ? text.replace(new RegExp(`[^\\s"'(]*[\\\\/]${escaped(run.run_id)}[\\\\/]_integration[\\\\/]`, 'g'), '') : text)
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const fenced = (text: string) => {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map(([run]) => run.length + 1)))
+  return `${fence}\n${text}\n${fence}`
+}
+
+const firstLine = (text: string | null | undefined) => text?.trim().split('\n')[0]?.trim()
+
+function testLine(test: Failing, run: Pick<RunDetail, 'run_id'>): string {
+  const said = firstLine(test.message) ?? firstLine(test.excerpt)
+  return `- \`${test.name}\`${test.file ? ` in \`${test.file}\`` : ''}${said ? `: ${own(said, run)}` : ''}`
+}
+
+// whatRan are the commands of the checks: the lanes that failed, else the one there is.
+function whatRan(checks: Checks): string[] {
+  const failed = (checks.lanes ?? []).filter((lane) => lane.state === 'fail').flatMap((lane) => (lane.command ? [lane.command] : []))
+  return failed.length ? [...new Set(failed)] : checks.command ? [checks.command] : []
+}
+
+export function checksGoal(run: Pick<RunDetail, 'goal' | 'run_id' | 'key' | 'verification'>): string {
+  const checks = run.verification
+  const tests = (checks?.failing ?? []).filter((test) => !test.known)
+  const ran = checks ? whatRan(checks) : []
+  const printed = tests.length ? '' : own(checks?.log_tail ?? '', run).trimEnd().split('\n').slice(-LINES).join('\n').trim()
+  return [
+    `Make the checks pass after ${named(run)}`,
+    'The checks fail on the work of that run, which this plan starts from. Find out why, and put it right without weakening or skipping a test.',
+    ...(ran.length ? [ran.length === 1 ? 'What ran:' : 'What ran and failed:', fenced(ran.join('\n'))] : []),
+    ...(tests.length ? ['What fails:', [...tests.slice(0, MOST).map((test) => testLine(test, run)), ...more(tests)].join('\n')] : []),
+    ...(printed ? ['How it ended:', fenced(printed)] : []),
+  ].join('\n\n')
+}
+
+function findingLine(finding: Finding): string {
+  return `- ${finding.severity ? `**${finding.severity}**` : 'One'}${finding.location ? ` in \`${finding.location}\`` : ''}: ${said(finding)}`
+}
+
+const rank = (finding: Finding) => finding.severity ?? 'P9'
+
+// The findings its reviewer is sure of come first, the worst on top; one it only holds possible is said to be that.
+export function reviewGoal(run: Parameters<typeof runTitle>[0], findings: readonly Finding[]): string {
+  const sorted = [...findings].sort((a, b) => rank(a).localeCompare(rank(b)))
+  const sure = sorted.filter((finding) => finding.status !== 'PLAUSIBLE')
+  const maybe = sorted.filter((finding) => finding.status === 'PLAUSIBLE')
+  const list = (some: Finding[]) => [...some.slice(0, MOST).map(findingLine), ...more(some)].join('\n')
+  return [
+    `Fix what the final review found in ${named(run)}`,
+    'A reviewer read all the work of that run, which this plan starts from, and asks for changes before it is taken in.',
+    ...(sure.length ? ['What it found:', list(sure)] : []),
+    ...(maybe.length ? ['What it holds possible, to look into:', list(maybe)] : []),
+  ].join('\n\n')
+}
+
+// reviewToFix is the name of the review that asks for the changes: the one that kept the run out of the user's branch,
+// when it came last, else the run's own.
+export function reviewToFix(run: Pick<RunDetail, 'final_review' | 'integration'>): string | null {
+  const last = run.integration?.integrations[0]
+  if (last?.state === 'review' && last.at >= (run.final_review?.at ?? 0)) return last.name
+  return run.final_review?.name ?? null
+}

@@ -6,7 +6,7 @@ import { whatBroke } from './next'
 import { isBroken, isDone, taskThatStopped } from './status'
 import { nowText, taskTime } from './tasknow'
 import { atWork, sessionSteps, startsAgain } from './transcript'
-import { listed } from './words'
+import { listed, quoted } from './words'
 
 // taskToShow is the task a run's page is about while the user has picked none: one that asks something, one that broke,
 // else the first at work or about to start again. A run that simply waits or is done is about itself.
@@ -19,19 +19,28 @@ export interface Story {
   words?: string // the last words of what broke, as it said them
 }
 
+function howItWasDone(task: Task): string {
+  const tries = triesOn(task)
+  if (task.accepted) return 'It is merged as it was, over what its review found.'
+  if (task.status === 'NOCHANGES') return 'It found nothing to change.'
+  if (task.status === 'PASS') return 'It passed its review, and forge merges it next.'
+  return tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.'
+}
+
+// neverRead is what a person kept for a next try that never came.
+function neverRead({ steer_waiting: kept = [] }: Task): string {
+  if (!kept.length) return ''
+  if (kept.length > 1) return `It never read the ${kept.length} messages kept for its next try.`
+  return `It never read what was kept for its next try${kept[0].text ? `: ${quoted(kept[0].text.trim().replace(/\s+/g, ' '))}` : ''}.`
+}
+
 // storyOf says where a task is, in sentences: what it does, what it waits for, or how it ended.
 export function storyOf(task: Task, now: number, all: readonly Task[] = []): Story {
   if (isBroken(task.status) || task.status === 'UNKNOWN' || task.status === 'INVALIDATED') {
     const { what, why, words } = whatBroke(task)
     return { text: [`It ${what}.`, why].filter(Boolean).join(' '), words }
   }
-  if (isDone(task.status)) {
-    const tries = triesOn(task)
-    if (task.accepted) return { text: 'It is merged as it was, over what its review found.' }
-    if (task.status === 'NOCHANGES') return { text: 'It found nothing to change.' }
-    if (task.status === 'PASS') return { text: 'It passed its review, and forge merges it next.' }
-    return { text: tries > 1 ? `It passed its review on try ${tries}, and is merged.` : 'It passed its review and is merged.' }
-  }
+  if (isDone(task.status)) return { text: [howItWasDone(task), neverRead(task)].filter(Boolean).join(' ') }
   const { text, code, detail, quiet, tasks, tone } = nowText(task, now, all)
   if (tasks?.length) {
     const broken = tasks.filter((t) => t.stopped).map((t) => t.id)
@@ -70,9 +79,11 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
 // howItEnded is what a try came to that has no verdict: what forge wrote down, else the step of it that broke, else
 // nothing it left to review.
 function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): { lamp: LampState; words: string } {
-  if (last && task.stopped?.why === 'empty') return { lamp: 'red', words: 'changed nothing' }
   if (last && task.status === 'NEEDS_INPUT') return { ...ENDED.NEEDS_INPUT, lamp: 'hollow-red' }
-  const ended = ENDED[task.attempts?.findLast((one) => one.attempt === n)?.status ?? '']
+  const status = task.attempts?.findLast((one) => one.attempt === n)?.status ?? ''
+  // It failed and no reviewer read it: there was nothing new to read.
+  if (status === 'FAIL' || (last && task.stopped?.why === 'empty')) return { lamp: last ? 'red' : 'off', words: 'changed nothing' }
+  const ended = ENDED[status]
   if (ended) return ended
   if (steps.some(cutOff)) return ENDED.INTERRUPTED
   const broke = steps.find((step) => step.timed_out || step.infra_class || (step.exit_code !== null && step.exit_code !== 0 && step.role !== 'task'))
@@ -139,6 +150,7 @@ export type TaskWay = 'retry' | 'dwarf' | 'accept'
 const AGAIN = ['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'CONFLICT', 'INVALIDATED']
 
 export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped' | 'attempts_total' | 'attempt'>): TaskWay[] {
+  if (task.status === 'NEEDS_DECISION') return []
   if (task.waiting?.kind === 'escalation') return ['retry', 'dwarf']
   if (!AGAIN.includes(task.status)) return []
   if (task.status === 'CONFLICT') return ['retry']

@@ -2,7 +2,8 @@
 // repository it is for, the profile that plans it and the model to talk with. It goes one of two ways,
 // each a key with its name. Talk it over (Enter) starts a chat with a model that reads the repository and
 // drafts the goal when you are ready. Plan it (Ctrl Enter) plans the text as it is: the command shows
-// first, and forge stops at the plan for approval.
+// first, and forge stops at the plan for approval. A goal that goes on from a finished run says so in a chip, and is
+// planned: a chat reads the repository, which may not have that run's work yet.
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,7 @@ import { NEW_RUN } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
 import { describe } from '@/workbench/keys'
-import { ChatComposer } from './chat-composer'
+import { CarriedChip, ChatComposer } from './chat-composer'
 import { ModelChip, ProfileChip, RepoChip } from './chat-parts'
 import { useNextRun } from './use-next-run'
 
@@ -21,40 +22,50 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
   const { models, model, reading, choose } = useChatModels()
   const readOnly = useAppStatus()?.read_only ?? false
   const off = readOnly || !!desk.sending
+  const { after } = draft
   return (
     <div data-slot="next-run" className="flex min-w-0 flex-col gap-1.5">
       <ChatComposer
         place={NEW_RUN}
         project={draft.repo.trim()}
         label={label}
-        placeholder={readOnly ? 'The app is read-only: turn it off in Settings to start a run.' : placeholder}
+        placeholder={readOnly ? 'The app is read-only: turn it off in Settings to start a run.' : after ? 'What should come on top of it?' : placeholder}
         value={draft.goal}
         onChange={(goal) => change({ goal })}
-        onSend={() => void talk()}
+        onSend={() => (after ? plan() : void talk())}
         onAlt={plan}
         onText={(file) => void read(file)}
         disabled={off}
         autoFocus={autoFocus}
         minRows={minRows}
+        lead={
+          after && (
+            <CarriedChip icon="branch" name={after.title} about="The new run starts from the work of that run, whether or not it is in your branch yet. Taking the new one in brings both." onOff={() => change({ after: null })}>
+              Goes on from <span className="text-ink-strong">{after.title}</span>
+            </CarriedChip>
+          )
+        }
         chips={
           <>
             <RepoChip repo={draft.repo} onPick={(repo) => change({ repo })} />
             <ProfileChip profile={draft.profile} onPick={(profile) => change({ profile })} disabled={off} />
-            <ModelChip model={model} models={models} reading={reading} onPick={choose} disabled={off} />
+            {!after && <ModelChip model={model} models={models} reading={reading} onPick={choose} disabled={off} />}
           </>
         }
         keys={
           <span className="flex flex-none flex-wrap justify-end gap-1.5">
-            <Button
-              variant="outline"
-              disabled={off || !ready || !model}
-              onClick={() => void talk()}
-              title={model || reading ? `Talk it over with ${model || 'a model'} first (Enter): it reads the repository and drafts the goal with you` : 'Pick a model to talk with first'}
-            >
-              <Icon name="chat" size={13} />
-              {desk.sending ? 'Starting the talk' : 'Talk it over'}
-            </Button>
-            <Button disabled={off || !ready} onClick={plan} title={`Plan this goal now (${ALT_ENTER}): the command shows first, and forge stops at the plan for you`}>
+            {!after && (
+              <Button
+                variant="outline"
+                disabled={off || !ready || !model}
+                onClick={() => void talk()}
+                title={model || reading ? `Talk it over with ${model || 'a model'} first (Enter): it reads the repository and drafts the goal with you` : 'Pick a model to talk with first'}
+              >
+                <Icon name="chat" size={13} />
+                {desk.sending ? 'Starting the talk' : 'Talk it over'}
+              </Button>
+            )}
+            <Button disabled={off || !ready} onClick={plan} title={`Plan this goal now (${after ? 'Enter' : ALT_ENTER}): the command shows first, and forge stops at the plan for you`}>
               Plan it
               <Icon name="arrow" size={13} />
             </Button>

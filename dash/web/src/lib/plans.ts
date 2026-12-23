@@ -3,10 +3,10 @@
 // outlives the page: closing the app while the planner works loses nothing, and the plan is still there
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
 // (run.plan, run.start, run.discard in lib/commands.ts).
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { PlanGroup, repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
+import { PlanGroup, PlanStage, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { usePrefsStore, type PrefsStore } from './prefs'
@@ -42,6 +42,8 @@ export const Plan = obj('plan', {
   repo: optional(nullable(str)),
   goal: optional(nullable(str)),
   made: optional(nullable(num)), // epoch seconds, when `forge run plan` made it; null: made another way
+  // The run whose work it goes on from; stage: which part of a larger goal it is, when it is one.
+  follows: optional(nullable(obj('the plan before', { key: str, plan_dir: str, goal: nullable(str), stage: nullable(int) }))),
   error: optional(str),
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
@@ -54,6 +56,7 @@ export const Plan = obj('plan', {
   planner: optional(nullable(str)), // the planner's spec, once planned
   tasks: optional(arr(PlannedTask)),
   groups: optional(arr(PlanGroup)),
+  later: optional(arr(PlanStage)), // the parts of its goal that are planned after it
   waves: optional(int),
   start: optional(CommandLine),
   run_command: optional(CommandLine),
@@ -201,7 +204,9 @@ export function planWords(text: string): string {
 // and the planner logged none, then one that says how the planning ended.
 export function plannerLines(plan: Plan): Line[] {
   const said = (event: TranscriptEvent) => (event.kind === 'message' || event.kind === 'result' ? { ...event, text: event.text && planWords(event.text) } : event)
-  const lines = (plan.planner_events ?? []).flatMap((event, index) => eventLines(said(event), index, 'planner', [plan.repo]))
+  // The planner of one that goes on from a run reads a copy of that run's work, beside the plan.
+  const roots = [plan.follows && `${plan.plan_dir}/planner.tree`, plan.repo]
+  const lines = (plan.planner_events ?? []).flatMap((event, index) => eventLines(said(event), index, 'planner', roots))
   const end = (label: string, text: string, tone: Line['tone']): Line => ({ key: 'end', label, labelTone: tone === 'red' ? 'red' : 'amber', text, tone })
   switch (plan.state) {
     case 'waiting': {
@@ -254,9 +259,16 @@ export const DRAFT_KEY = 'newrun.draft'
 export type Level = '' | 'low' | 'medium' | 'high' // '': as the profile says
 export type Gate = 'auto' | 'always' | 'never'
 
+// After is the finished run whose work a new one goes on from, though it is not in the user's branch yet.
+export interface After {
+  key: string
+  title: string
+}
+
 export interface Draft {
   goal: string
   repo: string
+  after: After | null
   profile: string // '': the default profile
   planner: string // '': the profile's planner
   level: Level
@@ -266,7 +278,7 @@ export interface Draft {
 }
 
 // forge's own defaults: `run` starts 3 tasks at once, and a dispatch may take 2700 s.
-export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
+export const DEFAULT_DRAFT: Draft = { goal: '', repo: '', after: null, profile: '', planner: '', level: '', gate: 'auto', parallel: 3, timeout: 2700 }
 
 const LEVELS: readonly string[] = ['', 'low', 'medium', 'high']
 const GATES: readonly string[] = ['auto', 'always', 'never']
@@ -274,6 +286,7 @@ const GATES: readonly string[] = ['auto', 'always', 'never']
 export function readDraft(value: unknown): Draft {
   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   const text = (key: keyof Draft) => (typeof v[key] === 'string' ? (v[key] as string) : (DEFAULT_DRAFT[key] as string))
+  const after = v.after as Partial<After> | null | undefined
   const count = (key: 'parallel' | 'timeout', low: number, high: number) => {
     const n = v[key]
     return typeof n === 'number' && Number.isInteger(n) && n >= low && n <= high ? n : DEFAULT_DRAFT[key]
@@ -281,6 +294,7 @@ export function readDraft(value: unknown): Draft {
   return {
     goal: text('goal'),
     repo: text('repo'),
+    after: typeof after?.key === 'string' && typeof after.title === 'string' ? { key: after.key, title: after.title } : null,
     profile: text('profile'),
     planner: text('planner'),
     level: (LEVELS.includes(text('level')) ? text('level') : '') as Level,
@@ -314,7 +328,9 @@ class DraftStore {
   }
 
   change = (next: Partial<Draft>) => {
-    this.draft = { ...this.draft, ...next }
+    // Work to go on from is in its own repository.
+    const moved = next.repo !== undefined && next.repo !== this.draft.repo
+    this.draft = { ...this.draft, ...(moved ? { after: null } : {}), ...next }
     for (const listener of [...this.listeners]) listener()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
@@ -339,9 +355,10 @@ function draftStore(prefs: PrefsStore): DraftStore {
   return store
 }
 
-// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it.
-export function writeGoal(prefs: PrefsStore, goal: string, repo?: string) {
-  draftStore(prefs).change(repo ? { goal, repo } : { goal })
+// writeGoal puts a goal in Start a run's draft (an extension's ui.start_run): the user still sends it. after is the
+// run it goes on from, when it is one that does.
+export function writeGoal(prefs: PrefsStore, goal: string, repo?: string, after: After | null = null) {
+  draftStore(prefs).change({ goal, after, ...(repo ? { repo } : {}) })
 }
 
 // draftNow is Start a run's draft as it stands.
@@ -355,18 +372,9 @@ export function useDraft(): [Draft, (change: Partial<Draft>) => void] {
   return [useSyncExternalStore(store.subscribe, store.get), store.change]
 }
 
-// useRepoToStart puts a draft that has no repository in the one forge worked in last, of those it still finds. It does
-// so once: a run that starts elsewhere afterwards does not move what is being written.
-export function useRepoToStart() {
-  const prefs = usePrefsStore()
-  const runs = useRuns().value?.runs
-  const last = useMemo(() => {
-    const there = (runs ?? []).filter((run) => run.repo_branch && repoOf(run))
-    return there.length ? repoOf(there.reduce((a, b) => ((b.updated ?? 0) > (a.updated ?? 0) ? b : a))) : null
-  }, [runs])
-  useLayoutEffect(() => {
-    if (last) draftStore(prefs).lean(last)
-  }, [prefs, last])
+// leanOn puts Start a run's draft in a repository while nobody picked one.
+export function leanOn(prefs: PrefsStore, repo: string) {
+  draftStore(prefs).lean(repo)
 }
 
 // ---- the goals of the plans made here
@@ -398,6 +406,11 @@ export function keepGoal(prefs: PrefsStore, plan: string, goal: string) {
 // goalOf is a plan's whole goal: as forge has it, else as it was written here, else its first line.
 export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal' | 'request'>, request?: string | null): string {
   return request?.trim() || plan.request?.trim() || readGoals(prefs.get(GOALS_KEY)).find((kept) => kept.plan === plan.key)?.goal || plan.goal?.trim() || ''
+}
+
+// afterOf is the run a plan goes on from, as a draft of its goal names it.
+export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
+  return plan.follows ? { key: plan.follows.key, title: plan.follows.goal?.trim() || 'an earlier run' } : null
 }
 
 // earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository
@@ -436,10 +449,23 @@ export function planRequest(draft: Draft) {
     kind: 'run.plan' as const,
     repo: draft.repo.trim(),
     goal: draft.goal,
-    ...(draft.planner.trim() ? { planner: draft.planner.trim() } : {}),
+    ...(draft.after ? { after: draft.after.key } : {}),
     ...(draft.profile ? { profile: draft.profile } : {}),
-    ...(draft.level ? { decompose_level: draft.level } : {}),
     ...(draft.gate !== 'auto' ? { gate: draft.gate } : {}),
+    ...howOf(draft),
+  }
+}
+
+// stageRequest is the run.next request that plans the next stage of a run's goal. Its models are that run's; of a
+// draft it takes the rest of what differs from forge's own.
+export function stageRequest(run: string, draft?: Draft) {
+  return { kind: 'run.next' as const, plan: run, ...(draft ? howOf(draft) : {}) }
+}
+
+function howOf(draft: Draft) {
+  return {
+    ...(draft.planner.trim() ? { planner: draft.planner.trim() } : {}),
+    ...(draft.level ? { decompose_level: draft.level } : {}),
     ...(draft.parallel !== DEFAULT_DRAFT.parallel ? { max_parallel: draft.parallel } : {}),
     ...(draft.timeout !== DEFAULT_DRAFT.timeout ? { timeout: draft.timeout } : {}),
   }
@@ -514,19 +540,4 @@ export function useProfiles(): Profiles {
     if (profiles) keepProfiles(profiles)
   }, [profiles])
   return profiles ?? (error ? { error, routed: false } : (lastProfiles() ?? { routed: false }))
-}
-
-// useRepos are the repositories runs worked in, the most recent first, and the draft's own.
-export function useRepos(current: string): { path: string; label: string }[] {
-  const runs = useRuns()
-  const latest = new Map<string, number>()
-  for (const run of runs.value?.runs ?? []) {
-    const path = repoOf(run)
-    if (path) latest.set(path, Math.max(latest.get(path) ?? 0, run.updated ?? 0))
-  }
-  if (current && !latest.has(current)) latest.set(current, Infinity)
-  const paths = [...latest.entries()].sort((a, b) => b[1] - a[1]).map(([path]) => path)
-  const names = new Map<string, number>()
-  for (const path of paths) names.set(repoName(path), (names.get(repoName(path)) ?? 0) + 1)
-  return paths.map((path) => ({ path, label: (names.get(repoName(path)) ?? 0) > 1 ? path : repoName(path) }))
 }

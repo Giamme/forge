@@ -1,4 +1,5 @@
 // The groups of a plan: tasks that belong together, with a name and what they make, in its planner's words.
+import type { LampState } from '@/components/forge/states'
 import type { PlanGroup } from './forge'
 
 export interface TasksOf<T> {
@@ -18,3 +19,14 @@ export function inGroups<T extends { id: string }>(tasks: readonly T[], groups: 
   const all = [...found, { id: '', title: 'The other tasks', goal: null, tasks: rest }].filter((group) => group.tasks.length > 0)
   return all.length > 1 ? all : null
 }
+
+// How the one review of a group's tasks stands, while there is something to say of it.
+const REVIEWS: Record<string, { lamp: LampState; word: string }> = {
+  REVIEWING: { lamp: 'amber', word: 'in review' },
+  NEEDS_DECISION: { lamp: 'hollow-red', word: 'needs your decision' },
+  CONFLICT: { lamp: 'red', word: 'same lines changed' },
+  UNKNOWN: { lamp: 'red', word: 'no clear verdict' },
+  ERROR: { lamp: 'red', word: 'review broke off' },
+}
+
+export const groupReview = (group: PlanGroup | undefined) => (group?.review === 'group' && !group.merged && REVIEWS[group.status ?? '']) || null

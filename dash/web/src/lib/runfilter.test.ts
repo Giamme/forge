@@ -96,7 +96,7 @@ describe('the run lists', () => {
     expect(runTitle({ goal: null, run_id: null, key: 'k' })).toBe('k')
     expect(runTag(waiting)).toEqual({ text: 'Needs input', alert: true })
     expect(runTag(passed)).toEqual({ text: 'Reviewed', alert: false })
-    expect(runTag({ ...failed, counts: { MERGED: 2 } })).toEqual({ text: 'Review asks changes', alert: true })
+    expect(runTag({ ...failed, counts: { MERGED: 2 } })).toEqual({ text: 'Review failed', alert: true })
     expect(runTag({ ...passed, final_review_outdated: true })).toEqual({ text: 'Review outdated', alert: false })
     expect(runTag(working)).toBeNull()
     // A plan nothing ran needs you at its approval table; one that started, or whose planning failed, did not get on.

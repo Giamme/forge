@@ -156,8 +156,8 @@ function live<T>(data: ForgeData, topic: string, shape: Shape<T>, signal: AbortS
   return new Promise((resolve, reject) => {
     let stop = () => {}
     const look = () => {
-      const now = data.stream(topic)
-      if (now.loading && now.value === undefined && !now.error) return false
+      const now = data.answer(topic)
+      if (!now) return false
       queueMicrotask(() => stop())
       if (now.value !== undefined) resolve(now.value as T)
       else reject(new BridgeError('unavailable', now.error ?? 'forge did not answer'))
@@ -250,8 +250,8 @@ export function frameMethods(env: FrameEnv): PageMethods {
       follows.add(topic)
       let last: unknown
       const send = () => {
-        const now = env.data.stream(topic)
-        if (now.value === undefined || now.value === last) return
+        const now = env.data.answer(topic)
+        if (now?.value === undefined || now.value === last) return
         last = now.value
         call.emit('runs.changed', run ? { run, detail: now.value } : { runs: (now.value as RunList).runs })
       }

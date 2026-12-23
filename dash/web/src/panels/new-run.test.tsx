@@ -157,6 +157,20 @@ describe('Start a run', () => {
     await waitFor(() => expect(h.saved.get('newrun.goals')).toEqual([{ plan: 'p1', goal: 'Paginate the product search' }]))
   })
 
+  it('offers every project that is there, and starts in the picked one where no run was yet', async () => {
+    const project = (id: string, over = {}) => ({ id: id.repeat(8), name: id, root: `/src/${id}`, exists: true, runs: 0, live: 0, last: null, ...over })
+    const projects = [project('a', { runs: 1, last: 9 }), project('b'), project('c'), project('d', { exists: false, runs: 1, last: 8 })]
+    const { h } = await panel(<StartRunPanel />, { values: { 'projects.picked': 'cccccccc' }, routes: { '/api/projects': { projects } } })
+    expect(screen.getByRole('button', { name: 'Pick a repository' })).toBeInTheDocument() // the runs are still read
+    h.send('runs', { runs: [] })
+    await userEvent.click(await screen.findByRole('button', { name: /^Repository\s*c$/ }))
+    const offered = () => within(screen.getByText('In the repository').closest('[data-slot="popover-content"]') as HTMLElement).getAllByRole('button', { pressed: false }).map((b) => b.textContent)
+    expect(offered()).toEqual(['a', 'b'])
+    // The ones that runs worked in come first; a folder that is gone is not among them.
+    h.send('runs', { runs: [runSummary({ repo_root: '/src/b', repo: '/src/b', updated: 5 }), runSummary({ key: 'k2', repo_root: '/src/d', repo: '/src/d', repo_branch: null, updated: 8 })] })
+    await waitFor(() => expect(offered()).toEqual(['b', 'a']))
+  })
+
   it('talks it over first: Enter starts a chat with the goal as its first message and opens it', async () => {
     const made: unknown[] = []
     const { h } = await panel(<StartRunPanel />, {
@@ -196,6 +210,35 @@ describe('Start a run', () => {
     await userEvent.clear(screen.getByRole('textbox', { name: GOAL }))
     await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'New goal')
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'New goal', repo: '/src/shop', parallel: 5 }), { timeout: 2000 })
+  })
+})
+
+describe('A goal that goes on from a finished run', () => {
+  const GOAL = 'What should this run do?'
+  const after = { key: 'k1', title: 'Carts that remember' }
+
+  it('says which, is planned with Enter on that run’s work, and is not talked over', async () => {
+    const { h, bodies } = await panel(<StartRunPanel />, { values: { 'newrun.draft': { repo: '/src/shop', after } } })
+    expect(screen.getByRole('list', { name: 'Goes with the message' })).toHaveTextContent('Goes on from Carts that remember')
+    // A chat reads the repository, which may not have that run's work.
+    expect(screen.queryByRole('button', { name: /Talk it over/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Model/ })).toBeNull()
+    await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Refunds too{Enter}')
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('It reads the work of “Carts that remember”, and the new run goes on from there.')
+    expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Refunds too', after: 'k1' }])
+    await confirm(h, 'Plan it', { plan: 'p1' })
+    // The next goal starts from nothing.
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: '', after: null }), { timeout: 2000 })
+  })
+
+  it('goes on from nothing once the chip is taken off', async () => {
+    const { bodies } = await panel(<StartRunPanel />, { values: { 'newrun.draft': { goal: 'Refunds', repo: '/src/shop', after } } })
+    await userEvent.click(screen.getByRole('button', { name: 'Leave out Carts that remember' }))
+    expect(screen.queryByRole('list', { name: 'Goes with the message' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Talk it over/ })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Plan it/ }))
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Refunds' }]))
   })
 })
 
@@ -247,6 +290,12 @@ describe('Plan settings', () => {
     expect(screen.queryByRole('button', { name: 'Plan again' })).not.toBeInTheDocument()
   })
 
+  it('offers nothing of a plan that is gone', async () => {
+    await panel(<PlanSettingsPanel />, { values: { 'newrun.plan': 'p1' } })
+    expect(await screen.findByRole('heading', { name: 'For your next plan' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Plan again' })).not.toBeInTheDocument()
+  })
+
   it('plans a plan’s goal again with every setting that differs from the profile, whatever goal is being written', async () => {
     const { h, bodies } = await panel(<PlanSettingsPanel />, {
       values: { 'newrun.draft': { goal: 'Another goal', repo: '/src/blog' }, 'newrun.plan': 'p1', 'newrun.goals': [{ plan: 'p1', goal: 'Paginate the product search\n\nCursor, not offset.' }] },
@@ -280,6 +329,21 @@ describe('Plan settings', () => {
     await confirm(h, 'Plan it', { plan: 'p2' })
     await waitFor(() => expect(h.store.selection.getPlan()).toBe('p2'))
     await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Another goal', repo: '/src/blog' }), { timeout: 2000 })
+  })
+
+  it('plans a stage of a larger goal again as that stage, with nothing its models would come from', async () => {
+    const stage = plan({ follows: { key: 'k0', plan_dir: '/plans/k0', goal: 'Carts that remember', stage: 2 } })
+    const { bodies } = await panel(<PlanSettingsPanel />, {
+      values: { 'newrun.plan': 'p1', 'newrun.draft': { goal: '', repo: '/src/shop', profile: 'cheap', gate: 'always' } },
+      routes: { [PLAN_PATH]: stage },
+    })
+    expect(await screen.findByText(/^Its models are those of the run before it\./)).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Profile' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Make a plan' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Who does what' })).toBeNull()
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Split' }), 'low')
+    await userEvent.click(screen.getByRole('button', { name: 'Plan again' }))
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'run.next', plan: 'k0', decompose_level: 'low' }]))
   })
 
   it('offers no key to plan on Describe, where the composer has it', async () => {
@@ -402,6 +466,34 @@ describe('Approval', () => {
     expect(tasksOf('The other tasks')).toEqual(['docs'])
   })
 
+  it('says which run it goes on from, and keeps that when the goal is changed', async () => {
+    const chained = plan({ follows: { key: 'k0', plan_dir: '/plans/k0', goal: 'Carts that remember', stage: null } })
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: chained } })
+    expect(await screen.findByRole('link', { name: 'Carts that remember' })).toHaveAttribute('href', '#/runs/k0/tasks')
+    expect(screen.queryByText(/^Stage/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit the goal' }))
+    await waitFor(() => expect(h.saved.get('newrun.draft')).toMatchObject({ goal: 'Paginate the product search', after: { key: 'k0', title: 'Carts that remember' } }), { timeout: 2000 })
+  })
+
+  it('says which part of its goal it is, and what is planned after it', async () => {
+    const later = [{ title: 'Orders from a cart.', goal: '' }, { title: 'Receipts', goal: '' }]
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ later }) } })
+    expect(await screen.findByText('Stage 1 of 3 of its goal. Planned after it: Orders from a cart and Receipts.')).toBeInTheDocument()
+    cleanup()
+    const stage = plan({ later: [], follows: { key: 'k0', plan_dir: '/plans/k0', goal: 'Carts that remember', stage: 3 } })
+    const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: stage } })
+    expect(await screen.findByText('Stage 3 of 3 of its goal.')).toBeInTheDocument()
+    // Its goal is a part of the one before it: it is not written alone, and does not come back to the composer.
+    expect(screen.queryByRole('button', { name: 'Edit the goal' })).toBeNull()
+    const said = vi.spyOn(toast, 'add')
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('The stage can be planned again from the run before it.')
+    await confirm(h, 'Discard')
+    await waitFor(() => expect(h.store.selection.getPlan()).toBeNull())
+    expect(said).not.toHaveBeenCalled()
+    expect(h.saved.get('newrun.draft')).toBeUndefined()
+  })
+
   it('says that a goal taken for one task went by no planner, and may touch the whole repository', async () => {
     const one = plan({ planner: null, waves: 1, tasks: [{ id: 'task', title: 'Paginate the product search', difficulty: 'medium', deps: [], files: ['.'], dwarf: 'sol', qa: 'opus', wave: 1 }] })
     const { h } = await panel(<ApprovalPanel />, { routes: { [PLAN_PATH]: one } })
@@ -514,7 +606,7 @@ describe('Approval', () => {
     expect(within(why).getByText(/^It lifts at .*, in (30|29)m\. Another planner can do it: pick one in Plan settings\.$/)).toBeInTheDocument()
     expect(screen.queryByRole('log')).toBeNull()
     await userEvent.click(within(why).getByText('What it said'))
-    expect(await within(why).findByRole('region', { name: 'The end of its log' })).toHaveTextContent('one two')
+    expect(await within(why).findByRole('group', { name: 'The end of its log' })).toHaveTextContent('one two')
   })
 
   it('plans the whole goal again in the place of the planning that failed', async () => {
@@ -524,6 +616,17 @@ describe('Approval', () => {
     expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the product search\n\nCursor, not offset.', replaces: 'p1' }])
     await confirm(h, 'Plan it', { plan: 'p2' })
     await waitFor(() => expect(window.location.hash).toBe('#/new/plan?plan=p2'))
+  })
+
+  it('plans a stage again as that stage, and any other on the same run’s work', async () => {
+    const follows = { key: 'k0', plan_dir: '/plans/k0', goal: 'Carts that remember', stage: 2 }
+    const { bodies } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: failed({ follows }) } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Plan again' }))
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'run.next', plan: 'k0', replaces: 'p1' }]))
+    cleanup()
+    const other = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: failed({ follows: { ...follows, stage: null } }) } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Plan again' }))
+    await waitFor(() => expect(other.bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate the product search\n\nCursor, not offset.', after: 'k0', replaces: 'p1' }]))
   })
 
   it('a discarded plan gives its goal back: in the empty composer, else behind a notice', async () => {

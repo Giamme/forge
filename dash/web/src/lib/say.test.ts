@@ -6,6 +6,7 @@ import { answerAsk, retryAsk, sayAsk, sayLine } from './say'
 
 const running = (harness: string, over: Partial<Execution> = {}) =>
   execution({ id: 'tests-dwarf-2', attempt: 2, state: 'running', ended: null, model: { spec: 'x', alias: 'x', harness, model: null, effort: null, clamped: null }, ...over })
+const whole = execution({ id: 'tests-2', role: 'task', attempt: 2, state: 'running', ended: null, model: null }) // the try itself, around its dwarf and its reviewer
 const line = (over: Partial<Task>, kind: 'plan' | 'solo' = 'plan') => sayLine({ kind }, task({ id: 'tests', status: 'RUNNING', verdict: null, ...over }))
 
 describe('the line under a session', () => {
@@ -14,9 +15,9 @@ describe('the line under a session', () => {
   })
 
   it('keeps a message for the next try otherwise, and says why', () => {
-    expect(line({ executions: [running('codex')] })).toMatchObject({ kind: 'next', action: 'Keep it', why: 'codex takes no words while it works: tests reads this on its next try.' })
-    expect(line({ executions: [running('claude', { role: 'qa' })] })?.why).toBe('tests is in review: it reads this on its next try, if there is one.')
-    expect(line({ executions: [running('claude')] })?.why).toBe('tests reads it on its next try.')
+    expect(line({ executions: [whole, running('codex')] })).toMatchObject({ kind: 'next', action: 'Keep it', why: 'codex takes no words while it works: tests reads this on its next try.' })
+    expect(line({ executions: [whole, running('claude', { role: 'qa' })] })?.why).toBe('tests is in review: it reads this on its next try, if there is one.')
+    expect(line({ executions: [whole, running('claude')] })?.why).toBe('tests reads it on its next try.')
     expect(line({ status: 'PENDING', executions: [] })).toMatchObject({ kind: 'start', hint: 'Tell tests something before it starts', why: 'tests reads it when it starts.' })
     expect(line({ status: 'PENDING', executions: [execution()] })?.kind).toBe('next') // its run stopped between two tries
   })

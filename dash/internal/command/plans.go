@@ -20,8 +20,12 @@ import (
 //
 //	run.plan       repo, goal, planner?, profile?,  forge run plan --repo REPO --goal-file - --detach
 //	               decompose_level?, gate?,           [--replace PLAN_DIR] [--planner SPEC] [--profile NAME]
-//	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE]
-//	               replaces?                          [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
+//	               max_parallel?, timeout?,           [--decompose-level L] [--plan GATE] [--after PLAN_DIR]
+//	               replaces?, after?                  [-- [--max-parallel N] [--timeout S]]   (the goal on stdin)
+//	run.next       plan, planner?,                  forge run next PLAN_DIR --detach [--replace PLAN_DIR]
+//	               decompose_level?,                  [--planner SPEC] [--decompose-level L]
+//	               max_parallel?, timeout?,           [-- [--max-parallel N] [--timeout S]]
+//	               replaces?
 //	run.start      plan, max_parallel?, timeout?    forge run start PLAN_DIR [--max-parallel N] [--timeout S]
 //	run.discard    plan                             forge run discard PLAN_DIR
 //	run.resume     plan, retry?, take_over?         forge control retry PLAN_DIR ID --actor ui   (each task of retry)
@@ -30,16 +34,18 @@ import (
 //	run.review     plan, qa?                        forge run review PLAN_DIR [--qa SPEC]
 //	run.integrate  plan, final_review?              forge run integrate PLAN_DIR --approved [--final-review SPEC]
 //
-// plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). So is replaces, the plan that failed or
-// was not approved and that the new one takes the place of. The user's yes in the dialog that
-// shows `run integrate` is the approval it asks for: it puts the run's work on the branch the run started from.
+// plan is a plan's key: one the app started, or a run forge lists (Plans.Dir). So are replaces, the plan that failed or
+// was not approved and that the new one takes the place of, and after, the run whose work it goes on from. run.next
+// plans the next stage of the goal of plan, with the settings of plan where the request has none. The user's yes in the
+// dialog that shows `run integrate` is the approval it asks for: it puts the run's work on the branch the run started
+// from.
 
 // Plans finds the plans the run.* commands act on, and is told how each ended (internal/plans).
 type Plans interface {
 	// Dir is the folder of the plan with this key. An error says why there is none.
 	Dir(ctx context.Context, key string) (string, error)
 	// Ended is told the end of every run.* command and of every triage.apply; it answers the key of the
-	// plan the command made (run.plan, or the approval of a plan a triage proposed) or acted on.
+	// plan the command made (run.plan, run.next, or the approval of a plan a triage proposed) or acted on.
 	Ended(kind, key string, state State) string
 }
 
@@ -51,7 +57,8 @@ const (
 )
 
 var runKinds = map[string][]string{
-	"run.plan":      {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces"},
+	"run.plan":      {"repo", "goal", "planner", "profile", "decompose_level", "gate", "max_parallel", "timeout", "replaces", "after"},
+	"run.next":      {"plan", "planner", "decompose_level", "max_parallel", "timeout", "replaces"},
 	"run.start":     {"plan", "max_parallel", "timeout"},
 	"run.discard":   {"plan"},
 	"run.resume":    {"plan", "retry", "take_over"},
@@ -76,6 +83,7 @@ type runRequest struct {
 	MaxParallel    *int     `json:"max_parallel"`
 	Timeout        *int     `json:"timeout"`
 	Replaces       string   `json:"replaces"`
+	After          string   `json:"after"`
 	Plan           string   `json:"plan"`
 	Retry          []string `json:"retry"`
 	TakeOver       bool     `json:"take_over"`
@@ -143,20 +151,14 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 			return State{}, err
 		}
 		args = []string{"run", "plan", "--repo", repo, "--goal-file", "-", "--detach"}
-		if q.Replaces != "" {
-			old, err := r.planDir(ctx, "replaces", q.Replaces)
-			if err != nil {
-				return State{}, err
-			}
-			args = append(args, "--replace", old)
-			c.lock = old
+		if args, c.lock, err = r.withPlan(ctx, args, "--replace", "replaces", q.Replaces); err != nil {
+			return State{}, err
 		}
-		if q.Planner != nil {
-			spec, err := field("planner", *q.Planner)
-			if err != nil {
-				return State{}, err
-			}
-			args = append(args, "--planner", spec)
+		if args, _, err = r.withPlan(ctx, args, "--after", "after", q.After); err != nil {
+			return State{}, err
+		}
+		if args, err = withSpec(args, "--planner", "planner", q.Planner); err != nil {
+			return State{}, err
 		}
 		if q.Profile != nil {
 			if !profile.MatchString(*q.Profile) {
@@ -164,11 +166,8 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 			}
 			args = append(args, "--profile", *q.Profile)
 		}
-		if q.DecomposeLevel != nil {
-			if !contains(levels, *q.DecomposeLevel) {
-				return State{}, invalid("decompose_level must be low, medium or high")
-			}
-			args = append(args, "--decompose-level", *q.DecomposeLevel)
+		if args, err = withLevel(args, q.DecomposeLevel); err != nil {
+			return State{}, err
 		}
 		if q.Gate != nil {
 			if !contains(gates, *q.Gate) {
@@ -176,21 +175,24 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 			}
 			args = append(args, "--plan", *q.Gate)
 		}
-		if len(runFlags) > 0 {
-			args = append(append(args, "--"), runFlags...)
-		}
+		args = withRunFlags(args, runFlags)
 		c.input = goal
+	case "run.next":
+		if args, _, err = r.withPlan(ctx, []string{"run", "next", dir, "--detach"}, "--replace", "replaces", q.Replaces); err != nil {
+			return State{}, err
+		}
+		if args, err = withSpec(args, "--planner", "planner", q.Planner); err != nil {
+			return State{}, err
+		}
+		if args, err = withLevel(args, q.DecomposeLevel); err != nil {
+			return State{}, err
+		}
+		args = withRunFlags(args, runFlags)
 	case "run.start", "run.discard", "run.verify":
 		args = append([]string{"run", strings.TrimPrefix(kind, "run."), dir}, runFlags...)
 	case "run.resume":
-		if len(q.Retry) > maxRetried {
-			return State{}, invalid("retry is a list of at most %d tasks", maxRetried)
-		}
-		for i, task := range q.Retry {
-			if !taskID.MatchString(task) || contains(q.Retry[:i], task) {
-				return State{}, invalid("retry must hold task ids, each once")
-			}
-			before = append(before, append([]string{"control", "retry", dir, task}, actorUI...))
+		if before, err = retries(dir, q.Retry); err != nil {
+			return State{}, err
 		}
 		args = goOn(dir, q.TakeOver)
 		c.timeout = goOnTimeout
@@ -236,6 +238,37 @@ func (r *Runner) planDir(ctx context.Context, field, key string) (string, error)
 		return "", &Unavailable{Detail: "the app starts no run here"}
 	}
 	return r.opts.Plans.Dir(ctx, key)
+}
+
+// withPlan adds a flag and the folder of the plan the request's field names, when it names one; it answers that too.
+func (r *Runner) withPlan(ctx context.Context, args []string, flag, field, key string) ([]string, string, error) {
+	if key == "" {
+		return args, "", nil
+	}
+	dir, err := r.planDir(ctx, field, key)
+	if err != nil {
+		return nil, "", err
+	}
+	return append(args, flag, dir), dir, nil
+}
+
+// withLevel adds how finely the planner splits the goal, when the request says so.
+func withLevel(args []string, level *string) ([]string, error) {
+	if level == nil {
+		return args, nil
+	}
+	if !contains(levels, *level) {
+		return nil, invalid("decompose_level must be low, medium or high")
+	}
+	return append(args, "--decompose-level", *level), nil
+}
+
+// withRunFlags adds what a planning keeps for the run of its plan.
+func withRunFlags(args, flags []string) []string {
+	if len(flags) == 0 {
+		return args
+	}
+	return append(append(args, "--"), flags...)
 }
 
 // withSpec adds a flag and its model spec, when there is one.

@@ -1,6 +1,6 @@
 // A run as the run panels word it: its title, age and tag.
 import { repoName, repoOf, working, type RunSummary } from './forge'
-import { allDone, asksForChanges, countTasks, runState, runWaitingWord, type RunState } from './status'
+import { allDone, asksForChanges, countTasks, goesOn, runState, runWaitingWord, type RunState } from './status'
 import { ago, duration } from './time'
 
 // runTitle is what a run is called: its goal, or its id when it has none.
@@ -33,9 +33,10 @@ export function runTag(run: RunSummary): { text: string; alert: boolean } | null
   if (run.approval) return run.approval === 'waiting' ? { text: 'Plan waiting', alert: true } : { text: 'No plan', alert: true }
   if (state === 'running') return null
   if (!allDone(run)) return { text: `${countTasks(run).done} of ${countTasks(run).total}`, alert: false }
-  if (run.verification_status === 'FAIL') return { text: 'Checks fail', alert: true }
-  if (asksForChanges(run)) return { text: 'Review asks changes', alert: true }
   if (run.landed) return { text: run.landed.branch ? `In ${run.landed.branch}` : 'Taken in', alert: false }
+  if (goesOn(run)) return { text: 'Goes on', alert: false }
+  if (run.verification_status === 'FAIL') return { text: 'Checks fail', alert: true }
+  if (asksForChanges(run)) return { text: 'Review failed', alert: true }
   if (run.final_review) return { text: run.final_review_outdated ? 'Review outdated' : 'Reviewed', alert: false }
   return null
 }

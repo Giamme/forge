@@ -55,6 +55,13 @@ export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary
   return last ? last.findings : task.findings
 }
 
+// said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).
+export function said(finding: { summary: string; text: string }): string {
+  const line = (finding.summary || finding.text || '').split('\n')[0].replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')
+  const at = line.indexOf(' — ')
+  return at >= 0 && at < 200 ? line.slice(at + 3) : line
+}
+
 export interface Day {
   at: number // its first moment, ms
   key: string // 2026-12-14

@@ -371,7 +371,7 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 		kind: req.Kind, run: run, task: req.Task, timeout: timeout, input: built.input, lock: run.Dir,
 		state: Prepared, dryRun: built.dryRun, extension: asker,
 	}
-	steps := [][]string{built.args}
+	steps := append([][]string{built.args}, built.then...)
 	if req.GoOn {
 		steps = append(steps, goOn(run.Dir, req.TakeOver))
 	}

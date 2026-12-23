@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { lands, useLanding } from '@/lib/acts'
+import { useChain } from '@/lib/chain'
 import type { Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
@@ -18,6 +19,7 @@ const askKey = (task: Task) => `${task.id}:${task.status}:${task.attempts_total}
 export function RunNext({ runKey, expected = false }: { runKey: string; expected?: boolean }) {
   const run = useRun(runKey).value
   const landing = useLanding(run)
+  const chain = useChain(run)
   // Where the work of a run that is done goes, git says: the sentence waits for it.
   const settled = useSettled(run ? !lands(run) || landing !== undefined : !expected)
   // What just started is there a moment later, and a command at work has its time.
@@ -27,7 +29,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   const [sent, setSent] = useState<string | null>(null)
   if (!settled) return <NextToCome />
   if (!run) return null
-  const next = nextOf(run, now, landing)
+  const next = nextOf(run, now, landing, chain)
   if (!next) return null
   const asking = next.ask ? run.tasks.find((task) => task.id === next.ask) : undefined
   if (asking) {
@@ -50,7 +52,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
     <Place>
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <NextWords next={next} now={now} className="flex-[1_1_360px]" />
-        <ActKeys run={run} next={known} landing={landing} />
+        <ActKeys run={run} next={known} landing={landing} chain={chain} />
       </div>
     </Place>
   )
@@ -73,6 +75,15 @@ export function NextToCome() {
   )
 }
 
+// Since is a time beside the sentence. A screen reader that says the sentence does not say each second of it.
+function Since({ children }: { children: ReactNode }) {
+  return (
+    <span aria-live="off" className="ml-2 mono-meta text-muted-foreground">
+      {children}
+    </span>
+  )
+}
+
 // NextWords is what comes next in words: the sentence, small under it where it comes from, why, and the last words of
 // what broke.
 export function NextWords({ next, now, small, className }: { next: Next; now: number; small?: ReactNode; className?: string }) {
@@ -82,8 +93,8 @@ export function NextWords({ next, now, small, className }: { next: Next; now: nu
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="m-0 text-panel text-ink-strong">
           {next.text}
-          {next.since ? <span className="ml-2 mono-meta text-muted-foreground">{duration(now - next.since)}</span> : null}
-          {next.tried ? <span className="ml-2 mono-meta text-muted-foreground">tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</span> : null}
+          {next.since ? <Since>{duration(now - next.since)}</Since> : null}
+          {next.tried ? <Since>tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</Since> : null}
         </p>
         {small}
         {next.why && <p className="m-0 max-w-[84ch] text-body text-ink-2">{next.why}</p>}
