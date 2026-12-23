@@ -102,8 +102,7 @@ it('keeps what one writes of an attribute with that attribute, and takes it back
   const cup = studio.doc.drawing.byId('cup')
   studio.pick([cup.key])
   studio.now()
-  el.querySelector('details:last-of-type').open = true
-  el.querySelector('details:last-of-type').dispatchEvent(new Event('toggle'))
+  el.querySelector('details:last-of-type > summary').click()
   studio.now()
   const fill = write('fill', 'gold')
   await theirs((text) => text.replace('id="cup"', 'class="top" id="cup"'))
@@ -113,4 +112,15 @@ it('keeps what one writes of an attribute with that attribute, and takes it back
   write('fill', 'gold')
   await press(fill, 'Enter')
   await vi.waitFor(() => expect(lab.text(PATH)).toContain('fill="gold"'))
+})
+
+it('opens a folded part with a press, also where the page draws before the browser tells of it', () => {
+  studio.pick([studio.doc.drawing.byId('cup').key])
+  studio.now()
+  for (const open of [true, false, true]) {
+    el.querySelector('details:last-of-type > summary').click()
+    studio.draw()
+    studio.now()
+    expect([el.querySelector('details:last-of-type').open, !!field('fill')]).toEqual([open, open])
+  }
 })
