@@ -4,6 +4,7 @@ import { html, live, nothing } from '../~kit/html.js'
 import { LANGUAGES } from '../read/languages.js'
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
 import { command } from './commands.js'
+import { HEIGHTS } from './heights.js'
 import { entryOf } from './menu.js'
 import { factsOf } from './paint.js'
 import { pictureOf } from './pictures.js'
@@ -59,6 +60,8 @@ export function legend(studio, look) {
     const found = new Set(look.marks.values())
     for (const [level, colour, title] of [['high', colours.red, 'mend first'], ['mid', colours.amber, 'worth a look'], ['low', colours.muted, 'good to know']]) if (found.has(level)) rows.push(chip(colour, title, 'dot'))
   }
+  const tall = studio.view.solid && (compare ? 'the higher, the more changed' : HEIGHTS.find((one) => one.value === studio.view.height)?.legend)
+  if (tall) rows.push(chip(colours.muted, tall, 'tall'))
   return rows.length ? html`<ul>${rows}</ul>` : nothing
 }
 
@@ -77,10 +80,24 @@ export function tools(studio) {
     ${tool('layers')}
     <button type="button" class="fd-tool" aria-haspopup="menu" aria-label="What the map shows" data-tip="What the map shows" ?data-on=${view.tests || view.packages} @click=${(event) => studio.forge.menu(event.currentTarget, [entryOf(studio, 'tests'), entryOf(studio, 'packages'), null, entryOf(studio, 'minimap'), null, ...hidden(studio)])}><fd-icon name="eye" size="16"></fd-icon></button>
     <i class="split"></i>
+    <button type="button" class="fd-tool threed" aria-label=${command('solid').title} data-tip=${view.solid ? 'Lay the map flat' : 'See it in 3D'} data-keys="D" aria-pressed=${view.solid} @click=${() => command('solid').run(studio)}>3D</button>
+    ${view.solid ? html`<button type="button" class="fd-tool" aria-haspopup="menu" aria-label="How the map stands" data-tip="How the map stands" @click=${(event) => studio.forge.menu(event.currentTarget, stands(studio))}><fd-icon name="sliders-horizontal" size="16"></fd-icon></button>${tool('spin')}` : nothing}
+    <i class="split"></i>
     ${tool('zoom-out')}${tool('whole')}${tool('zoom-in')}
     <i class="split"></i>
     ${tool('help', { icon: 'help' })}
   </div>`
+}
+
+// stands is how the map stands up: what the height of a part says, and whether each layer has a floor of its own.
+function stands(studio) {
+  const { view, compare, scene } = studio
+  return [
+    ...(compare ? [{ title: 'In a comparison the height says how much changed', disabled: true }] : HEIGHTS.map((one) => ({ title: one.title, checked: one.value === view.height, run: () => studio.set({ height: one.value }) }))),
+    null,
+    { title: 'Each layer on a floor of its own', checked: view.floors && scene.layers, disabled: !scene.layers, run: () => studio.set({ floors: !view.floors }) },
+    { title: 'Look from where one did at first', icon: 'rotate-ccw', keys: '0', run: () => studio.whole() },
+  ]
 }
 
 // hidden lists what was left off the map, to put it back.

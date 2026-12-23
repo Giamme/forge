@@ -8,6 +8,7 @@ import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atl
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { changesOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { findingsOf } from '../../../internal/extensions/builtin/architecture/map/health.js'
+import { cameraOf } from '../../../internal/extensions/builtin/architecture/view/camera.js'
 import { chord, command, COMMANDS, press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
 import { Fields } from '../../../internal/extensions/builtin/architecture/view/fields.js'
 import { flowText } from '../../../internal/extensions/builtin/architecture/view/flows.js'
@@ -50,7 +51,7 @@ const BOOK = {
 const atlasOf = (files = FILES, book = BOOK, more = {}) => new Atlas({ after: readProject(files), name: 'shop', book: tidy(book), ...more })
 const inside = (outer, inner) => inner.x >= outer.x - 1e-6 && inner.y >= outer.y - 1e-6 && inner.x + inner.width <= outer.x + outer.width + 1e-6 && inner.y + inner.height <= outer.y + outer.height + 1e-6
 
-const COLOURS = { dark: true, sans: 'sans-serif', mono: 'monospace', ...Object.fromEntries('desk module module2 key field rule rule2 strong ink ink2 muted green amber red add addInk del delInk warnInk chart1 chart2 chart3 chart4 chart5 chart6 ground road street uses used usesInk usedInk newLine goneLine'.split(' ').map((name, i) => [name, `#${String(100000 + i * 7919).slice(0, 6)}`])) }
+const COLOURS = { dark: true, sans: 'sans-serif', mono: 'monospace', ...Object.fromEntries('desk module module2 key field rule rule2 strong ink ink2 muted green amber red add addInk del delInk warnInk chart1 chart2 chart3 chart4 chart5 chart6 ground road street uses used usesInk usedInk newLine goneLine stageLine'.split(' ').map((name, i) => [name, `#${String(100000 + i * 7919).slice(0, 6)}`])) }
 
 beforeAll(() => {
   // What a canvas gives the pen that writes SVG, and jsdom lacks: the width of words, a colour's parts, shapes.
@@ -202,7 +203,7 @@ describe('taken along', () => {
   const size = { width: 900, height: 600 }
   const at = scene.view([''], { x: 0, y: 0, ...size })
   const box = (id) => Object.fromEntries(Object.entries(scene.at(id)).map(([key, value]) => [key, value * at.zoom + (at[key] ?? 0)]))
-  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at }, box }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), calm: true }) }
+  const studio = { atlas, scene, book: atlas.book, project: { name: 'shop' }, state: { commit: 'abcdef1234567', now: true }, findings: [], map: { size, colours: COLOURS, stage: { at }, camera: cameraOf(), frame: box }, look: () => ({ picked: [], lit: null, mode: '', marks: new Map(), calm: true }) }
   it('as Mermaid: parts in their layers, systems as stores', () => {
     const said = mermaidOf(studio)
     expect(said).toContain('```mermaid\nflowchart TD\n  subgraph l1["Pages"]\n')

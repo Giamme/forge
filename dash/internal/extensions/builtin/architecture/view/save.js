@@ -7,6 +7,7 @@ import { markdownOf } from '../map/told.js'
 import { flowText } from './flows.js'
 import { Painter } from './paint.js'
 import { SvgPen } from './pen.js'
+import { Solid } from './solid.js'
 
 const slug = (words) => words.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'architecture'
 
@@ -32,33 +33,35 @@ async function fileOf(studio, what) {
 // framed is what the map shows now without the bare ground around it: where the view stands, and its size.
 function framed({ map, scene }, margin = 24) {
   const { size, stage } = map
-  const all = map.box('')
-  const [left, top] = [Math.max(0, all.x - Math.max(margin, scene.aside(stage.at.zoom))), Math.max(0, all.y - margin)]
+  const all = map.frame('')
+  const [left, top] = [Math.max(0, all.x - Math.max(margin, map.camera.flat ? scene.aside(stage.at.zoom) : 0)), Math.max(0, all.y - margin)]
   const [width, height] = [Math.min(size.width, all.x + all.width + margin) - left, Math.min(size.height, all.y + all.height + margin) - top]
   if (width < margin * 3 || height < margin * 3) return { at: stage.at, size }
   return { at: { ...stage.at, x: stage.at.x - left, y: stage.at.y - top }, size: { width: Math.ceil(width), height: Math.ceil(height) } }
 }
-
-// shoot paints that on a canvas, on the theme's ground.
-export function shoot(studio, canvas, scale = 2) {
+// drawn paints that on a canvas, or with a pen of another kind.
+function drawn(studio, canvas, scale, pen) {
   const { map, scene } = studio
   const { at, size } = framed(studio)
-  const painter = new Painter(canvas)
-  const { ctx } = painter
-  painter.draw({ scene, at, size, scale, colours: map.colours, look: { ...studio.look(), hover: null } })
+  const painter = new (map.camera.flat ? Painter : Solid)(canvas, pen)
+  painter.draw({ scene, at, camera: map.camera, size, scale, colours: map.colours, look: { ...studio.look(), hover: null, calm: true } })
+  return { ctx: painter.ctx, size }
+}
+
+// shoot paints it on the theme's ground.
+export function shoot(studio, canvas, scale = 2) {
+  const { ctx, size } = drawn(studio, canvas, scale)
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
   ctx.globalCompositeOperation = 'destination-over'
-  ctx.fillStyle = map.colours.desk
+  ctx.fillStyle = studio.map.colours.desk
   ctx.fillRect(0, 0, size.width, size.height)
   return canvas
 }
 
 // svgOf draws the same with a pen that writes shapes in place of pixels.
 export function svgOf(studio) {
-  const { scene } = studio
-  const { colours } = studio.map
-  const { at, size } = framed(studio)
-  const pen = new SvgPen(size, colours)
-  new Painter({ width: 0, height: 0 }, pen).draw({ scene, at, size, scale: 1, colours, look: { ...studio.look(), hover: null } })
+  const pen = new SvgPen(framed(studio).size, studio.map.colours)
+  drawn(studio, { width: 0, height: 0 }, 1, pen)
   return pen.text()
 }
 

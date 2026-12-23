@@ -56,6 +56,9 @@ const map = (studio.map = new MapView($('map'), {
   moved,
 }))
 
+// A map that stood up does so again, seen from where one looked last.
+if (studio.view.solid) map.stand(kept.camera)
+
 const TABS = scoped ? { changes: 'Changes', parts: 'Parts' } : { parts: 'Parts', changes: 'Changes', health: 'Health', flows: 'Flows' }
 const lists = { parts: new Parts(studio, $('parts')), changes: new Changes(studio, $('changes')), health: new Findings(studio, $('health')), flows: new Flows(studio, $('flows')) }
 const inspector = new Inspector(studio, $('right'))
@@ -463,6 +466,7 @@ const keepSoon = soon(() => {
   const { project, view } = studio
   if (!project || !studio.atlas) return
   if (!studio.compare) kept.places = Object.fromEntries([[project.id, map.anchor()], ...Object.entries(kept.places).filter(([id]) => id !== project.id)].slice(0, 30))
+  if (view.solid && !map.camera.flat) kept.camera = { yaw: Number(map.camera.yaw.toFixed(3)), tilt: Number(map.camera.tilt.toFixed(3)) }
   once('state', { state: { ...kept, view } }, forge.state.set)
 }, 600)
 for (const id of ['left', 'right', 'code']) {

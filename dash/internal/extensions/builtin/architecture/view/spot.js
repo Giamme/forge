@@ -1,6 +1,7 @@
 // spot.js: what the map lights: a part with all it uses and all that use it, a road, a change or a finding with its
 // links; and what the rest is tinted by. It says which, the painter how.
 import { brokenRules, layerOf } from '../map/rules.js'
+import { turnsOf } from './heights.js'
 
 // spotOf gathers what stays bright: the links, the parts they join, and all that hold those, in the atlas the scene
 // shows, which may be another than the one the links were asked of (map/layered.js).
@@ -93,11 +94,10 @@ export function lensOf(atlas, lens, { colours, history }) {
   }
   if (lens === 'busy') {
     if (!history) return { tint: () => null, legend: [{ title: 'Reading the history' }] }
-    const turns = (id) => atlas.once(`turns ${id}`, () => (atlas.get(id).kind === 'file' ? (history.turns.get(id) ?? 0) : Math.max(0, ...atlas.get(id).parts.map(turns))))
-    const most = Math.max(1, turns(''))
+    const most = Math.max(1, turnsOf(atlas, history, ''))
     return {
       tint: (id) => {
-        const share = Math.log1p(turns(id)) / Math.log1p(most)
+        const share = Math.log1p(turnsOf(atlas, history, id)) / Math.log1p(most)
         return share > 0.02 ? [colours.amber, 0.05 + share ** 2 * 0.5] : null
       },
       legend: [{ colour: colours.amber, share: 0.1, title: 'seldom' }, { colour: colours.amber, share: 0.6, title: `up to ${most} of the last ${history.commits} commits` }],

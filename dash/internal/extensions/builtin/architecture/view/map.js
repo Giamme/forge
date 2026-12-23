@@ -1,9 +1,12 @@
 // map.js: the map as one uses it: it draws the scene where the view stands, says what is under the pointer, and goes
 // where it is told. It holds no knowledge of the project: what is lit, picked or marked the studio says.
 import { stage } from '../~kit/stage.js'
+import { between, cameraOf, DEEPEST, LOWEST, standsFor } from './camera.js'
 import { readColours } from './colours.js'
 import { fly } from './fly.js'
+import { Lights } from './lights.js'
 import { opens, Painter } from './paint.js'
+import { ordered, Solid } from './solid.js'
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const CLICK = 4 // a press that moves less is a click
@@ -17,6 +20,9 @@ export class MapView {
     this.canvas = el.appendChild(document.createElement('canvas'))
     this.canvas.setAttribute('aria-hidden', 'true')
     this.painter = new Painter(this.canvas)
+    this.solid = new Solid(this.canvas, this.painter.ctx)
+    this.lights = new Lights(el)
+    this.camera = cameraOf() // from where one looks: from above, until the map stands up
     this.colours = readColours()
     this.scene = null
     this.look = {}
@@ -32,9 +38,15 @@ export class MapView {
     el.addEventListener('pointerleave', () => this.leave())
     el.addEventListener('pointercancel', (event) => this.fingers.delete(event.pointerId))
     el.addEventListener('dblclick', (event) => this.twice(event))
+    // The right button also moves a map that stands up: some systems ask for the menu when it goes down, others when it
+    // comes up. Where it stood still in between, the menu is what was meant.
     el.addEventListener('contextmenu', (event) => {
       event.preventDefault()
-      this.on.menu?.(this.under(event), event)
+      if (event.button !== 2 || this.camera.flat) return this.on.menu?.(this.under(event), event)
+      if (!this.asks) return undefined
+      if (!this.fingers.size) return this.on.menu?.(this.under(event), event)
+      window.addEventListener('pointerup', (up) => this.asks && this.on.menu?.(this.under(up), up), { once: true })
+      return undefined
     })
     new ResizeObserver(() => this.fits()).observe(el)
   }
@@ -65,6 +77,7 @@ export class MapView {
     const old = this.scene
     const at = old ? this.anchor() : null
     this.scene = scene
+    this.look = this.on.look?.() ?? {} // what was said of the old one's parts holds no more
     this.morph = null
     if (at) this.hold(at)
     if (old && smooth && !still() && !document.hidden) {
@@ -104,9 +117,13 @@ export class MapView {
     this.look = this.on.look?.() ?? {}
     const { flow } = this.look
     const t = flow && this.began ? Math.min(1, (performance.now() - this.began) / 900) : 1
-    this.painter.draw({ scene: this.scene, at: this.stage.at, size, scale: window.devicePixelRatio || 1, colours: this.colours, free: this.free, look: { hover: this.hover?.part ?? null, ...this.look, calm: still(), flow: flow && { ...flow, t }, morph: this.morph } })
-    if (t < 1 || this.painter.fading) this.draw()
+    const painter = this.camera.flat ? this.painter : this.solid
+    const scale = window.devicePixelRatio || 1
+    painter.draw({ scene: this.scene, at: this.stage.at, camera: this.camera, size, scale, colours: this.colours, free: this.free, look: { hover: this.hover?.part ?? null, calm: still(), ...this.look, flow: flow && { ...flow, t }, morph: this.morph } })
+    if (t < 1 || painter.fading) this.draw()
     if (t >= 1) this.began = 0
+    const { lit } = this.look
+    this.lights.follow(painter.trails, lit && !still() ? [...lit.whole, lit.uses.size, lit.used.size].join(' ') : '', { size, scale })
   }
   // play sends a dot along the step of a flow that was just gone to.
   play() {
@@ -136,15 +153,115 @@ export class MapView {
     if (at !== id || !(width > 0)) return this.fit(at, { smooth: false })
     const box = this.scene.at(at)
     const zoom = width / box.width
-    this.stage.set({ zoom, x: x - box.x * zoom, y: y - box.y * zoom })
+    const [sx, sy] = this.camera.put(box.x, box.y, this.camera.flat ? 0 : this.scene.groundOf(at))
+    this.stage.set({ zoom, x: x - sx * zoom, y: y - sy * zoom })
     return undefined
   }
 
-  // box is where a part is on the screen.
+  // ---- the camera
+
+  // standing says whether the map stands up, or is on its way there.
+  get standing() {
+    return !this.camera.flat || !!this.tilting?.to.tilt
+  }
+  // rise has the map stand up, or lie flat again. What fills the view goes on filling it on the way.
+  rise(up = true, how) {
+    this.spin(false)
+    this.turn(up ? standsFor(this.shape) : { yaw: 0, tilt: 0 }, how)
+  }
+  // stand has it do so from the start.
+  stand(from) {
+    this.face(Number.isFinite(from?.yaw) && from.tilt >= LOWEST && from.tilt <= DEEPEST ? from : standsFor(this.shape))
+  }
+  // turn takes the camera somewhere: {yaw, tilt}. What is in the middle of the view stays there.
+  turn(to, { smooth = true, time = 720 } = {}) {
+    cancelAnimationFrame(this.tilting?.asked)
+    this.tilting = null
+    if (!smooth || still() || document.hidden || !this.scene) return this.face(to)
+    const from = { yaw: this.camera.yaw, tilt: this.camera.tilt }
+    const start = performance.now()
+    const tilting = (this.tilting = { to, asked: 0 })
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - start) / time))
+      const ease = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
+      if (t >= 1) this.tilting = null
+      this.face(t < 1 ? between(from, to, ease) : to)
+      if (t < 1) tilting.asked = requestAnimationFrame(step)
+    }
+    tilting.asked = requestAnimationFrame(step)
+    return undefined
+  }
+  // spread has the layers go apart, or come together on one floor.
+  spread(to) {
+    const { scene } = this
+    const from = scene.apart
+    const set = (apart) => {
+      scene.apart = apart
+      this.fits()
+    }
+    cancelAnimationFrame(this.spreading)
+    if (this.camera.flat || still() || document.hidden) return set(to)
+    const start = performance.now()
+    const step = (now) => {
+      if (scene !== this.scene) return
+      const t = Math.min(1, Math.max(0, (now - start) / 420))
+      set(from + (to - from) * (1 - (1 - t) ** 3))
+      if (t < 1) this.spreading = requestAnimationFrame(step)
+    }
+    this.spreading = requestAnimationFrame(step)
+    return undefined
+  }
+  // nudge turns it a little further from where it goes to: {yaw, tilt}.
+  nudge({ yaw = 0, tilt = 0 }) {
+    const at = this.tilting?.to ?? this.camera
+    this.spin(false)
+    this.whole = null
+    this.turn({ yaw: at.yaw + yaw, tilt: Math.min(DEEPEST, Math.max(LOWEST, at.tilt + tilt)) }, { time: 260 })
+  }
+  face(to) {
+    const [px, py] = this.middle
+    const [x, y] = this.take(px, py)
+    this.camera = cameraOf(to)
+    if (!this.scene) return undefined
+    if (this.whole !== null) return this.stage.set(this.viewOf([this.whole]))
+    this.stage.set(this.centred(x, y))
+    return undefined
+  }
+  // centred is the view that has a place of the sheet in its middle.
+  centred(x, y, zoom = this.stage.at.zoom) {
+    const [px, py] = this.middle
+    const [sx, sy] = this.camera.put(x, y)
+    return { zoom, x: px - sx * zoom, y: py - sy * zoom }
+  }
+  // put is where a place of the sheet is in the view, z over it; take is the place at that height one sees there.
+  put(x, y, z = 0) {
+    const { at } = this.stage
+    const [px, py] = this.camera.put(x, y, z)
+    return [at.x + px * at.zoom, at.y + py * at.zoom]
+  }
+  take(px, py, z = 0) {
+    const { at } = this.stage
+    return this.camera.take((px - at.x) / at.zoom, (py - at.y) / at.zoom, z)
+  }
+
+  // box is where a part is in the view: its corner, and how large it is there as one looks from above.
   box(id) {
-    const { x, y, zoom } = this.stage.at
+    const { zoom } = this.stage.at
     const box = this.scene.at(id)
-    return { x: x + box.x * zoom, y: y + box.y * zoom, width: box.width * zoom, height: box.height * zoom }
+    const [x, y] = this.put(box.x, box.y, this.camera.flat ? 0 : this.scene.groundOf(id))
+    return { x, y, width: box.width * zoom, height: box.height * zoom }
+  }
+  // frame is all of the view that a part takes up, with its height; that of the whole project with its ground.
+  frame(id) {
+    if (this.camera.flat) return this.box(id)
+    const { at } = this.stage
+    const box = id === '' ? this.scene.bounds([''], this.camera) : this.camera.around(this.scene.at(id), ...this.reach(id))
+    return { x: at.x + box.x * at.zoom, y: at.y + box.y * at.zoom, width: box.width * at.zoom, height: box.height * at.zoom }
+  }
+  // reach is from where to where a block goes up, on the sheet.
+  reach(id) {
+    const low = this.scene.groundOf(id)
+    return [low, low + this.scene.riseOf(id, this.look.heights, this.isOpen(id)) * this.scene.at(id).scale]
   }
 
   // folderAt is the smallest open folder around a place of the view that shows it whole or fills it.
@@ -163,7 +280,7 @@ export class MapView {
     for (;;) {
       const next = this.childAt(id, x + width / 2, y + height / 2)
       if (!next || !this.isOpen(next)) return id
-      const box = this.box(next)
+      const box = this.frame(next)
       const across = Math.min(x + width, box.x + box.width) - Math.max(x, box.x)
       const down = Math.min(y + height, box.y + box.height) - Math.max(y, box.y)
       if (Math.max(0, across) * Math.max(0, down) < width * height * 0.36) return id
@@ -181,7 +298,7 @@ export class MapView {
       for (const child of atlas.get(id).parts) {
         const part = atlas.get(child)
         if (part.kind !== 'folder' || !part.parts.length || part.outside) continue
-        const box = this.box(child)
+        const box = this.frame(child)
         if (box.x < width && box.y < height && box.x + box.width > 0 && box.y + box.height > 0 && this.isOpen(child)) look(child)
       }
     }
@@ -192,13 +309,19 @@ export class MapView {
   isOpen(id) {
     const part = this.scene.atlas.get(id)
     if (part.kind !== 'folder' || !part.parts.length) return false
-    const box = this.box(id)
-    return opens(box.width, box.height)
+    const { zoom } = this.stage.at
+    const box = this.scene.at(id)
+    return opens(box.width * zoom, box.height * zoom, this.camera.near)
   }
 
+  // childAt is the part of a folder that lies under a place of the view: of blocks the one in front.
   childAt(id, px, py) {
     const { atlas } = this.scene
     const { x, y, zoom } = this.stage.at
+    if (!this.camera.flat) {
+      const [sx, sy] = [(px - x) / zoom, (py - y) / zoom]
+      return ordered(atlas.get(id).parts, this.scene.inside(id), this.camera).findLast((child) => this.isShown(child) && this.camera.meets(this.scene.at(child), ...this.reach(child), sx, sy)) ?? null
+    }
     const inner = this.scene.innerAt(id)
     const [ix, iy] = [(px - x - inner.x * zoom) / (inner.scale * zoom), (py - y - inner.y * zoom) / (inner.scale * zoom)]
     const { boxes } = this.scene.inside(id)
@@ -221,10 +344,11 @@ export class MapView {
     const id = this.folderAt(px, py)
     const child = this.childAt(id, px, py)
     if (child) return { part: child, roads: [], over: id }
-    const { x, y, zoom } = this.stage.at
     const inner = this.scene.innerAt(id)
-    const unit = inner.scale * zoom
-    const roads = this.scene.roadsAt(id, (px - x - inner.x * zoom) / unit, (py - y - inner.y * zoom) / unit, 6 / unit).filter(({ road }) => this.isRoadShown(road))
+    const unit = inner.scale * this.stage.at.zoom
+    // The roads lie on the folder's floor.
+    const [sx, sy] = this.take(px, py, this.camera.flat ? 0 : this.scene.floorOf(id))
+    const roads = this.scene.roadsAt(id, (sx - inner.x) / inner.scale, (sy - inner.y) / inner.scale, 6 / unit).filter(({ road }) => this.isRoadShown(road))
     // Those that run together here are one: all of them are as near as the nearest.
     const together = roads.filter(({ near }) => near <= roads[0].near + 0.5 / unit).map(({ road }) => road)
     return { part: roads.length || id === '' ? null : id, roads: together, over: id }
@@ -256,7 +380,7 @@ export class MapView {
 
   // viewOf is the view that shows these parts together.
   viewOf(ids) {
-    return this.scene.view(ids, this.clear)
+    return this.scene.view(ids, this.clear, this.camera)
   }
 
   go(to, { smooth = true } = {}) {
@@ -289,11 +413,11 @@ export class MapView {
     if (!own.length) return
     const { x, y, width, height } = this.clear
     const seen = own.every((id) => {
-      const box = this.box(id)
+      const box = this.frame(id)
       const { over } = this.scene.atlas.get(id)
       const open = id === '' || over === '' || this.isOpen(over)
       const inside = box.x > x - 4 && box.y > y - 4 && box.x + box.width < x + width + 4 && box.y + box.height < y + height + 4
-      return open && inside && box.width > (this.scene.atlas.get(id).kind === 'folder' ? 90 : 70)
+      return open && inside && this.box(id).width > (this.scene.atlas.get(id).kind === 'folder' ? 90 : 70)
     })
     if (seen) return
     // A part is shown among its neighbours: the folder it is in, or the one where several meet.
@@ -353,7 +477,7 @@ export class MapView {
   atEnd(px, py, nearer) {
     const { width, height } = this.size
     if (!nearer) {
-      const whole = this.box('')
+      const whole = this.frame('')
       return whole.width < width * 0.4 && whole.height < height * 0.4
     }
     const id = this.childAt(this.folderAt(px, py), px, py)
@@ -361,12 +485,16 @@ export class MapView {
     return box.width > width * (id && this.scene.atlas.get(id).kind !== 'folder' ? 0.9 : 9)
   }
 
+  // down begins what the pointer does: a press picks, and a pull moves the map, or turns it where it stands up: there
+  // the right button moves it.
   down(event) {
     this.halt()
     this.fingers.add(event.pointerId)
-    if (event.button !== 0 || this.stage.panning) return
+    this.asks = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
+    if ((event.button !== 0 && event.button !== 2) || this.stage.panning) return
     this.el.focus({ preventScroll: true })
-    const from = this.stage.at
+    const from = { ...this.stage.at, yaw: this.camera.yaw, tilt: this.camera.tilt }
+    const turns = !this.camera.flat && event.button === 0 && !event.shiftKey
     const under = this.under(event)
     let moved = false
     const move = (e) => {
@@ -376,12 +504,18 @@ export class MapView {
       if (this.fingers.size > 1) return end(e) // two fingers are the stage's
       if (!moved) {
         moved = true
+        this.asks = null
         this.whole = null
+        this.spin(false)
+        cancelAnimationFrame(this.tilting?.asked)
+        this.tilting = null
         this.el.setPointerCapture(event.pointerId)
-        this.el.toggleAttribute('data-panning', true)
+        this.el.setAttribute('data-panning', turns ? 'turn' : 'move')
         this.leave()
       }
-      this.stage.set({ x: from.x + dx, y: from.y + dy })
+      // From the end of the sheet that is nearer it goes with the hand, as a thing one turns on a table.
+      if (turns) this.face({ yaw: from.yaw - dx * 0.0052, tilt: Math.min(DEEPEST, Math.max(LOWEST, from.tilt - dy * 0.0045)) })
+      else this.stage.set({ x: from.x + dx, y: from.y + dy })
       return undefined
     }
     const end = (e) => {
@@ -391,13 +525,29 @@ export class MapView {
       window.removeEventListener('pointerup', end)
       window.removeEventListener('pointercancel', end)
       this.el.removeAttribute('data-panning')
-      if (moved || e.type !== 'pointerup') return
+      if (moved || e.type !== 'pointerup' || event.button !== 0) return
       if (under.roads.length) this.on.road?.(under.roads, e)
       else this.on.pick?.(under.part, { add: e.shiftKey || e.ctrlKey || e.metaKey, event: e })
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', end)
     window.addEventListener('pointercancel', end)
+  }
+
+  // spin has the map turn by itself, slowly, until somebody takes it in hand.
+  spin(on = !this.spinning) {
+    cancelAnimationFrame(this.spinning)
+    this.spinning = 0
+    if (!on || this.camera.flat || still()) return
+    let last = performance.now()
+    const step = (now) => {
+      const { yaw, tilt } = this.camera
+      this.whole = null
+      if (!document.hidden && !this.tilting) this.face({ yaw: yaw + Math.min(60, now - last) * 0.00016, tilt })
+      last = now
+      this.spinning = requestAnimationFrame(step)
+    }
+    this.spinning = requestAnimationFrame(step)
   }
 
   over(event) {
@@ -425,6 +575,14 @@ export class MapView {
     this.on.open?.(part, event)
   }
 
+  // wayOf is which way on the sheet leads most nearly in one of the four directions of the window.
+  wayOf(seen) {
+    if (this.camera.flat) return seen
+    const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[seen]
+    const [x, y] = this.camera.take(dx, dy)
+    return Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : y > 0 ? 'down' : 'up'
+  }
+
   // firstIn is the part of a folder that stands first: the one at the top left.
   firstIn(id) {
     const { atlas } = this.scene
@@ -433,8 +591,10 @@ export class MapView {
     return shown.sort((a, b) => boxes.get(a).row - boxes.get(b).row || boxes.get(a).x - boxes.get(b).x)[0] ?? null
   }
 
-  // beside is the neighbour of a part in a direction, among those of its folder.
-  beside(id, way) {
+  // beside is the neighbour of a part in a direction, among those of its folder. On a map that is turned it is that in
+  // which one sees them.
+  beside(id, seen) {
+    const way = this.wayOf(seen)
     const { atlas } = this.scene
     const over = atlas.get(id)?.over ?? null
     if (over === null) return null

@@ -12,6 +12,12 @@ const POINTER = [
   ['Enter', 'Go inside it'],
   ['Escape', 'Let go, step by step'],
 ]
+const SOLID = [
+  ['Drag', 'Turn it'],
+  ['Right button', 'With it, or with Shift, a drag moves it'],
+  ['Shift Arrows', 'Turn it by a little, or look more from the side'],
+  ['0', 'See the whole project, from where one looked at first'],
+]
 // What a line of the map means, drawn as it is there.
 const LINES = [
   { line: 'M2 7h40', title: 'Uses it: an import, or a name of it. The wider, the more. It runs from who uses to what is used' },
@@ -34,6 +40,7 @@ export function openHelp() {
       <div class="fd-scroll">
         <section><h3>What the lines mean</h3><dl class="signs">${LINES.map(({ line, title, dash, thin, tone }) => html`<div><dt><svg viewBox="0 0 48 14" width="48" height="14" data-tone=${tone ?? ''} aria-hidden="true"><path d=${line} stroke-width=${thin ? 1 : 2} stroke-dasharray=${dash ?? 'none'}></path><path class="tip" d="M48 7l-8 4.2 1.6-4.2-1.6-4.2z"></path></svg></dt><dd>${title}</dd></div>`)}</dl></section>
         <section><h3>The pointer</h3><dl>${POINTER.map(([keys, title]) => row(keys, title))}</dl></section>
+        <section><h3>In 3D</h3><dl>${SOLID.map(([keys, title]) => row(keys, title))}</dl></section>
         ${groups.map(([title, list]) => html`<section><h3>${title}</h3><dl>${list.map((one) => row(one.keys, one.title))}</dl></section>`)}
       </div>`,
     dialog,

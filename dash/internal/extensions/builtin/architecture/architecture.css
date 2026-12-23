@@ -124,6 +124,9 @@ kbd {
 #map[data-panning] {
   cursor: grabbing;
 }
+#map[data-panning="move"] {
+  cursor: move;
+}
 /* The ring lies over what is drawn, which would cover one of the map itself. */
 #map:focus-visible::after {
   position: absolute;
@@ -134,6 +137,11 @@ kbd {
 }
 #map > canvas {
   display: block;
+}
+#map > .lights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 [data-empty] > :not(#nothing) {
   visibility: hidden;
@@ -275,6 +283,10 @@ kbd {
   gap: 2px;
   padding: 4px;
 }
+#float .threed {
+  font: 600 11.5px / 1 var(--fd-font-sans);
+  letter-spacing: 0.01em;
+}
 #float .split {
   width: 1px;
   height: 18px;
@@ -318,6 +330,13 @@ kbd {
 #legend i[data-shape="line"] {
   height: 3px;
   border: 0;
+}
+/* Three blocks, one higher than the other. */
+#legend i[data-shape="tall"] {
+  height: 11px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(var(--c) 0 0) left bottom / 3px 4px no-repeat, linear-gradient(var(--c) 0 0) center bottom / 3px 7px no-repeat, linear-gradient(var(--c) 0 0) right bottom / 3px 11px no-repeat;
 }
 #legend i[data-shape="dot"] {
   width: 7px;
@@ -372,7 +391,7 @@ kbd {
 #middle {
   container-type: inline-size;
 }
-@container (max-width: 640px) {
+@container (max-width: 760px) {
   #legend {
     bottom: calc(60px + var(--under));
     max-width: calc(100% - 24px);

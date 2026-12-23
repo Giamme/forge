@@ -4,10 +4,13 @@ import { changesOf } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { labelOf } from '../map/names.js'
 import { sketch } from '../map/sketch.js'
+import { cameraOf, standsFor } from './camera.js'
 import { readColours } from './colours.js'
 import { font, widthOf } from './glyphs.js'
+import { heightsOf } from './heights.js'
 import { Painter } from './paint.js'
 import { Scene } from './scene.js'
+import { Solid } from './solid.js'
 import { againstOf, lensOf, marksOf, spotFor, wrongOf } from './spot.js'
 
 // A sketch's cards are as wide as their names, in letters of one of these sizes.
@@ -32,9 +35,11 @@ export function around(atlas, ids) {
 //   road, parts, one   what stays bright, as spotFor takes it
 //   flow, step   a flow, all of it or at one step, counted from 0
 //   layers, lens, health, history   how the map is looked at
-export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, flow = null, step = null, colours = readColours(), ground = '', ...lit }) {
+//   solid    what the height of a part says, where the map is to stand up (heights.js)
+export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], changes = atlas.before ? 'both' : '', layers = false, lens = '', health = false, history = null, solid = '', flow = null, step = null, colours = readColours(), ground = '', ...lit }) {
   const shown = only ? sketch(atlas, only) : atlas
-  const painter = new Painter(canvas)
+  const painter = new (solid ? Solid : Painter)(canvas)
+  const camera = cameraOf(solid ? standsFor(size.width / size.height) : {})
   const cards = (letters) => (id) => {
     painter.ctx.font = font(colours, letters, { weight: 600 })
     return { width: Math.round(Math.min(CARD.most, Math.max(CARD.width, widthOf(painter.ctx, labelOf(shown, id)) / 0.84))), height: CARD.height }
@@ -43,7 +48,8 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
     const scene = new Scene(shown, { layers, shape: size.width / size.height, card: letters && cards(letters) })
     painter.draw({
       scene,
-      at: scene.view(of, { x: 0, y: 0, ...size }),
+      at: scene.view(of, { x: 0, y: 0, ...size }, camera),
+      camera,
       size,
       scale,
       colours,
@@ -57,6 +63,7 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
         lens: changes ? null : lensOf(atlas, lens, { colours, history }),
         ...(health ? marksOf(scene.atlas, findingsOf(atlas, history)) : scene.layers && !changes && { bad: againstOf(atlas) }),
         flow: flow && { flow, step },
+        heights: solid ? heightsOf(scene.atlas, changes ? 'changes' : solid, { history }) : null,
       },
     })
     return painter.cuts
@@ -71,6 +78,7 @@ export function still(canvas, atlas, { size, scale = 2, only = null, of = [''], 
   }
   if (ground) {
     const { ctx } = painter
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.globalCompositeOperation = 'destination-over'
     ctx.fillStyle = colours[ground] ?? ground
     ctx.fillRect(0, 0, size.width, size.height)

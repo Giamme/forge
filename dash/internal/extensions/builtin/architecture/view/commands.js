@@ -4,6 +4,7 @@ import { toExplain } from './goal.js'
 
 const compared = (studio) => !!studio.compare
 const shown = (studio) => !!studio.atlas
+const solid = (studio) => shown(studio) && studio.view.solid
 const one = (studio) => studio.picked.length === 1 && studio.picked[0] !== ''
 const written = (studio) => shown(studio) && !studio.readOnly
 const over = (studio) => (one(studio) ? studio.atlas.get(studio.picked[0]).over : studio.map.here === '' ? null : studio.atlas.get(studio.map.here).over)
@@ -32,6 +33,11 @@ export const COMMANDS = [
   } },
   { id: 'zoom-in', title: 'Zoom in', icon: 'zoom-in', keys: '+', group: 'The map', when: shown, run: (studio) => studio.map.zoomIn() },
   { id: 'zoom-out', title: 'Zoom out', icon: 'zoom-out', keys: '-', group: 'The map', when: shown, run: (studio) => studio.map.zoomOut() },
+  { id: 'solid', title: 'See it in 3D', icon: 'box', keys: 'D', group: 'The map', when: shown, on: (studio) => studio.view.solid, run: (studio) => studio.set({ solid: !studio.view.solid }) },
+  { id: 'spin', title: 'Have it turn by itself', icon: 'rotate-3d', keys: 'Shift D', group: 'The map', when: solid, on: (studio) => !!studio.map.spinning, run: (studio) => {
+    studio.map.spin()
+    studio.draw()
+  } },
   { id: 'layers', title: 'Stand the parts in their layers', icon: 'layers', keys: 'L', group: 'The map', when: shown, on: (studio) => studio.view.layers, run: (studio) => studio.byLayer() },
   { id: 'tests', title: 'Show the tests', icon: 'flask-conical', keys: 'T', group: 'The map', when: shown, on: (studio) => studio.view.tests, run: (studio) => studio.set({ tests: !studio.view.tests }) },
   { id: 'packages', title: 'Show the packages it imports', icon: 'package', keys: 'P', group: 'The map', when: shown, on: (studio) => studio.view.packages, run: (studio) => studio.set({ packages: !studio.view.packages }) },
@@ -83,6 +89,8 @@ export function chord(event) {
 const ALSO = { '=': '+', '_': '-', 'Ctrl F': '/', 'Ctrl Y': 'Ctrl Shift Z', H: '0', Home: '0' }
 
 const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+// With Shift they turn a map that stands up, as if one pushed its near edge that way.
+const TURNS = { 'Shift ArrowLeft': { yaw: 0.26 }, 'Shift ArrowRight': { yaw: -0.26 }, 'Shift ArrowUp': { tilt: 0.14 }, 'Shift ArrowDown': { tilt: -0.14 } }
 
 // press carries out a key on the map; it answers whether there was something to do.
 export function press(studio, event) {
@@ -95,6 +103,10 @@ export function press(studio, event) {
   }
   if (!studio.atlas) return false
   const { map, picked, atlas } = studio
+  if (TURNS[said] && studio.view.solid) {
+    map.nudge(TURNS[said])
+    return true
+  }
   if (ARROWS[said]) {
     // From nothing the arrows begin with the part nearest to the top of the folder one is in.
     const from = picked.at(-1)

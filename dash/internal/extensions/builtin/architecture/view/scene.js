@@ -3,7 +3,11 @@
 // end to how deep one can go. A folder is laid out when it is first looked into.
 import { layered } from '../map/layered.js'
 import { layerOf } from '../map/rules.js'
+import { cameraOf } from './camera.js'
+import { GROUND, HEIGHT } from './heights.js'
 import { place } from './layout.js'
+
+const FLAT = cameraOf()
 
 const FILE = { width: 172, height: 48 }
 const SYSTEM = { width: 176, height: 52 }
@@ -16,11 +20,13 @@ const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
 
 export class Scene {
   // layers: stand the parts in their layers, one under the other. shape: how much wider than high the view is that
-  // shows the whole. card: what gives a part's card its size, where how large the part is does not count.
-  constructor(atlas, { layers = false, shape = 1.2, card = null } = {}) {
+  // shows the whole. card: what gives a part's card its size, where how large the part is does not count. apart: how far
+  // the layers lie under each other where the map stands up; 0 is all on one floor.
+  constructor(atlas, { layers = false, shape = 1.2, card = null, apart = 1 } = {}) {
     this.layers = layers && !!atlas.book?.layers.length
     this.shape = shape
     this.card = card
+    this.apart = apart
     // By its layers the project has other folders at the top, so the scene has an atlas of its own.
     this.atlas = this.layers ? layered(atlas) : atlas
     this.insides = new Map()
@@ -101,6 +107,80 @@ export class Scene {
     return { x: at.x + hold.x * at.scale, y: at.y + hold.y * at.scale, scale: at.scale * hold.scale }
   }
 
+  // ---- heights, for the map that stands up
+
+  // riseOf is how high a part's block is, in the units of the folder it stands in; one that is open is a low floor.
+  riseOf(id, heights, open = false) {
+    const part = this.atlas.get(id)
+    if (open) return HEIGHT.floor
+    if (part.outside && part.kind !== 'folder') return HEIGHT.system
+    return HEIGHT.least + (HEIGHT.most - HEIGHT.least) * (heights?.of(id) ?? 0.2)
+  }
+  // groundOf is how high over the sheet the ground lies that a part stands on, and floorOf that of an open folder.
+  groundOf(id) {
+    if (id === '') return 0
+    const { over } = this.atlas.get(id)
+    return over === '' ? this.liftOf(id) : this.floorOf(over)
+  }
+  floorOf(id) {
+    return id === '' ? 0 : this.groundOf(id) + HEIGHT.floor * this.at(id).scale
+  }
+
+  // floors are the layers from the first to the last, each a piece of ground of its own: {band, title, from, to, start,
+  // parts, roads}, from and to being where on the sheet it begins and ends, and start where the first of its parts
+  // stands. A road that goes from one to another is cut there.
+  get floors() {
+    if (!this.layers) return []
+    if (this.storeys) return this.storeys
+    const map = this.inside('')
+    const { layers } = this.atlas.book
+    const all = new Map()
+    for (const row of map.rows) {
+      const one = all.get(row.band) ?? all.set(row.band, { band: row.band, title: layers[row.band]?.title ?? (row.band === layers.length ? 'In no layer' : 'Outside'), top: row.y, bottom: 0, parts: [], roads: [] }).get(row.band)
+      one.bottom = Math.max(one.bottom, row.y + row.height)
+    }
+    const floors = (this.storeys = [...all.values()].sort((a, b) => a.top - b.top))
+    floors.forEach((one, i) => {
+      one.from = i ? (floors[i - 1].bottom + one.top) / 2 : one.top - GROUND.edge
+      one.to = i + 1 < floors.length ? (one.bottom + floors[i + 1].top) / 2 : one.bottom + GROUND.edge
+      one.under = floors.length - 1 - i
+    })
+    const at = (y) => Math.max(0, floors.findIndex((one) => y <= one.to + 0.01))
+    for (const id of this.atlas.root.parts) {
+      const { x, y } = map.boxes.get(id)
+      const floor = floors[at(y + 1)]
+      floor.parts.push(id)
+      floor.start = Math.min(floor.start ?? Infinity, x)
+    }
+    for (const { road, points } of this.flat('')) {
+      let here = at(points[1])
+      let piece = { road, points: [[points[0], points[1]]], first: true }
+      for (let i = 2; i < points.length; i += 2) {
+        let [x, y] = [points[i - 2], points[i - 1]]
+        const [tx, ty] = [points[i], points[i + 1]]
+        // Past the edge of a floor, however many it crosses at once.
+        for (let step = Math.sign(ty - y); step && (step > 0 ? ty > floors[here].to + 0.01 && here + 1 < floors.length : ty < floors[here].from - 0.01 && here > 0); ) {
+          const edge = step > 0 ? floors[here].to : floors[here].from
+          const mid = x + ((tx - x) * (edge - y)) / (ty - y)
+          piece.points.push([mid, edge])
+          floors[here].roads.push(piece)
+          here += step
+          piece = { road, points: [[mid, edge]], falls: step }
+          ;[x, y] = [mid, edge]
+        }
+        piece.points.push([tx, ty])
+      }
+      floors[here].roads.push(Object.assign(piece, { last: true }))
+    }
+    return floors
+  }
+  // liftOf is how high the floor of a part at the top lies.
+  liftOf(id) {
+    if (!this.layers) return 0
+    this.lifts ??= new Map(this.floors.flatMap((floor) => floor.parts.map((one) => [one, floor.under])))
+    return (this.lifts.get(id) ?? 0) * HEIGHT.step * this.apart
+  }
+
   // names are the layers of some parts: where the first part of each starts on the sheet, and how much room the layer's
   // name takes on the screen, at the left edge.
   names(ids = this.atlas.root.parts) {
@@ -126,8 +206,9 @@ export class Scene {
   }
 
   // view is where the sheet must lie, {x, y, zoom}, for some parts to fill a part of the window: {x, y, width, height}.
-  view(some, clear) {
+  view(some, clear, camera = FLAT) {
     const ids = some.flatMap((id) => this.atlas.standing(id))
+    if (!camera.flat) return this.seenFrom(ids, clear, camera)
     const boxes = ids.map((id) => this.at(id))
     const x = Math.min(...boxes.map((box) => box.x))
     const y = Math.min(...boxes.map((box) => box.y))
@@ -143,6 +224,33 @@ export class Scene {
     const middle = { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
     const tops = ids.includes('') ? this.atlas.root.parts : ids
     return this.layers && tops.every((id) => this.atlas.get(id).over === '') ? this.beside(middle, tops, { x, y, width, height }, clear, pad) : middle
+  }
+
+  // seenFrom is that view for a camera that looks from the side: what the blocks take up of the window counts.
+  seenFrom(ids, clear, camera) {
+    const { x, y, width, height } = this.bounds(ids, camera)
+    const small = ids.every((id) => this.atlas.get(id).kind !== 'folder')
+    const pad = Math.min(34, clear.width * 0.05)
+    const widest = Math.max(...ids.map((id) => this.at(id).width))
+    const most = small ? (ids.length === 1 ? 420 : 230) / widest : ids.includes('') ? 1.7 : Infinity
+    const zoom = Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most)
+    return { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
+  }
+
+  // bounds is what some parts take up as such a camera sees them, at the size they have on the sheet; the whole project
+  // with the ground it stands on.
+  bounds(ids, camera) {
+    const { width: wide, height: high } = this.whole
+    const { edge, names } = GROUND
+    const boxes = ids.flatMap((id) => {
+      if (id === '' && this.layers) return this.floors.map(({ from, to, under }) => camera.around({ x: -names, y: from, width: wide + names + edge, height: to - from }, 0, (under * this.apart + 0.6) * HEIGHT.step))
+      if (id === '') return [camera.around({ x: -edge, y: -edge, width: wide + edge * 2, height: high + edge * 2 }, 0, 0)]
+      const [box, low] = [this.at(id), this.groundOf(id)]
+      const inner = this.atlas.get(id).kind === 'folder' ? this.innerAt(id).scale : box.scale
+      return [camera.around(box, low, low + HEIGHT.most * 0.7 * inner)]
+    })
+    const [x, y] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))]
+    return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
   }
 
   // door is where a road leaves a card or comes to it, as a share of the card: {x, y, low}. Streets inside lead there:

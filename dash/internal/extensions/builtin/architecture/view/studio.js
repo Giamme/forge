@@ -5,11 +5,14 @@ import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { Desk } from '../desk.js'
 import { Fields } from './fields.js'
+import { heightsOf } from './heights.js'
 import { learn } from './pictures.js'
 import { Scene } from './scene.js'
 import { againstOf, lensOf, marksOf, spotFor, spotOfParts, wrongOf } from './spot.js'
 
-const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, minimap: true }
+// solid: the map stands up. Then height is what the height of a part says (heights.js), and floors has each layer lie on
+// one of its own.
+const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, minimap: true, solid: false, height: 'lines', floors: true }
 
 export class Studio {
   // paint draws the page, or with 'map' only what lies on the map
@@ -208,11 +211,11 @@ export class Studio {
   // arrange lays the same parts out again.
   arrange({ smooth = true } = {}) {
     this.shape ??= this.map?.shape
-    this.scene = new Scene(this.atlas, { layers: this.view.layers, shape: this.shape })
+    this.scene = new Scene(this.atlas, { layers: this.view.layers, shape: this.shape, apart: this.view.floors ? 1 : 0 })
     this.map?.show(this.scene, { smooth })
     this.draw()
   }
-  // whole shows all of the project, laid out for the shape the window has now.
+  // whole shows all of the project, laid out for the shape the window has now, from where one looks at first.
   whole() {
     const { shape } = this.map
     if (shape !== this.shape) {
@@ -220,6 +223,7 @@ export class Studio {
       this.arrange()
     }
     this.map.fit('')
+    if (this.view.solid) this.map.rise(true)
   }
   // set changes how the map is looked at.
   set(view) {
@@ -232,6 +236,8 @@ export class Studio {
       this.arrange()
       return this.map.fit('')
     }
+    if (old.solid !== this.view.solid) this.map.rise(this.view.solid)
+    if (old.floors !== this.view.floors) this.map.spread(this.view.floors ? 1 : 0)
     return this.draw()
   }
 
@@ -387,12 +393,19 @@ export class Studio {
     return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openChange ?? this.openFinding, step: this.openStep })
   }
 
+  // spotUnder is what a part joins that the pointer is on: the same for as long as it is.
+  spotUnder(id) {
+    const { atlas, scene, under } = this
+    if (under?.id !== id || under.scene !== scene || under.atlas !== atlas) this.under = { id, scene, atlas, spot: spotOfParts(atlas, scene.atlas, [id], { dims: false }) }
+    return this.under.spot
+  }
+
   // look is how the map is painted now.
   look(hover = null) {
     const { atlas, scene, view, compare } = this
     if (!atlas) return {}
     const mode = compare ? 'changes' : view.tab === 'health' ? 'health' : ''
-    const lit = this.spot ?? (hover !== null && hover !== '' && atlas.get(hover) ? spotOfParts(atlas, scene.atlas, [hover], { dims: false }) : null)
+    const lit = this.spot ?? (hover !== null && hover !== '' && atlas.get(hover) ? this.spotUnder(hover) : null)
     const road = this.openRoad ? scene.atlas.meet(this.openRoad.links[0]) : null
     return {
       mode,
@@ -404,6 +417,7 @@ export class Studio {
       wrong: compare?.wrong,
       lens: compare ? null : this.lens,
       ...(mode === 'health' ? this.marks : scene.layers && !compare && { bad: this.against }),
+      heights: this.map.standing ? this.heights : null,
       flow: this.step ? { flow: this.openFlow, step: this.step.step } : null,
     }
   }
@@ -414,6 +428,16 @@ export class Studio {
     if (made?.atlas === atlas && made.name === view.lens && made.history === history && made.colours === map.colours) return made.lens
     this.made = { atlas, name: view.lens, history, colours: map.colours, lens: lensOf(atlas, view.lens, { colours: map.colours, history }) }
     return this.made.lens
+  }
+
+  // heights are how high the parts stand: in a comparison by how much of them changed.
+  get heights() {
+    const { history, view, compare } = this
+    const { atlas } = this.scene
+    const name = compare ? 'changes' : view.height
+    const { stood } = this
+    if (stood?.atlas !== atlas || stood.name !== name || stood.history !== history) this.stood = { atlas, name, history, heights: heightsOf(atlas, name, { history }) }
+    return this.stood.heights
   }
 
   get marks() {

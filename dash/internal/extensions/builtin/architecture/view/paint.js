@@ -3,20 +3,20 @@
 // in the pixels of the screen, so lines and words stay sharp at any zoom.
 import { SYSTEM_ICONS } from '../map/sorts.js'
 import { aboutOf, labelOf } from '../map/names.js'
-import { cut, font, glyph, lines, widthOf } from './glyphs.js'
+import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { mix } from './colours.js'
 import { pictureOf } from './pictures.js'
 
-const smooth = (from, to, value) => {
+export const smooth = (from, to, value) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
   return t * t * (3 - 2 * t)
 }
 export const count = (n) => (n < 1000 ? String(n) : n < 10_000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`)
 export const many = (n, one, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`
 
-// opens says whether a folder is large enough on the screen to show what is in it.
-export const opens = (width, height) => width >= 284 && height >= 172
-const FADE = 170 // ms, in which one opens or closes
+// opens says whether a folder is large enough on the screen to show what is in it. From the side (camera.js) what is on
+// a card looks smaller, so it has to be nearer.
+export const opens = (width, height, near = 1) => width >= 284 * near && height >= 172 * near
 const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
 
@@ -26,10 +26,12 @@ export class Painter {
     Object.assign(this, { canvas, ctx })
     this.folds = new Map() // the folders seen last: whether each is open, and since when
     this.turn = 0
+    this.fade = 170 // ms, in which one opens or closes
+    this.dimmed = 1 // how much what is drawn now steps back, where that is not said by how much of it shows
   }
 
   // draw paints one picture. look says how it is looked at:
-  //   {hover, picked, lit, mode, show, only, lens, marks, bad, wrong, road, flow, morph}
+  //   {hover, picked, lit, mode, show, only, lens, marks, bad, wrong, road, flow, morph, heights}
   // free is how much of each edge something else lies over; the names of the layers keep away from there.
   draw({ scene, at, size, scale, colours, look, free = { top: 0, left: 0, foot: 0 } }) {
     const { ctx, canvas } = this
@@ -37,11 +39,60 @@ export class Painter {
     if (canvas.width !== w || canvas.height !== h) Object.assign(canvas, { width: w, height: h })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, size.width, size.height)
-    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, zoom: at.zoom, top: [], cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
+    Object.assign(this, { scene, atlas: scene.atlas, size, colours, look, free, zoom: at.zoom, top: [], trails: [], cuts: 0, turn: this.turn + 1, clock: performance.now(), fading: false })
     if (!scene.atlas.root.parts.length) return
-    this.inside('', at.x, at.y, at.zoom, 1, null, '')
+    this.sheet(at)
     for (const late of this.top) late()
     if (look.flow) this.flow(look.flow, at)
+  }
+
+  // ---- what the painter of the map that stands up does in its own way (solid.js)
+
+  // sheet draws all there is, from the place where the view stands.
+  sheet(at) {
+    this.inside('', at.x, at.y, at.zoom, 1, null, '')
+  }
+  // late has something drawn over all the rest.
+  late(draw) {
+    this.top.push(draw)
+  }
+  // order is that in which the parts of a folder are drawn; shade draws what they throw on its ground.
+  order(id) {
+    return this.atlas.get(id).parts
+  }
+  shade() {}
+  opens({ width, height }) {
+    return opens(width, height)
+  }
+  // strength is how much of a card's own words shows, and through how much of what is in it when it is open.
+  strength({ alpha, dim }) {
+    return alpha * dim
+  }
+  through(card) {
+    return this.strength(card) * card.open
+  }
+  // stand draws a card itself, without what is written on it, and answers how to go back from there.
+  stand({ part, at, round, under, edge, dashed }) {
+    const { ctx } = this
+    ctx.beginPath()
+    ctx.roundRect(at.x, at.y, at.width, at.height, part.kind === 'system' ? Math.min(at.height / 2, 14) : round)
+    ctx.fillStyle = under
+    ctx.fill()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = edge
+    if (dashed) ctx.setLineDash([4, 3])
+    ctx.stroke()
+    ctx.setLineDash([])
+    return () => {}
+  }
+  // ring marks a card that is picked, or under the pointer.
+  ring({ at, round }, picked) {
+    const { ctx, colours } = this
+    ctx.beginPath()
+    ctx.roundRect(at.x - 1, at.y - 1, at.width + 2, at.height + 2, round + 1)
+    ctx.lineWidth = picked ? 2 : 1.25
+    ctx.strokeStyle = picked ? colours.uses : colours.muted
+    ctx.stroke()
   }
 
   // share is how much of a folder's inside shows: all or nothing, but for the moment in which that changes. fading
@@ -53,9 +104,9 @@ export class Painter {
       return open ? 1 : 0
     }
     had.turn = this.turn
-    const way = () => Math.min(1, (this.clock - had.since) / FADE)
+    const way = () => Math.min(1, (this.clock - had.since) / this.fade)
     // One that turns back halfway goes on from there.
-    if (had.open !== open) Object.assign(had, { open, since: this.clock - (1 - way()) * FADE })
+    if (had.open !== open) Object.assign(had, { open, since: this.clock - (1 - way()) * this.fade })
     const t = way()
     if (t < 1) this.fading = true
     return smooth(0, 1, open ? t : 1 - t)
@@ -76,7 +127,7 @@ export class Painter {
     if (scene.layers && id === '') this.bands(map, x, y, unit)
     if (alpha > 0.04 && unit > 0.02) {
       ctx.save()
-      ctx.globalAlpha = alpha * (old ? smooth(0.35, 1, t) : 1)
+      ctx.globalAlpha = alpha * this.dimmed * (old ? smooth(0.35, 1, t) : 1)
       if (frame) {
         ctx.beginPath()
         ctx.roundRect(frame.x, frame.y, frame.width, frame.height, frame.round)
@@ -86,16 +137,21 @@ export class Painter {
       this.roads(id, map, x, y, unit, state)
       ctx.restore()
     }
-    for (const child of this.atlas.get(id).parts) {
-      let box = map.boxes.get(child)
-      let shown = alpha
-      if (old && t < 1) {
-        const was = placeIn(old.from, id, child)
-        if (was) box = { ...box, x: was.x + (box.x - was.x) * t, y: was.y + (box.y - was.y) * t, width: was.width + (box.width - was.width) * t, height: was.height + (box.height - was.height) * t }
-        else shown *= t
-      }
-      this.card(child, box, { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }, unit, shown, state, map.least * unit)
+    this.shade(id, map, x, y, unit, { alpha, frame, state })
+    for (const child of this.order(id, map)) this.place(id, child, map, x, y, unit, alpha, state)
+  }
+  // place draws one of them where it stands, or on its way there from where it stood before.
+  place(id, child, map, x, y, unit, alpha, state) {
+    const { morph } = this.look
+    let box = map.boxes.get(child)
+    let shown = alpha
+    if (morph && morph.t < 1 && morph.from.atlas.get(id)?.kind === 'folder') {
+      const { t } = morph
+      const was = placeIn(morph.from, id, child)
+      if (was) box = { ...box, x: was.x + (box.x - was.x) * t, y: was.y + (box.y - was.y) * t, width: was.width + (box.width - was.width) * t, height: was.height + (box.height - was.height) * t }
+      else shown *= t
     }
+    this.card(child, box, { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }, unit, shown, state, map.least * unit)
   }
 
   // bands are the layers, from the top, behind the parts that stand in them. Their names stay at the left edge.
@@ -117,7 +173,7 @@ export class Painter {
       ctx.fillRect(0, from, size.width, to - from)
       const [high, low] = [Math.max(from, free.top), Math.min(to, size.height - free.foot)]
       if (low - high < 24) continue
-      this.top.push(() => {
+      this.late(() => {
         ctx.font = font(colours, 12, { weight: 600 })
         const words = cut(ctx, title, 160)
         const width = widthOf(ctx, words)
@@ -176,14 +232,15 @@ export class Painter {
       const paint = this.paintOf(road, line, state)
       if (!paint) continue
       all.push([line, road, paint])
-      if (this.isWrong(road)) this.top.push(() => this.warn(line, x, y, unit))
+      if (this.isWrong(road)) this.late(() => this.warn(line, x, y, unit))
     }
     // What is looked at lies over the rest.
     all.sort((a, b) => a[2].over - b[2].over)
     const small = Math.min(1.25, Math.max(0.4, unit * 1.05))
     for (const [line, road, paint] of all) {
-      const wide = (0.9 + Math.min(3.4, Math.log2(road.weight + 1) * 0.55)) * small * paint.wide
-      this.line(line, x, y, unit, wide, paint, unit > 0.22)
+      this.line(line, x, y, unit, widthFor(road, small) * paint.wide, paint, unit > 0.22)
+      const way = paint.over && this.way(road, state)
+      if (way) this.trail(id, road, x, y, unit, this.colours[way])
     }
     if (this.look.road && this.look.road.over === id) {
       const line = map.roads.get(this.look.road.id)
@@ -193,6 +250,12 @@ export class Painter {
         this.line(line, x, y, unit, (1.8 + Math.min(3.4, Math.log2(road.weight + 1) * 0.6)) * small, { ...this.paintOf(road, line, 'full'), colour: news ?? this.colours.uses, alpha: 1 }, true)
       }
     }
+  }
+
+  // trail notes the way of a road that is looked at, for the lights that run along it (lights.js): {at, long, colour}.
+  trail(id, road, x, y, unit, colour) {
+    const { points } = this.scene.flat(id).find((one) => one.road === road.id)
+    this.trails.push({ ...along(points.map((one, i) => (i % 2 ? y : x) + one * unit)), colour })
   }
 
   // isAtFault says whether one of a road's links is among those (spot.js: faultOf).
@@ -241,20 +304,23 @@ export class Painter {
     ctx.stroke()
     ctx.setLineDash([])
     if (head) {
-      const size = Math.min(9, Math.max(4, wide * 1.5 + 3.4 * Math.min(1.2, unit + 0.2)))
       const [a, b] = [at[at.length - 2], at[at.length - 1]]
       // A curve comes in straight from above or below.
-      const angle = side ? Math.atan2(b[1] - a[1], b[0] - a[0]) : b[1] >= a[1] ? Math.PI / 2 : -Math.PI / 2
-      ctx.translate(b[0], b[1])
-      ctx.rotate(angle)
-      ctx.beginPath()
-      ctx.moveTo(0.5, 0)
-      ctx.lineTo(-size, size * 0.56)
-      ctx.lineTo(-size * 0.76, 0)
-      ctx.lineTo(-size, -size * 0.56)
-      ctx.fill()
+      this.head(b, side ? Math.atan2(b[1] - a[1], b[0] - a[0]) : b[1] >= a[1] ? Math.PI / 2 : -Math.PI / 2, wide, unit)
     }
     ctx.restore()
+  }
+  head([x, y], angle, wide, unit) {
+    const { ctx } = this
+    const size = Math.min(9, Math.max(4, wide * 1.5 + 3.4 * Math.min(1.2, unit + 0.2)))
+    ctx.translate(x, y)
+    ctx.rotate(angle)
+    ctx.beginPath()
+    ctx.moveTo(0.5, 0)
+    ctx.lineTo(-size, size * 0.56)
+    ctx.lineTo(-size * 0.76, 0)
+    ctx.lineTo(-size, -size * 0.56)
+    ctx.fill()
   }
 
   // streets lead from a part of an open folder to the folder's edge, where the road goes on.
@@ -304,69 +370,64 @@ export class Painter {
     const changes = look.mode === 'changes'
     const was = changes ? part.was : ''
     if (changes && ((was === 'new' && look.show === 'before') || (was === 'gone' && look.show === 'after'))) return
-    let strength = alpha
-    let next = state
+    // dim is how much it steps back; what is in it does the same then, or shows in full.
+    let [dim, next] = [1, state]
     if (!state) {
       const bright = lit?.parts.has(id)
-      if (changes && !was && !bright) [strength, next] = [alpha * (look.only ? 0.26 : lit?.dims ? 0.32 : 0.55), 'dim']
-      else if (lit?.dims && !bright) [strength, next] = [alpha * 0.32, 'dim']
+      if (changes && !was && !bright) [dim, next] = [look.only ? 0.26 : lit?.dims ? 0.32 : 0.55, 'dim']
+      else if (lit?.dims && !bright) [dim, next] = [0.32, 'dim']
       else if (lit?.whole.has(id) && !changes) next = 'full'
     }
     const folder = part.kind === 'folder'
-    const open = folder && part.parts.length ? this.share(id, opens(at.width, at.height)) : 0
+    const open = folder && part.parts.length ? this.share(id, this.opens(at)) : 0
     const round = Math.min(12, Math.max(2, (folder ? 10 : 7) * Math.min(1.2, unit * 1.1), at.width > 600 ? 12 : 0))
     const [tint, share] = look.lens?.tint(id) ?? []
     const base = was === 'new' ? mix(colours.add, colours.module, 0.75) : was === 'gone' ? mix(colours.del, colours.module, 0.75) : tint ? mix(tint, colours.module, share) : colours.module
     const ground = was === 'new' ? mix(colours.add, colours.ground, 0.5) : was === 'gone' ? mix(colours.del, colours.ground, 0.5) : colours.ground
-    ctx.save()
-    ctx.globalAlpha = strength
-    ctx.beginPath()
-    if (part.kind === 'system') ctx.roundRect(at.x, at.y, at.width, at.height, Math.min(at.height / 2, 14))
-    else ctx.roundRect(at.x, at.y, at.width, at.height, round)
-    const under = part.outside && !folder ? mix(base, colours.desk, 0.5) : open ? mix(ground, base, open) : base
-    ctx.fillStyle = under
-    ctx.fill()
-    ctx.lineWidth = 1
-    ctx.strokeStyle = was === 'new' ? colours.newLine : was === 'gone' ? colours.goneLine : tint ? mix(tint, colours.rule2, Math.min(0.7, share * 2)) : colours.rule2
-    if (was === 'gone' || (part.outside && !folder)) ctx.setLineDash([4, 3])
-    ctx.stroke()
-    ctx.setLineDash([])
-    ctx.restore()
-
-    if (open) {
-      const hold = this.scene.hold(id, box)
-      this.inside(id, at.x + hold.x * unit, at.y + hold.y * unit, unit * hold.scale, strength * open, { ...at, round }, next)
+    const card = {
+      id,
+      part,
+      box,
+      at,
+      unit,
+      round,
+      open,
+      was,
+      alpha,
+      dim,
+      bright: !!lit?.whole.has(id),
+      under: part.outside && !folder ? mix(base, colours.desk, 0.5) : open ? mix(ground, base, open) : base,
+      edge: was === 'new' ? colours.newLine : was === 'gone' ? colours.goneLine : tint ? mix(tint, colours.rule2, Math.min(0.7, share * 2)) : colours.rule2,
+      dashed: was === 'gone' || (part.outside && !folder),
     }
     ctx.save()
-    ctx.globalAlpha = strength
-    if (folder) this.folderName(id, part, at, open, { under, least })
+    ctx.globalAlpha = alpha * dim
+    const down = this.stand(card)
+    if (open) {
+      const hold = this.scene.hold(id, box)
+      this.inside(id, at.x + hold.x * unit, at.y + hold.y * unit, unit * hold.scale, this.through(card), { ...at, round }, next)
+    }
+    ctx.globalAlpha = this.strength(card)
+    if (folder) this.folderName(id, part, at, open, { under: card.under, least })
     else if (part.kind === 'file') this.fileName(id, part, at, was)
     else this.systemName(part, at)
     this.mark(id, part, at, was, open)
-    ctx.restore()
 
     const picked = look.picked?.includes(id)
-    if (picked || look.hover === id) {
-      this.top.push(() => {
-        ctx.beginPath()
-        ctx.roundRect(at.x - 1, at.y - 1, at.width + 2, at.height + 2, round + 1)
-        ctx.lineWidth = picked ? 2 : 1.25
-        ctx.strokeStyle = picked ? colours.uses : colours.muted
-        ctx.stroke()
-      })
-    }
+    if (picked || look.hover === id) this.late(() => this.ring(card, picked))
+    ctx.restore()
+    down()
   }
 
-  // write puts a name into the room there is: a little smaller where it does not fit, then its shorter form, and cut
-  // where that is not enough. cuts counts those that do not stand there in full.
-  write(words, x, y, room, size, { weight, short = words }) {
+  // name puts a name into a place, as large as it may be, in one line or two, with its middle at a height. cuts counts
+  // those that do not stand there in full.
+  name(rows, x, middle, { size, whole }, { weight = 600, lead = 1.2 } = {}) {
     const { ctx, colours } = this
+    if (!whole) this.cuts++
     ctx.font = font(colours, size, { weight })
-    const wide = widthOf(ctx, words)
-    if (wide > room && size > LEAST) ctx.font = font(colours, Math.max(LEAST, Math.floor((size * room * 2) / wide) / 2), { weight })
-    const said = cut(ctx, widthOf(ctx, words) > room ? short : words, room)
-    if (said !== words) this.cuts++
-    ctx.fillText(said, x, y)
+    ctx.textBaseline = 'middle'
+    ctx.textAlign = 'left'
+    rows.forEach((row, i) => ctx.fillText(row, x, middle + 0.5 + (i - (rows.length - 1) / 2) * size * lead))
   }
 
   // over writes words on a ground of their own, so that a road that passes there goes behind them.
@@ -379,75 +440,112 @@ export class Painter {
     ctx.fillText(words, x, y)
   }
 
+  // folderName writes on a folder's card: while it is shut all one should know of it from afar, and once it is open its
+  // name, at the edge of what is in it.
   folderName(id, part, at, open, { under, least }) {
-    const { ctx, colours, atlas } = this
-    // On a flat card the name stands in the middle.
-    const flat = at.height < at.width * 0.5
-    if (at.width < 40 || at.height < (flat ? 13 : 20)) return
-    ctx.textBaseline = 'alphabetic'
-    ctx.textAlign = 'left'
-    const title = labelOf(atlas, id)
-    const { text } = aboutOf(atlas, id)
-    if (open < 1) {
+    if (at.width < 34 || at.height < 13) return
+    const { ctx } = this
+    for (const [share, draw] of [[1 - open, () => this.shut(id, part, at, least)], [open, () => this.sign(id, part, at, under)]]) {
+      if (!share) continue
       ctx.save()
-      ctx.globalAlpha *= 1 - open
-      const pad = Math.min(14, at.width * 0.08)
-      const size = Math.min(14, Math.max(10, at.width * 0.088))
-      // All cards of one place have their picture, or none has; only a large one always does.
-      const pic = at.width > 150 || least > 88 ? size + 3 : 0
-      const top = flat ? (at.height - (pic || size)) / 2 : pad
-      if (pic) glyph(ctx, pictureOf(atlas, id), at.x + pad, at.y + top, pic, colours.muted)
-      ctx.fillStyle = colours.strong
-      const left = at.x + pad + (pic ? pic + 7 : 0)
-      const line = at.y + top + size * 0.98 + (pic ? 0.5 : 0)
-      this.write(title, left, line, at.x + at.width - pad - left, size, { weight: 600 })
-      let y = line + 19
-      const foot = at.height > 74 && at.width > 120
-      if (text && at.width > 164 && at.height > 104) {
-        ctx.font = font(colours, 12)
-        ctx.fillStyle = colours.ink2
-        const room = Math.floor((at.y + at.height - (foot ? 30 : 10) - y + 12) / 16)
-        for (const words of lines(ctx, text, at.width - pad * 2, Math.min(3, room))) {
-          ctx.fillText(words, at.x + pad, y)
-          y += 16
-        }
-      }
-      if (at.width > 112) this.contents(part, at.x + pad, y - 6, at.width - pad * 2, at.y + at.height - (foot ? 30 : 7), Math.min(11, size))
-      if (foot) {
-        ctx.font = font(colours, Math.min(11, size))
-        ctx.fillStyle = colours.muted
-        ctx.fillText(cut(ctx, factsOf(part, this.look.mode), at.width - pad * 2), at.x + pad, at.y + at.height - pad)
-      }
+      ctx.globalAlpha *= share
+      draw()
       ctx.restore()
     }
-    if (open > 0) {
-      ctx.save()
-      ctx.globalAlpha *= open
-      const free = at.height * 0.17
-      const size = Math.min(17, Math.max(12.5, free * 0.24))
-      const [x, y] = [at.x + 13, at.y + Math.min(free * 0.5, 14) + size * 0.7]
-      // Of a folder that fills the view the name stays in sight.
-      const facts = factsOf(part, this.look.mode)
+  }
+
+  shut(id, part, at, least) {
+    const { ctx, colours, atlas } = this
+    const pad = Math.min(14, Math.max(5, at.width * 0.075))
+    const { text } = aboutOf(atlas, id)
+    // From some size on there is room for what it is for, and what is in it.
+    const roomy = at.height > 104 && at.width > 164
+    const facts = at.height > 46 && at.width > 84 ? factsOf(part, this.look.mode, at.width < 128) : ''
+    const foot = facts ? (roomy ? 16 : 13) : 0
+    const most = Math.min(15, Math.max(11, at.width * 0.1))
+    // All cards of one place have their picture, or none has; only a large one always does.
+    const pic = at.width > 150 || least > 84 ? Math.min(17, most + 3) : 0
+    const left = at.x + pad + (pic ? pic + 7 : 0)
+    const rows = at.width > 112 ? Math.min(3, Math.floor((at.height - pad * 2 - foot - most * 1.3 - 6 + 5) / 24)) : 0
+    const room = roomy || rows > 0 ? most * 1.3 : at.height - pad * 2 - foot + 2
+    const name = fitted(ctx, colours, labelOf(atlas, id), { width: at.x + at.width - pad - left, height: room, most, least: LEAST })
+    const middle = roomy || rows > 0 ? at.y + pad + most * 0.62 : at.y + (at.height - foot) / 2 + (foot ? 1 : 0)
+    if (pic) glyph(ctx, pictureOf(atlas, id), at.x + pad, middle - pic / 2, pic, colours.muted)
+    ctx.fillStyle = colours.strong
+    this.name(name.rows, left, middle, name)
+    ctx.textBaseline = 'alphabetic'
+    let y = middle + most * 0.62 + 5
+    const bottom = at.y + at.height - pad - foot
+    if (text && roomy) {
+      ctx.font = font(colours, 12)
+      ctx.fillStyle = colours.ink2
+      for (const words of lines(ctx, text, at.width - pad * 2, Math.min(3, Math.floor((bottom - y) / 16)))) ctx.fillText(words, at.x + pad, (y += 16) - 4)
+      y += 3
+    }
+    if (rows > 0) this.contents(part, at.x + pad, y + 1, at.width - pad * 2, bottom - 2, Math.min(11, most))
+    if (foot) {
+      ctx.font = font(colours, roomy ? 11 : 10)
+      ctx.fillStyle = colours.muted
+      ctx.fillText(cut(ctx, facts, at.width - pad * 2), at.x + pad, at.y + at.height - pad - (roomy ? 2 : 1))
+    }
+    if (at.width > 60 && at.height > 34) this.bar(part, at.x + pad, at.y + at.height - 2.5, at.width - pad * 2)
+  }
+
+  // bar is the line at a card's foot: its languages, or in a comparison how much came and went.
+  bar(part, x, y, width, high = 2) {
+    const { ctx, colours, look } = this
+    const parts = look.mode === 'changes' ? (part.changed ? [[colours.addInk, part.more], [colours.delInk, part.less]] : []) : Object.entries(part.languages).sort((a, b) => b[1] - a[1]).map(([language, lines]) => [this.tongue(language), lines])
+    const all = parts.reduce((sum, [, lines]) => sum + lines, 0)
+    if (!all) return
+    ctx.save()
+    ctx.globalAlpha *= 0.8
+    let at = x
+    for (const [colour, lines] of parts) {
+      const wide = (width * lines) / all
+      if (wide < 0.7) continue
+      ctx.fillStyle = colour
+      ctx.fillRect(at, y - high, wide, high)
+      at += wide
+    }
+    ctx.restore()
+  }
+  // tongue is the colour of a language: the project's first five have one of their own.
+  tongue(language) {
+    const { atlas, colours } = this
+    if (this.tongues?.colours !== colours || this.tongues.languages !== atlas.root.languages) {
+      const all = Object.entries(atlas.root.languages).sort((a, b) => b[1] - a[1]).map(([id]) => id)
+      this.tongues = { colours, languages: atlas.root.languages, of: new Map(all.map((id, i) => [id, colours[`chart${Math.min(6, i + 1)}`]])) }
+    }
+    return this.tongues.of.get(language)
+  }
+
+  sign(id, part, at, under) {
+    const { ctx, colours, atlas } = this
+    const { text } = aboutOf(atlas, id)
+    const free = at.height * 0.17
+    const size = Math.min(17, Math.max(12.5, free * 0.24))
+    const [x, y] = [at.x + 13, at.y + Math.min(free * 0.5, 14) + size * 0.7]
+    ctx.textBaseline = 'alphabetic'
+    ctx.textAlign = 'left'
+    const facts = factsOf(part, this.look.mode)
+    ctx.font = font(colours, 11)
+    const right = at.width > 330 ? widthOf(ctx, facts) + 14 : 0
+    glyph(ctx, pictureOf(atlas, id), x, y - size * 0.92, size + 1, colours.muted)
+    ctx.font = font(colours, size, { weight: 600 })
+    ctx.fillStyle = colours.strong
+    const left = x + size + 8
+    this.over(cut(ctx, labelOf(atlas, id), at.width - (left - at.x) - 12 - right), left, y, size, under)
+    if (right) {
       ctx.font = font(colours, 11)
-      const right = at.width > 330 ? widthOf(ctx, facts) + 14 : 0
-      glyph(ctx, pictureOf(atlas, id), x, y - size * 0.92, size + 1, colours.muted)
-      ctx.font = font(colours, size, { weight: 600 })
-      ctx.fillStyle = colours.strong
-      const left = x + size + 8
-      this.over(cut(ctx, title, at.width - (left - at.x) - 12 - right), left, y, size, under)
-      if (right) {
-        ctx.font = font(colours, 11)
-        ctx.fillStyle = colours.muted
-        ctx.textAlign = 'right'
-        this.over(facts, at.x + at.width - 13, y, 11, under)
-        ctx.textAlign = 'left'
-      }
-      if (text && free > 52) {
-        ctx.font = font(colours, 12.5)
-        ctx.fillStyle = colours.ink2
-        this.over(cut(ctx, text, Math.min(760, at.width - 26)), x, y + 21, 12.5, under)
-      }
-      ctx.restore()
+      ctx.fillStyle = colours.muted
+      ctx.textAlign = 'right'
+      this.over(facts, at.x + at.width - 13, y, 11, under)
+      ctx.textAlign = 'left'
+    }
+    if (text && free > 52) {
+      ctx.font = font(colours, 12.5)
+      ctx.fillStyle = colours.ink2
+      this.over(cut(ctx, text, Math.min(760, at.width - 26)), x, y + 21, 12.5, under)
     }
   }
 
@@ -483,10 +581,10 @@ export class Painter {
     let [x, row] = [0, 0]
     for (const [i, one] of all.entries()) {
       const rest = all.length - i
-      const words = cut(ctx, labelOf(atlas, one.id), Math.min(120, width - 14))
-      const wide = widthOf(ctx, words) + 14
       // In the last row there is room left for how many more there are.
       const spare = row === rows - 1 && rest > 1 ? widthOf(ctx, more(rest - 1)) + 19 : 0
+      const words = cut(ctx, labelOf(atlas, one.id), Math.min(120, width - 14 - (x ? 0 : spare)))
+      const wide = widthOf(ctx, words) + 14
       if (x && x + wide + spare > width) {
         if (row === rows - 1) {
           pill(more(rest), left + x, top + row * 24, { ink: colours.muted, edge: colours.module })
@@ -505,62 +603,65 @@ export class Painter {
     const { ctx, colours, atlas } = this
     if (at.width < 34 || at.height < 11) return
     const tall = at.height > 96 && at.width > 150
-    const size = tall ? Math.min(15, at.height * 0.12) : Math.min(13, Math.max(8.5, at.height * 0.26))
+    const most = tall ? Math.min(15, at.height * 0.12) : Math.min(13, Math.max(8.5, at.height * 0.34))
     const pad = Math.min(12, at.width * 0.07)
-    ctx.textBaseline = tall ? 'alphabetic' : 'middle'
-    const middle = tall ? at.y + pad + size : at.y + at.height / 2 + 0.5
-    ctx.font = font(colours, size, { weight: 500 })
-    ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : colours.ink
+    const middle = tall ? at.y + pad + most * 0.6 : at.y + at.height / 2
     // Its lines, or in a comparison how many came and went.
     const facts = at.width <= 118 ? [] : was ? [part.less && [`−${count(part.less)}`, colours.delInk], part.more && [`+${count(part.more)}`, colours.addInk]].filter(Boolean) : [[count(part.lines), colours.muted]]
-    ctx.textAlign = 'left'
-    let room = at.width - pad * 2
-    if (facts.length) {
+    ctx.font = font(colours, Math.min(11, most))
+    const wide = facts.reduce((sum, [words]) => sum + widthOf(ctx, words) + 5, facts.length ? 3 : 0)
+    // Without its ending a name still says which file it is.
+    const words = labelOf(atlas, id)
+    const fit = (room) => fitted(ctx, colours, words, { width: room, height: tall ? most * 1.3 : at.height * 0.86, most, least: Math.min(LEAST, most), weight: 500, short: words.replace(/(.)\.[^.]+$/, '$1') })
+    const room = at.width - pad * 2
+    let name = fit(room - wide)
+    const shown = name.whole || !facts.length || was
+    if (!shown) name = fit(room)
+    ctx.fillStyle = was === 'gone' ? colours.delInk : was === 'new' ? colours.addInk : colours.ink
+    this.name(name.rows, at.x + pad, middle, name, { weight: 500 })
+    if (facts.length && shown) {
       ctx.save()
-      ctx.font = font(colours, Math.min(11, size))
+      ctx.font = font(colours, Math.min(11, most))
       ctx.textAlign = 'right'
-      for (const [words, colour] of facts) {
+      let right = at.x + pad + room
+      for (const [said, colour] of facts) {
         ctx.fillStyle = colour
-        ctx.fillText(words, at.x + pad + room, middle)
-        room -= widthOf(ctx, words) + 5
+        ctx.fillText(said, right, middle + 0.5)
+        right -= widthOf(ctx, said) + 5
       }
-      room -= 3
       ctx.restore()
     }
-    // Without its ending a name still says which file it is.
-    const name = labelOf(atlas, id)
-    this.write(name, at.x + pad, middle, room, size, { weight: 500, short: name.replace(/(.)\.[^.]+$/, '$1') })
     if (!tall) return
     // Near enough to read, a file says what it defines.
     const said = (atlas.files.get(id).after ?? atlas.files.get(id).before).said
     const names = [...said.offers.filter(([, kind]) => kind === 'route' || kind === 'table' || kind === 'rpc').map(([, , text]) => text), ...said.names.map(([, name]) => name)]
     const line = Math.min(17, at.height * 0.1)
-    const rows = Math.floor((at.height - pad * 2 - size - 6) / line)
+    const rows = Math.floor((at.height - pad * 2 - most - 6) / line)
     const columns = Math.max(1, Math.floor((at.width - pad * 2) / 150))
     ctx.font = font(colours, Math.min(11.5, line * 0.7), { mono: true })
     ctx.fillStyle = colours.ink2
-    const wide = (at.width - pad * 2) / columns
-    const most = rows * columns
-    names.slice(0, most).forEach((name, i) => {
-      const words = i === most - 1 && names.length > most ? `and ${names.length - most + 1} more` : name
-      ctx.fillText(cut(ctx, words, wide - 10), at.x + pad + Math.floor(i / rows) * wide, middle + 8 + line * ((i % rows) + 0.75))
+    ctx.textBaseline = 'alphabetic'
+    const column = (at.width - pad * 2) / columns
+    const top = at.y + pad + most + 8
+    names.slice(0, rows * columns).forEach((name, i) => {
+      const last = i === rows * columns - 1 && names.length > rows * columns ? `and ${names.length - rows * columns + 1} more` : name
+      ctx.fillText(cut(ctx, last, column - 10), at.x + pad + Math.floor(i / rows) * column, top + line * ((i % rows) + 0.75))
     })
   }
 
   systemName(part, at) {
     const { ctx, colours } = this
     if (at.width < 34) return
-    const size = Math.min(13, Math.max(9, at.height * 0.26))
-    ctx.textBaseline = 'middle'
-    ctx.textAlign = 'left'
-    const pad = Math.min(14, at.width * 0.08)
-    ctx.font = font(colours, size, { weight: 500 })
+    const most = Math.min(13.5, Math.max(9, at.height * 0.34))
+    const pad = Math.min(14, at.width * 0.09)
+    const fit = (pic) => fitted(ctx, colours, part.name, { width: at.width - pad * 2 - pic, height: at.height * 0.86, most, least: Math.min(LEAST, most), weight: 500, known: true })
     // Its name says more than its picture.
-    const pic = at.width > 70 && widthOf(ctx, part.name) < at.width - pad * 2 - size - 10 ? size + 3 : 0
-    if (pic) glyph(ctx, SYSTEM_ICONS[part.sort] ?? 'cloud', at.x + pad, at.y + at.height / 2 - pic / 2, pic, colours.muted)
+    let pic = at.width > 66 ? most + 9 : 0
+    let name = fit(pic)
+    if (pic && !(name.whole && name.rows.length === 1)) [pic, name] = [0, fit(0)]
+    if (pic) glyph(ctx, SYSTEM_ICONS[part.sort] ?? 'cloud', at.x + pad, at.y + at.height / 2 - (most + 3) / 2, most + 3, colours.muted)
     ctx.fillStyle = part.was === 'new' && this.look.mode === 'changes' ? colours.addInk : colours.ink
-    const left = at.x + pad + (pic ? pic + 7 : 0)
-    this.write(part.name, left, at.y + at.height / 2 + 0.5, at.x + at.width - pad - left, size, { weight: 500 })
+    this.name(name.rows, at.x + pad + pic, at.y + at.height / 2, name, { weight: 500 })
   }
 
   // ---- a flow: its steps as bows from part to part, with their numbers
@@ -588,51 +689,60 @@ export class Painter {
       const [from, to] = [this.shown(one.from, at), this.shown(one.to, at)]
       if (!to) return
       const now = step === null || i === step
-      const colour = now ? colours.uses : colours.muted
-      const middle = ({ box }) => [box.x + box.width / 2, box.y + box.height / 2]
       if (from && from.id !== to.id) {
         const pair = [from.id, to.id].sort().join()
         const turn = drawn.get(pair) ?? 0
         drawn.set(pair, turn + 1)
-        const [a, b] = [edge(from.box, middle(to)), edge(to.box, middle(from))]
-        const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
-        const bow = Math.min(80, long * 0.22) * (1 + turn * 0.7)
-        const [nx, ny] = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long]
-        const c = [(a[0] + b[0]) / 2 + nx * bow, (a[1] + b[1]) / 2 + ny * bow]
-        ctx.save()
-        ctx.globalAlpha = now ? 1 : 0.55
-        ctx.strokeStyle = ctx.fillStyle = colour
-        ctx.lineWidth = now ? 2.5 : 1.5
-        ctx.beginPath()
-        ctx.moveTo(...a)
-        ctx.quadraticCurveTo(...c, ...b)
-        ctx.stroke()
-        const angle = Math.atan2(b[1] - c[1], b[0] - c[0])
-        const size = now ? 10 : 8
-        ctx.beginPath()
-        ctx.moveTo(...b)
-        ctx.lineTo(b[0] - size * Math.cos(angle - 0.45), b[1] - size * Math.sin(angle - 0.45))
-        ctx.lineTo(b[0] - size * Math.cos(angle + 0.45), b[1] - size * Math.sin(angle + 0.45))
-        ctx.fill()
-        const along = (u) => [0, 1].map((k) => (1 - u) ** 2 * a[k] + 2 * u * (1 - u) * c[k] + u * u * b[k])
+        const along = this.leap(from, to, { colour: now ? colours.uses : colours.muted, width: now ? 2.5 : 1.5, alpha: now ? 1 : 0.55, turn })
         if (now && t < 1) {
           ctx.beginPath()
           ctx.arc(...along(t), 5, 0, Math.PI * 2)
+          ctx.fillStyle = colours.uses
           ctx.fill()
         }
-        ctx.restore()
         this.number(along(0.5), String(i + 1), now)
       } else {
         const last = stays[stays.length - 1]
         if (last?.id === to.id && last.to === i) Object.assign(last, { to: i + 1, now: last.now || now })
-        else stays.push({ id: to.id, box: to.box, from: i + 1, to: i + 1, now })
+        else stays.push({ id: to.id, place: this.brow(to), from: i + 1, to: i + 1, now })
       }
     })
     const room = new Map() // where the next number stands on a card
-    for (const { id, box, from, to, now } of stays) {
-      const x = room.get(id) ?? box.x + 14
-      room.set(id, x + this.number([x, box.y], from === to ? String(from) : `${from}–${to}`, now, { left: true }) + 4)
+    for (const { id, place, from, to, now } of stays) {
+      const x = room.get(id) ?? place[0]
+      room.set(id, x + this.number([x, place[1]], from === to ? String(from) : `${from}–${to}`, now, { left: true }) + 4)
     }
+  }
+  // brow is where the numbers of the steps begin that stay on a card.
+  brow({ box }) {
+    return [box.x + 14, box.y]
+  }
+  // leap is the bow of a step from one card to another; it answers the place on it at a share of the way.
+  leap(from, to, { colour, width, alpha, turn }) {
+    const { ctx } = this
+    const middle = ({ box }) => [box.x + box.width / 2, box.y + box.height / 2]
+    const [a, b] = [edge(from.box, middle(to)), edge(to.box, middle(from))]
+    const c = bent(a, b, turn)
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = ctx.fillStyle = colour
+    ctx.lineWidth = width
+    ctx.beginPath()
+    ctx.moveTo(...a)
+    ctx.quadraticCurveTo(...c, ...b)
+    ctx.stroke()
+    this.tip(b, Math.atan2(b[1] - c[1], b[0] - c[0]), 5 + width * 2)
+    ctx.restore()
+    return bowed(a, c, b)
+  }
+  // tip is the head of a bow.
+  tip([x, y], angle, size) {
+    const { ctx } = this
+    ctx.beginPath()
+    ctx.moveTo(x, y)
+    for (const side of [-0.45, 0.45]) ctx.lineTo(x - size * Math.cos(angle + side), y - size * Math.sin(angle + side))
+    ctx.closePath()
+    ctx.fill()
   }
 
   // number is that of a step, in the middle of a place or from it to the right, and answers how wide it is.
@@ -679,6 +789,9 @@ export class Painter {
   }
 }
 
+// widthFor is how wide a road is, by how much goes along it.
+export const widthFor = (road, small) => (0.9 + Math.min(3.4, Math.log2(road.weight + 1) * 0.55)) * small
+
 // placeIn is where a part was in a scene, in the units of a folder's inside: also when it stood in another folder then,
 // so that it comes from there. null when it was not there.
 function placeIn(scene, folder, id) {
@@ -690,14 +803,14 @@ function placeIn(scene, folder, id) {
 }
 
 // factsOf is the line at a folder's foot: how large it is, or what a comparison counts in it.
-export function factsOf(part, mode) {
+export function factsOf(part, mode, short = false) {
   if (part.outside) return part.parts.length ? many(part.parts.length, 'package') : ''
   if (mode === 'changes' && part.changed) {
     const { new: fresh, gone } = part.count
     const other = part.changed - fresh - gone
     return [fresh && `${count(fresh)} new`, gone && `${count(gone)} gone`, other && `${count(other)} changed`].filter(Boolean).join(' · ')
   }
-  return `${many(part.files, 'file')} · ${many(part.lines, 'line')}`
+  return short ? many(part.files, 'file') : `${many(part.files, 'file')} · ${many(part.lines, 'line')}`
 }
 
 // trace follows the points of a road: straight through a row, and in a curve between two.
@@ -717,6 +830,29 @@ export function trace(ctx, points, square, round) {
       ctx.bezierCurveTo(x1, y1 + bend, x2, y2 - bend, x2, y2)
     }
   }
+}
+
+// bent is the place that pulls a bow to its side, the further the more of them join the same two; bowed says where on
+// such a bow one is at a share of the way.
+export function bent(a, b, turn = 0) {
+  const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+  const bow = Math.min(80, long * 0.22) * (1 + turn * 0.7)
+  return [(a[0] + b[0]) / 2 - ((b[1] - a[1]) / long) * bow, (a[1] + b[1]) / 2 + ((b[0] - a[0]) / long) * bow]
+}
+export const bowed = (a, c, b) => (t) => [0, 1].map((k) => (1 - t) ** 2 * a[k] + 2 * t * (1 - t) * c[k] + t * t * b[k])
+
+// along is the same for a way of straight pieces: [x, y, x, y, ...].
+export function along(points) {
+  const far = [0]
+  for (let i = 2; i < points.length; i += 2) far.push(far.at(-1) + Math.hypot(points[i] - points[i - 2], points[i + 1] - points[i - 1]))
+  const long = far.at(-1)
+  const at = (t) => {
+    let i = 1
+    while (i < far.length - 1 && far[i] < t * long) i++
+    const share = far[i] > far[i - 1] ? Math.min(1, Math.max(0, (t * long - far[i - 1]) / (far[i] - far[i - 1]))) : 0
+    return [0, 1].map((k) => points[i * 2 - 2 + k] + (points[i * 2 + k] - points[i * 2 - 2 + k]) * share)
+  }
+  return { at, long }
 }
 
 // edge is where a line from the middle of a card towards a place leaves the card.
