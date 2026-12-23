@@ -2,11 +2,12 @@
 // files it shows, and a whole page also what the board's sheets say of it.
 import { inCss, inHtml, leads } from './addresses.js'
 import * as css from './css.js'
-import { find, isMotion, lasting, written } from './dress.js'
+import { find, isMotion, written } from './dress.js'
 import { within } from './edit.js'
 import { addFace, fontsIn, fontsOf, namesFont } from './fonts.js'
 import { linkSheet, sheetsFor, tokensFile } from './links.js'
 import { cut, Page, replace, setAttr, value, walk } from './markup.js'
+import { lasting } from './selector.js'
 import { addRule, selectorOf, wrapOf } from './style.js'
 import { namesIn, setToken, tokensOf } from './tokens.js'
 

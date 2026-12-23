@@ -127,6 +127,44 @@ describe('what dresses a component', () => {
     expect(sheet).toBe('.card { padding: 2px; color: red; }')
   })
 
+  it('leaves its place to the copy where a rule of its own says it beside its looks', async () => {
+    const { home, sheet, own } = await of('<main><div class="note" id="it"><i>A</i></div></main>', '      .note { padding: 16px; position: absolute; left: 521px; top: 288px; width: 678px; }\n      .note i { position: absolute; top: 0; }\n', { name: 'Note' })
+    expect(home).toContain('<div class="note" id="it" data-component="note" style="position: absolute; left: 521px; top: 288px"><i>A</i></div>')
+    // What stands free in it hangs on it, also in a copy that stands in the flow.
+    expect(sheet).toBe('.note { padding: 16px; width: 678px; } .note i { position: absolute; top: 0; } .note { position: relative; }')
+    expect(own).toBe('')
+  })
+
+  it('leaves it by a class where it is said at some width too', async () => {
+    const { home, sheet, own } = await of('<main><div class="note" id="it" style="z-index: 2">A</div></main>', '      .note { padding: 16px; margin: 8px 0; }\n      @media (max-width: 600px) { .note { padding: 8px; margin: 0; } }\n', { name: 'Note' })
+    expect(home).toContain('<div class="note note-place" id="it" style="z-index: 2" data-component="note">A</div>')
+    expect(sheet).toBe('.note { padding: 16px; } @media (max-width: 600px) { .note { padding: 8px; } }')
+    expect(own).toBe('.note-place { margin: 8px 0; } @media (max-width: 600px) { .note-place { margin: 0; } }')
+  })
+
+  it('looks the same where a rule of the page still says otherwise of it', async () => {
+    const { home, sheet } = await of('<main><i class="mark" id="it">A</i><i>B</i></main>', '      main i { width: 100%; height: 100%; }\n      main .mark { width: 44px; color: red; }\n      main .mark { font-size: 9px; }\n', { name: 'Mark' })
+    expect(sheet).toBe('.mark { height: 100%; width: 44px; color: red; font-size: 9px; }')
+    // main i is weaker than a class: nothing to say.
+    expect(home).toContain('<i class="mark" id="it" data-component="mark">A</i><i>B</i>')
+    const other = await of('<main class="page"><i class="mark" id="it">A</i><i>B</i></main>', '      .page i { width: 100%; height: 100%; }\n      .page .mark { width: 44px; color: red; }\n', { name: 'Mark' })
+    expect(other.home).toContain('<i class="mark" id="it" data-component="mark" style="width: 44px">A</i><i>B</i>')
+  })
+
+  it('has no class that says nothing but a place', async () => {
+    const { home, html, own } = await of('<main><a class="button right" id="it">A</a><i class="right">B</i></main>', '      .button { padding: 16px; }\n      .right { margin-left: auto; }\n', { name: 'Button' })
+    expect(html).toBe('<a class="button">A</a>')
+    expect(home).toContain('<a class="button" id="it" data-component="button" style="margin-left: auto">A</a><i class="right">B</i>')
+    expect(own).toBe('.right { margin-left: auto; }')
+  })
+
+  it('goes by a class that a stylesheet can name, whatever it is called', async () => {
+    const { made, html, sheet } = await of('<main><p id="it">50 g</p></main>', '      p { color: red; }\n', { name: '50 g' })
+    expect(made).toBe('50-g')
+    expect(html).toBe('<p class="p-50-g">50 g</p>')
+    expect(sheet).toBe('.p-50-g { margin: 0; color: red; }')
+  })
+
   it('leaves what is said of nothing on the page there, and takes the steps of a movement', async () => {
     const { own, sheet } = await of('<div class="card" id="it">A</div>', '      .card, .later { animation: rise 1s; }\n      @keyframes rise { from { opacity: 0; } }\n')
     expect(own).toBe('.later { animation: rise 1s; } @keyframes rise { from { opacity: 0; } }')

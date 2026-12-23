@@ -45,10 +45,5 @@ export function sized(from, side, by, { even = false, alt = false, least = 0.01 
   return { x, y, width, height }
 }
 
-const CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize']
-const WAYS = { e: 0, se: 45, s: 90, sw: 135, w: 180, nw: 225, n: 270, ne: 315 }
-// cursorOf is the arrow that says which way a side of a frame goes.
-export function cursorOf({ m }, side) {
-  const turn = (Math.atan2(m[1], m[0]) * 180) / Math.PI
-  return CURSORS[(((Math.round((WAYS[side] + turn) / 45) % 4) + 4) % 4)]
-}
+// leanOf is how many degrees a frame leans by.
+export const leanOf = ({ m }) => (Math.atan2(m[1], m[0]) * 180) / Math.PI

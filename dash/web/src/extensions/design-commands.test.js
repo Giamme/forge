@@ -45,6 +45,18 @@ describe('elements', () => {
     expect(picked()).toEqual(['b'])
     expect(await order3()).toBe('abc')
   })
+  it('that a person picks while an undo still ends stay picked', async () => {
+    on.pick(['b'])
+    run('delete')
+    run('delete')
+    const [one, other] = [run('undo'), run('undo')]
+    on.pick(['a'])
+    await Promise.all([one, other])
+    expect([await order3(), picked()]).toEqual(['abc', ['a']])
+    // And of two in a row, the last says what is picked.
+    await Promise.all([run('redo'), run('redo')])
+    expect([await order3(), picked()]).toEqual(['a', ['x']])
+  })
   it('are copied beside themselves, a free one a little aside', async () => {
     on.pick(['a'])
     run('duplicate')
@@ -64,6 +76,18 @@ describe('elements', () => {
     expect(await order3()).toBe('bca')
     order(on.studio, -1, { far: true })
     expect(await order3()).toBe('abc')
+  })
+  it('come to the front each in its own box', async () => {
+    on = await studioOf({ home: ['<main id="main"><p id="a">A</p><p id="b">B</p><div id="box"><p id="c">C</p><p id="d">D</p></div></main>', ''] }, { home: {} })
+    on.pick(['a', 'c'])
+    order(on.studio, 1, { far: true })
+    expect((await text()).match(/<main[\s\S]*<\/main>/)[0].replace(/\s+/g, ' ')).toBe('<main id="main"><p id="b">B</p><div id="box"><p id="d">D</p><p id="c">C</p></div><p id="a">A</p></main>')
+    expect(picked()).toEqual(['a', 'c'])
+  })
+  it('are asked about without harm while the canvas has not drawn them yet', () => {
+    on.pick(['main'])
+    on.studio.canvas.viewOf = () => null
+    for (const { id, when } of COMMANDS) expect(() => when?.(on.studio), id).not.toThrow()
   })
   it('that stand free go by pixels, and many small steps are one', async () => {
     on.pick(['x', 'y'])
@@ -261,6 +285,11 @@ describe('the keys', () => {
     }
     expect([await shows('4'), await shows('4', '5'), await shows('0'), await shows('0', '0'), await shows('0', '5'), await shows('7', '0')]).toEqual(['0.4', '0.45', '1', '0', '0.05', '0.7'])
     expect(on.board.steps.list.at(-1).title).toBe('Change how much of B shows')
+    // The second digit is for the thing that is picked by then.
+    press(on.studio, event('5'))
+    on.pick(['c'])
+    press(on.studio, event('7'))
+    expect([...(await on.text()).matchAll(/opacity: ([\d.]+)/g)].map(([, to]) => to)).toEqual(['0.5', '0.7'])
     vi.useRealTimers()
     on.pick([null])
     expect(press(on.studio, event('4'))).toBe(false)
@@ -286,6 +315,30 @@ describe('the keys', () => {
     const steps = on.board.steps?.list.length
     expect(press(on.studio, event('T', { altKey: true, shiftKey: true, code: 'KeyT' }))).toBe(true)
     expect(on.board.steps?.list.length).toBe(steps)
+  })
+})
+
+describe('the history', () => {
+  beforeEach(async () => {
+    for (const id of ['a', 'b', 'c']) {
+      on.pick([id])
+      run('delete')
+    }
+    await saved()
+  })
+  it('goes back to a step, and on to one', async () => {
+    await on.studio.goTo(1)
+    expect([await order3(), on.board.steps.at]).toEqual(['bc', 1])
+    await on.studio.goTo(3)
+    expect([await order3(), on.board.steps.at]).toEqual(['', 3])
+  })
+  it('leaves what somebody does while it goes back', async () => {
+    const back = on.studio.goTo(0)
+    on.pick(['x'])
+    run('delete')
+    await back
+    expect(await tag('x')).toBeUndefined()
+    expect([await order3(), steps(), on.board.steps.at]).toEqual(['abc', ['Delete X'], 1])
   })
 })
 

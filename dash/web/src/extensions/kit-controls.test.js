@@ -90,6 +90,19 @@ describe('a control that cannot be used', () => {
   })
 })
 
+describe('a list of choices', () => {
+  const choices = (attributes, options = [{ value: 'a', title: 'A' }, { value: 'b', title: 'B' }]) => {
+    document.body.innerHTML = `<fd-select ${attributes}></fd-select>`
+    const one = document.querySelector('fd-select')
+    one.options = options
+    return [...one.querySelectorAll('option')].map((option) => [option.textContent, option.disabled])
+  }
+  it('says how things are where that is none of them, and does not offer it', () => {
+    expect(choices('value="" placeholder="Mixed"')).toEqual([['Mixed', true], ['A', false], ['B', false]])
+    expect(document.querySelector('select').value).toBe('')
+  })
+})
+
 describe('a colour field', () => {
   it('says that it has none, or that several have not the same', () => {
     document.body.innerHTML = '<fd-color label="Fill"></fd-color>'
@@ -146,6 +159,51 @@ describe('a colour field', () => {
     // Colours without a name are chips.
     color.swatches = [{ value: '#ff0000' }]
     expect(color.listed(document.createElement('div')).textContent).toBe('')
+  })
+})
+
+describe('a popover', () => {
+  const opened = vi.fn() // jsdom does not know :popover-open
+  const toggled = (popover, newState) => {
+    opened.mockReturnValue(newState === 'open')
+    Object.defineProperty(popover, 'opened', { get: opened, configurable: true })
+    popover.dispatchEvent(Object.assign(new Event('toggle'), { newState }))
+  }
+  const press = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  it('has the Escape key to itself while it is open, but what stands in it hears of it', () => {
+    document.body.innerHTML = '<button>Behind</button><fd-popover><input /></fd-popover>'
+    const popover = document.querySelector('fd-popover')
+    const heard = vi.fn()
+    document.body.addEventListener('keydown', ({ key }) => heard(key))
+    const behind = document.querySelector('button')
+    toggled(popover, 'open')
+    expect(press(behind, 'Escape')).toBe(true) // the browser is the one that closes it
+    expect(heard).not.toHaveBeenCalled()
+    press(behind, 'Delete')
+    press(document.querySelector('input'), 'Escape')
+    expect(heard.mock.calls).toEqual([['Delete'], ['Escape']])
+    toggled(popover, 'closed')
+    press(behind, 'Escape')
+    expect(heard).toHaveBeenCalledTimes(3)
+  })
+  it('leaves the Escape key to the page again when it is taken away while it is open', () => {
+    document.body.innerHTML = '<button>Behind</button><fd-popover></fd-popover>'
+    const popover = document.querySelector('fd-popover')
+    const heard = vi.fn()
+    toggled(popover, 'open')
+    popover.remove()
+    opened.mockReturnValue(false) // the browser closes it and tells nobody
+    document.querySelector('button').addEventListener('keydown', heard)
+    press(document.querySelector('button'), 'Escape')
+    expect(heard).toHaveBeenCalledOnce()
+  })
+  it('is not taken for closed when something in it is', () => {
+    document.body.innerHTML = '<fd-popover><fd-popover></fd-popover></fd-popover>'
+    const [outer, inner] = document.querySelectorAll('fd-popover')
+    const closed = vi.fn()
+    outer.addEventListener('close', closed)
+    inner.dispatchEvent(Object.assign(new Event('toggle', { bubbles: true }), { newState: 'closed' }))
+    expect(closed).not.toHaveBeenCalled()
   })
 })
 
@@ -287,6 +345,26 @@ describe('a key press', () => {
     expect(caps('F2', true)).toEqual(['F2'])
     expect(caps('Ctrl Backspace', true)).toEqual(['⌘', '⌫'])
     expect(caps('')).toEqual([])
+  })
+  it('a tip says nothing that can be read there already, in full', () => {
+    vi.useFakeTimers()
+    const tipOf = (inner, more = {}) => {
+      const card = Object.assign(document.createElement('button'), { innerHTML: inner })
+      Object.assign(card.dataset, { tip: 'site-header', ...more })
+      document.body.replaceChildren(card, ...document.querySelectorAll('.fd-tip'))
+      for (const el of card.querySelectorAll('*')) Object.defineProperties(el, { clientWidth: { value: 100 }, scrollWidth: { value: el.className === 'cut' ? 140 : 100 } })
+      card.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }))
+      vi.runAllTimers()
+      const said = document.querySelector('.fd-tip')?.textContent ?? ''
+      window.dispatchEvent(new Event('pointerdown'))
+      document.querySelector('.fd-tip')?.replaceChildren()
+      return said
+    }
+    expect(tipOf('<i></i>')).toBe('site-header')
+    expect(tipOf('<i></i><span>site-header</span><small>3</small>')).toBe('')
+    expect(tipOf('<span class="cut">site-header</span>')).toBe('site-header')
+    expect(tipOf('<span>site-header</span>', { keys: 'F2' })).toBe('site-headerF2')
+    vi.useRealTimers()
   })
   it('is text in a field, and in what is written over', () => {
     const area = Object.assign(document.createElement('textarea'), {})

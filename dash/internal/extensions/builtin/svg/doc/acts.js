@@ -2,6 +2,7 @@
 // takes, and is taken back as one.
 import { check, inTurn } from './check.js'
 import { colorKey, colorsOf, recolor } from './colors.js'
+import { missing } from './doc.js'
 import { Draft, Drawing } from './drawing.js'
 import { apart, traits } from './family.js'
 import { forGround } from './inks.js'
@@ -141,9 +142,10 @@ export function copyOf({ name, text }, as, ground = null) {
 export async function copyAll({ steps, library }, paths, by, { ground = null } = {}) {
   const out = []
   await steps.run({ title: ground ? `Make ${many(paths)} for a ${ground} ground` : `Copy ${many(paths)}`, by }, async (work) => {
-    // As the files are now: what the library has of one is from its last look, before a change just made in the editor.
-    const files = await Promise.all(paths.map(async (path) => ({ path, text: (await work.look(path))?.text ?? (await library.text(library.entry(path))) })))
-    for (const { path, text } of files) {
+    for (const path of paths) {
+      // As the file is now: what the library has of it is from its last look, before a change just made in the editor.
+      const text = await work.read(path)
+      if (text === null) throw missing(path)
       const as = spelling(library.namesIn(folderOf(path)))
       const copy = copyOf({ name: nameOf(path), text }, as, ground)
       const to = free(folderOf(path), copy.name, (one) => library.has(one) || out.includes(one), as)

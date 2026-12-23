@@ -81,6 +81,7 @@ export class Studio {
     this.filter = null
     this.marked = new Set() // the paths, or a take's ids, that are picked in the gallery
     this.lead = null // the one of them that keys go on from
+    this.chose = 0 // how often something was marked: an undo that is slow to end leaves alone what was since
     this.doc = null // the drawing that is open
     this.picked = [] // the keys of its elements that are
     this.tool = 'select'
@@ -190,6 +191,7 @@ export class Studio {
 
   mark(ids, lead = [...ids].at(-1) ?? null) {
     this.marked = new Set(ids)
+    this.chose++
     this.lead = lead
     this.draw()
     this.tellPicked()
@@ -435,7 +437,7 @@ export class Studio {
   // back takes the last step back, or does it again: that of the open drawing, or of any in the gallery.
   async back(undo = true) {
     this.held = null
-    const { doc } = this
+    const { doc, chose } = this
     if (undo && !doc && this.threw) {
       const back = await this.takes.back()
       return this.mark(back.map((take) => take.id))
@@ -450,7 +452,10 @@ export class Studio {
     this.stepping = null
     if (step && !doc) {
       const there = step.files.map((file) => (undo ? (file.from ?? file.path) : file.path)).filter((path) => this.library.entry(path))
-      if (there.length) this.mark(there)
+      if (there.length && chose === this.chose) {
+        this.mark(there)
+        this.chose = chose
+      }
     }
     this.draw()
     return step

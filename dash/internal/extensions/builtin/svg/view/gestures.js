@@ -1,5 +1,6 @@
 // gestures.js: what a drag on the canvas does: it moves, sizes, turns, draws and picks. While one goes on, the drawing
 // that shows is a draft made from where it started; letting go writes it, as one step.
+import { sizing, turning } from '../~kit/cursor.js'
 import { inside, touch } from '../~kit/snap.js'
 import { boxOfAll, duplicate, move as moveBy, reshape, resize as resizeTo, topmost, turn as turnBy } from '../doc/edit.js'
 import { boxOf, drawnKids, insideOf, isGroup, isShape, pathOf, viewOf } from '../doc/measure.js'
@@ -8,7 +9,7 @@ import { smooth, thin } from '../geo/fit.js'
 import { apply, invert, parts } from '../geo/matrix.js'
 import { plain } from '../geo/number.js'
 import { flat, transform } from '../geo/path.js'
-import { cursorOf, frameOf, sized } from './frame.js'
+import { frameOf, leanOf, sized } from './frame.js'
 import { along, lined, placesOf, spotAt, stepOf } from './snaps.js'
 
 const DRAWS = { rect: 'a rectangle', ellipse: 'an ellipse', polygon: 'a polygon', star: 'a star', line: 'a line' }
@@ -58,7 +59,7 @@ export function size(canvas, event, side) {
   const parts = { x: part('w', 'e'), y: part('n', 's') }
   let last = null
   canvas.drag(event, {
-    cursor: cursorOf(frame, side),
+    cursor: sizing(side, leanOf(frame)),
     move: ({ x, y, shift, alt, free }) => {
       const [dx, dy] = back ? apply(back, [x, y]) : [x, y]
       const how = { alt, even: whole ? !shift : shift, least: stepOf(canvas.stage.at.zoom) }
@@ -80,8 +81,8 @@ export function size(canvas, event, side) {
   })
 }
 
-// turn turns what is picked about its middle: by whole degrees, or with Shift to every fifteenth.
-export function turn(canvas, event) {
+// turn turns what is picked about its middle, by a corner: by whole degrees, or with Shift to every fifteenth.
+export function turn(canvas, event, corner) {
   const { studio } = canvas
   const { doc } = studio
   const keys = topmost(studio.nodes).map((node) => node.key)
@@ -90,15 +91,17 @@ export function turn(canvas, event) {
   const angle = ({ x, y }) => (Math.atan2(y - middle[1], x - middle[0]) * 180) / Math.PI
   const from = angle(canvas.stage.world(event))
   const had = frame.turned ? parts(frame.m).rotate : 0
+  const leans = leanOf(frame)
   let last = null
   canvas.drag(event, {
-    cursor: 'grabbing',
+    cursor: turning(corner, leans),
     pans: false,
     move: ({ to, shift, free }) => {
       const step = shift ? 15 : free ? 0.1 : 1
       const whole = Math.round((had + angle(to) - from) / step) * step
       last = doc.draft()
       turnBy(last, keys, whole - had, middle)
+      canvas.el.style.cursor = turning(corner, leans + whole - had)
       doc.show(last.drawing)
       studio.gesture = { kind: 'turn', keys, say: `${plain(((whole + 540) % 360) - 180, 1)}°` }
     },

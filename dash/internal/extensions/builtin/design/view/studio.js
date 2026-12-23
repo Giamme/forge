@@ -1,13 +1,18 @@
 // studio.js: what the parts of the page share: the board that is open, what is picked on it, the tool in
 // hand, and the changes a person makes. canvas.js, layers.js, inspector.js and the rest draw it.
-import { Board, boardsOf, FOLDER, slug } from '../doc/board.js'
+import { Board, boardsOf, FOLDER } from '../doc/board.js'
 import { hold } from '../doc/box.js'
-import { refreshAll } from '../doc/components.js'
-import { inOrder, nameOf, refOf } from '../doc/edit.js'
+import { nameIn, refreshAll } from '../doc/components.js'
+import { classFor, inOrder, nameOf, refOf } from '../doc/edit.js'
+import { rootOf } from '../doc/home.js'
 import { elements, inside, isText, texts, wordsOf } from '../doc/markup.js'
+import { reachOf, saysReach } from '../doc/reach.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
+import { hasGuise } from '../doc/variants.js'
+import { ofAll, sweep } from '../doc/within.js'
 import { Elsewhere } from './elsewhere.js'
+import { keepUp, keepWhole } from './framing.js'
 import { soon } from './soon.js'
 
 const AWAY = 900 // ms a board's folder may be away while git writes it anew
@@ -26,11 +31,14 @@ export class Studio {
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.scheme = 'light'
     this.rulers = false // whether the rulers and the frames' guides show
+    this.grids = true // whether the columns show, of the frames that have some
     this.follows = true // whether the view goes along with what an AI does
     this.tab = 'layers'
     this.canvas = null // set by the page
     this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.whole = false // whether what is done now is for every size of a page (throughout)
+    this.opening = false // whether one of the boards is about to open: the list of them waits
     this.lost = null // the board whose folder went while it was open: {board, went}
     this.onback = () => {} // set by the page: opens it again when it comes back
     this.clear()
@@ -53,6 +61,9 @@ export class Studio {
     this.tool = 'move'
     this.state = null // 'hover' and the like, when a person styles an element in it
     this.target = null // the rule a style goes to: {selector, path}, or null for the element's own
+    this.guise = null // the variant that a component's own page is seen as, and changed for: {name, attributes, words}
+    this.wide = null // the frame for one width whose changes hold at every size: {frame, made}, made for what came there just now
+    this.reached = null // how far changes go on the frames: {turns, over, frames: Map}, until the board says something else
     this.held = null // what is picked as the board had it before a control began to move (ready), and at which turn of it
     this.editing = null // the words being edited (words.js)
     this.gesture = null // what a drag shows: guides, a line, a box
@@ -60,6 +71,7 @@ export class Studio {
     this.marks = [] // what an AI just changed: {id, frame, key, by}
     this.links = false // whether the links between frames are drawn
     this.looks = new Map() // a step's id -> what was picked before it, and after
+    this.chose = 0 // how often something was picked: an undo that is slow to end leaves alone what was since
   }
 
   // draw has the page drawn again before the next picture.
@@ -161,8 +173,12 @@ export class Studio {
 
   // items are the elements picked: {frame, key, view, page, node, file}; frames, the frames.
   get items() {
+    return this.itemsOf(this.picked)
+  }
+
+  itemsOf(picked) {
     const list = []
-    for (const { frame: id, key } of this.picked) {
+    for (const { frame: id, key } of picked) {
       const frame = key && this.board?.frame(id)
       const page = frame && this.board.page(frame.file)
       const node = page?.node(key)
@@ -175,13 +191,15 @@ export class Studio {
     return this.picked.filter((item) => !item.key).map((item) => this.board?.frame(item.frame)).filter(Boolean)
   }
 
-  // styled are the elements a style is for: those picked, or the page of the only frame that is.
+  // styled are the elements a style is for: those picked, or the page of the only frame that is. The frame of a component
+  // stands for the component.
   get styled() {
     const { items, frames } = this
     if (items.length || frames.length !== 1) return items
     const [frame] = frames
     const page = this.board.page(frame.file)
-    return page ? [{ frame, key: page.body.key, node: page.body, page, file: frame.file, view: this.canvas.viewOf(frame.id) }] : []
+    const node = page && ((nameIn(frame.file) && rootOf(page)) || page.body)
+    return page ? [{ frame, key: node.key, node, page, file: frame.file, view: this.canvas.viewOf(frame.id) }] : []
   }
 
   // ready are those, each with what a change of it starts from (held): its rules, its style and its box as the
@@ -206,8 +224,11 @@ export class Studio {
     if (unique.length !== this.picked.length || unique.some((item, i) => !sameItem(item, this.picked[i]))) {
       if (this.state) this.setState(null)
       this.target = null
+      if (this.guise && !unique.some((item) => this.guiseOf(this.board.frame(item.frame)?.file))) this.guise = null
+      if (this.wide && (this.wide.made || unique.some((item) => item.frame !== this.wide.frame))) this.wide = null
     }
     this.held = null
+    this.chose++
     this.picked = unique
     if (show && this.picked.length) this.canvas.show(this.picked[0])
     this.draw()
@@ -239,6 +260,7 @@ export class Studio {
 
   // keep lets go of what is no longer there.
   keep() {
+    if (this.guise && !hasGuise(this.board, this.guise)) this.guise = null
     if (this.editing && !this.isThere(this.editing)) this.editing.end(false)
     if (!this.picked.every(this.isThere)) this.pick(this.picked.filter(this.isThere))
     if (this.over && !this.isThere(this.over)) this.over = null
@@ -258,11 +280,16 @@ export class Studio {
     saved.catch(() => {}) // the panel is closing
   }
 
-  // words are what is picked as an AI reads it: the frame, a selector and a name of each.
+  // words are what is picked as an AI reads it: the frame, a selector and a name of each, and the variant that a component's
+  // page is seen as.
   words() {
+    const as = ({ file }) => {
+      const guise = this.guiseOf(file)
+      return guise && { variant: { attributes: guise.attributes, words: guise.words } }
+    }
     return [
-      ...this.frames.map((frame) => ({ frame: frame.id, title: frame.title ?? frame.id })),
-      ...this.items.slice(0, 40).map(({ frame, page, node }) => ({ frame: frame.id, element: refOf(page, node), name: nameOf(page, node) })),
+      ...this.frames.map((frame) => ({ frame: frame.id, title: frame.title ?? frame.id, ...as(frame) })),
+      ...this.items.slice(0, 40).map(({ frame, page, node }) => ({ frame: frame.id, element: refOf(page, node), name: nameOf(page, node), ...as(frame) })),
     ]
   }
 
@@ -281,13 +308,18 @@ export class Studio {
   commit(draft, title, { join = null, picks = null } = {}) {
     const { board, looks } = this
     const before = this.picked
+    const made = picks?.find(({ frame }) => !board.frame(frame))
     this.held = null
     refreshAll(draft)
-    const done = board.commit(draft, { title, by: 'You', join })
+    sweep(draft)
+    keepUp(this, draft)
+    keepWhole(this, draft)
+    const done = board.commit(draft, { title: draft.reach ? `${title}, ${saysReach(draft.reach).toLowerCase()}` : title, by: 'You', join })
     if (picks) this.pick(picks)
     this.keep()
     if (done) looks.set(done.step.id, { before: looks.get(done.step.id)?.before ?? before, after: this.picked })
     this.draw()
+    if (made) this.canvas.show({ frame: made.frame, key: null }, { fresh: true })
     done?.saved.then(
       () => this.draw(),
       (error) => {
@@ -300,7 +332,10 @@ export class Studio {
 
   // show has the board look as a draft says, the copies of its components with it; null goes back.
   show(draft) {
-    if (draft) refreshAll(draft)
+    if (draft) {
+      refreshAll(draft)
+      keepUp(this, draft, ({ id }) => this.picked.some(({ frame }) => frame === id))
+    }
     this.board.show(draft)
   }
 
@@ -331,20 +366,29 @@ export class Studio {
   }
 
   async undo(back = true) {
-    const { board } = this
+    const { board, chose } = this
     this.held = null
     const step = await (back ? board.undo() : board.redo())
+    this.showStep(board, step, back, chose)
+    return step
+  }
+  // showStep shows what a step has left that was taken back, or done again, with what was picked then: unless somebody has
+  // picked something else since, which chose counts.
+  showStep(board, step, back, chose) {
     const look = this.looks.get(step?.id)
-    if (look && board === this.board) this.pick((back ? look.before : look.after).filter(this.isThere))
+    if (look && board === this.board && chose === this.chose) {
+      this.pick((back ? look.before : look.after).filter(this.isThere))
+      this.chose = chose
+    }
     this.keep()
     this.draw()
-    return step
   }
 
   // goTo takes steps back, or does them again, until so many are done.
-  async goTo(n) {
-    const { board } = this
-    while (board === this.board && board.steps.at !== n) if (!(await this.undo(board.steps.at > n))) return
+  goTo(n) {
+    const { board, chose } = this
+    this.held = null
+    return board.goTo(n, (step, back) => this.showStep(board, step, back, chose))
   }
 
   // ---- style
@@ -357,6 +401,49 @@ export class Studio {
     this.draw()
   }
 
+  // guiseOf is the variant that the page of a file is seen as, null for as it is.
+  guiseOf = (file) => (this.guise && nameIn(file ?? '') === this.guise.name ? this.guise : null)
+  // setGuise shows a component's page as one of its variants: a style is then changed for that one.
+  setGuise(guise) {
+    this.guise = guise
+    this.target = null
+    this.held = null
+    this.draw()
+  }
+
+  // reachOf is how far a change on a frame goes, by its id: null at every size, as on the first frame of a page. wide says
+  // that it is to hold at every size all the same.
+  reachOf(id) {
+    const { board, wide } = this
+    if (!board) return null
+    const { turns, over } = board
+    if (this.reached?.turns !== turns || this.reached.over !== over) this.reached = { turns, over, frames: new Map() }
+    const { frames } = this.reached
+    if (!frames.has(id)) frames.set(id, board.frame(id) ? reachOf(board, board.frame(id)) : null)
+    const reach = frames.get(id)
+    return reach && { ...reach, wide: !!this.whole || wide?.frame === id }
+  }
+
+  // setWide has the changes on a frame for one width hold at every size, or only there again. made is for what was put on it
+  // just now, until something else is picked: what is new is for every size.
+  setWide(frame, made = false) {
+    this.wide = frame && this.reachOf(frame) ? { frame, made } : null
+    this.held = null
+    this.draw()
+  }
+
+  // throughout does something that is for every size of a page, wherever it is done: what goes into a box does so on all of
+  // its frames, and is to stand in it there, too.
+  throughout(work) {
+    const { whole } = this
+    this.whole = true
+    try {
+      return work()
+    } finally {
+      this.whole = whole
+    }
+  }
+
   // entry is the rule of an element that a person chose to change; null for the one it belongs to.
   entry(rules) {
     const { target, state } = this
@@ -364,10 +451,21 @@ export class Studio {
     return target ? (rules.find((entry) => isSame(entry, target)) ?? null) : null
   }
 
+  // together are things that are changed alike. On a frame for one width each knows of the selector that finds them all, for one
+  // rule to say it, where there is such a one.
+  together(items) {
+    const [{ frame, view }] = items
+    const reach = items.length > 1 && items.every((item) => item.frame.id === frame.id) ? view.reach : null
+    const all = reach && !reach.wide ? ofAll(view, items.map(({ key }) => key)) : null
+    if (!all) return items
+    const at = Object.create(view, { reach: { value: { ...reach, all } } })
+    return items.map((item) => ({ ...item, view: at, held: item.held && { ...item.held, view: at } }))
+  }
+
   // dress writes style properties of elements, {name: value}, null for one to take away, into a draft: where a
   // person chose, or where each belongs.
   dress(draft, values, items = this.ready) {
-    for (const item of items) {
+    for (const item of this.together(items)) {
       const { rules } = item.held ?? this.hold(item)
       const entry = this.entry(rules)
       if (this.state && !entry) {
@@ -399,7 +497,7 @@ export class Studio {
 
   // called is what a step says of an element; nameFor, a class name for one that gets it.
   called = ({ page, node }) => clip(nameOf(page, node))
-  nameFor = ({ page, node }) => slug(nameOf(page, node), 24) || node.tag
+  nameFor = ({ page, node }) => classFor(page, node)
 }
 
 const clip = (words) => (words.length > 36 ? `${words.slice(0, 35).trimEnd()}…` : words)

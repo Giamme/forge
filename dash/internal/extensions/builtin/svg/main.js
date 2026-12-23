@@ -1,7 +1,7 @@
 // SVG Studio's page: the project's drawings on a wall, one of them open on a canvas, and the ways to make a new one. A
 // drawing itself is doc/, its geometry geo/, a picture turned into one trace/; what shows and changes them here is
 // view/; the AI's tools are in background.js.
-import { chord, isTyping, steady, undoes } from './~kit/controls.js'
+import { chord, isTyping, keysBack, steady, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, render } from './~kit/html.js'
 import { nameOf } from './doc/library.js'
@@ -238,7 +238,7 @@ const tell = soon(() => {
   once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null), dirty: !!studio.unwritten }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const fresh = () => [...Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })), { id: 'new-pack', title: 'Make an app’s icons' }]
-  const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? fresh() : []
+  const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 64) : studio.loaded && !studio.readOnly ? fresh() : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
   tellChat()
   keep()
@@ -323,6 +323,7 @@ document.addEventListener('keydown', (event) => {
   if (press(studio, event)) event.preventDefault()
   return undefined
 })
+keysBack(canvas.el, [$('left'), $('right'), $('float')], { when: () => studio.place === 'edit' })
 // With Alt held it shows how far what is picked is from the rest.
 const measures = (event) => {
   const on = event.type === 'keydown' && event.key === 'Alt' ? true : event.type === 'keyup' && event.key === 'Alt' ? false : event.type === 'blur' ? false : canvas.alt
