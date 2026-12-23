@@ -111,9 +111,10 @@ async function openWebKit() {
   // The browser that comes with the engine; the driver starts no other. The one for GTK 4 takes no pointer from it.
   const libraries = mac ? [] : readdirSync('/usr/lib', { withFileTypes: true }).filter((one) => one.isDirectory() && one.name.endsWith('-linux-gnu'))
   const browser = libraries.map((one) => join('/usr/lib', one.name, 'webkit2gtk-4.1', 'MiniBrowser')).find(existsSync)
-  const { sessionId, capabilities } = await call('POST', '/session', {
-    capabilities: { alwaysMatch: mac ? { browserName: 'safari' } : { 'webkitgtk:browserOptions': { binary: browser, args: ['--automation'] } } },
-  })
+  const session = () =>
+    call('POST', '/session', { capabilities: { alwaysMatch: mac ? { browserName: 'safari' } : { 'webkitgtk:browserOptions': { binary: browser, args: ['--automation'] } } } })
+  // On a machine that was only just made, Safari's first start can take longer than the half minute that its driver waits.
+  const { sessionId, capabilities } = await session().catch(session).catch(session)
   const at = `/session/${sessionId}`
   const script = (body, ...args) => call('POST', `${at}/execute/sync`, { script: body, args })
   const pointer = (...actions) => call('POST', `${at}/actions`, { actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions }] })
