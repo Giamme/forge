@@ -23,7 +23,7 @@ export function OneModel({ what, value, onChange, children }: { what: string; va
       {value ? (
         <Picked what={what} value={value} onChange={change} />
       ) : (
-        <PickModel label={label} aria-label={label} onPick={onChange} finalFocus={() => keysIn(home.current)}>
+        <PickModel label={label} title={label} onPick={onChange} finalFocus={() => keysIn(home.current)}>
           {children}
           <Icon name="chev-d" size={12} />
         </PickModel>

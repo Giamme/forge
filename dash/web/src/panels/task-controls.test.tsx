@@ -136,8 +136,8 @@ describe('Task', () => {
       expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled()
       await userEvent.type(screen.getByLabelText('What tests should do differently'), 'Read the spec first')
       expect(screen.getByRole('button', { name: 'Try it' })).toBeEnabled()
-      expect(screen.getByRole('button', { name: 'The model for tests' })).toHaveTextContent('forge chooses the model')
-      await pickModel(screen.getByRole('button', { name: 'The model for tests' }), 'opus')
+      expect(screen.getByRole('button', { description: 'The model for tests' })).toHaveTextContent('forge chooses the model')
+      await pickModel(screen.getByRole('button', { description: 'The model for tests' }), 'opus')
       // The effort is a press away.
       await userEvent.click(await screen.findByRole('button', { name: 'Effort of opus for tests: medium' }))
       await userEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }))
@@ -220,7 +220,7 @@ describe('Task', () => {
   it('sets the model of its next try, says what it runs, and gives the choice back', async () => {
     const { bodies } = await panel('tests')
     await settings()
-    const pin = await screen.findByRole('button', { name: "The model for tests's next try" })
+    const pin = await screen.findByRole('button', { description: "The model for tests's next try" })
     expect(pin).toHaveTextContent('sol xhigh') // the one forge would take
     await pickModel(pin, 'opus')
     await userEvent.click(await screen.findByRole('button', { name: 'Use it' }))
@@ -232,7 +232,7 @@ describe('Task', () => {
   it('keeps a model and a skill you are writing while another page shows', async () => {
     const { h } = await panel('tests')
     await settings()
-    await pickModel(await screen.findByRole('button', { name: "The model for tests's next try" }), 'opus')
+    await pickModel(await screen.findByRole('button', { description: "The model for tests's next try" }), 'opus')
     await userEvent.click(screen.getByRole('button', { name: 'Add a skill' }))
     await userEvent.type(screen.getByLabelText('Skill'), 'td')
     h.comeBack()

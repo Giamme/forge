@@ -193,7 +193,7 @@ describe('Needs you', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await userEvent.click(within(d).getByRole('button', { name: 'Another model' }))
     expect(within(d).getByRole('button', { name: 'Decide' })).toBeDisabled()
-    await pickModel(within(d).getByRole('button', { name: 'The model for retry-backoff' }), 'opus')
+    await pickModel(within(d).getByRole('button', { description: 'The model for retry-backoff' }), 'opus')
     await userEvent.click(within(d).getByRole('button', { name: 'Decide' }))
     expect(await screen.findByText('Try retry-backoff again with opus:medium?')).toBeInTheDocument()
     expect(bodies.at(-1)).toMatchObject({ kind: 'control.decide', dwarf: 'opus:medium', reason: 'Another model may get it' })
