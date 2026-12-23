@@ -9,6 +9,7 @@ export interface Totals {
   merged: number
   attempts: number
   findings: [number, number, number, number] // P0 to P3
+  unrated: number // those that their reviewer gave no severity
   found: number // all of them
   started: number | null // epoch seconds
   took: number | null // seconds, so far for a run at work
@@ -30,6 +31,7 @@ export function workOf(run: RunDetail, now: number): number | null {
 export function totalsOf(run: RunDetail, now: number): Totals {
   const findings: Totals['findings'] = [0, 0, 0, 0]
   let attempts = 0
+  let confirmed = 0
   for (const task of run.tasks) {
     attempts += triesOn(task)
     const found = foundIn(task)
@@ -38,13 +40,15 @@ export function totalsOf(run: RunDetail, now: number): Totals {
     findings[1] += found.P1
     findings[2] += found.P2
     findings[3] += found.P3
+    confirmed += found.confirmed
   }
   return {
     tasks: run.tasks.length,
     merged: run.tasks.filter((t) => t.status === 'MERGED').length,
     attempts,
     findings,
-    found: findings.reduce((a, b) => a + b, 0),
+    unrated: confirmed - findings.reduce((a, b) => a + b, 0),
+    found: confirmed,
     started: run.timeline.started ?? run.created ?? null,
     took: workOf(run, now),
     atWork: working(run),

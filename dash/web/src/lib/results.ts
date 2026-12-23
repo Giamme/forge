@@ -55,6 +55,14 @@ export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary
   return last ? last.findings : task.findings
 }
 
+// bySeverity is how many findings a review confirmed of each severity, the worst first. null stands for those that its
+// reviewer gave none: forge holds a task back for them as well.
+export function bySeverity(found: Pick<FindingsSummary, 'P0' | 'P1' | 'P2' | 'P3' | 'confirmed'>): [severity: 0 | 1 | 2 | 3 | null, n: number][] {
+  const { P0, P1, P2, P3, confirmed } = found
+  const all: [0 | 1 | 2 | 3 | null, number][] = [[0, P0], [1, P1], [2, P2], [3, P3], [null, confirmed - P0 - P1 - P2 - P3]]
+  return all.filter(([, n]) => n > 0)
+}
+
 // said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).
 export function said(finding: { summary: string; text: string }): string {
   const line = (finding.summary || finding.text || '').split('\n')[0].replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')

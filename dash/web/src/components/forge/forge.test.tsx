@@ -6,7 +6,7 @@ import { Lamp } from './lamp'
 import { Brand, Mark } from './mark'
 import { ModelPlate, Plate } from './plate'
 import { Clock, Stat, Stats } from './readout'
-import { Severity } from './severity'
+import { Severity, SeverityCounts } from './severity'
 import { LAMP_STATES, LAMP_WORDS, stripLabel } from './states'
 import { Strip } from './strip'
 
@@ -158,6 +158,16 @@ describe('Severity', () => {
     expect([...chips].map((chip) => chip.textContent)).toEqual(['severity P0', 'severity P1', 'severity P2', 'severity P3'])
     expect(chips[0]).toHaveClass('text-sev-p0')
     expect(chips[3]).toHaveClass('text-sev-p3')
+  })
+
+  it('has a sign for a finding whose reviewer gave no severity', () => {
+    render(<Severity p={null} />)
+    expect(screen.getByTitle('Its reviewer gave no severity')).toHaveTextContent('no severity givenP?')
+  })
+
+  it('counts them side by side, with a number where there is more than one', () => {
+    const { container } = render(<SeverityCounts counts={[[0, 1], [2, 14], [null, 2]]} />)
+    expect(container).toHaveTextContent(/^severity P0severity P214no severity givenP\?2$/)
   })
 })
 

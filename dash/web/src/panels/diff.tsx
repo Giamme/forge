@@ -805,7 +805,7 @@ function FindingBox({ finding, current, loose }: { finding: DiffFinding; current
       )}
     >
       <div className="flex items-start gap-2">
-        {finding.severity && <Severity p={SEVERITY_INDEX[finding.severity]} className="mt-px flex-none" />}
+        <Severity p={finding.severity ? SEVERITY_INDEX[finding.severity] : null} className="mt-px flex-none" />
         <span className="text-[14px] leading-snug font-semibold text-ink-strong">
           <Said text={words} />
         </span>
