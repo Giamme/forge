@@ -3,7 +3,7 @@
 // bodies stay in the file: an object says which part of it is its own.
 import { hexOf } from '../doc/fields.js'
 import { update } from '../doc/edit.js'
-import { baseOf, stemOf, wordsOf } from '../doc/library.js'
+import { baseOf, titleOf } from '../doc/library.js'
 import { CAMERA, EMPTY, LIGHT, MOST, cleanName, find, freshName, namesOf } from '../doc/scene.js'
 import { take } from '../doc/take.js'
 import { settled } from '../geo/build.js'
@@ -130,14 +130,14 @@ export function apart(file, path, { part = null, name = 'Body', most = MANY, dre
 
   const parts = all.filter((one) => !one.gone)
   const { clips, coarse } = clipsOf(file, parts, most)
-  return { objects, materials, clips, count: Math.max(1, parts.length), left: [...leftOf(root.node), ...(coarse ? ['the finer part of its movements'] : [])] }
+  return { objects, materials, clips, count: Math.max(1, parts.length), left: [...leftOf(root.node), ...file.left, ...(coarse ? ['the finer part of its movements'] : [])] }
 }
 
 // sceneOf is a file as a scene of its parts, to be looked at: { scene, count, left, box }. A file may reach below where a
 // model has its ground: the scene's floor is where its own is. With dress, its materials are the scene's: see apart.
 export async function sceneOf(shelf, path, { most = LOOKED, dress = false } = {}) {
   const file = await shelf.open(path)
-  const { objects, materials, clips, count, left } = apart(file, path, { name: wordsOf(stemOf(path)), most, dress })
+  const { objects, materials, clips, count, left } = apart(file, path, { name: titleOf(path), most, dress })
   const { min, max } = new Box3().setFromObject(file.three, true)
   const box = { min: min.toArray(), max: max.toArray() }
   return { scene: { ...take(EMPTY, { objects, materials, clips }).scene, floor: isNothing(box) ? 0 : Math.min(0, box.min[1]) }, count, left, box }
@@ -157,7 +157,7 @@ export async function modelFrom(shelf, path) {
     const sized = [first.scale ?? [1, 1, 1]].flat().map((n) => Number((n * k).toPrecision(6)))
     return { scene: { ...scene, objects: [{ ...first, position: rounded([x, y + up, z], 5), ...(k === 1 ? {} : { scale: sized.length === 1 ? sized[0] : sized }) }] }, count, left }
   }
-  const name = freshName(namesOf(scene), cleanName(wordsOf(stemOf(path))) || 'Model')
+  const name = freshName(namesOf(scene), cleanName(titleOf(path)) || 'Model')
   const whole = { name, ...(up ? { position: [0, up, 0] } : {}), ...(k === 1 ? {} : { scale: [k, k, k] }), children: scene.objects }
   return { scene: { ...scene, objects: [whole] }, count, left }
 }

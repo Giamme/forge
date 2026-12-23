@@ -114,7 +114,9 @@ export class AboutLook {
       const images = (studio.images ?? []).slice(0, 60).map((path) => ({ title: path, icon: 'file-image', checked: path === map, run: put(path) }))
       return studio.bridge.menu(at, [{ title: 'None', checked: !map, run: put(null) }, null, ...(images.length ? images : [{ title: 'No .png, .jpg or .webp in the project', disabled: true }]), ...ways])
     }
-    return row('Picture', html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" ?disabled=${studio.readOnly} @click=${pick}><span>${map ? map.slice(map.lastIndexOf('/') + 1) : 'None'}</span></button>`, map ? `${MATERIAL.map.about}: ${folderOf(map)}` : MATERIAL.map.about)
+    const why = studio.pictures.wrong.get(map)
+    return html`${row('Picture', html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" ?disabled=${studio.readOnly} @click=${pick}><span>${map ? map.slice(map.lastIndexOf('/') + 1) : 'None'}</span></button>`, map ? `${MATERIAL.map.about}: ${folderOf(map)}` : MATERIAL.map.about)}
+      ${why ? html`<p class="wrong">${why}</p>` : nothing}`
   }
 
   // ---- the one that is picked among the materials

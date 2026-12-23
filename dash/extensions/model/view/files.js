@@ -2,7 +2,8 @@
 // copied; the model as a .glb, an .stl or a picture. And what is done to models on the wall.
 import { html, nothing } from '../~kit/html.js'
 import { create, duplicate, put as putFile, remove } from '../doc/acts.js'
-import { baseOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
+import { listed } from '../ai/words.js'
+import { baseOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { ordered } from '../doc/edit.js'
 import { EMPTY, readScene } from '../doc/scene.js'
 import { take as takeIn } from '../doc/take.js'
@@ -10,7 +11,9 @@ import { glbOf, stlOf } from '../out/glb.js'
 import { stampOf } from '../out/stamp.js'
 import { modelFrom } from '../in/apart.js'
 import { bodiesOf } from '../in/drawing.js'
-import { KINDS, isThing, kindOfFile } from '../in/files.js'
+import { KINDS, isThing } from '../in/files.js'
+import { kindOfFile } from '../in/pack.js'
+import { joined } from '../in/sets.js'
 import { toBlob } from '../~kit/picture.js'
 import { boxOf, boxSize } from '../geo/vec.js'
 import { isPart } from './commands.js'
@@ -19,6 +22,7 @@ import { newSize, standing } from './spot.js'
 import { YOU } from './studio.js'
 
 const LOTS = 40 * 1024 * 1024 // bytes of a file that is taken in
+const MANY = 40 // things that are taken in at once
 
 export const isModel = (name) => KINDS.includes(kindOfFile(name))
 export const isPicture = (name) => kindOfFile(name) in MIMES
@@ -81,48 +85,80 @@ export function paste(studio, text) {
   throw new Error('What was copied is no part of a model and no drawing')
 }
 
-const bytesOf = async (file) => {
-  if (file.size > LOTS) throw new Error(`${file.name} is larger than ${LOTS / 1024 / 1024} MB`)
-  return new Uint8Array(await file.arrayBuffer())
+const notLarger = (size, path) => {
+  if (size > LOTS) throw new Error(`${baseOf(path)} is larger than ${LOTS / 1024 / 1024} MB`)
+}
+
+// arrived are files from outside as something is made of them: [{ path, read }], where those that belong together are one
+// (in/sets.js). files are [{ path, file }], where a path leads through the folder that somebody took. Of a folder with a
+// model in it only that is meant, and what no model names is left where it is.
+async function arrived(studio, files) {
+  const meant = ({ path }) => isModel(path) || isDrawing(path) || isPicture(path)
+  const inFolder = ({ path }) => path.includes('/')
+  const many = files.filter(({ path }) => isModel(path)).length
+  if (many > MANY) throw new Error(`There are ${many} models in it: ${MANY} at most at once`)
+  const all = files.map(({ path, file }) => ({
+    path,
+    read: async () => {
+      notLarger(file.size, path)
+      return new Uint8Array(await file.arrayBuffer())
+    },
+  }))
+  const got = await joined(all, () => studio.bridge.worker('./in/worker.js', { name: 'files' }))
+  const wrong = got.files.find((one) => !meant(one) && !inFolder(one))
+  if (wrong) throw new Error(`${wrong.path} is no 3D file, drawing or picture: it takes .glb, .gltf, .obj, .svg, .png, .jpg and .webp`)
+  const some = got.files.filter((one) => meant(one) && (!many || !inFolder(one) || isModel(one.path)))
+  if (!some.length) throw new Error('There is no 3D file, drawing or picture in it')
+  if (some.length > MANY) throw new Error(`There are ${some.length} drawings and pictures in it: ${MANY} at most at once`)
+  if (got.left.length) studio.say('Not all of it came along', `Left out: ${listed(got.left)}.`)
+  return some
 }
 
 // kept writes a file that came from outside beside a model, where its scene finds it.
-async function kept(studio, doc, name, bytes) {
+async function kept(studio, doc, path, bytes) {
   const { library } = studio
-  const [stem, kind] = [slugOf(stemOf(name)) || 'file', kindOfFile(name)]
-  let path = `${doc.folder}/parts/${stem}.${kind}`
-  for (let i = 2; library.file(path) || studio.kept?.has(path); i++) path = `${doc.folder}/parts/${stem}-${i}.${kind}`
-  ;(studio.kept ??= new Set()).add(path)
-  await studio.act((on) => putFile(on, path, bytes, YOU, `Bring in ${name}`))
-  return path
+  const [stem, kind] = [slugOf(titleOf(path)) || 'file', kindOfFile(path)]
+  let to = `${doc.folder}/parts/${stem}.${kind}`
+  for (let i = 2; library.now.has(to) || studio.kept?.has(to); i++) to = `${doc.folder}/parts/${stem}-${i}.${kind}`
+  ;(studio.kept ??= new Set()).add(to)
+  await studio.act((on) => putFile(on, to, bytes, YOU, `Bring in ${baseOf(path)}`))
+  return to
 }
 
-// fileIn puts a 3D file of the project into the open model, in one piece. What is no size for a thing gets one that fits.
-export async function fileIn(studio, path, { doc = studio.doc, ...how } = {}) {
+// fileIn puts a 3D file of the project into the open model, in one piece.
+export async function fileIn(studio, path, { doc = studio.doc, name = titleOf(path), ...how } = {}) {
+  // One that is no size for a thing gets one that fits.
   const fits = isThing(Math.max(...boxSize(boxOf((await studio.shelf.load(path)).positions))))
-  return take(studio, { objects: [{ name: wordsOf(stemOf(path)), shape: 'file', file: path, ...(fits ? {} : { size: newSize(studio) }) }] }, `Add ${baseOf(path)}`, { doc, ...how })
+  const { left } = await studio.shelf.open(path)
+  if (left.length) studio.say(`Not all of ${baseOf(path)} is there`, `Left out: ${listed(left)}.`)
+  return take(studio, { objects: [{ name, shape: 'file', file: path, ...(fits ? {} : { size: newSize(studio) }) }] }, `Add ${name}`, { doc, ...how })
 }
 
-// bring takes in files from outside, one step for each: where somebody points, the second beside the first.
+// bring takes in files from outside, one step for each: where somebody points, the second beside the first. files are as
+// view/carried.js gives them.
 export async function bring(studio, files, spot = null) {
   studio.must()
   const { doc } = studio
-  for (const [i, file] of files.entries()) {
+  await put(studio, doc, await arrived(studio, files), spot)
+}
+
+async function put(studio, doc, files, spot = null) {
+  for (const [i, { path, read }] of files.entries()) {
     const how = { doc, spot: spot && i ? { at: spot.at, taken: true } : spot }
-    if (isModel(file.name)) await fileIn(studio, await kept(studio, doc, file.name, await bytesOf(file)), how)
-    else if (isDrawing(file.name)) drawingIn(studio, await file.text(), wordsOf(stemOf(file.name)), how)
-    else if (isPicture(file.name)) await pictureIn(studio, file, how)
-    else throw new Error(`${file.name} is no 3D file, drawing or picture: it takes .glb, .gltf, .obj, .svg, .png, .jpg and .webp`)
+    const bytes = await read()
+    notLarger(bytes.length, path)
+    if (isModel(path)) await fileIn(studio, await kept(studio, doc, path, bytes), { ...how, name: titleOf(path) })
+    else if (isDrawing(path)) drawingIn(studio, new TextDecoder().decode(bytes), titleOf(path), how)
+    else await pictureIn(studio, path, bytes, how)
   }
 }
 
 // pictureIn stands a picture up in the model, as a sheet with it on.
-async function pictureIn(studio, file, how) {
-  const bytes = await bytesOf(file)
-  const image = await createImageBitmap(new Blob([bytes], { type: mimeOf(file.name) }))
-  const map = await kept(studio, how.doc, file.name, bytes)
+async function pictureIn(studio, path, bytes, how) {
+  const image = await createImageBitmap(new Blob([bytes], { type: mimeOf(path) }))
+  const map = await kept(studio, how.doc, path, bytes)
   const high = newSize(studio)
-  const name = wordsOf(stemOf(file.name))
+  const name = titleOf(path)
   const wide = Math.round(((high * image.width) / image.height) * 1e4) / 1e4
   take(studio, { objects: [{ name, shape: 'plane', size: [wide, high], rotation: [90, 0, 0], material: name }], materials: { [name]: { color: '#ffffff', roughness: 0.9, map } } }, `Add ${name}`, how)
 }
@@ -142,15 +178,14 @@ export async function fresh(studio, name, scene = EMPTY, went = studio.went) {
 export async function modelOf(studio, path) {
   const { went } = studio
   const { scene } = await modelFrom(studio.shelf, path)
-  return fresh(studio, wordsOf(stemOf(path)), scene, went)
+  return fresh(studio, titleOf(path), scene, went)
 }
 
 // dropped is what becomes of files that a person lets go of over the wall: each a model of its own.
 export async function dropped(studio, files) {
-  for (const file of files) {
-    if (!isModel(file.name) && !isDrawing(file.name) && !isPicture(file.name)) throw new Error(`${file.name} is no 3D file, drawing or picture`)
-    const doc = await fresh(studio, wordsOf(stemOf(file.name)))
-    if (doc) await bring(studio, [file])
+  for (const one of await arrived(studio, files)) {
+    const doc = await fresh(studio, titleOf(one.path))
+    if (doc) await put(studio, doc, [one])
     if (!doc || doc !== studio.doc) return
     studio.stage.fit()
   }
@@ -211,13 +246,24 @@ export async function give(studio, file) {
 export function readyLine(studio) {
   const { ready } = studio
   if (!ready) return nothing
-  const done = () => ((studio.ready = null), studio.draw())
-  return html`<div class="strip" role="status">
-    <fd-icon name="download" size="14"></fd-icon><span><b>${ready.name}</b> is ready</span>
-    <button type="button" class="fd-key" data-size="small" data-variant="primary" @click=${() => studio.attempt(() => give(studio, ready))}>Save it</button>
-    <button type="button" class="fd-tool" aria-label="Close" @click=${done}><fd-icon name="x" size="14"></fd-icon></button>
-  </div>`
+  return strip({ icon: 'download', says: html`<b>${ready.name}</b> is ready`, key: 'Save it', does: () => studio.attempt(() => give(studio, ready)), close: () => ((studio.ready = null), studio.draw()) })
 }
+
+// folderLine says why something did not come in that lies in a folder with others, and has the person choose that folder.
+export function folderLine(studio) {
+  const { wanted } = studio
+  if (wanted?.went !== studio.went) return nothing
+  const close = () => ((studio.wanted = null), studio.draw())
+  return strip({ icon: 'folder-input', says: wanted.why, whole: true, key: 'Choose the folder', does: () => (close(), wanted.choose()), close })
+}
+
+// strip is a line over the view: what there is to know, a key for what can be done about it, and one that closes it. With
+// whole it has as many lines as it takes to say all of it.
+const strip = ({ icon, says, whole = false, key, does, close }) => html`<div class="strip" role="status" ?data-whole=${whole}>
+  <fd-icon name=${icon} size="14"></fd-icon><span>${says}</span>
+  <button type="button" class="fd-key" data-size="small" data-variant="primary" @click=${does}>${key}</button>
+  <button type="button" class="fd-tool" aria-label="Close" @click=${close}><fd-icon name="x" size="14"></fd-icon></button>
+</div>`
 
 export async function save(studio, kind) {
   const { doc } = studio

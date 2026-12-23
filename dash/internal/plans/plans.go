@@ -62,6 +62,17 @@ type Entry struct {
 	// Started: forge said that its run started. It is a run from then on, which forge's run list
 	// describes, so the plans' list does not ask forge about it again: each answer is a process.
 	Started bool `json:"started,omitempty"`
+	// Ended: its planning has ended, with a plan or without one.
+	Ended bool `json:"ended,omitempty"`
+}
+
+// Failed is a planning that ended without a plan.
+type Failed struct {
+	Key  string
+	Goal string
+	Repo string
+	Why  string // a sentence
+	At   time.Time
 }
 
 // Options configure a Manager.
@@ -75,7 +86,11 @@ type Options struct {
 	// list it.
 	Locate  func(ctx context.Context, key string) (command.Run, error)
 	Publish func(topic string, data any)
-	Now     func() time.Time
+	// NoPlan is told once of each planning that ended without a plan, and Gone of each plan that leaves the list: it was
+	// thrown away, or another one took its place.
+	NoPlan func(Failed)
+	Gone   func(key string)
+	Now    func() time.Time
 }
 
 // Manager keeps the plans the app started.
@@ -101,6 +116,12 @@ func New(opts Options) (*Manager, string) {
 	}
 	if opts.Publish == nil {
 		opts.Publish = func(string, any) {}
+	}
+	if opts.NoPlan == nil {
+		opts.NoPlan = func(Failed) {}
+	}
+	if opts.Gone == nil {
+		opts.Gone = func(string) {}
 	}
 	m := &Manager{opts: opts}
 	if opts.File == "" {
@@ -177,6 +198,16 @@ func (m *Manager) Forget(key string) {
 	m.mu.Unlock()
 	if changed {
 		m.changed()
+		m.opts.Gone(key)
+	}
+}
+
+// forgetGone drops the plans whose folder is gone.
+func (m *Manager) forgetGone() {
+	for _, e := range m.Entries() {
+		if _, err := os.Stat(e.Dir); errors.Is(err, os.ErrNotExist) {
+			m.Forget(e.Key)
+		}
 	}
 }
 
@@ -198,16 +229,21 @@ func (m *Manager) saveLocked() {
 	_ = m.file().Replace(append(data, '\n'))
 }
 
-// started keeps that a plan's run has started.
-func (m *Manager) started(key string) {
+// keep changes what the list says of a plan, and answers whether that is new.
+func (m *Manager) keep(key string, change func(*Entry)) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i, e := range m.list {
-		if e.Key == key && !e.Started {
-			m.list[i].Started = true
+		if e.Key != key {
+			continue
+		}
+		change(&m.list[i])
+		if m.list[i] != e {
 			m.saveLocked()
+			return true
 		}
 	}
+	return false
 }
 
 func (m *Manager) entry(key string) (Entry, bool) {
@@ -269,7 +305,7 @@ func (m *Manager) show(ctx context.Context, key, dir string, mine bool, logLines
 		return nil, errors.New("forge run show did not answer a JSON object")
 	}
 	if mine && string(fields["state"]) == `"started"` {
-		m.started(key)
+		m.keep(key, func(e *Entry) { e.Started = true })
 	}
 	fields["key"], _ = json.Marshal(key)
 	fields["app"], _ = json.Marshal(mine)
@@ -328,15 +364,12 @@ func (m *Manager) read(ctx context.Context, dir string, logLines, events int) (j
 // forge cannot read says why in error. One whose run started says only that: Show has the rest. A plan
 // whose folder is gone leaves the list.
 func (m *Manager) List(ctx context.Context) []json.RawMessage {
+	m.forgetGone()
 	entries := m.Entries()
 	out := make([]json.RawMessage, len(entries))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 4)
 	for i, e := range entries {
-		if _, err := os.Stat(e.Dir); errors.Is(err, os.ErrNotExist) {
-			m.Forget(e.Key)
-			continue
-		}
 		if e.Started {
 			out[i], _ = json.Marshal(map[string]any{"key": e.Key, "plan_dir": e.Dir, "state": "started", "app": true, "made": e.Made / 1000})
 			continue
@@ -364,6 +397,88 @@ func (m *Manager) List(ctx context.Context) []json.RawMessage {
 	return kept
 }
 
+const (
+	// followEvery: how often the plannings that go on are looked at, for the file that forge writes as one ends.
+	followEvery = 2 * time.Second
+	// askEvery: how often forge is asked about one that wrote none. Something may have ended it.
+	askEvery = 30 * time.Second
+	// tellFor: a planning that failed longer ago than this is not told any more.
+	tellFor = 24 * time.Hour
+)
+
+// Follow watches the plannings that go on until ctx is done, and tells of each that ends without a plan: forge's run list
+// has none of it.
+func (m *Manager) Follow(ctx context.Context) {
+	tick := time.NewTicker(followEvery)
+	defer tick.Stop()
+	asked := map[string]time.Time{}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			m.follow(ctx, asked)
+		}
+	}
+}
+
+// follow looks at the plannings once. asked is when forge was last asked about each.
+func (m *Manager) follow(ctx context.Context, asked map[string]time.Time) {
+	for _, e := range m.Entries() {
+		if e.Started || e.Ended {
+			delete(asked, e.Key)
+			continue
+		}
+		now := m.opts.Now()
+		ended, wrote := modified(filepath.Join(e.Dir, "plan.done"))
+		if now.Sub(asked[e.Key]) < askEvery && !(wrote && ended.After(asked[e.Key].Add(-time.Second))) {
+			continue
+		}
+		asked[e.Key] = now
+		body, err := m.Show(ctx, e.Key, 0, 0)
+		var plan struct {
+			State   string `json:"state"`
+			Goal    string `json:"goal"`
+			Repo    string `json:"repo"`
+			Failure *struct {
+				Text string `json:"text"`
+			} `json:"failure"`
+		}
+		if err != nil || json.Unmarshal(body, &plan) != nil || plan.State == "planning" || plan.State == "" {
+			continue
+		}
+		if !m.keep(e.Key, func(e *Entry) { e.Ended = true }) {
+			continue
+		}
+		m.changed()
+		if plan.State != "failed" && plan.State != "stopped" {
+			continue
+		}
+		if !wrote { // nothing says when it ended: it wrote no more after this
+			if ended, wrote = modified(filepath.Join(e.Dir, "plan.log")); !wrote {
+				ended = now
+			}
+		}
+		if now.Sub(ended) > tellFor {
+			continue
+		}
+		failed := Failed{Key: e.Key, Goal: plan.Goal, Repo: plan.Repo, At: ended}
+		if plan.Failure != nil {
+			failed.Why = plan.Failure.Text
+		}
+		m.opts.NoPlan(failed)
+	}
+}
+
+// modified is when a file was last written, if it is there.
+func modified(path string) (time.Time, bool) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return info.ModTime(), true
+}
+
 // Ended is told the end of every run.* command and of a triage's approvals (command.Plans): a plan that
 // `forge run plan` made joins the list, and so does one an approval made; a discarded one leaves it. It
 // answers the key of the plan the command made or acted on.
@@ -379,7 +494,9 @@ func (m *Manager) Ended(kind, key string, state command.State) string {
 		if json.Unmarshal([]byte(stdout(state)), &printed) != nil || !filepath.IsAbs(printed.PlanDir) {
 			return key
 		}
-		return m.Remember(printed.PlanDir)
+		made := m.Remember(printed.PlanDir)
+		m.forgetGone() // the one that it took the place of
+		return made
 	case "triage.apply":
 		if dir := planDirOf(stdout(state)); dir != "" {
 			return m.Remember(dir)

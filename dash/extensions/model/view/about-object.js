@@ -216,11 +216,12 @@ export class AboutObject {
   file(object) {
     const { studio } = this
     const made = studio.builder.of(object, studio.scene)
+    const wrong = made.error ?? made.note
     const has = filled(FILE, object)
     const parts = [...new Set([has.part, ...(made.parts ?? [])])].filter(Boolean)
     const other = (event) => studio.bridge.menu(event.currentTarget, studio.library.files.slice(0, 60).map(({ path }) => ({ title: path, checked: path === has.file, run: () => studio.attempt(() => this.set('File', { file: path, part: null, alone: null })) })))
     return html`<section class="fd-section"><h3>From a file</h3>
-      ${made.error ? html`<p class="wrong">${made.error.replace(`${object.name}: `, '')}</p>` : nothing}
+      ${wrong ? html`<p class="wrong">${wrong.replace(`${object.name}: `, '')}</p>` : nothing}
       ${row('File', html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" title=${has.file} ?disabled=${studio.readOnly} @click=${other}><span>${baseOf(has.file ?? 'None')}</span></button>`, FILE.file.about)}
       ${parts.length > 1 || has.part ? row('Part', choice({ label: 'Part', disabled: studio.readOnly, value: has.part ?? '', options: [{ value: '', title: 'All of it' }, ...parts.map((name) => ({ value: name, title: name }))], set: (part) => this.set('Part', { part: part || null, alone: null }) }), FILE.part.about) : nothing}
       ${row('Size', number({ tip: 'Size', unit: 'm', value: has.size || null, min: 0, clearable: true, placeholder: 'as it is', disabled: studio.readOnly, set: (value, now) => this.set('Size', { size: value || null }, now) }), FILE.size.about)}

@@ -11,6 +11,7 @@ import { Add } from './view/add.js'
 import { Balls } from './view/balls.js'
 import { Broken } from './view/broken.js'
 import { Bar } from './view/bar.js'
+import { carried, listed } from './view/carried.js'
 import { COMMANDS, command, copied, press, removePicked } from './view/commands.js'
 import * as files from './view/files.js'
 import { openHelp } from './view/help.js'
@@ -59,7 +60,7 @@ const balls = new Balls(stage, () => {
   studio.draw('panes')
   if (adding.opened) adding.draw()
 })
-const adding = new Add(studio, balls, { file: () => chooseFile((list) => files.bring(studio, list)), project: (anchor) => forge.menu(anchor, files.projectMenu(studio)) })
+const adding = new Add(studio, balls, { file: () => choose(into), project: (anchor) => forge.menu(anchor, files.projectMenu(studio)) })
 studio.openAdd = (anchor) => adding.open(anchor ?? middleOfView())
 studio.openHelp = openHelp
 const middleOfView = () => {
@@ -117,22 +118,39 @@ const plays = new Plays($('wall'), { find: (el) => wall.moving(el), tools: () =>
 // fresh makes a new model: an empty one, a starter, or one of a file.
 async function fresh(id) {
   const { went } = studio
-  if (id === 'file') return chooseFile((list) => files.dropped(studio, list))
+  if (id === 'file' || id === 'folder') return choose(alone, id === 'folder')
   if (id === 'empty') return files.fresh(studio, 'Untitled')
   const { title } = STARTERS.find((one) => one.id === id)
   return files.fresh(studio, title, await starterOf(id), went)
 }
 
-// chooseFile asks for files, and hands them over.
-function chooseFile(then) {
-  const input = Object.assign(document.createElement('input'), { type: 'file', accept: '.glb,.gltf,.obj,.svg,.png,.jpg,.jpeg,.webp', multiple: true })
-  input.addEventListener('change', () => studio.attempt(() => then([...input.files])))
-  input.click()
-}
-// What is let go of over a model comes into it. Elsewhere, and over what only shows, each file becomes a model of its own.
+// What a person hands over comes into the open model, or each file becomes a model of its own.
+const into = (list, spot) => files.bring(studio, list, spot)
+const alone = (list) => files.dropped(studio, list)
+// What is let go of over a model comes into it, and elsewhere, also over what only shows, it stands alone.
 const inModel = () => !!studio.doc && !studio.doc.fixed
 const takes = () => studio.loaded && !(inModel() ? studio.readOnly : studio.locked)
-const taken = (list, spot) => (inModel() ? files.bring(studio, list, spot) : files.dropped(studio, list))
+
+// takeIn has one of the two take files in. Where the folder that they lie in would do and they do not, a line over the view
+// says so and offers to choose it.
+const takeIn = (list, take, spot) =>
+  studio.attempt(async () => {
+    studio.wanted = null
+    try {
+      await take(await list, spot)
+    } catch (error) {
+      if (!error.folder) throw error
+      studio.wanted = { why: error.message, went: studio.went, choose: () => choose(take, true, spot) }
+      studio.draw()
+    }
+  })
+
+// choose asks for files, or for a folder with all that is in it, and has them taken in.
+function choose(take, folder = false, spot) {
+  const input = Object.assign(document.createElement('input'), { type: 'file', ...(folder ? { webkitdirectory: true } : { accept: '.glb,.gltf,.bin,.obj,.mtl,.svg,.png,.jpg,.jpeg,.webp', multiple: true }) })
+  input.addEventListener('change', () => takeIn(listed(input.files), take, spot))
+  input.click()
+}
 
 // ---- drawing it
 
@@ -176,7 +194,7 @@ function draw(part) {
   render(place === 'edit' ? wrong() : nothing, $('wrong'))
   wall.draw()
   plays.look()
-  render([files.readyLine(studio), theirs.line()], $('told'))
+  render([files.readyLine(studio), files.folderLine(studio), theirs.line()], $('told'))
   return tell()
 }
 
@@ -210,7 +228,7 @@ function actions() {
     { id: 'undo', title: 'Undo', icon: 'undo', disabled: !undo || studio.locked },
     { id: 'redo', title: 'Redo', icon: 'redo', disabled: !redo || studio.locked },
     ...(exports.length ? [{ id: 'export', title: 'Export the model', icon: 'share', label: 'Export', menu: exports.map((one, i) => (one ? { id: `${i}`, title: one.title, icon: one.icon, disabled: one.disabled } : { separator: true })) }] : []),
-    { id: 'new', title: 'New model', icon: 'plus', label: 'New model', primary: !doc, disabled: studio.locked, menu: [{ id: 'empty', title: 'Empty', icon: 'box' }, ...STARTERS.map(({ id, title }) => ({ id, title })), { separator: true }, { id: 'file', title: 'From a file', icon: 'folder-input' }] },
+    { id: 'new', title: 'New model', icon: 'plus', label: 'New model', primary: !doc, disabled: studio.locked, menu: [{ id: 'empty', title: 'Empty', icon: 'box' }, ...STARTERS, { separator: true }, { id: 'file', title: 'From a file', icon: 'folder-input' }, { id: 'folder', title: 'From a folder', icon: 'folder' }] },
   ]
 }
 
@@ -321,7 +339,7 @@ document.addEventListener('cut', clipped(async () => {
   await forge.ui.copy({ text: copied(studio) })
   removePicked(studio)
 }))
-document.addEventListener('paste', clipped((data) => (studio.readOnly ? undefined : data.files.length ? taken([...data.files]) : files.paste(studio, data.getData('text/plain')))))
+document.addEventListener('paste', clipped((data) => (studio.readOnly ? undefined : data.files.length ? takeIn(listed(data.files), inModel() ? into : alone) : files.paste(studio, data.getData('text/plain')))))
 
 const carries = (event) => event.dataTransfer?.types.includes('Files')
 // lands is where files come down that are carried over the view: { at }, or null. A ring shows it.
@@ -345,7 +363,7 @@ document.addEventListener('drop', (event) => {
   if (!carries(event) || event.defaultPrevented) return
   event.preventDefault()
   const spot = lands(event)
-  if (takes()) studio.attempt(() => taken([...event.dataTransfer.files], spot))
+  if (takes()) takeIn(carried(event.dataTransfer), inModel() ? into : alone, spot)
 })
 
 // ---- what the page keeps: how it was left
@@ -408,13 +426,7 @@ function openFile({ file, run }) {
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
-forge.on('files.changed', ({ paths = [] }) => {
-  if (paths.some(files.isPicture)) {
-    stage.pictures.forget()
-    stage.update()
-  }
-  return studio.attempt(() => studio.reload())
-})
+forge.on('files.changed', ({ folder, paths = [] }) => studio.attempt(() => studio.reload(folder === '.' ? paths : paths.map((path) => `${folder}/${path}`))))
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
 forge.on('visible.changed', (now) => void ({ visible } = now))

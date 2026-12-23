@@ -7,6 +7,22 @@ import (
 	"time"
 )
 
+// Start starts cmd, which Group was told of, and keeps what Stop needs to find everything that it starts. Wait ends
+// that.
+func Start(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	keep(cmd)
+	return nil
+}
+
+// Wait waits for a command that Start started.
+func Wait(cmd *exec.Cmd) error {
+	defer letGo(cmd)
+	return cmd.Wait()
+}
+
 // Stop ends cmd's process and everything it started: a polite signal first where the system has one,
 // then, after grace, a kill. It waits for the process and returns once it is gone.
 func Stop(cmd *exec.Cmd, done <-chan struct{}, grace time.Duration) {
@@ -14,6 +30,7 @@ func Stop(cmd *exec.Cmd, done <-chan struct{}, grace time.Duration) {
 		return
 	}
 	terminateTree(cmd.Process.Pid)
+	endKept(cmd)
 	select {
 	case <-done:
 		return

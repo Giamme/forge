@@ -103,8 +103,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
     writeFileSync(at(path), content)
   }
   const git = (...args) => {
-    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8' })
-    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr}`)
+    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8', timeout: 60_000 })
+    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr || got.error}`)
     return got.stdout.trim()
   }
 

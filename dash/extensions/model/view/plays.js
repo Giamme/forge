@@ -20,7 +20,7 @@ export class Plays {
     Object.assign(this, { find, tools, ratio })
     this.pointed = null // the elements that the pointer and the keyboard are on
     this.focused = null
-    this.now = null // what plays: { at, key, frame, world, canvas }
+    this.now = null // what plays: { at, key, frame, canvas, end }
     this.timer = 0
     el.addEventListener('pointerover', ({ target, pointerType }) => pointerType !== 'touch' && this.look({ pointed: target }))
     el.addEventListener('pointerleave', () => this.look({ pointed: null }))
@@ -38,15 +38,15 @@ export class Plays {
     this.now = null
     clearTimeout(this.timer)
     if (!one || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const now = (this.now = { ...one, frame: 0, world: null, canvas: null })
+    const now = (this.now = { ...one, frame: 0, canvas: null, end: null })
     this.timer = setTimeout(() => this.begin(now).catch(() => {}), RESTS) // what does not read says so on its card
   }
 
   end(now) {
     if (!now?.canvas) return
-    const { canvas, world, frame } = now
+    const { canvas, frame, end } = now
     cancelAnimationFrame(frame)
-    world.dispose()
+    end()
     now.canvas = null
     canvas.toggleAttribute('data-gone', true)
     setTimeout(() => canvas.remove(), FADES)
@@ -57,14 +57,14 @@ export class Plays {
     if (!tools) return
     const clips = Object.values((now.scene = await now.read()).clips)
     if (!clips.length || now !== this.now) return
-    const { world, eye } = await staged(tools, now.scene)
-    if (now !== this.now) return world.dispose()
+    const { world, eye, end } = await staged(tools, now.scene)
     const { painter } = tools
+    if (now !== this.now) return end()
     // The small picture fills its place, and so does this.
     const { clientWidth, clientHeight } = now.at
     const height = Math.round(Math.max(clientHeight, (clientWidth * HIGH) / WIDE) * Math.min(this.ratio(), 2)) || HIGH
     const canvas = Object.assign(document.createElement('canvas'), { className: 'plays', width: Math.round((height * WIDE) / HIGH), height })
-    Object.assign(now, { world, canvas })
+    Object.assign(now, { canvas, end })
     const size = { width: canvas.width, height, ...(painter.soft ? { samples: 1 } : { samples: 24, within: LIGHT }) }
     let [i, count, best, since, free, until] = [0, 0, 0, null, 0, 0]
     const tick = (time) => {

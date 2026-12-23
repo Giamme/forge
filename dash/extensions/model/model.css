@@ -477,6 +477,10 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.strip[data-whole] > span {
+  text-wrap: balance;
+  white-space: normal;
+}
 .strip b {
   color: var(--fd-ink-strong);
   font-weight: 600;

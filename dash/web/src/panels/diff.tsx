@@ -83,6 +83,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   const where = whereOf(url, run)
   const detail = useMemo(() => live.value && inFolders(live.value), [live.value])
   const show = (next: string) => selection.pickDiff({ run: run.key, url: next })
+  const some = !!detail?.available && detail.files.length + detail.findings.length > 0
   // Which tasks changed each file of the whole.
   const [touched] = useRead(where?.kind === 'run' ? `/api/runs/${run.key}/files` : null, FilesAnswer, run.updated)
   const authors = useMemo<Authors | null>(() => {
@@ -100,7 +101,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
   if (instead) return <RunDiff key={instead} run={run} url={diffURL.task(run.key, instead)} pick={null} picked={instead} />
   return (
     <div data-slot="diff" className="flex h-full min-h-0 flex-col [container-type:inline-size]">
-      <Sources run={run} url={url} where={where} detail={detail} picked={picked} at={detail?.available ? at : NOWHERE} steps={steps} onShow={show} />
+      <Sources run={run} url={url} where={where} detail={detail} picked={picked} at={some ? at : NOWHERE} steps={steps} onShow={show} />
       {review?.outdated && (
         <p className="m-0 border-b border-rule px-3 py-1.5 mono-meta text-warn-ink">
           {review.merged_since.length
@@ -110,7 +111,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
       )}
       {!detail ? (
         <Reading what="the diff" error={live.error} />
-      ) : !detail.available ? (
+      ) : !some ? (
         <NoDiff run={run} detail={detail} task={where?.task ?? null} onShow={show} />
       ) : (
         <DiffView key={url} url={url} detail={detail} authors={authors} pick={pick} onReached={(seq) => selection.reachedDiff(seq)} onAt={setAt} ref={steps} />
@@ -504,7 +505,6 @@ function DiffView({ url, detail, authors, pick, onReached, onAt, ref }: DiffView
             </div>
           </div>
         )}
-        {!files.length && !model.findings.length && <Say>This diff changes nothing.</Say>}
         {cut && <p className="m-0 px-3 py-1.5 text-body text-warn-ink">{cut}</p>}
         {files.length > 1 && model.odd.length > 0 && <OddFiles files={files} odd={model.odd} onGo={goFile} />}
         {virtual ? (

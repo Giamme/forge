@@ -234,7 +234,7 @@ describe('Needs you', () => {
   const failedRun = (key = 'f1', over: Parameters<typeof runSummary>[0] = {}) =>
     runSummary({ key, goal: 'A cart for the shop', counts: { FAIL: 1 }, task_count: 1, task_statuses: [failedStatus], updated: hour(), ...over })
   const failedDetail = (key = 'f1') =>
-    runDetail({ key, goal: 'A cart for the shop', counts: { FAIL: 1 }, task_count: 1, updated: hour(), tasks: [task({ id: 'cart', title: 'The cart', status: 'FAIL', merged_at: null, stopped: { why: 'empty' }, attempts_total: 3 })] })
+    runDetail({ key, goal: 'A cart for the shop', counts: { FAIL: 1 }, task_count: 1, updated: hour(), tasks: [task({ id: 'cart', title: 'The cart', status: 'FAIL', merged_at: null, stopped: { why: 'same' }, attempts_total: 3 })] })
   const stopped = (key: string) => document.querySelector<HTMLElement>(`[data-stopped="${key}"]`)
 
   it('says why a run stopped, and tries its task again from here', async () => {

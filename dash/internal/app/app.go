@@ -274,10 +274,10 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 
 	// New run: the plans the app started, which forge plans in the background.
-	planned := planManager(found, stateDir, hub, fetch, logger)
+	planned := planManager(found, stateDir, hub, fetch, center, logger)
 
 	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
-	talks := chatManager(found, hub)
+	talks := chatManager(found, hub, center)
 
 	// Every change the app makes is a command the user saw first.
 	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
@@ -357,7 +357,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(6)
+	running.Add(8)
 	go func() {
 		defer running.Done()
 		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
@@ -369,6 +369,14 @@ func Run(ctx context.Context, cfg Config) error {
 	go func() {
 		defer running.Done()
 		center.Run(ctx) // looks at each run list the poller reads
+	}()
+	go func() {
+		defer running.Done()
+		planned.Follow(ctx) // until each planning ended
+	}()
+	go func() {
+		defer running.Done()
+		talks.Follow(ctx) // until each answer came
 	}()
 	go func() {
 		defer running.Done()
@@ -670,13 +678,13 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return "", "", err
 	}
 	done := make(chan struct{})
 	var err error
 	go func() {
-		if err = cmd.Wait(); errors.Is(err, exec.ErrWaitDelay) {
+		if err = proc.Wait(cmd); errors.Is(err, exec.ErrWaitDelay) {
 			err = nil // it ended well, and all it said is there
 		}
 		close(done)

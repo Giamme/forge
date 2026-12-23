@@ -118,7 +118,9 @@ describe('nowText', () => {
 
   it('says how a task ended, and why when it stopped', () => {
     expect(nowText(task(), NOW)).toEqual({ text: 'Merged', tone: 'done' })
-    expect(nowText(task({ status: 'FAIL', stopped: { why: 'empty' }, attempts_total: 3 }), NOW)).toEqual({ text: 'Failed', detail: 'changed nothing new on the last of its 3 tries', tone: 'done' })
+    expect(nowText(task({ status: 'FAIL', stopped: { why: 'same' }, attempts_total: 3 }), NOW)).toEqual({ text: 'Failed', detail: 'changed nothing new on the last of its 3 tries', tone: 'done' })
+    expect(nowText(task({ status: 'FAIL', stopped: { why: 'empty' }, attempts_total: 3 }), NOW)).toEqual({ text: 'Changed nothing', detail: 'after 3 tries', tone: 'done' })
+    expect(nowText(task({ status: 'FAIL', stopped: { why: 'empty' }, attempts_total: 1, attempt: 1 }), NOW)).toEqual({ text: 'Changed nothing', detail: undefined, tone: 'done' })
     expect(nowText(task({ status: 'FAIL', trail: [], attempts_total: 1 }), NOW)).toMatchObject({ text: 'Failed', detail: 'its review' })
     expect(nowText(task({ status: 'ERROR' }), NOW)).toMatchObject({ text: 'Stopped', detail: 'with an error' })
     expect(nowText(task({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['a.py', 'b.py', 'c.py'] } }), NOW)).toMatchObject({ text: 'Merge conflict', detail: 'in a.py and 2 more' })

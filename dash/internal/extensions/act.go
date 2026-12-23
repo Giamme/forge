@@ -316,13 +316,13 @@ func runAct(ctx context.Context, act Act) (ActResult, *CallError) {
 	cmd.WaitDelay = stopGrace
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return ActResult{}, callError(KindUnavailable, "%s did not start: %v", filepath.Base(act.Shown[0]), err)
 	}
 	done := make(chan struct{})
 	waited := make(chan error, 1)
 	go func() {
-		waited <- cmd.Wait()
+		waited <- proc.Wait(cmd)
 		close(done)
 	}()
 	timer := time.NewTimer(act.Timeout)

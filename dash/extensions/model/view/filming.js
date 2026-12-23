@@ -43,8 +43,8 @@ export function openFilming(studio) {
     const own = (job = { done: 0, count: 0, made: null, wrong: null })
     draw()
     try {
-      await Promise.all([studio.builder.ready(scene), stage.pictures.ready(scene)])
-      const made = await filmed({ painter: stage.painter, builder: studio.builder, pictures: stage.pictures }, scene, {
+      await Promise.all([studio.builder.ready(scene), studio.pictures.ready(scene)])
+      const made = await filmed({ painter: stage.painter, builder: studio.builder, pictures: studio.pictures }, scene, {
         ...size(),
         clip: clip(),
         from,

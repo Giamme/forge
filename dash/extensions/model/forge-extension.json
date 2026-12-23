@@ -746,7 +746,7 @@
     "runs": "read",
     "programs": ["git"],
     "folders": ["models"],
-    "files": { "read": ["svg", "png", "jpg", "jpeg", "webp"], "write": ["glb", "gltf", "obj"] }
+    "files": { "read": ["svg", "png", "jpg", "jpeg", "webp", "bin", "mtl"], "write": ["glb", "gltf", "obj"] }
   },
   "capabilities": ["wasm", "workers", "large-files", "clipboard"]
 }

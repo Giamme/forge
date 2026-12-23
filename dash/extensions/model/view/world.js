@@ -6,6 +6,7 @@ import { MATERIAL, PLAIN, isBright } from '../doc/looks.js'
 import { LIGHT, find, kindOf } from '../doc/scene.js'
 import { copiesOf, linesFor, localOf, turnToward } from '../geo/build.js'
 import { NOTHING, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, product, turnOf } from '../geo/vec.js'
+import { picturesOn } from '../in/files.js'
 import { looksOf } from '../out/glb.js'
 import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
 
@@ -34,6 +35,7 @@ export class World {
     this.scene = null
     this.forms = new Map()
     this.looks = new Map()
+    this.maps = new WeakMap() // a material -> what its picture is, where it has one of the project's
     this.posed = null
     this.lamps = [] // the scene's own lights
   }
@@ -50,6 +52,7 @@ export class World {
     this.lamps = []
     this.sync(this.root, scene.objects, null, anew, false)
     this.tidy()
+    this.paint()
     this.root.updateMatrixWorld(true)
     const pose = this.posed
     this.posed = null
@@ -165,8 +168,7 @@ export class World {
 
   material(look, open, coloured) {
     const key = look.three ?? JSON.stringify([look, open, coloured, this.mode === 'wire'])
-    const known = this.looks.get(key)
-    if (known && (!look.map || known.map)) return known
+    if (this.looks.has(key)) return this.looks.get(key)
     if (look.three) return this.brought(key, look, coloured)
     const l = filled(MATERIAL, look ?? PLAIN)
     const material = new MeshPhysicalMaterial({
@@ -188,16 +190,23 @@ export class World {
     })
     if (l.sheen) material.sheenColor = new Color(l.color).multiplyScalar(0.6).addScalar(0.3)
     if (l.opacity < 1) Object.assign(material, { transparent: true, opacity: l.opacity, depthWrite: l.opacity > 0.5 })
-    if (l.map) {
-      const map = this.picture(l.map)
-      if (map) material.map = map
-    }
+    if (l.map) this.maps.set(material, l.map)
     // Edges drawn on a surface need it to stand back a hair.
     if (this.mode === 'lines') Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
     this.patch(material)
-    if (known) known.dispose()
     this.looks.set(key, material)
     return material
+  }
+
+  // paint has the materials show their pictures as they are now: one may come, change or go long after its material was made.
+  paint() {
+    for (const material of this.looks.values()) {
+      if (!this.maps.has(material)) continue
+      const map = this.picture(this.maps.get(material)) ?? null
+      if (material.map === map) continue
+      material.needsUpdate = !material.map || !map // it is drawn in another way with one than without
+      material.map = map
+    }
   }
 
   // brought is a material as the file has it that it came with.
@@ -464,9 +473,13 @@ export class World {
     return out
   }
 
-  dispose() {
+  // dispose has the card let go of all of it: of the pictures on materials too, where nothing else shows them.
+  dispose({ pictures = false } = {}) {
     for (const form of this.forms.values()) form.dispose()
-    for (const material of this.looks.values()) material.dispose()
+    for (const material of this.looks.values()) {
+      if (pictures) for (const one of picturesOn(material)) one.dispose()
+      material.dispose()
+    }
     for (const lamp of this.lamps) lamp.dispose?.()
     this.lineLook?.dispose()
     this.ghostLook?.dispose()

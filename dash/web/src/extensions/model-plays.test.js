@@ -1,6 +1,7 @@
 // The first page of Model, where what moves plays its movements under the pointer or the keyboard: when it begins and
 // ends, that it is as the model is now, and that it leaves a machine time for the page.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Pictures } from '../../../extensions/model/view/pictures.js'
 import { Plays } from '../../../extensions/model/view/plays.js'
 import { sceneOf } from './model-kit.js'
 
@@ -50,7 +51,7 @@ function opened(scenes, { soft = false, takes = 1, tools = true } = {}) {
       const card = el?.closest('button')
       return card && { at: card.querySelector('i'), key: keys[card.dataset.name], read: () => read(card.dataset.name) }
     },
-    tools: () => (tools ? { painter, pictures: { ready: async () => {}, texture: () => null }, join: null, load: null } : null),
+    tools: () => (tools ? { painter, bytes: null, join: null, load: null } : null),
   })
   const card = (name) => document.querySelector(`[data-name="${name}"]`)
   const hand = (type, el, more = {}) => el.dispatchEvent(Object.assign(new Event(type, { bubbles: type !== 'pointerleave' }), { pointerType: 'mouse', ...more }))
@@ -72,9 +73,10 @@ it('plays where the pointer rests, one movement after the other, and is gone whe
   expect([when(0.5)[0], when(0.9)[0]]).toEqual([expect.closeTo(20, -1), expect.closeTo(36, -1)])
   expect([when(1.3), when(1.8), when(2.2)]).toEqual([[0, expect.closeTo(0.6, 0)], [0, 1], [0, 1]]) // it hops, and is seen up there
   expect(when(2.9)[0]).toBeGreaterThan(5) // and leans again
+  const clear = vi.spyOn(Pictures.prototype, 'clear')
   page.leave()
   const count = page.drew.length
-  expect(page.shows()).toEqual([])
+  expect([page.shows(), clear.mock.calls.length]).toEqual([[], 1]) // and so are the pictures on its materials
   await page.after(400)
   expect([page.drew.length, document.querySelectorAll('.plays').length]).toEqual([count, 0])
 })
