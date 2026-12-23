@@ -18,6 +18,7 @@ import test_triage
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import forge_registry  # noqa: E402
 from forge_findings import apply as approval, store, triage  # noqa: E402
 
 PLAN = test_triage.PLAN
@@ -234,6 +235,7 @@ class PlanTests(ApplyBase):
         out = self.ok(self.apply("p1"))
         target = self.default_dir()
         self.assertEqual(out["plan_dir"], str(target))
+        self.assertEqual((target / "goal.txt").read_text(), "Guard\n", "its name in the lists of runs")
         self.assertTrue(out["next"].startswith(f"bash scripts/forge-parallel.sh plan {target} --repo "))
         self.assertIn(self.repo.name, out["next"])
         request = (target / "request.md").read_text()
@@ -246,7 +248,7 @@ class PlanTests(ApplyBase):
         self.assertIn("## The whole request", prompt)
         self.assertIn("Guard the empty list.", prompt.split("## The whole request")[1])
         self.assertEqual(sorted(p.name for p in target.iterdir() if not p.name.startswith(".")),
-                         ["request.md", "tasks", "tasks.tsv"])
+                         ["goal.txt", "request.md", "tasks", "tasks.tsv"])
         self.assertEqual(self.stored()[0]["plan_dir"], str(target))
         self.assertEqual(self.stored()[0]["state"], "applied")
         self.assertEqual(self.entry(self.fp1)["note"], f"in plan {target}")
@@ -339,6 +341,62 @@ class PlanTests(ApplyBase):
         self.assertEqual(self.stored()[0]["state"], "applied")
         self.assertEqual(self.entry(self.fp1)["note"], text)
         self.assertEqual(self.entry(self.fp2)["note"], f"in plan {self.default_dir()}")
+
+    def prepared(self, pid="p1", profile="balanced", n=1):
+        """`apply --prepare` with `profile` as the default one, or with none."""
+        config = self.tmp / "config" / "forge"
+        config.mkdir(parents=True, exist_ok=True)
+        (config / "decide.json").write_text(json.dumps(
+            {"version": 1, "features": {"retro": "on"}, **({"default_profile": profile} if profile else {})}))
+        env = {**os.environ, "FORGE_RUN_REGISTRY": "on"}
+        hash_ = next(p["hash"] for p in self.stored(n) if p["id"] == pid)
+        return self.cli("apply", str(self.repo), str(n), pid, "--approve", hash_, "--json", "--prepare", env=env)
+
+    def registered(self):
+        found = forge_registry.runs_registry(self.repo)
+        return [line for line in found.read_text().splitlines() if "/plans/" in line] if found.is_file() else []
+
+    def test_a_prepared_plan_only_waits_to_be_started(self):
+        self.make([self.plan_proposal()])
+        done = self.prepared()
+        out = self.ok(done)
+        target = self.default_dir()
+        self.assertEqual((out["plan_dir"], out["next"]), (str(target), f"forge run start {target}"))
+        self.assertIn("This notice is shown once per user.", done.stderr, "what the plan step says once is passed on")
+        shown = subprocess.run([sys.executable, str(ROOT / "scripts" / "forge-run.py"), "show", str(target)],
+                               capture_output=True, text=True, timeout=60)
+        plan = json.loads(shown.stdout)
+        self.assertEqual((plan["state"], plan["waves"], plan["goal"]), ("waiting", 1, "Guard"))
+        self.assertEqual(os.path.realpath(plan["repo"]), os.path.realpath(self.repo))
+        task = plan["tasks"][0]
+        self.assertEqual((task["id"], task["wave"]), ("guard-empty", 1))
+        self.assertNotIn(task["dwarf"], ("-", "UNASSIGNED"))
+        self.assertEqual([os.path.realpath(line) for line in self.registered()], [os.path.realpath(target)])
+        self.assertFalse((target / "run.start").exists(), "nothing was started")
+
+    def test_a_plan_with_no_model_for_its_tasks_stays_pending_and_leaves_nothing(self):
+        self.make([self.plan_proposal()])
+        self.refused(self.prepared(profile=None), "no default profile says which models do its tasks")
+        self.assertFalse(self.default_dir().exists())
+        self.assertEqual(self.registered(), [])
+        self.assertEqual(self.stored()[0]["state"], "pending")
+        self.assertNotIn("plan_dir", self.stored()[0])
+        self.assertIsNone(self.entry(self.fp1))
+        self.ok(self.prepared())   # with a profile it goes on
+
+    def test_prepare_says_nothing_to_the_other_kinds(self):
+        self.make([{"kind": "tag", "fps": [self.fp1], "tags": ["ui"]}])
+        out = self.ok(self.prepared())
+        self.assertEqual((out["changed"], "plan_dir" in out), ([self.fp1], False))
+
+    def test_what_an_approval_stopped_midway_left_is_not_in_the_way(self):
+        self.make([self.plan_proposal()])
+        left = self.default_dir()
+        left.mkdir(parents=True)
+        (left / "request.md").write_text("half of it")
+        out = self.ok(self.apply("p1"))
+        self.assertEqual(out["plan_dir"], f"{left}-2")
+        self.assertEqual((left / "request.md").read_text(), "half of it")
 
     def test_the_plan_dir_can_be_planned_by_the_next_command(self):
         self.make([self.plan_proposal()])
