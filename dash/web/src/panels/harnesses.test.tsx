@@ -46,7 +46,7 @@ describe('Harnesses', () => {
     expect(within(row('openclaude')).getByRole('img', { name: 'forge not linked' })).toBeInTheDocument()
     expect(within(row('openclaude')).getByRole('button', { name: 'Link forge openclaude' })).toBeInTheDocument()
     expect(within(row('antigravity')).getByText('Not installed')).toBeInTheDocument()
-    expect(within(row('antigravity')).getByRole('img', { name: 'not installed' })).toBeInTheDocument()
+    expect(within(row('antigravity')).queryByRole('img')).toBeNull() // its lamp would say those words again
     expect(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' })).toBeInTheDocument()
     expect(within(row('grok')).getByText('1')).toBeInTheDocument() // one model in forge's registry
     expect(screen.getByText('Checked for new versions 9 min ago')).toBeInTheDocument()

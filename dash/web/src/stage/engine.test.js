@@ -199,6 +199,57 @@ describe("a label's print", () => {
   })
 })
 
+describe('the colours of the page', () => {
+  // pen is a canvas that notes how a lamp is drawn: a disc is filled, a ring is only its line
+  function pen() {
+    const drawn = []
+    const x = new Proxy({}, { get: (own, name) => own[name] ?? (() => ['fill', 'stroke'].includes(name) && drawn.push([name, own[`${name}Style`]])) })
+    return { x, drawn }
+  }
+  let sheet
+  beforeEach(() => {
+    sheet = document.head.appendChild(document.createElement('style'))
+    sheet.textContent = '.st-pass { --st: lime } .st-waiting { --st: red; --st-fill: transparent }'
+    document.body.append(host)
+  })
+  afterEach(() => {
+    sheet.remove()
+    host.remove()
+  })
+  const lamps = (own) =>
+    ['PASS', 'waiting'].map((state) => {
+      const { x, drawn } = pen()
+      own.lamp(x, 1, 0, 0, 3, state)
+      return drawn
+    })
+  const hex = (name) => `#${new THREE.Color(name).getHexString()}`
+
+  it('make a state hollow in 3D whose lamp is, where the page asks for it', async () => {
+    const asIs = await createEngine(host)
+    expect(['PASS', 'waiting'].map(asIs.isHollow)).toEqual([false, false])
+    expect(lamps(asIs)).toEqual([[['fill', hex('lime')]], [['fill', hex('red')]]])
+    asIs.dispose()
+
+    host.style.setProperty('--stage-hollow', '1')
+    const own = await createEngine(host)
+    expect(['PASS', 'waiting'].map(own.isHollow)).toEqual([false, true])
+    expect(lamps(own)).toEqual([[['fill', hex('lime')]], [['stroke', hex('red')]]])
+    own.dispose()
+  })
+
+  it('give what is picked an edge of its own; without one it has the accent', async () => {
+    host.style.setProperty('--stage-accent', 'orange')
+    const asIs = await createEngine(host)
+    expect([asIs.PALC.acc, asIs.PALC.pick]).toEqual([hex('orange'), hex('orange')])
+    asIs.dispose()
+
+    host.style.setProperty('--stage-picked', 'navy')
+    const own = await createEngine(host)
+    expect([own.PALC.acc, own.PALC.pick]).toEqual([hex('orange'), hex('navy')])
+    own.dispose()
+  })
+})
+
 describe("a label of the screen's size", () => {
   // where the label stands on the canvas of 800 by 600: its left edge and its foot, in pixels
   function edges({ mesh }) {

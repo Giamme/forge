@@ -2,7 +2,7 @@
 // the frame names, over whatever is there, so a menu in a small panel is not cut at the panel's edge. A
 // frame in a window of its own has its menu in that window. ExtensionMenu is mounted once; MenuItems
 // draws the same entries under a key of the page header.
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import {
   DropdownMenu,
@@ -66,16 +66,20 @@ function FrameMenu({ menu }: { menu: OpenMenu }) {
   )
 }
 
+// Signs says what stands in front of the titles of a list, so that they are in a line: nothing or an icon where nothing
+// can be ticked, else the tick and the icon in one place, or each in its own once an entry has both.
+type Signs = 'icons' | 'one' | 'two'
+
 export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id: string): void }) {
-  // One entry with a tick gives every entry of the list its room, so the titles stand in a line.
-  const ticks = items.some((item) => item?.checked !== undefined)
+  const ticked = items.filter((item) => item?.checked !== undefined)
+  const signs = !ticked.length ? 'icons' : ticked.some((item) => item?.icon) ? 'two' : 'one'
   return items.map((item, index) => {
     if (!item) return <DropdownMenuSeparator key={index} />
     if (item.items) {
       return (
         <DropdownMenuSub key={index}>
           <DropdownMenuSubTrigger disabled={item.disabled}>
-            <Face item={item} ticks={ticks} />
+            <Face item={item} signs={signs} />
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="min-w-40">
             <MenuItems items={item.items} pick={pick} />
@@ -91,22 +95,25 @@ export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id
         {...(item.checked === undefined ? {} : { role: 'menuitemcheckbox', 'aria-checked': item.checked })}
         onClick={() => pick(item.id)}
       >
-        <Face item={item} ticks={ticks} />
+        <Face item={item} signs={signs} />
         {item.keys && <DropdownMenuShortcut>{written(item.keys)}</DropdownMenuShortcut>}
       </DropdownMenuItem>
     )
   })
 }
 
-function Face({ item, ticks }: { item: MenuEntry; ticks: boolean }) {
+function Face({ item, signs }: { item: MenuEntry; signs: Signs }) {
+  const icon = item.icon && <Icon name={item.icon} size={14} className="text-ink-2" />
+  const place = (sign: ReactNode) => (
+    <span data-slot="menu-tick" className="inline-flex w-3.5 flex-none">
+      {sign}
+    </span>
+  )
+  const tick = item.checked && <Icon name="check" size={14} />
   return (
     <>
-      {ticks && (
-        <span data-slot="menu-tick" className="inline-flex w-3.5 flex-none">
-          {item.checked && <Icon name="check" size={14} />}
-        </span>
-      )}
-      {item.icon && <Icon name={item.icon} size={14} className="text-ink-2" />}
+      {signs === 'icons' ? icon : place(tick || (signs === 'one' && icon))}
+      {signs === 'two' && place(icon)}
       <span className="min-w-0 truncate">{item.title}</span>
     </>
   )

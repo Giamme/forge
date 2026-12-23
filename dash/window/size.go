@@ -6,25 +6,26 @@ import (
 	"path/filepath"
 )
 
-// The window's size the first time it opens, and the smallest it can be made: the page's own smallest
-// (its workbench is 1024 pixels wide at least) with the header's buttons and a panel or two.
+// The window's size the first time it opens, and the smallest it can be made: half of a small screen is
+// enough for the page, which puts its panels over one another there.
 const (
 	defaultWidth  = 1440
 	defaultHeight = 900
-	minWidth      = 1024
-	minHeight     = 600
+	minWidth      = 640
+	minHeight     = 480
 	maxSide       = 16384
 )
 
-// sizeFile is where the window keeps its size, in the app's state folder.
+// sizeFile is where the window keeps its size, and the page's ground, in the app's state folder.
 const sizeFile = "window-size.json"
 
 // windowSize is the window's size when it last closed: the size it had before it was maximised, and
 // whether it was.
 type windowSize struct {
-	Width     int  `json:"width"`
-	Height    int  `json:"height"`
-	Maximised bool `json:"maximised,omitempty"`
+	Width     int    `json:"width"`
+	Height    int    `json:"height"`
+	Maximised bool   `json:"maximised,omitempty"`
+	Ground    ground `json:"ground,omitzero"` // the page's colour under everything, when it last closed
 }
 
 // loadSize is the size the window last closed with, or the first size when there is none or the file
@@ -50,6 +51,9 @@ func (s windowSize) clamped() windowSize {
 	}
 	if s.Height < minHeight || s.Height > maxSide {
 		s.Height = defaultHeight
+	}
+	if !s.Ground.valid() {
+		s.Ground = ground{}
 	}
 	return s
 }

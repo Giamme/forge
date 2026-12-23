@@ -12,6 +12,7 @@ import { usePickedProject, type ProjectRow } from '@/lib/projects'
 import { orderRuns, runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, taskLook } from '@/lib/status'
 import { useNow } from '@/lib/time'
+import { saysMore } from '@/lib/words'
 import { useCommands, useSelection } from './context'
 
 // How many runs or tasks a pick lists before "All runs".
@@ -72,7 +73,7 @@ export function PickTask({ run, what }: { run: RunDetail; what: string }) {
             <PickItem key={task.id} onClick={() => selection.pickTask(task.id, run.key)}>
               <Lamp state={look.lamp} label={look.word} />
               <span className="flex-none font-mono text-[12px] text-muted-foreground">{task.id}</span>
-              <span className="min-w-0 flex-1 truncate">{task.title}</span>
+              <span className="min-w-0 flex-1 truncate">{saysMore(task.id, task.title)}</span>
             </PickItem>
           )
         })}

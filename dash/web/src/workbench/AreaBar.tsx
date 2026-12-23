@@ -4,6 +4,8 @@
 // last was in it, or its root when it is already open. It never moves or closes a panel. The open area is a filled
 // tile with a 1 px ring. Names show in a tooltip with the key, and under the icons when the user turns "Names on the
 // bar" on (off by default). It is one stop of the Tab key, and the arrow keys move between its tiles.
+// In a low window what is between New run and the notifications scrolls: those two and Settings are always in reach.
+import { useEffect, useRef } from 'react'
 import { Icon } from '@/components/icons'
 import { Mark } from '@/components/forge/mark'
 import { Tip } from '@/components/tooltip-button'
@@ -67,6 +69,12 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
   }
   const newRun = AREA_BY_ID.new
   const settings = AREA_BY_ID.settings
+  const middle = useRef<HTMLDivElement>(null)
+  const address = store.address()
+  // The open place stays in sight. (What scrollIntoView answers, a promise in Chrome, is not for the effect to answer.)
+  useEffect(() => {
+    middle.current?.querySelector('[data-current]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [address, labels, listed])
   return (
     <nav
       ref={asOneStop}
@@ -74,11 +82,10 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
       data-slot="area-bar"
       data-labels={labels || undefined}
       onKeyDown={(event) => arrowsGo(event, TILES, { round: true })}
-      className={cn(
-        'flex flex-none flex-col items-center gap-0.5 overflow-y-auto bg-desk py-1.5 box-border [scrollbar-width:none]',
-        labels ? 'w-16' : 'w-12',
-      )}
+      className={cn('flex flex-none flex-col items-center gap-0.5 bg-desk py-1.5 box-border', labels ? 'w-16' : 'w-12')}
     >
+      {/* The corner where a Mac draws the window's buttons. It drags the window, as the rest of its top does. */}
+      <span aria-hidden="true" data-window-drag className="-mb-0.5 h-(--corner-height) w-full flex-none" />
       <a href="#/home" aria-label="Forge, home" className="mb-2 grid size-9 flex-none place-items-center no-underline transition-[filter] hover:brightness-120" onClick={(event) => (event.preventDefault(), store.goArea('home'))} tabIndex={-1}>
         <Mark lit={working > 0} />
       </a>
@@ -102,13 +109,15 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
           <Icon name="plus" size={18} />
         </a>
       </Tip>
-      {BAR_AREAS.map((def, index) => tile(def, index))}
-      <AppTiles labels={labels} />
-      <div className={cn('flex flex-none flex-col items-center gap-0.5', !listed && 'stands-by')}>
-        <span aria-hidden="true" className="my-1.5 h-px w-5 flex-none bg-rule-2" />
-        <BarViewTiles labels={labels} />
+      {/* Its ends reach 4 px further than its tiles, for the ring of one that has the keyboard. */}
+      <div ref={middle} className="-my-1 flex min-h-0 w-full flex-1 flex-col items-center gap-0.5 overflow-y-auto py-1 fades-on [scroll-padding-block:28px] [scrollbar-width:none]">
+        {BAR_AREAS.map((def, index) => tile(def, index))}
+        <AppTiles labels={labels} />
+        <div className={cn('flex flex-none flex-col items-center gap-0.5', !listed && 'stands-by')}>
+          <span aria-hidden="true" className="my-1.5 h-px w-5 flex-none bg-rule-2" />
+          <BarViewTiles labels={labels} />
+        </div>
       </div>
-      <span className="flex-1" />
       <Bell bar />
       {tile(settings)}
     </nav>

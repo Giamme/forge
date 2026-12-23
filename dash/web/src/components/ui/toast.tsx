@@ -98,7 +98,7 @@ function Toaster({ children, toastManager = toast, ...props }: ToastPrimitive.Pr
         <ToastPrimitive.Viewport
           ref={viewport}
           data-slot="toast-viewport"
-          className="pointer-events-none fixed inset-x-0 bottom-0.5 z-50 mx-auto flex w-max max-w-[min(680px,100vw-1rem)] flex-col items-center gap-1.5 outline-none"
+          className="pointer-events-none fixed inset-x-0 bottom-0.5 z-50 mx-auto flex w-max max-w-[min(680px,calc(100%-1rem))] flex-col items-center gap-1.5 outline-none"
         >
           <ToastList viewport={viewport} />
         </ToastPrimitive.Viewport>

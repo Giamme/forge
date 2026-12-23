@@ -216,6 +216,12 @@ export function aboutPanel({ kind }: Command): boolean {
   return ['undo', 'redo', 'zoom', 'split'].includes(kind) || KEY_GROUPS.some((group) => group.title === 'The active panel' && group.kinds.includes(kind))
 }
 
+// toNoPanel says whether a command leaves the panels as they are: it opens something over the page that takes the keys, or
+// sizes the whole app. Then no panel shows the ring that says where the next key goes (App.tsx).
+export function toNoPanel({ kind }: Command): boolean {
+  return kind === 'palette' || kind === 'keys' || kind === 'zoom'
+}
+
 // IN_PALETTE are the palette's own keys, for the keys sheet.
 export const IN_PALETTE: [string, string][] = [
   ['↑ ↓', 'Move through the results'],

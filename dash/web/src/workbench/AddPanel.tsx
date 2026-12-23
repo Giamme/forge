@@ -56,7 +56,7 @@ export function AddPanelFrom({ store, open, anchor, onClose }: { store: Workbenc
 
 function PanelPicker({ store, anchor, onDone }: { store: WorkbenchStore; anchor?: RefObject<Element | null>; onDone: () => void }) {
   return (
-    <PopoverContent align="end" anchor={anchor} className="max-h-[min(600px,var(--available-height))] w-[460px] max-w-[94vw] overflow-hidden">
+    <PopoverContent align="end" anchor={anchor} className="max-h-[min(600px,calc(var(--available-height)/var(--fd-zoom,0.9)))] w-[460px] max-w-[94vw] overflow-hidden">
       <PopoverTitle className="sr-only">Add a panel to this page</PopoverTitle>
       <Panels store={store} onDone={onDone} />
     </PopoverContent>
