@@ -174,12 +174,12 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 		t.Fatalf("icons: %q", got.Icons)
 	}
 	var defined []string
-	for _, name := range []string{"elements.js", "controls.js"} {
+	for _, name := range []string{"elements.js", "controls.js", "ramp.js"} {
 		source, err := os.ReadFile(filepath.Join("kit", name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range regexp.MustCompile(`define\(\s*'(fd-[a-z-]+)'`).FindAllStringSubmatch(string(source), -1) {
+		for _, m := range regexp.MustCompile(`\bdefine\(\s*'(fd-[a-z-]+)'`).FindAllStringSubmatch(string(source), -1) {
 			defined = append(defined, m[1])
 		}
 	}
@@ -192,8 +192,8 @@ func TestSchemaTextIsTheCodesOwn(t *testing.T) {
 	}
 	slices.Sort(defined)
 	slices.Sort(listed)
-	if len(defined) != 28 || !reflect.DeepEqual(defined, listed) {
-		t.Fatalf("elements.js and controls.js define %v, components.json lists %v", defined, listed)
+	if len(defined) != 29 || !reflect.DeepEqual(defined, listed) {
+		t.Fatalf("elements.js, controls.js and ramp.js define %v, components.json lists %v", defined, listed)
 	}
 }
 

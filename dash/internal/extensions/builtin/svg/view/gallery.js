@@ -204,7 +204,7 @@ export class Gallery {
   carry(data, item) {
     const { marked, entries } = this.studio
     data.setData(CARRIED, JSON.stringify(marked.has(item.id) ? entries.map((entry) => entry.path) : [item.id]))
-    data.effectAllowed = 'copyMove'
+    data.effectAllowed = 'move' // one that may do two things never ends in WebKit on Linux
   }
 }
 

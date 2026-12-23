@@ -4,12 +4,14 @@
 import { inCss, inHtml, leads } from './addresses.js'
 import * as css from './css.js'
 import { slug, unique } from './board.js'
-import { become, componentsOf, fileOf, PLACE } from './components.js'
-import { around, classesIn, dressing, find, lasting, lasts, moves, renamed, rulesIn, written } from './dress.js'
+import { become, componentsOf, fileOf, isSpot } from './components.js'
+import { asWords, dressing, find, last, lasts, moves, rulesIn, wornBy, written } from './dress.js'
 import { unlocked } from './edit.js'
 import { linkSheet, SHEET } from './links.js'
-import { classes, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
-import { addBlock, addRule, classNames, ruleAt } from './style.js'
+import { sayEach } from './looks.js'
+import { classes, elements, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
+import { around, classesIn, classNamed, compounds, lasting, renamed } from './selector.js'
+import { addBlock, addRule, classNames, dropRule } from './style.js'
 
 const pageOf = (name, links, html) => `<!doctype html>
 <html lang="en">
@@ -25,11 +27,9 @@ ${links.map((path) => `    <link rel="stylesheet" href="../${path}" />\n`).join(
 
 const isElement = (node) => node.type === 'element'
 // A browser gives these a margin of its own.
-const APART = /^(p|h[1-6]|ul|ol|dl|menu|blockquote|figure|pre|hr)$/
+const APART = /^(p|h[1-6]|ul|ol|dl|dd|menu|blockquote|figure|fieldset|pre|hr)$/
+const ofPlace = (decl) => isSpot(decl.name, decl.value)
 const asText = (decls) => decls.map((decl) => `${decl.name}: ${written(decl)}`).join('; ')
-// last keeps of declarations of the same thing the one that holds.
-const last = (decls) => [...new Map(decls.map((decl) => [decl.name, decl])).values()]
-
 // makeComponent makes an element of a frame a component, and the element its first copy. kin are the keys of others on the
 // page that are built like it (alike.js) and become copies too. It answers the component's name.
 export function makeComponent(draft, view, key, title, kin = []) {
@@ -39,10 +39,11 @@ export function makeComponent(draft, view, key, title, kin = []) {
   const taken = componentsOf(draft).map((one) => one.name)
   const name = unique(slug(title, 40) || 'component', (n) => taken.includes(n))
   const { rules, own, moved, motion } = dressing(view, [node], { tags: false, kin: like })
-  const mine = rules.filter((rule) => !rule.path)
+  // Where it stands is its copy's to say.
+  const mine = rules.filter((rule) => !rule.path).map((rule) => (rule.parts.every((part) => part.outer) ? { ...rule, decls: rule.decls.filter((decl) => !ofPlace(decl)) } : rule))
   const used = classNames(draft)
   const fresh = (base) => {
-    const id = unique(base, (one) => used.has(one))
+    const id = unique(classNamed(base, node.tag), (one) => used.has(one))
     used.add(id)
     return id
   }
@@ -52,6 +53,8 @@ export function makeComponent(draft, view, key, title, kin = []) {
   const all = [...walk(made.root)].filter(isElement).map((n, i) => ({ node: n, top: !i, copy: isCopy(n), names: classes(n) }))
   const others = elsewhere(draft, file, [node, ...like])
   const names = namesFor({ all, mine, rules, others }, name, fresh)
+  for (const it of placing(view, all)) names.set(it, [])
+  const calls = new Map([...names].filter(([, is]) => is.length).map(([was, is]) => [was, is.at(-1)]))
   for (const one of all) if (!one.copy) one.names = one.names.flatMap((it) => names.get(it) ?? [it])
   const [root] = all
   const sole = (it) => !others.has(it) && !names.has(it) && all.filter((one) => one.names.includes(it)).length === 1
@@ -62,29 +65,25 @@ export function makeComponent(draft, view, key, title, kin = []) {
   const there = leads(file, SHEET)
   const say = (selector, decls, wraps = []) => {
     const said = decls.map((decl) => [decl.name, moves(decl) ? written(decl).replace(/[^\s,]+/g, (word) => acts.get(word) ?? word) : inCss(written(decl), there)])
-    if (said.length) addRule(draft, file, selector, Object.fromEntries(said), SHEET, wraps)
+    if (said.length) addRule(draft, file, selector, Object.fromEntries(said), SHEET, wraps, { inTurn: true })
   }
   if (draft.text(SHEET) === null) draft.write(SHEET, '')
   for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => inCss(acts.has(act) ? text.replace(act, acts.get(act)) : text, there), SHEET, [])
   for (const { parts, wraps, decls } of mine) {
-    const held = parts.map((part) => ({ ...part, text: renamed(part.text, new Map([...names].map(([was, is]) => [was, is.at(-1)]))) }))
+    const held = parts.map((part) => ({ ...part, text: renamed(part.text, calls) }))
     say(around(held, parts.every((part) => part.named) ? null : theirs()), decls, wraps)
   }
   // What stood on its tags, and what only their place said of them, becomes rules, each by a class.
   const says = new Map(own.map((one) => [one.at, one.says]))
   const same = new Map()
-  let place = []
   for (const [i, one] of all.entries()) {
     const style = css.inline(value(one.node, 'style') ?? '').items.filter((item) => item.kind === 'decl')
     const placed = says.get(i) ?? []
-    const words = last([...placed.filter(lasts).flatMap((entry) => entry.left), ...style])
-    const more = placed.filter((entry) => !lasts(entry))
-    let look = words
+    let look = last([...placed.filter(lasts).flatMap((entry) => entry.left), ...style])
+    let more = placed.filter((entry) => !lasts(entry))
     if (one.top) {
-      // How far it is from others is each copy's to say: none, while it says nothing.
-      const none = APART.test(one.node.tag) ? [{ name: 'margin', value: '0' }] : []
-      place = words.filter((decl) => PLACE.test(decl.name) && !none.some((it) => it.name === decl.name && it.value === decl.value))
-      look = [...none, ...words.filter((decl) => !PLACE.test(decl.name))]
+      look = [...firstOf(view, node), ...look.filter((decl) => !ofPlace(decl))]
+      more = more.map((entry) => ({ ...entry, left: entry.left.filter((decl) => !ofPlace(decl)) })).filter((entry) => entry.left.length)
     }
     if (!look.length && !more.length) continue
     const base = `${name}-${slug(one.names[0] ?? one.node.tag)}`
@@ -101,17 +100,78 @@ export function makeComponent(draft, view, key, title, kin = []) {
 
   const dress = (more) => css.apply(made.text, all.flatMap((one) => [...(one.names.join(' ') === classes(one.node).join(' ') ? [] : setAttr(made.text, one.node, 'class', one.names.join(' ') || null)), ...more(one)]))
   const bare = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', null), ...(top ? ['id', 'data-component'].flatMap((it) => setAttr(made.text, n, it, null)) : [])])
-  const copy = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', (top && asText(place)) || null), ...(top ? setAttr(made.text, n, 'data-component', name) : [])])
+  const spots = css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && ofPlace(item))
+  const copy = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', (top && asText(spots)) || null), ...(top ? setAttr(made.text, n, 'data-component', name) : [])])
   const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== SHEET))]
   draft.write(fileOf(name), pageOf(name, [...links, SHEET], unlocked(inHtml(bare, leads(file, fileOf(name))))))
   linkSheet(draft, file, SHEET)
   const now = draft.page(file)
   draft.edit(file, replace(now.text, now.node(key), copy))
-  for (const one of kin) become(draft, file, one, name, outer(from.text, node))
-  const marks = marksOf(view, node, like, names)
-  for (const rule of [...moved, ...marks.filter((one) => one.left)].sort((a, b) => b.n - a.n)) drop(draft.sheet(file, rule.sheet.node), rule)
-  for (const { selector, decls, wraps } of marks) addRule(draft, file, selector, Object.fromEntries(decls.map((decl) => [decl.name, written(decl)])), null, wraps)
+  // Where the others stand is theirs to say, also where this one said the same.
+  const said = css.inline(value(root.node, 'style') ?? '').items.filter((item) => item.kind === 'decl' && !ofPlace(item))
+  const was = css.apply(made.text, setAttr(made.text, root.node, 'style', asText(said) || null))
+  for (const one of kin) become(draft, file, one, name, was)
+  const marks = marksOf(view, node, like, calls)
+  for (const rule of [...moved, ...marks.filter((one) => one.left)].sort((a, b) => b.n - a.n)) dropRule(draft.sheet(file, rule.sheet.node), rule)
+  for (const { selector, decls, wraps } of marks) addRule(draft, file, selector, asWords(decls), null, wraps, { inTurn: true })
+  leave(draft, view, [node, ...like], `${name}-place`, ({ path, sheet, n, text }) => !path && (moved.some((rule) => rule.sheet === sheet && rule.n === n) || classesIn(text).some((it) => names.has(it) && !names.get(it).includes(it))))
   return name
+}
+
+// firstOf is what a component says of itself before anything else: it keeps no distance from others by itself, which is each
+// copy's to say, and what stands free in it is placed by it, also where a copy stands in the flow.
+function firstOf(view, node) {
+  const holds = (at) => elements(at).some((kid) => {
+    const position = view.style(kid.key)?.position || 'static'
+    return position === 'absolute' || (position === 'static' && holds(kid))
+  })
+  const isPlaced = /^(absolute|fixed|sticky)$/.test(view.style(node.key)?.position ?? '')
+  return [...(APART.test(node.tag) ? [{ name: 'margin', value: '0' }] : []), ...(isPlaced && holds(node) ? [{ name: 'position', value: 'relative' }] : [])]
+}
+
+// leave has the copies that a component is made of stand where they stood: what the page said of that, in rules that are
+// gone or weaker now than the component's, is said by each on its tag, or by a class that is its own, or that of all who
+// stand alike, where a tag cannot say it: at some width, or in some state.
+function leave(draft, view, nodes, name, gone) {
+  const list = nodes.map((node) => ({ key: node.key, ...standing(view, node, gone) })).filter(({ words, more }) => words.length || more.length)
+  sayEach(draft, view.file, list, { name, few: Infinity })
+}
+
+const MARGINS = ['top', 'right', 'bottom', 'left'].map((side) => `margin-${side}`)
+const isMargin = (name) => name.startsWith('margin')
+const CLASS = css.weight('.a')
+
+// standing is what an element has to say of where it stands once it is a copy, past what its tag says: words are what holds
+// at any time, and more what does at some width or in some state.
+function standing(view, node, gone) {
+  const worn = wornBy(view, node)
+  const said = worn.map((entry) => ({ ...entry, left: entry.left.filter(ofPlace) }))
+  // A component of these keeps no distance by itself, whatever is said of its tag.
+  const isApart = APART.test(node.tag)
+  const isWeaker = ({ path, weight }) => weight < CLASS || (weight === CLASS && path !== null)
+  const left = said.map((entry) => ({ ...entry, left: gone(entry) ? entry.left : entry.left.filter((decl) => isApart && isWeaker(entry) && isMargin(decl.name)) }))
+  const [always, more] = [left.filter(lasts), left.filter((entry) => !lasts(entry) && entry.left.length)]
+  // What a rule of the page still says of it would win over the component, where a stronger one that is gone said otherwise.
+  const stays = worn.filter((entry) => lasts(entry) && !gone(entry) && !isWeaker(entry)).flatMap((entry) => entry.decls)
+  const isOver = (decl) => Object.entries(css.expand(decl.name, decl.value)).some(([name, to]) => stays.some((one) => ![undefined, to].includes(css.expand(one.name, one.value)[name])))
+  const looks = worn.filter((entry) => lasts(entry) && gone(entry)).flatMap((entry) => entry.left).filter((decl) => !ofPlace(decl) && isOver(decl))
+  const words = last([...(isApart ? byBrowser(view, node, said) : []), ...always.flatMap((entry) => entry.left), ...looks])
+  const margins = [...words, ...more.flatMap((entry) => entry.left)].filter((decl) => isMargin(decl.name))
+  const isNone = margins.every((decl) => /^0(px)?( 0(px)?)*$/.test(decl.value))
+  return { words: words.filter((decl) => !isNone || !isMargin(decl.name)), more, strong: looks.length > 0 }
+}
+
+// byBrowser is the margin that an element has of the browser, on the sides where nothing says one.
+function byBrowser(view, node, said) {
+  const words = [...said.filter(lasts).flatMap((entry) => entry.left), ...css.inline(value(node, 'style') ?? '').items.filter((item) => item.kind === 'decl')]
+  const has = new Set(words.flatMap((decl) => Object.keys(css.expand(decl.name, decl.value))))
+  const style = view.style(node.key)
+  const sides = MARGINS.map((name) => (has.has(name) ? null : parseFloat(style?.getPropertyValue?.(name) ?? '') || 0))
+  const px = (n) => (n ? `${Math.round(n * 100) / 100}px` : '0')
+  const [top, right, bottom, left] = sides
+  if (!sides.some(Boolean)) return []
+  if (sides.every((n) => n !== null) && top === bottom && left === right) return [{ name: 'margin', value: `${px(top)} ${px(right)}` }]
+  return MARGINS.flatMap((name, i) => (sides[i] ? [{ name, value: px(sides[i]) }] : []))
 }
 
 // namesFor gives the classes of a component's elements that cannot stay as they are the ones they get: {name: [...]}. One
@@ -133,8 +193,19 @@ function namesFor({ all, mine, rules, others }, name, fresh) {
   return names
 }
 
+// placing are the classes of a component's outer element that say nothing but where things stand, as one that pushes to the
+// right: they are no part of its look.
+function placing(view, [top, ...inner]) {
+  const rules = rulesIn(view.sheets, view.file)
+  return top.names.filter((it) => {
+    const named = rules.filter((rule) => classesIn(rule.selector).includes(it))
+    const isPlace = ({ path, selector, decls }) => !path && decls.every(ofPlace) && css.split(selector).every((text) => classesIn(compounds(text).at(-1)).includes(it) || !classesIn(text).includes(it))
+    return named.length > 0 && named.every(isPlace) && !inner.some((one) => one.names.includes(it))
+  })
+}
+
 // marksOf are the rules of the page that dress only some of those built like a component, as one that is late, and name
-// classes that got other names: {selector, decls, wraps} by the new ones, and {sheet, n, left} of the old ones where nothing
+// classes that got other names, names: {selector, decls, wraps} by the new ones, and {sheet, n, left} of the old ones where nothing
 // else on the page is dressed by them.
 function marksOf(view, node, like, names) {
   if (!like.length || !names.size) return []
@@ -148,7 +219,7 @@ function marksOf(view, node, like, names) {
     })
     const marks = parts.filter((part) => part.mark)
     if (!marks.length) return []
-    const said = marks.map(({ text }) => renamed(text, new Map([...names].map(([was, is]) => [was, is.at(-1)]))))
+    const said = marks.map(({ text }) => renamed(text, names))
     return [{ sheet, n, selector: said.join(', '), wraps, decls, left: marks.every((part) => part.alone) ? parts.filter((part) => !part.mark).map((part) => part.text) : null }]
   })
 }
@@ -170,17 +241,4 @@ function elsewhere(draft, file, nodes) {
     look(page.root)
   }
   return found
-}
-
-// drop takes a rule that moved out of its sheet; left are selectors of it that stay.
-function drop(sheet, { n, left }) {
-  let rule = ruleAt(sheet.text, n)
-  if (!rule) return
-  if (left.length) return rule.parent ? undefined : sheet.edit([{ start: rule.start, end: rule.to, text: left.join(', ') }])
-  if (rule.items.some((item) => item.kind !== 'decl')) return sheet.edit([...new Set(rule.items.filter((item) => item.kind === 'decl').map((item) => item.name))].flatMap((name) => css.dropDecl(sheet.text, rule, name)))
-  while (rule.parent?.items.length === 1) rule = rule.parent
-  // Between two others on one line, a space stays.
-  const [edit] = css.dropBlock(sheet.text, rule)
-  const inLine = /\S/.test(sheet.text[edit.start - 1] ?? '\n') && /\S/.test(sheet.text[edit.end] ?? '\n')
-  sheet.edit([{ ...edit, text: inLine ? ' ' : edit.text }])
 }

@@ -223,19 +223,79 @@ func TestABoardOfSizesAndComponentsIsChecked(t *testing.T) {
 	}
 }
 
-// A frame may have guides, and a board fonts of its own: files in its folder that a stylesheet loads.
+// The copies of a component read components.css: what its page says of it in a <style> of its own never reaches them.
+func TestAComponentThatDressesItselfApartIsTold(t *testing.T) {
+	dir := t.TempDir()
+	page := func(style string) string {
+		return `<link rel="stylesheet" href="../tokens.css">` + "\n<style>\n" + style + "\n</style>\n<a class=\"button\">Go</a>\n"
+	}
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "tokens": "tokens.css", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844}]}`)
+	write(t, dir, "tokens.css", ":root { --accent: #36c; }\n")
+	write(t, dir, "frames/home.html", page(".button { color: red; }"))
+	write(t, dir, "components/apart.html", page("/* .old {} */\nbody { padding: 8px }\n@media (min-width: 1px) {\n  .button:hover { color: red; }\n}"))
+	write(t, dir, "components/fine.html", page("html, body.wide { padding: 8px }\n@keyframes rise { from { top: 1px } 50.5% { top: 2px } to { top: 0 } }"))
+	r := Check(dir)
+	want := "components/apart.html:6: it dresses the component in a <style> of its own (.button:hover), which its copies do not read"
+	if len(r.Problems) != 0 || len(r.Warnings) != 1 || !strings.HasPrefix(r.Warnings[0].String(), want) {
+		t.Errorf("got %v and %v\nwant %s", r.Problems, r.Warnings, want)
+	}
+}
+
+// A copy names a variant of its component by an attribute, which only a rule makes one.
+func TestACopyThatAsksForAVariantThatIsNoneIsTold(t *testing.T) {
+	dir := t.TempDir()
+	page := func(style, body string) string {
+		return `<link rel="stylesheet" href="../tokens.css"><link rel="stylesheet" href="../components.css"><style>` + style + "</style>\n" + body + "\n"
+	}
+	button := func(more string) string { return `<a class="button" data-component="button" ` + more + ">Go</a>\n" }
+	write(t, dir, BoardName, `{"forge_design_board": 1, "name": "Shop", "tokens": "tokens.css", "frames": [
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844}]}`)
+	write(t, dir, "tokens.css", ":root { --accent: #36c; }\n")
+	write(t, dir, "components.css", ".button[data-kind=\"quiet\"], .button[data-kind=danger] { color: gray }\n/* .button[data-kind=\"old\"] {} */\n.button[ data-tone ] { color: red }\n")
+	write(t, dir, "components/button.html", page("", `<a class="button" data-kind="main">Go</a>`))
+	write(t, dir, "frames/home.html", page(`.button[data-kind="ghost"] { color: teal }`,
+		button(`data-kind="quiet"`)+button(`data-kind="danger"`)+button(`data-kind="main"`)+button(`data-kind="ghost"`)+button(`data-tone="warm" data-name="Pay" data-test="size"`)+
+			button(`data-kind="quite"`)+button(`data-kind="old"`)+button(`data-size="small"`)+`<i data-kind="none">x</i>`))
+	r := Check(dir)
+	var got []string
+	for _, w := range r.Warnings {
+		got = append(got, w.String()+" / "+w.Fix)
+	}
+	want := []string{
+		`frames/home.html:7: a copy of the component "button" says data-kind="quite", which no rule of components.css answers`,
+		`frames/home.html:8: a copy of the component "button" says data-kind="old"`,
+		`frames/home.html:9: a copy of the component "button" says data-size="small"`,
+	}
+	if len(r.Problems) != 0 || len(got) != len(want) {
+		t.Fatalf("got %v and %v", r.Problems, got)
+	}
+	for i := range want {
+		if !strings.HasPrefix(got[i], want[i]) {
+			t.Errorf("got  %s\nwant %s", got[i], want[i])
+		}
+	}
+	if fix := "say one that it has (quiet, danger, ghost), or add a rule for this one"; !strings.HasSuffix(got[0], fix) {
+		t.Errorf("got  %s\nwant %s", got[0], fix)
+	}
+	if fix := `add a rule for it there, [data-size="small"], or take the attribute away`; !strings.HasSuffix(got[2], fix) {
+		t.Errorf("got  %s\nwant %s", got[2], fix)
+	}
+}
+
+// A frame may have guides and columns, and a board fonts of its own: files in its folder that a stylesheet loads.
 func TestGuidesAndFontsAreAPartOfABoard(t *testing.T) {
 	dir := t.TempDir()
 	frame := `{"forge_design_board": 1, "name": "Shop", "tokens": "tokens.css", "frames": [
-	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844, "guides": %s}]}`
-	write(t, dir, BoardName, fmt.Sprintf(frame, `{"x": [24, 366], "y": [96.5]}`))
+	  {"id": "home", "title": "Home", "file": "frames/home.html", "x": 0, "y": 0, "width": 390, "height": 844, "guides": %s, "grid": %s}]}`
+	write(t, dir, BoardName, fmt.Sprintf(frame, `{"x": [24, 366], "y": [96.5]}`, `{"columns": 4, "gap": 16, "margin": 24, "width": 320}`))
 	write(t, dir, "tokens.css", "@font-face {\n  font-family: \"Fraunces\";\n  src: url(\"assets/Fraunces.woff2\") format(\"woff2\");\n}\n")
 	write(t, dir, "assets/Fraunces.woff2", "wOF2")
 	write(t, dir, "frames/home.html", `<!doctype html><html lang="en"><head><link rel="stylesheet" href="../tokens.css"></head><body data-locked>Tea</body></html>`)
 	if r := Check(dir); !r.OK() || len(r.Warnings) > 0 {
 		t.Errorf("problems %v, warnings %v", r.Problems, r.Warnings)
 	}
-	write(t, dir, BoardName, fmt.Sprintf(frame, `{"x": ["left"], "z": [1]}`))
+	write(t, dir, BoardName, fmt.Sprintf(frame, `{"x": ["left"], "z": [1]}`, `{"columns": 0, "rows": 2}`))
 	if err := os.Remove(filepath.Join(dir, "assets/Fraunces.woff2")); err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +303,7 @@ func TestGuidesAndFontsAreAPartOfABoard(t *testing.T) {
 	for _, p := range Check(dir).Problems {
 		got = append(got, p.String())
 	}
-	for _, want := range []string{"/frames/0/guides/x/0", "/frames/0/guides/z", "tokens.css:3: it loads assets/Fraunces.woff2, which is not in the board's folder"} {
+	for _, want := range []string{"/frames/0/guides/x/0", "/frames/0/guides/z", "/frames/0/grid/columns", "/frames/0/grid/rows", "tokens.css:3: it loads assets/Fraunces.woff2, which is not in the board's folder"} {
 		if !strings.Contains(strings.Join(got, "\n"), want) {
 			t.Errorf("missing %s in\n%s", want, strings.Join(got, "\n"))
 		}

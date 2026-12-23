@@ -1,4 +1,5 @@
 // look.js: frames as pictures, for an AI to see what it drew and for a person to keep.
+import { nameIn } from '../doc/home.js'
 import { pictureOf, toBlob } from '../~kit/picture.js'
 
 const MOST = 1560 // dots of the longer side of a picture for an AI: more is only made smaller for it
@@ -23,15 +24,71 @@ export async function lightBlob(canvas) {
 // scaleFor makes a picture as sharp as an AI can use: twice its size, or as large as it may be.
 const scaleFor = (width, height, asked) => Math.min(asked ?? 2, MOST / Math.max(width, height))
 
-// frameShot is a frame, or one of its elements with a little around it.
+// groundOf is the colour that lies under all of a page.
+const groundOf = (view) => [view.paint, view.ground].map((el) => getComputedStyle(el).backgroundColor).find((color) => !/^(transparent|rgba\(.*, 0\))$/.test(color))
+
+// frameShot is a frame, or one of its elements with a little around it. On the page of a component, whose frame is about as
+// large as it is, what goes past the frame is in the picture too.
 export async function frameShot(view, { key = null, scale } = {}) {
   if (!key) return pictureOf(view.view, { scale: scaleFor(view.width, view.height, scale) })
   const box = view.box(key)
   if (!box || box.width < 1 || box.height < 1) throw new Error('It cannot be seen: it is hidden, or has no size.')
-  const [x, y] = [Math.max(0, box.x - AROUND), Math.max(0, box.y - AROUND)]
-  const part = { x, y, width: Math.min(view.width, box.x + box.width + AROUND) - x, height: Math.min(view.height, box.y + box.height + AROUND) - y }
+  const isPart = nameIn(view.file) !== null
+  const [x, y, right, low] = [box.x - AROUND, box.y - AROUND, box.x + box.width + AROUND, box.y + box.height + AROUND]
+  const edge = isPart ? { x, y, right, low } : { x: Math.max(0, x), y: Math.max(0, y), right: Math.min(view.width, right), low: Math.min(view.height, low) }
+  const part = { x: edge.x, y: edge.y, width: edge.right - edge.x, height: edge.low - edge.y }
   if (part.width < 1 || part.height < 1) throw new Error('It cannot be seen: it stands outside the frame.')
-  return pictureOf(view.view, { box: part, scale: scaleFor(part.width, part.height, scale) })
+  // The picture ends where the element does that the frame is drawn in, and knows nothing of that one's own words
+  // (frame.js): it has as much more room as it takes, and what goes past the frame shows.
+  const past = Math.ceil(Math.max(0, -part.x, -part.y, edge.right - view.width, edge.low - view.height))
+  const [frame, { width, height }] = [view.view, view.host.style]
+  if (past) Object.assign(view.host.style, { width: `${view.width + 2 * past}px`, height: `${view.height + 2 * past}px` })
+  Object.assign(frame.style, { margin: `${past}px`, ...(isPart && { overflow: 'visible', contain: 'size layout style' }) })
+  try {
+    return await pictureOf(frame, { box: part, scale: scaleFor(part.width, part.height, scale), background: past ? groundOf(view) : null })
+  } finally {
+    Object.assign(view.host.style, { width, height })
+    Object.assign(frame.style, { margin: '', overflow: '', contain: '' })
+  }
+}
+
+const [ROOM, HEAD] = [20, 24] // dots between two pictures of a sheet, and over one for its name
+
+// sheetShot lays pictures out in rows, each with its name over it, as small as it takes: shots are {name, canvas}.
+export function sheetShot(shots, { dark = false } = {}) {
+  const sheet = document.createElement('canvas')
+  const pen = sheet.getContext('2d')
+  const font = '15px system-ui, sans-serif'
+  pen.font = font
+  const all = shots.map((shot) => ({ ...shot, least: Math.ceil(pen.measureText(shot.name).width) }))
+  const most = MOST - 2 * ROOM
+  const lay = (scale) => {
+    const placed = []
+    let [x, y, high, wide] = [0, 0, 0, 0]
+    for (const shot of all) {
+      const width = Math.max(shot.least, shot.canvas.width * scale)
+      if (x && x + width > most) [x, y, high] = [0, y + high + ROOM, 0]
+      placed.push({ ...shot, x, y })
+      high = Math.max(high, HEAD + shot.canvas.height * scale)
+      wide = Math.max(wide, x + width)
+      x += width + ROOM
+    }
+    return { placed, width: wide, height: y + high }
+  }
+  let scale = Math.min(1, ...all.map(({ canvas }) => most / canvas.width))
+  while (lay(scale).height > most && scale > 0.1) scale *= 0.85
+  const { placed, width, height } = lay(scale)
+  Object.assign(sheet, { width: Math.ceil(width) + 2 * ROOM, height: Math.ceil(height) + 2 * ROOM })
+  pen.fillStyle = dark ? '#101214' : '#e9eaec'
+  pen.fillRect(0, 0, sheet.width, sheet.height)
+  pen.font = font
+  pen.textBaseline = 'middle'
+  pen.fillStyle = dark ? '#c9ccd1' : '#3a3d42'
+  for (const { name, canvas, x, y } of placed) {
+    pen.fillText(name, ROOM + x, ROOM + y + HEAD / 2 - 2)
+    pen.drawImage(canvas, ROOM + x, ROOM + y + HEAD, canvas.width * scale, canvas.height * scale)
+  }
+  return sheet
 }
 
 const LABEL = 22 // dots over a frame for its name

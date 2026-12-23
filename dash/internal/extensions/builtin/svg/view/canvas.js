@@ -35,7 +35,8 @@ export class Canvas {
     this.layer = make('over')
     el.replaceChildren(this.paper, this.world, this.surface, this.layer)
     this.scene = new Scene(this.host)
-    this.stage = stage(el, this.world, { least: 0.02, most: 640, padding: 72, changed: () => studio.draw('canvas') })
+    const about = () => studio.doc && boxOfAll(studio.doc.shown, studio.nodes)
+    this.stage = stage(el, this.world, { least: 0.02, most: 640, padding: 72, about, changed: () => studio.draw('canvas') })
     this.points = new Points(this)
     this.pen = new Pen(this)
     this.ramp = new Ramp(this)
@@ -96,9 +97,9 @@ export class Canvas {
     return { most: Infinity, pad: Math.min(72, this.el.clientWidth / 8, this.el.clientHeight / 8) }
   }
 
-  // back is where the person was on the drawing when they left the page.
+  // back is where the person was on the drawing when they left the page, or all of it when nothing of it shows there now.
   back(place) {
-    this.stage.back(place, this.room())
+    this.stage.back(place, { ...this.room(), all: viewOf(this.studio.doc.shown) })
   }
 
   // show brings elements into view, no further than it must.

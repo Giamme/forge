@@ -141,6 +141,7 @@
   font: 13px / 1.55 var(--fd-font-sans);
   text-align: center;
   justify-items: center;
+  overflow-wrap: anywhere; /* a project may have a long name without a space */
 }
 .first > :is(h1, p) {
   margin: 0;
@@ -617,7 +618,6 @@ h3 > .more {
 .lines .twist {
   fill: transparent;
   stroke: none;
-  cursor: alias;
 }
 .lines .guide {
   stroke: var(--measure);
@@ -1028,35 +1028,7 @@ textarea.source:focus {
 }
 .gradient {
   display: grid;
-  gap: 14px;
-}
-.ramp {
-  position: relative;
-  height: 20px;
-  margin: 0 7px;
-  border-radius: 4px;
-  background: var(--ramp), repeating-conic-gradient(#d5d8de 0% 25%, #ffffff 0% 50%) 0 0 / 10px 10px;
-  box-shadow: 0 0 0 1px var(--fd-rule-2);
-  cursor: copy;
-}
-.ramp > button {
-  position: absolute;
-  top: -3px;
-  width: 14px;
-  height: 26px;
-  margin-left: -7px;
-  padding: 0;
-  border: 2px solid var(--fd-module);
-  border-radius: 4px;
-  outline: 0;
-  background: var(--shows);
-  box-shadow: 0 0 0 1px var(--fd-muted);
-  cursor: ew-resize;
-  touch-action: none;
-}
-.ramp > button[aria-pressed="true"] {
-  z-index: 1;
-  box-shadow: 0 0 0 2px var(--pick);
+  gap: 8px;
 }
 .reals:not([data-ground="light"]) {
   margin-top: 1px;

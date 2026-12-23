@@ -2,7 +2,8 @@
 // answer that comes late takes nobody away from where they went since.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bring, pasted, still, textOf } from '../../../internal/extensions/builtin/svg/view/bring.js'
-import { add, keep } from '../../../internal/extensions/builtin/svg/view/files.js'
+import { add, copyFor, copyText, keep } from '../../../internal/extensions/builtin/svg/view/files.js'
+import { removeAll } from '../../../internal/extensions/builtin/svg/doc/acts.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
 
@@ -63,6 +64,20 @@ describe('what is made', () => {
     expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'c added', description: 'In icons.' }))
   })
 
+  it('is a copy of what the open drawing says, right after a change of it', async () => {
+    const copied = vi.fn(async () => {})
+    studio.bridge.ui.copy = copied
+    await studio.library.text(studio.library.entry('icons/a.svg'))
+    await studio.open('icons/a.svg')
+    const done = studio.edit('Set the line', (draft) => draft.do((change, { root }) => change.set(root.kids[0], 'stroke', '#111111')))
+    await copyText(studio, [studio.library.entry('icons/a.svg')])
+    expect(copied).toHaveBeenCalledWith({ text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M2 12h20" stroke="#111111"/></svg>' })
+    await done
+    await copyFor(studio, studio.library.entry('icons/a.svg'), 'dark')
+    expect(studio.doc.path).toBe('icons/a-on-dark.svg')
+    expect(studio.doc.text).toMatch(/stroke="#(?!111111)[0-9a-f]+"/)
+  })
+
   it('is told of a result too, which knows its file from then on', async () => {
     await studio.takes.add({ text: LINE, title: 'pot', engine: 'ai', folder: 'icons' })
     const [take] = studio.takes.list
@@ -98,6 +113,19 @@ describe('what comes from outside', () => {
     expect(disk.has('icons/cup.svg')).toBe(false)
     await expect(bring(studio, [file('cut.svg', 'broken'), file('cut2.svg', 'broken')])).rejects.toThrow('icons/cut.svg does not read')
     await expect(bring(studio, [file('notes.txt', 'x')])).rejects.toThrow('SVG files go here')
+  })
+
+  it('is marked again by an undo of its removal, unless the person has marked something else since', async () => {
+    await bring(studio, [file('cup.svg', LINE), file('leaf.svg', LINE)], 'icons')
+    await removeAll(studio, ['icons/cup.svg'], 'You')
+    await removeAll(studio, ['icons/leaf.svg'], 'You')
+    await Promise.all([studio.back(), studio.back()])
+    expect([...studio.marked]).toEqual(['icons/cup.svg'])
+    await studio.back(false)
+    const back = studio.back()
+    studio.mark(['icons/leaf.svg'])
+    await back
+    expect([...studio.marked]).toEqual(['icons/leaf.svg'])
   })
 
   it('keeps the folders of a picked one, without what nobody means', async () => {

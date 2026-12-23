@@ -77,7 +77,7 @@ describe('by a hand', () => {
         ;[this.naturalWidth, this.naturalHeight] = /logo/.test(this.src) ? [90, 30] : [24, 24]
       }
     })
-    on.studio.canvas = { el: document.createElement('div'), viewOf: (id) => drawnFrame(on.board, id).view, show: vi.fn(), stage: { seen: () => ({ x: 0, y: 2000, width: 800, height: 600 }) } }
+    on.studio.canvas = { el: document.createElement('div'), viewOf: (id) => drawnFrame(on.board, id).view, usesOf: () => null, show: vi.fn(), stage: { seen: () => ({ x: 0, y: 2000, width: 800, height: 600 }) } }
   })
 
   it('a picture is copied to the board, once, and goes with its step', async () => {

@@ -212,18 +212,32 @@ export function texts(text, node) {
 // isText says that an element holds words and nothing else but words in other faces: what a person edits by
 // typing. An element with nothing in it is not one. One that has no words of its own is one only by its tag, such as
 // a heading around a <b>; else it is a box, and each link or label in it a text of its own.
+// isInline says so of one thing that stands in it: words, or words in another face. What has a class, or a style that
+// says more than how its letters look, is a thing of its own.
 const SAYS = new Set('h1 h2 h3 h4 h5 h6 p blockquote pre figcaption caption legend summary dt'.split(' '))
 const INLINE = new Set('a abbr b bdi bdo br cite code del dfn em i ins kbd mark q s samp small span strong sub sup time u var wbr'.split(' '))
+const FACES = /^\s*((color|font-(weight|style)|text-decoration(-(line|color|style|thickness))?)\s*:.*)?$/i
+export const isInline = (node) => node.type !== 'element' || (INLINE.has(node.tag) && !value(node, 'class') && (value(node, 'style') ?? '').split(';').every((one) => FACES.test(one)) && node.children.every(isInline))
 export function isText(text, node) {
   if (node.type !== 'element' || node.svg || RAW.has(node.tag) || VOID.has(node.tag)) return false
-  const plain = (n) => n.type === 'text' || n.type === 'comment' || (INLINE.has(n.tag) && !value(n, 'class') && !value(n, 'style') && n.children.every(plain))
-  if (!node.children.length || !node.children.every(plain) || !/\S/.test(text.slice(node.open, node.close))) return false
+  if (!node.children.length || !node.children.every(isInline) || !/\S/.test(text.slice(node.open, node.close))) return false
   const says = SAYS.has(node.tag) || (INLINE.has(node.tag) && !/^(a|span)$/.test(node.tag))
   return wordsOf(text, node).length > 0 || (says && !node.children.some((kid) => kid.tag === 'a'))
 }
 
 // wordsOf are the texts that stand in an element itself and say something.
 export const wordsOf = (text, node) => node.children.filter((kid) => kid.type === 'text' && /\S/.test(text.slice(kid.start, kid.end)))
+
+// runsIn are the children of an element by what is one text: words go together with those in another face beside them, and
+// anything else stands by itself.
+export function runsIn(node) {
+  const runs = []
+  for (const child of node.children) {
+    if (!isInline(child) || !runs.at(-1)?.every(isInline)) runs.push([])
+    runs.at(-1).push(child)
+  }
+  return runs
+}
 
 // takes says that other elements can go into this one.
 export const takes = (text, node) =>
@@ -361,14 +375,16 @@ let made = 0
 // Page is a text with its tree. Each element has a key, which it keeps when the page changes: edit gives the
 // page after some edits, follow the page after somebody else wrote the file.
 export class Page {
-  constructor(text) {
+  // path is the file of a board that it is the text of, null for a piece of one.
+  constructor(text, path = null) {
     this.text = text
+    this.path = path
     this.root = parse(text)
     this.keys = new Map()
   }
 
-  static of(text) {
-    const page = new Page(text)
+  static of(text, path) {
+    const page = new Page(text, path)
     page.number()
     return page
   }
@@ -398,7 +414,7 @@ export class Page {
   edit(edits) {
     if (!edits?.length) return this
     const list = ordered(edits)
-    const next = new Page(apply(this.text, list))
+    const next = new Page(apply(this.text, list), this.path)
     // An element that starts outside what changed is where the changes before it moved it.
     const starts = new Map()
     for (const node of walk(next.root)) if (node.type === 'element') starts.set(node.start, node)
@@ -449,7 +465,7 @@ export class Page {
     while (a < most && old[a] === text[a]) a++
     let b = 0
     while (b < most - a && old[old.length - 1 - b] === text[text.length - 1 - b]) b++
-    const next = new Page(text)
+    const next = new Page(text, this.path)
     const starts = new Map()
     for (const node of walk(next.root)) if (node.type === 'element') starts.set(node.start, node)
     for (const node of walk(this.root)) {
