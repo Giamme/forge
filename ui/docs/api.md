@@ -2122,15 +2122,17 @@ An unknown run is `404`. A key that is not 12 hex, or any query parameter other 
 
 `GET` runs `config profile list --json --repo <repo>`, then `config profile show <name> --json
 --repo <repo>` once per row, and answers with the list object with each profile's `body` added.
-One request is enough for the Settings page. Each row is `{name, level, shadowed, default, body}`:
+One request is enough for the Settings page. Each row is `{name, level, shadowed, default, problems, body}`:
 
 - `level` is `user`, `repo` or `builtin` (user hides repo hides builtin).
 - `shadowed` is the levels that copy hides, in that order, or `[]`.
 - `default` is whether this profile is the default in effect.
+- `problems` is why forge would refuse a run with it, one string each, or `[]`.
 - `body` is the winning profile object, the one `show` prints.
 
 The top-level `default` is `{name, level}` of the default in effect (`default_profile` in the
-user file, else the repo file), or `{name: null, level: null}` when none is selected. A list or
+user file, else the repo file), or `{name: null, level: null}` when none is selected. The
+top-level `errors` says which file or profile was skipped, and why. A list or
 a show that does not print that object, or a row whose name is not a profile name, is `502`.
 Timeout 60 s per CLI call.
 
