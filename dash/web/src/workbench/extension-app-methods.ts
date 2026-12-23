@@ -322,6 +322,7 @@ export function appMethods(env: FrameEnv): PageMethods {
       if ('title' in params) part.title = given(params, 'title') ? shownText(params, 'title', 120) : undefined
       if ('badge' in params) part.badge = given(params, 'badge') ? String(params.badge).slice(0, 8) : undefined
       if ('dirty' in params) part.dirty = params.dirty === true
+      if ('home' in params) part.home = params.home === true
       // The tab of a document has the document's name, and the layout keeps both.
       const of = env.document?.() !== undefined && env.api
       if (of && part.title) of.setTitle(part.title)

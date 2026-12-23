@@ -177,7 +177,7 @@ function before() {
 
 const tell = soon(() => {
   const { doc, reading, place, loaded } = studio
-  once('title', { title: doc ? doc.script.title || nameOf(doc.path) : reading ? reading.script.title : ({ words: 'Pronunciations', aloud: 'Announcements' }[place] ?? null), dirty: !!studio.unwritten }, forge.panel.set)
+  once('title', { title: doc ? doc.script.title || nameOf(doc.path) : reading ? reading.script.title : ({ words: 'Pronunciations', aloud: 'Announcements' }[place] ?? null), home: place !== 'home', dirty: !!studio.unwritten }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   once('commands', { commands: loaded ? Object.entries(COMMANDS).filter(([, { when }]) => when()).map(([id, { title }]) => ({ id, title })) : [] }, forge.commands.set)
   once('chat', { chat: 'narrator', items: about() }, async (of) => {
@@ -191,6 +191,7 @@ const did = (id) =>
   studio.attempt(() => {
     if (id === 'undo' || id === 'redo') return studio.back(id === 'undo')
     if (id === 'keep') return studio.keep()
+    if (id === 'home') return shelf.on.home()
     return COMMANDS[id]?.when() && COMMANDS[id].run()
   })
 forge.on('panel.action', ({ id }) => did(id))

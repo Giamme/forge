@@ -165,7 +165,7 @@ const tell = soon(() => {
   const { shown } = desk
   const bad = desk.branch(onRun ? itsBranch : desk.repo?.base)?.bad.length ?? 0
   const title = !shown || (onRun && isIts(shown)) ? null : shown.kind === 'branch' ? calledOf(shown.name) : shown.kind === 'caches' ? 'Caches' : run() ? nameOf(run()) : (flow()?.name ?? null)
-  once('title', { title: title && clip(title, 40), badge: bad && !title ? String(bad) : null }, forge.panel.set)
+  once('title', { title: title && clip(title, 40), home: !!title, badge: bad && !title ? String(bad) : null }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
   once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), ...(desk.may ? [key('start', { label: 'Start' })] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, one]) => ({ id, title: one.title })) }, forge.commands.set)

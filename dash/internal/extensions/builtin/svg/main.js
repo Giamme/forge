@@ -256,7 +256,8 @@ function about() {
 const tellChat = () => once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc, tab } = studio
-  once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null), dirty: !!studio.unwritten, ...(tab && { document: tab.name }) }, forge.panel.set)
+  const title = doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null)
+  once('title', { title, home: !!title, dirty: !!studio.unwritten, ...(tab && { document: tab.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const fresh = () => [...Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })), { id: 'new-pack', title: 'Make an app’s icons' }]
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 64) : studio.loaded && !studio.readOnly ? fresh() : []
@@ -276,7 +277,7 @@ function answers(running) {
 const did = (id, item, text) => {
   studio.editing?.end(true)
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
-  if (id === 'gallery') return studio.go('gallery')
+  if (id === 'gallery' || id === 'home') return studio.go('gallery')
   if (id === 'new') return make(item ?? 'words', text)
   if (id.startsWith('new-')) return make(id.slice(4))
   if (id === 'copy-as') return studio.doc && exportsOf()[Number(item ?? 0)]?.run()

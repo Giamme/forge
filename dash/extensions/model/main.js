@@ -258,7 +258,7 @@ function about() {
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc, tab } = studio
-  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null, ...(tab && { document: tab.name }) }, forge.panel.set)
+  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null, home: !!doc, ...(tab && { document: tab.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -280,7 +280,7 @@ const did = (id, item) => {
     return dialog.close()
   }
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
-  if (id === 'wall') return studio.go('wall')
+  if (id === 'wall' || id === 'home') return studio.go('wall')
   if (id === 'new') return studio.attempt(() => fresh(item ?? 'empty'))
   if (id.startsWith('new-')) return studio.attempt(() => fresh(id.slice(4)))
   if (id === 'export') return studio.doc && exportMenu(studio)[Number(item ?? 0)]?.run()

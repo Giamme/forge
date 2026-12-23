@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { syncPanels, type Extension, type Manifest } from '@/lib/extensions'
+import { clearFace, setFace } from '@/lib/panel-face'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { format } from './address'
@@ -261,6 +262,19 @@ describe('the tabs of the page', () => {
     expect(at(m)).toBe('#/extensions/model/studio')
     await userEvent.click(tab('Kettle'))
     expect(front(m)).toBe('Kettle')
+    // The extension's name before that of the document leads to its page, unless the document's own page has it lead back.
+    const { id } = m.store.frontPanel()!
+    const press = vi.fn()
+    const face = { title: 'Kettle', keys: [], commands: [], extension: 'Model', press, run: vi.fn(), focus: vi.fn() }
+    const name = () => within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('link', { name: 'Model' })
+    act(() => setFace(id, face))
+    await userEvent.click(name())
+    expect(at(m)).toBe('#/extensions/model/studio')
+    await userEvent.click(tab('Kettle'))
+    act(() => setFace(id, { ...face, home: true }))
+    await userEvent.click(name())
+    expect([front(m), press.mock.calls]).toEqual(['Kettle', [['home']]])
+    act(() => clearFace(id))
     fireEvent(tab('Model'), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
     fireEvent(tab('Kettle'), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }))
     expect(tabs(m)).toEqual(['Model'])

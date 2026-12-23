@@ -42,7 +42,7 @@ import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
 import { titlePage } from '@/lib/window-title'
 import { AddPanelFrom, PanelKey } from './AddPanel'
-import { format } from './address'
+import { address, format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
 import { SHORT, useHeadRoom, WORDS } from './head-room'
@@ -80,6 +80,8 @@ export function PageHeader() {
   // The panel an extension's page is about: the one in front of its tabs.
   const front = r?.page.id === 'extensions/panel' && r.params.panel ? (store.frontPanel()?.id ?? extensionPanelId(r.params.extension, r.params.panel)) : undefined
   const face = usePanelFace(front)
+  const own = front ? extensionOf(front) : null
+  const page = own && format(address(['extensions', own.extension, own.panel]))
   const placed = usePlaced('app.header', aboutProject(usePickedRoot()))
   const trail = r ? crumbs(r, name) : []
   const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
@@ -113,6 +115,11 @@ export function PageHeader() {
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1
             const icon = app && index === 0 ? <Icon name={app.icon} size={16} className="text-ink-strong" /> : null
+            // An extension's name goes back to where its page begins, if that has said so. On the page itself it leads
+            // nowhere else, and from a document's tab to the page.
+            const here = crumb.href === page
+            const back = here && face?.home ? () => face.press('home') : null
+            const leads = !!crumb.href && (!here || !!back || !!own?.key)
             return (
               <span
                 key={index}
@@ -130,22 +137,26 @@ export function PageHeader() {
                       {crumb.label}
                     </h1>
                   </>
-                ) : last || !crumb.href ? (
+                ) : last || !leads ? (
                   <>
                     {icon}
-                    <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground')}>
+                    <span
+                      aria-current={last ? 'page' : undefined}
+                      className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground', !last && icon && 'in-[[data-short~=main]]:sr-only')}
+                    >
                       {crumb.label}
                     </span>
                   </>
                 ) : (
                   <a
-                    href={crumb.href}
+                    href={crumb.href!}
                     title={index > 0 ? crumb.label : undefined}
                     className="relative flex min-w-0 items-center gap-1.5 whitespace-nowrap text-muted-foreground no-underline hover:text-ink-strong"
                     onClick={(event) => {
                       if (event.button !== 0 || event.metaKey || event.ctrlKey) return
                       event.preventDefault()
-                      store.go(crumb.href!)
+                      if (back) back()
+                      else store.go(crumb.href!)
                     }}
                   >
                     {icon}

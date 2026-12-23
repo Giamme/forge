@@ -148,7 +148,7 @@ function switcher(at) {
   forge.menu(at, [
     ...names.map((one) => ({ title: one.title, icon: 'pen-tool', checked: one.name === board.name, disabled: !!one.broken, run: () => openBoard(one.name) })),
     null,
-    { title: 'All boards', icon: 'layout-grid', run: () => (alone ? studio.attempt(() => alone.home()) : studio.close()) },
+    { title: 'All boards', icon: 'layout-grid', run: toAll },
     { title: 'New board', icon: 'plus', disabled: readOnly, run: () => boards.ask() },
     null,
     ...(alone ? [] : [{ title: 'Open this board in a new tab', icon: 'panel-top', run: () => ownTab(board.name) }]),
@@ -210,7 +210,7 @@ function actions() {
 
 const tell = soon(() => {
   const { board, alone } = studio
-  once('title', { title: board?.title ?? null, ...(alone && { document: alone.name }) }, forge.panel.set)
+  once('title', { title: board?.title ?? null, home: !!board, ...(alone && { document: alone.name }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = board ? COMMANDS.filter((c) => c.icon && c.when(studio)).slice(0, 64) : studio.boards && !studio.readOnly ? [{ id: 'new', title: 'New board' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -242,8 +242,12 @@ function about() {
   ]
 }
 
+// toAll goes to all boards, which are at the page without a document.
+const toAll = () => (studio.alone ? studio.attempt(() => studio.alone.home()) : studio.close())
+
 const run = (id) => {
   studio.editing?.end(true)
+  if (id === 'home') return toAll()
   if (id === 'new') return boards.ask()
   if (id === 'run') return pane.run()
   const found = command(id)

@@ -23,6 +23,7 @@ export interface FrameCommand {
 
 export interface PanelFace {
   title?: string
+  home?: boolean // there is something to go back to from what the title names: the extension's name is a key for it
   dirty?: boolean
   badge?: string
   keys: readonly HeaderKey[]

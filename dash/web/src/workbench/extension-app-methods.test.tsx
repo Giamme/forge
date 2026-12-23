@@ -81,6 +81,7 @@ function fakeApi(id: string) {
     updateParameters: vi.fn(),
     onDidVisibilityChange: () => ({ dispose() {} }),
     onDidActiveChange: () => ({ dispose() {} }),
+    setActive: vi.fn(),
     location: { type: 'grid' },
     renderer: 'always',
     setRenderer: vi.fn(),
@@ -602,11 +603,11 @@ describe('the app’s own Paste, for a page', () => {
 describe('what a frame says of its panel', () => {
   it('names its tab, its keys and its commands until it closes, and hears them pressed', async () => {
     const p = page(canvas(), 'f1')
-    await p.call('panel.set', { title: 'Login', dirty: true, badge: 3 })
+    await p.call('panel.set', { title: 'Login', dirty: true, badge: 3, home: true })
     await p.call('panel.actions', { actions: [{ id: 'play', title: 'Play', icon: 'play', primary: true }, { id: 'zoom', title: 'Zoom', label: '100%', menu: [{ id: 'fit', title: 'Fit' }] }] })
     await p.call('commands.set', { commands: [{ id: 'new', title: 'New frame' }] })
     const face = faceOf('ext.draw.canvas')!
-    expect(face).toMatchObject({ title: 'Login', dirty: true, badge: '3', extension: 'Draw', commands: [{ id: 'new', title: 'New frame' }] })
+    expect(face).toMatchObject({ title: 'Login', home: true, dirty: true, badge: '3', extension: 'Draw', commands: [{ id: 'new', title: 'New frame' }] })
     expect(face.keys.map((k) => [k.id, k.icon, k.label, k.menu?.length])).toEqual([
       ['play', 'play', undefined, undefined],
       ['zoom', undefined, '100%', 1],
