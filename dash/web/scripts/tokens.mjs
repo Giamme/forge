@@ -13,8 +13,9 @@ const css = fileURLToPath(new URL('../src/theme/tokens.css', import.meta.url))
 // hello brings the theme the app shows, and the type styles as classes.
 const kitCss = fileURLToPath(new URL('../../internal/extensions/kit/forge-kit-tokens.css', import.meta.url))
 
-// Where the app finds each font file the tokens name (an alias in vite.config.ts).
-const FONT_DIR = '@forge-ui-static'
+// Where the app finds a font file the tokens name: one of its own (src/theme/fonts, made by scripts/fonts.py), or
+// forge-ui's, by its alias in vite.config.ts.
+const fontFile = (file) => (file.startsWith('@') ? file : `@/theme/${file}`)
 
 // shadcn's theme variables, from the component library's README.
 export const SHADCN = {
@@ -69,10 +70,9 @@ export function render(tokens) {
   line('   Tailwind\'s theme below point at them. */')
   line()
   for (const font of tokens.type.fonts) {
-    const file = font.file.split('/').pop()
     block('@font-face', [
       `font-family: "${font.family}";`,
-      `src: url("${FONT_DIR}/${file}") format("woff2");`,
+      `src: url("${fontFile(font.file)}") format("woff2");`,
       `font-weight: ${font.weight};`,
       'font-style: normal;',
       'font-display: swap;',
@@ -96,6 +96,7 @@ export function render(tokens) {
     ...tokens.radius.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.shadow.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.size.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...tokens.motion.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     // Each type style is a set of variables a theme may change: --fd-<style>-size, -line, -weight,
     // -tracking, and for the label and mono styles -face and -case too.
     ...typeVars(tokens).map(([name, value]) => `--fd-${name}: ${value};`),
@@ -124,6 +125,10 @@ export function render(tokens) {
     '--spacing: var(--fd-space-1);',
     ...tokens.spacing.tokens.filter((t) => !t.name.startsWith('space-')).map((t) => `--spacing-${t.name}: var(--fd-${t.name});`),
     ...tokens.size.tokens.map((t) => `--spacing-${t.name.replace(/^size-/, '')}: var(--fd-${t.name});`),
+    // `transition` alone answers the hand; ease-out and ease-in-out are the app's own curves.
+    '--default-transition-duration: var(--fd-motion-fast);',
+    '--default-transition-timing-function: var(--fd-ease-out);',
+    ...tokens.motion.tokens.filter((t) => t.name.startsWith('ease-')).map((t) => `--${t.name}: var(--fd-${t.name});`),
   ]
   for (const group of tokens.type.groups) {
     if (group.family !== 'sans') continue
@@ -197,6 +202,7 @@ export function renderKit(tokens) {
     ...tokens.radius.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.shadow.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.size.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...tokens.motion.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...typeVars(tokens).map(([name, value]) => `--fd-${name}: ${value};`),
     ...(tokens.emphasis?.tokens ?? []).flatMap((e) => Object.entries(e.options[e.default].vars).map(([name, value]) => `--fd-${name}: ${value};`)),
   ])
