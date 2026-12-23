@@ -1,8 +1,8 @@
 // The app (board 20, centre): the app's own settings, a group each, every one with what it does, a way back to how
-// the app comes, and the key it has in the settings file, which the page's first line names. The Settings nav brings
-// a group into view (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
+// the app comes, and the key it has in the settings file, which About names. The Settings nav brings a group into view
+// (showSection). forge's own configuration, the harnesses' defaults and the disk are the page's
 // other tabs.
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CopyKey } from '@/components/copy-key'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -12,9 +12,9 @@ import { useAppStatus } from '@/lib/live'
 import { KIND_LABELS, kindKey, SYSTEM_KEY, useNotifications } from '@/lib/notifications'
 import { usePref, usePrefState } from '@/lib/prefs'
 import { askQuit } from '@/lib/quit'
-import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionShown, wantedSection, type SectionId } from '@/lib/settings'
-import { shortPath } from '@/lib/short-path'
+import { onShowSection, READ_ONLY_KEY, SECTIONS, sectionElementId, sectionRead, sectionShown, settingId, wantedSection, type SectionId } from '@/lib/settings'
 import { useSystemNotes } from '@/lib/system-notes'
+import { cn } from '@/lib/utils'
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_SCROLLBACK,
@@ -30,12 +30,14 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { SETUP_DONE_KEY } from '@/lib/setup'
-import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
+import { DEFAULT_UI_SCALE, isMotion, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { FOUND_BY } from '@/workbench/blockers'
 import { useCommands, useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
-import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote, SwitchRow } from './setting-parts'
+import { SettingRow, SettingsColumn, SettingsGroup, SwitchRow } from './setting-parts'
+import { LIT, LIT_KEY } from './setting-shown'
+import { ThemeMode } from './theme-mode'
 import { ThemeSettings } from './theme-settings'
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
@@ -43,35 +45,22 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 
 export default function AppSettingsPanel() {
   const status = useAppStatus()
-  useEffect(() => {
-    const show = (id: SectionId) => {
-      const element = document.getElementById(sectionElementId(id))
-      if (!element) return
-      element.scrollIntoView?.({ block: 'start' })
-      element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
-      sectionShown(id)
-    }
-    const first = wantedSection()
-    if (first) show(first)
-    return onShowSection(show)
-  }, [])
+  const page = useRef<HTMLDivElement>(null)
+  const onShown = useSections(page)
   return (
-    <SettingsColumn slot="app-settings">
-      <p className="m-0 text-[12.5px] leading-6 text-muted-foreground">
-        Point at a setting to see its key. Your layouts are in layouts.json, all the rest in{' '}
-        <span className="mono-meta text-ink-2" title={status?.settings}>{status?.settings ? shortPath(status.settings) : 'the settings file beside it.'}</span>
-        {status?.settings && <CopyKey text={status.settings} what="the settings file’s path" />}
-      </p>
+    <SettingsColumn slot="app-settings" ref={page} onShown={onShown}>
       <Appearance />
-      <Group id="themes" about="The colours, faces and shapes of the whole app. Copy one to make it yours." bare>
-        <ThemeSettings />
+      <Group id="themes" about="The colours, faces and shapes of the whole app. Copy one to make it yours.">
+        <div className="pt-2.5">
+          <ThemeSettings />
+        </div>
       </Group>
       <Permissions readOnlyFlag={status?.read_only_flag ?? false} />
       <Terminals />
       <Notifications />
       <Layouts />
       <Group id="keyboard" about="The keys are the same on every page; ? shows them anywhere.">
-        <div className="px-4 py-3">
+        <div data-setting-name={settingId('Every key')} className={cn('pt-3', LIT)}>
           <KeyboardMap />
         </div>
       </Group>
@@ -80,7 +69,67 @@ export default function AppSettingsPanel() {
   )
 }
 
-function Group({ id, ...props }: { id: SectionId; about?: ReactNode; bare?: boolean; children: ReactNode }) {
+const READ_AT = 64 // px under the page's top: a section is the one read once it starts above this
+
+// Place is where one was brought: to a section or to a setting in it, and where the page stood then. That section stays
+// the one read while the page stands there: the last ones are too short to come to the top.
+type Place = { id: SectionId; at: number } | null
+
+function arrived(page: RefObject<HTMLDivElement | null>, place: RefObject<Place>, element: HTMLElement) {
+  const section = SECTIONS.find(({ id }) => sectionElementId(id) === element.closest('section')?.id)
+  if (!section || !page.current) return
+  place.current = { id: section.id, at: page.current.scrollTop }
+  sectionRead(section.id)
+}
+
+// useSections brings the section one asks for into view, and says which one is read as the page scrolls. It gives what
+// the page calls once it has brought one to a setting.
+function useSections(page: RefObject<HTMLDivElement | null>) {
+  const place = useRef<Place>(null)
+  useEffect(() => {
+    const box = page.current
+    if (!box) return
+    const show = (id: SectionId) => {
+      const element = document.getElementById(sectionElementId(id))
+      if (!element) return
+      element.scrollIntoView?.({ block: 'start' })
+      element.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
+      sectionShown(id)
+      arrived(page, place, element)
+    }
+    const read = () => {
+      if (place.current && Math.abs(box.scrollTop - place.current.at) < 2) return
+      place.current = null
+      sectionRead(sectionAt(box))
+    }
+    const first = wantedSection()
+    if (first) show(first)
+    else read()
+    const off = onShowSection(show)
+    box.addEventListener('scroll', read, { passive: true })
+    // Behind another tab the page has no size, and comes back at its top without a word.
+    const sizes = new ResizeObserver(read)
+    sizes.observe(box)
+    return () => {
+      sizes.disconnect()
+      box.removeEventListener('scroll', read)
+      off()
+      sectionRead(null)
+    }
+  }, [page])
+  return (row: HTMLElement) => arrived(page, place, row)
+}
+
+// sectionAt is the section at the top of the page, the last one once the page is scrolled to its end.
+function sectionAt(box: HTMLElement): SectionId {
+  if (box.scrollTop <= 0) return SECTIONS[0].id
+  if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return SECTIONS[SECTIONS.length - 1].id
+  const line = box.getBoundingClientRect().top + READ_AT
+  const above = SECTIONS.filter(({ id }) => (document.getElementById(sectionElementId(id))?.getBoundingClientRect().top ?? Infinity) <= line)
+  return above.at(-1)?.id ?? SECTIONS[0].id
+}
+
+function Group({ id, ...props }: { id: SectionId; about?: ReactNode; children: ReactNode }) {
   return <SettingsGroup id={sectionElementId(id)} title={SECTIONS.find((section) => section.id === id)?.title ?? id} {...props} />
 }
 
@@ -91,11 +140,7 @@ function Appearance() {
   return (
     <Group id="appearance">
       <SettingRow id="set-theme" label="Light or dark" setting="theme" state={{ changed: theme !== 'system', reset: () => setTheme('system') }} was="System">
-        <ToggleGroup aria-labelledby="set-theme" value={[theme]} onValueChange={(value) => isThemeChoice(value[0]) && setTheme(value[0])}>
-          <ToggleGroupItem value="system">System</ToggleGroupItem>
-          <ToggleGroupItem value="light">Light</ToggleGroupItem>
-          <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-        </ToggleGroup>
+        <ThemeMode aria-labelledby="set-theme" />
       </SettingRow>
       <SettingRow
         id="set-ui-scale"
@@ -189,7 +234,7 @@ function Terminals() {
       >
         <NativeSelect
           aria-labelledby="set-shell"
-          className="max-w-[240px] mono-meta"
+          className="max-w-[240px] mono-code"
           value={own && shell.value === own.path ? '' : shell.value}
           onChange={(event) => shell.set(event.target.value)}
         >
@@ -335,45 +380,50 @@ function About() {
   return (
     <Group id="about">
       {forge && (
-        <Fact name="forge" path={forge.root} meta={forge.source ? FOUND_BY[forge.source] : undefined}>
+        <Fact name="forge" path={forge.root} what="the path of forge" meta={forge.source ? FOUND_BY[forge.source] : undefined}>
           {forge.state === 'missing' ? 'Not found' : `forge ${forge.version}`}
           {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
         </Fact>
       )}
       {status && (
-        <Fact name="This app" path={status.state} meta="what it remembers: notes, commands, extensions’ data">
+        <Fact name="This app" path={status.state} what="the path of the app’s folder" meta="what it remembers: notes, commands, extensions’ data">
           forge-dash {status.version}
         </Fact>
       )}
-      <SettingsNote className="flex flex-wrap gap-1.5 py-3">
-        <Button variant="outline" size="sm" onClick={() => setSetupDone(false)}>
+      {status?.settings && (
+        <Fact name="Settings file" path={status.settings} what="the settings file’s path" meta="point at a setting to see its key in it; layouts.json beside it has your pages">
+          prefs.json
+        </Fact>
+      )}
+      <div className="flex flex-wrap gap-1.5 pt-3">
+        <Button variant="outline" size="sm" data-setting-name={settingId('The first-launch setup')} className={LIT_KEY} onClick={() => setSetupDone(false)}>
           The first-launch setup
         </Button>
-        <Button variant="outline" size="sm" onClick={() => tour.start()}>
+        <Button variant="outline" size="sm" data-setting-name={settingId('Take the tour')} className={LIT_KEY} onClick={() => tour.start()}>
           Take the tour
         </Button>
-        <Button variant="outline" size="sm" onClick={() => commands.setMoved(true)}>
+        <Button variant="outline" size="sm" data-setting-name={settingId('What moved')} className={LIT_KEY} onClick={() => commands.setMoved(true)}>
           What moved
         </Button>
         <span className="flex-1" />
-        <Button variant="outline" size="sm" onClick={() => askQuit()}>
+        <Button variant="outline" size="sm" data-setting-name={settingId('Quit the app')} className={LIT_KEY} onClick={() => askQuit()}>
           Quit the app…
         </Button>
-      </SettingsNote>
+      </div>
     </Group>
   )
 }
 
 // Fact is a line of About: what it is, its version, and where it is.
-function Fact({ name, path, meta, children }: { name: string; path?: string; meta?: string; children: ReactNode }) {
+function Fact({ name, path, what = '', meta, children }: { name: string; path?: string; what?: string; meta?: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-0.5 border-b border-rule px-4 py-2.5 text-[13px] last:border-b-0">
-      <span className="w-20 flex-none text-muted-foreground">{name}</span>
+    <div data-setting-name={settingId(name)} className={cn('flex min-h-11 flex-wrap items-center gap-x-4 gap-y-0.5 border-b border-rule py-2.5 text-[13px]', LIT)}>
+      <span className="w-24 flex-none text-muted-foreground">{name}</span>
       <span className="text-ink-strong">{children}</span>
       {path && (
         <span className="flex min-w-0 items-center gap-1 text-ink-2">
-          <span className="min-w-0 mono-meta wrap-anywhere">{path}</span>
-          <CopyKey text={path} what={`the path of ${name === 'forge' ? 'forge' : 'the app’s folder'}`} />
+          <span className="min-w-0 mono-code wrap-anywhere">{path}</span>
+          <CopyKey text={path} what={what} />
         </span>
       )}
       {meta && <span className="text-[12px] text-muted-foreground">{meta}</span>}

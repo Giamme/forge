@@ -20,6 +20,7 @@ import { api } from '@/lib/api'
 import { cardDiff, cardLines } from '@/lib/extension-card'
 import { useExtensionProblems } from '@/lib/extension-problems'
 import { refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
+import { extensionsOff } from '@/lib/extensions-off'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
@@ -28,6 +29,7 @@ import { AskGroups, ChangedLines } from './extension-asks'
 import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
 import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
+import { ExtensionOwnFiles } from './extension-own-files'
 import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
 import { WhereItShows } from './extension-places'
 import { ProblemKeys, ProblemList } from './extension-problem-list'
@@ -92,6 +94,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
         <WhereItShows extension={e} />
         {allowed && <ExtensionModels extension={e} off={off} />}
         {allowed && <ExtensionLocal extension={e} off={off} />}
+        {allowed && <ExtensionOwnFiles extension={e} off={off} />}
         {/* Keyed by the values in effect: saved here or elsewhere, the form shows them. */}
         {allowed && has(e.manifest?.settings) && <ExtensionSettings key={JSON.stringify(e.settings ?? {})} extension={e} scope={scope} off={off} />}
         {allowed && has(e.manifest?.secrets) && <ExtensionSecrets extension={e} scope={scope} off={off} />}
@@ -138,7 +141,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
           </p>
         )}
         {e.origin && <Origin extension={e} off={off} />}
-        {e.dir && <p className="m-0 mono-meta wrap-anywhere text-muted-foreground">{e.dir}</p>}
+        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground">{e.dir}</p>}
         <Failure>{failure}</Failure>
       </div>
       {(e.state === 'on' || e.state === 'off') && (
@@ -161,6 +164,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
 function stateLine(e: Extension, app: boolean): string {
   switch (e.state) {
     case 'on':
+      if (extensionsOff()) return 'It is on, but not in this window, which was started without extensions.'
       return app ? 'It is on, as an app of its own.' : 'It is on: its panels are in the palette and the Extensions sidebar.'
     case 'off':
       return 'It is off: nothing of it runs.'
@@ -252,18 +256,18 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
     <div data-slot="extension-origin" className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
       <p className="m-0 text-body text-ink-2">
         From{' '}
-        <span className="mono-meta wrap-anywhere text-ink">
+        <span className="mono-code wrap-anywhere text-ink">
           {origin.repo}
           {origin.path ? `/${origin.path}` : ''}
         </span>
         {origin.ref && !pinned(origin.ref) ? (
           <>
             {' '}
-            at <span className="mono-meta text-ink">{origin.ref}</span>
+            at <span className="mono-code text-ink">{origin.ref}</span>
           </>
         ) : null}
         {origin.index ? ', as the index pins it' : ''}, commit{' '}
-        <span className="mono-meta text-ink" title={origin.commit}>
+        <span className="mono-code text-ink" title={origin.commit}>
           {short(origin.commit)}
         </span>
         .
@@ -304,9 +308,9 @@ function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; b
             <AlertDialogDescription>
               {e.draft
                 ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
-                : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays in the app’s state folder.'}
+                : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays on this computer: Settings, Storage lists its files.'}
             </AlertDialogDescription>
-            {e.dir && <code className="wrap-anywhere mono-meta text-ink-2">{e.dir}</code>}
+            {e.dir && <code className="wrap-anywhere mono-code text-ink-2">{e.dir}</code>}
           </AlertDialogBody>
           <AlertDialogFooter>
             <Button

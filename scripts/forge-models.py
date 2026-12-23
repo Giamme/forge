@@ -29,8 +29,10 @@ import queue
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 _SCRIPTS = str(Path(__file__).resolve().parent)
@@ -204,11 +206,33 @@ def cache_path(env=None) -> Path:
     return base / 'forge' / 'models.json'
 
 
+_COLOURS = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))')  # and the links a terminal shows
+
+
 def _argv(path: str, *args: str) -> list:
     if os.name == 'nt':
         import forge_proc
         return forge_proc.resolve_win_command([path, *args])[1]
     return [path, *args]
+
+
+def _last(text: str) -> str:
+    """The last line of what a harness said, short: its reason, when it stops."""
+    lines = _COLOURS.sub('', text).strip().splitlines()
+    return lines[-1].strip()[:300] if lines else ''
+
+
+def _no_start(path: str, exc: OSError) -> str:
+    """Why a harness did not start: it is made for another kind of computer, or what runs it is gone."""
+    if isinstance(exc, FileNotFoundError) and os.path.exists(path):
+        try:
+            with open(path, 'rb') as f:
+                first = f.readline(300).decode('utf-8', 'replace').strip()
+        except OSError:
+            first = ''
+        if first.startswith('#!'):
+            return 'it could not be started: %s, which runs it, is gone' % first[2:].strip()
+    return 'it could not be started: %s' % (exc.strerror or exc)
 
 
 def _run(path: str, args: list, timeout: float, env=None) -> str:
@@ -219,18 +243,25 @@ def _run(path: str, args: list, timeout: float, env=None) -> str:
     except subprocess.TimeoutExpired:
         raise RuntimeError('gave no answer in %d s' % timeout) from None
     except OSError as exc:
-        raise RuntimeError(str(exc)) from None
+        raise RuntimeError(_no_start(path, exc)) from None
     if done.returncode != 0:
-        last = (done.stderr.strip().splitlines() or done.stdout.strip().splitlines() or ['no reason given'])[-1]
-        raise RuntimeError('exit %d: %s' % (done.returncode, last[:300]))
+        raise RuntimeError('exit %d: %s' % (done.returncode, _last(done.stderr) or _last(done.stdout) or 'no reason given'))
     return done.stdout
+
+
+_UNREAD = 'it answered in a way this forge cannot read'
 
 
 def ask_codex(path: str, timeout: float, env=None) -> list:
     """codex's own list, through `codex app-server` (JSON-RPC lines on stdio): initialize, then
     model/list page by page. Hidden models are left out, as codex's own picker does."""
-    proc = subprocess.Popen(_argv(path, 'app-server'), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL, text=True, encoding='utf-8', errors='replace', env=env)
+    said = tempfile.TemporaryFile()  # its log: the reason, when it stops instead of answering
+    try:
+        proc = subprocess.Popen(_argv(path, 'app-server'), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=said, text=True, encoding='utf-8', errors='replace', env=env)
+    except OSError as exc:
+        said.close()
+        raise RuntimeError(_no_start(path, exc)) from None
     lines: queue.Queue = queue.Queue()
 
     def read():
@@ -242,9 +273,18 @@ def ask_codex(path: str, timeout: float, env=None) -> list:
     reader.start()
     deadline = time.monotonic() + timeout
 
+    def stopped():
+        said.seek(0, os.SEEK_END)
+        said.seek(max(0, said.tell() - 4000))
+        why = _last(said.read().decode('utf-8', 'replace'))
+        return RuntimeError('stopped before it answered' + (': ' + why if why else ''))
+
     def send(message):
-        proc.stdin.write(json.dumps(message) + '\n')
-        proc.stdin.flush()
+        try:
+            proc.stdin.write(json.dumps(message) + '\n')
+            proc.stdin.flush()
+        except OSError:
+            raise stopped() from None
 
     def answer(ident):
         while True:
@@ -256,7 +296,7 @@ def ask_codex(path: str, timeout: float, env=None) -> list:
             except queue.Empty:
                 continue
             if line is None:
-                raise RuntimeError('stopped before it answered')
+                raise stopped()
             try:
                 message = json.loads(line)
             except ValueError:
@@ -265,7 +305,10 @@ def ask_codex(path: str, timeout: float, env=None) -> list:
                 if message.get('error'):
                     error = message['error']
                     raise RuntimeError(str(error.get('message') if isinstance(error, dict) else error)[:300])
-                return message.get('result') or {}
+                result = message.get('result') or {}
+                if not isinstance(result, dict):
+                    raise RuntimeError(_UNREAD)
+                return result
 
     try:
         send({'method': 'initialize', 'id': 0, 'params': {'clientInfo': {'name': 'forge', 'title': 'forge models', 'version': '1'}}})
@@ -278,14 +321,18 @@ def ask_codex(path: str, timeout: float, env=None) -> list:
                 params['cursor'] = cursor
             send({'method': 'model/list', 'id': page, 'params': params})
             result = answer(page)
-            for item in result.get('data') or []:
+            data = result.get('data') or []
+            if not isinstance(data, list):
+                raise RuntimeError(_UNREAD)
+            for item in data:
                 if not isinstance(item, dict) or item.get('hidden'):
                     continue
                 ident = item.get('model') or item.get('id')
                 if not isinstance(ident, str) or not ident:
                     continue
-                efforts = [e.get('reasoningEffort') for e in item.get('supportedReasoningEfforts') or [] if isinstance(e, dict)]
-                out.append({'id': ident, 'name': item.get('displayName') or None, 'default': bool(item.get('isDefault')),
+                name, efforts = item.get('displayName'), item.get('supportedReasoningEfforts')
+                efforts = [e.get('reasoningEffort') for e in efforts if isinstance(e, dict)] if isinstance(efforts, list) else []
+                out.append({'id': ident, 'name': name if isinstance(name, str) and name else None, 'default': bool(item.get('isDefault')),
                             'efforts': [e for e in efforts if isinstance(e, str)]})
             cursor = result.get('nextCursor')
             if not cursor:
@@ -303,26 +350,31 @@ def ask_codex(path: str, timeout: float, env=None) -> list:
         reader.join(2)
         if not reader.is_alive():
             proc.stdout.close()
+        said.close()
 
 
 # A model id as a CLI prints it: letters, digits, dots, dashes, underscores, slashes and colons.
-_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:/-]*$')
+_ID = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9._:/-]*[A-Za-z0-9])?$')
 _NOT_IDS = {'model', 'models', 'name', 'id', 'available', 'default', 'provider', 'current', 'usage'}
+_MARK = re.compile(r'^(?:[*•>│|+-]+|[(\[]?\d{1,3}[.)\]])(?=\s)')  # a bullet, a border, or the number of a list
 
 
 def ids_in(text: str) -> list:
     """The model ids in a listing printed for people: the first word of each line that looks like one
-    (bullets, `*` markers and table borders dropped). A line without a digit, a dash, a dot or a slash
-    in its first word is a heading, not a model."""
+    (colours, bullets, `*` markers, list numbers and table borders dropped). A line whose first word has
+    no digit, dash, dot or slash is a heading, not a model; nor is a link one, a date, or the first word
+    of a sentence ("Sign-in required")."""
     out = []
-    for line in text.splitlines():
-        line = line.strip().lstrip('*•-+>│|').strip()
+    for line in _COLOURS.sub('', text).splitlines():
+        line = _MARK.sub('', line.strip()).lstrip('*•-+>│|').strip()
         if not line:
             continue
-        word = line.split()[0].strip('`,|')
+        word = line.split()[0].strip('`,|')  # a full stop stays: "Sign-in." ends a sentence, and no id
         if word.lower().rstrip(':') in _NOT_IDS or word.endswith(':') or not _ID.match(word):
             continue
-        if not re.search(r'[0-9./-]', word):
+        if not re.search(r'[0-9./-]', word) or not re.search(r'[A-Za-z]', word) or '://' in word:
+            continue
+        if re.match(r'\d{4}-\d\d-\d\d', word) or (word[0].isupper() and not re.search(r'[0-9/]', word)):
             continue
         if word not in out:
             out.append(word)
@@ -341,13 +393,12 @@ def ask_plain(path: str, timeout: float, env=None) -> list:
 
 
 def ask(found: dict, env=None, refresh=False, only=None) -> dict:
-    """Ask every harness here that can list its models: {harness: {ok, error, models, at}}."""
-    out = {}
-    for harness in ASKED:
-        path = found.get(harness, {}).get('path')
-        if not path or (only and harness not in only):
-            continue
-        timeout = ASK_TIMEOUT[harness]
+    """Ask every harness here that can list its models: {harness: {ok, error, models, at}}. They are asked
+    side by side, so it takes as long as the slowest."""
+    paths = {h: found.get(h, {}).get('path') for h in ASKED if not only or h in only}
+
+    def one(harness):
+        path, timeout = paths[harness], ASK_TIMEOUT[harness]
         try:
             if harness == 'codex':
                 models = ask_codex(path, timeout, env)
@@ -357,11 +408,14 @@ def ask(found: dict, env=None, refresh=False, only=None) -> dict:
                 models = ask_plain(path, timeout, env)
             if not models:
                 raise RuntimeError('it printed no model id forge could read')
-            out[harness] = {'ok': True, 'error': None, 'models': models}
+            answer = {'ok': True, 'error': None, 'models': models}
         except RuntimeError as exc:
-            out[harness] = {'ok': False, 'error': str(exc), 'models': []}
-        out[harness]['at'] = _now()
-    return out
+            answer = {'ok': False, 'error': str(exc), 'models': []}
+        return {**answer, 'at': _now()}
+
+    here = [harness for harness in ASKED if paths.get(harness)]
+    with ThreadPoolExecutor(max_workers=len(ASKED)) as pool:
+        return dict(zip(here, pool.map(one, here)))
 
 
 def _now() -> str:
@@ -376,20 +430,32 @@ def load_cache(env=None) -> dict | None:
         return None
     if not isinstance(data, dict) or data.get('version') != CACHE_VERSION or not isinstance(data.get('harnesses'), dict):
         return None
+    for answer in data['harnesses'].values():
+        models = answer.get('models') if isinstance(answer, dict) else None
+        if not isinstance(models, list) or not all(isinstance(m, dict) and isinstance(m.get('id'), str) for m in models):
+            return None  # not as save_cache() writes one: the harnesses can be asked again
     return data
 
 
-def save_cache(listed: dict, env=None, old=None) -> dict:
-    """Keep what the harnesses answered; a harness not asked this time keeps its last answer."""
+def save_cache(listed: dict, env=None, old=None) -> tuple:
+    """(what the harnesses answered, why it was not kept for the next time or ''): a harness not asked this
+    time keeps its last answer. An answer that a full disk does not take is shown all the same."""
     harnesses = dict((old or {}).get('harnesses') or {})
     harnesses.update(listed)
     data = {'version': CACHE_VERSION, 'scanned_at': _now(), 'harnesses': harnesses}
     path = cache_path(env)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + '.%d.tmp' % os.getpid())
-    tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
-    os.replace(tmp, path)
-    return data
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+            os.replace(tmp, path)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
+    except OSError as error:
+        return data, 'what the harnesses answered was not kept in %s: %s' % (path, error.strerror or error)
+    return data, ''
 
 
 # --- families and versions ---------------------------------------------------------------
@@ -598,12 +664,14 @@ def main(argv=None) -> int:
     p.add_argument('--scan', action='store_true', help='ask the harnesses here for their own model lists and keep the answer')
     p.add_argument('--refresh', action='store_true', help='--scan, and have opencode update its list from models.dev first')
     args = p.parse_args(argv)
-    cache = load_cache()
+    cache, unkept = load_cache(), ''
     if args.scan or args.refresh:
         found = found_harnesses()
-        cache = save_cache(ask(found, refresh=args.refresh), old=cache)
+        cache, unkept = save_cache(ask(found, refresh=args.refresh), old=cache)
     result = scan(listed=(cache or {}).get('harnesses'))
     result['scanned_at'] = (cache or {}).get('scanned_at')
+    if unkept:
+        result['problems'].append(unkept)
     if args.json:
         print(json.dumps(result, indent=2))
     else:

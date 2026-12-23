@@ -110,13 +110,21 @@ func (p planner) install(entry *Entry, channelID string) (command.Plan, *Manual,
 	var step command.Step
 	switch ch.ID {
 	case "npm":
-		step = p.npm("").step("install", "-g", ch.Packages[0].Name)
+		npm, here := p.manager("npm")
+		step = npm.step("install", "-g", ch.Packages[0].Name)
+		if !here {
+			return command.Plan{}, &Manual{Copy: step.Line, Note: "npm is not on this machine. It comes with Node.js: install that, then scan again."}, nil
+		}
 	case "brew":
 		args := []string{"install"}
 		if ch.Brew.Kind == "cask" {
 			args = append(args, "--cask")
 		}
-		step = p.brew("").step(append(args, ch.Brew.Name)...)
+		brew, here := p.manager("brew")
+		step = brew.step(append(args, ch.Brew.Name)...)
+		if !here {
+			return command.Plan{}, &Manual{Copy: step.Line, Note: "Homebrew is not on this machine: install it first, then scan again."}, nil
+		}
 	default:
 		var manual *Manual
 		if step, manual = p.commandStep(*ch.Install); manual != nil {
@@ -184,6 +192,21 @@ type tool struct {
 func (t tool) step(args ...string) command.Step {
 	args = append(append([]string{}, args...), t.after...)
 	return command.Step{Argv: append([]string{t.path}, args...), Line: command.Line(append([]string{t.shown}, args...)), Env: t.env}
+}
+
+// manager is the package manager a harness is installed with: the one on PATH, else one in the folders that programs are
+// put in (an app started from the desktop has a shorter PATH than a terminal), with its folder first on PATH, so that
+// npm finds its node. here is false when this machine has none.
+func (p planner) manager(name string) (t tool, here bool) {
+	if path := lookPath(name, p.sys); path != "" {
+		return tool{path: path, shown: name}, true
+	}
+	for _, dir := range knownFolders(p.sys) {
+		if path := lookIn(dir.path, name, p.sys); path != "" {
+			return tool{path: path, shown: path, env: []string{"PATH=" + dir.path + string(os.PathListSeparator) + p.sys.Path}}, true
+		}
+	}
+	return tool{path: name, shown: name}, false
 }
 
 // npm is the npm of a global prefix: the one beside the node that installed the package, with that

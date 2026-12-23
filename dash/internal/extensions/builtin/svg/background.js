@@ -13,7 +13,7 @@ import { Tracing } from './view/tracing.js'
 
 const aside = new Aside(() => forge.worker('./doc/worker.js', { name: 'drawings' }))
 const tracing = new Tracing(() => forge.worker('./trace/worker.js', { name: 'tracer' }))
-const room = new Room(forge, { tell: (now) => door.say('model.now', now) })
+const room = new Room(forge, { tell: (now) => door.tell({ now }) })
 const door = new Door(forge, room)
 
 forge.tools.handle(toolsOf(new Desk(aside), { ...forge, tracing, room }))

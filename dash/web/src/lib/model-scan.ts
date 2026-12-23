@@ -4,6 +4,7 @@
 // list from models.dev too). The newest answer is shared, so a scan in one panel shows in the others.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { api, RequestError } from './api'
+import { useLookAgain } from './fresh'
 import { compareRows, type CatalogRow, type ModelScan } from './profile-draft'
 import { ago } from './time'
 
@@ -79,6 +80,7 @@ export function scannedAgo(when: string | null | undefined, now = Date.now()): s
 // ---- the newest answer, shared
 
 let shared: ModelScan | null = null
+let asked = -Infinity // when it was last asked for, epoch ms
 const listeners = new Set<() => void>()
 
 function publish(scan: ModelScan) {
@@ -122,7 +124,8 @@ export interface ModelsState {
   again: () => void
 }
 
-// useModels reads forge models (once, and again on again()), and scans on scanNow().
+// useModels reads forge models (when what uses it opens, when the person comes back to it, and on again()), and scans on
+// scanNow().
 export function useModels({ read = true }: { read?: boolean } = {}): ModelsState {
   const scan = useSyncExternalStore(subscribe, () => shared)
   const [error, setError] = useState<string>()
@@ -132,6 +135,7 @@ export function useModels({ read = true }: { read?: boolean } = {}): ModelsState
   useEffect(() => {
     if (!read) return
     let current = true
+    asked = Date.now()
     api.get<ModelScan>('/app/models').then(
       (value) => {
         if (current) {
@@ -145,6 +149,11 @@ export function useModels({ read = true }: { read?: boolean } = {}): ModelsState
       current = false
     }
   }, [read, round])
+  useLookAgain((since) => {
+    if (!read || asked >= since) return
+    asked = Date.now()
+    setRound((n) => n + 1)
+  })
   const scanNow = useCallback(async (way: ScanWay = 'scan') => {
     setBusy(way)
     setFailed(undefined)
@@ -177,5 +186,6 @@ export function claimAutoScan(): boolean {
 // forgetSharedScan forgets the shared answer and the scan made by itself, between tests.
 export function forgetSharedScan() {
   shared = null
+  asked = -Infinity
   autoScanned = false
 }

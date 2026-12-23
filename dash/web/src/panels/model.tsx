@@ -154,7 +154,7 @@ function OnThisMachine({ alias, scan }: { alias: string; scan: ModelScan | null 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="border-t border-rule px-3 py-2.5">
-      <h3 className="m-0 mb-1 label-small text-muted-foreground">{title}</h3>
+      <h2 className="m-0 mb-1 label-small text-muted-foreground">{title}</h2>
       {children}
     </section>
   )
@@ -182,7 +182,7 @@ function Tier({ name, row, built }: { name: string; row: ImplementerRow | null; 
       ) : (
         <span className="flex min-w-0 items-center gap-2.5">
           <Track rate={first} />
-          <span className="flex-none text-right mono-value text-ink-strong">{pct(first.p)}</span>
+          <span className="flex-none text-right text-[13px] tabular-nums text-ink-strong">{pct(first.p)}</span>
           <span className="w-12 flex-none text-right mono-meta text-muted-foreground" title={`${first.k} of ${first.n} first tries passed`}>
             {first.k}/{first.n}
           </span>
@@ -197,7 +197,7 @@ function Line({ name, value }: { name: string; value: string }) {
   return (
     <div className="flex min-h-8 items-center gap-2 border-b border-rule last:border-b-0">
       <span className="min-w-0 flex-1 truncate text-body text-ink">{name}</span>
-      <span className="text-right mono-value whitespace-nowrap text-ink-strong">{value}</span>
+      <span className="text-right text-[13px] tabular-nums whitespace-nowrap text-ink-strong">{value}</span>
     </div>
   )
 }

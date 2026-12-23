@@ -1,12 +1,18 @@
 """The Projects screen (#126): grouping by repository, every finding of every review with its status and repeats,
 the dataset for runs that are gone, the memories merged from each checkout, and the /api/projects routes."""
+from contextlib import redirect_stderr
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from forge_ui import projects as P, reader
 import run_fixture as F
@@ -61,6 +67,139 @@ class GroupingTests(unittest.TestCase):
         detail = P.Screen().detail(catalog, found[0]['id'])
         self.assertEqual([c['path'] for c in detail['checkouts']], [str(root), str(tmp / 'gone-worktree'), str(tmp / 'side')])
         self.assertEqual([c['exists'] for c in detail['checkouts']], [True, False, True])
+
+    def test_a_checkout_says_the_branch_it_is_on_now_and_one_that_is_gone_that_of_its_runs(self):
+        tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        root = tmp / 'app'
+        root.mkdir()
+        git(root, 'init', '-q', '-b', 'main')
+        (root / 'f').write_text('1\n'); git(root, 'add', 'f'); git(root, 'commit', '-qm', 'base')
+        git(root, 'worktree', 'add', '-q', '-b', 'side', str(tmp / 'side'))
+        plans = []
+        for name, worktree in (('one', root), ('two', tmp / 'side'), ('three', tmp / 'gone')):
+            plans.append(plan_dir(tmp / 'runs', name, worktree))
+            F.write(plans[-1] / 'repo.identity', dict(root=str(root), worktree=str(worktree), branch='then'))
+        catalog = reader.Catalog(plans=plans, registry=False)
+        screen = P.Screen()
+        pid = P.project_id(str(root))
+
+        def branches():
+            return {os.path.basename(c['path']): c['branch'] for c in screen.detail(catalog, pid)['checkouts']}
+
+        self.assertEqual(branches(), {'app': 'main', 'side': 'side', 'gone': 'then'})
+        git(root, 'checkout', '-q', '-b', 'fix/refunds')
+        self.assertEqual(branches()['app'], 'fix/refunds')
+        self.assertEqual([s['branch'] for s in screen.memories(catalog, pid, lambda path: {'memory': []}, dict)['sources']],
+                         ['fix/refunds', 'side'])
+        git(root, 'checkout', '-q', '--detach')
+        self.assertIsNone(branches()['app'])
+        # Refs kept in git's other format: HEAD does not name the branch, so the run's word stays.
+        (root / '.git' / 'HEAD').write_text('ref: refs/heads/.invalid\n')
+        self.assertEqual(branches()['app'], 'then')
+        self.assertEqual([r['repo_branch'] for r in screen.detail(catalog, pid)['runs']], ['then'] * 3)
+
+
+class MemoryLinesTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        (self.root / '.forge').mkdir()
+        self.memory = self.root / '.forge' / 'memory.md'
+
+    def test_the_learnings_of_a_project_are_counted(self):
+        self.assertIsNone(P._memory_lines(str(self.root)))
+        self.memory.write_text('# Memory\n\n## Review findings\n- 2x: one\n- two\n  - under it\n\ntext\n')
+        self.assertEqual(P._memory_lines(str(self.root)), 2)
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_link_to_what_is_no_file_is_not_read(self):
+        # A cloned repository can bring a link to /dev/zero under this name; a pipe stands in for it.
+        os.mkfifo(str(self.root / 'device'))
+        os.symlink(str(self.root / 'device'), str(self.memory))
+        found = []
+        reading = threading.Thread(target=lambda: found.append(P._memory_lines(str(self.root))), daemon=True)
+        reading.start()
+        reading.join(20)
+        self.assertEqual(found, [None], 'it waits for the other end of the pipe')
+
+
+class CountingTests(unittest.TestCase):
+    """The list does not wait for the findings of every run there ever was."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.runs = Path(os.path.realpath(tmp.name))
+        F.make_plan(self.runs / 'rich')
+        plain = plan_dir(self.runs, 'plain', '/example/plain')
+        self.catalog = reader.Catalog(plans=[*self.runs.glob('rich/*'), plain], registry=False)
+        self.screen = P.Screen()
+
+    def settled(self):
+        """The list once its thread has read every run."""
+        for _ in range(500):
+            if not self.screen.counting:
+                break
+            time.sleep(0.01)
+        return self.screen.listing(self.catalog, patience=-1)
+
+    def test_the_list_answers_before_the_findings_are_counted_and_has_them_after(self):
+        whole = P.Screen().listing(self.catalog)
+        self.assertNotIn('counting', whole)
+        self.assertGreater(max(p['open_findings'] for p in whole['projects']), 0)
+        first = self.screen.listing(self.catalog, patience=-1)
+        self.assertIs(first['counting'], True)
+        self.assertEqual([p['open_findings'] for p in first['projects']], [None, None])
+        self.assertEqual([p['id'] for p in first['projects']], [p['id'] for p in whole['projects']])
+        self.assertEqual(self.settled(), whole)
+
+    def test_a_run_that_changed_keeps_its_count_until_it_is_read_again(self):
+        whole = self.screen.listing(self.catalog)
+        plan = next(iter(self.runs.glob('rich/*')))
+        os.utime(plan / 'tasks.tsv')
+        again = self.screen.listing(self.catalog, patience=-1)
+        self.assertIs(again['counting'], True)
+        self.assertEqual({p['id']: p['open_findings'] for p in again['projects']},
+                         {p['id']: p['open_findings'] for p in whole['projects']})
+        self.assertNotIn('counting', self.settled())
+
+    def test_one_run_that_cannot_be_read_does_not_leave_the_others_uncounted(self):
+        real, said = P.run_occurrences, io.StringIO()
+
+        def odd(run, *rest):
+            if run['path'].endswith('plain'):
+                raise ValueError('odd')
+            return real(run, *rest)
+        with patch.object(P, 'run_occurrences', odd), redirect_stderr(said):
+            self.screen.listing(self.catalog, patience=-1)
+            self.assertNotIn('counting', self.settled())
+        self.assertIn('cannot read the findings of', said.getvalue())
+
+    def test_the_count_waits_while_a_page_waits_for_something_else(self):
+        server = SimpleNamespace(busy=1)
+        screen = P.Screen(server)
+        with patch.object(P, 'GIVE_WAY_S', 30):
+            self.assertIs(screen.listing(self.catalog, patience=-1)['counting'], True)
+            counting = screen.counting
+            counting.join(0.3)
+            self.assertTrue(counting.is_alive())
+            self.assertEqual(screen.runs, {})
+            server.busy = 0
+            counting.join(30)
+            self.assertFalse(counting.is_alive())
+            self.assertEqual(len(screen.runs), 2)
+            # A list that waits for the count is no reason for the count to wait.
+            screen, server.busy = P.Screen(server), 1
+            self.assertNotIn('counting', screen.listing(self.catalog, patience=20))
+            self.assertEqual(screen.waiting, 0)
+
+    def test_a_run_that_is_gone_is_forgotten(self):
+        self.screen.listing(self.catalog)
+        self.assertEqual(len(self.screen.runs), 2)
+        shutil.rmtree(self.runs / 'plain')
+        self.screen.listing(self.catalog)
+        self.assertEqual(len(self.screen.runs), 1)
 
 
 class FindingsCase(unittest.TestCase):

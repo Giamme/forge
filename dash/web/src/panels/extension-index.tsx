@@ -122,7 +122,7 @@ function Entry({ entry, busy, off, onInstall }: { entry: IndexEntry; busy?: stri
         {changes.length > 0 && <li>Asks you first, with its exact command, before: {changes.join(', ')}</li>}
         {!asks.length && !changes.length && <li>Nothing: it shows its panels and nothing else</li>}
       </ul>
-      <span className="mono-meta wrap-anywhere text-muted-foreground">
+      <span className="mono-code wrap-anywhere text-muted-foreground">
         {entry.repo}
         {entry.path && entry.path !== '.' ? `/${entry.path}` : ''} at {short(entry.commit)}
         {entry.license ? ` · ${entry.license}` : ''}

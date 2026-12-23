@@ -41,6 +41,8 @@ forge.tools.handle('write', async ({ name, text }, call) => {
 - `call` is the bridge for the project the AI works in, which need not be the one on screen: use
   `call.files`, `call.store`, `call.project.get()`, not `forge`'s. `call.by` is who asks, `call.signal` ends when the
   call is given up.
+- Two AIs may call at once. `desk.on(call, work)` of `~kit/desk.js` takes the calls of a project one after the other
+  and keeps what was read before at hand, and its `inside()` reads a path however an AI writes it.
 - Answer with a text, a value (sent as JSON), or `{ content: [text, await forge.picture(canvas)] }`: 8
   parts, 64 KB of text, 2 MB a picture.
 - An error you throw is what the AI reads. Say what to do next: `There is no note "x". The tool list gives

@@ -1,6 +1,7 @@
 // The page header (Z6, Z7): Back and Forward, the breadcrumb (area, item, tab, each a link), search,
-// Add panel, the region toggles, the Customized mark with Reset, and the page's menu; below it, the
-// page's tabs. The tabs are the panels of the page's tabs group, whose own dockview header is hidden: a
+// Add panel, the region toggles, the Customized mark with Reset, and the page's menu; below it the strip of a
+// run or a project, and the page's tabs, next to what they change. Where a strip says the item's name large, the
+// breadcrumb says it quietly. The tabs are the panels of the page's tabs group, whose own dockview header is hidden: a
 // click goes to the tab's address, Ctrl click opens it beside, and a tab dragged out onto the page
 // splits the main area there (Undo puts it back). In the app's own window the header is the window's
 // title bar too (lib/desktop.ts): it drags the window and carries the window's buttons.
@@ -8,7 +9,7 @@
 // says it shows (panel.set), the AI at work in it, and the panel's own keys (panel.actions); Add panel is in
 // the page's menu there. One tab alone is no row of tabs.
 import { useEffect, useRef, useState, type DragEvent, type FormEvent, type MouseEvent } from 'react'
-import { Icon, type IconName } from '@/components/icons'
+import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import {
   AlertDialog,
@@ -33,6 +34,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Glide } from '@/components/ui/glide'
 import { Kbd } from '@/components/ui/kbd'
 import { toast } from '@/components/ui/toast'
 import { Toggle } from '@/components/ui/toggle'
@@ -85,9 +87,10 @@ export function PageHeader() {
   const face = usePanelFace(front)
   const placed = usePlaced('app.header', aboutProject(usePickedRoot()))
   const trail = r ? crumbs(r, name) : []
+  const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
   if (face?.title) trail.push({ label: face.title, href: null })
   return (
-    <div data-slot="page-header" className="flex-none border-b border-rule bg-desk">
+    <div data-slot="page-header" className="flex-none bg-desk">
       <div data-window-drag className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border">
         <span className="flex flex-none">
           <Tip label="Back" shortcut={historyKeys().back}>
@@ -117,14 +120,14 @@ export function PageHeader() {
                 )}
                 {app && index === 0 && <Icon name={app.icon} size={16} className="text-ink-strong" />}
                 {last || !crumb.href ? (
-                  <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? 'text-[14px] font-semibold text-ink-strong' : 'text-ink-2')}>
+                  <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? (strip ? 'text-ink' : 'text-[14px] font-semibold text-ink-strong') : 'text-muted-foreground')}>
                     {crumb.label}
                   </span>
                 ) : (
                   <a
                     href={crumb.href}
                     title={index > 0 ? crumb.label : undefined}
-                    className="truncate whitespace-nowrap text-ink-2 no-underline hover:text-ink-strong hover:underline"
+                    className="truncate whitespace-nowrap text-muted-foreground no-underline hover:text-ink-strong"
                     onClick={(event) => {
                       if (event.button !== 0 || event.metaKey || event.ctrlKey) return
                       event.preventDefault()
@@ -158,7 +161,7 @@ export function PageHeader() {
             type="button"
             aria-haspopup="dialog"
             onClick={() => store.setPalette(true)}
-            className="flex h-7 min-w-0 flex-[0_1_230px] cursor-pointer items-center gap-2 rounded-key border border-rule-2 bg-field px-2.5 text-muted-foreground outline-offset-0 box-border hover:text-ink focus-visible:border-route"
+            className="flex h-7 min-w-0 flex-[0_1_230px] cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route"
           >
             <Icon name="search" size={14} />
             <span className="flex-1 truncate text-left">Search or go to</span>
@@ -234,6 +237,8 @@ export function PageHeader() {
         {app && <AddPanelFrom store={store} open={adding} anchor={more} onClose={() => setAdding(false)} />}
         <WindowControls />
       </div>
+      {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
+      {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
       {r?.page.id === 'new' ? (
         <NewRunSteps store={store} added={<AddedTabs store={store} />} />
       ) : r?.page.tiles ? (
@@ -241,8 +246,6 @@ export function PageHeader() {
       ) : r?.page.id === 'workspaces' ? null : (
         <PageTabs store={store} />
       )}
-      {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
-      {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />
       <NameDialog store={store} naming={naming} onDone={() => setNaming(null)} />
     </div>
@@ -257,7 +260,7 @@ function Regions({ store, app }: { store: WorkbenchStore; app?: ExtensionApp }) 
   const drawer = holds && (!app || app.drawer.length > 0 || store.regionUsed('drawer'))
   if (!store.hasSidebar() && !detail && !drawer) return null
   return (
-    <div role="group" aria-label="Regions of this page" className="inline-flex flex-none gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5">
+    <div role="group" aria-label="Regions of this page" className="inline-flex flex-none gap-0.5">
       {store.hasSidebar() && <RegionToggle store={store} region="sidebar" icon="dock-l" label="sidebar" />}
       {detail && <RegionToggle store={store} region="detail" icon="dock-r" label="detail pane" />}
       {drawer && <RegionToggle store={store} region="drawer" icon="dock-b" label="drawer" />}
@@ -298,12 +301,13 @@ function AppItems({ store, app, onAdd }: { store: WorkbenchStore; app: Extension
   )
 }
 
-function RegionToggle({ store, region, icon, label }: { store: WorkbenchStore; region: 'sidebar' | 'detail' | 'drawer'; icon: IconName; label: string }) {
+// A region key says by its icon whether the region is there: its part of the page is filled then.
+function RegionToggle({ store, region, icon, label }: { store: WorkbenchStore; region: 'sidebar' | 'detail' | 'drawer'; icon: 'dock-l' | 'dock-r' | 'dock-b'; label: string }) {
   const shown = store.regionShown(region)
   return (
     <Tip label={`${shown ? 'Hide' : 'Show'} the ${label}`} shortcut={shortcut({ kind: 'region', region })}>
-      <Toggle size="icon" aria-label={`Show the ${label}`} pressed={shown} onPressedChange={() => store.toggleRegion(region)}>
-        <Icon name={icon} size={15} />
+      <Toggle size="icon" variant="plain" aria-label={`Show the ${label}`} pressed={shown} onPressedChange={() => store.toggleRegion(region)}>
+        <Icon name={shown ? `${icon}-on` : icon} size={16} />
       </Toggle>
     </Tip>
   )
@@ -344,8 +348,9 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
   }
   const more = panels.filter((p) => hidden.includes(p.id))
   return (
-    <div data-slot="page-tabs-row" data-front={activePanel?.id} className="flex items-center border-t border-rule px-2.5">
-      <div ref={row} role="tablist" aria-label="Tabs of this page" data-slot="page-tabs" className="flex min-h-9 min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
+    <div data-slot="page-tabs-row" data-front={activePanel?.id} className="flex items-center px-2 pb-1.5">
+      <div ref={row} role="tablist" aria-label="Tabs of this page" data-slot="page-tabs" className="relative flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden p-0.5">
+        <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {own.map((p) => tab(p.id))}
         {own.length > 0 && extension.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-rule-2" />}
         {extension.map((p) => tab(p.id))}
@@ -380,7 +385,8 @@ function AddedTabs({ store }: { store: WorkbenchStore }) {
   return (
     <div className="flex min-w-0 items-center">
       <span aria-hidden="true" className="mr-1.5 h-4 w-px flex-none bg-rule-2" />
-      <div role="tablist" aria-label="Panels you added" data-slot="page-tabs" className="flex min-w-0 items-center gap-0.5 overflow-hidden">
+      <div role="tablist" aria-label="Panels you added" data-slot="page-tabs" className="relative flex min-w-0 items-center gap-0.5 overflow-hidden p-0.5">
+        <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {added.map((panel) => (
           <PageTabKey key={panel.id} store={store} panelId={panel.id} def={undefined} current={panel === front} />
         ))}
@@ -441,8 +447,8 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
         tabs[(at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]?.focus()
       }}
       className={cn(
-        'inline-flex h-9 flex-none cursor-pointer items-center gap-1.5 border-0 border-b-2 border-transparent px-2.5 label-plate text-[13px] whitespace-nowrap text-ink-2 no-underline outline-none box-border hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
-        current && 'border-b-route text-ink-strong',
+        'relative inline-flex h-key-small flex-none cursor-pointer items-center gap-1.5 rounded-small px-2.5 label-plate text-[13px] whitespace-nowrap text-ink-2 no-underline outline-none transition-colors box-border hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
+        current && 'font-(--fd-tab-active-weight) text-ink-strong',
       )}
     >
       {ext && <Icon name={own?.icon ?? 'blocks'} size={12} />}
@@ -450,7 +456,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
       {!!count && (
         <>
           {' '}
-          <span className="font-mono text-[11px] font-normal text-muted-foreground">{count}</span>
+          <span className="text-[12px] font-normal tabular-nums text-muted-foreground">{count}</span>
         </>
       )}
       <PanelMarks panel={panelId} />

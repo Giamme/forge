@@ -2,7 +2,7 @@
 // workbench, status bar),
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
-// the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
+// the app opens, the setup's steps come before the desk (workbench/Setup.tsx).
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -18,10 +18,12 @@ import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
 import { useExtensionPanels, usePickedRoot } from '@/lib/extensions'
+import { extensionsOff } from '@/lib/extensions-off'
 import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
 import { AppGone } from '@/workbench/AppGone'
+import { AppBoundary } from '@/workbench/AppStopped'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -31,7 +33,7 @@ import { ExtensionPrompts } from '@/components/extension-prompts'
 import { ChatsAtWork } from '@/workbench/ChatsAtWork'
 import { LiveTools } from '@/workbench/LiveTools'
 import { ToolAsks } from '@/workbench/ToolAsks'
-import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
+import { BlockedPage, DataBanner, NoExtensionsBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { AreaBar } from '@/workbench/AreaBar'
 import { AppMenu } from '@/workbench/AppMenu'
 import { Bell } from '@/workbench/Bell'
@@ -40,7 +42,7 @@ import { narrowWindow, useNarrow } from '@/workbench/narrow'
 import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
-import { Plate } from '@/components/forge/plate'
+import { Brand } from '@/components/forge/mark'
 import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
@@ -61,23 +63,25 @@ function subscribeHash(changed: () => void) {
 export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
   return (
-    <LiveProvider socket={socket}>
-      <PrefsProvider store={prefs}>
-        <TooltipProvider>
-          <Toaster>
-            <CommandDialogProvider>
-              {Gallery && hash === '#/gallery' ? (
-                <Suspense fallback={null}>
-                  <Gallery />
-                </Suspense>
-              ) : (
-                <Desk />
-              )}
-            </CommandDialogProvider>
-          </Toaster>
-        </TooltipProvider>
-      </PrefsProvider>
-    </LiveProvider>
+    <AppBoundary socket={socket}>
+      <LiveProvider socket={socket}>
+        <PrefsProvider store={prefs}>
+          <TooltipProvider>
+            <Toaster>
+              <CommandDialogProvider>
+                {Gallery && hash === '#/gallery' ? (
+                  <Suspense fallback={null}>
+                    <Gallery />
+                  </Suspense>
+                ) : (
+                  <Desk />
+                )}
+              </CommandDialogProvider>
+            </Toaster>
+          </TooltipProvider>
+        </PrefsProvider>
+      </LiveProvider>
+    </AppBoundary>
   )
 }
 
@@ -182,9 +186,9 @@ function LoadedDesk() {
   return (
     <WorkbenchProvider store={store}>
       {blocker && status ? (
-        <div className="flex h-full min-w-[1024px] flex-col">
-          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 border-b border-rule bg-desk px-2.5 box-border">
-            <Plate size="brand">Forge</Plate>
+        <div className="flex h-full flex-col">
+          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
+            <Brand />
             <span className="flex-1" />
             <Bell />
             <AppMenu />
@@ -201,13 +205,14 @@ function LoadedDesk() {
           className="relative flex h-full min-w-[720px] overflow-hidden"
           data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
         >
-          <AreaBar waiting={waiting} />
+          <AreaBar waiting={waiting} working={working} />
           {layoutsLoaded && <Sidebar />}
           <div className="flex min-w-0 flex-1 flex-col">
             {layoutsLoaded && <PageHeader />}
             <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
               <DataBanner status={status} />
               <ReadOnlyBanner status={status} />
+              <NoExtensionsBanner />
               {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
                   than Normal, and a section brought into view must not move the docks. */}
               <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
@@ -220,14 +225,24 @@ function LoadedDesk() {
       <KeysSheet />
       <WhatMoved />
       {blocker ? null : <Tour />}
-      {blocker ? null : <BackgroundFrames />}
-      {blocker ? null : <ProbeFrames />}
+      {blocker || extensionsOff() ? null : <ExtensionsAtWork />}
       <ExtensionPrompts />
       <ExtensionMenu />
       {blocker ? null : <ToolAsks />}
-      {blocker ? null : <LiveTools />}
-      {blocker ? null : <ChatsAtWork />}
     </WorkbenchProvider>
+  )
+}
+
+// ExtensionsAtWork is what the page runs for the extensions with no panel of theirs open. A window whose extensions are
+// turned off has none of it, so the app never names that one to run their background pages.
+function ExtensionsAtWork() {
+  return (
+    <>
+      <BackgroundFrames />
+      <ProbeFrames />
+      <LiveTools />
+      <ChatsAtWork />
+    </>
   )
 }
 

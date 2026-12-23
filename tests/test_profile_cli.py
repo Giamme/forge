@@ -99,7 +99,8 @@ class ProfileCliTests(unittest.TestCase):
         self.assertEqual(listed['default'], {'name': None, 'level': None})
         self.assertEqual([row['name'] for row in listed['profiles']], ['balanced', 'lite'])
         self.assertEqual(listed['profiles'][0],
-                         {'name': 'balanced', 'level': 'builtin', 'shadowed': [], 'default': False})
+                         {'name': 'balanced', 'level': 'builtin', 'shadowed': [], 'default': False, 'problems': []})
+        self.assertEqual(listed['errors'], [])
         shown = self.ok_json('profile', 'show', 'balanced')
         self.assertEqual(shown, {'name': 'balanced', 'level': 'builtin', 'shadowed': [],
                                  'default': False, 'body': BUILTIN['balanced']})
@@ -115,6 +116,34 @@ class ProfileCliTests(unittest.TestCase):
         self.assertEqual(missing.returncode, 2)
         self.assertIn("profile 'nope' not found (known: balanced, lite)", missing.stderr)
         self.assertIsNone(self.snapshot()[0])
+
+    def test_the_list_says_what_it_cannot_use_and_what_it_left_out(self):
+        self.write_json(self.user_file, {'default_profile': 'gone', 'profiles': {
+            'odd': {'routing': {'dwarf': 'opus', 'qa': {'low': 'x'}, 'planner': 7}}, 'word': 'x', 'fine': {}}})
+        listed = self.ok_json('profile', 'list')
+        rows = {row['name']: row for row in listed['profiles']}
+        self.assertEqual(sorted(rows), ['balanced', 'fine', 'lite', 'odd'])
+        self.assertEqual(rows['odd']['problems'], ['routing.dwarf: not an object', 'routing.qa.low: not a non-empty list of specs',
+                                                   'routing.planner: 7 is not a spec (a non-empty string)'])
+        self.assertEqual((rows['fine']['problems'], rows['balanced']['problems']), ([], []))
+        self.assertEqual(listed['errors'], ["user profile 'word' is not an object; skipped"])
+        self.assertEqual(listed['default'], {'name': 'gone', 'level': 'user'})
+        out = self.run_cfg('profile', 'list')
+        self.assertIn('odd user cannot be used: routing.dwarf: not an object; ', out.stdout)
+        self.assertEqual(out.stderr.splitlines(), [
+            "forge config: user profile 'word' is not an object; skipped",
+            "forge config: the user default_profile 'gone' is not found: a run stops unless it names another"])
+        self.assertIn("  note: the user default_profile 'gone' is not found", self.ok('show').stdout)
+
+    def test_a_user_file_that_is_not_json_is_said(self):
+        self.user_file.parent.mkdir(parents=True, exist_ok=True)
+        self.user_file.write_text('{"features": ')
+        listed = self.ok_json('profile', 'list')
+        self.assertEqual([row['name'] for row in listed['profiles']], ['balanced', 'lite'])
+        self.assertEqual(len(listed['errors']), 1)
+        self.assertIn('decide.json: not valid JSON', listed['errors'][0])
+        self.assertIn('decide.json: not valid JSON', self.run_cfg('profile', 'list').stderr)
+        self.assertIn('  not read: ', self.ok('show').stdout)
 
     def test_create_from_a_builtin_then_round_trip_keys(self):
         created = self.ok_json('profile', 'create', 'work', '--from', 'balanced')

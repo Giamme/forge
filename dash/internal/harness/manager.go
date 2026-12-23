@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/command"
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // The topics the manager publishes on.
@@ -115,9 +116,12 @@ func NewManager(opts Options) *Manager {
 	m := &Manager{opts: opts, newest: map[string]Newest{}, autoTried: map[string]string{},
 		plan: planner{sys: opts.System, cat: opts.Catalogue, forge: opts.Forge}}
 	m.history = OpenHistory(m.file("harness-history.jsonl"))
-	if data, err := os.ReadFile(m.file("harnesses.json")); err == nil {
+	if data, err := m.scanFile().Read(); err == nil && data != nil {
 		var kept cache
-		if json.Unmarshal(data, &kept) == nil && len(kept.Scan.Harnesses) == len(IDs) {
+		// One of another forge can hold other harnesses, which the catalogue does not have. The scan at the
+		// start makes a new one.
+		mine := func(f Found, id string) bool { return f.ID == id }
+		if json.Unmarshal(data, &kept) == nil && slices.EqualFunc(kept.Scan.Harnesses, IDs, mine) {
 			m.scan, m.lastCheck = kept.Scan, kept.LastCheck
 			if kept.Newest != nil {
 				m.newest = kept.Newest
@@ -125,6 +129,10 @@ func NewManager(opts Options) *Manager {
 		}
 	}
 	return m
+}
+
+func (m *Manager) scanFile() *userfile.File {
+	return &userfile.File{Path: m.file("harnesses.json"), Name: "the harnesses found", Most: 16 << 20}
 }
 
 func (m *Manager) file(name string) string {
@@ -309,8 +317,7 @@ func (m *Manager) autoUpdate() {
 }
 
 func (m *Manager) save() {
-	path := m.file("harnesses.json")
-	if path == "" {
+	if m.opts.StateDir == "" {
 		return
 	}
 	m.mu.Lock()
@@ -319,11 +326,7 @@ func (m *Manager) save() {
 	if err != nil {
 		return
 	}
-	_ = os.MkdirAll(filepath.Dir(path), 0o700)
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, data, 0o600) == nil {
-		_ = os.Rename(tmp, path)
-	}
+	_ = m.scanFile().Replace(data)
 }
 
 func (m *Manager) publish() {

@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
+import { Clock } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { ScrollPre } from '@/components/scroll-pre'
@@ -169,11 +170,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         <div className="flex items-center gap-2">
           <Lamp state={state.lamp} label={state.word} />
           <span className="min-w-0 flex-1 truncate font-mono text-[18px] font-semibold text-ink-strong">{task.id}</span>
-          {time !== null && (
-            <span data-glass="" className="rounded-small px-1.5 font-mono text-[12px]">
-              {duration(time)}
-            </span>
-          )}
+          {time !== null && <Clock>{duration(time)}</Clock>}
         </div>
         <div className="pl-[17px] mono-meta text-muted-foreground">
           {state.word}
@@ -197,7 +194,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Task">
         <KeyValue name="Difficulty">{task.difficulty ?? '—'}</KeyValue>
         <KeyValue name="Files">
-          <span className="mono-meta wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
+          <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -210,7 +207,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         )}
         {task.branch && (
           <KeyValue name="Branch">
-            <span className="mono-meta wrap-anywhere text-ink">{task.branch}</span>
+            <span className="mono-code wrap-anywhere text-ink">{task.branch}</span>
           </KeyValue>
         )}
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}
@@ -246,7 +243,7 @@ function Attempt({ task, n, now, onConversation }: { task: Task; n: number; now:
       <Lamp state={lamp} label={words} className="mt-[5px]" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center gap-2">
-          <span className="font-mono text-[13px] text-ink-strong">{n}</span>
+          <span className="text-[13px] tabular-nums text-ink-strong">{n}</span>
           <Model spec={trail?.dwarf ?? steps.find((e) => e.role === 'dwarf')?.model?.spec} />
           <span className="flex-1" />
           <span className="mono-meta text-muted-foreground">{time ? duration(time) : ''}</span>
@@ -486,7 +483,7 @@ function Checks({ run, task }: { run: RunDetail; task: Task }) {
           {attempt.criteria.map((criterion) => (
             <div key={criterion.command} className="flex items-center gap-2">
               <Lamp state={criterion.status === 'ran' ? 'green' : criterion.status === 'similar' ? 'hollow-green' : 'hollow-red'} decorative />
-              <span className="mono-meta min-w-0 flex-1 wrap-anywhere text-ink">{criterion.command}</span>
+              <span className="mono-code min-w-0 flex-1 wrap-anywhere text-ink">{criterion.command}</span>
               <span className="label-small text-muted-foreground">
                 {criterion.status === 'ran' ? 'ran' : criterion.status === 'similar' ? 'similar ran' : 'not run'}
               </span>
@@ -546,7 +543,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
             <KeyValue name="Checks">
               <Lamp state={look(verification.status).lamp} decorative />
               {look(verification.status).word}
-              {verification.command && <span className="mono-meta wrap-anywhere text-muted-foreground">{verification.command}</span>}
+              {verification.command && <span className="mono-code wrap-anywhere text-muted-foreground">{verification.command}</span>}
             </KeyValue>
           )}
         </div>
@@ -606,7 +603,7 @@ function CriticalPath({ run, now, onOpenTask }: { run: RunDetail; now: number; o
               </span>
             )}
             <SmallLink onClick={() => onOpenTask(id)} label={`Open ${id} in the Task tab`}>
-              {id}
+              <span className="mono-code normal-case">{id}</span>
             </SmallLink>
           </li>
         ))}

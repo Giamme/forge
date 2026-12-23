@@ -186,6 +186,13 @@ class ValidateTests(unittest.TestCase):
 
 
 class CheckSpecTests(unittest.TestCase):
+    def test_problems_asks_no_process_about_a_model(self):
+        body = {'routing': {'dwarf': {'any': ['nosuchalias:high']}, 'qa': 'x', 'planner': 'a b'}}
+        with patch.object(profiles.subprocess, 'run', side_effect=AssertionError('no process')):
+            found = profiles.problems(body, {})
+        self.assertEqual(found, ['routing.qa: not an object', "routing.planner: 'a b' has whitespace, a comma or a control character"])
+        self.assertEqual(len(profiles.validate(body, {})), 3, 'validate asks about the alias too')
+
     def test_grammar(self):
         for spec in ('sonnet', 'sonnet:high', 'sonnet:high:claude'):
             with self.subTest(spec=spec):

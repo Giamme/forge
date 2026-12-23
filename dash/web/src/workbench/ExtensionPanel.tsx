@@ -5,7 +5,8 @@
 import type { IDockviewPanelProps } from 'dockview-react'
 import { buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@/lib/extensions'
+import { extensionBySlug, manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
+import { extensionsOff } from '@/lib/extensions-off'
 import { ExtensionChat } from './ExtensionChat'
 import { ExtensionFrame } from './ExtensionFrame'
 import { PanelBoundary } from './PanelFrame'
@@ -20,10 +21,13 @@ const GONE: Record<Extension['state'], { is: string; why: string; go: string }> 
   problems: { is: 'cannot run', why: 'Its folder has problems. Its panel comes back here once they are fixed.', go: 'See its problems' },
 }
 
+// LEFT_OUT is why one that is on shows none in a window whose extensions are turned off (lib/extensions-off.ts).
+const LEFT_OUT = { is: 'is not in this window', why: 'This window was started without extensions. Its panel is here once it starts with them.', go: 'Open its page' }
+
 function Missing({ id }: { id: string }) {
-  const list = useExtensions()?.extensions ?? []
+  const list = useInstalledExtensions()?.extensions ?? []
   const extension = extensionBySlug(list, id)
-  const gone = extension && GONE[extension.state]
+  const gone = extension && (extension.state === 'on' && extensionsOff() ? LEFT_OUT : GONE[extension.state])
   return (
     <div data-slot="extension-missing" className="h-full overflow-auto">
       <Empty className="min-h-full">
@@ -64,7 +68,7 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   const src = isExtensionPanel(def) ? def.src : undefined
   return (
     <PanelBoundary def={def}>
-      <div data-slot="extension-panel" data-extension={named?.extension} className="h-full overflow-hidden">
+      <div data-slot="extension-panel" data-extension={named?.extension} className="relative h-full overflow-hidden">
         {isExtensionPanel(def) && src ? (
           <ExtensionFrame def={def} src={src} api={api} dock={containerApi} />
         ) : (

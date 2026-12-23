@@ -1,15 +1,21 @@
-// shadcn's Tabs (Base UI build), as Forge's: a row of text tabs inside a panel, the shown one underlined
-// in route. For views inside one panel (the inspector's Task, Run and Prompts); panels themselves are
-// tabbed by the workbench.
+// shadcn's Tabs (Base UI build), as Forge's: the views inside one panel (the inspector's Task, Run and Prompts), as a
+// bank: a groove, and a raised tile in it that glides to the shown one. So they are not taken for the tabs of the panel
+// group over them, which are the workbench's.
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs'
 import { cn } from '@/lib/utils'
+import { Glide } from './glide'
 
 function Tabs({ className, ...props }: TabsPrimitive.Root.Props) {
   return <TabsPrimitive.Root data-slot="tabs" className={cn('flex min-h-0 flex-col', className)} {...props} />
 }
 
-function TabsList({ className, ...props }: TabsPrimitive.List.Props) {
-  return <TabsPrimitive.List data-slot="tabs-list" className={cn('flex flex-none items-end gap-1 border-b border-rule px-2', className)} {...props} />
+function TabsList({ className, children, ...props }: TabsPrimitive.List.Props) {
+  return (
+    <TabsPrimitive.List data-slot="tabs-list" className={cn('relative flex w-fit flex-none items-center gap-0.5 rounded-key bg-groove p-0.5 mx-3 mt-1.5 mb-1', className)} {...props}>
+      <Glide on="[data-slot=tabs-tab][data-active]" className="tile-raised" />
+      {children}
+    </TabsPrimitive.List>
+  )
 }
 
 function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
@@ -17,7 +23,7 @@ function TabsTab({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-tab"
       className={cn(
-        '-mb-px inline-flex h-8 cursor-default items-center border-b-2 border-transparent px-2 text-[13px] text-ink-2 hover:text-ink-strong data-active:border-route data-active:text-ink-strong',
+        'relative inline-flex h-[24px] cursor-default items-center rounded-small px-2.5 label-plate text-ink-2 transition-colors hover:text-ink-strong data-active:text-ink-strong',
         className,
       )}
       {...props}

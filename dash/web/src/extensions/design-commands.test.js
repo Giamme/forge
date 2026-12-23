@@ -217,6 +217,23 @@ describe('the keys', () => {
     const keys = [...COMMANDS.flatMap((c) => [c.keys, c.also]), ...TOOLS.map((t) => t.keys)].filter(Boolean)
     expect(keys.filter((one, i) => keys.indexOf(one) !== i)).toEqual([])
   })
+  it('undo and redo one right after the other, while the first is still being written', async () => {
+    on.pick(['b'])
+    run('delete')
+    expect(await order3()).toBe('ac')
+    const { attempt } = on.studio
+    const done = []
+    on.studio.attempt = (does) => done.push(attempt.call(on.studio, does))
+    press(on.studio, event('z', { ctrlKey: true }))
+    press(on.studio, event('Z', { ctrlKey: true, shiftKey: true }))
+    press(on.studio, event('z', { ctrlKey: true }))
+    await Promise.all(done)
+    expect(done).toHaveLength(3)
+    expect(await order3()).toBe('abc')
+    press(on.studio, event('z', { ctrlKey: true })) // nothing is left to take back
+    expect(await done.at(-1)).toBeNull()
+    expect(await order3()).toBe('abc')
+  })
   it('run a command, take up a tool, or are left to the browser', () => {
     const attempt = vi.spyOn(on.studio, 'attempt')
     on.pick(['a'])

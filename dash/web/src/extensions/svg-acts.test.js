@@ -5,7 +5,7 @@ import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/dra
 import { Library } from '../../../internal/extensions/builtin/svg/doc/library.js'
 import { called, nameOf, rename, selectorOf } from '../../../internal/extensions/builtin/svg/doc/names.js'
 import { draw, words } from '../../../internal/extensions/builtin/svg/doc/shape.js'
-import { Steps } from '../../../internal/extensions/builtin/svg/doc/steps.js'
+import { Steps } from '../../../internal/extensions/kit/steps.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const page = (body, more = '') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${more}>${body}</svg>`

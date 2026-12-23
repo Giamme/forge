@@ -5,11 +5,18 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { usePref, usePrefsStore } from '@/lib/prefs'
 import { useWorkbench } from './context'
-import { MOVED_KEY, type Moved } from './migrate-v1'
+import { MOVED_KEY, type Moved, type MovedLayout } from './migrate-v1'
 import { tour } from './tour'
 
 const isMoved = (value: unknown): value is Moved =>
-  typeof value === 'object' && value !== null && Array.isArray((value as Moved).layouts) && typeof (value as Moved).at === 'number'
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as Moved).at === 'number' &&
+  Array.isArray((value as Moved).layouts) &&
+  (value as { layouts: unknown[] }).layouts.every(isMovedLayout)
+
+const isMovedLayout = (value: unknown): value is MovedLayout =>
+  typeof value === 'object' && value !== null && (['from', 'name', 'address'] as const).every((key) => typeof (value as MovedLayout)[key] === 'string')
 
 // Where the old rail's entries are now.
 const RAIL: { was: string; now: string; address: string }[] = [
@@ -109,7 +116,7 @@ function Moves({ title, rows, go, note }: { title: string; rows: { was: string; 
                 >
                   {row.now}
                 </a>
-                <span className="ml-2 mono-meta text-muted-foreground">{row.address}</span>
+                <span className="ml-2 mono-code text-muted-foreground">{row.address}</span>
               </td>
             </tr>
           ))}

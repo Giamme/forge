@@ -107,15 +107,16 @@ describe('App', () => {
     expect(ws.sent).toContainEqual({ type: 'subscribe', topics: expect.arrayContaining(['status']) })
     act(() => ws.deliver({ type: 'event', topic: 'status', data: STATUS }))
     const bar = document.querySelector('[data-slot=status-bar]')!
-    expect(bar).toHaveTextContent('live')
-    expect(bar).toHaveTextContent('forge data')
+    expect(bar).toHaveTextContent('Live')
+    // One word while all is well: the data server is named only when something is the matter with it.
+    expect(bar).not.toHaveTextContent('forge data')
     expect(bar).toHaveTextContent('forge 0.24')
     // The run list comes live on its own topic.
     expect(ws.sent).toContainEqual({ type: 'subscribe', topics: expect.arrayContaining(['runs']) })
     const runs = [runSummary(), runSummary({ key: 'k2', counts: { MERGED: 3, NEEDS_INPUT: 1 } })]
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs }) }))
     expect(bar).toHaveTextContent('1 run working')
-    expect(bar).toHaveTextContent('updated now')
+    expect(bar).not.toHaveTextContent('ago')
     expect(areaOn('Home, 1 waiting')).toBeInTheDocument()
     expect(bar).not.toHaveTextContent('mismatch')
     // A field forge retyped is named in the status bar; the page goes on.
@@ -124,6 +125,11 @@ describe('App', () => {
     )
     expect(bar).toHaveTextContent('forge API mismatch')
     expect(bar).toHaveTextContent('1 run working')
+    // Once forge's data is a while old, the bar says so.
+    act(() => ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now() - 125_000 } }))
+    act(() => ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, data_server: { ...STATUS.data_server, state: 'starting' } } }))
+    expect(bar).toHaveTextContent('forge data starting')
+    expect(bar).toHaveTextContent('read 2 min ago')
   })
 
   it('answers the workbench keys', async () => {
@@ -169,7 +175,7 @@ describe('App', () => {
     expect(await screen.findByRole('menuitem', { name: 'Quit the app…' })).toBeInTheDocument()
     expect(document.querySelector('[data-slot=forge-about]')).toHaveTextContent('Not found')
     const bar = document.querySelector('[data-slot=status-bar]')!
-    expect(bar).toHaveTextContent(/^live\s*forge not found$/) // said once, on the right
+    expect(bar).toHaveTextContent(/^Live\s*forge not found$/) // said once, on the right
     expect(bar).not.toHaveTextContent('layout:')
   })
 
@@ -250,7 +256,7 @@ describe('App', () => {
     expect(fetch).toHaveBeenCalledWith('/app/prefs/setup.done', expect.objectContaining({ method: 'PUT', body: 'false' }))
   })
 
-  it('ends the setup on the harness See it named, in Library', async () => {
+  it('ends the setup on what one picked to do first, not on the last page', async () => {
     window.history.replaceState(null, '', '/')
     stubFetch({ '/app/prefs': { 'nav.last': { address: '#/runs/all' } } })
     render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
@@ -258,11 +264,11 @@ describe('App', () => {
     const ws = FakeWebSocket.last()
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'harnesses', data: report() }))
-    fireEvent.click(screen.getByRole('button', { name: 'See antigravity' }))
+    fireEvent.click(within(screen.getByRole('list', { name: 'Setup steps' })).getByRole('button', { name: 'Start' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^See the extensions/ }))
     expect(await screen.findByRole('main', { name: 'Workbench' })).toBeInTheDocument()
-    await waitFor(() => expect(areaOn('Library')).toHaveAttribute('aria-current', 'page'))
-    expect(window.location.hash).toBe('#/library/harnesses/installed')
-    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Harnesses/)
+    await waitFor(() => expect(areaOn('Extensions')).toHaveAttribute('aria-current', 'page'))
+    expect(window.location.hash).toBe('#/extensions/manage')
   })
 
   it('applies the interface size and the motion the settings name', async () => {

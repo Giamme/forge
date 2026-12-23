@@ -58,7 +58,7 @@ func newManager(t *testing.T, file string, forge *fakeForge, runs map[string]com
 	seen := &topics{counts: map[string]int{}}
 	var mu sync.Mutex
 	clock := time.Unix(1_800_000_000, 0)
-	m := New(Options{
+	m, _ := New(Options{
 		File: file, Show: forge.show, Publish: seen.publish,
 		// Each look at the clock is a second later, so no answer of forge serves twice.
 		Now: func() time.Time { mu.Lock(); defer mu.Unlock(); clock = clock.Add(time.Second); return clock },
@@ -256,7 +256,8 @@ func TestTheListAsksForgeNoMoreAboutAPlanThatStarted(t *testing.T) {
 	}
 
 	// Known now, over a restart of the app too: only the plan that waits costs a forge call.
-	for name, m := range map[string]*Manager{"the same app": m, "the next one": New(Options{File: file, Show: forge.show})} {
+	next, _ := New(Options{File: file, Show: forge.show})
+	for name, m := range map[string]*Manager{"the same app": m, "the next one": next} {
 		forge.asked = nil
 		if got := states(m); got != want {
 			t.Errorf("%s listed %s, want %s", name, got, want)
@@ -294,6 +295,25 @@ func TestTheEndOfACommandUpdatesTheList(t *testing.T) {
 	if got := m.Ended("run.plan", "", printed("not json")); got != "" || len(m.Entries()) != 1 {
 		t.Errorf("an answer with no plan dir made %q", got)
 	}
+	// A plan that a triage proposed joins the list once it is approved. Its answer holds the plan itself, so the end
+	// of a long one is what is left of it.
+	approved := mkdir(t, base, "triage-1-p5")
+	dir, _ := json.Marshal(approved)
+	answer := "{\n  \"proposal\": {\n    \"id\": \"p5\",\n    \"plan_dir\": \"/not/this/one\"\n  },\n  \"changed\": [],\n" +
+		"  \"plan_dir\": " + string(dir) + ",\n  \"next\": \"forge run start\"\n}\n"
+	for name, text := range map[string]string{"whole": answer, "the end of it": answer[40:], "of Windows": strings.ReplaceAll(answer, "\n", "\r\n")} {
+		m.Forget(Key(approved))
+		if got := m.Ended("triage.apply", "", printed(text)); got != Key(approved) || len(m.Entries()) != 2 || m.Entries()[0].Dir != approved {
+			t.Errorf("%s: triage.apply made %q, entries %+v", name, got, m.Entries())
+		}
+	}
+	m.Forget(Key(approved))
+	for _, text := range []string{"{\n  \"proposal\": {},\n  \"changed\": [\"0a1b2c3d4e5f\"]\n}\n", "{\n  \"plan_dir\": \"plans/x\"\n}", "{\n  \"plan_dir\": 7\n}", ""} {
+		if got := m.Ended("triage.apply", "", printed(text)); got != "" || len(m.Entries()) != 1 {
+			t.Errorf("an approval that made no plan answered %q for %q", got, text)
+		}
+	}
+
 	before := seen.count(Topic)
 	if got := m.Ended("run.start", key, printed("{}")); got != key || seen.count(Topic) != before+1 {
 		t.Errorf("run.start: %q, %d publishes", got, seen.count(Topic)-before)
@@ -312,7 +332,7 @@ func TestPagesThatAskForOnePlanShareOneForgeCallForASecond(t *testing.T) {
 	calls := make(chan string, 16)
 	gate := make(chan struct{}, 16) // one token lets one forge call answer
 	fail := false
-	m := New(Options{
+	m, _ := New(Options{
 		Now: now,
 		Show: func(_ context.Context, d string, logLines, events int) (json.RawMessage, error) {
 			calls <- fmt.Sprintf("%d %d", logLines, events)
@@ -395,5 +415,22 @@ func TestPagesThatAskForOnePlanShareOneForgeCallForASecond(t *testing.T) {
 	gate <- struct{}{}
 	if err := show(context.Background(), 40); err != nil || count() != 6 {
 		t.Fatalf("after a failure: err %v, %d calls", err, count())
+	}
+}
+
+func TestABrokenListOfPlansGoesAsideAndTheAppStarts(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "plans.json")
+	if err := os.WriteFile(file, make([]byte, 512), 0o600); err != nil { // what a power cut can leave
+		t.Fatal(err)
+	}
+	m, note := New(Options{File: file})
+	if aside, _ := filepath.Glob(file + ".broken-*"); len(aside) != 1 || !strings.Contains(note, aside[0]) {
+		t.Fatalf("aside %v, and it says %q", aside, note)
+	}
+	dir := t.TempDir()
+	m.Remember(dir)
+	again, note := New(Options{File: file})
+	if got := again.Entries(); note != "" || len(got) != 1 || got[0].Dir != dir {
+		t.Fatalf("after it: %v, %q", got, note)
 	}
 }

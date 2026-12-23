@@ -4,7 +4,26 @@ import { useState } from 'react'
 import { inDesktop } from './desktop'
 import { askForSystem, SYSTEM_KEY, systemPermission, type SystemPermission } from './notifications'
 import { inAppWindow } from './outside'
-import { usePref } from './prefs'
+import { usePref, type PrefsStore } from './prefs'
+
+// inFront says whether the person looks at this window now.
+export const inFront = () => document.visibilityState === 'visible' && document.hasFocus()
+
+// tellSystem shows a note as the system's own, when the user chose that and the browser allows it. A press on it
+// brings the window to the front and calls pressed. Of several windows that tell the same note, one shows it.
+export function tellSystem(prefs: PrefsStore, note: { id: string; title: string; body?: string }, pressed: () => void) {
+  if (prefs.get(SYSTEM_KEY) !== true || systemPermission() !== 'granted') return
+  try {
+    const shown = new Notification(note.title, { body: note.body ?? '', tag: note.id, icon: '/favicon.svg' })
+    shown.onclick = () => {
+      window.focus()
+      pressed()
+      shown.close()
+    }
+  } catch {
+    // some systems allow notifications only from a service worker: the bell and the title still say it
+  }
+}
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 

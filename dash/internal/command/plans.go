@@ -31,8 +31,8 @@ import (
 type Plans interface {
 	// Dir is the folder of the plan with this key. An error says why there is none.
 	Dir(ctx context.Context, key string) (string, error)
-	// Ended is told the end of every run.* command; it answers the key of the plan the command made
-	// (run.plan) or acted on.
+	// Ended is told the end of every run.* command and of every triage.apply; it answers the key of the
+	// plan the command made (run.plan, or the approval of a plan a triage proposed) or acted on.
 	Ended(kind, key string, state State) string
 }
 

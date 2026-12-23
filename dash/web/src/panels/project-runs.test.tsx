@@ -1,8 +1,9 @@
 // A project's Runs tab and strip (Z14): the runs in the project's folder with the project's numbers over them,
 // and what starts there: a terminal and New run here.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { lookAgain } from '@/lib/fresh'
 import { draftNow } from '@/lib/plans'
 import { projectNow, runsIn, sameFolder } from '@/lib/projects'
 import { fakeSocket, Providers } from '@/test/fakes'
@@ -129,11 +130,26 @@ describe('the project strip', () => {
     )
     const strip = await screen.findByRole('region', { name: 'This project' })
     expect(strip).toHaveTextContent('/src/payments-api')
-    expect(await within(strip).findByText(/· main ·/)).toBeInTheDocument()
+    expect(await within(strip).findByText('main')).toBeInTheDocument()
     const go = vi.spyOn(h.store, 'go')
     await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
     expect(go).toHaveBeenCalledWith('#/new/describe')
     expect(draftNow(h.prefs).repo).toBe('/src/payments-api')
+  })
+
+  it('says the branch that the folder is on now, after one was checked out in a terminal', async () => {
+    let branch: string | null = 'main'
+    const detail = () => ({ id: PAY, name: 'payments-api', root: '/src/payments-api', exists: true, live: 0, checkouts: [{ path: '/src/payments-api', exists: true, branch, runs: 2, root: true }], runs: [] })
+    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
+    await renderPanel(<Strip />, { routes: { '/api/projects': PROJECTS, [`GET /api/projects/${PAY}`]: detail } })
+    expect(await screen.findByText('main')).toBeInTheDocument()
+    branch = 'fix/refunds'
+    act(() => lookAgain())
+    expect(await screen.findByText('fix/refunds')).toBeInTheDocument()
+    branch = null // a commit, no branch
+    act(() => lookAgain())
+    await waitFor(() => expect(screen.queryByText('fix/refunds')).toBeNull())
+    expect(screen.queryByText('main')).toBeNull()
   })
 
   it('says when something there waits for you', async () => {
@@ -146,6 +162,15 @@ describe('the project strip', () => {
     h.send('runs', { runs: [...runs, asks()] })
     expect(within(strip).getByLabelText('1 needs you')).toBeInTheDocument()
     expect(strip).toHaveTextContent('2 runs, 1 at work, 1 needs you')
+  })
+
+  it('starts nothing in a folder that is gone, and says so', async () => {
+    const Strip = () => <ProjectStrip store={useWorkbench()} id={PAY} />
+    await renderPanel(<Strip />, { routes: { '/api/projects': { projects: [{ ...PROJECTS.projects[0], exists: false }] } } })
+    const strip = await screen.findByRole('region', { name: 'This project' })
+    expect(within(strip).getByLabelText('Folder gone')).toBeInTheDocument()
+    expect(strip).toHaveTextContent('This folder is gone. What ran in it can still be read.')
+    expect(within(strip).queryAllByRole('button')).toHaveLength(0)
   })
 
   it('opens a terminal in the folder, a shell or a harness of yours', async () => {

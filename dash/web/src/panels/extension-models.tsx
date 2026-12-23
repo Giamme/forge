@@ -137,7 +137,7 @@ export function KeptModels() {
       {kept.map((m) => {
         const from = extensions.find((e) => e.key === m.extension)
         return (
-          <div key={`${m.extension} ${m.id}`} className="flex min-h-10 items-center gap-3 border-b border-rule px-4 py-1.5 last:border-b-0">
+          <div key={`${m.extension} ${m.id}`} className="flex min-h-11 items-center gap-3 border-b border-rule py-1.5 last:border-b-0">
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-[13px] text-ink-strong">{m.title}</span>
               <span className="truncate text-[12px] text-muted-foreground">
@@ -145,7 +145,7 @@ export function KeptModels() {
                 {m.state !== 'ready' && ` · ${PHASES[m.state].word}`}
               </span>
             </span>
-            <span className="flex-none text-right mono-value text-ink-strong">{sizeText(m.have)}</span>
+            <span className="flex-none text-right text-[13px] text-ink-strong tabular-nums">{sizeText(m.have)}</span>
             <Button size="sm" variant="ghost" disabled={list.read_only} title={list.read_only ? 'The app is read-only.' : undefined} aria-label={`Delete ${m.title}`} onClick={() => void remove(m)}>
               Delete
             </Button>
@@ -153,7 +153,7 @@ export function KeptModels() {
         )
       })}
       {list.unused.files > 0 && (
-        <div className="px-4 py-2.5">
+        <div className="py-2.5">
           <UnusedModels readOnly={list.read_only} />
         </div>
       )}

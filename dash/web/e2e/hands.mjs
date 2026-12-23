@@ -44,10 +44,14 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // other way round: a press in an extension's page that had only just opened over the app went to the app, and so did
 // one that came right after the page was scrolled by its whole length on a slow computer (macOS CI). times is 2 for a
 // double press.
+//
+// A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1) {
   const on = await until(async () => {
     await target.hover({ timeout: 500 }).catch(() => {})
-    return target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)
+    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
+    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+    return false
   })
   if (!on) throw new Error(`the pointer never came to ${target}`)
   for (let clickCount = 1; clickCount <= times; clickCount++) {

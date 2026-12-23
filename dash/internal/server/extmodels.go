@@ -16,6 +16,9 @@ import (
 //	                                 store keeps that no extension names any more
 //	POST /app/extensions/models      {key, model, do}: get, pause or remove one; {do: "clean"} deletes
 //	                                 what no extension names
+//	GET  /app/extensions/own-files   {own: [{id, extension, name, files, bytes}], read_only}: what each
+//	                                 extension keeps for itself, those that were removed too
+//	POST /app/extensions/own-files   {id}: deletes what one keeps
 //	POST /app/extensions/file?key=&project=&folder=&path=&tool=
 //	                                 the body is a file a frame writes (files.put), as it is; tool=1 for
 //	                                 one it writes to answer a live tool
@@ -67,6 +70,33 @@ func (s *Server) changeModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.listModels(w, r)
+}
+
+func (s *Server) listOwnFiles(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"own": s.opts.Extensions.OwnFiles(), "read_only": s.readOnly()})
+}
+
+func (s *Server) removeOwnFiles(w http.ResponseWriter, r *http.Request) {
+	if s.refuseReadOnly(w) {
+		return
+	}
+	var sent struct {
+		ID string `json:"id"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id}"})
+		return
+	}
+	if err := s.opts.Extensions.RemoveOwnFiles(sent.ID); err != nil {
+		status := http.StatusConflict
+		if errors.Is(err, extensions.ErrNoOwnFiles) {
+			status = http.StatusNotFound
+		}
+		writeJSON(w, status, map[string]string{"error": "its files were not deleted", "detail": err.Error()})
+		return
+	}
+	s.listOwnFiles(w, r)
 }
 
 func (s *Server) putExtensionFile(w http.ResponseWriter, r *http.Request) {

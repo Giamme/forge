@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -367,9 +366,14 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 	return out, nil
 }
 
+// lookThrough is the most time a host's lookup may take when a proxy would connect to it.
+const lookThrough = 2 * time.Second
+
 // transport reaches public addresses only: it resolves each host itself, refuses one that leads to a
 // local address, and connects to the address it checked, not to a second lookup's answer. Through a
-// proxy the proxy connects; the broker still looks at where the host leads.
+// proxy the proxy connects; the broker still looks at where the host leads. In many a company only the
+// proxy can look up a host outside: one that this computer does not know is then the proxy's to find, and
+// what it finds has to prove with its certificate that it is that host.
 func (n netConfig) transport() *http.Transport {
 	proxies := sync.Map{}
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
@@ -382,7 +386,10 @@ func (n netConfig) transport() *http.Transport {
 					port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
 				}
 				proxies.Store(net.JoinHostPort(u.Hostname(), port), true)
-				if _, err := n.check(r.Context(), r.URL.Hostname()); err != nil {
+				ctx, done := context.WithTimeout(r.Context(), lookThrough)
+				defer done()
+				var unknown *net.DNSError
+				if _, err := n.check(ctx, r.URL.Hostname()); err != nil && !errors.As(err, &unknown) {
 					return nil, err
 				}
 			}
@@ -471,16 +478,15 @@ func (m *Manager) unslot(key string) {
 
 func (m *Manager) secretsFile(e Extension) string { return filepath.Join(m.dataDir(e), SecretsFile) }
 
-func (m *Manager) readSecrets(e Extension) map[string]string {
-	data, err := os.ReadFile(m.secretsFile(e))
-	if err != nil {
-		return map[string]string{}
+// readSecrets are the secrets the user set for the extension. A file that is not valid holds none, and is
+// not kept beside the next as the others are: what is in it is secret.
+func (m *Manager) readSecrets(e Extension) (map[string]string, error) {
+	data, err := dataFile(m.secretsFile(e)).Read()
+	values := map[string]string{}
+	if err != nil || data == nil || json.Unmarshal(data, &values) != nil || values == nil {
+		return map[string]string{}, err
 	}
-	var values map[string]string
-	if json.Unmarshal(data, &values) != nil || values == nil {
-		return map[string]string{}
-	}
-	return values
+	return values, nil
 }
 
 // SecretValue is a secret the user set, for the broker alone.
@@ -490,8 +496,8 @@ func (m *Manager) SecretValue(e Extension, name string) (string, bool) {
 	}
 	m.secretMu.Lock()
 	defer m.secretMu.Unlock()
-	value, ok := m.readSecrets(e)[name]
-	return value, ok && value != ""
+	values, _ := m.readSecrets(e)
+	return values[name], values[name] != ""
 }
 
 // SecretsSet are the names of the extension's secrets the user set.
@@ -502,7 +508,8 @@ func (m *Manager) SecretsSet(e Extension) []string {
 	m.secretMu.Lock()
 	defer m.secretMu.Unlock()
 	var out []string
-	for name, value := range m.readSecrets(e) {
+	values, _ := m.readSecrets(e)
+	for name, value := range values {
 		if _, declared := e.Manifest.Secrets[name]; declared && value != "" {
 			out = append(out, name)
 		}
@@ -532,14 +539,16 @@ func (m *Manager) SetSecret(key, project, name, value string) (Extension, error)
 		return e, fmt.Errorf("%w: a secret is one line of %d KB at most", ErrSecret, MaxSecret>>10)
 	}
 	m.secretMu.Lock()
-	values := m.readSecrets(e)
-	if value == "" {
-		delete(values, name)
-	} else {
-		values[name] = value
+	values, err := m.readSecrets(e)
+	if err == nil {
+		if value == "" {
+			delete(values, name)
+		} else {
+			values[name] = value
+		}
+		data, _ := json.MarshalIndent(values, "", "  ")
+		err = dataFile(m.secretsFile(e)).Replace(append(data, '\n'))
 	}
-	data, _ := json.MarshalIndent(values, "", "  ")
-	err := writeFile(m.secretsFile(e), append(data, '\n'))
 	m.secretMu.Unlock()
 	if err != nil {
 		return e, err

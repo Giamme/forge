@@ -18,6 +18,7 @@ import type { CommandRequest } from '@/lib/commands'
 import { canRetry, useControls } from '@/lib/controls'
 import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { manageAddress, useExtensions } from '@/lib/extensions'
+import { extensionsOff, start } from '@/lib/extensions-off'
 import { repoOf } from '@/lib/forge'
 import { useHarnesses } from '@/lib/harnesses'
 import { useRuns } from '@/lib/live'
@@ -144,7 +145,7 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
                     key={item.id}
                     value={item}
                     onClick={(event) => choose(item, event.ctrlKey || event.metaKey)}
-                    className="flex min-h-[38px] cursor-pointer items-center gap-2.5 px-3.5 outline-none select-none data-highlighted:bg-key data-highlighted:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]"
+                    className="flex min-h-[38px] cursor-pointer items-center gap-2.5 px-3.5 outline-none select-none data-highlighted:tile-on"
                   >
                     <span className="flex w-4 flex-none justify-center text-muted-foreground">
                       {item.lamp ? <Lamp state={item.lamp} decorative /> : item.icon ? <Icon name={item.icon} size={16} /> : null}
@@ -156,7 +157,7 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
                     {item.note && <span className={cn('flex-none text-[11px]', item.note.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{item.note.text}</span>}{' '}
                     {item.keys && <Kbd className="flex-none">{item.keys}</Kbd>}{' '}
                     {item.address && (
-                      <span data-slot="palette-address" className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">
+                      <span data-slot="palette-address" className="max-w-[40%] flex-none truncate mono-code text-muted-foreground">
                         {item.address}
                       </span>
                     )}
@@ -416,6 +417,18 @@ function usePaletteItems(store: WorkbenchStore): [PaletteItem[], PaletteData] {
   const undoLabel = store.canUndo() ? store.undoLabel() : null
   if (undoLabel) {
     items.push({ id: 'command:undo', group: 'Do', title: `Undo: ${undoLabel}`, words: 'undo arrangement move close reopen', icon: 'undo', act: () => store.undo() })
+  }
+  // This window without what its extensions add: to see whether one of them is behind what goes wrong.
+  if (extensionsOff() || extensions?.extensions?.some((e) => e.state === 'on')) {
+    const off = extensionsOff()
+    items.push({
+      id: 'command:extensions-off',
+      group: 'Do',
+      title: off ? 'Start this window with extensions again' : 'Start this window without extensions',
+      icon: 'refresh',
+      words: 'extensions off safe mode broken slow troubleshoot',
+      act: () => start({ extensions: off }),
+    })
   }
   // The shell's tour (Z29), and the sheet of what moved from the earlier app's rail and layouts.
   items.push(

@@ -1,8 +1,9 @@
 // The user's settings: kept by the app on disk (/app/prefs), so they outlive a restart and follow the
 // user between browsers. Every window applies a change at once and saves it; the app sends it to every
 // window on the "prefs" topic, with all its other settings.
-import { createContext, useCallback, useContext, useEffect, useSyncExternalStore, type ReactNode } from 'react'
-import { api } from './api'
+import { createContext, useCallback, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react'
+import { toast } from '@/components/ui/toast'
+import { api, RequestError } from './api'
 import { useSocket } from './live'
 
 type Values = Record<string, unknown>
@@ -12,6 +13,12 @@ interface Change {
   value: unknown // undefined when the setting is forgotten
   state: 'waiting' | 'sent' | 'saved' // waiting: for the save before it
   since?: { value: unknown } // what the app told of the setting after it had saved the change, when that is something else
+}
+
+// What the app could not save: the settings it is about, and why. They hold in this window until it hears of them again.
+export interface Unsaved {
+  keys: string[]
+  why: string
 }
 
 // How long after its save a change waits to be told back.
@@ -29,7 +36,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export class PrefsStore {
   loaded = false // the app's settings have arrived (or could not be read: then the defaults stand)
   failed = false // they could not be read
+  unsaved: Unsaved | null = null
   private values: Values = {}
+  private readonly left = new Map<string, unknown>() // the changes that could not be saved
+  private away = false // the last of them because the app did not answer: they are saved once it does
   // The app tells all its settings at each change of one, so what it tells while a change is on its way is older
   // than the change: the changes here stay until the app has told them back.
   private readonly mine = new Map<string, Change>()
@@ -54,7 +64,7 @@ export class PrefsStore {
     return Object.keys(this.values)
   }
 
-  // set applies value here at once and saves it; a failed save is reported, and the value stays for
+  // set applies value here at once and saves it; a failed save is reported (unsaved), and the value stays for
   // this window. undefined forgets the setting. It is done once the newest value of the setting is saved.
   set(key: string, value: unknown): Promise<void> {
     if (value === undefined && !(key in this.values)) return Promise.resolve()
@@ -75,13 +85,29 @@ export class PrefsStore {
       await this.save(key, change.value)
       change.state = 'saved'
       setTimeout(() => this.letGo(key, change), TOLD_BACK_MS)
+      if (this.left.delete(key)) this.report()
     } catch (error) {
       console.warn(`The setting ${key} was not saved:`, error)
-      if (this.mine.get(key) === change) this.mine.delete(key)
+      if (this.mine.get(key) === change) {
+        this.mine.delete(key)
+        this.left.set(key, change.value)
+        this.away = !(error instanceof RequestError)
+        this.report(this.away ? 'The app does not answer. It is saved once it does.' : (error as Error).message)
+      }
     }
     const newest = this.mine.get(key)
     if (newest && newest !== change) return this.keep(key, newest)
     this.saving.delete(key)
+  }
+
+  private report(why = this.unsaved?.why ?? '') {
+    this.unsaved = this.left.size ? { keys: [...this.left.keys()], why } : null
+    this.notify()
+  }
+
+  // again saves what could not be saved. It is done once each has been tried.
+  async again(): Promise<void> {
+    await Promise.all([...this.left].map(([key, value]) => this.set(key, value)))
   }
 
   // letGo ends a change that the app has not told back: this window was cut off from it, or missed it for another
@@ -110,6 +136,10 @@ export class PrefsStore {
     this.values = next
     this.loaded = true
     this.notify()
+    if (this.away && this.left.size) {
+      this.away = false
+      void this.again()
+    }
   }
 
   // giveUp marks the settings as loaded when they could not be read, so the page goes on with defaults.
@@ -151,7 +181,35 @@ export function PrefsProvider({ store, children }: { store: PrefsStore; children
       stop()
     }
   }, [socket, store])
+  useUnsavedNotice(store)
   return <PrefsContext.Provider value={store}>{children}</PrefsContext.Provider>
+}
+
+const UNSAVED = 'settings-unsaved'
+
+// useUnsavedNotice says that settings were not saved, in one notice for all of them, for as long as it is so. Put away,
+// it comes back only for another reason, or when trying again did not help.
+function useUnsavedNotice(store: PrefsStore) {
+  const unsaved = useSyncExternalStore(store.subscribe, () => store.unsaved)
+  const putAway = useRef('')
+  useEffect(() => {
+    const tell = ({ keys, why }: Unsaved) =>
+      toast.add({
+        id: UNSAVED,
+        timeout: 0,
+        title: keys.length === 1 ? 'A setting was not saved' : `${keys.length} settings were not saved`,
+        description: why,
+        data: { lamp: 'red' },
+        onClose: () => {
+          putAway.current = why
+        },
+        actionProps: { children: 'Try again', onClick: () => void store.again().then(() => store.unsaved && tell(store.unsaved)) },
+      })
+    if (!unsaved) {
+      toast.close(UNSAVED)
+      putAway.current = ''
+    } else if (unsaved.why !== putAway.current) tell(unsaved)
+  }, [store, unsaved])
 }
 
 export function usePrefsStore(): PrefsStore {

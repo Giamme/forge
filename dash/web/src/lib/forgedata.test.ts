@@ -124,6 +124,34 @@ describe('ForgeData streams', () => {
     expect(data.mismatches()).toEqual([]) // nobody subscribed: the socket does not deliver it
   })
 
+  it('gives the panels a stand-in for what does not fit, and applies the changes to the answer as it came', () => {
+    const data = store()
+    data.watch('run:k1', Run, () => {})
+    const live = () => data.stream('run:k1').value as typeof RUN
+    socket.deliver('run:k1', { seq: 1, at: 1, full: { key: 'k1', n: null, tasks: [RUN.tasks[0], null, { id: 'c' }] } })
+    expect(live()).toEqual({ key: 'k1', n: 0, tasks: [RUN.tasks[0], { id: 'c', status: '' }] })
+    const kept = live().tasks[0]
+    // /tasks/2 is the third row of what forge sent, the second one here.
+    socket.deliver('run:k1', { seq: 2, at: 2, ops: [{ op: 'add', path: '/tasks/2/status', value: 'PENDING' }] })
+    expect(live().tasks).toEqual([RUN.tasks[0], { id: 'c', status: 'PENDING' }])
+    expect(live().tasks[0]).toBe(kept)
+    expect(socket.again).toEqual([])
+    socket.deliver('run:k1', { seq: 3, at: 3, ops: [{ op: 'remove', path: '/tasks/1' }, { op: 'replace', path: '/n', value: 2 }] })
+    expect(live()).toEqual({ key: 'k1', n: 2, tasks: [RUN.tasks[0], { id: 'c', status: 'PENDING' }] })
+    expect(data.mismatches()).toEqual([])
+  })
+
+  it('keeps the last answer over one of another kind altogether, and says so', () => {
+    const data = store()
+    data.watch('run:k1', Run, () => {})
+    socket.deliver('run:k1', { seq: 1, at: 1, full: RUN })
+    socket.deliver('run:k1', { seq: 2, at: 2, full: [] })
+    expect(data.stream('run:k1')).toEqual({ value: RUN, error: 'forge gave an answer this app cannot read', loading: false })
+    expect(data.mismatches()).toEqual([{ source: 'run:k1', problems: ['the answer: expected Run, got a list'] }])
+    socket.deliver('run:k1', { seq: 3, at: 3, full: RUN })
+    expect(data.stream('run:k1')).toEqual({ value: RUN, loading: false })
+  })
+
   it('keeps a topic a moment for a panel that comes straight back', () => {
     const data = store({ linger: 100 })
     const stop = data.watch('runs', Run, () => {})
@@ -191,8 +219,33 @@ describe('ForgeData reads', () => {
     data.read('/api/runs/k1/tasks/zz', Detail, undefined, true)
     pending[1].resolve({ id: 7 })
     await Promise.resolve()
-    expect(data.readState('/api/runs/k1/tasks/zz').value).toEqual({ id: 7 })
+    expect(data.readState('/api/runs/k1/tasks/zz').value).toEqual({ id: '7' }) // as a panel can read it
     expect(data.mismatches()).toEqual([{ source: '/api/runs/k1/tasks/zz', problems: ['id: expected a string, got number'] }])
+  })
+
+  it('refreshes an answer that was asked for before a time, and keeps it until the new one is there', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    data.refresh('/app/config', clock) // nobody asked for it yet: there is nothing to refresh
+    expect(pending).toHaveLength(0)
+    data.read('/app/config', Detail, 1)
+    clock += 100
+    data.refresh('/app/config', clock) // the answer on its way was asked for before
+    expect(pending).toHaveLength(2)
+    pending[1].resolve({ id: 'b' })
+    pending[0].resolve({ id: 'a' })
+    await Promise.resolve()
+    expect(data.readState('/app/config').value).toEqual({ id: 'b' })
+    data.refresh('/app/config', clock)
+    expect(pending).toHaveLength(2)
+    data.refresh('/app/config', clock + 1)
+    expect(pending).toHaveLength(3)
+    expect(data.readState('/app/config')).toEqual({ value: { id: 'b' }, loading: false })
+    pending[2].resolve({ id: 'c' })
+    await Promise.resolve()
+    expect(data.readState('/app/config').value).toEqual({ id: 'c' })
+    data.read('/app/config', Detail, 1) // the version it was read for is still the panel's
+    expect(pending).toHaveLength(3)
   })
 
   it('tells when a read ended, well or not, to everyone who asked for it', async () => {
@@ -280,6 +333,39 @@ describe('ForgeData reads', () => {
     expect(pending).toHaveLength(2)
     data.read('/api/projects', Detail)
     expect(pending).toHaveLength(3)
+  })
+
+  it('asks again for an answer that is still being counted, until it is whole or nobody looks', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const List = obj('List', { n: int })
+    const stop = data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', List, 1)
+    pending[0].resolve({ n: 1, counting: true })
+    await settled()
+    expect(data.readState('/api/projects').value).toEqual({ n: 1, counting: true }) // shown meanwhile
+    vi.advanceTimersByTime(1499)
+    expect(pending).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(pending).toHaveLength(2)
+    pending[1].resolve({ n: 1, counting: true }) // the very same: still not whole
+    await settled()
+    vi.advanceTimersByTime(1500)
+    expect(pending).toHaveLength(3)
+    pending[2].resolve({ n: 2 })
+    await settled()
+    vi.advanceTimersByTime(60_000)
+    expect(pending).toHaveLength(3)
+
+    data.read('/api/projects', List, 2)
+    pending[3].resolve({ n: 3, counting: true })
+    await settled()
+    stop()
+    vi.advanceTimersByTime(60_000)
+    expect(pending).toHaveLength(4) // nobody looks
+    data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', List, 2) // the same version, and yet not the whole answer
+    expect(pending).toHaveLength(5)
   })
 
   it('drops the oldest answers nobody watches past those it keeps', async () => {

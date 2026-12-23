@@ -255,7 +255,10 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"handoff.note","run":"solo1","text":"back after\tlunch"}`,
 			`forge handoff note /work/runs/solo 'back after lunch' --actor ui`},
 		{`{"kind":"profile.use","name":"lite"}`, `forge config profile use lite`},
+		{`{"kind":"profile.use","none":true}`, `forge config profile use --none`},
 		{`{"kind":"profile.create","name":"mine","body":{"routing":{"planner":"opus:high"}}}`, `forge config profile create mine --file -`},
+		{`{"kind":"profile.edit","name":"mine","body":{"routing":{"planner":"opus:high"}}}`, `forge config profile edit mine --file -`},
+		{`{"kind":"profile.rm","name":"mine"}`, `forge config profile rm mine`},
 	}
 	for _, c := range cases {
 		state := h.prepare(c.request)
@@ -308,7 +311,12 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"handoff.note","run":"p1","text":"-- later"}`:                              "cannot start with -",
 		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                 "evidence must not be empty",
 		`{"kind":"profile.use","name":"--none"}`:                                            "not a profile's name",
+		`{"kind":"profile.use"}`:                                                            "not a profile's name",
+		`{"kind":"profile.use","name":"lite","none":true}`:                                  "a name or none, not both",
 		`{"kind":"profile.use","name":"lite","run":"p1"}`:                                   `unknown field "run"`,
+		`{"kind":"profile.edit","name":"mine"}`:                                             "body must be a JSON object",
+		`{"kind":"profile.rm","name":"--repo"}`:                                             "not a profile's name",
+		`{"kind":"profile.rm","name":"mine","body":{}}`:                                     `unknown field "body"`,
 		`{"kind":"profile.create","name":"mine","body":["a"]}`:                              "body must be a JSON object",
 		`{"kind":"profile.create","name":"-x","body":{}}`:                                   "not a profile's name",
 	}
@@ -613,6 +621,36 @@ func TestTheLogKeepsItsNewestEntries(t *testing.T) {
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0o077 != 0 && !isWindows() {
 		t.Errorf("the log is private to the user: %v %v", info, err)
+	}
+}
+
+func TestTheLogGoesOnAfterAStretchOfZeros(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "commands.jsonl")
+	entry := func(id string) Entry {
+		return Entry{ID: id, Kind: "control.drain", Line: "forge control drain /x", State: Done}
+	}
+	OpenLog(path).Add(entry("before"))
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(make([]byte, 3<<20)); err != nil { // a power cut
+		t.Fatal(err)
+	}
+	file.Close()
+
+	log := OpenLog(path)
+	log.Add(entry("after")) // the file is over what it may grow to: it is written anew
+	log.Add(entry("last"))
+	var got []string
+	for _, e := range OpenLog(path).Recent() {
+		got = append(got, e.ID)
+	}
+	if strings.Join(got, " ") != "last after before" {
+		t.Errorf("read back: %q", got)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() > 1000 {
+		t.Errorf("the zeros are still in it: %v %v", info.Size(), err)
 	}
 }
 

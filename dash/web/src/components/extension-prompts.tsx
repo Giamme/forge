@@ -16,14 +16,15 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { sizeText } from '@/lib/extension-models'
-import { endPrompt, saveSecret, usePrompt, type Prompt, type SecretPrompt } from '@/lib/extension-prompts'
+import { endPrompt, isGuarded, saveSecret, usePrompt, type Prompt, type SecretPrompt } from '@/lib/extension-prompts'
 import { refreshExtensions } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
+import { useOnceQuiet } from '@/lib/unasked'
 
 const BODY_SHOWN = 4000
 
 export function ExtensionPrompts() {
-  const prompt = usePrompt()
+  const prompt = useOnceQuiet(usePrompt(), true)
   if (!prompt) return null
   // Keyed by the prompt, so a second one starts from an empty box.
   return <PromptDialog key={prompt.id} prompt={prompt} />
@@ -32,7 +33,9 @@ export function ExtensionPrompts() {
 function PromptDialog({ prompt }: { prompt: Prompt }) {
   return (
     <AlertDialog open onOpenChange={(open) => !open && endPrompt(prompt.id, false)}>
-      <AlertDialogContent className="w-[min(560px,calc(100vw-32px))]">{bodyOf(prompt)}</AlertDialogContent>
+      <AlertDialogContent guarded={isGuarded(prompt)} className="w-[min(560px,calc(100vw-32px))]">
+        {bodyOf(prompt)}
+      </AlertDialogContent>
     </AlertDialog>
   )
 }
@@ -153,7 +156,7 @@ function ModelBody({ prompt }: { prompt: Prompt & { kind: 'model' } }) {
         </p>
       </AlertDialogBody>
       <AlertDialogFooter>
-        <Button onClick={() => endPrompt(prompt.id, true)}>Get it, {sizeText(Math.max(0, model.size - model.have))}</Button>
+        <Button autoFocus onClick={() => endPrompt(prompt.id, true)}>Get it, {sizeText(Math.max(0, model.size - model.have))}</Button>
         <AlertDialogCancel>Not now</AlertDialogCancel>
       </AlertDialogFooter>
     </>
@@ -172,11 +175,11 @@ function FetchBody({ prompt }: { prompt: Prompt & { kind: 'fetch' } }) {
             : `${prompt.extension} asks to send it${prompt.secret ? `, with your secret ${prompt.secret}` : ''}.`}{' '}
           Nothing is sent until you confirm.
         </AlertDialogDescription>
-        <code data-slot="request-line" className="block rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta wrap-anywhere whitespace-pre-wrap text-ink">
+        <code data-slot="request-line" className="block rounded-key bg-field px-2.5 py-1.5 mono-code wrap-anywhere whitespace-pre-wrap text-ink">
           {prompt.method} {prompt.url}
         </code>
         {body && (
-          <ScrollPre label="What it sends" className="m-0 max-h-48 overflow-auto rounded-(--fd-radius-key) bg-well px-2 py-1 mono-meta whitespace-pre-wrap text-ink-2">
+          <ScrollPre label="What it sends" className="m-0 max-h-48 overflow-auto rounded-key bg-field px-2.5 py-1.5 mono-code whitespace-pre-wrap text-ink-2">
             {body.length > BODY_SHOWN ? `${body.slice(0, BODY_SHOWN)}\n… and ${body.length - BODY_SHOWN} more characters` : body}
           </ScrollPre>
         )}

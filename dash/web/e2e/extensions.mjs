@@ -7,7 +7,9 @@
 // each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
-// (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings.
+// (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
+// (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
+// voices that hum, the other with a stand-in for ComfyUI that draws stripes.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -26,7 +28,10 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
+import { lostOnTheWay } from './lost.mjs'
+import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
@@ -676,6 +681,12 @@ try {
   // ---- SVG Studio (svg.mjs): a project of 300 drawings, a hostile one among them, drawn in by hand and by an AI; new ones
   // from a picture, from words and as an app's icons; and what a run did to the drawings.
   await svg({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], harnessDir: ghDir, openFromPalette, axe })
+  // ---- Speak (speak.mjs), which is in the index and not built in: said, written and saved by hand and by an AI, with a
+  // thread that hums in the place of its voices; and what Forge says aloud by itself.
+  await speak({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], working: runDirs[1], install: installWhole, extensions: join(dash, 'extensions'), openFromPalette, manageExtension, axeIn, axe })
+  // ---- Imagine (imagine.mjs), from the index too: pictures drawn, kept in the project and made lighter, by hand, from a
+  // second window and by an AI, with a stand-in for ComfyUI.
+  await imagine({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], install: installWhole, openFromPalette, manageExtension, axeIn, axe })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
@@ -913,8 +924,8 @@ try {
   for (const mode of ['dark', 'light']) {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
-    await page.waitForTimeout(400) // the keys' colours ease over 100 ms
-    await frameDrawn(galleryFrame) // and the last of them comes with a frame
+    await frameDrawn(galleryFrame)
+    await still(galleryFrame) // the keys' colours ease to those of the theme
     // With a colour's picker open, which is drawn over the rest.
     await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
     await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
@@ -1151,6 +1162,7 @@ try {
   const backgroundsThere = await second.locator('iframe[title="Starter, background"]').count()
   if (backgroundsHere !== 1 || backgroundsThere !== 0) fail(`background pages: ${backgroundsHere} in the first window, ${backgroundsThere} in the second`)
   else step('two windows of the app run one background page, in the window opened first')
+  await lostOnTheWay(second, { address: '#/extensions/starter/runs', title: 'Starter runs, Starter', ready: () => window.starterReady, step, fail })
   await second.close()
   await page.bringToFront()
   const layoutBefore = await page.evaluate(() => window.location.hash)
@@ -1300,6 +1312,8 @@ try {
   // From here on the app may only look.
   await architectureAgain({ page, step, fail, bin, env, projectDir })
   await svgLocked({ page, step, fail, bin, env, projectDir })
+  await speakLocked({ page, step, fail, bin, env, projectDir })
+  await imagineLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')
@@ -1381,7 +1395,8 @@ async function appStarter(page, axeIn, shots) {
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 10_000, polling: 100 })
-    await page.waitForTimeout(300)
+    await frameDrawn(frame)
+    await still(frame)
     await frame.evaluate(axe.source)
     const violations = await frame.evaluate(async () =>
       (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations

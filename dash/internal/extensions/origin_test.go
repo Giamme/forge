@@ -2,6 +2,8 @@ package extensions
 
 import (
 	"context"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,6 +76,96 @@ func (r *repoLab) commit(sub, manifest string) string {
 	r.git("add", "-A")
 	r.git("commit", "--quiet", "-m", "change")
 	return r.git("rev-parse", "HEAD")
+}
+
+// A host that takes the connection and never says a word: git's own helper holds it, and waits as long.
+func TestAHostThatNeverAnswersIsGivenUp(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	let := make(chan struct{}, 8) // a connection that git let go
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				_, _ = io.Copy(io.Discard, conn)
+				conn.Close()
+				let <- struct{}{}
+			}()
+		}
+	}()
+	o, err := ParseRepo("https://" + listener.Addr().String() + "/a/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NO_PROXY", "127.0.0.1")
+	t.Setenv("no_proxy", "127.0.0.1")
+	scratch := t.TempDir()
+	for what, ask := range map[string]func(ctx context.Context) error{
+		"fetch":  func(ctx context.Context) error { _, err := FetchRepo(ctx, &o, scratch); return err },
+		"latest": func(ctx context.Context) error { _, err := Latest(ctx, o); return err },
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		answered := make(chan error, 1)
+		go func() { answered <- ask(ctx) }()
+		select {
+		case err := <-answered:
+			if err == nil || !strings.Contains(err.Error(), "did not end in time") {
+				t.Errorf("%s: %v", what, err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s still waits for the host", what)
+		}
+		cancel()
+		select {
+		case <-let:
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s left a program that holds the connection", what)
+		}
+	}
+	if left, _ := os.ReadDir(scratch); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Latest(ctx, o); err == nil || !strings.Contains(err.Error(), "was stopped") {
+		t.Errorf("a call that was given up: %v", err)
+	}
+}
+
+// What an install that a crash cut short left in the folder goes at the next start, and an extension that was being
+// replaced is not lost.
+func TestWhatAnInstallThatWasCutShortLeftIsCleared(t *testing.T) {
+	l := newLab(t, nil)
+	folder := l.m.Folder()
+	now := l.m.opts.Now()
+	at := func(name string) string { return filepath.Join(folder, name) }
+	for _, name := range []string{".fetching-123", ".adding-shared-0123456789ab", ".removing-shared-0123456789ab", ".removing-lost-0123456789ab", ".fetching-456", ".mine", ".adding-notes"} {
+		writeExtension(t, at(name), fromRepo, "index.html")
+		made := now.Add(-2 * time.Hour)
+		if name == ".fetching-456" {
+			made = now.Add(-time.Minute)
+		}
+		if err := os.Chtimes(at(name), made, made); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeExtension(t, at("shared"), fromRepo, "index.html")
+	l.m.Tidy()
+	var left []string
+	entries, _ := os.ReadDir(folder)
+	for _, entry := range entries {
+		left = append(left, entry.Name())
+	}
+	// The one that a command may be fetching right now stays, and what is not the app's.
+	if want := ".adding-notes .fetching-456 .mine lost shared"; strings.Join(left, " ") != want {
+		t.Errorf("left %v, not %s", left, want)
+	}
 }
 
 const fromRepo = `{"forge_dash_extension": 1, "id": "shared", "name": "Shared", "panels": [{"id": "main", "title": "Main", "page": "index.html"}]}`

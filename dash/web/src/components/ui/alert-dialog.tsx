@@ -1,10 +1,12 @@
 // shadcn's Alert Dialog (Base UI build), as Forge's dialog that asks first: the raised module ground and
-// the pop shadow over a scrim, the question as an 18px title, the keys in a footer strip. Escape and
-// Cancel close it; focus stays inside while it is open and returns to what opened it.
-import type * as React from 'react'
+// the pop shadow over a scrim, the question as its title, the keys under it. Escape and
+// Cancel close it; focus stays inside while it is open and returns to what opened it. One that comes up by
+// itself (guarded) takes nothing the person meant for something else (lib/unasked.ts).
+import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { useFrameSafeFinalFocus } from '@/lib/frame-focus'
+import { useHeld } from '@/lib/unasked'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
@@ -16,24 +18,34 @@ function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
 }
 
-function AlertDialogContent({ className, children, finalFocus, ...props }: AlertDialogPrimitive.Popup.Props) {
+function AlertDialogContent({ className, children, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
   const backTo = useFrameSafeFinalFocus(finalFocus)
+  const popup = React.useRef<HTMLDivElement>(null)
+  const held = useHeld(guarded, () => popup.current?.ownerDocument.defaultView)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
       <AlertDialogPrimitive.Backdrop
         data-slot="alert-dialog-overlay"
-        className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-100 data-ending-style:opacity-0 data-starting-style:opacity-0"
+        className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--fd-motion-base) data-ending-style:opacity-0 data-starting-style:opacity-0"
       />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none transition-[opacity,scale] duration-100 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0',
+          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
           className,
         )}
+        ref={popup}
+        initialFocus={guarded ? popup : undefined}
         finalFocus={backTo}
         {...props}
       >
-        {children}
+        {guarded ? (
+          <div className="contents" inert={held}>
+            {children}
+          </div>
+        ) : (
+          children
+        )}
       </AlertDialogPrimitive.Popup>
     </AlertDialogPrimitive.Portal>
   )
@@ -43,7 +55,7 @@ function AlertDialogBody({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-dialog-body"
-      className={cn('flex min-h-0 flex-col gap-2.5 overflow-y-auto px-4 pt-4 pb-3.5', className)}
+      className={cn('flex min-h-0 flex-col gap-2.5 overflow-y-auto px-5 pt-[18px] pb-3.5', className)}
       {...props}
     />
   )
@@ -53,7 +65,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('flex flex-wrap items-center gap-1.5 border-t border-rule bg-panel-head px-3 py-2.5', className)}
+      className={cn('flex flex-wrap items-center gap-1.5 px-4 pt-1 pb-4', className)}
       {...props}
     />
   )
@@ -63,7 +75,7 @@ function AlertDialogTitle({ className, ...props }: AlertDialogPrimitive.Title.Pr
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn('m-0 text-[18px] leading-tight font-semibold text-ink-strong', className)}
+      className={cn('m-0 text-[17px] leading-tight font-semibold text-ink-strong', className)}
       {...props}
     />
   )

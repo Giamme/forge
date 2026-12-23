@@ -70,7 +70,7 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
           <li key={ending} className="inline-flex items-center gap-1.5">
             <Lamp state={ENDING_LAMP[ending]} decorative />
             <span>
-              <b className="font-mono font-semibold text-ink-strong">{sum[ending]}</b> {RUN_STATES[ending].word.toLowerCase()}
+              <b className="font-semibold tabular-nums text-ink-strong">{sum[ending]}</b> {RUN_STATES[ending].word.toLowerCase()}
             </span>
           </li>
         ))}
@@ -101,7 +101,7 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
               className={cn(
                 'flex h-full min-w-0 flex-1 flex-col justify-end px-px',
                 i === shown && 'bg-key-hover',
-                d.key === kept && 'rounded-t-small bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+                d.key === kept && 'rounded-t-small tile-on',
                 d.total > 0 && 'cursor-pointer',
               )}
             >

@@ -117,6 +117,21 @@ describe('the state of a piece', () => {
     expect(result.current[0]?.text).toBe('three')
   })
 
+  it('is asked for again at once when it changed while the page was asked, whatever other rows wait for', async () => {
+    const other = setUp({ out: () => ({ text: 'live' }) })
+    row([other.out], run('k1'))
+    const { page, out } = setUp({ out: () => ({ text: 'live' }) })
+    const letGo = page.hold()
+    row([out], run('k1'))
+    await pass(40)
+    page.changed()
+    await pass(40)
+    expect(page.asked).toHaveLength(1)
+    letGo()
+    await pass(40)
+    expect(page.asked).toHaveLength(2)
+  })
+
   it('is asked for again when the rows come back: what the extension said meanwhile was not heard', async () => {
     let says = 'one'
     const { page, out } = setUp({ out: () => ({ text: says }) })

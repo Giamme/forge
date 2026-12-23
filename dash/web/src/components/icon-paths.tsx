@@ -8,6 +8,10 @@ export const PATHS = {
   'dock-l': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9 4.5v15" /></>,
   'dock-b': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 14h17" /></>,
   'dock-r': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M15 4.5v15" /></>,
+  // The same three with their part filled: the region is on the page.
+  'dock-l-on': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9 4.5v15H5.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z" fill="currentColor" /></>,
+  'dock-b-on': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 14h17v3.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="currentColor" /></>,
+  'dock-r-on': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M15 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H15z" fill="currentColor" /></>,
   grip: (
     <>
       {[6, 12, 18].map((y) => (

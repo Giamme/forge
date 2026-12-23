@@ -10,14 +10,15 @@ export interface FrameTheme {
   tokens: Record<string, string>
 }
 
-// Every variable the page's theme sets: the colours, the shared tokens, the spacing steps, and each
-// emphasis choice's variables (primary-fill, tab-mark, lamp-glow ...), which the kit's elements read.
+// Every variable the page's theme sets: the colours, the shared tokens, the spacing steps, how long things
+// move, and each emphasis choice's variables (primary-fill, tab-mark, lamp-glow ...), which the kit's elements read.
 // The kit's stylesheet defines the same names (a test holds them equal).
 export const FRAME_TOKENS = [
   ...new Set([
     ...COLOUR_TOKENS,
     ...SHARED_TOKENS.filter((t) => t.kind !== 'choice').map((t) => t.name),
     ...tokens.spacing.tokens.map((t) => t.name),
+    ...tokens.motion.tokens.map((t) => t.name),
     ...EMPHASIS.flatMap((e) => Object.values(e.options).flatMap((o) => Object.keys(o.vars))),
   ]),
 ]
@@ -42,7 +43,7 @@ export function frameTheme(root: HTMLElement = document.documentElement): FrameT
 // gone dark or light.
 export function watchTheme(changed: () => void, root: HTMLElement = document.documentElement): () => void {
   const observer = new MutationObserver(changed)
-  observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'data-palette-rev'] })
+  observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'data-palette', 'data-palette-rev', 'data-motion'] })
   const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: light)') : null
   media?.addEventListener?.('change', changed)
   return () => {
