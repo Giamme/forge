@@ -94,6 +94,8 @@ const (
 type CallError struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
+	// Off: the extension is not on, any more: the page that called goes a moment later, and hears nothing of this.
+	Off bool `json:"off,omitempty"`
 	// field and fix make a refusal a problem its author can act on: where in the manifest, if there,
 	// and what to do. They stay in the Problems list, not in the frame's answer.
 	field, fix string
@@ -221,7 +223,7 @@ func (m *Manager) liveLocked(key string) (Extension, bool) {
 func (m *Manager) Call(c Call) (Answer, *CallError) {
 	e, ok := m.Live(c.Key)
 	if !ok {
-		return Answer{}, callError(KindUnavailable, "the extension is not on")
+		return Answer{}, &CallError{Kind: KindUnavailable, Message: "the extension is not on", Off: true}
 	}
 	def, ok := Method(c.Method)
 	if !ok {

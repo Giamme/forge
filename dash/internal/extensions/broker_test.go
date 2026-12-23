@@ -103,7 +103,7 @@ func TestAnExtensionThatIsOffAnswersNothing(t *testing.T) {
 	if _, err := l.m.SetOn(e.Key, "", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := l.call(e.Key, "store.keys", `{}`); err == nil || err.Kind != KindUnavailable {
+	if _, err := l.call(e.Key, "store.keys", `{}`); err == nil || err.Kind != KindUnavailable || !err.Off {
 		t.Fatalf("off: %v", err)
 	}
 	if _, err := l.call("user:nothing", "store.keys", `{}`); err == nil || err.Kind != KindUnavailable {
