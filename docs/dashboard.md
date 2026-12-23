@@ -141,23 +141,36 @@ profile, in the snap's own folder, `~/snap/<name>/common/forge-dash`.
 
 ### The first launch
 
-The first time it opens, the app shows what it found before the workbench, in three steps you can
-skip: the harnesses on this machine (forge's six agent CLIs, each one's version and whether forge's
-skill is in it), the models (every model those harnesses can run, from `forge models`, which asks the
-harnesses for their own lists the first time, and the model profile forge routes tasks by), and the
-projects forge has run in. Nothing is written without the confirm dialog. Settings shows the setup again, and the
-Library keeps both lists under Models: **Profiles** and **On this machine**, which groups the models by family (opus,
-sol, gemini-pro...) and has a filter by name and by harness, **Latest only** (on by default: the newest version of each
-family on each harness), **Scan again** to ask the harnesses again, and **Update lists**, which has opencode fetch its
-list from models.dev first.
+The first time it opens, four steps come before the workbench. **Skip setup** ends them at any of them, and Enter goes
+on. Nothing is installed or changed before the confirm dialog has shown the command.
 
-**New profile** makes a model profile of your own, starting from one you choose: who writes and who reviews a task at
-each difficulty, the planner and the final reviewer, picked from the models this machine can run (the arrow keys go
-through them, Enter picks), and what happens to work that does not pass: which findings hold it back, how often a run
-tries again by itself, and after how many failed tries a stronger model takes over. The gates, the budget and the other
-policies of the one it starts from come along. In the list, **Use** makes a profile the default, and its menu copies it,
-goes without a default, and changes or deletes one of yours. Each is a `forge config profile` command, shown first, and
-a deleted profile can be brought back from the notice.
+1. **Look**: the theme, and light or dark, put on as you pick them. Settings: Theme has the rest.
+2. **Harnesses**: the agent CLIs on this machine, each with its version, and what is missing for forge to use one.
+   **Link forge** puts forge's skill into them. The others forge works with are listed too, with the models each runs and
+   **Install**, which runs the harness's own installer (npm, Homebrew or its script, whichever you pick). When npm or
+   Homebrew is not on the machine, the app says so instead, and what to install first.
+3. **Models**: the profile that says which models write, check and plan. Each one is told in words, with what it needs
+   that is not here. forge runs a model on the harness it names for it and does not look for another, so a profile that
+   needs a missing harness would stop at once: then **Make one that does** starts a profile from the models you have, and
+   asks to use it. Below, folded away, are all the models the harnesses here can run, from `forge models`, which asks the
+   harnesses for their own lists the first time.
+4. **Start**: what to do first (sign in to the harness you installed, describe a change, open a terminal, see the
+   extensions), and the projects forge has run in.
+
+Settings: About shows the setup again, and the Library keeps the last two lists under Models: **Profiles** and **On this
+machine**, which groups the models by family (opus, sol, gemini-pro...) and has a filter by name and by harness,
+**Latest only** (on by default: the newest version of each family on each harness), **Scan again** to ask the harnesses
+again, and **Update lists**, which has opencode fetch its list from models.dev first.
+
+**New profile** makes a model profile of your own. It starts from one you choose, or from **one model for everything**:
+that model then writes, checks and plans, with more effort for harder work. A model whose harness is missing here is taken
+on one that has it, when there is one. Then change what you like: who writes and who reviews a task at each difficulty,
+the planner and the final reviewer, picked from the models this machine can run (the arrow keys go through them, Enter
+picks), and what happens to work that does not pass: which findings hold it back, how often a run tries again by itself,
+and after how many failed tries a stronger model takes over. The gates, the budget and the other policies of the one it
+starts from come along. In the list, **Use** makes a profile the default, and its menu copies it, goes without a default,
+and changes or deletes one of yours. Each is a `forge config profile` command, shown first, and a deleted profile can be
+brought back from the notice.
 
 After the setup, a short tour points at the bar, the sidebar, the page header and dragging with Undo,
 one card at a time; **Skip** or Esc ends it, and it does not come back by itself. **Take the tour** in

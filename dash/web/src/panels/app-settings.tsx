@@ -30,12 +30,13 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { SETUP_DONE_KEY } from '@/lib/setup'
-import { DEFAULT_UI_SCALE, isMotion, isThemeChoice, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
+import { DEFAULT_UI_SCALE, isMotion, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { FOUND_BY } from '@/workbench/blockers'
 import { useCommands, useWorkbench } from '@/workbench/context'
 import { KeyboardMap } from '@/workbench/KeysSheet'
 import { tour } from '@/workbench/tour'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote, SwitchRow } from './setting-parts'
+import { ThemeMode } from './theme-mode'
 import { ThemeSettings } from './theme-settings'
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
@@ -91,11 +92,7 @@ function Appearance() {
   return (
     <Group id="appearance">
       <SettingRow id="set-theme" label="Light or dark" setting="theme" state={{ changed: theme !== 'system', reset: () => setTheme('system') }} was="System">
-        <ToggleGroup aria-labelledby="set-theme" value={[theme]} onValueChange={(value) => isThemeChoice(value[0]) && setTheme(value[0])}>
-          <ToggleGroupItem value="system">System</ToggleGroupItem>
-          <ToggleGroupItem value="light">Light</ToggleGroupItem>
-          <ToggleGroupItem value="dark">Dark</ToggleGroupItem>
-        </ToggleGroup>
+        <ThemeMode aria-labelledby="set-theme" />
       </SettingRow>
       <SettingRow
         id="set-ui-scale"

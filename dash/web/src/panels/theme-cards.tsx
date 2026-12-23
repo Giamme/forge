@@ -11,17 +11,19 @@ export function ThemeCards({
   value,
   mode,
   notes = {},
+  large = false,
   onPick,
 }: {
   themes: ThemeDef[]
   value: string // the id of the one that is on
   mode: Mode // the mode they are drawn in
   notes?: Record<string, string> // a word beside a theme's name, by its id
+  large?: boolean // two in a row, for a page that is about nothing else
   onPick: (theme: ThemeDef) => void
 }) {
   const about = useId()
   return (
-    <div role="radiogroup" aria-label="Theme" onKeyDown={radioKeys} className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-1.5">
+    <div role="radiogroup" aria-label="Theme" onKeyDown={radioKeys} className={cn('grid gap-1.5', large ? 'grid-cols-2' : 'grid-cols-[repeat(auto-fill,minmax(180px,1fr))]')}>
       {themes.map((theme) => {
         const picked = theme.id === value
         const note = notes[theme.id] ?? (BUILT_IN.includes(theme) ? undefined : 'yours')
@@ -40,7 +42,7 @@ export function ThemeCards({
               picked ? 'border-rule-2 bg-module-2' : 'border-transparent hover:bg-module-2',
             )}
           >
-            <ThemePreview theme={theme} mode={mode} />
+            <ThemePreview theme={theme} mode={mode} large={large} />
             <span className="flex w-full min-w-0 flex-col gap-0.5 px-0.5">
               <span className="flex min-w-0 items-baseline gap-1.5">
                 <span className={cn('min-w-0 truncate text-row', picked ? 'text-ink-strong' : 'text-ink')} title={theme.name}>

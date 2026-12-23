@@ -1,14 +1,15 @@
 // ThemePreview is a theme as the app looks in it: the bar, the sidebar and a panel with its key and two rows. It is
 // drawn with the app's own classes over the theme's values, so what it shows is what picking the theme gives.
 import { useMemo } from 'react'
+import { cn } from '@/lib/utils'
 import { themeStyle, type Mode, type ThemeDef } from '@/theme/palettes'
 
 const BAR = ['a', 'b', 'c']
 
-export function ThemePreview({ theme, mode }: { theme: ThemeDef; mode: Mode }) {
+export function ThemePreview({ theme, mode, large = false }: { theme: ThemeDef; mode: Mode; large?: boolean }) {
   const style = useMemo(() => themeStyle(theme, mode), [theme, mode])
   return (
-    <span aria-hidden="true" data-slot="theme-preview" style={style} className="flex h-[92px] w-full overflow-hidden rounded-small border border-rule-2 bg-desk font-sans">
+    <span aria-hidden="true" data-slot="theme-preview" style={style} className={cn('flex h-[92px] w-full overflow-hidden rounded-small border border-rule-2 bg-desk font-sans', large && '[zoom:1.7]')}>
       <span className="flex w-4 flex-none flex-col items-center gap-[5px] border-r border-rule pt-2">
         <span className="size-2 rounded-[3px] border border-(--fd-primary-line) bg-(--fd-primary-fill)" />
         {BAR.map((tile) => (
