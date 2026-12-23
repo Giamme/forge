@@ -5,6 +5,7 @@
 // run said what it frees.
 import { useMemo, useState, type ReactNode } from 'react'
 import { CopyKey } from '@/components/copy-key'
+import { PathWords } from '@/components/forge/path-words'
 import { Problem } from '@/components/problem'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
@@ -256,7 +257,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
       about={
         home && (
           <span className="flex items-center gap-1">
-            <span className="min-w-0 mono-code wrap-anywhere">{home.path}</span>
+            <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={home.path} /></span>
             <CopyKey text={home.path} what="the path of forge’s data" />
           </span>
         )

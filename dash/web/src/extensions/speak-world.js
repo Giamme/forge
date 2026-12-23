@@ -24,7 +24,7 @@ class Humming {
   }
 
   async reads(text, _voice, { words }) {
-    return { text: sayAs(words)(text), guessed: this.guesses.filter((word) => new RegExp(`\\b${word}\\b`).test(text) && !(word in words)) }
+    return { text: sayAs(words)(text), guessed: this.guesses.filter((word) => new RegExp(`\\b${word}\\b`).test(text) && !Object.hasOwn(words, word)) }
   }
 }
 

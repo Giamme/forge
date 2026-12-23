@@ -63,7 +63,7 @@ get it and exits 127.
   token on a command line. A snap browser (Ubuntu) reads no hidden folder of the home folder, so its
   page and profile go in `~/snap/<name>/common/forge-dash`. In the window, a link to another site
   goes to `POST /app/open-url`, which opens it in the default browser, where the user is signed in.
-- **Local only.** The server listens on `127.0.0.1`. The link carries a per-launch token that becomes
+- **Local only.** The server listens on `127.0.0.1` and `[::1]`. The link carries a per-launch token that becomes
   a cookie; every request needs it, writes must be JSON from the same origin, and the page loads
   nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it). The
   data server takes no write and answers only the app, with a token of its own. See
@@ -85,6 +85,15 @@ get it and exits 127.
   connection when the computer's network changes, those to this computer too, and tells nobody when it is over.
   A read, a setting and a panel's code are asked for again; an extension's page says what of it did not come
   (`internal/server/watch.js`) and is loaded again (`web/src/workbench/whole-page.ts`). A command is never sent twice.
+- **An extension's page that crashed or is stuck** tells nobody either, so the app asks each page twice a minute whether
+  it is there (`web/src/workbench/pulse.ts`), and `watch.js` answers. One that is silent for two minutes, or under the
+  pointer, says so in its place, with a key that loads it again; a background page comes back by itself, three times in
+  an hour. The pages that come from one address share a process, so they stop and come back together.
+- **Each extension has a process of its own** where the browser gives one to every site, as Chrome does: its pages come
+  from `http://x-<id>-<mark>.localhost:<port>`, a name that leads to the app like its own address
+  (`internal/server/names.go`), so one that crashes or never ends its work leaves the others as they are. The page
+  first asks at `http://forge.localhost:<port>/ext/~names` whether such a name leads here (`web/src/lib/frame-names.ts`):
+  not in every browser, nor through every tunnel. Then the pages come from the app's own address.
 - **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
   keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output
@@ -191,10 +200,10 @@ page's type check, lint, tests and licence check, then `go vet` and `go test`.
 | Dependencies | `cd dash && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`, and `npm audit --omit=dev` in `dash/web` | Dependencies, Linux |
 
 The app's own window is WebKit on macOS and Linux, and some faults show only there. On Linux, `WebKitWebDriver`
-(package `webkit2gtk-driver`) opens the app's link in GTK's MiniBrowser, for scripts, pictures and keys; `xdotool`
-does the drags, in small steps. Three things that WebKit does otherwise: `mix-blend-mode` over a terminal's text covers
-it; under the interface size's zoom `scrollLeft` is a whole number, so what reads it and writes it back creeps; a drop
-counts only where the pointer moved once more after it came in.
+(package `webkitgtk-webdriver`, before Ubuntu 26.04 `webkit2gtk-driver`) opens the app's link in GTK's MiniBrowser,
+for scripts, pictures and keys; `xdotool` does the drags, in small steps. Three things that WebKit does otherwise:
+`mix-blend-mode` over a terminal's text covers it; under the interface size's zoom `scrollLeft` is a whole number, so
+what reads it and writes it back creeps; a drop counts only where the pointer moved once more after it came in.
 
 The end-to-end pass needs Google Chrome (or `FORGE_DASH_E2E_CHROME=/path/to/chrome`) and Python 3; it
 keeps its HOME, XDG folders and runs in one temporary folder, and keeps that folder, with a screenshot,

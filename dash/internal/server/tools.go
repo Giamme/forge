@@ -364,21 +364,32 @@ func callerName(by string) string {
 	return strings.TrimSpace(by)
 }
 
-// resultTool takes a live tool's answer from the page that runs the background pages.
+// resultTool takes a live tool's answer from the page that runs the background pages. The AI waits for one: an answer
+// that is not as it should be is told as a refusal, at once.
 func (s *Server) resultTool(w http.ResponseWriter, r *http.Request) {
 	var sent struct {
 		ID      string                `json:"id"`
-		Content []ToolContent         `json:"content"`
+		Content json.RawMessage       `json:"content"`
 		Error   *extensions.CallError `json:"error"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxToolAnswer))
-	if err != nil || json.Unmarshal(body, &sent) != nil || sent.ID == "" {
+	if err != nil {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "too large", "detail": fmt.Sprintf("the answer is over %d MB", maxToolAnswer>>20)})
+		return
+	}
+	if json.Unmarshal(body, &sent) != nil || sent.ID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id, content, error}"})
 		return
 	}
-	reply := toolReply{content: sent.Content, err: sent.Error}
-	if problem := contentProblem(sent.Content); problem != "" && sent.Error == nil {
-		reply = toolReply{err: &extensions.CallError{Kind: extensions.KindTooLarge, Message: problem}}
+	reply := toolReply{err: sent.Error}
+	if sent.Error == nil {
+		problem := notContent
+		if len(sent.Content) == 0 || json.Unmarshal(sent.Content, &reply.content) == nil {
+			problem = contentProblem(reply.content)
+		}
+		if problem != "" {
+			reply = toolReply{err: &extensions.CallError{Kind: extensions.KindTooLarge, Message: problem}}
+		}
 	}
 	if !s.tools.answer(sent.ID, reply) {
 		writeJSON(w, http.StatusGone, map[string]string{"error": "gone", "detail": "the AI's call no longer waits for this answer"})
@@ -386,6 +397,8 @@ func (s *Server) resultTool(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"told": true})
 }
+
+const notContent = "the answer holds texts and pictures only"
 
 // contentProblem says what is wrong with a live tool's answer, or "".
 func contentProblem(content []ToolContent) string {
@@ -411,7 +424,7 @@ func contentProblem(content []ToolContent) string {
 				return "a picture in the answer does not read"
 			}
 		default:
-			return "the answer holds texts and pictures only"
+			return notContent
 		}
 	}
 	return ""

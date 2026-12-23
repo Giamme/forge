@@ -66,6 +66,18 @@ class Formats(unittest.TestCase):
                 self.assertEqual(brief(result['events']), events)
                 self.assertEqual(result['tokens'], tokens)
 
+    def test_json_nested_too_deep_to_read_is_text(self):
+        # json.loads raises RecursionError for it, which is no ValueError.
+        deep = '{"a":' + '[' * 40_000 + ']' * 40_000 + '}'
+        log = self.home / 'deep.jsonl'
+        said = {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': deep}]}}
+        ran = {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Bash', 'input': {'command': 'cat deep.json'}}]}}
+        log.write_text('\n'.join([deep, json.dumps(ran), json.dumps(said), '{"type":"result","result":"Done."}']) + '\n')
+        events = transcripts.transcript(log, 'claude', home=self.home, environ={})['events']
+        self.assertIn('cat deep.json', [ev.get('command') for ev in events])
+        log.write_text(deep)
+        self.assertEqual(transcripts.transcript(log, 'claude', home=self.home, environ={})['events'][0]['kind'], 'text')
+
     def test_outputs_and_edits_are_kept_readable(self):
         events = self.read('grok.jsonl')['events']
         self.assertEqual(events[2]['output'], 'def status(task):\n    return read(task)\n')   # grok's FileContent

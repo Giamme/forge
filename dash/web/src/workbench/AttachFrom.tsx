@@ -15,6 +15,7 @@ import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { PieceFrame } from './PieceFrame'
 import { PieceEntries } from './PieceMenu'
 import { PieceKey } from './Pieces'
+import { Renewed } from './Renewed'
 import { useOwnMenu } from './use-own-menu'
 import { usePlaced, type Shown } from './use-pieces'
 
@@ -88,7 +89,9 @@ export function AttachFrom({ project, disabled = false, onPick }: { project: str
                 </Button>
               </div>
               <div className="relative min-h-0 flex-1 overflow-hidden">
-                <PieceFrame key={open.id} piece={open} context={placed.context} face={face} onPick={picked(open)} />
+                <Renewed key={open.id}>
+                  <PieceFrame piece={open} context={placed.context} face={face} onPick={picked(open)} />
+                </Renewed>
               </div>
             </>
           )}

@@ -16,11 +16,17 @@
   margin: 0 auto;
   padding: 20px 24px 40px;
 }
+/* With one row of models or less it is as wide as the starters: a page with little on it has that in its middle. More take
+   the whole width, and what makes a new one stands in the middle above them. */
+.wall:not(:has(.card:nth-child(4))) {
+  max-width: 824px;
+}
 
 /* ---- what makes a new one: the line for the AI is as wide as the starters below it */
 .begin {
   display: grid;
   gap: 14px;
+  justify-self: center;
   width: fit-content;
   max-width: 100%;
   margin-bottom: 12px;
@@ -28,7 +34,6 @@
 .begin[data-first] {
   padding-top: 5vh;
   justify-items: center;
-  justify-self: center;
 }
 .begin[data-first] > .ask {
   justify-self: stretch; /* a field is else only as wide as the words in it */

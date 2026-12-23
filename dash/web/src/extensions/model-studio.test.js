@@ -11,6 +11,7 @@ import { boxSize } from '../../../extensions/model/geo/vec.js'
 import { glbOf } from '../../../extensions/model/out/glb.js'
 import { canUnpack, unpackPicked } from '../../../extensions/model/view/commands.js'
 import { bring, dropped, fileIn, fresh, modelOf, projectMenu } from '../../../extensions/model/view/files.js'
+import { Inspector } from '../../../extensions/model/view/inspector.js'
 import { Studio, YOU } from '../../../extensions/model/view/studio.js'
 import { viewFile } from '../../../extensions/model/view/viewed.js'
 import { built, project, serve, worker } from './model-kit.js'
@@ -103,6 +104,22 @@ describe('a 3D file of the project', () => {
     await studio.bridge.files.remove({ folder: '.', path: CART })
     await studio.reload()
     expect([studio.place, studio.doc, toasts]).toEqual(['wall', null, ['cart is not there any more']])
+  })
+
+  it('says in its pane why there is nothing to see, and names a file as it is written', async () => {
+    const { studio, toasts } = await opened()
+    vi.spyOn(studio.shelf, 'load').mockRejectedValue(new Error('the file has 8,640,000 points: 3,000,000 at most'))
+    await viewFile(studio, CART)
+    await studio.builder.ready(studio.scene)
+    Object.assign(studio.stage.world, { nodes: new Map([['Bed', {}]]), count: () => ({ objects: 2, triangles: 0, points: 0 }), boxOf: () => ({ min: [1, 1, 1], max: [0, 0, 0] }) })
+    Element.prototype.scrollTo = () => {} // jsdom has none
+    const pane = document.createElement('div')
+    new Inspector(studio, pane, {}, { more: vi.fn() }).draw()
+    expect(pane.textContent).toContain('What is wrong')
+    expect(pane.textContent).toContain('the file has 8,640,000 points: 3,000,000 at most')
+    studio.fail(new Error('assets/cut.glb does not read: it is no 3D file'))
+    studio.fail(new Error('there is no body in the file'))
+    expect(toasts).toEqual(['assets/cut.glb does not read: it is no 3D file', 'There is no body in the file'])
   })
 
   it('becomes a model of its parts, on the ground and of a size that a thing has', async () => {

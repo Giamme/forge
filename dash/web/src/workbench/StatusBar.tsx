@@ -1,7 +1,7 @@
 // The status bar: what is true of the whole app, quietly. Left: the connection and the data server, in one word
 // while both are well (a tip says each), runs at work, how old forge's data is once it is not fresh, and answers from
-// forge the app does not understand. Right: read-only, the address shown (a click copies it), forge's version (its
-// folder on hover; Settings has both).
+// forge the app does not understand. Right: read-only, the address shown (a click copies it), the way to the new version
+// once forge was updated under this window, forge's version (its folder on hover; Settings has both).
 // Between them, what the extensions have under way: the one long job of a frame (jobs.*), with its Stop, the
 // models on their way, and the items extensions set (ui.status), each named by its extension on hover.
 import { useEffect, useRef } from 'react'
@@ -16,6 +16,7 @@ import { stopJob, useJob } from '@/lib/jobs'
 import { useForgeData, useMismatches, useTopic } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
 import { agoSaid, useNow } from '@/lib/time'
+import { useUpdated } from '@/lib/updated'
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
@@ -80,6 +81,7 @@ export function StatusBar({ connection, status, working, waiting, address = true
       <ExtensionItems />
       {status?.read_only && <span className="label-small text-warn-ink">Read only</span>}
       {address && <AddressItem settled={!!status} />}
+      <UpdatedItem />
       {forge && (
         <span title={forge.root}>
           {forge.state === 'found'
@@ -90,6 +92,23 @@ export function StatusBar({ connection, status, working, waiting, address = true
         </span>
       )}
     </footer>
+  )
+}
+
+// UpdatedItem is there while this window runs an older version than the app: a click loads the window again.
+function UpdatedItem() {
+  if (!useUpdated()) return null
+  return (
+    <button
+      type="button"
+      data-slot="status-updated"
+      title="Forge was updated while this window was open. The window still runs the version before."
+      onClick={() => window.location.reload()}
+      className="inline-flex cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 mono-meta text-ink hover:underline"
+    >
+      <Lamp state="amber" decorative />
+      Updated, load again
+    </button>
   )
 }
 

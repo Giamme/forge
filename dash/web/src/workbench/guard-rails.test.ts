@@ -500,7 +500,21 @@ describe('Undo (Z26)', () => {
     m.api.getPanel('run-map')!.api.moveTo({ group, index: tabs.length - 1 })
     await settled()
     expect(group.panels.map(({ id }) => id)).toEqual([...tabs.filter((id) => id !== 'run-map'), 'run-map'])
-    expect(m.store.undoLabel()).toBe('Moved Run map')
+    expect(m.store.undoLabel()).toBe('Moved Map')
+  })
+
+  it("calls a tab of the page by the page's word for it, wherever it stands on that page", async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.dropFromHeader('run-map', undefined, 'bottom')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Moved Map below Tasks')
+    expect(m.store.nameOf('run-map')).toBe('Map')
+    expect(m.api.getPanel('run-map')!.title).toBe('Run map') // what it is called on any other page
+    m.store.go('#/home')
+    await settled()
+    expect(m.store.nameOf('run-map')).toBe('Run map')
   })
 
   it('takes a tab of the page dropped on an edge of the page along that edge, and back', async () => {

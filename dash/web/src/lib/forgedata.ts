@@ -4,8 +4,9 @@
 // to starts from what it had last, until the app answers, so a page seen before shows at once. What a
 // panel reads on demand (a task, an execution, its checks) goes through one cache, so two panels that
 // ask for the same thing make one request, and there is never a second one beside it: a browser has six
-// connections to the app, which a few slow answers, asked for again and again, would hold. What was asked
-// while forge's data server was not there yet is asked again once it is. Every answer is checked against
+// connections to the app, which a few slow answers, asked for again and again, would hold. So would the answers to
+// what the pages asked that one has left, going down a list of runs: only the newest of those are waited for. What was
+// asked while forge's data server was not there yet is asked again once it is. Every answer is checked against
 // its shape (lib/forge.ts): what does not match is listed for the status bar, and a stand-in takes its
 // place, so the panels go on (lib/shape.ts).
 import { api, RequestError, type AppStatus } from './api'
@@ -77,6 +78,7 @@ interface Read {
   lost: boolean // nobody was there to answer it: read again once somebody is
   more?: ReturnType<typeof setTimeout> // the answer was not whole yet: read again after a moment
   listeners: Set<() => void>
+  left: boolean // the last panel that showed it is gone
   used: number
 }
 
@@ -85,6 +87,11 @@ const NONE = Symbol('not reading')
 
 // How long a page waits before it asks again for an answer that was not whole yet.
 const MORE = 1500
+
+// How many answers nobody looks at any more are waited for all the same, for who comes back, and how long a panel has to
+// come back before that is decided, in ms.
+const LEFT = 2
+const BACK = 250
 
 // unfinished is whether forge answered before it had read everything (counting): the project list does not wait
 // for the findings of hundreds of runs, and has them when it is asked again.
@@ -264,10 +271,14 @@ export class ForgeData {
   watchRead(path: string, listener: () => void): () => void {
     const read = this.entry(path)
     read.listeners.add(listener)
+    read.left = false
     return () => {
       read.listeners.delete(listener)
       read.used = ++this.uses
       this.evict()
+      if (read.listeners.size) return
+      read.left = true
+      if (read.request) setTimeout(() => this.letGo(), BACK)
     }
   }
 
@@ -285,6 +296,7 @@ export class ForgeData {
     read.request?.abort()
     const request = new AbortController()
     read.request = request
+    if (!read.listeners.size) read.left = false // who asks without a panel waits for it
     read.reading = version
     read.again = false
     read.asked = this.now()
@@ -378,10 +390,22 @@ export class ForgeData {
   private entry(path: string): Read {
     let read = this.reads.get(path)
     if (!read) {
-      read = { live: LOADING, version: NEVER, reading: NONE, followed: NEVER, again: false, asked: -Infinity, lost: false, listeners: new Set(), used: ++this.uses }
+      read = { live: LOADING, version: NEVER, reading: NONE, followed: NEVER, again: false, asked: -Infinity, lost: false, listeners: new Set(), left: false, used: ++this.uses }
       this.reads.set(path, read)
     }
     return read
+  }
+
+  // letGo ends the questions whose answers nobody looks at any more, but for the newest. Who comes back asks again.
+  private letGo() {
+    const left = [...this.reads.values()].filter((read) => read.request && read.left).sort((a, b) => b.used - a.used)
+    for (const read of left.slice(LEFT)) {
+      read.request?.abort()
+      read.request = undefined
+      read.pending = undefined
+      read.reading = NONE
+      read.version = NEVER
+    }
   }
 
   // evict drops the answers nobody watches, oldest first, past the number kept.

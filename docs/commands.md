@@ -1222,6 +1222,7 @@ fast tier: ROLES — billed at a higher rate (codex service_tier=fast; claude fa
 It is billed at a higher rate. Codex and claude are the only harnesses that take it.
 Claude's fast mode needs extra usage enabled; without it the CLI does not refuse, the run
 stays at standard speed, exits 0, and forge prints `forge: claude ran at standard speed: fast mode is unavailable (REASON)`.
+On a Claude plan and the Claude API `opus` (Opus 5.6) has no fast mode at all: name `opus-5.5` for a fast role.
 Codex can do the same when the tier is unsupported (EU data residency for GPT-6 models,
 for example): it continues at the default tier, exits 0, and forge prints one note. The
 note never changes the exit. openclaude, opencode, antigravity and grok are refused,

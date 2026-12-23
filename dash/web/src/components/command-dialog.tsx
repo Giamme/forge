@@ -12,7 +12,7 @@
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Words } from '@/components/command-line'
+import { CommandWords } from '@/components/command-line'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Problem } from '@/components/problem'
 import {
@@ -445,7 +445,7 @@ function Line({ text }: { text: string }) {
         $
       </span>
       <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
-        <Words text={text} />
+        <CommandWords text={text} />
       </code>
     </div>
   )
@@ -468,7 +468,7 @@ function Lines({ state }: { state: CommandState }) {
               {now ? '›' : '$'}
             </span>
             <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
-              <Words text={line} />
+              <CommandWords text={line} />
             </code>
           </li>
         )

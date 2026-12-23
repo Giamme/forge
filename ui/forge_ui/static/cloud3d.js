@@ -4,7 +4,8 @@
    map and the run views. Blocks and labels follow archivision's figure.js (MIT, © 2026 Giamme; drawing style
    iso-glow, MIT © 2026 April Zhu and Tolga Cohce: see the notice in iso.js). All text is drawn on canvases
    or set with textContent. */
-const STATE_STATUS = { live: 'RUNNING', failed: 'FAIL', done: 'MERGED', pending: 'PENDING', stale: 'INTERRUPTED' };
+// How a run stands: the lamp it has, and its word as the filters say it (cloudui.js).
+const STANDING = { live: ['RUNNING', 'running'], failed: ['FAIL', 'has failures'], done: ['MERGED', 'all done'], pending: ['PENDING', 'not started'], stale: ['INTERRUPTED', 'stalled'] };
 const STORE_KEY = 'forge-ui-cloud-layout-v1';
 const STORE_CAP = 5000;
 const LABEL_W = 236, LABEL_H = 48;                          // run labels, in pixels
@@ -42,7 +43,11 @@ export function createCloud(E, host, cb = {}) {
   const pinned = () => { const out = {}; for (const [k, v] of Object.entries(store.layouts[st.layout] || {})) out[k] = v.slice(0, 3); return out; };
 
   /* ---------- colours ---------- */
-  const statusOf = f => STATE_STATUS[f.state] || 'PENDING';
+  // a page that tells the states of its runs apart in another way says how each stands: cb.standing(run) is [status, word]
+  function factsOf(run, now) {
+    const f = CM.runFacts(run, now), [status, word] = cb.standing ? cb.standing(run) : STANDING[f.state] || STANDING.pending;
+    return { ...f, status, word };
+  }
   const lampStatuses = f => {
     const ts = (f.run.task_statuses || []).map(t => t.status);
     if (ts.length <= 64) return ts;
@@ -83,11 +88,11 @@ export function createCloud(E, host, cb = {}) {
     a.needsUpdate = true;
   }
   function paintBlock(el, pulse) {
-    const c = el.c, col = E.statusColor(statusOf(el.f));
+    const c = el.c, col = E.statusColor(el.f.status);
     TMP.copy(col).lerp(E.accent, c.hot > .5 ? c.hot : 0);
-    const lit = statusOf(el.f) === 'PENDING' ? 0 : .3;
+    const lit = el.f.status === 'PENDING' ? 0 : .3;
     E.paint(el.M, c.vis, Math.min(1, lit + c.hot * .9), c.hov, 1, 1, TMP, 0);
-    const light = E.theme === 'light', plain = statusOf(el.f) === 'PENDING';
+    const light = E.theme === 'light', plain = el.f.status === 'PENDING';
     el.M.body.color.lerp(col, (light ? plain ? .06 : .34 : .12) * c.vis);
     setRoof(el, col, Math.round((light ? plain ? .12 : .55 : .2) * c.vis * 50) / 50);
     el.haloMat.uniforms.color.value.copy(col);
@@ -167,7 +172,7 @@ export function createCloud(E, host, cb = {}) {
     orbs.dirty = true;
   }
   function paintOrb(el, pulse) {
-    const c = el.c, col = E.statusColor(statusOf(el.f));
+    const c = el.c, col = E.statusColor(el.f.status);
     TMP2.copy(E.bodyMat.color).lerp(col, E.theme === 'light' ? .45 : .55);
     E.mixColor(TMP, TMP2, c.vis, c.hot * .8, c.hov);
     orbs.body.setColorAt(el.orb, TMP);
@@ -184,10 +189,10 @@ export function createCloud(E, host, cb = {}) {
     t = E.sprite(w, h, 2, (x, s, C) => {
       const f = (EL.get(key) || el).f, r = f.run;
       E.rr(x, s, 1, 1, w - 2, h - 2, 10); x.globalAlpha = .94; x.fillStyle = C.bg; x.fill(); x.globalAlpha = 1;
-      x.strokeStyle = E.statusHex(statusOf(f)); x.lineWidth = Math.max(1, 1.2 * s); x.stroke();
+      x.strokeStyle = E.statusHex(f.status); x.lineWidth = Math.max(1, 1.2 * s); x.stroke();
       const g = E.fitWords(String(r.goal || 'Untitled run').split('\n')[0], w - 20, 26, 12.5, 2, 9, 600);
       if (g) E.lines(x, s, g, 10, 5, C.inkHi, w - 20, 600);
-      E.line(x, s, 9.5, `${f.n} task${f.n > 1 ? 's' : ''} · ${(STATE_STATUS[f.state] || '').toLowerCase()} · ${r.run_id || ''}`, 10, h - 8, C.ink, w - 20, 400);
+      E.line(x, s, 9.5, [`${f.n} task${f.n > 1 ? 's' : ''}`, f.word, r.run_id].filter(Boolean).join(' · '), 10, h - 8, C.ink, w - 20, 400);
     }, { screen: true, px: h });
     t.mesh.center.set(.5, -.12); t.mat.depthTest = false;
     labelG.add(t.mesh); LABELS.set(el.key, t);
@@ -233,7 +238,7 @@ export function createCloud(E, host, cb = {}) {
       }, { screen: true, px: 26 });
       const far = Math.SQRT1_2 * c.radius;
       const top = c.shape === 'lane' ? [c.lane[0] - 40, c.lane[1] + c.lane[3] / 2, 30] : st.layout === 'galaxy' ? [c.center[0] - far, c.center[1] - far, 40] : [c.center[0], c.center[1], (c.z1 || 0) + 120];
-      t.mesh.position.copy(W(...top)); t.mesh.userData = { project: c.pid, tp: t }; t.mat.depthTest = false;
+      t.mesh.position.copy(W(...top)); t.mesh.userData = { project: c.pid, lane: c.shape === 'lane', stands: top, tp: t }; t.mat.depthTest = false;
       if (c.shape === 'lane') t.mesh.center.set(1, .5);
       labelG.add(t.mesh); projectLabels.push(t); LABELPICK.push(t.mesh);
     }
@@ -241,9 +246,11 @@ export function createCloud(E, host, cb = {}) {
       const z = -.5, y = Math.max(...L.clusters.filter(c => c.lane).map(c => c.lane[1] + c.lane[3])) + 40;
       E.seg([[[0, y, z], [L.axis.length, y, z]], ...L.axis.ticks.map(k => [[k.x, y - 20, z], [k.x, y + 20, z]])], frameG, E.majorMat);
       for (const k of L.axis.ticks) {
-        const d = new Date(k.t * 1000), text = L.axis.step < 86400 ? d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+        const d = new Date(k.t * 1000), year = d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
+        const text = L.axis.step < 86400 ? d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString([], { ...year, month: 'short', day: 'numeric' });
         const w = Math.ceil(text.length * 11 * E.advance(text)) + 14, t = E.sprite(w, 22, 3, (x, s, C) => E.line(x, s, 11, text, 7, 15, C.ink, w - 14), { screen: true, px: 20 });
-        t.mesh.position.copy(W(k.x, y + 70, z)); t.mat.depthTest = false; labelG.add(t.mesh); projectLabels.push(t);
+        const stands = [k.x, y + 70, z];
+        t.mesh.position.copy(W(...stands)); t.mesh.userData = { stands, tp: t }; t.mat.depthTest = false; labelG.add(t.mesh); projectLabels.push(t);
       }
     }
   }
@@ -321,8 +328,17 @@ export function createCloud(E, host, cb = {}) {
     const info = CM.LAYOUT_INFO[st.layout] || {}, e = THREE.MathUtils.degToRad(info.elevation ?? 25), a = THREE.MathUtils.degToRad(info.azimuth ?? 45);
     return new THREE.Vector3(Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a));
   }
-  // lane labels hang left of the timeline's lanes: room for them too
-  function frameBox(bx, dur, dir) { E.frameBox(bx, dur, -89, dir || null, st.layout === 'timeline' ? { ...(st.inset || {}), l: ((st.inset || {}).l || 0) + 170 } : st.inset); }
+  // The names hang left of the timeline's lanes: room for them too, in two columns where the lanes lie closer together
+  // than a name is high.
+  const nameRoom = () => Math.max(0, ...projectLabels.filter(t => t.mesh.userData.project).map(t => t.px[0])) + 12;
+  function besideLanes(inset) {
+    const own = { l: 0, r: 0, t: 0, b: 0, ...inset }, [VW, VH] = E.size, [x0, y0, , x1, y1] = st.L.bounds, room = nameRoom(), slant = .8;
+    const unit = Math.min((VW - own.l - own.r - room) / (x1 - x0), (VH - own.t - own.b) / ((y1 - y0) * slant));
+    return { ...own, l: own.l + 30 + room * ((y1 - y0) / st.L.clusters.length * slant * unit < 34 ? 2 : 1) };
+  }
+  function frameBox(bx, dur, dir) {
+    E.frameBox(bx, dur, -89, dir || null, st.layout === 'timeline' ? [].concat(st.inset || {}).map(besideLanes) : st.inset);
+  }
   // the points that must be in view: each run's footprint and top, and each cluster's ring and label
   function framePts(pid) {
     const pts = [];
@@ -389,6 +405,21 @@ export function createCloud(E, host, cb = {}) {
     const unit = E.isOrtho() ? VH * cam.zoom / (cam.top - cam.bottom) : VH / (2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)));
     return el.size.s * TS * unit * Math.max(.001, el.sc);
   }
+  // What stands beside the runs' labels: the projects' names and the days of the time axis. They come before every run
+  // but the picked one, the nearest first. A name whose place is taken stands a little higher or lower, that of a lane
+  // in a second column; of the days every second one is left out until the others have room.
+  function labelsBeside() {
+    const column = -nameRoom(), all = projectLabels.map((t, i) => {
+      const { project, lane, stands } = t.mesh.userData, p = E.project(...stands), [w, h] = t.px, up = h + 6, by = t.hangs ??= (t.at || t.mesh.center).clone();
+      const spots = !project ? [[0, 0]] : lane ? [[0, 0], [column, 0]] : [[0, 0], [0, up], [0, -up], [0, 2 * up]];
+      const [first, ...or] = spots.map(([dx, dy]) => E.hung(p.x + w * (.5 - by.x) + dx, p.y + h * by.y - dy, w, h));
+      return { key: project ? 'project:' + project : 'day:' + i, project, t, spots, on: p.on, ...first, or, w: w + 8, h: h + (lane ? 0 : 4),
+        pri: project ? 1e8 - E.camera.position.distanceTo(t.mesh.position) : 2e8 };
+    });
+    const every = n => all.filter(one => !one.project).filter((_, i) => i % n === 0);
+    let n = 1; while (CM.labelPick(every(n)).length < every(n).length) n *= 2;
+    return { all, cands: [...all.filter(one => one.project), ...every(n)].filter(one => one.on) };
+  }
   function updateLabels(force) {
     if (!st.attached || !st.L) return;
     const now = performance.now(); if (!force && now - lodTimer < 120) return; lodTimer = now;
@@ -402,7 +433,13 @@ export function createCloud(E, host, cb = {}) {
       const p = E.project(el.cur[0], el.cur[1], el.cur[2] + el.size.h); if (!p.on) continue;
       cands.push({ key: el.key, ...E.hung(p.x, p.y - 6, LABEL_W, LABEL_H), w: LABEL_W + 8, h: LABEL_H + 4, pri: must ? 1e9 : px });
     }
-    const keep = new Set(CM.labelPick(cands, { max: 16 }));
+    const beside = labelsBeside(), places = CM.labelPlaces([...cands, ...beside.cands], { max: 16 + beside.all.length });
+    for (const { key, t, spots } of beside.all) {
+      const place = places.get(key), [dx, dy] = spots[place || 0]; places.delete(key);
+      t.mesh.visible = place !== undefined;
+      t.at = t.hangs.clone(); t.at.x -= dx / t.px[0]; t.at.y -= dy / t.px[1];
+    }
+    const keep = new Set(places.keys());
     st.labels = [...keep];
     for (const [k, t] of LABELS) t.mesh.visible = keep.has(k);
     for (const k of keep) { const el = EL.get(k), t = runLabel(el); t.mesh.visible = true; t.mesh.position.copy(labelAt(el)); }
@@ -413,7 +450,7 @@ export function createCloud(E, host, cb = {}) {
   /* ---------- pointer: hover, click, double-click, drag ---------- */
   function hitRun(cx, cy) {
     if (!st.attached) return null;
-    const lab = LABELPICK.length ? E.pickHit(cx, cy, LABELPICK) : null;
+    const lab = LABELPICK.length ? E.pickHit(cx, cy, LABELPICK, o => o.visible) : null;
     const h = E.pickHit(cx, cy, PICK, o => o.visible);
     if (lab && (!h || lab.point.distanceTo(E.camera.position) < h.point.distanceTo(E.camera.position))) return { project: lab.object.userData.project };
     if (!h) return null;
@@ -564,12 +601,12 @@ export function createCloud(E, host, cb = {}) {
     update(runs, { frame = false } = {}) {
       st.runs = Array.isArray(runs) ? runs : [];
       const now = nowSec(), prev = st.facts;
-      st.facts = new Map(st.runs.map(r => [r.key, CM.runFacts(r, now)]));
+      st.facts = new Map(st.runs.map(r => [r.key, factsOf(r, now)]));
       relayout({ frame: frame || (!prev.size && st.facts.size > 0) });     // the first runs to arrive are framed
       // recolour lamps and redraw labels whose text moved (a status change alone does not lay out again)
       for (const el of EL.values()) {
         const f = st.facts.get(el.key); if (!f) continue;
-        const sig = JSON.stringify([f.state, (f.run.task_statuses || []).map(t => t.status), f.run.goal]);
+        const sig = JSON.stringify([f.state, f.status, f.word, (f.run.task_statuses || []).map(t => t.status), f.run.goal]);
         if (sig === el.sig) continue;
         const had = el.sig; el.sig = sig; el.f = f;
         if (el.orb === undefined) setLamps(el); else { setOrbSegments(el); place(el); }
@@ -582,7 +619,7 @@ export function createCloud(E, host, cb = {}) {
     setLayout(name) { if (!CM.LAYOUTS.includes(name) || name === st.layout) return; st.layout = name; relayout({ frame: true }); st.framed = name; },
     setShape(shape) { if (shape !== 'blocks' && shape !== 'orbs' || shape === st.shape) return; st.shape = shape; st.sig = ''; relayout(); },
     select(key) { st.sel = key && EL.has(key) ? key : null; retarget(); },
-    focusProject(pid) { st.focus = pid || null; retarget(); buildFrames(); frameAll(reduce ? 0 : 900); },
+    focusProject(pid) { st.focus = pid || null; buildFrames(); retarget(); frameAll(reduce ? 0 : 900); },
     focusRun(key) {
       const el = EL.get(key); if (!el) return;
       const s = el.size.s * 2.2;
@@ -619,7 +656,7 @@ export function createCloud(E, host, cb = {}) {
     debug() {
       return {
         layout: st.layout, shape: st.shape, visible: st.visible.map(f => f.key), pinned: Object.keys(store.layouts[st.layout] || {}), sel: st.sel, focus: st.focus,
-        labels: st.labels.slice(), buildMs: st.buildMs, calls: E.renderer.info.render.calls,
+        labels: st.labels.slice(), names: projectLabels.filter(t => t.mesh.userData.project && t.mesh.visible).map(t => t.mesh.userData.project), buildMs: st.buildMs, calls: E.renderer.info.render.calls,
         pos(key) { const el = EL.get(key); return el ? el.cur.slice() : null; },
         screenPos(key) {
           const el = EL.get(key); if (!el) return null;

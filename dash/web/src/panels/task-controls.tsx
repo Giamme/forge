@@ -8,6 +8,7 @@ import { Clamp } from '@/components/clamp'
 import { Fold } from '@/components/fold'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
+import { PathWords } from '@/components/forge/path-words'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
@@ -337,7 +338,7 @@ function Asked({ task }: { task: Task }) {
       <div>
         {task.files.length > 0 && (
           <KeyValue name="Files">
-            {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink-2">{task.files.join(', ')}</span>}
+            {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={task.files.join(', ')} /></span>}
           </KeyValue>
         )}
         {task.deps.length > 0 && (
@@ -348,7 +349,7 @@ function Asked({ task }: { task: Task }) {
         {task.difficulty && <KeyValue name="Difficulty">{begun(task.difficulty)}</KeyValue>}
         {task.branch && (
           <KeyValue name="Branch">
-            <span className="mono-code wrap-anywhere text-ink-2">{task.branch}</span>
+            <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={task.branch} /></span>
           </KeyValue>
         )}
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}

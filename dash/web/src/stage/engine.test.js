@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { createEngine } from '@forge-ui-static/iso.js'
-import { execution, runDetail, task } from '@/test/runs'
+import { execution, runDetail, runSummary, task } from '@/test/runs'
 import { createStage } from './load'
 
 const drawn = vi.hoisted(() => ({ frame: () => {} }))
@@ -13,6 +13,7 @@ vi.mock('three', async (importOriginal) => ({
   ...(await importOriginal()),
   WebGLRenderer: class {
     domElement = document.createElement('canvas')
+    info = { render: { calls: 0 } }
     setPixelRatio() {}
     getPixelRatio() {
       return 1
@@ -299,6 +300,42 @@ describe('a block', () => {
   })
 })
 
+describe('what lies over the stage', () => {
+  const at = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
+  const over = (...rect) => {
+    const lies = document.body.appendChild(document.createElement('div'))
+    lies.dataset.overlay = ''
+    lies.getBoundingClientRect = () => at(...rect)
+  }
+  afterEach(() => document.body.replaceChildren())
+
+  it('leaves its room to what is framed: a column of keys a side, however high the stage is', () => {
+    host.getBoundingClientRect = () => at(100, 50, 300, 900)
+    over(366, 350, 26, 290)
+    expect(engine.overlayInset()).toEqual({ l: 0, r: 34, t: 0, b: 0 })
+    over(100, 50, 300, 40) // and a bar the top
+    expect(engine.overlayInset()).toEqual({ l: 0, r: 34, t: 40, b: 0 })
+  })
+
+  it('may lie in a corner: what is framed stands beside it or above it, where it is larger', () => {
+    const wide = [-400, -50, 0, 400, 50, 20]
+    const framed = (inset) => {
+      engine.frameBox(wide, 0, 26, null, inset)
+      return engine.camera.position.distanceTo(engine.controls.target)
+    }
+    const [beside, above] = [{ l: 0, r: 400, t: 0, b: 0 }, { l: 0, r: 0, t: 0, b: 200 }]
+    expect(framed(above)).toBeLessThan(framed(beside))
+    expect(framed([beside, above])).toBe(framed(above))
+    expect(framed([above, beside])).toBe(framed(above))
+  })
+
+  it('is the column of the stage’s own keys', async () => {
+    const stage = await createStage(host, {})
+    expect(host.querySelector('.stage-ctl')).toHaveAttribute('data-overlay')
+    stage.dispose()
+  })
+})
+
 describe("a run's time axis", () => {
   const T0 = 1_765_900_000
   const attempts = (...ends) => ends.map((ended, i) => execution({ id: `task-${i}`, role: 'task', attempt: i + 1, started: ended - 100, ended }))
@@ -324,5 +361,90 @@ describe("a run's time axis", () => {
     stage.setMode('exec')
     expect(axis(stage).slice(1)).toEqual(['RUNNING', 'PENDING'])
     stage.dispose()
+  })
+})
+
+describe('the cloud of runs', () => {
+  const REPOS = ['payments-api', 'search-indexer', 'catalog-service', 'web-dashboard']
+  const RUNS = REPOS.flatMap((repo, r) =>
+    Array.from({ length: 9 }, (_, i) =>
+      runSummary({ key: `${r}${i}`.padEnd(12, '0'), repo: `/src/${repo}`, repo_root: `/src/${repo}`, created: 1_765_900_000 + (r * 9 + i) * 40_000, task_count: 3 + i, counts: { MERGED: 3 + i }, task_statuses: [] }),
+    ),
+  )
+  async function clouded(calls) {
+    ;(await createStage(host, {})).dispose() // which loads the models that the cloud reads
+    const { createCloud } = await import('@forge-ui-static/cloud3d.js')
+    const cloud = createCloud(engine, host, calls)
+    cloud.show(RUNS, { layout: 'helix', shape: 'blocks' })
+    cloud.debug().settle()
+    return cloud
+  }
+  // what every name on the stage covers, from the names themselves as they are drawn
+  function covered() {
+    const found = []
+    engine.camera.updateMatrixWorld()
+    engine.scene.traverse((one) => {
+      if (!one.isSprite || !one.visible) return
+      one.updateWorldMatrix(true, false)
+      one.onBeforeRender()
+      const [w, h] = one.userData.tp.px
+      const at = one.getWorldPosition(new THREE.Vector3()).project(engine.camera)
+      const [l, t] = [((at.x + 1) / 2) * 800 - w * one.center.x, ((1 - at.y) / 2) * 600 - h * (1 - one.center.y)]
+      found.push({ of: one.userData.project ? 'repository' : 'run', l, t, r: l + w, b: t + h })
+    })
+    return found
+  }
+
+  const over = (names) => names.filter((a) => names.some((b) => a !== b && a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t))
+
+  it('has the names of repositories and of runs beside each other, never one over the other', async () => {
+    const cloud = await clouded()
+    for (const run of RUNS.slice(0, 9)) {
+      cloud.focusRun(run.key)
+      cloud.debug().settle()
+      const names = covered()
+      expect(names.filter((one) => one.of === 'run').length).toBeGreaterThan(0)
+      expect(over(names)).toEqual([])
+    }
+  })
+
+  it.each(['helix', 'sphere', 'galaxy', 'timeline', 'constellation'])('names every repository as it opens as a %s, with a run picked too', async (layout) => {
+    const cloud = await clouded()
+    cloud.setLayout(layout)
+    for (const run of [null, ...RUNS.filter((_, i) => i % 4 === 0)]) {
+      cloud.select(run?.key ?? null)
+      cloud.debug().settle()
+      expect(cloud.debug().names).toHaveLength(REPOS.length)
+      expect(over(covered())).toEqual([])
+    }
+  })
+
+  it('leaves out every second day of the timeline until the others have room', async () => {
+    const drawn = vi.spyOn(engine, 'line')
+    const cloud = await clouded()
+    const days = async () => {
+      cloud.debug().settle()
+      return covered().filter((one) => one.of === 'run' && one.b - one.t < 25)
+    }
+    cloud.setLayout('timeline')
+    const all = drawn.mock.calls.filter(([, , size]) => size === 11).length
+    const wide = (await days()).length
+    host.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 600 })
+    cloud.resetView()
+    const narrow = (await days()).length
+    expect(all).toBeGreaterThanOrEqual(wide)
+    expect(wide).toBeGreaterThan(narrow)
+    expect(narrow).toBeGreaterThan(1)
+  })
+
+  it('says how a run stands in the words of the page around it, and in its own where that has none', async () => {
+    const line = vi.spyOn(engine, 'line')
+    const says = () => line.mock.lastCall[3]
+    await clouded()
+    expect(says()).toMatch(/^\d+ tasks · all done · 2026/)
+    const standing = vi.fn(() => ['FAIL', 'failed'])
+    await clouded({ standing })
+    expect(says()).toMatch(/^\d+ tasks · failed · 2026/)
+    expect(standing).toHaveBeenCalledWith(RUNS[0])
   })
 })

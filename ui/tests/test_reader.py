@@ -175,8 +175,9 @@ class ReaderTests(unittest.TestCase):
             # a selection that said no was an ordinary run; one that cannot be parsed counts as Fractal
             self.write(run / 'fractal-selection.json', '{"enabled": false}')
             self.assertIsNone(summarize(run)['removed'])
-            self.write(run / 'fractal-selection.json', '{not json')
-            self.assertEqual(summarize(run)['removed']['name'], 'Fractal')
+            for text in ('{not json', '[' * 100_000):   # the second is a RecursionError, which is no ValueError
+                self.write(run / 'fractal-selection.json', text)
+                self.assertEqual(summarize(run)['removed']['name'], 'Fractal')
 
     def test_settings_profile_is_the_frozen_profile_or_null(self):
         plan = F.make_plan(self.base)

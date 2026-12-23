@@ -603,12 +603,14 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
       const R = n.getBoundingClientRect();
       if (!R.width || !R.height || R.right <= H.left || R.left >= H.right || R.bottom <= H.top || R.top >= H.bottom) continue;
       const cl = Math.max(R.left, H.left), cr = Math.min(R.right, H.right), ct = Math.max(R.top, H.top), cb = Math.min(R.bottom, H.bottom);
-      if (cb - ct > H.height * .5) { if (cl - H.left < H.right - cr) I.l = Math.max(I.l, cr - H.left); else I.r = Math.max(I.r, H.right - cl); }
+      // tall for the stage, or by its own shape: a slim column of keys covers a side of the highest stage too
+      if (cb - ct > H.height * .5 || cb - ct > 2 * (cr - cl)) { if (cl - H.left < H.right - cr) I.l = Math.max(I.l, cr - H.left); else I.r = Math.max(I.r, H.right - cl); }
       else if (ct - H.top < H.bottom - cb) I.t = Math.max(I.t, cb - H.top); else I.b = Math.max(I.b, H.bottom - ct);
     }
     return I;
   }
-  // the last framing, redone when the stage changes size, until the user moves the camera themselves
+  // The last framing, redone when the stage changes size, until the user moves the camera themselves. inset is what
+  // the page's overlays cover, or a list of such: what is shown stands where it is largest.
   let autoFrame = null;
   function frameBox(bx, dur = 900, minEl = 26, dirOverride = null, inset = null) {
     resize();                                               // the host may have just been shown or moved: fit its real size
@@ -618,7 +620,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     dir = dir.lengthSq() > 1e-8 ? dir.normalize() : DIR_ISO.clone();
     const el = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)), lo = THREE.MathUtils.degToRad(minEl);
     if (el < lo) { const hz = Math.hypot(dir.x, dir.z) || 1; dir.set(dir.x / hz * Math.cos(lo), Math.sin(lo), dir.z / hz * Math.cos(lo)); }
-    const { c, D } = fitFor(bx, dir, inset);
+    const { c, D } = [].concat(inset).map(one => fitFor(bx, dir, one)).reduce((a, b) => b.D < a.D ? b : a);
     const to = { t: c, off: dir.clone().multiplyScalar(D), zoom: camera === ortho ? orthoH / (D * fovK()) : null };
     if (reduceMotion || dur <= 1) {
       controls.target.copy(to.t); camera.position.copy(to.t).add(to.off);

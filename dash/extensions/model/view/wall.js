@@ -8,9 +8,9 @@ const IDEAS = ['A desk lamp that nods', 'A small robot that waves', 'A coffee cu
 
 export const NO_WEBGL = 'This browser has no WebGL. Turn its hardware acceleration on, or open forge in another one.'
 
-// ago says how long since a time, in short words.
-export function ago(seconds, now = Date.now() / 1000) {
-  const gone = Math.max(0, now - seconds)
+// ago says how long since a time, in short words. A file's time is in milliseconds, as files.list gives it.
+export function ago(time, now = Date.now()) {
+  const gone = Math.max(0, now - time) / 1000
   const [n, word] = gone < 90 ? [0, ''] : gone < 5400 ? [gone / 60, 'min'] : gone < 129_600 ? [gone / 3600, 'h'] : gone < 3_888_000 ? [gone / 86_400, 'd'] : [gone / 2_592_000, 'mo']
   return n ? `${Math.round(n)} ${word} ago` : 'just now'
 }

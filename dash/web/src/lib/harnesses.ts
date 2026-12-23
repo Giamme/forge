@@ -307,24 +307,24 @@ export function useHarnessUsage(ref: RefObject<Element | null>, every = USAGE_EV
   const version = sessionsVersion(sessions?.sessions)
   useEffect(() => {
     if (!seen) return
-    let current = true
+    const over = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = () =>
-      api.get<{ uses: Use[]; detail?: string }>('/app/harnesses/usage').then(
+      api.get<{ uses: Use[]; detail?: string }>('/app/harnesses/usage', over.signal).then(
         (answer) => {
-          if (!current) return
+          if (over.signal.aborted) return
           setState({ uses: answer.uses ?? [], detail: answer.detail })
           timer = setTimeout(read, every)
         },
         (error: unknown) => {
-          if (!current) return
+          if (over.signal.aborted) return
           setState((old) => ({ uses: old.uses, detail: error instanceof Error ? error.message : String(error) }))
           timer = setTimeout(read, every)
         },
       )
     void read()
     return () => {
-      current = false
+      over.abort()
       clearTimeout(timer)
     }
   }, [seen, every, version])

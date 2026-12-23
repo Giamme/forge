@@ -139,19 +139,22 @@ export class Doc {
     this.last = mine
     // By the time this one is written, the one before it is, and has its id.
     this.saved = this.steps.run({ title: mine.title, by, join, id: () => joined?.id ?? null }, async (work) => {
-      const there = await this.still(() => work.read(this.path))
-      if (there === null) throw missing(this.path)
-      const { clash } = this.meet(there)
-      const { text } = this // the next change may come while this is written
-      if (text !== there) {
+      let clash = false
+      for (let written = false; !written; ) {
+        let seen = null
+        const there = await this.still(async () => (seen = await work.look(this.path))?.text ?? null)
+        if (there === null) throw missing(this.path)
+        clash = this.meet(there).clash || clash
+        const { text } = this // the next change may come while this is written
         try {
-          await work.put(this.path, text)
+          // Where somebody else wrote the file at the same moment, it is looked at again.
+          written = text === there || (await work.put(this.path, text, seen.version))
         } catch (error) {
           if (error.kind !== 'too_large') throw error
           this.say(there) // it cannot be kept, whatever comes next
           throw new Error('The model would be over 1 MB, more than its file may hold: it stays as it was', { cause: error })
         }
-        this.disk = text
+        if (written) this.disk = text
       }
       if (clash) throw new Error('Somebody else changed the same place meanwhile: what they wrote stays')
       work.notes.push({ path: this.path, hunks: diff(mine.before, now) })

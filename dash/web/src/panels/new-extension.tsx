@@ -189,7 +189,7 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
               {builder === ELSEWHERE ? 'Make the folder and copy the prompt' : `Start with ${builder}`}
             </Button>
           )}
-          <Button type="button" variant={draft ? 'outline' : 'ghost'} onClick={close}>
+          <Button type="button" variant="outline" onClick={close}>
             {draft ? 'Go to its page' : 'Cancel'}
           </Button>
         </div>

@@ -120,7 +120,7 @@ func (m *Manager) folderOf(e Extension, project, folder string, write bool) (str
 		return "", callError(KindPermission, "the folder %s is a dot folder in the picked project, or leads to one", folder)
 	}
 	if err != nil {
-		return "", callError(KindUnavailable, "the folder %s could not be opened: %v", folder, err)
+		return "", callError(KindUnavailable, "the folder %s could not be opened: %s", folder, paths.Reason(err))
 	}
 	if info, err := os.Stat(real); err != nil || !info.IsDir() {
 		return "", callError(KindUnavailable, "%s is not a folder in the picked project", folder)
@@ -323,7 +323,7 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 		base = path.Clean(sub)
 	}
 	if err := walk(start, base); err != nil {
-		return nil, callError(KindUnavailable, "the folder could not be listed: %v", err)
+		return nil, callError(KindUnavailable, "the folder could not be listed: %s", paths.Reason(err))
 	}
 	return map[string]any{"folder": folder, "path": base, "entries": entries, "truncated": truncated}, nil
 }
@@ -526,29 +526,48 @@ func weigh(at string) int64 {
 // place writes a file, making its folders: in a file beside it first, then renamed into place, so a
 // watcher never reads half of it.
 func place(target, dir, name string, from io.Reader, most int64) (map[string]any, *CallError) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
+	if cerr := folderFor(dir, name); cerr != nil {
+		return nil, cerr
 	}
 	temp, err := os.CreateTemp(dir, ".forge-write-*")
 	if err != nil {
-		return nil, callError(KindUnavailable, "it could not be written: %v", err)
+		return nil, notDone(name, "written", err)
 	}
-	size, werr := io.Copy(temp, io.LimitReader(from, most+1))
-	cerr := temp.Close()
-	if werr != nil || cerr != nil {
+	size, err := io.Copy(temp, io.LimitReader(from, most+1))
+	if cerr := temp.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
 		os.Remove(temp.Name())
-		return nil, callError(KindUnavailable, "it could not be written: %v", errors.Join(werr, cerr))
+		return nil, notDone(name, "written", err)
 	}
 	if size > most {
 		os.Remove(temp.Name())
 		return nil, callError(KindTooLarge, "%s is over %d MB", clipText(name, 200), most>>20)
 	}
-	_ = os.Chmod(temp.Name(), 0o644)
+	mode := fs.FileMode(0o644)
+	if was, err := os.Lstat(target); err == nil {
+		mode = was.Mode().Perm() // a script stays one that runs, and a private file private
+	}
+	_ = os.Chmod(temp.Name(), mode)
 	if err := paths.Replace(temp.Name(), target); err != nil {
 		os.Remove(temp.Name())
-		return nil, callError(KindUnavailable, "it could not be written: %v", err)
+		return nil, notDone(name, "written", err)
 	}
 	return written(target, name), nil
+}
+
+// notDone is a file that could not be written, moved or deleted, and why.
+func notDone(name, what string, err error) *CallError {
+	return callError(KindUnavailable, "%s could not be %s: %s", clipText(name, 200), what, paths.Reason(err))
+}
+
+// folderFor makes the folder that a file goes to.
+func folderFor(dir, name string) *CallError {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return callError(KindUnavailable, "the folder of %s could not be made: %s", clipText(name, 200), paths.Reason(err))
+	}
+	return nil
 }
 
 // written is what files.write and its like answer about the file they left at target.
@@ -637,11 +656,11 @@ func moveProjectFile(root string, p fileParams) (any, *CallError) {
 			return nil, callError(KindInvalid, "there is a file %s already", clipText(p.To, 200))
 		}
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
+	if cerr := folderFor(dir, p.To); cerr != nil {
+		return nil, cerr
 	}
 	if err := paths.Replace(from, to); err != nil {
-		return nil, callError(KindUnavailable, "it could not be moved: %v", err)
+		return nil, notDone(p.Path, "moved", err)
 	}
 	pruneEmpty(root, filepath.Dir(from))
 	return written(to, p.To), nil
@@ -696,7 +715,7 @@ func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any
 	size := weigh(from)
 	if p.Gone {
 		if err := os.RemoveAll(from); err != nil {
-			return nil, callError(KindUnavailable, "it could not be deleted: %v", err)
+			return nil, notDone(p.Path, "deleted", err)
 		}
 		pruneEmpty(root, filepath.Dir(from))
 		return map[string]any{"path": path.Clean(p.Path), "size": size}, nil
@@ -704,11 +723,11 @@ func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any
 	name := fmt.Sprintf("%013d-%s", m.opts.Now().UnixMilli(), hex8())
 	into := filepath.Join(m.dataDir(e), trashFolder, name)
 	if err := os.MkdirAll(into, 0o700); err != nil {
-		return nil, callError(KindUnavailable, "it could not be moved to the trash: %v", err)
+		return nil, notDone(p.Path, "moved to the trash", err)
 	}
 	if err := moveAcross(from, filepath.Join(into, "file")); err != nil {
 		os.RemoveAll(into)
-		return nil, callError(KindUnavailable, "it could not be moved to the trash: %v", err)
+		return nil, notDone(p.Path, "moved to the trash", err)
 	}
 	pruneEmpty(root, filepath.Dir(from))
 	m.emptyTrash(filepath.Dir(into), name)
@@ -737,11 +756,11 @@ func (m *Manager) restoreProjectFile(e Extension, root string, p fileParams) (an
 	if _, err := os.Lstat(to); err == nil {
 		return nil, callError(KindInvalid, "there is a file %s already", clipText(p.Path, 200))
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, callError(KindUnavailable, "its folder could not be made: %v", err)
+	if cerr := folderFor(dir, p.Path); cerr != nil {
+		return nil, cerr
 	}
 	if err := moveAcross(filepath.Join(from, "file"), to); err != nil {
-		return nil, callError(KindUnavailable, "it could not be put back: %v", err)
+		return nil, notDone(p.Path, "put back", err)
 	}
 	_ = os.Remove(from)
 	return written(to, p.Path), nil
@@ -756,9 +775,11 @@ func moveAcross(from, to string) error {
 }
 
 func copyOver(from, to string) error {
-	if info, err := os.Lstat(from); err != nil {
+	info, err := os.Lstat(from)
+	if err != nil {
 		return err
-	} else if info.IsDir() {
+	}
+	if info.IsDir() {
 		if err := os.CopyFS(to, os.DirFS(from)); err != nil {
 			os.RemoveAll(to)
 			return err
@@ -770,7 +791,7 @@ func copyOver(from, to string) error {
 		return err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	out, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
 	if err != nil {
 		return err
 	}

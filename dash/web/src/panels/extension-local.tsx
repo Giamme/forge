@@ -3,6 +3,7 @@
 // goes there. The app looks again every few seconds while this shows.
 import { useId, useState } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -139,7 +140,7 @@ function Calls({ calls, title }: { calls: readonly LocalCallRecord[]; title: str
             <Lamp state={lampOf(call)} decorative className="mt-1.5" />
             <span className="flex min-w-0 flex-col">
               <code className="mono-code wrap-anywhere text-ink">
-                {call.method} {call.path}
+                {call.method} <PathWords text={call.path} />
               </code>
               <span className="text-[12px] text-pretty text-muted-foreground">
                 {call.running ? `goes on, ${took(Math.max(0, now - call.at))}` : [call.status && `answered ${call.status}`, call.stopped && 'stopped by its page', call.problem, took(call.ms)].filter(Boolean).join(' · ')}

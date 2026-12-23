@@ -6,7 +6,7 @@
 // in the Run layout. Runs can be dragged anywhere: where each is dropped is kept per layout, in the app's
 // settings, and the Positions menu puts them back, or saves and loads them as a file. Without WebGL the
 // panel says so and points to Every run, which shows the same runs flat.
-import { useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type Ref } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Reading, Say } from '@/components/say'
@@ -60,8 +60,21 @@ export default function RunCloudPanel() {
   const sel = picked.run && picked.run !== closed ? picked.run : null
   // The picked run's card, unless the page has the Selected run beside the cloud, which says the same and more.
   const card = sel && !workbench.shows('selected-run') ? all?.find((run) => run.key === sel) : undefined
+  const [box, setBox] = useState<HTMLElement | null>(null)
+  const [high, setHigh] = useState(0)
+  useEffect(() => {
+    if (!box) return
+    const sizes = new ResizeObserver(() => setHigh(box.offsetHeight))
+    sizes.observe(box)
+    return () => sizes.disconnect()
+  }, [box])
+  // The card lies over the lower right corner: the runs stand beside it or above it, where they are larger.
   const hasCard = !!card
-  const inset = useMemo(() => (hasCard ? { l: 0, r: CARD + 24, t: 8, b: 0 } : null), [hasCard])
+  const inset = useMemo(() => {
+    if (!hasCard) return null
+    const beside = { l: 0, r: CARD + 24, t: 8, b: 0 }
+    return high ? [beside, { l: 0, r: 0, t: 8, b: high + 24 }] : [beside]
+  }, [hasCard, high])
   const moved = movedCount(positions, layout)
 
   // Each change of positions goes from the browser's storage, where the cloud keeps them, to the settings.
@@ -192,6 +205,7 @@ export default function RunCloudPanel() {
           />
           {card && (
             <RunCard
+              ref={setBox}
               run={card}
               hidden={!shown.some((run) => run.key === card.key)}
               pinned={!!cloud?.isPinned(card.key)}
@@ -225,6 +239,7 @@ function sentence(reason: string) {
 }
 
 function RunCard({
+  ref,
   run,
   hidden,
   pinned,
@@ -233,6 +248,7 @@ function RunCard({
   onPutBack,
   onClose,
 }: {
+  ref: Ref<HTMLElement>
   run: RunSummary
   hidden: boolean
   pinned: boolean
@@ -246,6 +262,7 @@ function RunCard({
   const done = run.task_statuses.filter((t) => ['MERGED', 'ACCEPTED', 'NOCHANGES', 'PASS'].includes(t.status)).length
   return (
     <aside
+      ref={ref}
       aria-label="Picked run"
       className="absolute right-3 bottom-3 flex max-h-[calc(100%-24px)] flex-col gap-2 overflow-auto rounded-panel border border-rule bg-module p-3 shadow-lg"
       style={{ width: CARD }}

@@ -31,7 +31,7 @@ export default function ProfilesPanel() {
   const counted = !!board?.lead.totals.tasksRun
   const standing = standingOf(current, profiles)
   return (
-    <div data-slot="profiles" className="flex h-full min-h-0 flex-col">
+    <div data-slot="profiles" className="@container/profiles flex h-full min-h-0 flex-col">
       <Bar>
         <span className={cn('text-[13px]', standing.stops ? 'text-warn-ink' : 'text-ink-2')}>{standing.text}</span>
         {standing.stops && (

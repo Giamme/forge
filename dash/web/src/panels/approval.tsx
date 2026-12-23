@@ -4,6 +4,7 @@
 // will be told (plan-read.tsx), and Approve and run, which shows `forge run start` first. Once started: the
 // run, which Runs lists like any other. With no plan picked: the plans that wait.
 import { useState } from 'react'
+import { CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
@@ -164,9 +165,9 @@ function Foot({ children, title, note, line }: { children: React.ReactNode; titl
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
         {line && (
-          <div className="line-clamp-2 mono-code wrap-anywhere text-muted-foreground" title={line}>
-            {line}
-          </div>
+          <code className="line-clamp-2 mono-code wrap-anywhere text-muted-foreground" title={line}>
+            <CommandWords text={line} />
+          </code>
         )}
       </div>
       {children}

@@ -6,7 +6,7 @@ import { useAsk, type Ask, type AskFunction } from '@/lib/ask'
 import type { CommandState } from '@/lib/commands'
 import { useLookAgain } from '@/lib/fresh'
 import { useRun } from '@/lib/live'
-import { lineOf } from '@/test/lines'
+import { inFull } from '@/test/in-full'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { runDetail, whole } from '@/test/runs'
 
@@ -69,7 +69,7 @@ describe('the confirm dialog', () => {
       'POST /app/commands': command(),
       'POST /app/commands/c1/run': command({ state: 'running', started: 2 }),
     })
-    expect(await screen.findByText(lineOf('forge control set /runs/p1 qa-threshold P1 --actor ui'))).toBeInTheDocument()
+    expect(await screen.findByText(inFull('forge control set /runs/p1 qa-threshold P1 --actor ui'))).toBeInTheDocument()
     expect(screen.getByText('Asks first')).toBeInTheDocument()
     expect(screen.getByText('P2 and P3 findings will no longer fail a review.')).toBeInTheDocument()
     const apply = screen.getByRole('button', { name: 'Apply' })
@@ -299,12 +299,12 @@ describe('the confirm dialog', () => {
   it('runs nothing on Cancel or Escape', async () => {
     const onEnd = vi.fn()
     const h = await open({ ...threshold, onEnd }, { 'POST /app/commands': command() })
-    await screen.findByText(lineOf(/qa-threshold P1/))
+    await screen.findByText(inFull(/qa-threshold P1/))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'Change' }))
     const dialog = await screen.findByRole('alertdialog')
-    await screen.findByText(lineOf(/qa-threshold P1/))
+    await screen.findByText(inFull(/qa-threshold P1/))
     fireEvent.keyDown(dialog, { key: 'Escape' })
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     expect(runs(h)).toEqual([])
@@ -332,7 +332,7 @@ describe('the confirm dialog', () => {
         'POST /app/commands/r1/run': { ...real, state: 'running' },
       },
     )
-    expect(await screen.findByText(lineOf('forge runs rm /runs/p1 --dry-run --worktrees'))).toBeInTheDocument()
+    expect(await screen.findByText(inFull('forge runs rm /runs/p1 --dry-run --worktrees'))).toBeInTheDocument()
     expect(screen.getByText('Dry run first')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Dry run' }))
@@ -340,7 +340,7 @@ describe('the confirm dialog', () => {
     h.event('command:d1', { ...dry, state: 'done', exit: 0, output: [{ stream: 'out', text: '  worktree  /w/a  task-a (clean)\nforge runs rm: dry run, nothing was changed\n' }] })
     expect(await screen.findByText(/worktree \/w\/a/)).toBeInTheDocument()
     expect(screen.getByText("Dry run done: nothing was changed")).toBeInTheDocument()
-    expect(await screen.findByText(lineOf('forge runs rm /runs/p1 --yes --worktrees'))).toBeInTheDocument()
+    expect(await screen.findByText(inFull('forge runs rm /runs/p1 --yes --worktrees'))).toBeInTheDocument()
     expect(prepared).toEqual([
       { kind: 'runs.rm', run: 'k1', worktrees: true, dry_run: true },
       { kind: 'runs.rm', run: 'k1', worktrees: true },
@@ -414,7 +414,7 @@ describe('the confirm dialog', () => {
     const writeText = vi.fn(async () => {})
     Object.assign(navigator, { clipboard: { writeText } })
     await open(threshold, { 'POST /app/commands': command({ read_only: true }) }, { read_only: true, data_server: { state: 'up' } })
-    await screen.findByText(lineOf(/qa-threshold P1/))
+    await screen.findByText(inFull(/qa-threshold P1/))
     expect(screen.queryByRole('button', { name: 'Apply' })).toBeNull()
     expect(screen.getByText('Read-only: copy the command')).toBeInTheDocument()
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy command' })))
@@ -530,15 +530,15 @@ describe('the confirm dialog', () => {
         'POST /app/commands/bd/run': { ...rm(true, true), state: 'running' },
       },
     )
-    expect(await screen.findByText(lineOf('forge worktrees rm /w/a --dry-run --json --actor ui'))).toBeInTheDocument()
+    expect(await screen.findByText(inFull('forge worktrees rm /w/a --dry-run --json --actor ui'))).toBeInTheDocument()
     const box = screen.getByRole('checkbox', { name: 'Also delete merged branches' })
     fireEvent.click(box)
-    expect(await screen.findByText(lineOf('forge worktrees rm /w/a --branches --dry-run --json --actor ui'))).toBeInTheDocument()
+    expect(await screen.findByText(inFull('forge worktrees rm /w/a --branches --dry-run --json --actor ui'))).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Dry run' }))
     await waitFor(() => expect(runs(h)).toEqual(['/app/commands/bd/run']))
     expect(box).toBeDisabled() // the change runs with the choice its dry run had
     h.event('command:bd', { ...rm(true, true), state: 'done', exit: 0, output: [] })
-    expect(await screen.findByText(lineOf('forge worktrees rm /w/a --branches --json --actor ui'))).toBeInTheDocument()
+    expect(await screen.findByText(inFull('forge worktrees rm /w/a --branches --json --actor ui'))).toBeInTheDocument()
     expect(prepared).toEqual([
       { kind: 'worktrees.rm', paths: ['/w/a'], branches: false, dry_run: true },
       { kind: 'worktrees.rm', paths: ['/w/a'], branches: true, dry_run: true },

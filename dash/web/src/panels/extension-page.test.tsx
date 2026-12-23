@@ -7,6 +7,7 @@ import type { CommandEntry } from '@/lib/commands'
 import { syncContributions } from '@/lib/extension-contributions'
 import { syncPanels } from '@/lib/extensions'
 import { extension, MANIFEST, showManage } from '@/test/extensions'
+import { inFull } from '@/test/in-full'
 import { renderPanel } from '@/test/panel'
 import { extensionPanelId } from '@/workbench/registry'
 import ExtensionPermissionsPanel from './extension-permissions'
@@ -25,7 +26,7 @@ describe('the consent card', () => {
     const card = screen.getByRole('region', { name: 'GitHub asks to' })
     expect(card).toHaveTextContent('See forge’s runs, their tasks and the picked project')
     expect(within(card).getByText('/usr/bin/gh')).toBeInTheDocument()
-    expect(within(card).getByText('gh pr view {number}')).toBeVisible() // nothing to unfold before an OK
+    expect(within(card).getByText(inFull('gh pr view {number}'))).toBeVisible() // nothing to unfold before an OK
     expect(screen.getByRole('complementary', { name: 'Permissions' })).toHaveTextContent('Nothing is allowed yet.')
     fireEvent.click(within(card).getByRole('button', { name: 'Allow and turn on' }))
     // The app is told which card the user read.
@@ -320,7 +321,7 @@ describe('its permissions, beside', () => {
     const pane = screen.getByRole('complementary', { name: 'Permissions' })
     expect(pane).toHaveTextContent('What you allowed. If it ever asks for more, it stops until you allow that too.')
     expect(within(pane).getByText(/Ask you first, each time/).closest('details')).not.toHaveAttribute('open')
-    expect(within(pane).getByText('gh pr close {number}')).toBeInTheDocument()
+    expect(within(pane).getByText(inFull('gh pr close {number}'))).toBeInTheDocument()
     expect(pane).toHaveTextContent('Its pages run in a sandbox')
   })
 

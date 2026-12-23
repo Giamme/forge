@@ -86,7 +86,8 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
           onBlur={() => setShown(null)}
           onKeyDown={onKeyDown}
           onPointerLeave={(event) => event.currentTarget !== document.activeElement && setShown(null)}
-          className="flex items-end rounded-small border-b border-rule-2 outline-offset-4"
+          // The line under the days is one of its own: as a border it would go round the corners, which are the ring's.
+          className="relative flex items-end rounded-small pb-px outline-offset-4 after:absolute after:inset-x-0 after:bottom-0 after:border-b after:border-rule-2"
           style={{ height: plot + 1 }}
         >
           {list.map((d, i) => (

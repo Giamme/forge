@@ -141,7 +141,7 @@ if sys.argv[1] != 'models':
     sys.exit(9)
 if '--refresh' in sys.argv:
     print('Models cache refreshed')
-print('github-copilot/claude-opus-5.5')
+print('github-copilot/claude-opus-5.6')
 print('github-copilot/claude-opus-6')
 print('github-copilot/gemini-3.1-pro-preview')
 print('ollama/qwen3:8b')
@@ -195,17 +195,17 @@ class AskingTheHarnesses(unittest.TestCase):
         self.assertEqual((terra['listed'], terra['live']), (False, False))
         self.assertEqual(result['harnesses']['codex']['listed']['count'], 3)
         # a harness never asked lists nothing either way
-        self.assertIsNone(rows['claude-opus-5-5@claude']['listed'])
+        self.assertIsNone(rows['claude-opus-5-6@claude']['listed'])
 
     def test_opencode_lists_provider_models_and_can_refresh(self):
         self.fake('opencode', OPENCODE_MODELS)
         found = scan.found_harnesses(self.env)
         listed = scan.ask(found, self.env, refresh=True)
         self.assertEqual([m['id'] for m in listed['opencode']['models']],
-                         ['github-copilot/claude-opus-5.5', 'github-copilot/claude-opus-6', 'github-copilot/gemini-3.1-pro-preview', 'ollama/qwen3:8b'])
+                         ['github-copilot/claude-opus-5.6', 'github-copilot/claude-opus-6', 'github-copilot/gemini-3.1-pro-preview', 'ollama/qwen3:8b'])
         rows = {r['key']: r for r in scan.scan(self.env, listed=listed)['catalog']}
-        self.assertEqual(rows['github-copilot/claude-opus-5.5@opencode']['alias'], 'opus')
-        self.assertFalse(rows['github-copilot/claude-opus-5.5@opencode']['latest'])
+        self.assertEqual(rows['github-copilot/claude-opus-5.6@opencode']['alias'], 'opus')
+        self.assertFalse(rows['github-copilot/claude-opus-5.6@opencode']['latest'])
         six = rows['github-copilot/claude-opus-6@opencode']
         self.assertEqual((six['spec'], six['family'], six['latest']), ('github-copilot/claude-opus-6:medium:opencode', 'claude-opus', True))
         self.assertIsNone(rows['ollama/qwen3:8b@opencode']['spec'])

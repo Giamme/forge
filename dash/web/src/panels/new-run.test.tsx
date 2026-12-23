@@ -9,6 +9,7 @@ import { forgetSharedScan } from '@/lib/model-scan'
 import type { Plan } from '@/lib/plans'
 import { toast } from '@/components/ui/toast'
 import { FakeWebSocket } from '@/test/fakes'
+import { inFull } from '@/test/in-full'
 import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
 import { pickModel } from '@/test/pick-model'
@@ -465,7 +466,7 @@ describe('Approval', () => {
     expect(list.getByRole('heading', { name: 'Wave 1 2 side by side' })).toBeInTheDocument()
     expect(list.getByRole('heading', { name: 'Wave 2 after wave 1' })).toBeInTheDocument()
     expect(screen.getByText('Starts 2 dwarves in 2 worktrees')).toBeInTheDocument()
-    expect(screen.getByText(/forge-parallel\.sh run .* --max-parallel 3/)).toBeInTheDocument()
+    expect(screen.getByText(inFull(/forge-parallel\.sh run .* --max-parallel 3/))).toBeInTheDocument()
   })
 
   it('shows the tasks in the groups their planner made, with what each makes', async () => {

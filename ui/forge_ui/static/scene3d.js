@@ -1109,8 +1109,7 @@ export async function createStage(host, cb = {}) {
     tip.hidden = false;
     // inside the part of the stage the modules and the stage's keys leave free
     const r = host.getBoundingClientRect(), tw = tip.offsetWidth || 240, th = tip.offsetHeight || 80, I = E.overlayInset();
-    const bank = CTL && !CTL.bank.hidden ? CTL.bank.getBoundingClientRect() : null;
-    const L = I.l + 4, R = r.width - I.r - (bank && bank.width && bank.left - r.left > r.width / 2 ? r.right - bank.left + 4 : 8), T = I.t + 4, B = r.height - I.b - 8;
+    const L = I.l + 4, R = r.width - I.r - (I.r ? 4 : 8), T = I.t + 4, B = r.height - I.b - 8;
     let x = cx - r.left + 16, y = cy - r.top + 16;
     if (x + tw > R) x = cx - r.left - tw - 16;
     if (y + th > B) y = cy - r.top - th - 16;
@@ -1305,13 +1304,14 @@ export async function createStage(host, cb = {}) {
   }
   let CTL = null, ctlQ = 0;
   const syncCtl = () => { if (CTL && !ctlQ) ctlQ = requestAnimationFrame(() => { ctlQ = 0; CTL.sync(); }); };
+  const keysOut = () => { if (CTL) CTL.sync(); };          // before the first framing, which leaves them their room
   const api = {
     showAtlas(runs, filter, opts = {}) {
       st.runs = list(runs); st.filter = filter || {}; st.atlasOpts = { showAll: !!opts.showAll };
       const A = RM.atlasModel(st.runs, st.filter, { now: nowSec(), ...st.atlasOpts });
       const sig = JSON.stringify(A.modules.map(m => [m.id, m.tasks.length, m.layer]));
       if (st.view !== 'atlas' || sig !== st.atlasSig) {
-        leaveCloud(); st.view = 'atlas'; st.run = null; st.sel = null; clearWorld(); st.atlasSig = sig; st.rebuilds++; buildAtlas();
+        leaveCloud(); st.view = 'atlas'; st.run = null; st.sel = null; clearWorld(); st.atlasSig = sig; st.rebuilds++; keysOut(); buildAtlas();
       } else updateAtlas();
       E.canvas.setAttribute('aria-label', `Map of ${A.modules.length} runs, ${A.matches} matching the filter${A.hidden ? `, ${A.hidden} older runs hidden` : ''}`);
       retarget();
@@ -1327,6 +1327,7 @@ export async function createStage(host, cb = {}) {
       if (first || key !== st.structure) {
         leaveCloud(); st.view = 'run'; st.structure = key; buildRun();
         if (first) {
+          keysOut();
           const b = boxOf(st.mode);
           if (!reduce) { E.frameBox(b, 0, 26); }
           if (st.sel) frameSelection(first ? 1100 : 850); else E.frameBox(b, first ? 1000 : 700, 26);

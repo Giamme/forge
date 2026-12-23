@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
+import { PathWords } from '@/components/forge/path-words'
 import { Severity } from '@/components/forge/severity'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -149,7 +150,7 @@ function PlanMade({ proposal: p }: { proposal: Proposal }) {
   const run = useRuns().value?.runs.find((r) => r.key === p.run)
   const plan = usePlans().value?.find((one) => one.key === p.run)
   const key = p.run
-  if (!key || (!run && !plan)) return p.plan_dir ? <span className="mono-code min-w-0 break-all text-muted-foreground">{p.plan_dir}</span> : null
+  if (!key || (!run && !plan)) return p.plan_dir ? <span className="mono-code min-w-0 wrap-anywhere text-muted-foreground"><PathWords text={p.plan_dir} /></span> : null
   const started = run ? runState(run) !== 'planned' : plan?.state === 'started'
   return (
     <Button size="sm" variant="outline" onClick={() => (started ? store.openRun(key) : store.openPlan(key))}>

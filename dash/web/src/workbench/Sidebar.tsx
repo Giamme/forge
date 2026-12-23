@@ -35,6 +35,7 @@ import { zoomNow } from '@/theme/theme'
 import { format } from './address'
 import { AreaEmpty } from './AreaEmpty'
 import { useSelection, useWorkbench } from './context'
+import { carry } from './drag-picture'
 import { intoFront } from './go-into'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
@@ -566,7 +567,8 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     if (store.locked()) return event.preventDefault()
     startSessionDrag(t)
     event.dataTransfer.setData(SESSION_DRAG_TYPE, t.id)
-    event.dataTransfer.effectAllowed = 'copyMove'
+    event.dataTransfer.effectAllowed = 'move' // WebKit on Linux never ends a drag that may do more than one thing
+    carry(event, namesOf(t).name)
   }
   // A view's name can be as long as a goal: it stands after what the session does, where it can be cut.
   const row = (t: TerminalInfo, tile?: Tile) => {

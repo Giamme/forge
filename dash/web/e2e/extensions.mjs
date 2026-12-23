@@ -29,10 +29,10 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
+import { astray, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
-import { lostOnTheWay } from './lost.mjs'
+import { apart, lostOnTheWay } from './lost.mjs'
 import { model, modelAgain, modelLocked } from './model.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
@@ -180,7 +180,7 @@ const proxy = createServer((socket) => {
 await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
 const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
-  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost' },
+  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost,*.localhost' },
 })
 standsStill = async () => {
   fail('no step for three minutes: the pass stands still')
@@ -203,10 +203,9 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  // The draft of an extension is removed below right after a save, which loads its page again: when both meet, the last
-  // thing that page hears is that its extension is not on.
-  const removed = (error) => /ForgeError: the extension is not on/.test(String(error)) && /\/ext\/build-board\//.test(error.stack ?? '')
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || removed(error) || errors.push(`page error: ${error.stack || error}`))
+  // Not counted: what the pass throws itself, and the answer to a page that calls just as its extension is taken away.
+  const expected = /Error: (e2e: |the extension is not on$)/
+  page.on('pageerror', (error) => expected.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -230,18 +229,19 @@ try {
   await page.locator('[role=dialog][aria-label="Search or run a command"]').waitFor({ state: 'detached', timeout: 5_000 }).catch(() => {})
   if ((await frameElement.getAttribute('sandbox')) !== 'allow-scripts allow-forms') fail('the frame is not sandboxed as Contract 2 says')
   const frame = await frameElement.contentFrame()
-  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame
-  // counts as a press there, and lets it open a link: so not before that.
-  const probed = async (frame, word) => {
+  // probed answers what came of its tries, once its last word is in the status bar. Playwright looking into the frame,
+  // or into the window it is in, counts as a press there, and lets it open a link: so not before that.
+  const probed = async (frameOf, word) => {
     await page.locator('[data-slot=extension-status]', { hasText: new RegExp(`${word}$`) }).waitFor({ timeout: 60_000 }).then(
       () => step(`its status item shows: ${word}`),
       () => fail(`its status item is not in the status bar: ${word}`),
     )
-    await frame.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
-    return frame.evaluate(() => window.probe)
+    const frame = await frameOf()
+    await frame?.waitForFunction(() => window.probeDone, null, { timeout: 60_000 })
+    return (await frame?.evaluate(() => window.probe)) ?? {}
   }
   const wrong = ([name, outcome]) => outcome !== (['own files', 'hello'].includes(name) || name.startsWith('bridge: ') ? 'open' : 'blocked')
-  const probe = await probed(frame, 'probe ran')
+  const probe = await probed(() => frame, 'probe ran')
   for (const [name, outcome] of Object.entries(probe)) {
     if (wrong([name, outcome])) fail(`${name}: ${outcome}`)
     else step(`${name}: ${outcome}`)
@@ -255,6 +255,16 @@ try {
   const runs = problems.find((p) => p.method === 'runs.list')
   if (!runs || runs.field !== '/permissions/runs' || !runs.fix) fail(`the refused runs.list is not among its problems: ${JSON.stringify(problems)}`)
   else step(`refusals listed: ${problems.map((p) => p.method).join(', ')}`)
+  // What is typed in a window goes into its panel, with no click in it first.
+  const typed = async (win, frame, where) => {
+    const heard = await until(async () => {
+      await win.keyboard.press('j')
+      return frame.evaluate(() => window.heard.includes('j'))
+    })
+    if (heard) step(`${where}, the panel gets what is typed, with no click in it first`)
+    else fail(`${where}, the panel does not get what is typed: ${await win.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
+  }
+  await typed(page, frame, 'opened from the palette')
   // A click in the frame lets it copy.
   await frame.click('#copy')
   const copied = await frame.waitForFunction(() => window.copied, null, { timeout: 5_000 }).then((h) => h.jsonValue()).catch(() => 'no answer')
@@ -298,18 +308,21 @@ try {
   if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, 'ext-popout.png') })
   if (!window2) fail('the panel did not pop out')
   else {
-    const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
-    const innerFrame = await inner?.contentFrame()
-    const again = innerFrame ? await probed(innerFrame, 'probe ran again') : {}
+    let innerFrame = null
+    const again = await probed(async () => {
+      const inner = await window2.waitForSelector('iframe[data-slot=extension-frame]', { timeout: 15_000 }).catch(() => null)
+      return (innerFrame = await inner?.contentFrame())
+    }, 'probe ran again')
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
-    const heard = await until(async () => {
-      await window2.keyboard.press('j')
-      return innerFrame.evaluate(() => window.heard.includes('j'))
-    })
-    if (!heard) fail(`popped out, the panel does not get what is typed: ${await window2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
-    else step('what is typed in a window of its own goes into the panel, with no click in it first')
+    if (innerFrame) {
+      await typed(window2, innerFrame, 'popped out')
+      // As a slow browser has it now and then: the window gets the keyboard once its page has it already.
+      await window2.evaluate(() => window.focus())
+      await innerFrame.evaluate(() => (window.heard = []))
+      await typed(window2, innerFrame, 'popped out, and its window given the keyboard')
+    }
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
@@ -973,6 +986,15 @@ try {
   await put('theme', 'dark')
   await page.keyboard.press('Escape')
   await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+  // A press that Chrome gave to the app (workbench/stray-press.ts) is done in the page all the same.
+  for (const split of [false, true]) {
+    const what = split ? 'a press whose way down went to the app and whose way up came to the page' : 'a press in a page that went to the app'
+    await astray(page, page.locator('iframe[title="Kit gallery, Starter"]'), 'fd-color > .fd-chip', split)
+    const done = await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).then(() => true, () => false)
+    if (!done) fail(`${what} did nothing`)
+    else step(`${what} is done at its place`)
+    await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+  }
   await galleryFrame.click('h1')
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)
@@ -1315,6 +1337,12 @@ try {
   if (layoutBefore) await page.evaluate((a) => (window.location.hash = a), layoutBefore)
 
   for (const error of errors) fail(error)
+
+  // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
+  await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
+  const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
+  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
   const frameAddress = origin + hostile.frame + 'index.html'

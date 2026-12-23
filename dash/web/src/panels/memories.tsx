@@ -247,7 +247,7 @@ function LearningItem({
             <Button size="sm" type="submit" disabled={!text.trim() || text === learning.text}>
               Save
             </Button>
-            <Button size="sm" variant="ghost" type="button" onClick={leave}>
+            <Button size="sm" variant="outline" type="button" onClick={leave}>
               Cancel
             </Button>
           </span>

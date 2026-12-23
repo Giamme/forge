@@ -144,6 +144,51 @@ describe('a frame that the app gave the keys', () => {
     expect(lastInputIn(f)).toBe(false)
   })
 
+  // through is the browser passing the focus through the window, as that opens or comes to the front: it says at first
+  // that nothing there has it, or that the frame does.
+  const through = (f: HTMLIFrameElement, first: Element | null = null) => {
+    active = first
+    window.dispatchEvent(new FocusEvent('focus'))
+    active = f
+    window.dispatchEvent(new FocusEvent('blur'))
+    vi.advanceTimersByTime(1)
+  }
+
+  it('was not pressed in when its window opens or comes to the front', () => {
+    const f = opened('seven')
+    through(f)
+    through(f, f)
+    through(f)
+    expect(lastInputIn(f)).toBe(false)
+    // In another window of the app meanwhile, and back.
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    through(f, f)
+    expect(lastInputIn(f)).toBe(false)
+    pressedIn(f, says({ isActive: true })) // the press that brought it there may be one in the frame
+    through(f, f)
+    expect(lastInputIn(f)).toBe(true)
+  })
+
+  it('was pressed in once the focus goes there again from something on the page', async () => {
+    const f = opened('eight')
+    vi.advanceTimersByTime(10)
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    through(f)
+    expect(lastInputIn(f)).toBe(true)
+
+    // The same after the keys went from the frame to a field of the page, which has no press then.
+    const g = opened('nine')
+    const field = document.body.appendChild(document.createElement('input'))
+    active = null
+    window.dispatchEvent(new FocusEvent('focus'))
+    active = field
+    field.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+    active = g
+    window.dispatchEvent(new FocusEvent('blur'))
+    vi.advanceTimersByTime(1)
+    expect(lastInputIn(g)).toBe(true)
+  })
+
   it('has them back from a menu as it had them before', () => {
     otherBrowser()
     const f = opened('six')

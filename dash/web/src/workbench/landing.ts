@@ -1,6 +1,7 @@
 // Where a panel that is dragged over the page would land, in words on the landing zone: "Changes, right of Tasks". A
 // zone that would change nothing does not show. The words go to dock.css, which draws them, as a variable of the page.
 import type { DockviewApi, DockviewWillShowOverlayLocationEvent } from 'dockview-react'
+import { namesOf } from '@/lib/terminal-names'
 import { draggedTab } from './tab-drag'
 import { draggedSession, tileId } from './tiles'
 
@@ -38,7 +39,7 @@ function carried(api: DockviewApi, zone: Zone, titleOf: (panel: string) => strin
   const session = draggedSession()
   if (!session) return null
   const tile = tileId(session.id)
-  return { title: session.title, panel: tile, from: api.getPanel(tile)?.group.id }
+  return { title: namesOf(session).name, panel: tile, from: api.getPanel(tile)?.group.id }
 }
 
 function where({ kind, group, position }: Zone, what: Carried, titleOf: (panel: string) => string): string {

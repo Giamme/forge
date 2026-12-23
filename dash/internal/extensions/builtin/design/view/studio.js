@@ -280,7 +280,10 @@ export class Studio {
     this.draw()
     done?.saved.then(
       () => this.draw(),
-      (error) => this.fail(error),
+      (error) => {
+        this.keep() // what the change brought is gone again
+        this.fail(error)
+      },
     )
     return done
   }

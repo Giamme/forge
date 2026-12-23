@@ -83,12 +83,15 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
   return (
     <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
       <Lamp state={state.lamp} label={state.word} />
-      <span className="max-w-[60%] flex-none truncate font-mono text-[13px] text-ink-strong">{id}</span>
-      {line && line !== id && (
-        <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground" title={line}>
-          {line}
-        </span>
-      )}
+      {/* The name comes first. With less than eight letters of room the title wraps out of sight, as the cell is one line high. */}
+      <span className="flex h-5 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden text-[13px] leading-5">
+        <span className="max-w-full flex-none truncate font-mono text-ink-strong">{id}</span>
+        {line && line !== id && (
+          <span className="min-w-0 flex-[1_1_8ch] truncate text-muted-foreground" title={line}>
+            {line}
+          </span>
+        )}
+      </span>
       <RowPieces placed={placed} beside={NAME} className="ml-auto" />
     </span>
   )

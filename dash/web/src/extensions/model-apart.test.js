@@ -293,6 +293,35 @@ describe('one as others write them', () => {
     await expect(readFile(new TextEncoder().encode(JSON.stringify(json)), 'it.gltf', async () => { throw new Error('404') })).rejects.toThrow('it.gltf needs numbers/the rock.bin, which cannot be read (404): save the model as one .glb file') // prettier-ignore
   })
 
+  it('a body that says neither what it is made of nor how light falls on it is one too', async () => {
+    const corners = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer)
+    const json = {
+      asset: { version: '2.0' },
+      scene: 0,
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0, name: 'Plate' }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [1, 1, 0] }],
+      bufferViews: [{ buffer: 0, byteLength: corners.length }],
+      buffers: [{ byteLength: corners.length, uri: `data:application/octet-stream;base64,${corners.toString('base64')}` }],
+    }
+    const { scene, builder } = await scened(new TextEncoder().encode(JSON.stringify(json)), 'assets/plate.gltf')
+    expect(scene.objects.map((one) => one.name)).toEqual(['Plate'])
+    near(boxAround(placed(scene, builder)), { min: [0, 0, 0], max: [1, 1, 0] }, 5)
+  })
+
+  it.each([
+    ['nothing at all', 'it.glb', () => new Uint8Array(0)],
+    ['words', 'it.glb', () => new TextEncoder().encode('this is no 3D file')],
+    ['half of a file', 'it.glb', (scene) => scene.subarray(0, scene.length / 2)],
+    ['words', 'it.gltf', () => new TextEncoder().encode('this is no 3D file')],
+    ['a body without its numbers', 'it.gltf', () => new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 4 } }] }] }))],
+  ])('%s in the place of %s is told as that', async (_, name, bytes) => {
+    const { scene } = readScene(JSON.stringify({ forge_model: 1, objects: [{ name: 'Ball', shape: 'sphere' }] }))
+    const whole = glbOf(scene, await built(scene))
+    await expect(readFile(bytes(whole), `assets/${name}`)).rejects.toThrow(`assets/${name} does not read: it is no 3D file, or not all of it is there`)
+  })
+
   describe('its movements', () => {
     const moved = async (times, value, how) => {
       const { got } = await scened(gltfOf({ nodes: [{ name: 'Bob', mesh: 0 }], animations: [{ name: 'go', tracks: [[0, 'translation', times, times.map(value), how]] }] }), 'assets/bob.gltf')

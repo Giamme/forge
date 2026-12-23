@@ -7,6 +7,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Toaster } from '@/components/ui/toast'
+import { mendDrags } from '@/lib/drags'
 import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { inAll, needsOf, useAside, useFailedPlans } from '@/lib/needs'
@@ -26,6 +27,7 @@ import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
 import { AppGone } from '@/workbench/AppGone'
+import { AppUpdated } from '@/workbench/AppUpdated'
 import { AppBoundary } from '@/workbench/AppStopped'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
@@ -107,6 +109,7 @@ function Desk() {
       <LoadedDesk layouts={layouts} />
       <QuitDialog />
       <AppGone connection={connection} />
+      <AppUpdated />
     </>
   )
 }
@@ -174,7 +177,7 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
     const onPointer = () => delete root.dataset.keyboard
     // A panel in a window of its own has the same keys.
     const hear = (win: Window) => {
-      const stops = [nameTab(win), heedPresses(win)]
+      const stops = [mendDrags(win), nameTab(win), heedPresses(win)]
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
       return () => {

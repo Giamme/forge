@@ -9,6 +9,7 @@ import { allowOf, sandboxOf } from '@/lib/bridge'
 import type { ContextItem } from '@/lib/chat-desk'
 import type { Piece, SlotContext } from '@/lib/extension-pieces'
 import { useExtensions } from '@/lib/extensions'
+import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
 import type { FramePiece } from './extension-methods'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
@@ -83,7 +84,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick }: PieceFram
     }),
     [id, slot, open, fit, picks, about],
   )
-  const src = piece.src ?? ''
+  const src = usePageAddress(piece.host, piece.src ?? '')
   const { frame, connection, listen, stopped, again } = useFrameBridge({
     extension,
     key: piece.extensionKey,

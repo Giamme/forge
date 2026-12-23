@@ -2,6 +2,7 @@
 // with what it asks for, as the index read it from its manifest, and Install, which fetches the pinned
 // commit. The extension is then off until its own card, read from the files installed, is accepted.
 import { useEffect, useState, type ReactNode } from 'react'
+import { PathWords } from '@/components/forge/path-words'
 import { Problem } from '@/components/problem'
 import { Reading } from '@/components/say'
 import { Badge } from '@/components/ui/badge'
@@ -214,8 +215,7 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
         {!asks.length && !changes.length && !models.length && !local.length && !tools && <Fact about="Asks for">Nothing: it shows its panels and nothing else</Fact>}
       </dl>
       <span className="mono-code wrap-anywhere text-muted-foreground">
-        {entry.repo}
-        {entry.path && entry.path !== '.' ? `/${entry.path}` : ''} at {short(entry.commit)}
+        <PathWords text={entry.path && entry.path !== '.' ? `${entry.repo}/${entry.path}` : entry.repo} /> at {short(entry.commit)}
         {entry.license ? ` · ${entry.license}` : ''}
       </span>
     </li>

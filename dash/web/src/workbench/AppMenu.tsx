@@ -1,6 +1,7 @@
 // The app menu: the theme, the terminals' and harnesses' settings, the first-launch setup again, which forge
 // the app uses, and Quit. The new shell reaches the same settings from its Settings area; this menu stays
 // where there is no shell: over the page that says forge is missing or too old.
+import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -94,7 +95,7 @@ export function ForgeAbout({ className }: { className?: string }) {
             forge {forge.version}
             {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
           </span>
-          <span className="mono-code wrap-anywhere text-ink-2">{forge.root}</span>
+          <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={forge.root} /></span>
           {forge.source && FOUND_BY[forge.source] && <span className="mono-meta text-muted-foreground">{upper(FOUND_BY[forge.source])}</span>}
         </>
       )}
