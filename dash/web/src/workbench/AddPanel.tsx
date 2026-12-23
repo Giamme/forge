@@ -4,6 +4,7 @@
 import { useMemo, useRef, useState, type RefObject } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Icon } from '@/components/icons'
+import { Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -103,7 +104,7 @@ function Panels({ store, onDone }: { store: WorkbenchStore; onDone: () => void }
       </div>
       <div className="min-h-0 flex-[0_1_auto] overflow-y-auto overscroll-contain">
         <Autocomplete.Empty>
-          <p className="m-0 px-3 py-4 text-body text-muted-foreground">{addable.length ? `No panel matches “${query.trim()}”.` : 'Every panel is on this page.'}</p>
+          <Say>{addable.length ? `No panel matches “${query.trim()}”.` : 'Every panel is on this page.'}</Say>
         </Autocomplete.Empty>
         <Autocomplete.List className="pb-1.5">
           {(group: PanelGroup) => (

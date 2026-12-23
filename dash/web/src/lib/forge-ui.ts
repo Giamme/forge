@@ -85,7 +85,7 @@ export interface Loaded<T> {
 
 const NOTHING: Loaded<never> = { module: null, failure: null }
 // Tried again and again, the code still did not come (lib/again.ts): an app updated since has it under another name.
-const GONE = 'the app was updated while this page was open, or it is not running. Load the page again'
+const GONE = 'the app was updated while this page was open, or it is not running'
 const MODULES = Object.keys(LOAD) as ForgeUIModule[]
 
 // each is one value per module.

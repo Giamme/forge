@@ -6,6 +6,7 @@
 import { useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
@@ -18,7 +19,7 @@ import { UnusedModels } from './extension-models'
 import { ExtensionPlate, StateWord } from './extension-parts'
 import { addsLine, opensOn, SOURCES, trustOf, waitsForOk } from './extension-words'
 import { AddressLink } from './home-parts'
-import { Copy, Foot, Say } from './library-parts'
+import { Copy, Foot } from './library-parts'
 import { NewExtension } from './new-extension'
 import { change, message } from './use-extension'
 
@@ -31,7 +32,7 @@ export default function ExtensionsPanel() {
   const { path, query } = useAddress()
   const get = path[0] === 'extensions' && path[1] === 'manage' ? query.get : undefined
 
-  if (!list) return <Say busy>Reading the extensions.</Say>
+  if (!list) return <Reading what="the extensions" />
   const { extensions } = list
   const close = () => store.go(LIST, { replace: true })
   // The page of the extension just added takes the form's place in the history, while the form is still shown.

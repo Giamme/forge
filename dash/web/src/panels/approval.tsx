@@ -9,6 +9,7 @@ import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
 import type { LampState } from '@/components/forge/states'
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useAsk } from '@/lib/ask'
@@ -22,7 +23,6 @@ import { runState } from '@/lib/status'
 import { ago, duration, useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { useCommands, usePickedPlan } from '@/workbench/context'
-import { Note } from './controls-parts'
 import { PlanFailed } from './plan-failed'
 import { GoesOnFrom } from './chain-parts'
 import { DiscardKey, EditGoal } from './plan-keys'
@@ -56,7 +56,7 @@ function PlanView({ planKey }: { planKey: string }) {
       </Empty>
     )
   }
-  if (!plan) return <Note busy={live.loading}>{live.error ? `forge could not read the plan: ${live.error}.` : 'Reading the plan.'}</Note>
+  if (!plan) return <Reading what="the plan" error={live.error} />
   return (
     <div data-slot="approval" className="flex h-full min-h-0 flex-col">
       <Head plan={plan} run={run} />

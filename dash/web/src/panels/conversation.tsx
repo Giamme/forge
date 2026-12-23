@@ -12,6 +12,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
+import { Reading, Say } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Kbd } from '@/components/ui/kbd'
 import { Button } from '@/components/ui/button'
@@ -47,7 +48,7 @@ import { currentStep, sessionSteps, stepOption, stepWords, taskToRead } from '@/
 import { cn } from '@/lib/utils'
 import { useCommands, useConvoPick, usePickToDraw, useSelection } from '@/workbench/context'
 import type { ConvoPick, Picked } from '@/workbench/selection'
-import { Bar, Choices, Model, Say } from './library-parts'
+import { Bar, Choices, Model } from './library-parts'
 import { PickTask } from '@/workbench/PickInPlace'
 
 const POLL = 2500 // ms from one answer to the next read of a log being written
@@ -89,7 +90,7 @@ export default function ConversationPanel() {
   const [pick, selection] = useConvoPick()
   const live = useRun(picked.run)
   const run = live.value
-  if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>
+  if (!run) return <Reading what="the run" error={live.error} />
   const target = targetOf(run, picked, pick)
   if (!picked.task && typeof target === 'string') return <PickTask run={run} what="Conversation" />
   if (typeof target === 'string') return <Say>{target}</Say>
@@ -318,21 +319,17 @@ function Conversation({
     [selection, commands, run.key, execution],
   )
 
-  const empty = !transcript
-    ? live.error
-      ? `forge could not read this conversation: ${live.error}.`
-      : 'Reading the log.'
-    : transcript.events.length
-      ? null
-      : running
-        ? 'Nothing logged yet: the agent has just started.'
-        : transcript.source === 'none'
-          ? 'No log was kept for this step.'
-          : 'Its log holds no conversation.'
+  const empty = !transcript || transcript.events.length
+    ? null
+    : running
+      ? 'Nothing logged yet: the agent has just started.'
+      : transcript.source === 'none'
+        ? 'No log was kept for this step.'
+        : 'Its log holds no conversation.'
   const errors = model?.errors.length ?? 0
   const roots = [transcript?.repo, run.repo]
   // Nothing was said, or it was not kept: one sentence says so, and there is nothing to search.
-  if (transcript && empty && !running) return <p className="m-auto max-w-[56ch] px-4 text-center text-body text-balance text-muted-foreground">{empty}</p>
+  if (empty && !running) return <Say className="m-auto max-w-[56ch] px-4 text-center text-balance">{empty}</Say>
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={keys}>
       <Bar className="gap-x-2">
@@ -418,7 +415,8 @@ function Conversation({
           </ol>
         )}
         {model && filtered && count === 0 && <Say>No event matches{query.trim() ? ` "${query.trim()}"` : ''}.</Say>}
-        {empty && <Say busy={!transcript && !live.error}>{empty}</Say>}
+        {!transcript && <Reading what="the log" error={live.error} />}
+        {empty && <Say>{empty}</Say>}
       </div>
     </div>
   )

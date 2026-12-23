@@ -5,6 +5,7 @@
 // as a card to plan at once (the confirm dialog shows `forge run plan` first), or to edit on Describe.
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/lib/chat-desk'
@@ -16,7 +17,6 @@ import { useChatPick, useCommands } from '@/workbench/context'
 import { ChatComposer } from './chat-composer'
 import { Messages } from './chat-messages'
 import { ModelChip, RepoChip } from './chat-parts'
-import { Note } from './controls-parts'
 import { useNextRun } from './use-next-run'
 
 export default function ChatPanel() {
@@ -92,7 +92,7 @@ function NewChat() {
 function ChatView({ chatKey }: { chatKey: string }) {
   const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
   if (live.error === 'not found') return <Gone />
-  if (!chat) return <Note busy={live.loading}>{live.error ? `forge could not read the chat: ${live.error}.` : 'Reading the chat.'}</Note>
+  if (!chat) return <Reading what="the chat" error={live.error} />
   return <Talk chat={chat} />
 }
 

@@ -7,6 +7,7 @@ import { useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Reading, Say } from '@/components/say'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import {
   compact,
@@ -20,8 +21,7 @@ import {
 } from '@/lib/models'
 import { duration } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
-import { Say } from './library-parts'
-import { Alias, Filters, Loading, Num, Observational, Rate, Share } from './models-parts'
+import { Alias, Filters, Num, Observational, Rate, Share } from './models-parts'
 
 export default function ModelsPanel() {
   const { board, facts, failure, saved, setSaved } = useModelBoard()
@@ -31,7 +31,7 @@ export default function ModelsPanel() {
   const columns = useMemo(() => implementerColumns(board?.facts ?? null, board?.lead.byDifficulty), [board])
   const table = useDataGrid({ id: 'implementers', columns, data: board?.lead.implementers ?? [], getRowId: (row) => row.alias })
 
-  if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board) return <Reading what="what each model did" error={facts.error} failure={failure} />
   const { choices, lead } = board
   const t = lead.totals
   // With nothing counted yet there is nothing to filter either.

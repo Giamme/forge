@@ -10,6 +10,7 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { CommandLine } from '@/components/command-line'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -24,7 +25,7 @@ import { ago, useNow } from '@/lib/time'
 import { cn, shellWord } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { terminalFor } from '@/workbench/terminal-for'
-import { Bar, Choices, Copy, Foot, Say } from './library-parts'
+import { Bar, Choices, Copy, Foot } from './library-parts'
 import { usePickedWorktree, useProjectHere } from './use-project'
 import { WorktreeState } from './worktree-parts'
 import { worktreeName } from './worktree-name'
@@ -73,11 +74,7 @@ export default function WorktreesPanel() {
   )
   const table = useDataGrid({ id: 'worktrees', columns, data: shown, getRowId: (row) => row.path })
 
-  if (!view || !live.value) {
-    if (failure) return <Say alert>Could not load forge-ui's worktree rules: {failure}</Say>
-    if (live.error) return <Say alert>Could not read the worktrees: {live.error}</Say>
-    return <Say busy>Reading the worktrees.</Say>
-  }
+  if (!view || !live.value) return <Reading what="the worktrees" error={live.error} failure={failure} />
 
   const answer = live.value
   const repos = [...new Set([...(answer.repos ?? []), ...rows.map((row) => row.repo).filter((repo): repo is string => !!repo)])].sort()

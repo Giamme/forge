@@ -10,6 +10,7 @@ import { Severity } from '@/components/forge/severity'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Toggle } from '@/components/ui/toggle'
@@ -373,9 +374,7 @@ export default function TasksPanel() {
       {run && <EnvironmentBanner run={run} />}
       <div className="min-h-0 flex-1">
         {!run ? (
-          <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={live.loading}>
-            {live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}
-          </p>
+          <Reading what="the run" error={live.error} />
         ) : (
           <DataGrid
             table={table}

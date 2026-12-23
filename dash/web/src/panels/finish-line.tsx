@@ -5,6 +5,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { CopyKey } from '@/components/copy-key'
 import { Fold } from '@/components/fold'
+import { Reading } from '@/components/say'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -30,7 +31,6 @@ import { countTasks } from '@/lib/status'
 import { ago, clock, span, useNow } from '@/lib/time'
 import { quoted } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
-import { Note } from './controls-parts'
 import { RunNext } from './run-next'
 import { SettingRow, SettingsColumn, SettingsGroup } from './setting-parts'
 
@@ -41,7 +41,7 @@ export default function FinishLinePanel() {
   const live = useRun(picked.run)
   const now = useNow(60_000)
   const run = live.value
-  if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
+  if (!run) return <Reading what="the run" error={live.error} />
   const busy = atWork(run)
   const { total, done } = countTasks(run)
   const took = workOf(run, now / 1000)

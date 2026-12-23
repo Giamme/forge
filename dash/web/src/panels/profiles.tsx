@@ -3,13 +3,14 @@
 // machine can run, and a menu to copy one, or to change or delete one of yours. Each change is a forge command, shown
 // first. Pressing a model shows it in the Model pane.
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { useSharedScan } from '@/lib/model-scan'
 import { useModelBoard, usePickedModel } from '@/lib/models'
 import { standingOf } from '@/lib/profile-words'
 import { useSetup, type Profile } from '@/lib/setup'
 import { cn } from '@/lib/utils'
-import { Bar, Foot, Say } from './library-parts'
+import { Bar, Foot } from './library-parts'
 import { Share } from './models-parts'
 import { ProfilesTable } from './profile-parts'
 import { ProfileSheet } from './profile-sheet'
@@ -26,8 +27,7 @@ export default function ProfilesPanel() {
   const scan = useSharedScan(setup.value?.models)
   const { board } = useModelBoard()
   const [picked, setPicked] = usePickedModel()
-  if (setup.error) return <Say alert>{`forge's setup could not be read: ${setup.error}.`}</Say>
-  if (!setup.value) return <Say busy>Reading forge's profiles.</Say>
+  if (!setup.value) return <Reading what="the profiles" error={setup.error} />
   const counted = !!board?.lead.totals.tasksRun
   const standing = standingOf(current, profiles)
   return (

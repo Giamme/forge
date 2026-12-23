@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { chatApi, chatTitle, useChats, type ChatSummary } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
@@ -11,7 +12,6 @@ import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useChatPick, useCommands } from '@/workbench/context'
-import { Note } from './controls-parts'
 
 export default function ChatsPanel() {
   const chats = useChats()
@@ -29,9 +29,9 @@ export default function ChatsPanel() {
         </Button>
       </div>
       {!list ? (
-        <Note busy={chats.loading}>{chats.error ? `forge could not list the chats: ${chats.error}.` : 'Reading the chats.'}</Note>
+        <Reading what="the chats" error={chats.error} />
       ) : list.length === 0 ? (
-        <Note>No chats yet. Start one from Start a run, or with New chat.</Note>
+        <Say>No chats yet. Start one from Start a run, or with New chat.</Say>
       ) : (
         <ul className="m-0 flex min-h-0 flex-1 list-none flex-col overflow-auto p-1.5">
           {list.map((chat) => (

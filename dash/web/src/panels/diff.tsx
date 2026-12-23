@@ -11,6 +11,7 @@ import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Said } from '@/components/said'
+import { Reading, Say } from '@/components/say'
 import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -54,7 +55,7 @@ import { OpenWith } from '@/workbench/OpenWith'
 import { PieceKeys } from '@/workbench/Pieces'
 import type { DiffPick } from '@/workbench/selection'
 import { usePlaced } from '@/workbench/use-pieces'
-import { Bar, Choices, Say } from './library-parts'
+import { Bar, Choices } from './library-parts'
 
 // A diff of more rows than this draws only the rows in view.
 const VIRTUAL_OVER = 600
@@ -66,7 +67,7 @@ export default function DiffPanel() {
   const [pick] = useDiffPick()
   const live = useRun(picked.run)
   const run = live.value
-  if (!run) return <Say busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Say>
+  if (!run) return <Reading what="the run" error={live.error} />
   const mine = pick && pick.run === run.key ? pick : null
   const url = mine?.url ?? defaultDiff(run, picked.task)
   if (!url) return <Say>This run has no task yet, so there is no diff.</Say>
@@ -105,9 +106,7 @@ function RunDiff({ run, url, pick, picked }: { run: RunDetail; url: string; pick
         </p>
       )}
       {!detail ? (
-        <Say busy={live.loading} alert={!!live.error}>
-          {live.error ? `forge-ui could not read this diff: ${live.error}.` : 'Reading the diff.'}
-        </Say>
+        <Reading what="the diff" error={live.error} />
       ) : !detail.available ? (
         <NoDiff run={run} detail={detail} task={where?.task ?? null} onShow={show} />
       ) : (

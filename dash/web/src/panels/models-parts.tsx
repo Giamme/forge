@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { DIFFICULTY_WORD, PERIODS, pct, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { Bar, Choices, Say } from './library-parts'
+import { Bar, Choices } from './library-parts'
 
 // Track is a share and its 95% Wilson interval on a 0 to 100% line: the band is the interval, the tick the
 // share seen.
@@ -190,12 +190,5 @@ export function Observational({ caveats }: { caveats: string[] }) {
         ))}
     </div>
   )
-}
-
-// Loading says what the Models panels wait for, or why they cannot count.
-export function Loading({ failure, error, busy }: { failure: string | null; error?: string | null; busy: boolean }) {
-  if (failure) return <Say alert>{`forge-ui's model counting did not load: ${failure}.`}</Say>
-  if (error) return <Say alert>{`forge could not read the model facts: ${error}.`}</Say>
-  return <Say busy={busy}>Counting what each model did.</Say>
 }
 

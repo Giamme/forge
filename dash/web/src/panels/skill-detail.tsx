@@ -3,6 +3,7 @@
 // each through its `forge skills` command, shown first.
 import type { ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { agentKey, useAgents, useAgentsProject, useAgentsView } from '@/lib/agents'
 import { useAsk } from '@/lib/ask'
@@ -11,7 +12,7 @@ import { rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, us
 import { cn } from '@/lib/utils'
 import { listed } from '@/lib/words'
 import { AddressLink } from './home-parts'
-import { Copy, Say } from './library-parts'
+import { Copy } from './library-parts'
 import { RemoveSummary, UpdateSummary } from './skills-parts'
 
 export function InstalledSkill() {
@@ -20,8 +21,7 @@ export function InstalledSkill() {
   const [catalogue] = useCatalogue(version)
   const [market] = useMarket(version)
   const [picked] = useInstalledPick()
-  if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
-  if (!view || !catalogue.value) return <Say busy={catalogue.loading}>Reading the skills.</Say>
+  if (!view || !catalogue.value) return <Reading what="the skills" error={catalogue.error} failure={failure} />
   const { skills } = catalogue.value
   // Before any pick: the first of the list.
   const entry = picked === null ? groupSkills(skills, catalogue.value, view)[0]?.skills[0] : skills.find((e) => skillKey(e) === picked)

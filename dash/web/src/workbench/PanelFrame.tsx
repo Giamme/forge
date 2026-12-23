@@ -3,6 +3,7 @@
 // selected run, the run itself.
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
+import { Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useRun } from '@/lib/live'
@@ -22,9 +23,9 @@ export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: Co
       <KeptScroll panel={api?.id ?? def.id}>
         <Suspense
           fallback={
-            <p data-slot="panel-loading" className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
+            <Say data-slot="panel-loading" aria-busy="true">
               Opening {def.title}.
-            </p>
+            </Say>
           }
         >
           {def.needsRun ? (

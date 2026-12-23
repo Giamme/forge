@@ -9,6 +9,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { CLOUD_LAYOUTS, CLOUD_SHAPES, isCloudLayout, isCloudShape, isPositions, movedCount, trimPositions, type CloudLayout, type CloudShape, type Positions } from '@/lib/cloud'
@@ -24,7 +25,7 @@ import { CloudView, POSITIONS } from '@/stage/CloudView'
 import { webglMissing, type Cloud } from '@/stage/load'
 import { AreaEmpty } from '@/workbench/AreaEmpty'
 import { useSelection, useWorkbench } from '@/workbench/context'
-import { Bar, Choices, Say } from './library-parts'
+import { Bar, Choices } from './library-parts'
 import { RunModels } from './run-facts'
 import { useRunFilter } from './use-run-filter'
 
@@ -166,7 +167,7 @@ export default function RunCloudPanel() {
         </div>
       ) : (
         <div className="relative min-h-0 flex-1 overflow-hidden bg-desk">
-          {runs.loading && !all && <Say busy>Reading forge's runs.</Say>}
+          {!all && <Reading what="the runs" error={runs.error} />}
           <CloudView
             runs={shown}
             layout={layout}

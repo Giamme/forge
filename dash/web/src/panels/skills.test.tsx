@@ -198,7 +198,7 @@ describe('Skills', () => {
   it("carries the doctor's result in the foot: the catalogue's age and what is not on PATH", async () => {
     await render(<SkillsPanel />)
     await screen.findByRole('listbox', { name: 'Installed skills' })
-    expect(screen.getByText('catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
+    expect(screen.getByText('Catalogue scanned 10 days ago (stale), 3 skills')).toBeInTheDocument()
     expect(screen.getByText('Not on PATH here: openclaude, antigravity, grok.')).toBeInTheDocument()
   })
 

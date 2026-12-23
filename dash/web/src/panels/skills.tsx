@@ -7,6 +7,7 @@ import { useAddressPick } from '@/workbench/library-picks'
 import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -17,9 +18,9 @@ import { brokenLinks, groupSkills, harnessesHere, needsLook, skillKey } from '@/
 import { doctorLines, rescan, useCatalogue, useInstalledPick, useMarket, useSkillsVersion, useSkillsView, type Market, type Skill, type SkillsView } from '@/lib/skills'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { listed } from '@/lib/words'
+import { listed, upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
-import { Bar, Choices, Foot, Say } from './library-parts'
+import { Bar, Choices, Foot } from './library-parts'
 import { UpdateSummary } from './skills-parts'
 
 type Show = 'all' | 'look' | 'updates'
@@ -53,15 +54,8 @@ export default function SkillsPanel() {
   // Before any pick the pane shows the first one, so it is the one picked here.
   const current = order.find((e) => skillKey(e) === picked) ?? (picked === null ? order[0] : null) ?? null
 
-  if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
   if (!view || !c)
-    return (
-      <Say busy={catalogue.loading} alert={!!catalogue.error}>
-        {catalogue.error
-          ? `forge could not read the skills catalogue: ${catalogue.error}.`
-          : 'Reading the catalogue. The first read scans every skills folder, so it can take a few seconds.'}
-      </Say>
-    )
+    return <Reading what="the skills" note="The first time it looks through every skills folder, which can take a few seconds." error={catalogue.error} failure={failure} />
   const home = c.home ?? null
   const ups = c.skills.map((e) => view.updateOf(e, marketValue)).filter((u) => u !== null)
   const here = harnessesHere(c, view)
@@ -76,7 +70,7 @@ export default function SkillsPanel() {
     <Foot>
       <span className="inline-flex items-center gap-1.5">
         <Lamp state={age?.ok ? 'green' : 'amber'} decorative />
-        {age?.text}
+        {age && upper(age.text)}
       </span>
       {broken.length > 0 && <BrokenLinks links={broken} />}
       {missing.length > 0 && <span>Not on PATH here: {missing.join(', ')}.</span>}

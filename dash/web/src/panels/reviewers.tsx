@@ -6,6 +6,7 @@ import { useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
+import { Reading, Say } from '@/components/say'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import {
   effortsOf,
@@ -20,8 +21,8 @@ import {
   type ReviewerRow,
 } from '@/lib/models'
 import { useCommands } from '@/workbench/context'
-import { Foot, Say } from './library-parts'
-import { Alias, Loading, Num, Split } from './models-parts'
+import { Foot } from './library-parts'
+import { Alias, Num, Split } from './models-parts'
 
 const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const
 
@@ -34,7 +35,7 @@ export default function ReviewersPanel() {
   const columns = useMemo(() => (board ? reviewerColumns(board.stats, board.facts, outcomes.value ?? null) : []), [board, outcomes.value])
   const table = useDataGrid({ id: 'reviewers', columns, data: rows, getRowId: (row) => row.alias })
 
-  if (!board) return <Loading failure={failure} error={facts.error} busy={facts.loading} />
+  if (!board) return <Reading what="what each model did" error={facts.error} failure={failure} />
   if (!board.facts.reviews.length)
     return (
       <Empty data-slot="reviewers" className="h-full">

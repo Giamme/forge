@@ -5,6 +5,7 @@
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -121,9 +122,7 @@ function ModelsOfMachine({ onPick }: { onPick: (choice: Choice) => void }) {
   if (scan) return <p className="m-0 px-1 pb-1 text-body text-ink-2">No model runs on this machine yet: install a harness first, in the Library.</p>
   if (!error)
     return (
-      <p aria-busy="true" className="m-0 px-1 pb-1 text-body text-muted-foreground">
-        Reading the models of this machine.
-      </p>
+      <Reading what="the models of this machine" className="px-1 pt-0 pb-1" />
     )
   return (
     <div className="flex flex-col items-start gap-2 px-1 pb-1">

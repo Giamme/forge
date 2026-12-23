@@ -100,7 +100,8 @@ describe('Inspector', () => {
   it("says so when forge cannot give a task's details", async () => {
     const m = await renderPanel(<InspectorPanel />, { values: { selection: { run: 'k1', task: 'token-model' } } })
     m.send('run:k1', run())
-    expect(await screen.findAllByText('Could not read them: not found.', {}, { timeout: 2000 })).toHaveLength(2) // findings and checks
+    expect(await screen.findByText('forge could not read the findings: not found.', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(await screen.findByText('forge could not read the checks: not found.')).toBeInTheDocument()
   })
 
   it("shows the run's totals, settings and final review on the Run tab, until another task is picked", async () => {

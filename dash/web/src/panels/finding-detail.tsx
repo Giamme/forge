@@ -6,6 +6,7 @@ import { PathName } from '@/components/forge/path-name'
 import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
 import { KeyValue } from '@/components/key-value'
+import { Reading, Say } from '@/components/say'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useRuns } from '@/lib/live'
@@ -19,7 +20,7 @@ import { runHref } from '@/workbench/pages'
 import { FindingActions } from './finding-actions'
 import { FindingState } from './finding-parts'
 import { AddressLink } from './home-parts'
-import { Model, Say } from './library-parts'
+import { Model } from './library-parts'
 import { useFindingsPick } from './use-project'
 
 // What forge means by a state that its word alone does not say.
@@ -35,13 +36,7 @@ export function FindingPeek({ project }: { project: ProjectRow }) {
   const [findings, changed] = useFindings(project.id)
   const { picked } = useFindingsPick(project.id)
   const rows = findings.value?.rows
-  if (!rows) {
-    return (
-      <Say busy={findings.loading} alert={!!findings.error}>
-        {findings.error ? `forge could not read the findings: ${findings.error}.` : 'Reading the findings.'}
-      </Say>
-    )
-  }
+  if (!rows) return <Reading what="the findings" error={findings.error} />
   const finding = picked ? rows.find((row) => findingKey(row) === picked) : undefined
   return finding ? <FindingDetail key={picked} project={project} finding={finding} onChanged={changed} /> : <WhereTheyAre project={project} rows={rows} />
 }

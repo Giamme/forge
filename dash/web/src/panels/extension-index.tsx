@@ -3,6 +3,7 @@
 // commit. The extension is then off until its own card, read from the files installed, is accepted.
 import { useEffect, useState, type ReactNode } from 'react'
 import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -95,9 +96,7 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
       }
     >
       {state.busy === 'read' && (
-        <p aria-busy="true" className="m-0 text-body text-muted-foreground">
-          Reading the index.
-        </p>
+        <Reading what="the index" className="p-0" />
       )}
       {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read now ({index.note}); this is the copy kept from earlier.</p>}
       <Problem text={!state.about && state.error} />

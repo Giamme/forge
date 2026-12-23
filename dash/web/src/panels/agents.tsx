@@ -5,6 +5,7 @@
 import { Fragment, type CSSProperties } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -16,7 +17,7 @@ import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { useAddressPick } from '@/workbench/library-picks'
-import { Bar, Say } from './library-parts'
+import { Bar } from './library-parts'
 
 export default function AgentsPanel() {
   const { view, failure } = useAgentsView()
@@ -35,7 +36,6 @@ export default function AgentsPanel() {
     commands.openPanel('agent-editor')
   }
 
-  if (failure) return <Say alert>{`forge-ui's agents helpers did not load: ${failure}.`}</Say>
   const choices = (projects.value?.projects ?? []).filter((p) => p.exists)
   const agents = listing.value?.agents ?? []
   const yours = agents.filter((a) => a.level !== 'repo')
@@ -80,9 +80,7 @@ export default function AgentsPanel() {
         </Button>
       </Bar>
       {!view || !listing.value ? (
-        <Say busy={listing.loading} alert={!!listing.error}>
-          {listing.error ? `forge could not read the agents: ${listing.error}.` : 'Reading the agents.'}
-        </Say>
+        <Reading what="the agents" error={listing.error} failure={failure} />
       ) : !agents.length && !hidden.length && !project ? (
         <Empty>
           <EmptyIcon name="person" />
@@ -151,7 +149,7 @@ function Group({
           </span>
         )}
       </div>
-      {agents.length === 0 && empty && <p className="m-0 px-3 py-2.5 text-body text-muted-foreground">{empty}</p>}
+      {agents.length === 0 && empty && <Say>{empty}</Say>}
       <ul className="m-0 list-none p-0">
         {agents.map((agent) => {
           const key = agentKey(agent)

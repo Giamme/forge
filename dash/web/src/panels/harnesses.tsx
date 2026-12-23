@@ -6,6 +6,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -66,9 +67,7 @@ export default function HarnessesPanel(_props: PanelProps) {
       {report ? (
         <Body report={report} narrow={narrow} usage={usage} />
       ) : (
-        <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
-          Looking for the harnesses.
-        </p>
+        <Say aria-busy="true">Looking for the harnesses.</Say>
       )}
     </div>
   )
@@ -302,7 +301,7 @@ function Footer({ report, usageDetail, onMarket }: { report: Report; usageDetail
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-2 mono-meta text-muted-foreground">
       <span title={looked.length ? looked.join('\n') : undefined}>
-        looked in PATH{looked.length ? ` and ${looked.length} known ${looked.length === 1 ? 'folder' : 'folders'}` : ''}
+        Looked in PATH{looked.length ? ` and ${looked.length} known ${looked.length === 1 ? 'folder' : 'folders'}` : ''}
       </span>
       {report.doctor && <span className="text-warn-ink">{report.doctor}</span>}
       {usageDetail && <span className="text-warn-ink">{usageDetail}</span>}

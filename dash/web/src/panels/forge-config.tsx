@@ -7,6 +7,7 @@ import { useId, useMemo, useState, type ReactNode } from 'react'
 import { CommandLine } from '@/components/command-line'
 import { CopyKey } from '@/components/copy-key'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -22,7 +23,7 @@ import { useProjects, type ProjectRow } from '@/lib/projects'
 import { useProfileUse } from '@/lib/setup'
 import { cn, shellWord } from '@/lib/utils'
 import { TextLink } from './home-parts'
-import { Choices, Say } from './library-parts'
+import { Choices } from './library-parts'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 import { UnreadConfig } from './unread-config'
 
@@ -63,8 +64,7 @@ export default function ForgeConfigPanel() {
     again()
   }
 
-  if (!show.value && show.error) return <Say alert>Could not read forge's configuration: {show.error}</Say>
-  if (!show.value || (asked && !root)) return <Say busy>Reading forge's configuration.</Say>
+  if (!show.value || (asked && !root)) return <Reading what="the configuration" error={show.value ? null : show.error} />
   const change = { project: root, known: knownOf(show.value), onChanged: changed }
   const own = shown.filter((row) => row.group === 'repo')
   return (

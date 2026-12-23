@@ -8,6 +8,7 @@ import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -29,7 +30,6 @@ import { projectEntries } from '@/workbench/row-entries'
 import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
 import { AddressLink } from './home-parts'
-import { Say } from './library-parts'
 
 const LAST = 12 // how many of a project's last runs show how they ended
 
@@ -70,13 +70,7 @@ export default function ProjectsPanel() {
     picked,
   )
 
-  if (!projects) {
-    return (
-      <Say busy={list.loading} alert={!!list.error}>
-        {list.error ? `forge could not list the projects: ${list.error}.` : 'Reading the projects.'}
-      </Say>
-    )
-  }
+  if (!projects) return <Reading what="the projects" error={list.error} />
   if (!projects.length) return <AreaEmpty area="projects" className="h-full" />
   return (
     <div data-slot="projects" className="flex h-full min-h-0 flex-col">

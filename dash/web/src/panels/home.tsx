@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { useRunsRead } from '@/lib/live'
 import { inAll, type Need } from '@/lib/needs'
@@ -57,9 +58,7 @@ export default function HomePanel() {
             <NextRunComposer label="Goal for a new run" placeholder="What should Forge build? A sentence, or a short spec." />
           </section>
           {!settled ? (
-            <p className="m-0 px-3.5 py-3 text-body text-muted-foreground" aria-busy="true">
-              Reading forge&apos;s runs.
-            </p>
+            <Reading what="the runs" className="px-3.5" />
           ) : none ? (
             <>
               <WaysToStart />
@@ -115,9 +114,7 @@ function Results({ runs, now }: { runs: RunSummary[] | undefined; now: number })
   return (
     <Section title="Recent results" action={<More href="#/runs/all">All runs</More>}>
       {!runs?.length ? (
-        <p className="m-0 px-3 py-3 text-[13px] text-muted-foreground" aria-busy={!runs || undefined}>
-          {runs ? 'No run has ended yet.' : "Reading forge's runs."}
-        </p>
+        runs ? <Say>No run has ended yet.</Say> : <Reading what="the runs" />
       ) : (
         <ul className="m-0 grid list-none grid-cols-1 p-1.5 @[760px]/section:grid-cols-[minmax(0,1fr)_auto_auto_auto_auto_auto] @[760px]/section:gap-x-5">
           {runs.slice(0, RECENT).map((run) => (

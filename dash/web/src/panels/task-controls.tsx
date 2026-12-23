@@ -11,6 +11,7 @@ import { Markdown } from '@/components/forge/markdown'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
+import { Reading, Say } from '@/components/say'
 import { WordKey } from '@/components/word-key'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
@@ -56,7 +57,7 @@ import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelecti
 import { PieceKeys } from '@/workbench/Pieces'
 import { PieceSections } from '@/workbench/PieceSections'
 import { usePlaced } from '@/workbench/use-pieces'
-import { Bank, Labelled, Note, SetField, Spec, Why } from './controls-parts'
+import { Bank, Labelled, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
 import { RunChain } from './chain-parts'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
@@ -69,14 +70,14 @@ export default function TaskControlsPanel() {
   const [picked] = usePickToDraw()
   const data = useControls(picked.run)
   const run = data.run.value
-  if (!run) return <Note busy={data.run.loading}>{data.run.error ? `forge could not read this run: ${data.run.error}.` : 'Reading the run.'}</Note>
+  if (!run) return <Reading what="the run" error={data.run.error} />
   const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToShow(run)
   return (
     <div data-slot="task-controls" className="h-full min-h-0 overflow-auto">
       {task ? (
         <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} controls={data.controls.value} again={data.again} />
       ) : picked.task ? (
-        <Note>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Note>
+        <Say>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Say>
       ) : (
         <RunPage run={run} />
       )}
@@ -99,7 +100,7 @@ function RunPage({ run }: { run: RunDetail }) {
   const now = useNow(60_000) / 1000
   const totals = totalsOf(run, now)
   const more = beyondGoal(run)
-  if (!run.tasks.length) return <Note>This run has no task yet: they come with its plan.</Note>
+  if (!run.tasks.length) return <Say>This run has no task yet: they come with its plan.</Say>
   return (
     <div data-slot="details-run">
       <div className="flex flex-col gap-3 p-3">

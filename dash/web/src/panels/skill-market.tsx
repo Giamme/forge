@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,7 +13,7 @@ import { Market, usePickedSkill, useSkillsVersion, useSkillsView, type MarketEnt
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { Bar, Foot, Say } from './library-parts'
+import { Bar, Foot } from './library-parts'
 
 export default function SkillMarketPanel() {
   const { view, failure } = useSkillsView()
@@ -25,13 +26,7 @@ export default function SkillMarketPanel() {
   const commands = useCommands()
   const now = useNow(60_000)
 
-  if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
-  if (!view || !market.value)
-    return (
-      <Say busy={market.loading} alert={!!market.error}>
-        {market.error ? `forge could not read the marketplace: ${market.error}.` : 'Reading the marketplace index.'}
-      </Say>
-    )
+  if (!view || !market.value) return <Reading what="the marketplace" error={market.error} failure={failure} />
   const m = market.value
   const shown = view.filterMarket(m.skills, text)
   const open = (entry: MarketEntry) => {

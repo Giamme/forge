@@ -7,6 +7,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Spec } from '@/components/forge/spec'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -20,7 +21,7 @@ import { bool, obj, optional, str } from '@/lib/shape'
 import { ago, useNow } from '@/lib/time'
 import { NoProject } from '@/workbench/PickInPlace'
 import { SpecField } from './chat-parts'
-import { Say, Setting } from './library-parts'
+import { Setting } from './library-parts'
 import { Proposals } from './triage-proposals'
 import { useProjectHere } from './use-project'
 
@@ -59,9 +60,7 @@ function Triage({ project }: { project: ProjectRow }) {
   if (!triage.value) {
     return (
       <div data-slot="triage">
-        <Say busy={triage.loading} alert={!!triage.error}>
-          {triage.error ? `forge could not read the triage: ${triage.error}.` : 'Reading the triage.'}
-        </Say>
+        <Reading what="the triage" error={triage.error} />
       </div>
     )
   }

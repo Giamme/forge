@@ -391,7 +391,7 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
     <>
       <SideRow href="#/runs/all" label="All runs" icon="list" current={r?.page.id === 'runs/all'} meta={all ? String(all.length) : undefined} />
       {!all ? (
-        <Say busy={runs.loading}>{runs.loading ? "Reading forge's runs." : 'No runs to list.'}</Say>
+        <Say busy={runs.loading}>{runs.loading ? 'Reading the runs.' : 'No runs to list.'}</Say>
       ) : !all.length && !making.length ? (
         <AreaEmpty area="runs" compact />
       ) : (

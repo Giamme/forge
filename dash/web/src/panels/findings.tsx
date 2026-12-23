@@ -8,6 +8,7 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Severity } from '@/components/forge/severity'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -41,7 +42,7 @@ import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
 import { FindingActions } from './finding-actions'
 import { FindingState } from './finding-parts'
-import { Bar, Choices, Foot, Model, Say } from './library-parts'
+import { Bar, Choices, Foot, Model } from './library-parts'
 import { useFindingsPick, useProjectHere } from './use-project'
 
 const GRID = 'findings' // the settings key of its columns
@@ -177,9 +178,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
       )}
       <div className="min-h-0 flex-1">
         {!findings.value ? (
-          <Say busy={findings.loading} alert={!!findings.error}>
-            {findings.error ? `forge could not read the findings: ${findings.error}.` : 'Reading the findings.'}
-          </Say>
+          <Reading what="the findings" error={findings.error} />
         ) : (
           <DataGrid
             table={table}

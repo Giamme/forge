@@ -39,7 +39,7 @@ const options = (list: HTMLElement) => within(list).getAllByRole('option').map((
 describe('Runs', () => {
   it('lists the runs at work first, then those that wait on you, then the rest; All adds the older ones', async () => {
     const m = await renderPanel(<RunsPanel />)
-    expect(screen.getByText("Reading forge's runs.")).toBeInTheDocument()
+    expect(screen.getByText('Reading the runs.')).toBeInTheDocument()
     m.send('runs', { runs: RUNS() })
     const list = screen.getByRole('listbox', { name: 'Runs' })
     expect(options(list)).toEqual(['work', 'ask', 'web'])
@@ -193,11 +193,11 @@ describe('the table of All runs', () => {
     expect(openRun).toHaveBeenCalledWith('old')
   })
 
-  it('says that there is no run, and what forge said when it could not list them', async () => {
+  it('says that there is no run, and what forge said when it could not read them', async () => {
     const m = await renderPanel(<EveryRunPanel />)
-    expect(screen.getByText("Reading forge's runs.")).toBeInTheDocument()
+    expect(screen.getByText('Reading the runs.')).toBeInTheDocument()
     m.event('runs', { seq: 1, at: Date.now(), error: 'forge-ui stopped' })
-    expect(screen.getByText('forge could not list the runs: forge-ui stopped.')).toBeInTheDocument()
+    expect(screen.getByText('forge could not read the runs: forge-ui stopped.')).toBeInTheDocument()
     m.send('runs', { runs: [] })
     expect(screen.getByText('No runs yet')).toBeInTheDocument()
   })

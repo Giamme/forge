@@ -4,6 +4,7 @@
 import { CommandLine } from '@/components/command-line'
 import { PathName } from '@/components/forge/path-name'
 import { KeyValue } from '@/components/key-value'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { useWorktrees, useWorktreesView, type WorktreeRow, type WorktreesView } from '@/lib/housekeeping'
 import { useAppStatus, useRuns } from '@/lib/live'
@@ -14,7 +15,7 @@ import { useCommands } from '@/workbench/context'
 import { runHref } from '@/workbench/pages'
 import { terminalFor } from '@/workbench/terminal-for'
 import { AddressLink } from './home-parts'
-import { Copy, Say } from './library-parts'
+import { Copy } from './library-parts'
 import { usePickedWorktree } from './use-project'
 import { worktreeName } from './worktree-name'
 import { WorktreeState } from './worktree-parts'
@@ -23,13 +24,7 @@ export function WorktreePeek({ project }: { project: ProjectRow }) {
   const { view, failure } = useWorktreesView()
   const { live } = useWorktrees(0)
   const [picked] = usePickedWorktree()
-  if (!view || !live.value) {
-    return (
-      <Say busy={!failure && !live.error} alert={!!failure || !!live.error}>
-        {failure ? `Could not load forge-ui's worktree rules: ${failure}` : live.error ? `Could not read the worktrees: ${live.error}` : 'Reading the worktrees.'}
-      </Say>
-    )
-  }
+  if (!view || !live.value) return <Reading what="the worktrees" error={live.error} failure={failure} />
   const rows = live.value.rows.filter((row) => sameFolder(row.repo, project.root))
   const row = rows.find((r) => r.path === picked)
   return row ? <WorktreeDetail view={view} row={row} /> : <States view={view} rows={rows} />

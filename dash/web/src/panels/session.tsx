@@ -11,6 +11,7 @@ import { LogRow } from '@/components/forge/log-row'
 import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
 import { MessageLine } from '@/components/message-line'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -34,27 +35,19 @@ const POLL = 2500 // ms from one answer to the next read of a log being written
 const enc = encodeURIComponent
 
 // What the panel says where no agent has said anything.
-const QUIET = 'm-auto max-w-[56ch] text-center text-body text-balance text-muted-foreground'
-
-function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={busy || undefined}>
-      {children}
-    </p>
-  )
-}
+const QUIET = 'm-auto max-w-[56ch] p-0 text-center text-balance'
 
 export default function SessionPanel() {
   const [picked, selection] = usePickToDraw()
   const live = useRun(picked.run)
   const run = live.value
-  if (!run) return <Note busy={live.loading}>{live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}</Note>
+  if (!run) return <Reading what="the run" error={live.error} />
   const reviews = picked.task ? [] : reviewsToRead(run)
   if (reviews.length) return <Session key={`${run.key}:review`} run={run} task={null} name="Final review" steps={reviews} />
   const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToRead(run)
   if (!task) {
     if (!picked.task) return <PickTask run={run} what="Session" />
-    return <Note>{picked.task} is not a task of this run: a subtask's sessions are in its own plan.</Note>
+    return <Say>{picked.task} is not a task of this run: a subtask's sessions are in its own plan.</Say>
   }
   const busy = run.tasks.filter(atWork)
   return (
@@ -120,7 +113,7 @@ function Session({ run, task, name, steps, others }: { run: RunDetail; task: Tas
         <SessionLog key={step.id} run={run} name={name} step={step} />
       ) : (
         <div className="flex min-h-0 flex-1 overflow-auto px-3.5 py-2.5">
-          <p className={QUIET}>{task && <NoSession run={run} task={task} />}</p>
+          <Say className={QUIET}>{task && <NoSession run={run} task={task} />}</Say>
         </div>
       )}
       {task && <SayLine run={run} task={task} />}
@@ -169,20 +162,16 @@ function SessionLog({ run, name, step }: { run: RunDetail; name: string; step: E
   const unread = running ? sent.filter((one) => one.step === step.id && !transcript?.events.some((event) => event.kind === 'steer' && event.text?.trim() === one.text)) : NONE
   const { lines, earlier } = useMemo(() => (transcript ? transcriptLines(transcript) : { lines: [], earlier: 0 }), [transcript])
   const { follow, setFollow, log } = useFollowEnd(box, `session:${run.key}:${step.id}`, unread.length ? `${lines.length} ${unread.length}` : lines)
-  const empty = !transcript
-    ? live.error
-      ? `forge could not read this log: ${live.error}.`
-      : 'Reading the log.'
-    : transcript.events.length
-      ? null
-      : running
-        ? 'Nothing logged yet: the agent has just started.'
-        : transcript.source === 'none'
-          ? 'No log was kept for this step.'
-          : 'Its log holds no conversation.'
+  const empty = !transcript || transcript.events.length
+    ? null
+    : running
+      ? 'Nothing logged yet: the agent has just started.'
+      : transcript.source === 'none'
+        ? 'No log was kept for this step.'
+        : 'Its log holds no conversation.'
   const warning = transcript?.events.length ? transcript.warnings[0] : undefined
   // The glass is for what an agent says: a log that never came, or was not kept, leaves the panel as it is.
-  const silent = !!empty && !running && (!!transcript || !!live.error)
+  const silent = transcript ? !!empty && !running : !!live.error
   return (
     // In a tile too low for it the log ends where the field below it begins.
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -206,11 +195,8 @@ function SessionLog({ run, name, step }: { run: RunDetail; name: string; step: E
         {lines.map((line) => (
           <LogRow key={line.key} line={line} />
         ))}
-        {empty && (
-          <p className={silent ? QUIET : 'm-0 text-glass-dim'} aria-busy={(!transcript && !live.error) || undefined}>
-            {empty}
-          </p>
-        )}
+        {!transcript && <Reading what="the log" error={live.error} className={cn('p-0', !live.error && 'text-glass-dim')} />}
+        {empty && <Say className={silent ? QUIET : 'p-0 text-glass-dim'}>{empty}</Say>}
         {unread.map((one, i) => (
           <LogRow key={`sent:${i}`} line={{ label: 'you', labelTone: 'dim', text: `${one.text}\n(it reads this at its next step)`, tone: 'dim' }} />
         ))}

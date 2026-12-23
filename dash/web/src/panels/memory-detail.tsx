@@ -2,10 +2,10 @@
 // checkouts it is kept.
 import { PathName } from '@/components/forge/path-name'
 import { KeyValue } from '@/components/key-value'
+import { Reading } from '@/components/say'
 import { ScrollBox } from '@/components/scroll-pre'
 import { Progress } from '@/components/ui/progress'
 import { CATEGORIES, CATEGORY_HEAD, linesOf, ROLES, TOLD, useMemories, type Category, type MemorySource, type ProjectRow, type Role } from '@/lib/projects'
-import { Say } from './library-parts'
 
 const ROLE_NAME: Record<Role, string> = { planner: 'Planner', dwarf: 'Dwarves', qa: 'Reviewers' }
 
@@ -20,13 +20,7 @@ function held(source: MemorySource): string {
 export function MemoryPeek({ project }: { project: ProjectRow }) {
   const [memories] = useMemories(project.id)
   const value = memories.value
-  if (!value) {
-    return (
-      <Say busy={memories.loading} alert={!!memories.error}>
-        {memories.error ? `forge could not read the memories: ${memories.error}.` : 'Reading the memories.'}
-      </Say>
-    )
-  }
+  if (!value) return <Reading what="the memories" error={memories.error} />
   const main = value.sources.find((source) => source.root) ?? value.sources[0]
   const lines = main ? linesOf(main) : 0
   const most = main?.max_lines ?? 0

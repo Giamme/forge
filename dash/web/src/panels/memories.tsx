@@ -6,6 +6,7 @@
 import { useCallback, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -38,7 +39,7 @@ import {
 import { ago, useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
-import { Bar, Choices, Foot, Label, Say } from './library-parts'
+import { Bar, Choices, Foot, Label } from './library-parts'
 import { MemoryLines } from './memory-lines'
 import { useProjectHere } from './use-project'
 
@@ -107,9 +108,7 @@ function Memory({ project: { id }, projects }: { project: ProjectRow; projects: 
       {adding && <AddForm project={id} onDone={() => (setAdding(false), changed())} onLeave={() => (add.current?.focus(), setAdding(false))} />}
       <div className="min-h-0 flex-1 overflow-auto">
         {!memories.value ? (
-          <Say busy={memories.loading} alert={!!memories.error}>
-            {memories.error ? `forge could not read the memories: ${memories.error}.` : 'Reading the memories.'}
-          </Say>
+          <Reading what="the memories" error={memories.error} />
         ) : learnings.length === 0 && lines.length === 0 ? (
           <Empty>
             <EmptyIcon name="book" />

@@ -3,6 +3,7 @@
 import { useId, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Reading, Say } from '@/components/say'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { extensionIcon } from '@/lib/extension-icons'
@@ -10,7 +11,6 @@ import type { Extension } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
 import { STATES } from './extension-words'
 import { AddressLink } from './home-parts'
-import { Say } from './library-parts'
 import type { ExtensionHere } from './use-extension'
 
 export function ExtensionPlate({ extension, large = false }: { extension: Extension; large?: boolean }) {
@@ -54,7 +54,7 @@ export function Section({ title, count, about, keys, slot, children }: { title: 
 // address names one that is not here, or, away from its page, none is picked yet. A panel beside the page
 // leaves it to the page to say that there is no such extension, and where all of them are.
 export function NoExtension({ here, what, beside = false }: { here: ExtensionHere; what: string; beside?: boolean }) {
-  if (here.loading) return <Say busy>Reading the extensions.</Say>
+  if (here.loading) return <Reading what="the extensions" />
   if (here.slug && beside) return <Say>There is no such extension, so nothing to show here.</Say>
   if (here.slug)
     return (

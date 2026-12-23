@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
+import { Reading } from '@/components/say'
 import { useModels, useSharedScan } from '@/lib/model-scan'
 import { choicesOf } from '@/lib/profile-draft'
 import { lackOf, profileWords, standingOf, type Lack } from '@/lib/profile-words'
@@ -48,9 +49,7 @@ export function ModelStep({ setup, onHarnesses }: { setup: { value?: Setup; erro
         </div>
       )}
       {!setup.error && !setup.value && (
-        <p aria-busy="true" className="m-0 text-body text-muted-foreground">
-          Reading forge's profiles.
-        </p>
+        <Reading what="the profiles" className="p-0" />
       )}
       {setup.value && (
         <>

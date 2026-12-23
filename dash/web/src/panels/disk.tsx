@@ -5,6 +5,8 @@
 // run said what it frees.
 import { useMemo, useState, type ReactNode } from 'react'
 import { CopyKey } from '@/components/copy-key'
+import { Problem } from '@/components/problem'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useAsk } from '@/lib/ask'
@@ -20,7 +22,6 @@ import { projectHref, runHref } from '@/workbench/pages'
 import { KeptModels } from './extension-models'
 import { KeptOwnFiles } from './extension-own-files'
 import { AddressLink } from './home-parts'
-import { Say } from './library-parts'
 import { SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 
 const MOST = 8 // the projects and the runs listed: the largest
@@ -40,12 +41,7 @@ export default function DiskPanel() {
   const data = answer?.data ?? null
   const byRoot = useMemo(() => new Map((projects.value?.projects ?? []).map((p) => [p.root, p])), [projects.value])
 
-  if (!view) {
-    if (failure) return <Say alert>Could not load forge-ui's disk report: {failure}</Say>
-    return <Say busy>Reading the disk report.</Say>
-  }
-  if (live.error && !answer) return <Say alert>Could not read the disk report: {live.error}</Say>
-  if (!answer) return <Say busy>Asking forge-ui…</Say>
+  if (!view || !answer) return <Reading what="the disk report" error={live.error} failure={failure} />
 
   const measuring = answer.state === 'measuring'
   const again = async () => {
@@ -96,7 +92,7 @@ export default function DiskPanel() {
         {measuring && !!answer.progress?.of && <Progress value={answer.progress.done / answer.progress.of} aria-label="Measured" />}
         {data && <CanGo bytes={view.summary(data).reclaimable} view={view} onCompact={() => compact({ all: true })} />}
       </section>
-      {(answer.state === 'error' || answer.state === 'unavailable') && <Say alert>Could not measure: {answer.error || 'unknown error'}.</Say>}
+      {(answer.state === 'error' || answer.state === 'unavailable') && <Problem text={`The disk could not be measured: ${answer.error || 'forge does not say why'}`} className="px-3 py-3" />}
       {!data && !measuring && answer.state === 'ready' && <Say>forge has nothing on disk to measure.</Say>}
       {data && (
         <>

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useRuns } from '@/lib/live'
@@ -67,11 +68,9 @@ export default function RunsPanel() {
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {runs.loading ? (
-          <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
-            Reading forge's runs.
-          </p>
-        ) : !all?.length ? (
+        {!all ? (
+          <Reading what="the runs" error={runs.error} />
+        ) : !all.length ? (
           <Empty className="min-h-full">
             <EmptyIcon name="pulse" />
             <EmptyTitle>No runs yet</EmptyTitle>

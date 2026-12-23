@@ -3,6 +3,7 @@
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { KeyValue } from '@/components/key-value'
+import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, type Task } from '@/lib/forge'
@@ -23,13 +24,7 @@ export function RunPeek({ run }: { run: string | null }) {
   const commands = useCommands()
   const now = useNow(1000)
   const detail = live.value
-  if (!detail) {
-    return (
-      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={live.loading}>
-        {live.error ? `forge could not read this run: ${live.error}.` : 'Reading the run.'}
-      </p>
-    )
-  }
+  if (!detail) return <Reading what="the run" error={live.error} />
   const state = RUN_STATES[runState(detail)]
   const totals = totalsOf(detail, now / 1000)
   return (
