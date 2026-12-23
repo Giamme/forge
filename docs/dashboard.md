@@ -561,9 +561,9 @@ you were not looking at, a newer harness, and forge's data going down. **Clear**
 looking at a terminal reads its note.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
-also shows as a toast, and as a system notification when you allow them. The app tells each thing once. With
-system notifications on, your system also tells you that an AI waits for you to confirm a change, while no
-window of the app is in front.
+also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
+as a system notification when you allow them. The app tells each thing once. With system notifications on, your
+system also tells you that an AI waits for you to confirm a change, while no window of the app is in front.
 
 ## Read-only mode
 
