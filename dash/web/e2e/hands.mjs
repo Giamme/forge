@@ -164,3 +164,19 @@ export async function tabThrough(page, element) {
   }
   return { after: met.last, before: met.first }
 }
+
+// oneStepBehind is how many parts of a page still have the value from before right after one is set. With less motion
+// there must be none: a rule that shortens every transition gives one to each part that had none, and what sets
+// something and measures it at once then measures the step before.
+export const oneStepBehind = (page, parts = 'body *') =>
+  page.evaluate(
+    (parts) =>
+      [...document.querySelectorAll(parts)].filter((part) => {
+        const before = part.style.paddingTop
+        part.style.paddingTop = '13px'
+        const now = getComputedStyle(part).paddingTop
+        part.style.paddingTop = before
+        return now !== '13px'
+      }).length,
+    parts,
+  )

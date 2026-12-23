@@ -250,6 +250,14 @@ class DuTests(StorageCase):
         self.assertEqual(result['removed'], [])
         self.assertNotIn('Fractal', text)
 
+    def test_du_does_not_wait_for_a_pipe_in_the_place_of_a_file(self):
+        (self.plan / 'run_id').unlink()
+        os.mkfifo(self.plan / 'run_id')
+        done = subprocess.run([sys.executable, str(DU), '--all', '--json'], env=self.env, cwd=self.root,
+                              capture_output=True, text=True, timeout=20)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([run['path'] for run in json.loads(done.stdout)['runs']], [str(self.plan)])
+
     def test_du_reports_what_the_removed_fractal_runtime_left_and_never_deletes_it(self):
         # forge 0.23 removed Fractal: its state dir is reported with the command that deletes it, and stays.
         state = self.root / 'state'

@@ -2,11 +2,14 @@ package extensions
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -184,6 +187,50 @@ func TestASoundIsWrittenWithItsCaptions(t *testing.T) {
 		}
 		if _, ok := FileTypes[filepath.Ext(name)]; !ok {
 			t.Errorf("%s is no file type that a page is given", name)
+		}
+	}
+}
+
+// A name may hold what means something in an address: a page loads the file by the href it is given all the same.
+func TestAFileOfAnyNameHasAnAddress(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("drawing", drawing, "index.html")
+	names := []string{"logo 50%.svg", "a#b.svg", "%2e%2e.svg", "caffè è più.svg"}
+	if runtime.GOOS != "windows" {
+		names = append(names, "what?.svg", "new\nline.svg")
+	}
+	for _, name := range names {
+		put(t, filepath.Join(l.project, "design", "set #1", name), square)
+	}
+	for folder, at := range map[string]string{".": "design/set #1/", "design": "set #1/"} {
+		a, err := l.call(e.Key, "files.list", `{"folder": "`+folder+`", "path": "`+strings.TrimSuffix(at, "/")+`"}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed := resultOf[struct {
+			Entries []FileEntry `json:"entries"`
+		}](t, a).Entries
+		if len(listed) != len(names) {
+			t.Fatalf("listed in %s: %+v", folder, listed)
+		}
+		for _, file := range listed {
+			if name := strings.TrimPrefix(file.Path, at); !slices.Contains(names, name) {
+				t.Errorf("listed %q", file.Path)
+			}
+			address, err := url.Parse(file.Href + "?v=1")
+			if err != nil || address.Path != "~project/design/set #1/"+strings.TrimPrefix(file.Path, at) || address.RawQuery != "v=1" || address.Fragment != "" {
+				t.Errorf("%q loads from %q (%v)", file.Path, file.Href, err)
+				continue
+			}
+			if f, err := l.m.ProjectFile(e, "", strings.TrimPrefix(address.Path, "~project/")); err != nil {
+				t.Errorf("%q is not served: %v", file.Path, err)
+			} else {
+				f.Close()
+			}
+			told, _ := json.Marshal(map[string]string{"folder": folder, "path": file.Path})
+			if a, err := l.call(e.Key, "files.read", string(told)); err != nil || resultOf[map[string]any](t, a)["href"] != file.Href {
+				t.Errorf("read %q: %+v %v, want the address %q", file.Path, a, err, file.Href)
+			}
 		}
 	}
 }

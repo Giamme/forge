@@ -69,6 +69,18 @@ describe('a board', () => {
     await expect(Board.open(project.bridge, 'old')).rejects.toMatchObject({ kind: 'unavailable' })
   })
 
+  it('has its files from where they are told to load, whatever its name holds', async () => {
+    // An AI at work in another project: its files have an address of their own.
+    const { list } = project.bridge.files
+    project.bridge.files.list = async (asked) => {
+      const { entries } = await list(asked)
+      return { entries: entries.map((entry) => (entry.href ? { ...entry, href: `~projects/0a1b/design/boards/${entry.href}` } : entry)) }
+    }
+    project.put('Shop #2 50%/board.json', BOARD)
+    project.put('Shop #2 50%/assets/logo.png', new Uint8Array(3))
+    expect((await Board.open(project.bridge, 'Shop #2 50%')).address('assets/logo.png')).toMatch(/^~projects\/0a1b\/design\/boards\/Shop%20%232%2050%25\/assets\/logo\.png\?v=\d+$/)
+  })
+
   it('says what it cannot draw and draws the rest', async () => {
     project.put('shop/board.json', BOARD.replace('frames/home.html", "x": 0', '../../etc/x.html", "x": 0'))
     expect(await board.follow()).toEqual(new Set(['board.json']))
