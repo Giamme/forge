@@ -301,8 +301,14 @@ const model = await forge.models.open('tracer')        // once it is ready
 const weights = await fetch(model.file('model.onnx'))  // with ranges
 ```
 
-`forge.models.device()` says what this window can run one on. The extension's page under Manage lists its
-models with the room they take, and deletes them.
+`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name and
+largest buffer, and how many GB of memory the computer has. No page can ask how much of it a graphics card has.
+
+macOS and Windows take a graphics card away from who keeps it for too long at once. Hand a slow card its work in
+portions of a few hundredths of a second, as Imagine does (`dash/extensions/imagine/engine/portions.js`): the
+screen stays quick meanwhile, and Stop works at once.
+
+The extension's page under Manage lists its models with the room they take, and deletes them.
 
 ## Programs on your computer
 
@@ -514,11 +520,12 @@ An extension that is for a kind of file, whatever folder it is in, names the kin
 "permissions": { "files": { "read": ["png", "jpg"], "write": ["svg"] } }
 ```
 
-`files.*` then takes those files under the folder `"."`, with their path from the project's root, one file
-at a time. A listing has what git knows or would take in, so nothing that git ignores. The kinds are
-pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt` to read only: never one
-that is run, built from or taken as instructions. An `.svg` written this way may not bring a script, a handler
-or a `javascript:` address that the file did not have.
+`files.*` then takes those files under the folder `"."`, with their path from the project's root, one file at a
+time. A listing has what git knows or would take in, so nothing that git ignores. In a project that takes longer
+than ten seconds to look through it has what git knows, and says `late: true`: tell your user that some may be
+missing. The kinds are pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt`
+to read only: never one that is run, built from or taken as instructions. An `.svg` written this way may not
+bring a script, a handler or a `javascript:` address that the file did not have.
 
 **Files of its own.** What an extension made or fetched and no project has yet, such as a picture that nobody has
 chosen, goes into the folder `~own`, with the capability `own-files`:
@@ -546,9 +553,9 @@ const { openers } = await forge.ui.openers({ extension: 'ci', panel: 'ci' })
 if (openers.length) button.onclick = () => forge.ui.open({ extension: 'ci', panel: 'ci', context: { run: '812', job: '4401' } })
 ```
 
-`openers` is empty while that extension is not there or off: leave the key out then. The page that opens gets
-`{context, from}`, with `from` as `github/github`. Whatever another extension sends is a wish: look it up, show
-it, and change nothing because of it.
+`openers` is empty while that extension is not there or off: leave the key out then, and ask again when you hear
+`openers.changed`. The page that opens gets `{context, from}`, with `from` as `github/github`. Whatever another
+extension sends is a wish: look it up, show it, and change nothing because of it.
 
 A page shown in a colour scheme also tells the page around it where it is, with a window message:
 `{forge: 'page', path, title}` when a page shows, `{forge: 'away', href}` for a link out of the folders,
@@ -715,11 +722,12 @@ A page has the keyboard as soon as somebody opens it with a click, from Ctrl K o
 work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
 field of yours there, and what is typed next lands in it.
 
-Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel. A text field keeps all that
-writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac everything with Option or Control. Tab
-goes through a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
-rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and in a dialog Tab goes
-round. When a menu or a question of the app is closed, the focus is back where it was.
+A key that your page does not handle goes to the app when it is one of the app's, so Ctrl K and Alt ← work with the
+focus in a panel. Every other stays with the browser, which finds and reloads with them; only Ctrl S does nothing. A
+text field keeps all that writes or edits in it, Ctrl and an arrow or Backspace among it, and on a Mac everything with
+Option or Control. Tab goes through a panel's page where the panel shows: from its tab into its first control, and on
+past its last one to the rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and
+in a dialog Tab goes round. When a menu or a question of the app is closed, the focus is back where it was.
 
 What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
 that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
@@ -1233,7 +1241,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
-| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions and the settings; the picked project and run when runs is granted |
+| `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
 | `runs.get` | runs | the page | One run with its tasks: {run} |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
@@ -1254,7 +1262,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.menu` | none | the page | The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it |
 | `ui.confirm` | none | the page | Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed} |
 | `ui.prompt` | none | the page | Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled |
-| `ui.save` | none, after a click | the page | Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
+| `ui.save` | none, after a click | the page | Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
 | `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
 | `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
 | `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
@@ -1274,16 +1282,16 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.fetch` | local | the page | Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json |
 | `local.stream` | local | the page | As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop |
 | `secrets.ask` | secrets, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
-| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
+| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. With late: true too, looking through the project took too long, and files that git does not have yet can be missing. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
 | `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most |
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused. With the version that files.read answered, or "" for a new file, it is refused as changed once somebody else wrote the file: files.update of the kit does both |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
 | `files.move` | folders | the app's server | Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go |
 | `files.remove` | folders | the app's server | Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good |
 | `files.restore` | folders | the app's server | Puts back what files.remove took: {folder, path, trash} |
-| `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files |
+| `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, which a very large project tells of after ten seconds or so, and "~own" for its own files |
 | `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
-| `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
+| `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}], memory}. memory is how many GB the computer has, where the app knows it; hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
 | `models.get` | none | the page | Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again |
 | `models.pause` | none | the page | Stops a model's download and keeps what came: {model} |
 | `jobs.start` | none | the page | Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id} |
@@ -1303,6 +1311,8 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | Event | Permission | What it carries |
 |---|---|---|
 | `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
+| `keys.changed` | none | The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser |
+| `openers.changed` | none | Another extension was turned on or off, or one of its pages came or went: ask ui.openers again |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
 | `page.left` | none | Nobody sees the page any more: its panel was closed, or another page of the app came in its place. It lives on until it has written what the person did last, a few seconds at most, and can only call files.*, store.* and ui.toast. The kit does what that takes: it leaves the field in use, and waits for what was typed. So this is for what has to stop, such as a sound |
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |

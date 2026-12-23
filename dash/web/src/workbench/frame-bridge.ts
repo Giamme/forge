@@ -30,12 +30,13 @@ import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
 import { hearPresses, pressedInFrame } from '@/lib/sounds'
 import { useCommands } from './context'
 import { didNotStart, joined, tellFrames } from './extension-frames'
-import { frameMethods, helloParams, stateOf, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
+import { appKeys, frameMethods, helloParams, openersNow, stateOf, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { PAGE_HERE } from './frame-tab'
 import { lastMoment } from './last-moment'
 import { PastProjects } from './past-projects'
 import { extensionPanelId } from './registry'
 import { FramePlace, Pulse } from './pulse'
+import { extensionPanelId, registry } from './registry'
 import { useStrayPresses, type PassedPress } from './stray-press'
 import { WatchedFolders } from './watched-folders'
 import { WholePage, type PageLoss } from './whole-page'
@@ -254,8 +255,8 @@ function useHello(
   }, [listen, whole])
 }
 
-// useFrameEvents sends what a frame gets unasked: theme.changed, and settings.changed after the user
-// changed them. A save in the extension's folder (forge dash ext dev, or an edit in place) changes its
+// useFrameEvents sends what a frame gets unasked: theme.changed, keys.changed when an extension with keys of its own came
+// or went, openers.changed when any did, and settings.changed after the user changed them. A save in the extension's folder (forge dash ext dev, or an edit in place) changes its
 // hash: the frame loads its page again (reload), and the page asks for a new hello.
 function useFrameEvents(connection: RefObject<Connection | null>, entry: Extension | undefined, reload: () => void) {
   useEffect(() => {
@@ -275,6 +276,20 @@ function useFrameEvents(connection: RefObject<Connection | null>, entry: Extensi
       cancelAnimationFrame(pending)
       stop()
     }
+  }, [connection])
+
+  useEffect(() => {
+    let last = JSON.stringify(appKeys())
+    let openers = openersNow()
+    return registry.subscribe(() => {
+      const keys = appKeys()
+      const text = JSON.stringify(keys)
+      if (text !== last) connection.current?.host.emit('keys.changed', { keys })
+      last = text
+      const now = openersNow()
+      if (now !== openers) connection.current?.host.emit('openers.changed', {})
+      openers = now
+    })
   }, [connection])
 
   const settings = JSON.stringify(entry?.settings ?? {})

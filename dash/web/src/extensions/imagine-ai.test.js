@@ -1,6 +1,6 @@
 // The tools that Imagine gives an AI: what each does in the project and in the library, and what its answer says.
 import { readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
 import { drawing, imagineWorld, Painter, until, written } from './imagine-world.js'
 
@@ -167,6 +167,16 @@ describe('what there is', () => {
     expect(await call('pictures', { folder: 'docs' })).toContain('docs/spin.gif: 32 × 32, 510 bytes, it moves')
     expect(await call('pictures', { folder: 'src' })).toBe('There is no picture in src. New ones go to public/img.')
     expect(await call('pictures', { limit: 1 })).toContain('\nand 6 lighter ones')
+  })
+
+  it('is said to be not all, where it may not be', async () => {
+    const { list } = world.bridge.files
+    const listed = (more) => (world.bridge.files.list = async (what) => ({ ...(await list(what)), ...more }))
+    onTestFinished(() => (world.bridge.files.list = list))
+    listed({ truncated: true })
+    expect(await call('pictures')).toMatch(/\nThe project has more pictures than can be listed: these are 7 of them\.$/)
+    listed({ truncated: true, late: true })
+    expect(await call('pictures', { folder: 'src' })).toMatch(/^There is no picture in src\. .*\nThis project takes long to look through: some of its pictures may be missing here\.$/)
   })
 
   it('can be looked at, both kinds together', async () => {

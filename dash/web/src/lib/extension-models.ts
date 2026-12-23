@@ -28,6 +28,7 @@ export interface ModelState {
 export interface ModelList {
   models: ModelState[] | null
   unused: { files: number; bytes: number }
+  memory?: number // GB the computer has, 0 where that is not known
   read_only: boolean
 }
 

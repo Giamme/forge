@@ -69,6 +69,13 @@ describe('an AI finds its way', () => {
     expect(await call('drawings', { find: 'nothing like it' })).toContain('No drawing is called "nothing like it".')
   })
 
+  it('and hears when they may not be all, so that it does not draw one again that is there', async () => {
+    const { bridge, call } = studio({})
+    expect(await call('drawings')).toMatch(/^This project has no SVG files yet\./)
+    bridge.files.list = async () => ({ entries: [], truncated: true, late: true })
+    expect(await call('drawings')).toMatch(/^No SVG files were found\. .*\nThis project takes long to look through: some of its files may be missing here\.$/)
+  })
+
   it('to one of them, by its name, its path or the disk’s, and to what is in it', async () => {
     const { call } = studio({ ...SET, 'art/x.svg': LOGO, 'art/logo.svg': LOGO })
     for (const said of ['bell', 'Bell', 'src/icons/bell.svg', '/src/icons/bell', '/home/ada/shop/src/icons/bell.svg']) expect(await call('read', { drawing: said }), said).toMatch(/^src\/icons\/bell\.svg: 24 × 24, 2 shapes, \d+ bytes, in currentColor\n/)

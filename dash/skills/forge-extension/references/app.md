@@ -75,4 +75,6 @@ A picture goes along as a file: put it in `~own` (capability `own-files`) and na
   `:focus-within`, or an attribute that the page sets.
 - Every key has a tooltip with its shortcut (`data-tip`, `data-keys`). Ctrl K and the app's own shortcuts still
   work: handle only the keys you use, and call `preventDefault` only on those.
+- Listen for a press on the key, not on the icon or picture in it: what lies in a key leaves the pointer to the key, so
+  a press is not lost when its picture changes meanwhile. Only what has a `title` or a `data-tip` keeps it.
 - Nothing moves by itself, but for work the person asked for.

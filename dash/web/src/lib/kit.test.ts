@@ -2,6 +2,7 @@
 // client over a port, with the app's part played by the test. The kit is plain JavaScript served as it
 // is, so it is loaded here from its folder.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { frameChords } from '@/workbench/keys'
 
 interface Kit {
   forge: Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -33,6 +34,7 @@ beforeAll(async () => {
   const channel = new MessageChannel()
   app = channel.port1
   near = channel.port2
+  near.addEventListener('message', ({ data }) => data === 'is that all?' && near.postMessage('that was all'))
   app.onmessage = (event) => {
     if (event.data === 'that was all') return askers.shift()!()
     const data = event.data as { id: number; method: string; params: unknown }
@@ -41,7 +43,7 @@ beforeAll(async () => {
   const hello = {
     jsonrpc: '2.0',
     method: 'hello',
-    params: { nonce, version: 1, extension: { id: 'x', name: 'X' }, panel: 'p', theme: { mode: 'light', palette: 'slate', tokens: { module: 'white', 'bad name': 'x' } }, permissions: {}, settings: {} },
+    params: { nonce, version: 1, extension: { id: 'x', name: 'X' }, panel: 'p', keys: frameChords(), theme: { mode: 'light', palette: 'slate', tokens: { module: 'white', 'bad name': 'x' } }, permissions: {}, settings: {} },
   }
   window.dispatchEvent(new MessageEvent('message', { data: hello, source: window, ports: [channel.port2] }))
   await kit.forge.hello
@@ -51,8 +53,9 @@ afterAll(() => app.close())
 
 const answer = (id: number, result: unknown) => app.postMessage({ jsonrpc: '2.0', id, result })
 
-// heard waits until all has come that the kit has said so far. A timeout cannot tell: on a slow machine it ends first.
-const heard = () => new Promise<void>((done) => (askers.push(done), near.postMessage('that was all')))
+// heard waits until the kit has heard all that it was told, and all has come that it said. A timeout cannot tell: on a
+// slow machine it ends first.
+const heard = () => new Promise<void>((done) => (askers.push(done), app.postMessage('is that all?')))
 
 // shown says whether somebody sees the page, and waits until the kit has heard it.
 const shown = (visible: boolean) =>
@@ -67,8 +70,7 @@ const shown = (visible: boolean) =>
 // A page has eight calls on their way at most: what a test leaves without an answer would hold the next one's back.
 afterEach(async () => {
   await shown(true)
-  await heard()
-  for (const { id } of calls.splice(0)) answer(id, {})
+  for (await heard(); calls.length; await heard()) for (const { id } of calls.splice(0)) answer(id, {})
 })
 
 describe("the kit's client", () => {
@@ -101,6 +103,25 @@ describe("the kit's client", () => {
     await vi.waitFor(() => expect(calls).toHaveLength(10))
     answer(calls[9].id, { found: false })
     expect(await Promise.all(all)).toHaveLength(10)
+  })
+
+  it('says what this frame can run a model on, with the memory of the computer', async () => {
+    const adapter = { info: { vendor: 'apple', architecture: 'metal-3', isFallbackAdapter: false }, features: new Set(['shader-f16']), limits: { maxBufferSize: 4096, maxStorageBufferBindingSize: 2048 } }
+    vi.stubGlobal('navigator', { ...navigator, gpu: { requestAdapter: async () => adapter } })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const card = { gpu: true, software: false, name: 'apple metal-3', half: true, buffer: 4096, binding: 2048 }
+    const asks = async (says: (id: number) => void) => {
+      calls.length = 0
+      const device = kit.forge.models.device()
+      await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('models.list'))
+      says(calls.at(-1)!.id)
+      return device
+    }
+    const known = await asks((id) => answer(id, { models: [], memory: 8 }))
+    expect(known).toMatchObject({ ...card, memory: 8 })
+    const unknown = await asks((id) => app.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: 'the app is away', data: { kind: 'unavailable' } } }))
+    expect(unknown).toMatchObject(card)
+    expect(unknown).not.toHaveProperty('memory')
   })
 
   it('ends a call that cannot be sent, and goes on with the others', async () => {
@@ -541,7 +562,7 @@ describe("the kit's client", () => {
 
   it('sends a chord the page did not use to the app, and leaves typing alone', async () => {
     calls.length = 0
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }))
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true, cancelable: true }))
     await vi.waitFor(() => expect(calls.at(-1)).toMatchObject({ method: 'ui.key', params: { key: 'k', ctrl: true, repeat: false } }))
     answer(calls.at(-1)!.id, { handled: true })
     const input = document.createElement('input')
@@ -552,7 +573,7 @@ describe("the kit's client", () => {
     const copy = new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true })
     document.body.dispatchEvent(copy)
     expect(copy.defaultPrevented).toBe(false)
-    const used = new KeyboardEvent('keydown', { key: 'j', ctrlKey: true, bubbles: true, cancelable: true })
+    const used = new KeyboardEvent('keydown', { key: 'j', code: 'KeyJ', ctrlKey: true, bubbles: true, cancelable: true })
     used.preventDefault()
     document.body.dispatchEvent(used)
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -560,9 +581,12 @@ describe("the kit's client", () => {
     input.remove()
   })
 
-  it('leaves a field its own keys, and a Mac all but those with Cmd', () => {
-    const box = make('<textarea></textarea><p tabindex="0">Here</p><div></div>')
+  it('hands the app its own keys and leaves the browser its, a field too, and on a Mac all but those with Cmd', async () => {
+    const box = make('<textarea></textarea><p tabindex="0">Here</p><div></div><h1>A name</h1>')
     const field = box.querySelector('textarea')!
+    const text = box.querySelector('p')!
+    const name = box.querySelector('h1')!
+    Object.defineProperty(name, 'isContentEditable', { value: true }) // jsdom does not know it
     const inside = document.createElement('input')
     box.querySelector('div')!.attachShadow({ mode: 'open' }).append(inside)
     // stays says that the kit leaves a key to the browser, and does not hand it to the app.
@@ -576,19 +600,38 @@ describe("the kit's client", () => {
     expect(stays('ArrowLeft', { ...ctrl, shiftKey: true }), 'a word is picked').toBe(true)
     expect(stays('ArrowLeft', ctrl, inside), 'a field in a shadow').toBe(true)
     expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }), 'undo on a Russian keyboard').toBe(true)
-    expect(stays('k', ctrl), 'the palette').toBe(false)
-    expect(stays('b', ctrl), 'the sidebar').toBe(false)
-    expect(stays('ArrowRight', { altKey: true, shiftKey: true }), 'the next panel').toBe(false)
-    expect(stays('ArrowLeft', { ...ctrl, altKey: true, shiftKey: true }), 'a tab goes left').toBe(false)
-    expect(stays('ArrowLeft', ctrl, box.querySelector('p')!), 'outside of a field').toBe(false)
+    const [k, b, left, right] = ['KeyK', 'KeyB', 'ArrowLeft', 'ArrowRight'].map((code) => ({ code }))
+    for (const at of [field, inside, text]) {
+      expect(stays('k', { ...ctrl, ...k }, at), 'the palette').toBe(false)
+      expect(stays('b', { ...ctrl, ...b }, at), 'the sidebar').toBe(false)
+      expect(stays('ArrowRight', { altKey: true, shiftKey: true, ...right }, at), 'the next panel').toBe(false)
+      expect(stays('ArrowLeft', { ...ctrl, altKey: true, shiftKey: true, ...left }, at), 'a tab goes left').toBe(false)
+      expect(stays('ArrowLeft', { altKey: true, ...left }, at), 'back').toBe(false)
+      expect(stays('+', { ...ctrl, code: 'BracketRight' }, at), 'larger, on an Italian keyboard').toBe(false)
+      expect(stays('*', { ...ctrl, shiftKey: true, code: 'BracketRight' }, at), 'another sign of that key').toBe(true)
+      for (const key of ['r', 'f', 'p', 'c', 'v']) expect(stays(key, { ...ctrl, code: `Key${key.toUpperCase()}` }, at), key).toBe(true)
+      expect(stays('s', { ...ctrl, code: 'KeyS' }, at), 'the page as a file').toBe(false)
+    }
+    expect(stays('z', { ...ctrl, code: 'KeyZ' }, text), 'undo, outside of a field').toBe(false)
+    expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }, text), 'undo on a Russian keyboard, outside of a field').toBe(false)
+    expect(stays('b', { ...ctrl, ...b }, name), 'bold').toBe(true)
+    expect(stays('k', { ...ctrl, ...k }, name), 'the palette').toBe(false)
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     expect(stays('@', { altKey: true, code: 'KeyL' }), '@ on a German keyboard').toBe(true)
-    expect(stays('ArrowLeft', { altKey: true }), 'a word to the left').toBe(true)
-    expect(stays('k', ctrl), 'to the end of the line').toBe(true)
-    expect(stays('ArrowLeft', { metaKey: true }), 'the begin of the line').toBe(true)
-    expect(stays('k', { metaKey: true }), 'the palette on a Mac').toBe(false)
-    expect(stays('@', { altKey: true, code: 'KeyL' }, box.querySelector('p')!), 'outside of a field').toBe(false)
+    expect(stays('ArrowLeft', { altKey: true, ...left }), 'a word to the left').toBe(true)
+    expect(stays('k', { ...ctrl, ...k }), 'to the end of the line').toBe(true)
+    expect(stays('ArrowLeft', { metaKey: true, ...left }), 'the begin of the line').toBe(true)
+    expect(stays('k', { metaKey: true, ...k }), 'the palette on a Mac').toBe(false)
+    expect(stays('q', { metaKey: true, code: 'KeyQ' }, text), 'to quit').toBe(true)
     platform.mockRestore()
+    // An extension with a key of its own is turned on, and off again.
+    const own = { altKey: true, shiftKey: true, code: 'KeyG' }
+    const told = (keys: unknown[]) => (app.postMessage({ jsonrpc: '2.0', method: 'keys.changed', params: { keys } }), heard())
+    expect(stays('G', own, text)).toBe(true)
+    await told([...frameChords(), { code: 'KeyG', alt: true, shift: true }])
+    expect(stays('G', own, text)).toBe(false)
+    await told(frameChords())
+    expect(stays('G', own, text)).toBe(true)
     box.remove()
   })
 
