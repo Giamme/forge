@@ -266,7 +266,22 @@ Three things are for your page to do:
   holds is one for all of them.
 - Expect your page several times at once. Two of them may show the same document: each hears `files.changed`. One that
   waits behind another tab need not draw: `hello.visible` and `visible.changed` say so. If your tools ask which document is
-  open, a page tells them each time it gets the keyboard (`focus`), not only when it loads.
+  open, the page that the person came to last is the one to answer.
+
+`~kit/tabs.js` has what SVG Studio and Model do for this. Their page without a document has the overview, and the one of a
+tab has its document alone:
+
+```js
+import { cameLast, openTab, Tab } from './~kit/tabs.js'
+
+const notes = { panel: 'notes', title: nameOf, all: 'All notes', find: (path) => files.has(path), open: show, draw }
+const tab = hello.document ? new Tab(forge, hello.document, notes) : null
+
+menu.push({ title: 'Open in a new tab', run: () => openTab(forge, notes, path) }) // in the overview
+await tab?.show() // or, in the page's place, that it is not there any more, with a key to all of them
+const open = (path) => (tab && !tab.is(path) ? tab.other(path) : show(path)) // another one has a tab of its own
+cameLast(forge, hello, (last) => (answers = last)) // what an AI is told is open, only this page says while last is true
+```
 
 ## Chats with an agent of its own
 
@@ -776,7 +791,7 @@ A page comes in once, when it stands: the kit holds it back while it still asks 
 project, its state, its files) and while it draws, 400 ms at the most, so nobody sees it built up. A program, the
 network or a model takes longer: say in the page what it waits for.
 
-Beside it are fifteen modules, for a page that needs them:
+Beside it are sixteen modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -785,6 +800,7 @@ Beside it are fifteen modules, for a page that needs them:
 | `~kit/css.js` | a stylesheet with the place of everything in it, to change it as a person would |
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
+| `~kit/tabs.js` | [a document in a tab of its own](#several-documents-at-once): opening one, what its page needs, and which page the person came to last |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
 | `~kit/background.js` | what a page asks of the background page, in whichever window of the app that runs, and what it tells every page |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since; two changes of one text made into one |
@@ -1087,6 +1103,10 @@ pulled and its colours are set on the drawing itself (`G`). A hand edit changes 
 leaves the rest of the file as it was. The code of the drawing stands
 beside it when you ask, and either can be changed. Every step can be taken back, over many files too, and also after a
 restart of the app. `?` lists the keys: they are the ones design tools share.
+
+**Two at once**: the middle button on a drawing of the gallery, `Ctrl Enter` or **Open in a new tab** in its menu gives it
+a tab of its own. Drag the tab to a side and two drawings stand beside one another. The chat, and an AI that asks what is
+open, go by the one where you pressed something last.
 
 What a file draws more than once (`<use>`) stays one thing: its shape and its colours change in every copy, and moving
 or deleting it leaves the copies where they are. The pane beside the canvas says what a copy is a copy of, leads to its
@@ -1624,7 +1644,8 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
-| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). |
+| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). nowNamed(path, find): the name by which find(name) finds something, once a file has another or its folder has; names(path): all that the steps tell of. |
+| `~kit/tabs.js` | A document in a tab of its own: openTab(forge, {panel, title(name)}, name, look) opens one, which finds look in hello.context.look. new Tab(forge, hello.document, {panel, title, all, find, open, names, why, look, draw}) is what a page needs that is open for one: show() opens it, page(reads) is what stands there while there is nothing to see, is(name), other(name) opens another in a tab of its own, home(context) goes to the page without a document, own(step) goes by which steps are about it. cameLast(forge, hello, (last) => …): whether this is the page that the person came to last, which answers when an AI asks what is open. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |

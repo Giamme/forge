@@ -82,13 +82,17 @@ const CAME = 'kit.came'
 // is open, or picked, is that page's to say, and no other's: there may be one for each document. here(true) says that the
 // person came to this one, and here(false) that they are at another. hello is what forge.hello answered.
 export function cameLast(bridge, hello, here) {
+  let last
+  const turn = (to) => here((last = to))
   const came = () => {
-    here(true)
+    turn(true)
     bridge.bus.send({ topic: CAME }).catch(() => {}) // the panel is closing
   }
-  bridge.on('bus.message', ({ topic }) => topic === CAME && here(false))
+  bridge.on('bus.message', ({ topic }) => topic === CAME && turn(false))
   bridge.on('visible.changed', ({ visible }) => visible && came())
   window.addEventListener('focus', came)
-  if (hello.visible === false) here(false)
+  // It may have had the keyboard all along, while another one came into sight beside it.
+  for (const press of ['pointerdown', 'keydown']) window.addEventListener(press, () => last || came(), { capture: true })
+  if (hello.visible === false) turn(false)
   else came()
 }

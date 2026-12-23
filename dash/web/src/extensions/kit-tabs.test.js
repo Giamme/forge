@@ -94,8 +94,19 @@ it('tells which page the person came to last', () => {
   expect(here).toHaveBeenCalledTimes(3)
   lab.emit('visible.changed', { visible: true })
   expect([here.mock.calls.length, sent.mock.calls.length]).toEqual([4, 3])
+  // Another one comes into sight beside it, which keeps the keyboard: what is pressed there says where they are.
+  const press = (name) => window.dispatchEvent(new Event(name))
+  press('keydown')
+  expect(here).toHaveBeenCalledTimes(4)
+  for (const name of ['keydown', 'pointerdown']) {
+    lab.emit('bus.message', { topic: 'kit.came' })
+    press(name)
+    press(name)
+    expect(here.mock.calls.slice(-2)).toEqual([[false], [true]])
+  }
+  expect(sent).toHaveBeenCalledTimes(5)
   // One that starts behind another tab is not where they are.
   const behind = vi.fn()
   cameLast(lab.bridge, { visible: false }, behind)
-  expect([behind.mock.calls, sent.mock.calls.length]).toEqual([[[false]], 3])
+  expect([behind.mock.calls, sent.mock.calls.length]).toEqual([[[false]], 5])
 })

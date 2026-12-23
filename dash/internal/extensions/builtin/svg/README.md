@@ -42,6 +42,10 @@ What holds it together:
   studio's own page**, so `scene.js` makes them one by one and leaves out scripts, handlers, pages in the page and where
   links lead. What would load something from elsewhere stays without it: the rules of an extension's page allow none of
   that. `public/hostile.svg` in `dash/web/e2e/svg.mjs` tries all of it.
+- **A drawing can have a tab of its own** (`view/tab.js`, on the kit's `tabs.js`). Such a page has its one drawing: the
+  wall, the results and every way to a new one are at the page without a drawing, and `studio.open` of another opens
+  another tab. A drawing that gets another name or folder stays open, whoever did it (`follow`, the kit's
+  `steps.nowNamed`). Of several pages the one that the person came to last says what is open (`cameLast`).
 - **What takes long is not done on the page.** Checks, tidying and the tracer have workers of their own (`aside.js`,
   `tracing.js`), and an answer that comes too late is thrown away.
 - **What an engine drew is a result first** (`takes.js`), with what it was made from. It becomes a file when a person or

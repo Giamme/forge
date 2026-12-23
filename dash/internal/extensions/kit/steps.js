@@ -297,15 +297,23 @@ export class Steps {
     return null
   }
 
-  // names are those that a file may have by now which had this one, as far as the steps tell. It or a folder that it lies
-  // in was given another.
-  names = (path) =>
-    this.list.flatMap(({ files, undone }) =>
-      files.flatMap((file) => {
-        const [was, is] = undone ? [file.path, file.from] : [file.from, file.path]
-        return was && is && within(path, was) ? [moved(path, was, is)] : []
-      }),
-    )
+  // names are those that a file may have by now which had this one, as far as the steps tell: it or a folder that it lies
+  // in was given another, once or several times. All steps tell of it in the names of today, so a later one can come before
+  // an earlier one, but each only once.
+  names(path) {
+    const ways = new Map([[path, []]]) // each name, and the steps that lead to it
+    for (const [name, way] of ways) {
+      for (const step of this.list) {
+        if (way.includes(step)) continue
+        for (const file of step.files) {
+          const [was, is] = step.undone ? [file.path, file.from] : [file.from, file.path]
+          const now = was && is && within(name, was) ? moved(name, was, is) : name
+          if (!ways.has(now)) ways.set(now, [...way, step])
+        }
+      }
+    }
+    return [...ways.keys()].slice(1)
+  }
 
   undo = (of) => this.queue(() => this.go(true, of))
   redo = (of) => this.queue(() => this.go(false, of))
