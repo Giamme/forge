@@ -72,6 +72,7 @@ interface Read {
   request?: AbortController // the one on its way
   again: boolean // somebody came back while it was: read once more after it
   asked: number // when it was asked, epoch ms
+  followed: unknown // the version that a panel which follows it last read it for
   pending?: Promise<void> // until it ends, or the one that took its place
   lost: boolean // nobody was there to answer it: read again once somebody is
   more?: ReturnType<typeof setTimeout> // the answer was not whole yet: read again after a moment
@@ -334,6 +335,17 @@ export class ForgeData {
     return read.pending
   }
 
+  // keepUp reads path again for a panel that follows it, every so many ms and once version changed. All that follow one
+  // answer share each read of it: one for the same version that is on its way, or was asked for less than half as long
+  // ago, is theirs too. The four panels of a plan's page would else ask four times each time, and cut each other off.
+  keepUp(path: string, shape: Shape<unknown>, version: unknown, every: number): Promise<void> {
+    const read = this.entry(path)
+    const young = read.reading !== NONE || (read.version !== NEVER && this.now() - read.asked < every / 2)
+    if (read.pending && young && read.followed === version) return read.pending
+    read.followed = version
+    return this.read(path, shape, {}) // no read had that version: it goes to forge
+  }
+
   // refresh reads path again, unless it was asked for at since (epoch ms) or later. The answer that it has stays until the
   // new one is there. One that is on its way comes first: where forge takes long, one who comes and goes would else never
   // see any. See lib/fresh.ts.
@@ -366,7 +378,7 @@ export class ForgeData {
   private entry(path: string): Read {
     let read = this.reads.get(path)
     if (!read) {
-      read = { live: LOADING, version: NEVER, reading: NONE, again: false, asked: -Infinity, lost: false, listeners: new Set(), used: ++this.uses }
+      read = { live: LOADING, version: NEVER, reading: NONE, followed: NEVER, again: false, asked: -Infinity, lost: false, listeners: new Set(), used: ++this.uses }
       this.reads.set(path, read)
     }
     return read
