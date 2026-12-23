@@ -4,6 +4,7 @@ import { cues, srt, vtt } from '../../../extensions/speak/sound/captions.js'
 import { level, shape } from '../../../extensions/speak/sound/level.js'
 import { mix } from '../../../extensions/speak/sound/mix.js'
 import { file, finer } from '../../../extensions/speak/sound/ogg.js'
+import { record } from '../../../extensions/speak/sound/record.js'
 import { wav } from '../../../extensions/speak/sound/wav.js'
 
 const RATE = 24000
@@ -72,6 +73,9 @@ describe('a file', () => {
     const wide = finer(level(tone(0.05, { pitch: 1000 })), 2)
     const right = Float32Array.from({ length: wide.length }, (_, i) => 0.5 * Math.sin((2 * Math.PI * 1000 * i) / (RATE * 2)))
     expect(Math.max(...wide.slice(100, -100).map((n, i) => Math.abs(n - right[i + 100])))).toBeLessThan(0.002)
+    // Part after part it is the same as at once.
+    const samples = level(tone(0.05, { pitch: 1000 }))
+    expect([...finer(samples, 2, 0, 700), ...finer(samples, 2, 700, 5000)]).toEqual([...wide])
   })
 })
 
@@ -118,5 +122,33 @@ describe('a script put together', () => {
     expect(samples).toHaveLength(50 + 1500 + 500 + 200 + 300)
     expect([samples[49], samples[50], samples[1549], samples[1550], samples[2050], samples[2250]]).toEqual([0, 1, 1, 0, 1, 0])
     expect(said.map(({ text, from, who, line }) => [text, Number(from.toFixed(3)), who, line])).toEqual([['One', 0.05, 'Amy', 'a'], ['two.', 0.55, 'Amy', 'a'], ['Three.', 1.15, 'Amy', 'a'], ['Four.', 2.05, 'Bob', 'b']])
+  })
+})
+
+describe('lines made into files', () => {
+  const line = (id, text, who = 'Amy') => ({ id, who, text, voice: 'd03', pause: 0.4 })
+  const sounds = { whole: async ({ text }) => ({ pieces: [{ samples: new Int16Array(2400), marks: [{ at: 0, end: text.length, from: 0, to: 0.1 }] }] }) }
+  const project = () => {
+    const made = new Map()
+    return { made, put: async ({ folder, path, data }) => void made.set(`${folder} ${path}`, data), write: async ({ folder, path, text }) => void made.set(`${folder} ${path}`, text) }
+  }
+
+  it('are one file with its captions, or one each', async () => {
+    const files = project()
+    const on = []
+    const out = await record(files, sounds, [line('a', 'Hello there.'), line('b', 'Bye.', 'Jack')], { path: 'assets/hi.wav', captions: 'vtt', title: 'Hi', on: (share) => on.push(share) })
+    expect(out).toEqual([{ path: 'assets/hi.wav', seconds: 0.05 + 0.1 + 0.4 + 0.1 + 0.3, size: files.made.get('. assets/hi.wav').length }])
+    expect(files.made.get('. assets/hi.vtt')).toContain('<v Jack>Bye.')
+    expect([on.at(-1), on.every((share, i) => !i || share >= on[i - 1])]).toEqual([1, true])
+    const each = project()
+    await record(each, sounds, [line('a', 'Hello there, dear people of the shop.'), line('b', '你好')], { path: 'hi.wav', each: true })
+    expect([...each.made.keys()]).toEqual(['. hi/01-hello-there-dear-people-of.wav', '. hi/02-script.wav'])
+  })
+
+  it('say what cannot be, and stop when nobody wants them', async () => {
+    await expect(record(project(), sounds, [line('a', 'x')], { path: 'a.mp3' })).rejects.toThrow('.ogg or .wav')
+    await expect(record(project(), sounds, [line('a', 'x')], { path: 'a.ogg' })).rejects.toThrow('save it as .wav')
+    await expect(record(project(), sounds, [], { path: 'a.wav' })).rejects.toThrow('nothing to say')
+    await expect(record(project(), sounds, [line('a', 'x')], { path: 'a.wav', signal: AbortSignal.abort() })).rejects.toMatchObject({ kind: 'cancelled' })
   })
 })

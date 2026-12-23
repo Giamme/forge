@@ -25,41 +25,51 @@ export async function ogg(samples, rate, { bitrate = 48000, about = {}, on = () 
     error: (error) => (wrong ??= error),
   })
   encoder.configure({ codec: 'opus', sampleRate: OPUS, numberOfChannels: 1, bitrate, opus: { application: 'audio', frameDuration: 20_000 } })
-  const wide = finer(samples, OPUS / rate)
-  const step = OPUS // a second at a time
-  for (let at = 0; at < wide.length && !wrong; at += step) {
-    const data = wide.subarray(at, at + step)
-    encoder.encode(new AudioData({ format: 'f32', sampleRate: OPUS, numberOfFrames: data.length, numberOfChannels: 1, timestamp: (at / OPUS) * 1e6, data }))
-    if (encoder.encodeQueueSize > 8) await encoder.flush()
-    on(at / wide.length)
+  // A second at a time: an hour of sound would not fit in the memory twice.
+  const times = OPUS / rate
+  for (let at = 0; at < samples.length && !wrong; at += rate) {
+    const data = finer(samples, times, at, at + rate)
+    encoder.encode(new AudioData({ format: 'f32', sampleRate: OPUS, numberOfFrames: data.length, numberOfChannels: 1, timestamp: (at / rate) * 1e6, data }))
+    if (encoder.encodeQueueSize > 8) await new Promise((done) => encoder.addEventListener('dequeue', done, { once: true }))
+    on(at / samples.length)
   }
   if (!wrong) await encoder.flush().catch((error) => (wrong ??= error))
   if (encoder.state !== 'closed') encoder.close()
   if (wrong) throw wrong
-  return file(packets, { head: head && new Uint8Array(head.buffer ?? head), length: wide.length, rate, about })
+  return file(packets, { head: head && new Uint8Array(head.buffer ?? head), length: samples.length * times, rate, about })
 }
 
-// finer answers the sound with so many samples for each one: Opus is given the whole rate itself, since not every browser's
-// encoder takes 24,000. What lies between two samples is worked out with a windowed sinc, which adds nothing one could hear.
-export function finer(samples, times) {
-  const out = new Float32Array(samples.length * times)
-  if (times === 1) return Float32Array.from(samples, (n) => n / 32768)
-  const REACH = 16
-  const tables = Array.from({ length: times }, (_, k) => {
-    const table = Float32Array.from({ length: REACH * 2 }, (__, i) => {
-      const x = i - REACH + 1 - k / times
-      const window = 0.5 + 0.5 * Math.cos((Math.PI * x) / REACH)
-      return (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)) * window
-    })
-    const sum = table.reduce((all, n) => all + n, 0)
-    return table.map((n) => n / sum / 32768)
-  })
-  for (let i = 0; i < samples.length; i++) {
-    out[i * times] = samples[i] / 32768
+const REACH = 16 // samples on each side that say what lies between two
+const tables = new Map() // times -> one table for each place between two samples
+
+const tablesOf = (times) => {
+  if (!tables.has(times)) {
+    tables.set(times, Array.from({ length: times }, (_, k) => {
+      const table = Float32Array.from({ length: REACH * 2 }, (__, i) => {
+        const x = i - REACH + 1 - k / times
+        const window = 0.5 + 0.5 * Math.cos((Math.PI * x) / REACH)
+        return (x === 0 ? 1 : Math.sin(Math.PI * x) / (Math.PI * x)) * window
+      })
+      const sum = table.reduce((all, n) => all + n, 0)
+      return table.map((n) => n / sum / 32768)
+    }))
+  }
+  return tables.get(times)
+}
+
+// finer answers a part of the sound with so many samples for each one: Opus is given the whole rate itself, since not every
+// browser's encoder takes 24,000. What lies between two samples is worked out with a windowed sinc, which adds nothing
+// one could hear.
+export function finer(samples, times, start = 0, end = samples.length) {
+  const count = Math.min(end, samples.length) - start
+  const out = new Float32Array(count * times)
+  const all = tablesOf(times)
+  for (let i = 0; i < count; i++) {
+    out[i * times] = samples[start + i] / 32768
     for (let k = 1; k < times; k++) {
       let sum = 0
-      const table = tables[k]
-      for (let j = 0; j < REACH * 2; j++) sum += (samples[i + j - REACH + 1] ?? 0) * table[j]
+      const table = all[k]
+      for (let j = 0; j < REACH * 2; j++) sum += (samples[start + i + j - REACH + 1] ?? 0) * table[j]
       out[i * times + k] = sum
     }
   }

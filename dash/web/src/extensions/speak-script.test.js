@@ -1,5 +1,6 @@
 // Speak's scripts: a text in Markdown that a person, an AI and git can all work with.
 import { describe, expect, it } from 'vitest'
+import { block, call, giveVoice, people, sayBy, someone } from '../../../extensions/speak/doc/cast.js'
 import { follow, lines, read, spoken, write } from '../../../extensions/speak/doc/script.js'
 import { listen, spokenLines } from '../../../extensions/speak/doc/text.js'
 import { plain } from '../../../extensions/speak/engine/words.js'
@@ -78,6 +79,42 @@ describe('a script', () => {
     const before = read('Amy: One.\n\nTwo.\n')
     before.items.splice(1, 0, { id: 'new', kind: 'line', text: '', who: 'Amy', pause: null })
     expect(follow(before, 'Amy: One.\n\nTwo and a half.\n').items.map(({ id, text }) => [id, text])).toEqual([[before.items[0].id, 'One.'], ['new', ''], [before.items[2].id, 'Two and a half.']])
+  })
+})
+
+describe('who speaks', () => {
+  const script = () => read('---\ncast: Host = Kenzie\n---\nHost: One.\n\nTwo.\n\nOwen: Three.\n\nHost: Four.\n')
+
+  it('has a voice, which is theirs everywhere in the script', () => {
+    const own = script()
+    expect(people(own)).toEqual(['Host', 'Owen'])
+    expect(giveVoice(own, 'Host', { name: 'Simone' })).toBe('Host')
+    expect(giveVoice(own, 'Owen', { name: 'Earl' })).toBe('Earl')
+    expect(write(own)).toBe('---\ncast: Host = Simone\n---\nHost: One.\n\nTwo.\n\nEarl: Three.\n\nHost: Four.\n')
+    // Two may speak with one voice: then one of them needs a name.
+    sayBy(own, [own.items[1].id], 'Jack')
+    expect(giveVoice(own, 'Jack', { name: 'Earl' })).toBe('Earl 2')
+    expect(write(own)).toContain('cast: Host = Simone, Earl 2 = Earl\n')
+  })
+
+  it('has a name, which nobody else has', () => {
+    const own = script()
+    expect(call(own, 'Owen', ' Guest: ')).toBe('Guest')
+    expect(call(own, 'Host', 'The host')).toBe('The host')
+    expect(own.cast).toEqual({ 'The host': 'Kenzie', Guest: 'Owen' })
+    expect(() => call(own, 'Guest', 'the Host')).toThrow('another one')
+    expect(() => call(own, 'Guest', 'Magnus')).toThrow('another one')
+    expect(call(own, 'Guest', '  ')).toBe('Guest')
+    expect(people(own)).toEqual(['The host', 'Guest'])
+  })
+
+  it('may be somebody new, for one line or a block of them', () => {
+    const own = script()
+    expect(someone(own)).toBe('Amy')
+    const [one, two, three] = own.items.map(({ id }) => id)
+    expect([block(own, two), block(own, three)]).toEqual([[one, two], [three]])
+    sayBy(own, block(own, one), 'amy')
+    expect(people(own)).toEqual(['Amy', 'Owen', 'Host'])
   })
 })
 
