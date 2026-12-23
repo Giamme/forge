@@ -72,6 +72,16 @@ describe('Strip', () => {
     expect(stripLabel(['red', 'hollow-amber', 'hollow-green'])).toBe('1 failed, 1 interrupted, 1 accepted')
   })
 
+  it('stays as wide with a long count: the blocks give it their place', () => {
+    const width = (done: number, all: number) => {
+      const { container } = render(<Strip tasks={Array.from({ length: all }, (_, i) => (i < done ? 'green' : 'amber'))} room={92} />)
+      const blocks = [...container.querySelectorAll<HTMLElement>('i[data-state]')].map((block) => Number.parseFloat(block.style.width))
+      return blocks.reduce((sum, one) => sum + one, 0) + 2 * (blocks.length - 1) + 7.5 * `${done}/${all}`.length
+    }
+    expect(width(7, 7)).toBeLessThanOrEqual(92 + 7.5 * 3)
+    for (const [done, all] of [[10, 12], [80, 100], [280, 300], [1200, 1300]]) expect(width(done, all), `${done}/${all}`).toBeLessThanOrEqual(92 + 7.5 * 3 + 1)
+  })
+
   it('can leave out the count', () => {
     const { container } = render(<Strip tasks={['green']} count={false} />)
     expect(container).not.toHaveTextContent('1/1')

@@ -196,6 +196,21 @@ describe('Tasks', () => {
     expect(row('docs')).toHaveTextContent(/2/)
   })
 
+  it('gives the findings the room of the task that has the most, so that no number is cut', async () => {
+    const found = (P1: number, P2: number, P3: number) => ({ P0: 0, P1, P2, P3, unlabelled: 0, plausible: 0, confirmed: P1 + P2 + P3, worst: 'P1' as const })
+    const room = () => {
+      const at = within(grid()).getAllByRole('columnheader').findIndex((head) => head.textContent === 'Findings')
+      return Number.parseFloat(grid().querySelectorAll('col')[at].style.width)
+    }
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task({ trail: [], findings: found(5, 9, 0) }), task({ id: 'docs', trail: [], findings: null })] }))
+    expect(room()).toBe(96)
+    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/findings', value: found(12, 4, 10) }] })
+    expect(row('docs')).toHaveTextContent('P112')
+    // Three badges, five digits, what is between them, and the edges of the cell.
+    expect(room()).toBe(150)
+  })
+
   it('says why it has no rows', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     m.send('run:k1', runDetail({ tasks: [], waves: [] }))

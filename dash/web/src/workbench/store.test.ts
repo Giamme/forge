@@ -98,6 +98,10 @@ describe('addresses (Z1)', () => {
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing Skills instead.' }))
     m.store.go('#/nowhere')
     expect(hash()).toBe('#/home')
+    // The run is there, but not that page of it.
+    m.store.go('#/runs/k9/no-such-page')
+    expect(hash()).toBe('#/runs/k9')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing the run instead.' }))
   })
 
   it('says a run that is gone is gone, and shows the runs', () => {

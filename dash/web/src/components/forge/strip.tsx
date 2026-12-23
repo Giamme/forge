@@ -19,11 +19,12 @@ export interface StripProps extends React.ComponentProps<'span'> {
   count?: boolean // show "done/total" beside it
   label?: string
   wrap?: boolean // blocks go on to a second row where the strip has no room: a run with many tasks
-  room?: number // px for the blocks, in one row: they narrow to fit, and past that share it by state
+  room?: number // px for the blocks beside a count such as 7/7, in one row: they narrow to fit, and past that share it by state
 }
 
 const BLOCK_WIDTH = 11
 const NARROWEST = 3 // px, a block and its gap
+const LETTER = 7.5 // px, one of the count: what is longer than 7/7 takes its place from the blocks
 
 // fitted is what a strip with a room draws: a block a task while each has 3 px, else a segment a state, in
 // the order the states come.
@@ -40,8 +41,8 @@ function fitted(tasks: LampState[], room: number): { state: LampState; width: nu
 }
 
 export function Strip({ tasks, count = true, label, wrap = false, room, className, ...props }: StripProps) {
-  const done = tasks.filter(isIn).length
-  const blocks = room ? fitted(tasks, room) : null
+  const said = `${tasks.filter(isIn).length}/${tasks.length}`
+  const blocks = room ? fitted(tasks, count ? room - LETTER * Math.max(0, said.length - 3) : room) : null
   return (
     <span data-slot="strip" className={cn('inline-flex items-center gap-2', wrap && 'min-w-0', className)} {...props}>
       <span
@@ -55,7 +56,7 @@ export function Strip({ tasks, count = true, label, wrap = false, room, classNam
       </span>
       {count && (
         <span aria-hidden="true" className="mono-meta text-muted-foreground">
-          {done}/{tasks.length}
+          {said}
         </span>
       )}
     </span>

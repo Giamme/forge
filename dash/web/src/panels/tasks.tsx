@@ -147,7 +147,15 @@ const stateRank = (row: TaskRow) => (row.task ? nowRank(row.task) : 9)
 // What the rows have something to say of: a run whose tasks all took one try and left no finding has no column for either.
 interface Says {
   tries: boolean
-  findings: boolean
+  findings: number // px that they take in the row with the most of them, 0 without any
+}
+
+// roomOf is what a task's findings take side by side: a badge for each severity, and how many where there is more than one.
+function roomOf(task: Task): number {
+  const f = foundIn(task)
+  if (!f?.confirmed) return 0
+  const found = SEVERITIES.filter((p) => f[p])
+  return found.reduce((px, p) => px + 26 + (f[p] > 1 ? 2 + 7.5 * String(f[p]).length : 0), 4 * (found.length - 1))
 }
 
 const HIDDEN = ['qa', 'wave'] // shown from Columns: what one looks up, not what one follows a run by
@@ -227,7 +235,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       sortFn: 'basic',
       meta: { align: 'end', drop: 4 },
     },
-    says.findings && {
+    says.findings > 0 && {
       id: 'findings',
       header: 'Findings',
       accessorFn: (row) => {
@@ -250,7 +258,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
           </span>
         )
       },
-      size: 96,
+      size: Math.max(96, Math.ceil(says.findings) + 20),
       sortFn: 'basic',
       meta: { drop: 2 },
     },
@@ -328,7 +336,7 @@ export default function TasksPanel() {
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
   const tries = tasks?.some((task) => triesOn(task) > 1) ?? false
-  const findings = tasks?.some((task) => foundIn(task)?.confirmed) ?? false
+  const findings = Math.max(0, ...(tasks ?? []).map(roomOf))
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
   // The groups of its plan, for a run that has some. A folded one stays folded while the window lives.
   const parts = useMemo(() => inGroups(tasks ?? [], run?.groups), [tasks, run?.groups])
