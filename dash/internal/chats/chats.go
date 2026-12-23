@@ -273,6 +273,21 @@ func (m *Manager) Goal(ctx context.Context, key, model string) (json.RawMessage,
 	return m.act(ctx, key, "", "goal", append([]string{"--detach"}, Message{Model: model}.flags()...)...)
 }
 
+// Retry has the model do the last thing again, after it failed or was stopped: answer the user's last
+// message, or draft the goal. Of again, only the model, the setup and the time it may take count.
+func (m *Manager) Retry(ctx context.Context, key string, again Message) (json.RawMessage, error) {
+	if err := checkModel(again.Model, false); err != nil {
+		return nil, err
+	}
+	files, err := Message{Setup: again.Setup}.files()
+	if err != nil {
+		return nil, err
+	}
+	defer files.remove()
+	flags := append([]string{"--detach"}, files.args...)
+	return m.act(ctx, key, "", "retry", append(flags, again.flags()...)...)
+}
+
 // Stop stops the answer on its way.
 func (m *Manager) Stop(ctx context.Context, key string) (json.RawMessage, error) {
 	return m.act(ctx, key, "", "stop")

@@ -54,6 +54,8 @@ class Case(unittest.TestCase):
         put(follower / 'tasks.tsv', 'a\t-\tlow\ta.txt\tsol\topus\tA\nb\t-\tlow\tb.txt\texternal\topus\tB\n')
         put(follower / 'run_id', 'follower\n')
         put(follower / 'after', str(self.runs / 'full') + '\n')
+        put(follower / 'run-1760620000.log', '')
+        put(follower / 'run-1760620000.done', '0\n')
         put(follower / 'tasks/b/status', 'WAITING_EXTERNAL\n')
         put(follower / 'tasks/b/prompt.md', 'Owner: Ada\nDone when: it is signed\n')
         split = self.runs / 'split'
@@ -202,6 +204,18 @@ class KeptTests(Case):
             self.assertEqual(catalog.runs()[0]['counts'], {'RUNNING': 1})
             with patch.object(reader.forge_proc, 'pid_alive', lambda pid: False):
                 self.assertEqual(catalog.runs()[0]['counts'], {'INTERRUPTED': 1})
+
+    def test_a_command_on_the_whole_run_is_seen_to_end(self):
+        # The checks and the final review have no task at work, and one that is killed changes no file.
+        run = self.runs / 'checked'
+        put(run / 'tasks.tsv', 'a\t-\tlow\ta.txt\tsol\topus\tA\n')
+        put(run / 'tasks/a/status', 'MERGED\n')
+        put(run / 'schedule.holder', json.dumps({'pid': os.getpid(), 'command': 'verify', 'at': 1760620000}))
+        catalog = Catalog(roots=[self.runs], registry=False)
+        with self.settle:
+            self.assertEqual(catalog.runs()[0]['at_work'], {'command': 'verify', 'at': 1760620000.0})
+            with patch.object(reader.forge_proc, 'pid_alive', lambda pid: False):
+                self.assertNotIn('at_work', catalog.runs()[0])
 
     def test_what_a_reader_of_the_list_adds_stays_out_of_it(self):
         catalog = self.catalog()

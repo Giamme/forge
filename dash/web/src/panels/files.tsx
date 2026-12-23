@@ -1,13 +1,12 @@
 // Files (E10, board 11 bottom right): the files the selected run touched, each with how many of its tasks
 // touched it, in how many tries, and how many review findings name it, counted as forge-ui's heatmap
 // counts (files.js). Sorted by tasks, tries or findings, or by path, and filtered by path. A click opens
-// the diff at that file: the final result's when the run has one that holds it, else the diff of the
-// last task that touched it.
+// the diff at that file: the whole run's when it holds the file, else that of the last task that touched it.
 import { useState } from 'react'
 import { PathName } from '@/components/forge/path-name'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { bestReview, diffURL, pathOf, reviewsOf, type DiffDetail } from '@/lib/diff'
+import { diffURL, hasWhole, pathOf, type DiffDetail } from '@/lib/diff'
 import { FilesAnswer, heatOf, level, RunFindings, sortHeat, useFilesView, type FileHeat, type FileSort } from '@/lib/files'
 import type { RunDetail } from '@/lib/forge'
 import { useForgeData, useRead, useRun } from '@/lib/live'
@@ -60,16 +59,15 @@ function RunFiles({ run }: { run: RunDetail }) {
   const max = Math.max(0, ...all.map(measure))
   const unit = sort === 'tries' ? 'tries' : sort === 'findings' ? 'findings' : 'tasks'
 
-  // The diff to open a file in: the final result's when it holds the file (or is not read yet), else
-  // the diff of the last task that touched it.
+  // The diff to open a file in: the whole run's when it holds the file (or is not read yet), else the
+  // diff of the last task that touched it.
   const open = (path: string) => {
-    const review = bestReview(reviewsOf(run, 'final'))
-    const finalURL = review && review.state === 'done' ? diffURL.review(run.key, review.name) : null
-    const known = finalURL ? (data.readState(finalURL).value as DiffDetail | undefined) : undefined
-    const holds = finalURL && (!known || (known.available && known.files.some((f) => pathOf(f) === path)))
+    const whole = hasWhole(run) ? diffURL.run(run.key) : null
+    const known = whole ? (data.readState(whole).value as DiffDetail | undefined) : undefined
+    const holds = whole && (!known || (known.available && known.files.some((f) => pathOf(f) === path)))
     const touched = answer.files.find((f) => f.path === path)?.touched_by ?? []
     const task = touched[touched.length - 1]
-    const url = holds ? finalURL : task ? diffURL.task(run.key, task) : finalURL
+    const url = holds ? whole : task ? diffURL.task(run.key, task) : whole
     if (!url) return
     selection.pickDiff({ run: run.key, url, file: path })
     commands.openPanel('diff')

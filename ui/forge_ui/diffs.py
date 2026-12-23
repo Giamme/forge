@@ -22,6 +22,7 @@ _PREFIX = re.compile(r'[a-z0-9]/')
 _PIN = re.compile(r'(?<![\w/.-])((?:[\w.@+-]+/)*[\w.@+-]+):([0-9]+)(?:[-–:]([0-9]+))?')
 _AT = re.compile(r'(.+):([0-9]+)')
 _LINE = re.compile(r'[Ll]ines? ([0-9]+)')
+_TYPES = {'120000': 'link', '160000': 'submodule', '100755': 'program'}
 # A parsed diff is big: it gets a small cache of its own.
 _DIFFS = executions._SigCache(64)
 
@@ -93,8 +94,27 @@ def _strip(value, prefix):
 
 def _new_file(pair=(None, None)):
     return dict(_pair=pair, _old=None, _new=None, _minus=False, _plus=False, _body=False, _added=False,
-                _deleted=False, _from=None, _to=None, _how=None, binary=False, additions=0, deletions=0,
-                truncated=False, hunks=[])
+                _deleted=False, _from=None, _to=None, _how=None, _ends={'-': [0, 0], '+': [0, 0]}, type=None,
+                mode=[None, None], binary=False, additions=0, deletions=0, truncated=False, hunks=[])
+
+
+def _ends(item):
+    """{now, only} when every changed line of a file ended one way before and ends the other way now, else None.
+
+    `now` is crlf (as on Windows) or lf; `only` says that nothing else of those lines changed."""
+    (was_lf, was_crlf), (now_lf, now_crlf) = item['_ends']['-'], item['_ends']['+']
+    if was_lf and now_crlf and not was_crlf and not now_lf:
+        now = 'crlf'
+    elif was_crlf and now_lf and not was_lf and not now_crlf:
+        now = 'lf'
+    else:
+        return None
+    texts = {'-': [], '+': []}
+    for hunk in item['hunks']:
+        for raw in hunk['lines']:
+            if raw[0] in texts:
+                texts[raw[0]].append(raw[1:])
+    return dict(now=now, only=not item['truncated'] and texts['-'] == texts['+'])
 
 
 def _finish(item):
@@ -118,8 +138,9 @@ def _finish(item):
         status = 'modified'
     if old is None and new is None:
         return None
-    return dict(old=old, new=new, status=status, binary=item['binary'], additions=item['additions'],
-                deletions=item['deletions'], truncated=item['truncated'], hunks=item['hunks'])
+    return dict(old=old, new=new, status=status, type=item['type'], mode=item['mode'] if all(item['mode']) else None,
+                ends=_ends(item), binary=item['binary'], additions=item['additions'], deletions=item['deletions'],
+                truncated=item['truncated'], hunks=item['hunks'])
 
 
 def _parse(text, max_files, max_lines, max_line, keep=True):
@@ -128,6 +149,8 @@ def _parse(text, max_files, max_lines, max_line, keep=True):
     item = hunk = None
     due_old = due_new = 0
     skipping = False  # inside a GIT binary patch, or a combined diff forge never writes
+    whole = False  # the diff's own lines end with \r\n, so an end says nothing of the file
+    last = None  # the changed line just read: its mark, and whether it ended with \r\n
     lines = (text or '').split('\n')
     if lines and lines[-1] == '':
         lines.pop()
@@ -155,8 +178,12 @@ def _parse(text, max_files, max_lines, max_line, keep=True):
     while i < len(lines):
         line = lines[i]
         i += 1
-        if line.endswith('\r'):
+        returns = line.endswith('\r')
+        if returns:
             line = line[:-1]
+        if line.startswith('\\') and last:  # `\ No newline at end of file`: the line before it has no end
+            item['_ends'][last[0]][last[1]] -= 1
+        last = None
         if due_old > 0 or due_new > 0:
             mark = line[:1] or ' '
             if mark in ' -+\\':
@@ -168,6 +195,9 @@ def _parse(text, max_files, max_lines, max_line, keep=True):
                     item['additions'] += 1
                 elif mark == '-':
                     item['deletions'] += 1
+                if mark in '-+' and not whole:
+                    item['_ends'][mark][returns] += 1
+                    last = mark, returns
                 store(line or ' ')
                 continue
             due_old = due_new = 0  # a short hunk: this line is a header again
@@ -178,7 +208,7 @@ def _parse(text, max_files, max_lines, max_line, keep=True):
                 return files, True
             skipping = not line.startswith('diff --git ')
             if not skipping:
-                item = _new_file(_git_paths(line[len('diff --git '):]))
+                item, whole = _new_file(_git_paths(line[len('diff --git '):])), returns
             continue
         if skipping:
             continue
@@ -188,7 +218,7 @@ def _parse(text, max_files, max_lines, max_line, keep=True):
             hunk = None
             if len(files) >= max_files:
                 return files, True
-            item = _new_file()
+            item, whole = _new_file(), returns
         if item is None:
             continue
         match = _HUNK.match(line) if line.startswith('@@ ') else None
@@ -214,10 +244,15 @@ def _parse(text, max_files, max_lines, max_line, keep=True):
             item['_old'], item['_minus'] = _header_path(line[4:]), True
         elif line.startswith('+++ ') and not item['_plus']:
             item['_new'], item['_plus'] = _header_path(line[4:]), True
+        elif line.startswith(('old mode ', 'new mode ')):
+            item['mode'][line.startswith('new')] = line[len('old mode '):].strip()
+            item['type'] = _TYPES.get(item['mode'][1])
         elif line.startswith('new file mode '):
-            item['_added'] = True
+            item['_added'], item['type'] = True, _TYPES.get(line[-6:])
         elif line.startswith('deleted file mode '):
-            item['_deleted'] = True
+            item['_deleted'], item['type'] = True, _TYPES.get(line[-6:])
+        elif line.startswith('index ') and line.count(' ') == 2:  # with a mode: one that did not change
+            item['type'] = _TYPES.get(line[-6:])
         elif line.startswith(('rename from ', 'copy from ')):
             item['_from'] = _unquote(line.split(' ', 2)[2])
             item['_how'] = 'renamed' if line.startswith('rename') else 'copied'

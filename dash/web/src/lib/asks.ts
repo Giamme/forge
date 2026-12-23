@@ -1,0 +1,119 @@
+// What a task asks of a person, as a line to read first and what is behind it: its question, the decision it stopped
+// for, or the step outside forge that it is. panels/task-asks.tsx has the forms that answer.
+import type { Task } from './forge'
+import { listed } from './words'
+
+export interface Asked {
+  title: string
+  body: string // Markdown, as a model wrote it; '' when the title says it all
+}
+
+// sentencesOf is a line cut into its sentences. "Use a library, e.g. decimal, for this?" is one: none begins with a
+// small letter.
+function sentencesOf(line: string): string[] {
+  const out: string[] = []
+  for (const part of line.match(/\S.*?(?:[.!?]+["'”’)*_`]*(?=\s|$)|$)/g) ?? []) {
+    if (out.length && /^[a-z]/.test(part)) out[out.length - 1] += ` ${part}`
+    else out.push(part)
+  }
+  return out
+}
+
+const plain = (text: string) =>
+  text
+    .replace(/^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s+/, '')
+    .replace(/(\*\*|__|`)(.*?)\1/g, '$2')
+    .trim()
+
+const LONG = 240 // characters: a longer sentence is no title
+
+// questionOf splits forge's needs_input text ("The implementer asked:", then the end of the implementer's last
+// message) into the question and what was said around it. With several questions all of them are read, in their order.
+export function questionOf(task: Pick<Task, 'id' | 'needs_input'>): Asked {
+  const lines = (task.needs_input ?? '').replace(/\r\n?/g, '\n').split('\n')
+  while (lines.length && (!lines[0].trim() || /^the implementer asked:?$/i.test(lines[0].trim()))) lines.shift()
+  const text = lines.join('\n').trim()
+  const found: { line: number; sentence: string }[] = []
+  let code = false
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) code = !code
+    else if (!code) for (const sentence of sentencesOf(line)) if (/\?["'”’)*_`]*$/.test(sentence)) found.push({ line: i, sentence })
+  })
+  if (found.length > 1) return { title: `${task.id} has ${found.length} questions`, body: text }
+  const [one] = found
+  if (!one || one.sentence.length > LONG) return { title: `${task.id} has a question`, body: text }
+  const cut = (line: string) =>
+    line
+      .replace(one.sentence, '')
+      .replace(/^\s*(?:#{1,6}|[-*+>]|\d+[.)])\s*$/, '')
+      .replace(/ {2,}/g, ' ')
+      .trim()
+  const rest = lines.map((line, i) => (i === one.line ? cut(line) : line))
+  return { title: plain(one.sentence), body: rest.join('\n').trim() }
+}
+
+// What stopped a task for a decision (scripts/forge-lib-task.sh decision_reason_text), and what that says of the ways on.
+export type Way = 'files' | 'retry' | 'threshold' | 'dwarf' | 'accept'
+
+// decisionOf says why a task waits for a decision, and which ways on are open, the likeliest first. At its attempt cap
+// only more tries start it again; a review that wants other files changed is answered with those files, when no task
+// has them.
+export function decisionOf(task: Pick<Task, 'id' | 'decision' | 'attempts_total' | 'attempt_cap'>): Asked & { ways: Way[]; files: string[] } {
+  const reasons = task.decision?.reasons ?? []
+  const outside = task.decision?.outside ?? []
+  const free = outside.filter((item) => !item.owner).map((item) => item.path)
+  const taken = outside.filter((item) => item.owner)
+  const files = taken.length ? [] : free
+  if (reasons.includes('cap')) {
+    const cap = task.attempt_cap ?? task.attempts_total
+    return {
+      title: `${task.id} used all of its ${cap} tries`,
+      body: reasons.includes('converging') ? 'Its last reviews kept finding new problems.' : 'Give it more tries, or take its work as it is.',
+      ways: ['retry', 'accept'],
+      files,
+    }
+  }
+  if (reasons.includes('plan')) {
+    const owned = taken.map((item) => `${item.path}, which belongs to ${item.owner}`)
+    return {
+      title: `${task.id} needs a change in ${outside.length === 1 ? 'a file that is' : 'files that are'} not its own`,
+      body: taken.length
+        ? `Its review wants a change in ${listed([...owned, ...free])}. Accept the work as it is, or change the plan.`
+        : files.length
+          ? `Its review wants a change in ${listed(files)}, and no task has ${files.length === 1 ? 'it' : 'them'}.`
+          : 'Its review wants a change outside the files the plan gave it.',
+      ways: files.length ? ['files', 'threshold', 'accept', 'retry', 'dwarf'] : ['accept', 'threshold', 'retry', 'dwarf'],
+      files,
+    }
+  }
+  if (reasons.includes('converging')) {
+    return {
+      title: `The reviews of ${task.id} keep finding new problems`,
+      body: 'More tries tend to find more of them, instead of closing the old ones.',
+      ways: ['threshold', 'dwarf', 'accept', 'retry'],
+      files,
+    }
+  }
+  if (reasons.includes('split')) {
+    return {
+      title: `${task.id} keeps failing, and no stronger model is left to try`,
+      body: 'Another try with the same model rarely passes. The task may be too big for one.',
+      ways: ['dwarf', 'threshold', 'accept', 'retry'],
+      files,
+    }
+  }
+  return { title: `${task.id} waits for your decision`, body: (task.decision?.text ?? '').trim(), ways: ['retry', 'threshold', 'dwarf', 'accept'], files }
+}
+
+// stepOf is a step a person does outside forge: what it is, and what the plan says of it.
+export function stepOf(task: Pick<Task, 'title' | 'header'>): Asked {
+  const goal = task.header.goal?.trim() ?? ''
+  return { title: task.title, body: goal === task.title ? '' : goal }
+}
+
+// askOf is what a waiting task asks, whichever kind it is.
+export function askOf(task: Task): Asked {
+  if (task.status === 'NEEDS_INPUT') return questionOf(task)
+  if (task.status === 'NEEDS_DECISION') return decisionOf(task)
+  return stepOf(task)
+}

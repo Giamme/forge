@@ -27,6 +27,9 @@ const TASK_WORDS: [LampState, string][] = [
   ['route', 'selected'],
 ]
 
+// isIn says that a task is done: merged, accepted over what its review found, or with nothing to change.
+export const isIn = (task: LampState) => task === 'green' || task === 'hollow-green'
+
 export function stripLabel(tasks: LampState[]): string {
   if (tasks.length === 0) return 'no tasks'
   if (tasks.every((t) => t === 'off')) return `${tasks.length} planned`
