@@ -44,6 +44,7 @@ import {
   pageAddress,
   pageOfPanel,
   panelsOf,
+  placeWords,
   putBack,
   PAGE_BY_ID,
   REGION_SIDE,
@@ -729,15 +730,20 @@ export class WorkbenchStore {
     let path = exact ? a.path : a.path.slice(0, -1)
     while (path.length && !resolve({ path, query: {} })) path = path.slice(0, -1)
     const to: Address = path.length ? { path, query: {} } : { path: ['home'], query: {} }
-    toast.add({ title: words, description: `Showing ${format(to)} instead.`, data: { lamp: 'amber' } })
     this.history.go(to, { replace: true })
     this.showResolved(to)
+    this.sayInstead(words)
+  }
+
+  // sayInstead tells why another page shows than the one asked for, and which.
+  private sayInstead(words: string) {
+    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved)} instead.` : undefined, data: { lamp: 'amber' } })
   }
 
   // leave goes from the page of an item that is gone to its area's root, in place, and says so if asked.
   private leave(area: AreaId, words?: string) {
     this.go(AREA_BY_ID[area].root, { replace: true })
-    if (words) toast.add({ title: words, description: `Showing ${format(this.address())} instead.`, data: { lamp: 'amber' } })
+    if (words) this.sayInstead(words)
   }
 
   // runGone leaves the page of a run forge no longer has. The run's own read says so (RunStrip): the run

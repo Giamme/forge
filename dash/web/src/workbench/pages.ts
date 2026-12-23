@@ -538,6 +538,14 @@ export function areaOf(a: Address): AreaId | null {
   return first && isAreaId(first) ? first : null
 }
 
+// placeWords names a page inside a sentence, without its item: "All runs", "another project".
+export function placeWords(r: Resolved): string {
+  if (r.params.run) return 'another run'
+  if (r.params.project) return 'another project'
+  if (r.params.workspace) return 'another workspace'
+  return r.app?.title ?? r.page.title
+}
+
 // breadcrumb is what the page header says the user is looking at: the area, the item, the tab, each
 // with its address (null: not a link). An app's page starts at the app: it is a place of its own.
 export function crumbs(r: Resolved, itemName: string | null): { label: string; href: string | null }[] {
