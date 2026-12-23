@@ -82,6 +82,15 @@ export function applyTheme(theme) {
   if (typeof theme.palette === 'string') root.dataset.palette = theme.palette
 }
 
+// countDots says how many dots of the screen a px of this page is: less than one at the app's usual interface size. Words
+// stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this.
+function countDots() {
+  const dots = window.devicePixelRatio || 1
+  document.documentElement.style.setProperty('--fd-zoom', String(+dots.toFixed(4)))
+  window.matchMedia?.(`(resolution: ${dots}dppx)`)?.addEventListener?.('change', countDots, { once: true })
+}
+countDots()
+
 // ---- the bridge
 
 const listeners = new Map()

@@ -390,6 +390,8 @@
   --fd-mono-code-tracking: normal;
   --fd-mono-code-face: var(--fd-font-mono);
   --fd-mono-code-case: none;
+  --fd-dot: calc(1px / var(--fd-zoom, 0.9));
+  --fd-line-less: calc(0.055 * max(0, 1 - 50 * max(var(--fd-zoom, 0.9) - 0.9, 0.9 - var(--fd-zoom, 0.9))) + 0.08 * max(0, 1 - 50 * max(var(--fd-zoom, 0.9) - 1.1, 1.1 - var(--fd-zoom, 0.9))));
   --fd-primary-fill: var(--fd-route);
   --fd-primary-line: var(--fd-route);
   --fd-primary-text: var(--fd-route-ink);
@@ -583,19 +585,19 @@
   --text-screen--font-weight: var(--fd-text-screen-weight);
   --text-screen--letter-spacing: var(--fd-text-screen-tracking);
   --text-panel: var(--fd-text-panel-size);
-  --text-panel--line-height: var(--fd-text-panel-line);
+  --text-panel--line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-text-panel-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   --text-panel--font-weight: var(--fd-text-panel-weight);
   --text-panel--letter-spacing: var(--fd-text-panel-tracking);
   --text-item: var(--fd-text-item-size);
-  --text-item--line-height: var(--fd-text-item-line);
+  --text-item--line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-text-item-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   --text-item--font-weight: var(--fd-text-item-weight);
   --text-item--letter-spacing: var(--fd-text-item-tracking);
   --text-row: var(--fd-text-row-size);
-  --text-row--line-height: var(--fd-text-row-line);
+  --text-row--line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-text-row-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   --text-row--font-weight: var(--fd-text-row-weight);
   --text-row--letter-spacing: var(--fd-text-row-tracking);
   --text-body: var(--fd-text-body-size);
-  --text-body--line-height: var(--fd-text-body-line);
+  --text-body--line-height: calc(var(--fd-text-body-line) - var(--fd-line-less));
   --text-body--font-weight: var(--fd-text-body-weight);
   --text-body--letter-spacing: var(--fd-text-body-tracking);
 }
@@ -612,7 +614,7 @@
 @utility label-key {
   font-family: var(--fd-label-key-face);
   font-size: var(--fd-label-key-size);
-  line-height: var(--fd-label-key-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-label-key-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-label-key-weight);
   letter-spacing: var(--fd-label-key-tracking);
   text-transform: var(--fd-label-key-case);
@@ -620,7 +622,7 @@
 @utility label-plate {
   font-family: var(--fd-label-plate-face);
   font-size: var(--fd-label-plate-size);
-  line-height: var(--fd-label-plate-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-label-plate-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-label-plate-weight);
   letter-spacing: var(--fd-label-plate-tracking);
   text-transform: var(--fd-label-plate-case);
@@ -628,7 +630,7 @@
 @utility label-small {
   font-family: var(--fd-label-small-face);
   font-size: var(--fd-label-small-size);
-  line-height: var(--fd-label-small-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-label-small-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-label-small-weight);
   letter-spacing: var(--fd-label-small-tracking);
   text-transform: var(--fd-label-small-case);
@@ -644,7 +646,7 @@
 @utility mono-readout {
   font-family: var(--fd-mono-readout-face);
   font-size: var(--fd-mono-readout-size);
-  line-height: var(--fd-mono-readout-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-readout-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-readout-weight);
   letter-spacing: var(--fd-mono-readout-tracking);
   text-transform: var(--fd-mono-readout-case);
@@ -653,7 +655,7 @@
 @utility mono-value {
   font-family: var(--fd-mono-value-face);
   font-size: var(--fd-mono-value-size);
-  line-height: var(--fd-mono-value-line);
+  line-height: calc(round(1.02em, var(--fd-dot)) + round(0.3em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-value-line) - 1.32) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-value-weight);
   letter-spacing: var(--fd-mono-value-tracking);
   text-transform: var(--fd-mono-value-case);
@@ -662,7 +664,7 @@
 @utility mono-meta {
   font-family: var(--fd-mono-meta-face);
   font-size: var(--fd-mono-meta-size);
-  line-height: var(--fd-mono-meta-line);
+  line-height: calc(round(0.96875em, var(--fd-dot)) + round(0.2412em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-meta-line) - 1.21) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-meta-weight);
   letter-spacing: var(--fd-mono-meta-tracking);
   text-transform: var(--fd-mono-meta-case);
@@ -671,7 +673,7 @@
 @utility mono-code {
   font-family: var(--fd-mono-code-face);
   font-size: var(--fd-mono-code-size);
-  line-height: var(--fd-mono-code-line);
+  line-height: calc(round(1.02em, var(--fd-dot)) + round(0.3em, var(--fd-dot)) + 2 * round(max(0em, (var(--fd-mono-code-line) - 1.32) * 0.5em), var(--fd-dot)) + 0.05px);
   font-weight: var(--fd-mono-code-weight);
   letter-spacing: var(--fd-mono-code-tracking);
   text-transform: var(--fd-mono-code-case);

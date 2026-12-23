@@ -77,7 +77,7 @@ body.fd-app {
   border-top: 1px solid var(--fd-rule);
   background: var(--fd-panel-head);
   color: var(--fd-muted);
-  font: var(--fd-mono-meta-size) / 1 var(--fd-font-sans);
+  font: var(--fd-mono-meta-size) / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -248,7 +248,7 @@ body.fd-app {
   border: 1px solid transparent;
   background: transparent;
   color: var(--fd-ink-2);
-  font: var(--fd-label-key-weight) var(--fd-label-key-size) / 1 var(--fd-font-sans);
+  font: var(--fd-label-key-weight) var(--fd-label-key-size) / normal var(--fd-font-sans);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -416,7 +416,7 @@ fd-color {
   background: transparent;
   color: inherit;
   caret-color: var(--fd-lamp-amber);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
 }
 /* A colour is code: ff5f53. */
@@ -433,7 +433,7 @@ fd-number > .fd-grip {
   align-self: stretch;
   padding-left: 7px;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   cursor: ew-resize;
   touch-action: none;
   user-select: none;
@@ -445,7 +445,7 @@ fd-number > .fd-grip:hover {
 fd-number > .fd-unit {
   padding-right: 7px;
   color: var(--fd-muted);
-  font: 11px / 1 var(--fd-font-sans);
+  font: 11px / normal var(--fd-font-sans);
 }
 fd-number > .fd-unit:empty {
   display: none;
@@ -465,7 +465,7 @@ fd-select > select {
   appearance: none;
   background: transparent;
   color: inherit;
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   text-overflow: ellipsis;
 }
 fd-select > select option,
@@ -597,7 +597,7 @@ fd-segmented > button {
   border-radius: var(--fd-radius-small);
   background: transparent;
   color: var(--fd-ink-2);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   white-space: nowrap;
   cursor: pointer;
   transition: color var(--fd-motion-fast);
@@ -956,7 +956,7 @@ fd-tree:focus-visible .fd-row[aria-selected="true"] {
   min-width: 0;
   overflow: hidden;
   color: var(--fd-muted);
-  font: 11px / 1 var(--fd-font-sans);
+  font: 11px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;

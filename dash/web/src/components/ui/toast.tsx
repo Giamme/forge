@@ -77,7 +77,7 @@ function ToastList({ viewport }: { viewport: RefObject<HTMLDivElement | null> })
         <ToastPrimitive.Description data-slot="toast-description" className="m-0 inline text-[13px] text-ink-2" />
       </ToastPrimitive.Content>
       {/* Once its key is pressed, a notice has nothing left to offer. */}
-      <ToastPrimitive.Action data-slot="toast-action" onClick={() => close(item.id)} className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[12px]')} />
+      <ToastPrimitive.Action data-slot="toast-action" onClick={() => close(item.id)} className={cn(buttonVariants({ variant: 'link' }), 'label-key text-[13px] leading-[18px]')} />
       <ToastPrimitive.Close
         data-slot="toast-close"
         aria-label="Dismiss"

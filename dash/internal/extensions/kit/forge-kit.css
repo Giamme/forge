@@ -12,7 +12,7 @@
 :root {
   background: var(--fd-module);
   color: var(--fd-ink-2);
-  font: var(--fd-text-body-size) / var(--fd-text-body-line) var(--fd-font-sans);
+  font: var(--fd-text-body-size) / calc(var(--fd-text-body-line) - var(--fd-line-less)) var(--fd-font-sans);
   -webkit-font-smoothing: antialiased;
 }
 html,
@@ -286,7 +286,7 @@ button.fd-button {
   font-family: var(--fd-label-key-face);
   font-size: var(--fd-label-key-size);
   font-weight: var(--fd-label-key-weight);
-  line-height: var(--fd-label-key-line);
+  line-height: normal;
   letter-spacing: var(--fd-label-key-tracking);
   white-space: nowrap;
   cursor: pointer;
@@ -745,7 +745,7 @@ fd-markdown .fd-copy {
   border-radius: var(--fd-radius-small);
   background: var(--fd-key);
   color: var(--fd-ink-2);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   opacity: 0;
   cursor: pointer;
   transition: opacity, color, background-color;

@@ -33,7 +33,7 @@
     margin: 0;
     background: var(--fd-desk);
     color: var(--fd-ink-2);
-    font: 13px/1.45 var(--fd-font-sans);
+    font: 13px/calc(1.45 - var(--fd-line-less)) var(--fd-font-sans);
     -webkit-font-smoothing: antialiased;
   }
 
