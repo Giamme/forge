@@ -147,6 +147,17 @@ describe('takes', () => {
     expect(here.get(one.id)).toBeNull()
   })
 
+  it('are those that read, whatever else the store has among them', async () => {
+    const { bridge } = fakeBridge()
+    const takes = new Takes(bridge)
+    await takes.add({ text: icon(), title: 'Fox', engine: 'tracer' })
+    await bridge.store.update({ key: 'takes', scope: 'project' }, (list) => [null, 5, { title: 'nobody' }, ...list])
+    await takes.load()
+    expect(takes.list.map((take) => take.title)).toEqual(['Fox'])
+    await takes.add({ text: icon(), title: 'Owl', engine: 'ai' })
+    expect(takes.list.map((take) => take.title)).toEqual(['Owl', 'Fox'])
+  })
+
   it('have a value of the store each, so that large ones find room, and take it along when they go', async () => {
     const { bridge } = fakeBridge()
     const [here, there] = [new Takes(bridge), new Takes(bridge)]

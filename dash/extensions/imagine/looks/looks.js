@@ -37,7 +37,7 @@ export class Looks {
 
   async load({ project = true } = {}) {
     const [own, here] = await Promise.all([this.bridge.store.get(OWN), project ? this.bridge.store.get(HERE) : { value: null }])
-    this.own = Array.isArray(own.value) ? own.value : []
+    this.own = Array.isArray(own.value) ? own.value.filter((one) => ['id', 'title', 'words'].every((field) => typeof one?.[field] === 'string')) : []
     this.here = this.find(here.value)?.id ?? null
     return this
   }

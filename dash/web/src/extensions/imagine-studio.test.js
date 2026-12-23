@@ -157,6 +157,37 @@ describe('the page’s state', () => {
   })
 })
 
+describe('what was noted of the pictures', () => {
+  const others = () => keys().filter((key) => FILES[key])
+
+  it('may end in the middle: the page works, says so, and the note stays beside the next one', async () => {
+    await drawn()
+    const half = world.own.text('library.json').slice(0, 90)
+    world.own.put('library.json', half)
+    await studio.load()
+    expect(keys()).toEqual(others())
+    expect(said()).toEqual(['Not all of your pictures show here: What Imagine noted about them does not read any more. Their files are there still, and so is the note.'])
+    const [next] = await drawn('A blue cup')
+    expect(keys()).toEqual([next, ...others()])
+    const aside = world.own.paths().find((path) => /^library-\d+\.json$/.test(path))
+    expect(world.own.text(aside)).toBe(half)
+    await studio.load()
+    expect(said()).toHaveLength(1)
+  })
+
+  it('may have something else among them, and the looks too', async () => {
+    const [one] = await drawn()
+    const { drawings } = JSON.parse(world.own.text('library.json'))
+    world.own.put('library.json', JSON.stringify({ drawings: [null, { id: 5 }, { id: 'k3f9', pictures: 'none' }, ...drawings], gone: { a: 1 }, pace: null }))
+    await world.bridge.store.set({ key: 'looks', scope: 'global', value: [null, { id: 5 }, { id: 'own-1', title: 'Ink', words: 'Ink on paper' }] })
+    await studio.load()
+    await studio.start(world.project)
+    expect(keys()).toEqual([one, ...others()])
+    expect(studio.looks.own.map(({ title }) => title)).toEqual(['Ink'])
+    expect(studio.looks.find('nobody')).toBeNull()
+  })
+})
+
 describe('drawing', () => {
   it('has the words, the look and the project with it, and the same again from other seeds', async () => {
     Object.assign(studio.draft, { look: 'line' })
