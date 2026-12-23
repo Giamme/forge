@@ -32,7 +32,7 @@ import {
 } from '@/lib/harnesses'
 import { usePrefsStore } from '@/lib/prefs'
 import { shortPath } from '@/lib/short-path'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
 import { harnessLamp, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
@@ -81,7 +81,7 @@ function Keys({ children }: { children: React.ReactNode }) {
 // newestText says what the channel offers, and when it was asked.
 function newestText(newest: Newest | undefined, now: number): string {
   if (!newest) return 'not checked yet'
-  const when = newest.checked ? `, checked ${ago(now - newest.checked)}` : ''
+  const when = newest.checked ? `, checked ${agoSaid(now - newest.checked)}` : ''
   switch (newest.state) {
     case 'ready':
       return `${newest.version} is out${when}`

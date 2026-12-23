@@ -20,7 +20,7 @@ import { useWorktreeFilter, useWorktrees, useWorktreesView, type WorktreeRow, ty
 import { useKept } from '@/lib/kept'
 import { useRuns } from '@/lib/live'
 import { sameFolder } from '@/lib/projects'
-import { ago, useNow } from '@/lib/time'
+import { ago, agoSaid, useNow } from '@/lib/time'
 import { cn, shellWord } from '@/lib/utils'
 import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
@@ -149,7 +149,7 @@ export default function WorktreesPanel() {
           </Button>
         )}
         <span className="flex-1" />
-        {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">Read {ago(now - answer.computed * 1000).replace(/^now$/, 'just now')}</span>}
+        {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">Read {agoSaid(now - answer.computed * 1000)}</span>}
         <GridColumnsMenu table={table} id="worktrees" />
         <AgainKey label="Read the worktrees again" tip="Read git and the run dirs again now" disabled={reading} onAgain={() => void readAgain()} />
       </Bar>

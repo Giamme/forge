@@ -21,7 +21,7 @@ import {
   type MarketEntry,
   type SkillsView,
 } from '@/lib/skills'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { Bar, Foot } from './library-parts'
@@ -89,7 +89,7 @@ export default function SkillMarketPanel() {
       <Foot>
         <span>
           {m.skills.length} {m.skills.length === 1 ? 'skill' : 'skills'} in the index
-          {typeof m.fetched === 'number' ? `, read ${ago(now - m.fetched * 1000)}` : ''}
+          {typeof m.fetched === 'number' ? `, read ${agoSaid(now - m.fetched * 1000)}` : ''}
           {m.cached ? ' (kept for an hour)' : ''}
         </span>
         {(m.problems ?? []).map((problem) => (

@@ -28,7 +28,7 @@ import { workOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
 import { saveDownload } from '@/lib/save'
 import { countTasks } from '@/lib/status'
-import { ago, clock, span, useNow } from '@/lib/time'
+import { agoSaid, clock, span, useNow } from '@/lib/time'
 import { quoted } from '@/lib/words'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { RunNext } from './run-next'
@@ -163,7 +163,7 @@ function Notes({ run }: { run: RunDetail }) {
     <div className="flex flex-col gap-2.5">
       {driver && (
         <p className="m-0 text-body text-ink-2">
-          {driver.harness} has driven this run since {clock(driver.since, now)}, and was last seen {ago(now - driver.last_seen * 1000)}.{driver.stale ? ' Another session may take it over.' : ''}
+          {driver.harness} has driven this run since {clock(driver.since, now)}, and was last seen {agoSaid(now - driver.last_seen * 1000)}.{driver.stale ? ' Another session may take it over.' : ''}
         </p>
       )}
       {handoff && handoff.notes.length > 0 && (

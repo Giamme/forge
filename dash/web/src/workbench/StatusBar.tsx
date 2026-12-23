@@ -15,7 +15,7 @@ import { listedAddress } from '@/lib/extensions'
 import { stopJob, useJob } from '@/lib/jobs'
 import { useForgeData, useMismatches, useTopic } from '@/lib/live'
 import type { SocketState } from '@/lib/socket'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { toast } from '@/components/ui/toast'
 import { copyText } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
@@ -212,7 +212,7 @@ function Freshness() {
   const now = useNow(5000)
   const at = data.updatedAt('runs')
   if (at === undefined || now - at < STALE) return null
-  return <span data-slot="freshness">Read {ago(now - at)}</span>
+  return <span data-slot="freshness">Read {agoSaid(now - at)}</span>
 }
 
 // Mismatches names the answers from forge that do not have the shape this app expects: a forge newer

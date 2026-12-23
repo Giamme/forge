@@ -36,7 +36,7 @@ import {
   type MemorySource,
   type ProjectRow,
 } from '@/lib/projects'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { listed } from '@/lib/words'
 import { NoProject, ProjectPick } from '@/workbench/PickInPlace'
 import { Bar, Choices, Foot, Label } from './library-parts'
@@ -275,7 +275,7 @@ function LearningItem({
         </span>
         <span>
           {from}
-          {Number.isFinite(last) ? `, ${ago(now - last)}` : ''}
+          {Number.isFinite(last) ? `, ${agoSaid(now - last)}` : ''}
         </span>
         {paths.map((path) => (
           <span key={path} className="min-w-0 truncate font-mono text-[12px]" title={`It is about ${path}`}>

@@ -18,7 +18,7 @@ import { useAppStatus, useRead } from '@/lib/live'
 import { useProfiles, type ProfileChoice } from '@/lib/plans'
 import { decided, decidedAt, isOpen, triageable, triageWhy, useFindings, useTriage, type ProjectRow, type TriageState } from '@/lib/projects'
 import { bool, obj, optional, str } from '@/lib/shape'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { NoProject } from '@/workbench/PickInPlace'
 import { SpecField } from './chat-parts'
 import { Setting } from './library-parts'
@@ -133,7 +133,7 @@ function StateLine({ state, left, children }: { state: TriageState; left: number
         {state.spec && <Spec spec={state.spec} />}
         <span>
           {state.spec ? read : `A model ${read}`}
-          {Number.isFinite(at) ? `, ${state.state === 'running' ? 'started ' : ''}${ago(now - at)}` : ''}
+          {Number.isFinite(at) ? `, ${state.state === 'running' ? 'started ' : ''}${agoSaid(now - at)}` : ''}
         </span>
       </p>
       {state.state === 'failed' && <Why state={state} />}

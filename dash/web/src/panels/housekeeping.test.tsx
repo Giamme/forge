@@ -334,9 +334,10 @@ describe('Storage', () => {
       'GET /api/storage': () => state,
       'GET /api/storage?refresh=1': () => (state = { ...STORAGE, state: 'measuring' }),
     })
-    expect(await screen.findByText('Measuring run 3 of 9: every file is visited, so a large one takes a while.')).toBeInTheDocument()
+    expect(await screen.findByText('Run 3 of 9. Every file is visited, so a large one takes a while.')).toBeInTheDocument()
     expect(screen.getByRole('progressbar', { name: 'Measured' })).toHaveAttribute('aria-valuenow', String(2 / 9))
-    expect(screen.getByRole('button', { name: 'Measure again' })).toBeDisabled()
+    expect(screen.getByText('Measuring')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Measure/ })).toBeNull() // there is nothing yet to measure again
     state = STORAGE
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('measured 4 min ago'), { timeout: 4000 })
     expect(screen.queryByRole('progressbar')).toBeNull()
@@ -347,6 +348,6 @@ describe('Storage', () => {
     expect(screen.getByRole('button', { name: 'Measure again' })).toBeDisabled()
     state = { ...STORAGE, data: { ...STORAGE.data, computed: Date.now() / 1000, totals: { ...STORAGE.data.totals, runs: 7 * GB } } }
     expect(await screen.findByText('11 GB', undefined, { timeout: 4000 })).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('measured now')
+    expect(screen.getByRole('status')).toHaveTextContent('measured just now')
   }, 15_000)
 })

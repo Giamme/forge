@@ -88,7 +88,17 @@ export class Canvas {
     const box = picked ? boxOfAll(doc.shown, studio.nodes) : null
     const least = Math.max(all.width, all.height) / 40
     const to = box ? { x: box.x - Math.max(0, least - box.width) / 2, y: box.y - Math.max(0, least - box.height) / 2, width: Math.max(box.width, least), height: Math.max(box.height, least) } : all
-    this.stage.fit(to, { smooth, most: Infinity, pad: Math.min(72, this.el.clientWidth / 8, this.el.clientHeight / 8) })
+    this.stage.fit(to, { smooth, ...this.room() })
+  }
+
+  // room is how a drawing stands in the view when it is whole in it: as large as it can, with some of the ground around it.
+  room() {
+    return { most: Infinity, pad: Math.min(72, this.el.clientWidth / 8, this.el.clientHeight / 8) }
+  }
+
+  // back is where the person was on the drawing when they left the page.
+  back(place) {
+    this.stage.back(place, this.room())
   }
 
   // show brings elements into view, no further than it must.
