@@ -21,7 +21,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
-import { oneStepBehind, still, until } from './hands.mjs'
+import { closing, oneStepBehind, soonOver, still, until } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -1084,7 +1084,7 @@ try {
     // no page to take
   }
 } finally {
-  await browser.close()
+  await closing(browser)
   if (failures.length) console.error(appLog(bin, env))
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
@@ -1099,3 +1099,4 @@ try {
 } catch {
   // Windows can hold a file of a process that just ended: the folder is temporary
 }
+soonOver()

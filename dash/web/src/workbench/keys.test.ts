@@ -108,13 +108,17 @@ describe('match', () => {
     expect(press('KeyK', { ctrl: true }, field, true)).toEqual({ kind: 'palette' })
   })
 
-  it('leaves a text with a format of its own every key but the palette’s', () => {
+  it('leaves a text whose words can be bold the keys for that, and is a field to it otherwise', () => {
     const editor = document.createElement('div')
     editor.contentEditable = 'true'
     Object.defineProperty(editor, 'isContentEditable', { value: true })
-    expect(press('KeyF', { alt: true, shift: true }, editor)).toBeUndefined()
     expect(press('KeyB', { ctrl: true }, editor)).toBeUndefined() // bold
+    expect(press('KeyZ', { ctrl: true }, editor)).toBeUndefined()
     expect(press('KeyK', { ctrl: true }, editor)).toEqual({ kind: 'palette' })
+    expect(press('Digit2', { ctrl: true }, editor)).toEqual({ kind: 'area', index: 1 })
+    expect(press('KeyB', { ctrl: true }, editor, true)).toBeUndefined() // on a Mac, one character back
+    editor.contentEditable = 'plaintext-only'
+    expect(press('KeyB', { ctrl: true }, editor)).toEqual({ kind: 'region', region: 'sidebar' })
   })
 
   it('gives a terminal every key but the app-wide ones', () => {

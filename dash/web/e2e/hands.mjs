@@ -1,5 +1,5 @@
 // What a person's hands do, for the end-to-end passes: a press that lands where it should, and Tab through an
-// extension's page.
+// extension's page. And how a pass waits, and ends.
 
 // until asks until there is an answer: 6 seconds, unless it is given more.
 export const until = async (look, tries = 60) => {
@@ -10,6 +10,11 @@ export const until = async (look, tries = 60) => {
   }
   return null
 }
+
+// closing ends the browser, and waits a minute for it at most: one that left a program behind is never told to be closed,
+// since that program holds its output open. Nor does it keep the pass from its end, with soonOver.
+export const closing = (browser) => Promise.race([browser.close(), new Promise((done) => setTimeout(done, 60_000).unref())])
+export const soonOver = () => void setTimeout(() => process.exit(), 5_000).unref()
 
 // runFacts opens what a run's page says of the run itself, whatever task is picked: its facts in the Inspector, with the
 // sections that extensions add to them.
@@ -70,14 +75,7 @@ export function comesTo(target, how = {}) {
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1, meanwhile = null) {
   for (let again = 0; again < 3; again++) {
-    const come = comesTo(target)
-    const on = await until(async () => {
-      await come()
-      if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
-      await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
-      return false
-    }, 16)
-    if (!on) throw new Error(`the pointer never came to ${target}`)
+    await isOver(page, target)
     const ears = await target.evaluateHandle((el) => {
       const heard = { presses: 0 }
       el.ownerDocument.addEventListener('pointerdown', () => heard.presses++, { capture: true })
@@ -92,6 +90,26 @@ export async function pressOn(page, target, times = 1, meanwhile = null) {
     if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return
     console.log(`  note: the browser lost a press on ${target}: pressed again`)
   }
+}
+
+async function isOver(page, target, how) {
+  const come = comesTo(target, how)
+  const on = await until(async () => {
+    await come()
+    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
+    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+    return false
+  }, 16)
+  if (!on) throw new Error(`the pointer never came to ${target}`)
+}
+
+// pasteOn presses Paste in the app's menu over an extension's page. The app takes it from a pointer that went some way
+// over the menu, so that no page has it under the second press of a double click. Just after the menu opened the browser
+// gives what the pointer does to the page below (Windows CI): it goes its way once the menu has it.
+export async function pasteOn(page, item) {
+  await isOver(page, item, { position: { x: 4, y: 4 } })
+  await item.hover({ position: { x: 16, y: 8 } })
+  await pressOn(page, item)
 }
 
 // onScreen waits until Chrome has an extension's page that has just opened on the screen: with the pointer in its
@@ -182,8 +200,9 @@ export async function pace(frame, work) {
 }
 
 // tabThrough goes out of an extension's page with the Tab key, at its last control and at its first, and back in
-// each time. It answers what in the app came after the page and before it, or what went wrong. What is on the page is
-// drawn first: a control that a key before this was about to take away would take the focus with it.
+// each time, and from a text within the page only one control back. It answers what in the app came after the page and
+// before it, or what went wrong. What is on the page is drawn first: a control that a key before this was about to take
+// away would take the focus with it.
 export async function tabThrough(page, element) {
   const frame = await element.contentFrame()
   const settle = () => page.waitForTimeout(150)
@@ -193,14 +212,17 @@ export async function tabThrough(page, element) {
       const at = document.activeElement
       return at?.getAttribute('aria-label') || at?.textContent?.trim().slice(0, 40) || at?.tagName
     })
-  // Whether the focus is on the page's first or last control, which gets it before that when it is given.
+  // Whether the focus is on the page's first or last control, or on a text within it, which gets it before that when it
+  // is given. What is asked for and is not there is null.
   const on = (end, give) =>
     frame.evaluate(
       ([end, give]) => {
-        const all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [contenteditable=true], [tabindex]')]
-        const one = all.filter((el) => el.tabIndex >= 0 && !el.disabled && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0).at(end === 'first' ? 0 : -1)
-        if (give) one?.focus()
-        return !!one && document.hasFocus() && document.activeElement === one
+        const all = [...document.querySelectorAll('a[href], button, input, select, textarea, summary, [contenteditable]:not([contenteditable=false]), [tabindex]')]
+        const stops = all.filter((el) => (el.tabIndex >= 0 || el.isContentEditable) && !el.disabled && !el.closest('[inert], [hidden]') && el.getClientRects().length > 0)
+        const one = end === 'text' ? stops.slice(1, -1).find((el) => el.isContentEditable) : stops.at(end === 'first' ? 0 : -1)
+        if (!one) return null
+        if (give) one.focus()
+        return document.hasFocus() && document.activeElement === one
       },
       [end, give],
     )
@@ -216,6 +238,11 @@ export async function tabThrough(page, element) {
     await page.keyboard.press(back)
     await settle()
     if (!(await inside()) || !(await on(end))) return { wrong: `${back} from "${met[end]}" did not come back to its ${end} control (on "${await outside()}")` }
+  }
+  if (await on('text', true)) {
+    await page.keyboard.press('Shift+Tab')
+    await settle()
+    if (!(await inside()) || (await on('text'))) return { wrong: `Shift+Tab in a text went to "${await outside()}", not one control back` }
   }
   return { after: met.last, before: met.first }
 }

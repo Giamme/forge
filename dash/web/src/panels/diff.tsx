@@ -8,6 +8,7 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState, type KeyboardEvent, type Ref } from 'react'
 import { Severity } from '@/components/forge/severity'
+import { Shown } from '@/components/forge/shown'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Said } from '@/components/said'
@@ -48,7 +49,7 @@ import {
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
 import { repoOf, type RunDetail } from '@/lib/forge'
-import { partsOf, spelled } from '@/lib/hidden'
+import { spelled } from '@/lib/hidden'
 import { useRead, useRun } from '@/lib/live'
 import { everyTask, findTask, ownName } from '@/lib/parts'
 import { said } from '@/lib/results'
@@ -694,26 +695,6 @@ function Row({ row, file, model, authors, spot, first, folded, onFold }: RowProp
     default:
       return <div className="px-3 py-1 mono-meta text-muted-foreground">{row.text}</div>
   }
-}
-
-// Shown is a text of the change as it runs: a letter that does not show, or turns the words around it, stands there by
-// its number, and one that only looks like another is underlined.
-function Shown({ text }: { text: string }) {
-  const parts = partsOf(text)
-  if (parts.length === 1 && typeof parts[0] === 'string') return text
-  return parts.map((part, i) =>
-    typeof part === 'string' ? (
-      part
-    ) : (
-      <span
-        key={i}
-        title={part.about}
-        className={part.alike ? 'text-warn-ink underline decoration-2 underline-offset-2' : 'mx-px rounded-small border border-warn-rule px-0.5 text-[11px] text-warn-ink not-italic'}
-      >
-        {part.name}
-      </span>
-    ),
-  )
 }
 
 const SOME = 3 // files that are named, of the ones with letters that do not show

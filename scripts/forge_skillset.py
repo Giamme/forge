@@ -33,6 +33,24 @@ alone: the chat of a dashboard extension gives its agent that extension's tools 
   grok                 no flag for one run: the prompt lists the tools, to call from the shell
   antigravity          refused: no flag, and no shell without --yolo
 
+`"commands": "read"` in a spec holds the agent to reading: what it may do beyond that is what its tools
+servers let it. A chat's agent has it when somebody else wrote its instructions and skills, as an
+extension's author does. Without it a read-only role may still run any command (its tests, say), and
+could write with one. Each harness, probed offline with a stand-in API, 2026-12-23:
+
+  claude, openclaude   forge-dispatch.sh asks for the default mode and allows no Bash, so a run without a
+                       person is refused every command but the CLI's own list of those that read, a file
+                       outside the repository, and a skill that grants itself tools or hooks;
+                       disableSkillShellExecution, or a skill's !`command` would run while the skill
+                       loads; CLAUDE_CODE_DISABLE_FILE_MENTIONS (2.1.299), or @path in a prompt would read
+                       that file, wherever it is, with no check
+  codex                its read-only sandbox, as every read-only role: a command writes nothing and has no
+                       network, and can read what else is on the computer
+  opencode             OPENCODE_CONFIG_CONTENT permission: no shell, no edit, no web, nothing outside
+  grok                 --permission-mode dontAsk with rules (GROK_DENIED) and one small program for the
+                       tools: a command that no rule names ends the answer. Not on Windows
+  antigravity          its plan mode, as every read-only role
+
 Standard library only.
 """
 from __future__ import annotations
@@ -54,6 +72,7 @@ import forge_posix  # noqa: E402
 import forge_skills  # noqa: E402
 
 VERSION = 1
+WINDOWS = os.name == 'nt' or sys.platform in ('cygwin', 'msys')
 TIERS = ('high', 'medium', 'low')
 ROLES = ('dwarf', 'qa')
 # harness: (how skills are added for one run, whether its own skills can be hidden, evidence)
@@ -71,6 +90,15 @@ SERVERS = {'claude': 'mcp', 'openclaude': 'mcp', 'codex': 'mcp', 'opencode': 'mc
 SERVER_NAME = re.compile(r'[a-z][a-z0-9_-]{0,31}')
 SERVER_WAIT = 1200          # seconds one tool call may take: a change waits for the user's answer
 INLINE_MAX_DEFAULT = 48 << 10
+# What grok is told to deny to an agent that only reads. It runs its own list of reading commands without
+# asking. One it would have to ask for can end the whole answer, where one a rule denies is told to the
+# model, which goes on: so what a model is likely to try is denied by name. Each is a prefix: `python` is
+# python3 too, and `git merge` is not here for the sake of `git merge-base`, which reads.
+GROK_DENIED = ('./', 'awk', 'bash', 'brew', 'bun', 'cargo', 'curl', 'deno', 'docker', 'dotnet', 'find', 'gh', 'git add',
+               'git checkout', 'git clone', 'git commit', 'git fetch', 'git pull', 'git push', 'git reset', 'git stash',
+               'git switch', 'go', 'java', 'kill', 'make', 'mvn', 'node', 'npm', 'npx', 'osascript', 'perl', 'php', 'pip',
+               'pnpm', 'powershell', 'pwsh', 'pytest', 'python', 'ruby', 'rustc', 'sed', 'sh', 'ssh', 'sudo', 'tsc', 'uv',
+               'wget', 'xargs', 'yarn', 'zsh')
 # Skills claude 2.1.337 keeps on with disableBundledSkills (probed); an isolated agent switches them off
 # by name too. What a claude attempt really loaded is in its record either way (`loaded`, `unexpected`).
 CLAUDE_BUILTIN_ON = ('doctor', 'plugin-authoring')
@@ -528,9 +556,9 @@ def server_problem(server) -> str | None:
     return None
 
 
-def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, config: dict) -> tuple:
+def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, config: dict, reads=False) -> tuple:
     """(args, prompt lines) that give `servers` to one run of `harness`; opencode's go into `config`
-    instead. Raises Refused when the harness cannot have a tools server."""
+    instead. reads: the agent is held to reading. Raises Refused when the harness cannot have a tools server."""
     if not servers:
         return [], []
     how = SERVERS.get(harness)
@@ -542,7 +570,9 @@ def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, conf
         if problem:
             raise Refused(problem)
     if how == 'shell':
-        return [], server_lines(servers, harness)
+        programs = {} if WINDOWS else {server['name']: call_program(server, harness, stage) for server in servers}
+        args = [a for program in programs.values() for a in ('--allow', f'Bash({program} *)')] if reads else []
+        return args, server_lines(servers, harness, programs, reads)
     if harness in ('claude', 'openclaude'):
         entries = {}
         for server in servers:
@@ -578,24 +608,59 @@ def server_wiring(servers: list, harness: str, isolated: bool, stage: Path, conf
     return [], []
 
 
-def server_lines(servers: list, harness: str) -> list:
-    """The servers' tools as commands, for a harness that takes no server but runs a shell."""
+def server_call(server: dict, harness: str) -> list:
+    if not server.get('call'):
+        raise Refused(f'{harness} takes no tools server for one run, and {server["name"]} names no command to call its tools with')
+    return server['call']
+
+
+def call_program(server: dict, harness: str, stage: Path) -> str:
+    """A small program in the stage that calls a tool of `server`, and no other: `<program> <tool>`, its input on
+    the standard input. grok 1.0.116 asks before a command that sets a variable or quotes its program, whatever
+    its rules say, and a run without a person ends where it would ask: this one is a plain word."""
+    words = ['"$1"'.join(shlex.quote(part) if part else '' for part in word.split('{tool}'))
+             for word in server_call(server, harness)]
+    names = '|'.join(t['name'] for t in server.get('tools') or [])
+    lines = ['#!/bin/sh', '# Calls one tool of this conversation: its name, and its input as one JSON object on the standard input.',
+             'case "$1" in', f'  {names}) ;;' if names else '  "") ;;',
+             '  *) echo "there is no tool $1 here" >&2; exit 2 ;;', 'esac']
+    for name, value in sorted((server.get('env') or {}).items()):
+        lines += [f'{name}={shlex.quote(value)}', f'export {name}']
+    path = stage / f'call-{server["name"]}'
+    path.write_text('\n'.join(lines + ['exec ' + ' '.join(words)]) + '\n', encoding='utf-8')
+    path.chmod(0o755)
+    return str(path)
+
+
+def server_lines(servers: list, harness: str, programs: dict, reads: bool) -> list:
+    """The servers' tools as commands, for a harness that takes no server but runs a shell. programs: a server's
+    call_program, by its name."""
     lines = ['<forge-tools>',
              'These tools are part of this conversation. Call each one from your shell, with its command line; give its',
              "input as one JSON object on the command's standard input. It prints the answer, and the path of a picture."]
+    if reads:
+        lines.append('Beside these, only commands that read run here. Another one can end your answer, so do not try it.')
     for server in servers:
-        call = server.get('call')
-        if not call:
-            raise Refused(f'{harness} takes no tools server for one run, and {server["name"]} names no command to call its tools with')
         env = ' '.join(f'{k}={shlex.quote(v)}' for k, v in sorted((server.get('env') or {}).items()))
         for tool in server.get('tools') or []:
-            command = ' '.join(shlex.quote(a.replace('{tool}', tool['name'])) for a in call)
+            command = [a.replace('{tool}', tool['name']) for a in server_call(server, harness)]
+            command = ' '.join(shlex.quote(a) for a in command)
+            command = f'{env} {command}' if env else command
+            if server['name'] in programs:
+                command = f'{shlex.quote(programs[server["name"]])} {tool["name"]}'
             lines += ['', f'<tool name="{tool["name"]}">']
             if tool.get('description') or tool.get('title'):
                 lines.append(str(tool.get('description') or tool['title']).strip())
-            lines += [f'Command: {env + " " if env else ""}{command}',
+            lines += [f'Command: {command}',
                       f'Input: {json.dumps(tool.get("input") or {"type": "object"}, ensure_ascii=False)}', '</tool>']
     return lines + ['</forge-tools>']
+
+
+def opencode_reads(run_dir: str) -> dict:
+    """opencode's permissions for an agent that only reads. It runs with --auto, which grants what a rule asks
+    for, never what one denies; the last rule that fits counts."""
+    return {'bash': 'deny', 'edit': 'deny', 'webfetch': 'deny', 'websearch': 'deny',
+            'external_directory': {'*': 'deny', f'{forge_posix.host_path(run_dir).rstrip("/")}/**': 'allow'}}
 
 
 def native_view(harness: str, repo: str | None, env=None) -> list:
@@ -618,6 +683,7 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         raise Refused('forced skills not resolved in the plan: ' + ', '.join(spec_data['force_missing']))
     agent = spec_data.get('agent')
     servers = spec_data.get('servers') or []
+    reads = spec_data.get('commands') == 'read'
     skills, blocked, asked_mode, fallback = wanted_skills(spec_data)
     mode, note = decide(harness, asked_mode, fallback, blocked=bool(blocked))
     for skill in skills:
@@ -637,6 +703,9 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         for path in entry['paths']:
             by_path[os.path.normcase(os.path.realpath(path))] = (entry, name)
     args, env_out, notes, hidden, record_skills = [], {}, [note] if note else [], [], []
+    if reads and harness == 'grok' and WINDOWS:
+        reads = False
+        notes.append('grok on Windows is not held to commands that only read')
     staged, inline = [], []
     wanted_paths = set()
     for skill in skills:
@@ -670,16 +739,19 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         raise Refused(f'{", ".join(clash)}: a skill of the agent and one {harness} loads on its own share the name, '
                       f'and {harness} hides skills by name')
     opencode_config = {}
-    server_args, tool_lines = server_wiring(servers, harness, bool(agent) and asked_mode == 'isolated', stage, opencode_config)
+    server_args, tool_lines = server_wiring(servers, harness, bool(agent) and asked_mode == 'isolated', stage,
+                                            opencode_config, reads)
     if harness in ('claude', 'openclaude'):
+        if reads:
+            env_out['CLAUDE_CODE_DISABLE_FILE_MENTIONS'] = '1'
         folder = '.claude' if harness == 'claude' else '.openclaude'
         for skill in staged:
             how = _link(skill['path'], stage / folder / 'skills' / _staged_name(skill))
             record_skills.append(dict(skill, how='staged', **{'as': _staged_name(skill), 'linked': how}))
         if staged:
             args += ['--add-dir', host_stage]
-        if harness == 'claude' and (mode == 'isolated' or to_hide):
-            settings = {}
+        if harness == 'claude' and (mode == 'isolated' or to_hide or reads):
+            settings = {'disableSkillShellExecution': True} if reads else {}
             overrides = {n: 'off' for e, n in to_hide if (e.get('source') or {}).get('kind') != 'plugin'}
             if mode == 'isolated':
                 overrides.update({n: 'off' for n in CLAUDE_BUILTIN_ON if n not in names and n not in
@@ -735,6 +807,11 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         if opencode_config:
             own = config.get('mcp') if isinstance(config.get('mcp'), dict) else {}
             config['mcp'] = dict(own, **opencode_config['mcp'])
+        if reads:
+            # For every agent, and for `plan`, which answers: what the user's config says of an agent wins otherwise.
+            for part in (config, config.setdefault('agent', {}).setdefault('plan', {})):
+                told = part.get('permission') if isinstance(part.get('permission'), dict) else {}
+                part['permission'] = {**told, **opencode_reads(run_dir)}
         if config:
             env_out['OPENCODE_CONFIG_CONTENT'] = json.dumps(config, sort_keys=False)
     elif harness == 'codex':
@@ -749,6 +826,9 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
     else:
         if to_hide:
             raise Refused(f'{harness} cannot hide {", ".join(sorted(n for _e, n in to_hide))}')
+        if reads and harness == 'grok':
+            args += ['--allow', 'Bash(echo *)', '--allow', 'Bash(printf *)']   # how an input reaches its tool
+            args += [a for word in GROK_DENIED for a in ('--deny', f'Bash({word}:*)')]
     block = []
     if inline:
         texts, size = [], 0
@@ -795,7 +875,7 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
                    for s in record_skills],
         'forced': [s['name'] for s in spec_data.get('force') or []], 'blocked': blocked, 'hidden': hidden,
         'instructions': bool(agent and agent.get('instructions')), 'notes': notes, 'stage': str(stage),
-        'args': args, 'env': sorted(env_out),
+        'commands': 'read' if reads else 'any', 'args': args, 'env': sorted(env_out),
     }
     if servers:
         record['servers'] = [{'name': s['name'], 'how': SERVERS[harness], 'tools': [t['name'] for t in s.get('tools') or []]}
@@ -805,6 +885,8 @@ def prepare(spec_data: dict, harness: str, role: str, run_dir: str, repo: str | 
         fh.write(b''.join(a.encode('utf-8') + b'\0' for a in args))
     with open(stage / 'env', 'wb') as fh:
         fh.write(b''.join(f'{k}={v}'.encode('utf-8') + b'\0' for k, v in sorted(env_out.items())))
+    if reads:
+        (stage / 'reads').write_text('read\n', encoding='utf-8')   # forge-dispatch.sh allows no other command then
     return dict(record, env_values=env_out)
 
 

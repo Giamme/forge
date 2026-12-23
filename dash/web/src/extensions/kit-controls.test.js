@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { caps, chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
+import { caps, chord, isTyping, pressOnce, steady } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -373,6 +373,17 @@ describe('a key press', () => {
     const area = Object.assign(document.createElement('textarea'), {})
     expect([isTyping(area), isTyping(document.createElement('button')), isTyping(document)]).toEqual([true, false, false])
   })
+})
+
+it('a press that makes something new is one, though it was a double click', () => {
+  vi.useFakeTimers()
+  const work = vi.fn((name) => name)
+  const make = pressOnce(work)
+  expect([make('one'), make('two'), make('three')]).toEqual(['one', undefined, undefined])
+  vi.advanceTimersByTime(600)
+  expect(make('four')).toBe('four')
+  expect(work).toHaveBeenCalledTimes(2)
+  vi.useRealTimers()
 })
 
 describe('a tree', () => {

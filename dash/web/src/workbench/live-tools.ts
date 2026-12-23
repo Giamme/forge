@@ -47,7 +47,7 @@ export async function answerCall(call: ToolCallMessage): Promise<ToolReply> {
     const answer = (await frame.host.ask(
       'tool.call',
       { tool: call.tool, input: call.input, by: call.by ?? '', changes: !!call.changes },
-      { timeout: Math.max(1000, until - Date.now()), scope: { project: call.project } },
+      { timeout: Math.max(1000, until - Date.now()), scope: { project: call.project, reads: !call.changes } },
     )) as { content?: unknown } | null
     return { content: Array.isArray(answer?.content) ? answer.content : [] }
   } catch (error) {

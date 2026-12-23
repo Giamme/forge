@@ -133,6 +133,28 @@ describe('what is typed in a note', () => {
     expect(text('Plan')).toBe('# Plan\n\nOn Friday.\n')
   })
 
+  it('stands when an AI changed the note meanwhile, whose text is then one step back', async () => {
+    const { forge } = await import('../../../internal/extensions/kit/forge-kit.js')
+    forge.ui.toast.mockClear()
+    await open('Plan')
+    type('# Plan\n\nOn Friday.\n')
+    world.disk.put('Plan.md', '# Plan\n\nOn Sunday.\n')
+    world.heard['files.changed']()
+    await quiet()
+    expect(field().value).toBe('# Plan\n\nOn Friday.\n')
+    vi.advanceTimersByTime(700)
+    await quiet()
+    expect(text('Plan')).toBe('# Plan\n\nOn Friday.\n')
+    expect(forge.ui.toast.mock.calls).toEqual([[expect.objectContaining({ title: 'Plan was changed while you typed' })]])
+    await press('undo')
+    expect([text('Plan'), field().value]).toEqual(['# Plan\n\nOn Sunday.\n', '# Plan\n\nOn Sunday.\n'])
+    // Typed on, it says nothing: nobody else wrote.
+    type('# Plan\n\nOn Monday.\n')
+    vi.advanceTimersByTime(700)
+    await quiet()
+    expect(forge.ui.toast).toHaveBeenCalledTimes(1)
+  })
+
   it('is not saved when the disk refuses it, says so, and goes with the next try', async () => {
     await open('Plan')
     const { write } = world.disk.bridge.files
@@ -176,7 +198,7 @@ describe('when another project is picked', () => {
     await open('Plan')
     type('# Plan\n\nOn Friday.\n')
     let before
-    await slowly('read', async () => {
+    await slowly('update', async () => {
       vi.advanceTimersByTime(700)
       await quiet()
       before = await pickAnother()

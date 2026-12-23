@@ -25,6 +25,8 @@ export interface Ask {
   // unasked: it comes from an AI or an extension, not from a key the person pressed here. It waits for its turn and
   // until they stop typing, and takes no key or press that was meant for something else (lib/unasked.ts).
   unasked?: boolean
+  // pressed: the person pressed something in that extension's page just before, so it need not wait until they stop typing.
+  pressed?: boolean
   // until: the question is taken back when this ends, unless the user confirmed it: another window has its answer.
   until?: AbortSignal
   title: string // the question: "Block reviews from P1 instead of P2?"

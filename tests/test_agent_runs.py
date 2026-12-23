@@ -6,6 +6,7 @@ nothing here reads the developer's own skills or reaches a provider."""
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -118,6 +119,37 @@ class DispatchTests(AgentRunBase):
         self.assertEqual(done.returncode, 3, done.stdout)
         self.assertIn('openclaude cannot hide its own skills', done.stdout)
         self.assertFalse((self.run_dir / 'dwarf.cmd').exists())
+
+    def reads_file(self):
+        path = self.spec_file(mode='additive', instructions='Be careful.')
+        path.write_text(json.dumps(dict(json.loads(path.read_text()), role='side', commands='read')))
+        return path
+
+    def test_an_agent_that_only_reads_is_allowed_no_other_command(self):
+        for name in ('openclaude', 'grok'):
+            shutil.copy(self.bin / 'claude', self.bin / name)
+        for spec in ('opus', 'sol:high:openclaude'):
+            with self.subTest(spec=spec):
+                self.assertEqual(self.dispatch('side', spec, '--dry-run').returncode, 0)
+                self.assertIn('--permission-mode acceptEdits --allowedTools Bash', self.read('side.cmd'))
+                done = self.dispatch('side', spec, '--dry-run', '--agent-spec', self.reads_file())
+                self.assertEqual(done.returncode, 0, done.stdout)
+                cmd = ' '.join(shlex.split(self.read('side.cmd')))
+                self.assertIn('--permission-mode default --disallowed-tools Edit,Write,NotebookEdit', cmd)
+                self.assertNotIn('Bash', cmd)
+        done = self.dispatch('side', 'grok:high', '--dry-run', '--agent-spec', self.reads_file())
+        self.assertEqual(done.returncode, 0, done.stdout)
+        cmd = shlex.split(self.read('side.cmd'))
+        held = '--permission-mode dontAsk --deny Edit --deny Write --allow Bash(echo *)'
+        self.assertIn('--permission-mode acceptEdits --allow Bash' if forge_skillset.WINDOWS else held, ' '.join(cmd))
+        self.assertIs('Bash' in cmd, forge_skillset.WINDOWS)
+
+    def test_an_agent_that_only_reads_neither_implements_nor_runs_without_asking(self):
+        for role, more in (('dwarf', []), ('side', ['--yolo'])):
+            with self.subTest(role=role):
+                done = self.dispatch(role, 'opus', '--dry-run', *more, '--agent-spec', self.reads_file())
+                self.assertEqual(done.returncode, 3, done.stdout)
+                self.assertIn('only reads', done.stdout)
 
     def test_native_review_sends_no_prompt_so_it_takes_no_agent(self):
         done = self.dispatch('qa', 'sol', '--dry-run', '--native-review', '--review-base', 'HEAD',

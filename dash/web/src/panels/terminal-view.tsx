@@ -17,7 +17,7 @@ import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type 
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
-import { copyFromProgram, copyText } from '@/lib/clipboard'
+import { copyFromProgram, copyText, pastedText } from '@/lib/clipboard'
 import { openOutside } from '@/lib/outside'
 import { turns } from '@/lib/terminal-turns'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
@@ -354,8 +354,7 @@ export function TerminalView({
     if (platform() !== 'mac') term?.clearSelection()
   }
   const paste = () => {
-    const read = navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard'))
-    read.then(
+    pastedText(parts.current?.term.element?.ownerDocument.defaultView).then(
       (text) => parts.current?.term.paste(text),
       () => setNotice(`This window may not read the clipboard: press ${KEYS_HERE().paste} to paste`),
     )

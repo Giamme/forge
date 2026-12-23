@@ -12,8 +12,9 @@ import { sizeAt, sizeWords, upper } from './words.js'
 
 const run = (studio, work) => () => studio.attempt(() => work())
 
-// waysMenu are the ways to a new drawing.
-export const waysMenu = (studio, make) => Object.entries(WAYS).map(([id, { title, icon }]) => ({ title, icon, disabled: studio.readOnly, run: () => make(id) }))
+// waysMenu are the ways to a new drawing. What the clipboard holds comes with the app's own Paste.
+export const waysMenu = (studio, make) =>
+  Object.entries(WAYS).map(([id, { title, icon, paste }]) => ({ ...(paste ? { paste } : { title, icon }), disabled: studio.readOnly, run: (text) => make(id, paste && text) }))
 
 // toBoard puts files of the project on a board, while the app has an extension for them.
 const DESIGN = { extension: 'design', panel: 'design' }
@@ -127,7 +128,7 @@ export function canvasMenu(studio, { ask, rename, at = null }) {
     const items = there(ids)
     return items.length ? [{ title, icon, items }] : []
   }
-  const paper = { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, async () => paste(studio, await navigator.clipboard.readText())) }
+  const paper = { paste: true, disabled: studio.readOnly, run: (text) => studio.attempt(() => paste(studio, text)) }
   if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), ...here, null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'follow'), entry(studio, 'help')]
   return [
     entry(studio, 'copy'), entry(studio, 'cut'), paper, entry(studio, 'duplicate'),

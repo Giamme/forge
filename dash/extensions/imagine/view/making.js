@@ -1,7 +1,7 @@
 // making.js: files made of pictures for the project: as which kind, how wide, how light, and which part. What they come to
 // is worked out while one chooses, so that the weight that shows is the weight that is written.
 import { html, nothing } from '../~kit/html.js'
-import { canvas, canvasOf, fileOf, KINDS } from '../pictures/canvas.js'
+import { canvasOf, KINDS, writable } from '../pictures/canvas.js'
 import { cropOf, fit, gains, sizeOf } from '../pictures/fit.js'
 import { SHAPES, shapeById } from '../pictures/shapes.js'
 import { rested } from './soon.js'
@@ -9,10 +9,6 @@ import { bytes, many } from './words.js'
 
 const REST = 180 // ms after the last change before the files are made anew
 const WHOLE = { value: '', title: 'As it is' }
-
-// able answers the kinds that this browser writes: Safari writes no WebP.
-let known = null
-const able = () => (known ??= Promise.all(Object.keys(KINDS).map((kind) => fileOf(canvas(1, 1), kind).then(() => kind, () => null))).then((all) => all.filter(Boolean)))
 
 export class Making {
   // items are pictures as the studio has them. changed is called whenever there is something new to show.
@@ -25,7 +21,7 @@ export class Making {
     this.over = false
     this.busy = true
     this.begin = rested(() => this.work(), REST)
-    able().then((kinds) => {
+    writable().then((kinds) => {
       this.kinds = kinds
       if (!kinds.includes(this.how.kind)) this.how.kind = 'jpg'
       this.work()

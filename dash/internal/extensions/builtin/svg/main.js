@@ -180,11 +180,14 @@ function draw(part) {
   return tell()
 }
 
-// make begins a new drawing, one of the WAYS, or an app's icons: pack. with is what somebody said already: the words, or
-// the drawing.
+// make begins a new drawing, one of the WAYS, or an app's icons: pack. with is what somebody said already: the words, the
+// drawing, or what they pasted.
 async function make(way, with_) {
   if (way === 'empty') return studio.attempt(() => askFresh(studio))
-  if (way === 'paste') return studio.attempt(async () => pasted(studio, await navigator.clipboard.readText()))
+  if (way === 'paste') {
+    if (with_ !== undefined) return studio.attempt(() => pasted(studio, with_))
+    return forge.menu({ x: innerWidth / 2, y: innerHeight / 2 }, [{ paste: true, run: (text) => make('paste', text) }])
+  }
   return studio.attempt(() => making.open(way, with_))
 }
 studio.make = make
@@ -211,7 +214,7 @@ function actions() {
     { id: 'undo', title: 'Undo', icon: 'undo', disabled: !undo || studio.locked },
     { id: 'redo', title: 'Redo', icon: 'redo', disabled: !redo || studio.locked },
     ...(doc ? [{ id: 'copy-as', title: 'Copy the drawing as', icon: 'copy', label: 'Copy as', disabled: !!doc.drawing.problem, menu: exportsOf().map((one, i) => (one ? { id: `${i}`, title: one.title, icon: one.icon } : { separator: true })) }] : []),
-    { id: 'new', title: 'New drawing', icon: 'plus', label: 'New drawing', primary: !doc, disabled: studio.locked, menu: Object.entries(WAYS).map(([id, { title, icon }]) => ({ id, title, icon })) },
+    { id: 'new', title: 'New drawing', icon: 'plus', label: 'New drawing', primary: !doc, disabled: studio.locked, menu: Object.entries(WAYS).map(([id, { title, icon, paste }]) => ({ id, ...(paste ? { paste } : { title, icon }) })) },
   ]
 }
 
@@ -250,17 +253,17 @@ function answers(running) {
   studio.draw()
 }
 
-const did = (id, item) => {
+const did = (id, item, text) => {
   studio.editing?.end(true)
   if (id === 'undo' || id === 'redo') return studio.attempt(() => studio.back(id === 'undo'))
   if (id === 'gallery') return studio.go('gallery')
-  if (id === 'new') return make(item ?? 'words')
+  if (id === 'new') return make(item ?? 'words', text)
   if (id.startsWith('new-')) return make(id.slice(4))
   if (id === 'copy-as') return studio.doc && exportsOf()[Number(item ?? 0)]?.run()
   const found = studio.doc && command(id)
   return found?.when(studio) && studio.attempt(() => found.run(studio))
 }
-forge.on('panel.action', ({ id, item }) => did(id, item))
+forge.on('panel.action', ({ id, item, text }) => did(id, item, text))
 forge.on('command.run', ({ id }) => did(id))
 
 // ---- keys, the clipboard and files from outside

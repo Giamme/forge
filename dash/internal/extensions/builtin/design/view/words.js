@@ -65,7 +65,7 @@ export function editWords(canvas, item, at = null, { all = !at, chosen = null, s
   el.style.setProperty('white-space', 'pre-wrap', 'important')
   el.style.setProperty('outline', 'none', 'important')
   el.style.setProperty('cursor', 'text', 'important')
-  el.style.setProperty('user-select', 'text', 'important')
+  for (const name of ['-webkit-user-select', 'user-select']) el.style.setProperty(name, 'text', 'important')
 
   const since = stay ?? { from: studio.board.steps.at, undone: 0 }
   // canStep says that a step back, or again, is one of these words, and that nothing was typed since.

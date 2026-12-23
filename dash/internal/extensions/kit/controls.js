@@ -823,6 +823,17 @@ export const isWriting = () => !!field?.isConnected
 // is in the middle of a word there.
 export const undoes = (event) => /^Ctrl (Z|Y|Shift Z)$/.test(chord(event)) && !isWriting()
 
+// pressOnce is a press that makes something new, such as a script: the second one of a double click makes no second one.
+export const pressOnce = (work) => {
+  let last = -Infinity
+  return (...given) => {
+    const now = performance.now()
+    const again = now - last < 500
+    last = now
+    return again ? undefined : work(...given)
+  }
+}
+
 // keysBack gives the keys back to the view of a page, such as a canvas, once a control in one of its panes has done what
 // it is for: after a press on a key or a choice from a list, when Enter took what a field says, when Escape leaves one to
 // look for something, and as a small panel closes. So the next letter is a tool, as in other programs to draw with.

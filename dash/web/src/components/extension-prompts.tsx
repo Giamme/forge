@@ -2,6 +2,7 @@
 // shown as it would be sent, the box a secret is typed into, a question and a line of text of the page's
 // own, and what a model is before the app fetches it. One host, mounted once in the app.
 import { useId, useState, type ReactNode } from 'react'
+import { Shown } from '@/components/forge/shown'
 import { ScrollPre } from '@/components/scroll-pre'
 import {
   AlertDialog,
@@ -18,13 +19,15 @@ import { Input } from '@/components/ui/input'
 import { sizeText } from '@/lib/extension-models'
 import { endPrompt, isGuarded, saveSecret, usePrompt, type Prompt, type SecretPrompt } from '@/lib/extension-prompts'
 import { refreshExtensions } from '@/lib/extensions'
+import { spelled } from '@/lib/hidden'
 import { followOutside } from '@/lib/outside'
 import { useOnceQuiet } from '@/lib/unasked'
 
 const BODY_SHOWN = 4000
 
 export function ExtensionPrompts() {
-  const prompt = useOnceQuiet(usePrompt(), true)
+  const next = usePrompt()
+  const prompt = useOnceQuiet(next, !!next?.unasked)
   if (!prompt) return null
   // Keyed by the prompt, so a second one starts from an empty box.
   return <PromptDialog key={prompt.id} prompt={prompt} />
@@ -176,11 +179,11 @@ function FetchBody({ prompt }: { prompt: Prompt & { kind: 'fetch' } }) {
           Nothing is sent until you confirm.
         </AlertDialogDescription>
         <code data-slot="request-line" className="block rounded-key bg-field px-2.5 py-1.5 mono-code wrap-anywhere whitespace-pre-wrap text-ink">
-          {prompt.method} {prompt.url}
+          {prompt.method} <Shown text={prompt.url} />
         </code>
         {body && (
           <ScrollPre label="What it sends" className="m-0 max-h-48 overflow-auto rounded-key bg-field px-2.5 py-1.5 mono-code whitespace-pre-wrap text-ink-2">
-            {body.length > BODY_SHOWN ? `${body.slice(0, BODY_SHOWN)}\n… and ${body.length - BODY_SHOWN} more characters` : body}
+            {body.length > BODY_SHOWN ? `${spelled(body.slice(0, BODY_SHOWN))}\n… and ${body.length - BODY_SHOWN} more characters` : spelled(body)}
           </ScrollPre>
         )}
       </AlertDialogBody>
