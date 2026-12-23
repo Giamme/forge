@@ -22,6 +22,7 @@
     "e2e": "node e2e/pass.mjs",
     "e2e:extensions": "node e2e/extensions.mjs",
     "e2e:speed": "node e2e/speed.mjs",
+    "e2e:webkit": "node e2e/webkit.mjs",
     "size": "node scripts/bundle.mjs"
   },
   "dependencies": {

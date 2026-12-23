@@ -182,6 +182,7 @@ page's type check, lint, tests and licence check, then `go vet` and `go test`.
 | The desktop window, opened by `forge dash open`, its title bar and buttons tried by its smoke run, a screenshot kept | `make -C dash && dash/window/smoke.sh OUT` (Linux: under a display) | after the end-to-end pass, on each system |
 | `forge dash` with the built binary: open, reuse, status, stop, where the token goes | `make -C dash && cd tests && python3 -m unittest test_dash` | Page and binary, Linux |
 | End to end: the binary, forge-ui's demo runs and a real Chrome. It opens a run, a confirm dialog and a terminal, then shows every panel in both themes: a panel that fails to draw, a page error, a critical or serious axe finding, a focus stop with no ring, or an animation that keeps going with less motion fails it | `make -C dash && cd dash/web && npm run e2e` | Linux in both themes; macOS and Windows in one |
+| WebKit, the engine of the app's own window on macOS and Linux (the passes above and below drive Chrome): every page, each built-in extension and a terminal. A panel with nothing in it, a tab or a key of the header that no pointer finds, or an extension's page that does not fill its panel fails it | `make -C dash && cd dash/web && npm run e2e:webkit` (Linux: under a display) | Linux, and macOS through Safari |
 | forge-ui, the data server | `cd ui && python3 -m unittest discover -s tests` | `test.yml` |
 | Dependencies | `cd dash && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`, and `npm audit --omit=dev` in `dash/web` | Dependencies, Linux |
 

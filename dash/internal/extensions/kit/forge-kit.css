@@ -371,6 +371,15 @@ textarea.fd-input {
   transition: border-color, box-shadow;
   transition-duration: var(--fd-motion-fast);
 }
+/* A number is typed, or stepped with the arrow keys: the small arrows of a browser lie over the end of the field. */
+:where(fd-field input, input.fd-input):where([type="number"]) {
+  appearance: textfield;
+}
+:where(fd-field input, input.fd-input):where([type="number"])::-webkit-inner-spin-button,
+:where(fd-field input, input.fd-input):where([type="number"])::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
 /* The field that is written in: its own line in the route colour, and a soft ring around it. */
 fd-field input:focus-visible,
 fd-field select:focus-visible,

@@ -16,17 +16,18 @@ import { specWords, useProfiles, useRepos } from '@/lib/plans'
 import { cn } from '@/lib/utils'
 
 const MAX_HEIGHT = 240 // px: past this the box scrolls
+const NO_ROOM = 24 // px: its own padding, which is all that a closed pane leaves of it
 const PICTURES = 'image/png,image/jpeg,image/webp,image/gif'
 const TEXTS = '.md,.markdown,.txt,text/plain,text/markdown'
 
 const picturesIn = (files: FileList | null | undefined) => [...(files ?? [])].filter((f) => PICTURES.split(',').includes(f.type))
 const textIn = (files: FileList | null | undefined) => [...(files ?? [])].find((f) => /^text\/(plain|markdown)$/.test(f.type) || /\.(md|markdown|txt)$/i.test(f.name))
 
-// fit gives the box the height of its text. A box in a tab behind another has no width to measure at: it
-// keeps the height of its rows until it is shown.
+// fit gives the box the height of its text. A box in a tab behind another, or in a closed pane, has no width to
+// measure at: it keeps the height of its rows until it is shown.
 function fit(element: HTMLTextAreaElement) {
   element.style.height = 'auto'
-  if (element.clientWidth > 0) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
+  if (element.clientWidth > NO_ROOM) element.style.height = `${Math.min(MAX_HEIGHT, element.scrollHeight)}px`
 }
 
 export function Composer({

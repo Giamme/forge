@@ -100,6 +100,17 @@
     color: var(--fd-route-ink);
   }
 
+  /* A number is typed, or stepped with the arrow keys. WebKit always drew two small arrows over the end of its field, and
+     Chrome did as the pointer came. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
   /* What folds away has the app's own chevron before its words, pointing down while it is open: the
      browser's triangle is a shape of its own on each system. */
   summary {

@@ -20,7 +20,13 @@ export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: Co
   return (
     <PanelBoundary def={def}>
       <KeptScroll panel={api?.id ?? def.id}>
-        <Suspense fallback={<div data-slot="panel-loading" className="h-full" aria-busy="true" />}>
+        <Suspense
+          fallback={
+            <p data-slot="panel-loading" className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
+              Opening {def.title}.
+            </p>
+          }
+        >
           {def.needsRun ? (
             <RunGate def={def}>
               <Body def={def} instance={instance} api={api} />
