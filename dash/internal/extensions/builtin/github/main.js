@@ -60,6 +60,7 @@ function now() {
   if (!whole) {
     render(listPane(page), $('left'))
     render(readingPane(page), $('pane'))
+    page.near.watch(document.querySelector('.board > .files[data-many]'))
     const item = desk.item()
     if (page.reviewPanel.opened && item?.kind === 'pr') render(reviewBox(page, item), page.reviewPanel)
     // What is opened begins at its top.

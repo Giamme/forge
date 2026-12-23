@@ -156,7 +156,7 @@ export function toolsOf(readers, screen) {
     }),
 
     branches: on(async (reader, { branch, into }) => {
-      const [repo, known, pulls] = [await reader.repo(), await reader.branches(), await reader.list('pr')]
+      const [repo, known, pulls] = [await reader.repo(), await reader.branches(branch), await reader.list('pr')]
       const base = into ?? repo.base
       if (branch) {
         const every = branchesFor({ ...known, base, pulls: [] })
@@ -226,7 +226,7 @@ export function toolsOf(readers, screen) {
     }),
 
     draft_pull_request: on(async (reader, { branch, base, title, body, draft = false, replace }, call) => {
-      const [repo, known, pulls] = [await reader.repo(), await reader.branches(), await reader.list('pr')]
+      const [repo, known, pulls] = [await reader.repo(), await reader.branches(branch), await reader.list('pr')]
       const into = base ?? repo.base
       const all = branchesFor({ ...known, base: into, pulls: pulls.items })
       const one = all.find(({ name }) => name === branch)

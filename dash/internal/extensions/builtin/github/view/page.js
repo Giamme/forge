@@ -10,12 +10,14 @@ import { firstLine, short } from '../hub/words.js'
 import { delta, stateOf } from './bits.js'
 import { fileId, named, printOf } from './changes.js'
 import { mergeNow, ready } from './merge.js'
+import { Near } from './near.js'
 
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
 
 const SEEN = 40 // pull requests whose files keep their mark
 const PAUSE = 600 // ms after a letter before GitHub is asked for what is typed
+const BRANCHES = 100 // that GitHub gives at once
 export const CHAT = 'maintainer'
 
 export class Page {
@@ -25,6 +27,7 @@ export class Page {
     this.picture = pictures.of
     this.how = null // the way to merge that the person chose
     this.others = {} // other extensions that can show something of what is here: {ci, architecture}
+    this.near = new Near(() => this.draw()) // the files of a change that are drawn
     this.clear()
   }
 
@@ -443,6 +446,18 @@ export class Page {
     return known
   }
 
+  // finds answers more branches for what is typed in the picker, as its options, where GitHub gave only a part of them.
+  finds(option) {
+    const { desk, known } = this
+    if ((known.remote?.length ?? 0) < BRANCHES) return null
+    return async (words) => {
+      const { branches } = await desk.findChoices(words)
+      const had = new Set(known.remote.map(({ name }) => name))
+      known.remote.push(...branches.filter(({ name }) => !had.has(name)))
+      return branches.map(option)
+    }
+  }
+
   // begin opens a form with something in it. What the person began there themselves goes only if they say so.
   async begin(form, draft) {
     const { desk, forge } = this
@@ -552,9 +567,10 @@ export class Page {
   rebase(pull) {
     const known = this.branches()
     const anchor = document.querySelector('.top .branch') ?? document.body
-    const options = () => (this.known.remote ?? []).filter(({ name }) => name !== pull.head).map((one) => ({ id: one.name, words: one.name, shows: one.name }))
-    this.picker.open(anchor, { title: 'The branch it goes into', options: options(), picked: [pull.base], empty: 'Reading the branches', done: (base) => base && this.act('pr-base', { number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
-    if (known.busy) this.desk.on(() => readBranches(this.desk.gh, this.desk.repo)).then(() => this.picker.offer(options()), () => {})
+    const option = ({ name }) => ({ id: name, words: name, shows: html`<b>${name}</b>` })
+    const options = () => (this.known.remote ?? []).filter(({ name }) => name !== pull.head).map(option)
+    this.picker.open(anchor, { title: 'The branch it goes into', options: options(), picked: [pull.base], empty: 'Reading the branches', find: this.finds(option), done: (base) => base && this.act('pr-base', { number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
+    if (known.busy) this.desk.on(() => readBranches(this.desk.gh, this.desk.repo)).then(() => this.picker.offer(options(), { find: this.finds(option) }), () => {})
   }
 
   // ---- what a text names

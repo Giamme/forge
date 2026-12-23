@@ -76,11 +76,15 @@ function unquoted(name) {
   return new TextDecoder().decode(new Uint8Array(bytes))
 }
 
+// BINARY are files that hold no text, by their name: the list does not say it of them.
+const BINARY = /\.(png|jpe?g|gif|webp|avif|bmp|ico|icns|tiff?|psd|pdf|zip|gz|tgz|bz2|xz|zst|7z|rar|jar|war|exe|dll|so|dylib|a|o|class|wasm|woff2?|ttf|otf|eot|mp[34]|m4a|wav|ogg|flac|mov|avi|webm|mkv|glb|bin|dat|db|sqlite3?|parquet|onnx|gguf|safetensors|docx?|xlsx?|pptx?)$/i
+
 // patchOf is one file of GitHub's list of files, whose patch has no header: for a pull request too large for
 // one diff.
 export function patchOf({ filename, previous_filename: from, status, additions, deletions, patch }) {
   const kind = { added: 'added', removed: 'deleted', renamed: 'renamed', copied: 'copied' }[status] ?? 'changed'
-  const [file] = patch ? parseDiff(`diff --git a/${filename} b/${filename}\n${patch}`) : [{ path: filename, hunks: [], binary: false, mode: null }]
+  // The one of a file without lines says nothing of why.
+  const [file] = patch ? parseDiff(`diff --git a/${filename} b/${filename}\n${patch}`) : [{ path: filename, hunks: [], binary: additions + deletions === 0 && BINARY.test(filename) && !/^(renamed|copied)$/.test(status), mode: null }]
   return { ...file, from: from ?? null, kind, plus: additions, minus: deletions, cut: !patch && additions + deletions > 0 }
 }
 
@@ -102,6 +106,7 @@ export function linesOn(file, side) {
 
 const WORD = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu
 const MOST = 400 // words of a line that are compared one by one
+const LONG = 2000 // letters of a line, from which on nothing in it is marked
 
 // pairsOf says which line taken away stands for which one added, as the numbers of a hunk's lines: a block of
 // one kind is followed by a block of the other, and the two are gone through side by side.
@@ -129,7 +134,7 @@ export function pairsOf(lines) {
 export function marksOf(lines) {
   const marks = new Map()
   for (const [a, b] of pairsOf(lines)) {
-    if (lines[a].kind !== '-') continue
+    if (lines[a].kind !== '-' || lines[a].text.length > LONG || lines[b].text.length > LONG) continue
     const [left, right] = changedWords(lines[a].text, lines[b].text)
     marks.set(a, left).set(b, right)
   }

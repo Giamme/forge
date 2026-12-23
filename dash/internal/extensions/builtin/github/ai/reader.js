@@ -119,11 +119,14 @@ class Reader {
     return readLog(this.gh, job, { most, age: SLOW })
   }
 
-  async branches() {
+  // branches are those of GitHub and of this computer. name is one that has to be among them if it is there: of many
+  // GitHub gives a part.
+  async branches(name = null) {
     const repo = await this.repo()
-    const [remote, local] = await Promise.allSettled([readBranches(this.gh, repo), readLocal(this.gh)])
-    if (remote.status === 'rejected') throw remote.reason
-    return { remote: remote.value, local: local.value ?? [] }
+    const [read, local] = await Promise.allSettled([readBranches(this.gh, repo), readLocal(this.gh)])
+    if (read.status === 'rejected') throw read.reason
+    const further = name && !read.value.some((one) => one.name === name) ? (await this.findChoices(name.slice(0, 100))).branches.filter((one) => one.name === name) : []
+    return { remote: [...read.value, ...further], local: local.value ?? [] }
   }
 
   local() {

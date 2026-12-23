@@ -99,9 +99,9 @@ function pullForm(page) {
   return frame(page, 'New pull request', html`
     ${written(by)}
     <div class="choices" data-way>
-      ${choice('Put this branch', branch || null, (event) => page.picker.open(event.currentTarget, { title: 'The branch with the work', options: all.map(option), picked: [branch], empty: known.busy ? 'Reading the branches' : 'Every branch has a pull request already', done: (name) => name && take(name) }))}
+      ${choice('Put this branch', branch || null, (event) => page.picker.open(event.currentTarget, { title: 'The branch with the work', options: all.map(option), picked: [branch], empty: known.busy ? 'Reading the branches' : 'Every branch has a pull request already', find: page.finds((one) => option({ ...one, state: 'there' })), done: (name) => name && take(name) }))}
       <span>${icon('arrow-right', 15)}</span>
-      ${choice('Into', base, (event) => page.picker.open(event.currentTarget, { title: 'Where it goes', options: (known.remote ?? []).map((one) => option({ ...one, state: 'there' })), picked: [base], done: (name) => name && set({ base: name }) }))}
+      ${choice('Into', base, (event) => page.picker.open(event.currentTarget, { title: 'Where it goes', options: (known.remote ?? []).map((one) => option({ ...one, state: 'there' })), picked: [base], find: page.finds((one) => option({ ...one, state: 'there' })), done: (name) => name && set({ base: name }) }))}
     </div>
     ${known.trouble ? html`<p class="notice">${icon('alert', 14)} The branches of this computer could not be read: ${known.trouble}</p>` : nothing}
     ${own && own.state !== 'there' ? html`<p class="notice">${icon('cloud-upload', 14)} <span><b>${branch}</b> ${own.state === 'here' ? 'is only on this computer. Put it on GitHub first.' : 'has commits that GitHub does not have yet.'}</span><span class="fd-spacer"></span>${key('Push', push, { icon: 'upload' })}</p>` : nothing}

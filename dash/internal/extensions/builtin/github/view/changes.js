@@ -12,6 +12,8 @@ import { thread } from './talk.js'
 import { writer } from './write.js'
 
 const FOLDS = 400 // lines of a file that show without asking
+const MANY = 2500 // lines of a change, from which on only the files near the window are drawn
+const LINE = 20 // px
 
 // printOf tells one change of a file from another, to know which the person has seen. Each is counted once.
 const prints = new WeakMap()
@@ -33,6 +35,7 @@ export function changesPane(page, pull) {
   const seen = page.seenOf(pull)
   const done = sha ? 0 : files.filter((file) => seen[file.path] === printOf(file)).length
   const wide = page.kept.beside
+  const many = files.reduce((n, { hunks }) => n + hunks.reduce((sum, { lines }) => sum + lines.length, 0), 0) > MANY
   return html`<div class="changes">
     <div class="tools">
       <span class="tree-key">${tool('folder-tree', page.kept.tree === false ? 'Show the files' : 'Hide the files', () => page.keep({ tree: page.kept.tree === false }), { on: page.kept.tree !== false })}</span>
@@ -45,7 +48,7 @@ export function changesPane(page, pull) {
     ${diff.cut ? html`<p class="notice">${icon('alert', 14)} This is more than GitHub gives at once. Some of the changes do not show here. ${key('See them on GitHub', () => page.visit(`${pull.url}/files`), { variant: 'ghost' })}</p>` : nothing}
     <div class="board" ?data-tree=${page.kept.tree !== false}>
       ${page.kept.tree === false ? nothing : tree(page, files, seen, sha)}
-      <div class="files" id="reading" tabindex="0" @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha }))}</div>
+      <div class="files" id="reading" tabindex="0" ?data-many=${many} @keydown=${(event) => walk(page, event)}>${repeat(files, (file) => file.path, (file) => fileOf(page, pull, file, { seen: !sha && seen[file.path] === printOf(file), wide, sha, many }))}</div>
     </div>
   </div>`
 }
@@ -96,7 +99,10 @@ function tree(page, files, seen, sha) {
 
 export const fileId = (path) => `file-${path}`
 
-function fileOf(page, pull, file, { seen, wide, sha }) {
+// isDrawn says whether the inside of a file is drawn. What somebody is sent to, or writes in, always is.
+const isDrawn = (page, { path }) => page.near.has(fileId(path)) || [page.file, page.mark?.path, page.writing?.path].includes(path)
+
+function fileOf(page, pull, file, { seen, wide, sha, many }) {
   const { desk } = page
   const id = `file ${pull.number} ${file.path}`
   const lines = file.hunks.reduce((n, hunk) => n + hunk.lines.length, 0)
@@ -120,10 +126,10 @@ function fileOf(page, pull, file, { seen, wide, sha }) {
       ${sha ? nothing : html`<label class="seen"><input type="checkbox" .checked=${live(seen)} @change=${(event) => page.see(pull, file, event.target.checked)} />Seen</label>`}
       ${tool('ellipsis', 'More', (event) => fileMenu(page, pull, file, event.currentTarget), { size: 15 })}
     </header>
-    ${open ? html`
+    ${!open ? nothing : many && !isDrawn(page, file) ? html`<div class="far" style=${`height:${Math.max(LINE, page.near.room(fileId(file.path), 38 + (asked ? lines * LINE : 90)) - 38)}px`}></div>` : html`
       ${file.mode ? html`<p class="fd-caption">Its rights changed from ${file.mode[0]} to ${file.mode[1]}.</p>` : nothing}
       ${loose.length ? html`<div class="loose">${loose.map((one) => thread(page, pull, one))}</div>` : nothing}
-      ${file.binary && pictureType(file.path) ? pictures(page, pull, file, sha) : file.binary ? html`<p class="fd-caption">Not a text: there are no lines to show.</p>` : file.cut ? html`<p class="fd-caption">GitHub does not give the lines of a change this large.</p>` : !lines ? html`<p class="fd-caption">Only its name or its rights changed.</p>` : asked ? linesOf(page, pull, file, { wide, notes, own, writing, sha }) : html`<div class="long"><p>${WRITTEN.test(file.path) ? 'Programs write this file.' : 'This is a long change.'}</p>${key(`Show its ${plural(lines, 'line')}`, () => page.flag(`long ${id}`, true))}</div>`}` : nothing}
+      ${file.binary && pictureType(file.path) ? pictures(page, pull, file, sha) : file.binary ? html`<p class="fd-caption">Not a text: there are no lines to show.</p>` : file.cut ? html`<p class="fd-caption">GitHub does not give the lines of a change this large.</p>` : !lines ? html`<p class="fd-caption">${file.kind === 'added' || file.kind === 'deleted' ? 'It has no lines: it is empty, or not a text.' : 'Only its name or its rights changed.'}</p>` : asked ? linesOf(page, pull, file, { wide, notes, own, writing, sha }) : html`<div class="long"><p>${WRITTEN.test(file.path) ? 'Programs write this file.' : 'This is a long change.'}</p>${key(`Show its ${plural(lines, 'line')}`, () => page.flag(`long ${id}`, true))}</div>`}`}
   </section>`
 }
 
@@ -199,7 +205,8 @@ function walk(page, event) {
   if (!at || !by || event.ctrlKey || event.metaKey || event.altKey) return
   event.preventDefault()
   const { side } = at.dataset
-  const all = [...(event.shiftKey ? at.closest('.lines').querySelectorAll(`.no > button[data-side="${side}"]`) : event.currentTarget.querySelectorAll('.no > button'))]
+  const inside = event.shiftKey || !Number.isFinite(by) // Home and End stay in the file
+  const all = [...(inside ? at.closest('.lines').querySelectorAll(event.shiftKey ? `.no > button[data-side="${side}"]` : '.no > button') : event.currentTarget.querySelectorAll('.no > button'))]
   const to = all[Math.max(0, Math.min(all.length - 1, all.indexOf(at) + by))]
   page.stand(to, event.shiftKey ? at : null)
 }

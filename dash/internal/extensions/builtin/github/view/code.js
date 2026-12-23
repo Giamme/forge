@@ -23,6 +23,7 @@ export const langOf = (path) => LANGS.find(([pattern]) => pattern.test(path))?.[
 
 const PART = /(\/\*.*?(?:\*\/|$))|(\/\/.*$)|(--.*$)|(#.*$)|("(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|`(?:[^`\\]|\\.)*`?)|(\b\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?\w*\b)|([A-Za-z_$][\w$]*)/g
 const MOST = 600 // letters of a line that are looked at
+const LONGEST = 2000 // letters of a line that are shown: what is longer was written by a program
 
 // toned answers the spans of a line as [from, to, tone].
 function toned(text, lang) {
@@ -51,6 +52,7 @@ function toned(text, lang) {
 // lineOf is a line with its tones, and with the words that changed marked: changed is [[from, to], …].
 export function lineOf(text, lang, changed = []) {
   if (!text) return nothing
+  if (text.length > LONGEST) return html`${text.slice(0, LONGEST)}<em>and ${(text.length - LONGEST).toLocaleString('en')} more letters</em>`
   const spans = toned(text, lang)
   if (!spans.length && !changed.length) return text
   const cuts = [...new Set([0, text.length, ...spans.flatMap(([from, to]) => [from, to]), ...changed.flat()])].sort((a, b) => a - b)
