@@ -16,6 +16,14 @@
   }
 }
 
+/* The ring of the keyboard. After a press it stays away also where a browser would draw it (lib/pressed.ts), but for a
+   field to write in, which shows where the words go. */
+@custom-variant focus-visible {
+  &:focus-visible:where(:root:not([data-pressed]) *, input, textarea) {
+    @slot;
+  }
+}
+
 @layer base {
   html,
   body,
@@ -89,6 +97,9 @@
   :focus-visible {
     outline: var(--ring-line);
     outline-offset: 2px;
+  }
+  :root[data-pressed] :focus-visible:not(input, textarea) {
+    outline: none;
   }
   /* Bare words that open something, such as a link in a line, have round corners then too. */
   :where(a, button, summary):focus-visible {

@@ -11,6 +11,7 @@ import { working as isWorking } from '@/lib/forge'
 import { LiveProvider, useAppStatus, useRuns, useSocketState } from '@/lib/live'
 import { inAll, needsOf, useAside, useFailedPlans } from '@/lib/needs'
 import { PrefsProvider, PrefsStore, usePref, usePrefsLoaded, usePrefsStore } from '@/lib/prefs'
+import { heedPresses } from '@/lib/pressed'
 import { newestFirst, useProjects } from '@/lib/projects'
 import { isDone, SETUP_DONE_KEY } from '@/lib/setup'
 import type { Socket } from '@/lib/socket'
@@ -174,11 +175,13 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
     const hear = (win: Window) => {
       win.addEventListener('keydown', onKey)
       win.addEventListener('pointerdown', onPointer, true)
+      return heedPresses(win)
     }
-    hear(window)
+    const stopHeeding = hear(window)
     store.hearsKeys(hear)
     return () => {
       store.hearsKeys(null)
+      stopHeeding()
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onPointer, true)
       delete root.dataset.keyboard

@@ -69,6 +69,11 @@ html[data-fd-fit] body {
   outline: 2.5px solid var(--fd-route);
   outline-offset: 2px;
 }
+/* WebKit gives a key or a link no focus at a press, and draws the ring round what the page gives the focus to next. So
+   it stays away from a press until the next key, but for a field to write in (forge-kit.js keeps the mark). */
+:where(:root[data-fd-pressed]) :focus-visible:where(:not(input, textarea)) {
+  outline: none;
+}
 :where(a, summary):focus-visible {
   border-radius: var(--fd-radius-small);
 }

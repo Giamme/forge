@@ -666,6 +666,7 @@ function tabbables(from) {
 function enterFocus(from) {
   const stops = tabbables()
   const target = from === 'end' ? stops[stops.length - 1] : stops[0]
+  delete document.documentElement.dataset.fdPressed // it came with a key, in the app's page
   target?.focus()
 }
 
@@ -691,6 +692,9 @@ window.addEventListener('keydown', (event) => {
 let had = null
 document.addEventListener('focusin', ({ target }) => (had = { el: target, ring: target.matches(':focus-visible') }))
 window.addEventListener('pointerdown', ({ target }) => (had = had?.el.contains(target) ? had : null), { capture: true })
+// From a press until the next key the ring of the keyboard stays away (forge-kit.css).
+window.addEventListener('pointerdown', () => (document.documentElement.dataset.fdPressed = ''), { capture: true })
+window.addEventListener('keydown', () => delete document.documentElement.dataset.fdPressed, { capture: true })
 document.addEventListener('focusout', () =>
   setTimeout(() => {
     if (document.hasFocus() && document.activeElement === document.body) had = null
