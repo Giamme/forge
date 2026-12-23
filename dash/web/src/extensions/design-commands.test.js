@@ -1,7 +1,7 @@
 // What a key, the menu or a control does to what is picked: the change in the page, and what is picked then.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { value } from '../../../internal/extensions/builtin/design/doc/markup.js'
-import { align, atSize, chord, COMMANDS, command, copy, fitHeight, hide, hug, nudge, order, paste, press, target, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { align, atSize, COMMANDS, command, copy, fitHeight, hide, hug, nudge, order, paste, press, target, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { Canvas, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
@@ -213,13 +213,6 @@ describe('what is picked', () => {
 
 describe('the keys', () => {
   const event = (key, more = {}) => ({ key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : '', ...more })
-  it('are written as the commands have them', () => {
-    expect(chord(event('g', { ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift G')
-    expect(chord(event('å', { code: 'KeyA', altKey: true }))).toBe('Alt A')
-    expect(chord(event('!', { code: 'Digit1', shiftKey: true }))).toBe('Shift 1')
-    expect(chord(event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift ]')
-    expect(chord(event('?', { shiftKey: true }))).toBe('?')
-  })
   it('each do one thing', () => {
     const keys = [...COMMANDS.flatMap((c) => [c.keys, c.also]), ...TOOLS.map((t) => t.keys)].filter(Boolean)
     expect(keys.filter((one, i) => keys.indexOf(one) !== i)).toEqual([])

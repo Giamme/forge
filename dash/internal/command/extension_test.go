@@ -130,6 +130,48 @@ func TestAnExtensionsChangeRunsAsTheAppsOwnCommand(t *testing.T) {
 	}
 }
 
+func TestTheEndOfAnExtensionsChangeIsToldWithWhoAsked(t *testing.T) {
+	ends := make(chan ActEnd, 4)
+	var id string // the command that runs
+	var h *harness
+	h = newHarness(t, "echo", func(o *Options) {
+		o.Extensions = &fakeActs{t: t}
+		o.Acted = func(end ActEnd) {
+			for _, state := range h.published(Topic(id)) {
+				if state.Ended != 0 {
+					t.Errorf("the page that asked for %s has its answer already", end.Action)
+				}
+			}
+			ends <- end
+		}
+	})
+	for body, want := range map[string]string{
+		`{"kind": "extension.act", "extension": "user:github", "project": "/src/app", "action": "merge", "fields": {"number": 12}, "tool": "github__merge"}`: `{"key":"user:github","project":"/src/app","action":"merge","fields":{"number":12},"code":0,"tool":"github__merge"}`,
+		`{"kind": "extension.act", "extension": "user:github", "action": "merge", "trigger": "run.ended #12"}`:                                               `{"key":"user:github","project":"","action":"merge","fields":{},"code":0,"trigger":"run.ended #12"}`,
+	} {
+		state := h.prepare(body)
+		id = state.ID
+		if _, err := h.runner.Start(state.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.finished(state.ID)
+		select {
+		case end := <-ends:
+			if got, _ := json.Marshal(end); string(got) != want {
+				t.Errorf("told %s\nwant %s", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("nothing was told of %s", body)
+		}
+	}
+	// What was only prepared has no end.
+	h.prepare(`{"kind": "extension.act", "extension": "user:github", "action": "merge"}`)
+	h.runner.Close()
+	if len(ends) != 0 {
+		t.Fatalf("told %+v", <-ends)
+	}
+}
+
 func TestAnExtensionsChangeRunsInAnEmptyFolderAndNeverInReadOnlyMode(t *testing.T) {
 	acts := &fakeActs{t: t}
 	h := newHarness(t, "echo", func(o *Options) { o.Extensions = acts; o.ReadOnly = true })

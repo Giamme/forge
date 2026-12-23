@@ -183,7 +183,6 @@ button.sha:hover {
   border-radius: var(--fd-radius-key);
   background: var(--fd-glass);
   scrollbar-color: var(--fd-glass-off) transparent;
-  scrollbar-width: thin;
 }
 .glass .log-line {
   display: grid;

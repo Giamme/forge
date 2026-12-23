@@ -2,9 +2,9 @@
 // A ruler counts from the corner of the frame that something is picked on, and marks how far that reaches. A
 // guide is of a frame (doc/guides.js): what is moved or drawn there lines up with it.
 import { html, nothing, svg } from '../~kit/html.js'
+import { snap, union } from '../~kit/snap.js'
 import { guidesOf, setGuides } from '../doc/guides.js'
 import { elements } from '../doc/markup.js'
-import { snap, union } from './snap.js'
 
 const WIDE = 20 // px a ruler takes of the canvas
 const APART = 60 // px between two of its numbers, at least

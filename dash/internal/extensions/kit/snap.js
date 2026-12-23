@@ -1,4 +1,6 @@
-// snap.js: where things line up. Boxes are {x, y, width, height} on the board.
+// snap.js: where boxes line up, for a page where things are moved by hand: import { snap } from './~kit/snap.js'.
+// A box is {x, y, width, height}; a line it may stand on is one with no width or no height. reach is how far a box is
+// drawn to where it lines up, in the same units: six pixels of the screen feel right.
 
 const AXES = [
   { from: 'x', size: 'width', cross: 'y', far: 'height' },
@@ -19,9 +21,9 @@ export const inside = (box, p) => p.x >= box.x && p.y >= box.y && p.x <= box.x +
 export const touch = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 export const middle = (box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
 
-// snap says how far to move a box, at most reach, for it to line up with others, and the lines it then
-// stands on. parts are the parts of the box that may line up on each axis: 0 its start, .5 its middle, 1 its
-// end; an axis that does not move has none.
+// snap says how far to move a box, at most reach, for it to line up with others, and the lines it then stands on:
+// {x, y, lines: [{axis, at, from, to}]}. parts are the parts of the box that may line up on each axis: 0 its start, .5 its
+// middle, 1 its end; an axis that does not move has none.
 export function snap(box, others, reach, parts = { x: ALL, y: ALL }) {
   const moved = { ...box }
   const by = { x: 0, y: 0 }
@@ -42,19 +44,19 @@ export function snap(box, others, reach, parts = { x: ALL, y: ALL }) {
     }
     moved[from] += by[from]
   }
-  return { ...by, lines: lines(moved, others, parts) }
+  return { ...by, lines: lines(moved, others, parts, reach / 600) }
 }
 
-// lines are the guides a box stands on with others: {axis, at, from, to}.
-function lines(box, others, parts) {
+// lines are what a box stands on with others, but for less than anybody sees.
+function lines(box, others, parts, fine) {
   const found = new Map()
   for (const { from, size, cross, far } of AXES) {
     for (const p of parts[from] ?? []) {
       const at = box[from] + box[size] * p
       for (const other of others) {
         for (const q of ALL) {
-          if ((p === 0.5) !== (q === 0.5) || Math.abs(other[from] + other[size] * q - at) > 0.01) continue
-          const key = `${from} ${at.toFixed(2)}`
+          if ((p === 0.5) !== (q === 0.5) || Math.abs(other[from] + other[size] * q - at) > fine) continue
+          const key = `${from} ${Math.round(at / fine)}`
           const line = found.get(key) ?? { axis: from, at, from: box[cross], to: box[cross] + box[far] }
           line.from = Math.min(line.from, other[cross])
           line.to = Math.max(line.to, other[cross] + other[far])
@@ -66,8 +68,8 @@ function lines(box, others, parts) {
   return [...found.values()]
 }
 
-// spread says how far to move a box for it to stand as far from the ones on either side of it as they do
-// from each other, along a row or a column: {x, y, gaps}. A guide, which has no width or no height, is none of them.
+// spread says how far to move a box for it to stand as far from the ones on either side of it as they do from each other,
+// along a row or a column: {x, y, gaps: [{axis, from, to, at}]}. A line is none of them.
 export function spread(box, others, reach) {
   const by = { x: 0, y: 0, gaps: [] }
   const boxes = others.filter((o) => o.width && o.height)
@@ -91,14 +93,14 @@ export function spread(box, others, reach) {
     const gaps = []
     for (let i = Math.max(0, at - 2); i < Math.min(all.length - 1, at + 2); i++) if (all[i + 1][from] > all[i][from] + all[i][size]) gaps.push(gap(all[i], all[i + 1]))
     const mine = gaps.find((g) => g.to === own[from] || g.from === own[from] + own[size])
-    if (mine) by.gaps.push(...gaps.filter((g) => Math.abs(g.to - g.from - (mine.to - mine.from)) < 0.6))
+    if (mine) by.gaps.push(...gaps.filter((g) => Math.abs(g.to - g.from - (mine.to - mine.from)) < reach / 10))
   }
   return by
 }
 
-// distances are the straight ways from a box to another one: to the edges of one around it, and to the
-// nearest edge of one beside it. {axis, from, to, at}
-export function distances(box, other) {
+// distances are the straight ways from a box to another one, longer than least: to the edges of one around it, and to the
+// nearest edge of one beside it. [{axis, from, to, at}]
+export function distances(box, other, least = 0.4) {
   const list = []
   for (const { from, size, cross, far } of AXES) {
     const [a, b] = [box[from], box[from] + box[size]]
@@ -110,32 +112,5 @@ export function distances(box, other) {
     else if (b <= c) list.push({ axis: from, from: b, to: c, at })
     else if (d <= a) list.push({ axis: from, from: d, to: a, at })
   }
-  return list.filter((l) => l.to - l.from > 0.4)
-}
-
-// spotIn is where in a container a point puts something: its child number there, and the line to show.
-// kids are its children's boxes, in order; along is 'x' for a row and 'y' for a column; back says it runs
-// the other way (rtl, row-reverse).
-export function spotIn(box, kids, along, back, p) {
-  const { from, size, cross, far } = AXES.find((a) => a.from === along)
-  const line = (at, start, length) => (along === 'x' ? { x: at, y: start, width: 0, height: length } : { x: start, y: at, width: length, height: 0 })
-  if (!kids.length) return { index: 0, line: null }
-  // Children that wrapped stand in lines: the one the point is in, or nearest to.
-  const rows = []
-  kids.forEach((kid, i) => {
-    const row = rows.at(-1)
-    if (row && kid[cross] < row.end && kid[cross] + kid[far] > row.start) {
-      row.kids.push(i)
-      row.start = Math.min(row.start, kid[cross])
-      row.end = Math.max(row.end, kid[cross] + kid[far])
-    } else rows.push({ kids: [i], start: kid[cross], end: kid[cross] + kid[far] })
-  })
-  const away = (row) => Math.max(row.start - p[cross], p[cross] - row.end, 0)
-  const row = rows.reduce((a, b) => (away(b) < away(a) ? b : a))
-  const after = (kid) => (back ? p[from] < kid[from] + kid[size] / 2 : p[from] > kid[from] + kid[size] / 2)
-  const n = row.kids.filter((i) => after(kids[i])).length
-  const [last, next] = [kids[row.kids[n - 1]], kids[row.kids[n]]]
-  const [low, high] = back ? [next, last] : [last, next]
-  const at = low && high ? (low[from] + low[size] + high[from]) / 2 : low ? Math.min(low[from] + low[size] + 4, Math.max(box[from] + box[size] - 1, low[from] + low[size])) : Math.max(high[from] - 4, Math.min(box[from] + 1, high[from]))
-  return { index: n < row.kids.length ? row.kids[n] : row.kids.at(-1) + 1, line: line(at, row.start, row.end - row.start) }
+  return list.filter((l) => l.to - l.from > least)
 }

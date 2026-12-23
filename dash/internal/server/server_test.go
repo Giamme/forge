@@ -411,6 +411,48 @@ func TestTheHubSendsTheLastEventOnSubscribeAndEveryNewOne(t *testing.T) {
 	}
 }
 
+func TestWhatAPageSaysGoesToTheOthersThatListen(t *testing.T) {
+	f := newFixture(t, nil)
+	subscribed := make(chan string, 8)
+	f.hub.mu.Lock()
+	f.hub.OnSubscribe = func(topic string) { subscribed <- topic }
+	f.hub.mu.Unlock()
+	page := func(topics ...string) *websocket.Conn {
+		conn, _, err := dial(t, f, http.Header{"Origin": {"http://127.0.0.1:" + strconv.Itoa(f.port)}, "Cookie": {f.cookie()}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { conn.CloseNow() })
+		read(t, conn) // hello
+		send(t, conn, envelope{Type: "subscribe", Topics: topics})
+		for range topics {
+			<-subscribed
+		}
+		return conn
+	}
+	one, two, deaf := page("windows/frames", "status"), page("windows/frames", "status"), page("status")
+	// What the app itself says there no page can say to another.
+	send(t, one, envelope{Type: "say", Topic: "status", Data: json.RawMessage(`"forged"`)})
+	send(t, one, envelope{Type: "say", Topic: "windows/frames", Data: json.RawMessage(`{"n":1}`)})
+	if said := read(t, two); said.Type != "said" || said.Topic != "windows/frames" || string(said.Data) != `{"n":1}` {
+		t.Fatalf("the other page got %+v", said)
+	}
+	send(t, two, envelope{Type: "say", Topic: "windows/frames", Data: json.RawMessage(`{"n":2}`)})
+	// The first page hears the answer, not its own words; one that does not listen hears neither.
+	if said := read(t, one); string(said.Data) != `{"n":2}` {
+		t.Fatalf("the first page got %+v", said)
+	}
+	f.hub.Publish("status", 1)
+	if event := read(t, deaf); event.Type != "event" || string(event.Data) != "1" {
+		t.Fatalf("a page that does not listen got %+v", event)
+	}
+	// Nothing is kept for a page that comes later.
+	late := page("windows/frames", "status")
+	if event := read(t, late); event.Topic != "status" {
+		t.Fatalf("a new page got %+v", event)
+	}
+}
+
 func TestAStreamSendsNewPagesItsSnapshotAndTheOthersTheChange(t *testing.T) {
 	f := newFixture(t, nil)
 	subscribed, hidden := make(chan string, 8), make(chan bool, 8)

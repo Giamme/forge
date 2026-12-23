@@ -2,6 +2,7 @@
 // they do: what the pointer is on, what is picked, the guides of a drag. The frames are pictures (frame.js);
 // one surface over them all takes every press and says what is under it.
 import { html, keyed, nothing, render, repeat, svg } from '../~kit/html.js'
+import { distances, inside as holds, touch, union } from '../~kit/snap.js'
 import { stage } from '../~kit/stage.js'
 import { isLocked, linksOf, nameOf } from '../doc/edit.js'
 import { elements, inside, isText } from '../doc/markup.js'
@@ -10,7 +11,6 @@ import { hug } from './commands.js'
 import { FrameView, leadsTo } from './frame.js'
 import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrame } from './gestures.js'
 import { guides, point, rulers } from './rulers.js'
-import { distances, inside as holds, touch, union } from './snap.js'
 import { editable, sameItem } from './studio.js'
 import { editWords } from './words.js'
 
@@ -284,6 +284,8 @@ export class Canvas {
   // drop when it is let go, click when it never moved, cancel on Escape. At the edge of the view it pans it.
   drag(event, { begin, move: go, drop, click, cancel, cursor = '', pans: atEdge = true }) {
     event.preventDefault()
+    const { board } = this.studio
+    if (board) board.hand = true
     const start = this.stage.world(event)
     const keys = { shift: event.shiftKey, alt: event.altKey, free: event.ctrlKey || event.metaKey }
     const listening = new AbortController()
@@ -304,6 +306,7 @@ export class Canvas {
       listening.abort()
       cancelAnimationFrame(frame)
       this.el.style.cursor = ''
+      if (board) board.hand = false
       this.studio.gesture = null
       this.studio.draw()
     }

@@ -97,7 +97,7 @@ export function PanelMarks({ panel, className }: { panel: string; className?: st
 }
 
 // AtWork names the AI that works in the extension through its live tools now, and what it does: on for as
-// long as it works, and a moment after.
+// long as it works, and a moment after. In a narrow window its words give way, not the header's row.
 export function AtWork({ extension }: { extension: string }) {
   const work = useActivity(extension)
   if (!work) return null
@@ -105,11 +105,11 @@ export function AtWork({ extension }: { extension: string }) {
     <span
       data-slot="at-work"
       title={`${work.by}: ${work.title}`}
-      className={cn('inline-flex max-w-72 min-w-0 flex-none items-center gap-1.5 rounded-full border border-rule-2 bg-module-2 py-0.5 pr-2.5 pl-2 text-[12px] text-ink-2 transition-opacity', !work.running && 'opacity-70')}
+      className={cn('inline-flex max-w-max min-w-0 flex-[1_1_110px] items-center gap-1.5 overflow-hidden rounded-full border border-rule-2 bg-module-2 py-0.5 pr-2.5 pl-2 text-[12px] text-ink-2 transition-opacity', !work.running && 'opacity-70')}
     >
       <Lamp state={work.running ? 'amber' : 'green'} decorative className="size-[7px]" />
       <span className="flex-none font-semibold text-ink-strong">{work.by}</span>
-      <span className="min-w-0 truncate">{work.title}</span>
+      <span className="max-w-44 min-w-0 truncate">{work.title}</span>
     </span>
   )
 }

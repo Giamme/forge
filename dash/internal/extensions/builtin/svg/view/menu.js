@@ -1,0 +1,137 @@
+// menu.js: what the menus offer: in the gallery for drawings, results, pictures, a folder, and the wall itself; on the
+// canvas for what is picked; and the ways to have a drawing as something else.
+import { CODES } from '../doc/export.js'
+import { folderOf } from '../doc/library.js'
+import { entry } from './bar.js'
+import { command, paste } from './commands.js'
+import { copyFiles, copyText, drop, keep, mend, moveElsewhere, moveTo, openTake, remove, savePicture, tidyAll } from './files.js'
+import { WAYS } from './gallery.js'
+import { sizeAt, sizeWords, upper } from './words.js'
+
+const run = (studio, work) => () => studio.attempt(() => work())
+
+// waysMenu are the ways to a new drawing.
+export const waysMenu = (studio, make) => Object.entries(WAYS).map(([id, { title, icon }]) => ({ title, icon, disabled: studio.readOnly, run: () => make(id) }))
+
+export function drawingsMenu(studio, entries, { rename, ask }) {
+  const { readOnly } = studio
+  const one = entries.length === 1 ? entries[0] : null
+  const paths = entries.map((entry) => entry.path)
+  return [
+    ...(one ? [{ title: readOnly ? 'Open' : 'Edit', icon: 'square-pen', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }, null] : []),
+    { title: one ? 'Copy the SVG' : 'Copy them as SVG', icon: 'copy', keys: 'Ctrl C', run: run(studio, () => copyText(studio, entries)) },
+    { title: one ? 'Copy where it is' : 'Copy where they are', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: paths.join('\n') })) },
+    null,
+    { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: 'Ctrl D', disabled: readOnly, run: run(studio, () => copyFiles(studio, entries)) },
+    ...(one ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: readOnly, run: rename }] : []),
+    { title: 'Move to', icon: 'folder-input', disabled: readOnly, items: foldersFor(studio, paths) },
+    null,
+    { title: 'Tidy up', icon: 'wand-sparkles', disabled: readOnly, run: run(studio, () => tidyAll(studio, entries)) },
+    { title: 'Mend what is wrong', icon: 'wrench', disabled: readOnly, run: run(studio, () => mend(studio, entries)) },
+    ...(one ? [{ title: 'Make an app’s icons', icon: 'app-window', run: () => studio.make('pack', { path: one.path }) }] : []),
+    { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: readOnly, run: ask },
+    null,
+    { title: 'Delete', icon: 'trash', keys: 'Del', danger: true, disabled: readOnly, run: run(studio, () => remove(studio, entries)) },
+  ]
+}
+
+const foldersFor = (studio, paths) => [
+  ...studio.library.folders.slice(0, 24).map(({ path }) => ({ title: path || 'The project’s own folder', icon: 'folder', disabled: paths.every((one) => folderOf(one) === path), run: run(studio, () => moveTo(studio, paths, path)) })),
+  null,
+  { title: 'Another folder', icon: 'folder-plus', run: run(studio, () => moveElsewhere(studio, paths)) },
+]
+
+export function wallMenu(studio, { make, markAll }) {
+  const { undo, redo } = studio.canBack
+  return [
+    ...waysMenu(studio, make),
+    null,
+    { title: 'Undo', icon: 'undo', keys: 'Ctrl Z', disabled: !undo || studio.readOnly, run: run(studio, () => studio.back()) },
+    { title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', disabled: !redo || studio.readOnly, run: run(studio, () => studio.back(false)) },
+    { title: 'Mark all', icon: 'square-check', keys: 'Ctrl A', run: markAll },
+    entry(studio, 'follow'),
+  ]
+}
+
+// homeMenu is where new drawings go.
+export function homeMenu(studio) {
+  const { library, home, readOnly } = studio
+  const to = (folder) => run(studio, async () => (await library.choose(folder), studio.draw()))
+  const paths = [...new Set([home, ...library.folders.map((one) => one.path)])].slice(0, 24)
+  const another = async () => {
+    const { value } = await studio.bridge.ui.prompt({ title: 'New drawings go to', label: 'The folder, from the project’s own', value: home, confirm: 'Take it' })
+    if (value !== null) await to(value.trim().replace(/^\.?\/+|\/+$/g, ''))()
+  }
+  return [
+    ...paths.map((path) => ({ title: path || 'The project’s own folder', checked: path === home, disabled: readOnly, run: to(path) })),
+    null,
+    { title: 'Another folder', icon: 'folder-plus', disabled: readOnly, run: run(studio, another) },
+    { title: 'Where most of them are', checked: library.chosen === null, disabled: readOnly, run: to(null) },
+  ]
+}
+
+export const folderMenu = (studio, folder) => [
+  { title: 'New drawings go here', icon: 'folder-plus', checked: studio.home === folder, disabled: studio.readOnly, run: run(studio, async () => (await studio.library.choose(studio.library.chosen === folder ? null : folder), studio.draw())) },
+  null,
+  { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: folder || '.' })) },
+  { title: 'Mark its drawings', icon: 'square-check', run: () => studio.show(studio.library.entries.filter((entry) => entry.folder === folder).map((entry) => entry.path)) },
+]
+
+export const takesMenu = (studio, takes, { work }) => [
+  { title: 'Work on it', icon: 'sliders-horizontal', disabled: takes.length > 1, run: () => work(takes[0]) },
+  { title: 'Add to the project', icon: 'folder-input', disabled: studio.readOnly || takes.every(studio.fileOf), run: run(studio, () => keep(studio, takes.filter((take) => !studio.fileOf(take)))) },
+  { title: 'Edit it', icon: 'square-pen', disabled: studio.readOnly || takes.length > 1, run: run(studio, () => openTake(studio, takes[0])) },
+  { title: 'Copy the SVG', icon: 'copy', keys: 'Ctrl C', run: run(studio, () => studio.bridge.ui.copy({ text: takes.map((take) => take.text.trim()).join('\n') })) },
+  null,
+  { title: 'Throw away', icon: 'trash', keys: 'Del', danger: true, disabled: studio.readOnly, run: run(studio, () => drop(studio, takes)) },
+]
+
+export const pictureMenu = (studio, entry, { trace }) => [
+  { title: 'Draw it as an SVG', icon: 'pen-tool', keys: 'Enter', run: () => trace(entry) },
+  { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: entry.path })) },
+]
+
+// canvasMenu is for what is picked in the open drawing, or for the drawing itself.
+export function canvasMenu(studio, { ask, rename }) {
+  const some = studio.nodes.length > 0
+  const there = (ids) => ids.filter((id) => command(id).when(studio)).map((id) => entry(studio, id))
+  const sub = (title, icon, ids) => {
+    const items = there(ids)
+    return items.length ? [{ title, icon, items }] : []
+  }
+  const paper = { title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', disabled: studio.readOnly, run: run(studio, async () => paste(studio, await navigator.clipboard.readText())) }
+  if (!some) return [paper, entry(studio, 'copy'), entry(studio, 'all'), null, ...['zoom-fit', 'grid', 'keylines', 'snaps', 'checker', 'ground'].map((id) => entry(studio, id)), null, entry(studio, 'code'), { title: 'Ask your AI to change it', icon: 'sparkles', disabled: studio.readOnly, run: ask }, entry(studio, 'follow'), entry(studio, 'help')]
+  return [
+    entry(studio, 'copy'), entry(studio, 'cut'), paper, entry(studio, 'duplicate'),
+    null,
+    ...there(['points', 'words', 'group', 'ungroup']),
+    ...sub('Join', 'squares-unite', ['union', 'subtract', 'intersect', 'exclude']),
+    ...sub('Its path', 'spline', ['path', 'simplify', 'apart']),
+    null,
+    ...sub('Order', 'bring-to-front', ['front', 'forward', 'back', 'bottom']),
+    ...sub('Align', 'align-start-vertical', ['left', 'center', 'right', 'top', 'middle', 'low', 'spread-x', 'spread-y']),
+    ...sub('Turn and flip', 'rotate-cw', ['turn-right', 'flip-x', 'flip-y']),
+    null,
+    ...(studio.nodes.length === 1 ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: studio.readOnly, run: rename }] : []),
+    entry(studio, 'hide'),
+    entry(studio, 'code'),
+    { title: `Ask your AI to change ${studio.nodes.length === 1 ? 'it' : 'them'}`, icon: 'sparkles', disabled: studio.readOnly, run: ask },
+    null,
+    entry(studio, 'delete'),
+  ]
+}
+
+// exportMenu is a drawing as code to copy, and as pictures to save.
+export const exportMenu = (studio, drawing, path) => [
+  ...CODES.map((code) => ({
+    title: `Copy as ${code.title}`,
+    icon: code.id === 'svg' ? 'shapes' : 'code',
+    run: run(studio, async () => {
+      await studio.bridge.ui.copy({ text: code.write(drawing, path) })
+      studio.say(`Copied as ${code.title}`, `${upper(code.about)}.`)
+    }),
+  })),
+  null,
+  ...[1, 2, 4].map((by) => ({ title: `Save as a PNG, ${sizeWords(sizeAt(drawing, by))}`, icon: 'file-image', run: run(studio, () => savePicture(studio, drawing, path, by)) })),
+  { title: 'Make an app’s icons', icon: 'app-window', run: () => studio.make('pack', { drawing, path }) },
+]

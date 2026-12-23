@@ -3,7 +3,7 @@
 // GitHub through gh.js, and says when to draw again.
 import { Drafts, empty } from './draft.js'
 import { arrange, fits, parseQuery, toSearch } from './filter.js'
-import { Gh, Trouble, troubleIn } from './gh.js'
+import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
 import { stageOf, STAGES } from './next.js'
 import { findIn, readChoices, readCommit, readDiff, readEvents, readIssue, readList, readLone, readMilestone, readMilestones, readMore, readPull, readRepo } from './read.js'
@@ -98,8 +98,7 @@ export class Desk {
 
   async begin(project) {
     this.clear(project ?? null)
-    if (!project) this.trouble = new Trouble('unpicked')
-    else if (project.missing) this.trouble = new Trouble('folder', project.root)
+    this.trouble = nowhere(project)
     this.draw()
     if (this.trouble) return
     await this.on(() => Promise.all([this.recall(), this.drafts.load()]))
@@ -125,6 +124,7 @@ export class Desk {
 
   // look reads the repository and its open lists. What an earlier look had stays until the answers are there.
   look() {
+    if (nowhere(this.project)) return undefined
     return this.fill(this, async (on) => {
       const before = this.repo
       const early = before && this.readLists(before, on).catch((error) => error)
@@ -376,6 +376,7 @@ export class Desk {
   // act runs an action that changes something, which the app shows and asks about. say is what is told when it
   // is done, read what is read again. The answer is what gh wrote, or null when it did not happen.
   async act(action, fields, { say, read = this.shown } = {}) {
+    this.acting = action
     try {
       const wrote = await this.gh.change(action, fields)
       if (wrote === null) return null
@@ -383,11 +384,12 @@ export class Desk {
       this.choices = action.startsWith('label') || action.startsWith('milestone') ? null : this.choices
       if (read?.kind) this.load(read, { again: true })
       this.look()
-      this.forge.bus.send({ topic: 'changed', data: { project: this.project.id } }).catch(() => {}) // the marks on runs, and other tabs
       return wrote
     } catch (error) {
       this.fail(error)
       return null
+    } finally {
+      this.acting = null
     }
   }
 
@@ -396,8 +398,9 @@ export class Desk {
     this.forge.ui.toast({ title: trouble.whole ? trouble.message : title, description: trouble.whole ? trouble.help : trouble.detail, lamp: 'red' }).catch(() => {})
   }
 
-  // refresh reads all that shows again.
+  // refresh reads all that shows again. For a project whose folder is gone it has the app look for that again.
   async refresh() {
+    if (nowhere(this.project)) return void (await this.forge.project.get())
     this.gh.forget()
     for (const diff of this.diffs?.values() ?? []) diff.old = true
     this.choices = null

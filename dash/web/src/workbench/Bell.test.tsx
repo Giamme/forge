@@ -4,10 +4,12 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
+import { syncPanels } from '@/lib/extensions'
 import type { Note, NoteList } from '@/lib/notifications'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { Bell } from './Bell'
+import { contextOf } from './extension-frames'
 
 afterEach(() => {
   cleanup()
@@ -139,6 +141,38 @@ describe('the bell', () => {
       ]),
     )
     expect(h.fetch.mock.calls.some(([path]) => String(path).endsWith('/run'))).toBe(false)
+  })
+
+  it('leads from an extension’s note to the page it names, about its project, or to its first one', async () => {
+    const panels = [
+      { id: 'main', title: 'Map', page: 'index.html', role: 'main' as const },
+      { id: 'changes', title: 'Changes', page: 'changes.html', role: 'main' as const },
+    ]
+    const h = await renderPanel(
+      <Toaster>
+        <Bell />
+      </Toaster>,
+      { routes: { 'POST /app/notifications/read': listOf([]), '/api/projects': { projects: [{ id: 'p2', name: 'shop', root: '/src/shop', exists: true, runs: 0, live: 0 }] } } },
+    )
+    const map = { key: 'built-in:map', id: 'map', name: 'Map', frame: '/ext/map/KEY/', source: 'built-in', state: 'on', manifest: { forge_dash_extension: 1, id: 'map', name: 'Map', panels } }
+    act(() => syncPanels([map as never]))
+    const open = vi.spyOn(h.store, 'openPanel').mockImplementation(() => {})
+    const pick = vi.spyOn(h.store, 'pickProject').mockImplementation(() => {})
+    const told = (over: Partial<Note>) => note('n7', { kind: 'extension', title: 'A cycle came', meta: 'Map', extension: 'map', run: undefined, ...over })
+    const press = async (over: Partial<Note>) => {
+      h.event('notifications', listOf([told(over)]))
+      fireEvent.click(within(await openBell()).getByRole('button', { name: /A cycle came/ }))
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Notifications' })).toBeNull())
+    }
+    await press({ opens: { panel: 'changes', context: { run: 'k1' }, project: '/src/shop' } })
+    await waitFor(() => expect(open.mock.calls).toEqual([['ext.map.changes']]))
+    expect(pick).toHaveBeenCalledWith('p2')
+    expect(contextOf('built-in:map', 'changes')).toEqual({ context: { run: 'k1' }, from: 'bell' })
+    // A page that is gone by now, and a note that names none.
+    await press({ opens: { panel: 'old' } })
+    await press({})
+    expect(open.mock.calls.slice(1)).toEqual([['ext.map.main'], ['ext.map.main']])
+    act(() => syncPanels([]))
   })
 
   it('tells a note that is new while the page looks as a toast, once', async () => {

@@ -324,7 +324,7 @@ func (m *Manager) run(ctx context.Context, stdin string, args ...string) (json.R
 	said := lastLine(errs)
 	switch {
 	case err != nil:
-		return nil, &Failed{Detail: firstOf(said, err.Error())}
+		return nil, &Failed{Detail: firstOf(said, fmt.Sprintf("forge run chat %s: %v", args[0], err))}
 	case code == 3:
 		var body struct {
 			Error string `json:"error"`

@@ -221,7 +221,7 @@ forge.on('context.changed', (now) => {
   return read()
 })
 forge.on('project.changed', () => slot === 'run.sections' || read())
-forge.on('bus.message', ({ topic }) => topic === 'changed' && again())
+forge.on('action.ended', again) // in CI's own page, or an AI's
 if (inSection) setInterval(() => document.hidden || Date.now() - at < (checks?.live.length ? LIVELY : CALM) || read(), 5000)
 draw()
 await read()

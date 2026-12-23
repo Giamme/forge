@@ -52,9 +52,8 @@ forge.on('settings.changed', (now) => {
 })
 forge.on('project.changed', () => soon(3000))
 forge.on('store.changed', ({ key }) => key === 'followed' && soon(1000))
-// Something was started, cancelled or run again in the page: GitHub takes a moment until it shows.
-forge.on('bus.message', ({ topic }) => {
-  if (topic !== 'changed') return
+// Something was started, cancelled or run again, in a page or by an AI: GitHub takes a moment until it shows.
+forge.on('action.ended', () => {
   readers.forget()
   changed()
   soon(5000)

@@ -24,8 +24,6 @@
   min-height: 0;
   overflow: auto;
   outline: 0;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }
 
 /* ---- over the page: what is wrong, or nothing to show */
@@ -1138,8 +1136,6 @@ button.sum:hover {
   padding: 12px 14px 60px;
   overflow: auto;
   outline: 0;
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
 }
 .file {
   border: 1px solid var(--fd-rule);
@@ -1207,7 +1203,6 @@ input[type="checkbox"] {
   color: var(--fd-ink);
   font: 12px / 20px var(--fd-font-mono);
   tab-size: 4;
-  scrollbar-width: thin;
 }
 .lines[data-short] {
   border-top: 1px solid var(--fd-rule);
@@ -1434,7 +1429,6 @@ code[role="cell"] i[data-tone="word"] {
   background: var(--fd-glass);
   color: var(--fd-glass-dim);
   font: 12px / 1.55 var(--fd-font-mono);
-  scrollbar-width: thin;
 }
 .log > pre > span {
   display: block;

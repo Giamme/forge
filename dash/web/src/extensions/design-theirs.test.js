@@ -82,7 +82,15 @@ describe('the view', () => {
     await done()
     Object.assign(studio, { gesture: null, editing: {} })
     await done()
+    const field = document.body.appendChild(document.createElement('input'))
+    studio.editing = null
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    await done()
     expect(show()).not.toHaveBeenCalled()
+    field.dispatchEvent(new Event('change', { bubbles: true }))
+    await done()
+    expect(show()).toHaveBeenCalledTimes(1)
+    field.remove()
   })
   it('stays once the person said so', async () => {
     await done()

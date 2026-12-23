@@ -35,7 +35,7 @@
       "events": [
         "project.changed"
       ],
-      "about": "The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked"
+      "about": "The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back"
     },
     {
       "name": "selection.get",
@@ -102,7 +102,7 @@
       "name": "ui.notify",
       "permission": "notify",
       "answers": "broker",
-      "about": "A notification in the bell, told once per key: {key, title, meta}"
+      "about": "A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page"
     },
     {
       "name": "ui.start_run",
@@ -190,7 +190,7 @@
       "events": [
         "bus.message"
       ],
-      "about": "Tells the extension's other open frames something at once: {topic, data}; they hear bus.message"
+      "about": "Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message"
     },
     {
       "name": "state.get",
@@ -268,7 +268,7 @@
       "name": "files.list",
       "permission": "folders",
       "answers": "broker",
-      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out"
+      "about": "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those"
     },
     {
       "name": "files.read",
@@ -330,7 +330,7 @@
       "events": [
         "models.changed"
       ],
-      "about": "The models of the manifest, with what of each is here: {models: [{id, title, state, have, size, rate, problem, url}]}. state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready"
+      "about": "The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready"
     },
     {
       "name": "models.get",
@@ -461,7 +461,7 @@
     {
       "name": "opened",
       "permission": "",
-      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
+      "about": "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's"
     },
     {
       "name": "context.changed",
@@ -472,6 +472,11 @@
       "name": "panel.action",
       "permission": "",
       "about": "A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu"
+    },
+    {
+      "name": "action.ended",
+      "permission": "",
+      "about": "An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. The page that asked hears it before its act answers. Show anew what it may have changed"
     },
     {
       "name": "command.run",
@@ -531,7 +536,7 @@
     {
       "name": "run.ended",
       "permission": "runs",
-      "about": "A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch}"
+      "about": "A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started"
     }
   ],
   "requests": [

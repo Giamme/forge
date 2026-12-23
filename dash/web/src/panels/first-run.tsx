@@ -37,9 +37,11 @@ function useNeeds(): Need[] | null {
         ? `${profile} names the models that plan, build and review.`
         : profiles.routed
           ? "forge's settings name the models that plan, build and review."
-          : 'It names the models that plan, build and review. Pick one here, or beside the goal for a run.',
+          : profiles.value
+            ? 'It names the models that plan, build and review. Pick one here, or beside the goal for a run.'
+            : `forge did not say whether there is one: ${profiles.error}`,
       href: '#/library/models/profiles',
-      action: profile || profiles.routed ? 'See it' : 'Pick one',
+      action: profile || profiles.routed ? 'See it' : profiles.value ? 'Pick one' : 'Look again',
     },
     {
       title: 'forge in your harness',

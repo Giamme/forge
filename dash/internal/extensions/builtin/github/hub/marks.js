@@ -1,5 +1,6 @@
-// marks.js: what the app's own panels show of GitHub: for a run its pull request, for a finding its issue. Many rows
-// are asked about at once and again and again, so all of it comes from the lists, which are kept a while.
+// marks.js: what the app's own panels show of GitHub: for a run its pull request, for a finding its issue; and what the
+// bell offers for a run that has ended. Many rows are asked about at once and again and again, so all of it comes from
+// the lists, which are kept a while.
 import { stateWord } from './shapes.js'
 import { branchesOf, pullOfRun } from './ties.js'
 import { clip } from './words.js'
@@ -41,6 +42,21 @@ export async function runsSay(reader, rows) {
   const alone = rows.some((row, i) => !pulls[i] && row.status === 'finished' && row.branch) && (await reader.calm())
   const local = alone ? await reader.local().catch(() => []) : []
   return rows.map(({ status, branch }, i) => ({ pull: pulls[i], mark: pulls[i] && markOf(pulls[i]), may: !pulls[i] && status === 'finished' && local.some(({ name }) => name === branch) }))
+}
+
+// offerOf is the note that offers a pull request for a run that has just finished, or null when it has one, or nothing
+// to open it from. It leads to the form, which has the push first: a run's work is on this computer only.
+export async function offerOf(reader, { run, branch, base, goal }) {
+  const [{ may }] = await runsSay(reader, [{ branch, base, status: 'finished' }])
+  if (!may) return null
+  const [title] = (goal || `Run ${run}`).split('\n')
+  return {
+    key: `offer ${run}`,
+    title: `Open a pull request for "${clip(title, 120)}"`,
+    meta: `The run is finished, and its work is on ${branch}`,
+    panel: 'github',
+    context: { run, branch, base, goal: clip(title, 300) },
+  }
 }
 
 const OPEN_FINDING = new Set(['open', 'to-file'])

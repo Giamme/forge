@@ -13,6 +13,8 @@ import { aboutAt, carried, chatPlace, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { jobNow, stopJob } from '@/lib/jobs'
 import { faceOf } from '@/lib/panel-face'
+import type { Socket } from '@/lib/socket'
+import { talkOver } from '@/lib/windows'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
 import { appHears, contextOf } from './extension-frames'
@@ -156,6 +158,16 @@ describe('an extension’s frames', () => {
     expect((await a.call('bus.send', { topic: 'picked', data: { layer: 3 } })).result).toEqual({})
     await waitFor(() => expect(b.events('bus.message')).toEqual([{ topic: 'picked', data: { layer: 3 }, from: 'canvas' }]))
     expect(a.events('bus.message')).toEqual([])
+    // What is for this window alone may hold a file's bytes, and no other window hears it.
+    const others = { say: vi.fn(() => true), subscribe: () => () => {} }
+    const quiet = talkOver(others as unknown as Socket)
+    await a.call('bus.send', { topic: 'draw', data: { picture: new ArrayBuffer(8) }, here: true })
+    await waitFor(() => expect(b.events('bus.message')).toHaveLength(2))
+    expect((b.events('bus.message')[1] as { data: { picture: ArrayBuffer } }).data.picture.byteLength).toBe(8)
+    expect(others.say).not.toHaveBeenCalled()
+    await a.call('bus.send', { topic: 'picked', data: null })
+    expect(others.say).toHaveBeenCalledTimes(1)
+    quiet()
     await b.call('store.set', { key: 'zoom', value: 2 })
     await waitFor(() => expect(a.events('store.changed')).toEqual([{ key: 'zoom', scope: 'global' }]))
     a.close()
@@ -256,6 +268,33 @@ describe('the app’s menus and dialogs, for a frame', () => {
     const none = p.send('ui.prompt', { title: 'Name the page' })
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
     expect((await none()).result).toEqual({ value: null })
+    p.close()
+  })
+})
+
+describe('what a frame does once the user picked something of its own on the page', () => {
+  it('is what they pressed for: it may copy, from its menu, its header key and its command', async () => {
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    const user = userEvent.setup()
+    const p = page(canvas(), 'g1')
+    const copied = async () => (await p.call('ui.copy', { text: 'x' })).error?.data.kind
+    await user.keyboard('x') // a key on the page is none of the frame's
+    expect(await copied()).toBe('permission')
+    const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'copy', title: 'Copy' }] })
+    await user.click(await screen.findByRole('menuitem', { name: 'Copy' }))
+    await answer()
+    expect(await copied()).toBeUndefined()
+    await p.call('panel.actions', { actions: [{ id: 'copy', title: 'Copy it', icon: 'copy' }] })
+    await p.call('commands.set', { commands: [{ id: 'copy', title: 'Copy it' }] })
+    for (const pick of [() => faceOf('ext.draw.canvas')!.press('copy'), () => faceOf('ext.draw.canvas')!.run('copy')]) {
+      await user.keyboard('x')
+      expect(await copied()).toBe('permission')
+      await act(async () => pick())
+      expect(await copied()).toBeUndefined()
+    }
     p.close()
   })
 })
@@ -388,7 +427,8 @@ describe('the pieces of an extension in the app’s own panels, from its pages',
 describe('the models and jobs of an extension', () => {
   it('ask the user before the app fetches one, and tell what is here', async () => {
     const p = page(canvas(), 'j1')
-    expect((await p.call('models.list')).result).toEqual({ models: [{ id: 'svg', title: 'Unlimited-SVG', state: 'missing', have: 0, size: 2_600_000_000 }] })
+    const { extension: _, ...mine } = MODEL
+    expect((await p.call('models.list')).result).toEqual({ models: [mine] })
     const got = p.send('models.get', { model: 'svg' })
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('2.6 GB')
@@ -398,7 +438,7 @@ describe('the models and jobs of an extension', () => {
     expect((await got()).result).toEqual({ state: 'waiting' })
     h.event('extension-models', { models: [{ ...MODEL, state: 'ready', have: MODEL.size }, { ...MODEL, extension: 'user:other' }] })
     await waitFor(() =>
-      expect(p.events('models.changed').at(-1)).toEqual({ models: [{ id: 'svg', title: 'Unlimited-SVG', state: 'ready', have: MODEL.size, size: MODEL.size, url: '/ext/draw/KEY/~models/svg/' }] }),
+      expect(p.events('models.changed').at(-1)).toEqual({ models: [{ ...mine, state: 'ready', have: MODEL.size, url: '/ext/draw/KEY/~models/svg/' }] }),
     )
     expect((await p.call('models.get', { model: 'none' })).error?.data.kind).toBe('invalid')
     p.close()

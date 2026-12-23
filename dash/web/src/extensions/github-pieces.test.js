@@ -1,6 +1,6 @@
 // GitHub in the app's own pages: the section on a run, and what goes with a message.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { shopBridge } from './github-world.js'
+import { lineOf, shopBridge } from './github-world.js'
 
 let shop
 let hello
@@ -8,9 +8,15 @@ let heard
 const picked = vi.fn(async () => {})
 vi.mock('../../../internal/extensions/kit/forge-kit.js', () => {
   const pass = (area) => new Proxy({}, { get: (_all, name) => (...args) => shop.bridge[area][name](...args) })
+  // What changes something is told to every page of the extension once it ran, before the page has its answer.
+  const act = async (action, fields) => {
+    const answer = await shop.bridge.act(action, fields)
+    if (lineOf(shop.manifest, action, fields).changes) heard['action.ended']?.({ action, fields, project: shop.project.root, code: answer.code })
+    return answer
+  }
   return {
     get forge() {
-      return { hello: Promise.resolve(hello), on: (event, does) => (heard[event] = does), act: (...args) => shop.bridge.act(...args), store: pass('store'), project: pass('project'), runs: pass('runs'), ui: pass('ui'), pieces: { pick: picked, changed: async () => {} } }
+      return { hello: Promise.resolve(hello), on: (event, does) => (heard[event] = does), act, store: pass('store'), project: pass('project'), runs: pass('runs'), ui: pass('ui'), pieces: { pick: picked, changed: async () => {} } }
     },
   }
 })

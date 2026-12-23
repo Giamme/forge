@@ -117,6 +117,14 @@ class Formats(unittest.TestCase):
             fh.write(lines[5])                                       # it finished: the same event, done
         self.assertEqual(read()[2:], [('command', None, 0)])
 
+    def test_what_claude_says_of_itself_before_its_first_message_is_no_event(self):
+        log = self.home / 'claude.log'
+        ids = dict(uuid='74669ca7-0462-4874-8c7a-e39d6beae4b9', session_id=CLAUDE_SESSION)
+        early = [dict(type='active_goal', value=None, **ids), dict(type='autocompact_state', value=dict(enabled=True), **ids)]
+        log.write_text(''.join(json.dumps(line) + '\n' for line in early))
+        read = transcripts.transcript(log, None, running=True)
+        self.assertEqual((read['format'], read['events']), ('claude', []))
+
     def test_live_steering_shows_the_messages_sent_while_it_ran(self):
         # #252: --replay-user-messages repeats each user message where the CLI took it in; the first is the prompt.
         user = lambda text: {'type': 'user', 'isReplay': True, 'message': {'role': 'user', 'content': [{'type': 'text', 'text': text}]}}

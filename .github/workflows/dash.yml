@@ -69,7 +69,7 @@ jobs:
       - name: End-to-end pass
         working-directory: dash/web
         run: npm run e2e
-      - name: Extensions' end-to-end pass (a hostile extension, the starter, GitHub, CI, Design, keyboard)
+      - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
@@ -139,7 +139,7 @@ jobs:
         env:
           FORGE_DASH_E2E_THEMES: dark
         run: npm run e2e
-      - name: Extensions' end-to-end pass (a hostile extension, the starter, GitHub, CI, Design, keyboard)
+      - name: Extensions' end-to-end pass (a hostile extension, the starter, each built-in one, keyboard)
         working-directory: dash/web
         env:
           FORGE_DASH_E2E_FAILURES: ${{ runner.temp }}/ext-failures
