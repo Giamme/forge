@@ -43,6 +43,38 @@ export function spotFor(atlas, shown, { road, parts = [], one, step, flow }) {
   return null
 }
 
+// spotOfFelt lights how far a change is felt (map/felt.js): all it comes to, and the links it goes over.
+export function spotOfFelt(atlas, shown, { far, links }) {
+  const spot = spotOf(shown, { uses: [...new Set([...links].flatMap((pair) => wayOver(atlas, ...pair.split('\n'))))] })
+  for (const id of far.keys()) if (atlas.get(id)) for (const one of shown.standing(id)) for (const over of shown.chain(one)) spot.parts.add(over)
+  return Object.assign(spot, { tone: 'felt' })
+}
+
+// wayOver are the links from a file to one whose function it calls: the link between the two, or those over the files that
+// only pass it on ('index.ts'), or over what both of them use, as an interface is by the one that asks and by the one
+// that answers.
+const PASSES = 3
+function wayOver(atlas, from, to) {
+  const straight = atlas.between(from, to)
+  if (straight.length) return straight
+  const came = new Map([[from, null]])
+  let line = [from]
+  for (let far = 0; far < PASSES && !came.has(to); far++) {
+    const ahead = []
+    for (const link of line.flatMap((id) => atlas.linksOf(id, 'from'))) {
+      if (came.has(link.to)) continue
+      came.set(link.to, link)
+      ahead.push(link.to)
+    }
+    line = ahead
+  }
+  const way = []
+  for (let link = came.get(to); link; link = came.get(link.from)) way.push(link)
+  if (way.length) return way
+  const shared = new Map(atlas.linksOf(to, 'from').map((link) => [link.to, link]))
+  return atlas.linksOf(from, 'from').flatMap((link) => (shared.has(link.to) ? [link, shared.get(link.to)] : []))
+}
+
 // ---- what is found, on the parts and roads
 
 const LEVEL = { low: 1, mid: 2, high: 3 }
@@ -139,6 +171,14 @@ export function lensOf(atlas, lens, { colours, history }) {
   }
   return null
 }
+
+// lensOfFelt tints by how near a part is to a change: what changed itself the most, then what calls it, and so on.
+const NEAR = [0.36, 0.24, 0.16, 0.1, 0.06]
+export const lensOfFelt = ({ of, far }, { colours }) => ({
+  tint: (id) => (far.has(id) ? [colours.amber, NEAR[Math.min(far.get(id), NEAR.length - 1)]] : null),
+  glows: (id) => far.get(id) === 0,
+  legend: [{ colour: colours.amber, ramp: NEAR.slice(0, 4).map((share) => share + 0.06), title: of ? 'this one, then its callers' : 'changed, then its callers' }],
+})
 
 // reach is every file a test comes to by the links, from the tests down.
 function reach({ links, files }) {

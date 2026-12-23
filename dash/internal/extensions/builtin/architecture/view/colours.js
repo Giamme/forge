@@ -63,6 +63,7 @@ export function readColours(root = document.documentElement) {
     street: mix(c.muted, c.desk, 0.34),
     uses: c.chart1,
     used: c.chart2,
+    felt: mix(c.amber, c.desk, 0.8),
     // The same two under or as words.
     usesInk: mix(c.chart1, c.strong, 0.6),
     usedInk: mix(c.chart2, c.strong, 0.6),

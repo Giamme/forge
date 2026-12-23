@@ -19,7 +19,7 @@ const JS = {
   answers: /@(Get|Post|Put|Patch|Delete|All|Sse|MessagePattern|EventPattern)\(\s*(?:(['"`])([^'"`\n]*)\2)?/g,
   // What a person opens: the routes of React Router, Vue Router, Angular and TanStack Router.
   opened: /<Route\b[^>\n]*?\bpath\s*=\s*\{?\s*(['"])([^'"\n]*)\1|\{\s*path\s*:\s*(['"])([^'"\n]*)\3\s*,[^{}]{0,200}?\b(?:component|element|loadComponent|loadChildren|lazy|Component)\b|\bcreate(?:Lazy)?FileRoute\(\s*(['"])([^'"\n]*)\5/g,
-  table: /\b(?:pgTable|mysqlTable|sqliteTable)\(\s*(['"])([\w.]+)\1|\b\w*[tT]able\(\s*(['"])([\w.]+)\3\s*,\s*\{|@(?:Entity|Table)\(\s*(?:\{\s*(?:name|tableName)\s*:\s*)?(['"])([\w.]+)\5|\bmongoose\.model(?:<[^>\n]*>)?\(\s*(['"])(\w+)\7/g,
+  table: /\b(?:pgTable|mysqlTable|sqliteTable)\(\s*(['"])([\w.]+)\1|[tT]able\(\s*(['"])([\w.]+)\3\s*,\s*\{|@(?:Entity|Table)\(\s*(?:\{\s*(?:name|tableName)\s*:\s*)?(['"])([\w.]+)\5|\bmongoose\.model(?:<[^>\n]*>)?\(\s*(['"])(\w+)\7/g,
   setting: /\b(?:process\.env|import\.meta\.env|Deno\.env\.get|Bun\.env)(?:\.|\(\s*['"]|\[\s*['"])([A-Z][A-Z0-9_]+)/g,
   command: /\.command\(\s*(['"`])([a-z][\w:-]*)(?=[\s'"`<[])/g,
   procedure: /\b(\w+)\s*:\s*\w*[pP]rocedure\b(?:\s*\.\s*\w+\((?:[^()]|\([^()]*\))*\))*?\s*\.\s*(query|mutation|subscription)\(/g,

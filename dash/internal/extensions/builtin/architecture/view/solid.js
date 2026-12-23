@@ -216,7 +216,7 @@ export class Solid extends Painter {
   // shade is what the blocks of a folder throw on its ground, all in one shape: where two meet it is no darker. What is
   // lit throws light.
   shade(id, map, x, y, unit, { alpha, frame }, parts = this.atlas.get(id).parts) {
-    const { ctx, camera, tones, look } = this
+    const { ctx, camera, tones } = this
     if (unit < 0.05) return
     const [cos, sin] = [Math.cos(camera.yaw), Math.sin(camera.yaw)]
     const fall = [cos * FALL[0] + sin * FALL[1], cos * FALL[1] - sin * FALL[0]]
@@ -241,14 +241,14 @@ export class Solid extends Painter {
       ctx.fill()
     }
     for (const [child, at] of all) {
-      const colour = this.glowOf(child)
-      if (!colour) continue
+      const [colour, bright] = this.glowOf(child, at, unit)
+      if (!bright) continue
       const [cx, cy, far] = [at.x + at.width / 2, at.y + at.height / 2, Math.max(at.width, at.height) * 0.62 + 46 * unit]
       const light = ctx.createRadialGradient(cx, cy, 0, cx, cy, far)
       light.addColorStop(0, `${colour}${tones.dark ? '66' : '55'}`)
       light.addColorStop(0.55, `${colour}${tones.dark ? '30' : '26'}`)
       light.addColorStop(1, `${colour}00`)
-      ctx.globalAlpha = alpha * (look.calm ? 1 : 1)
+      ctx.globalAlpha = alpha * bright
       ctx.fillStyle = light
       ctx.beginPath()
       ctx.arc(cx, cy, far, 0, Math.PI * 2)
@@ -256,12 +256,15 @@ export class Solid extends Painter {
     }
     ctx.restore()
   }
-  glowOf(id) {
+  // glowOf is the light a part throws on the ground: [colour, how bright].
+  glowOf(id, at, unit) {
     const { look, colours } = this
-    const { was } = this.atlas.get(id)
-    if (look.lit?.whole.has(id)) return colours.uses
-    if (look.mode === 'changes' && was === 'new') return colours.addInk
-    return null
+    const part = this.atlas.get(id)
+    if (look.lit?.whole.has(id)) return [colours.uses, 1]
+    // Of one that is open the light stands inside.
+    const shut = part.parts.length ? 1 - this.share(id, this.opens(part, at, unit)) : 1
+    if (look.mode === 'changes' && part.was === 'new') return [colours.addInk, shut]
+    return [colours.amber, look.lens?.glows?.(id) ? shut : 0]
   }
   isShown(id) {
     const { mode, show } = this.look
@@ -687,13 +690,13 @@ export class Solid extends Painter {
   }
 
   // aired are the links that go through the air now, as the blocks show them: {from, to, way, weight, wrong}, way being
-  // 'uses', 'used', 'new' or 'gone'. They are those one looks at, or in a comparison all that came and went. They are gathered
+  // 'uses', 'used', 'felt', 'new' or 'gone'. They are those one looks at, or in a comparison all that came and went. They are gathered
   // again only when a folder opens or closes: there may be thousands.
   aired() {
     const { look, atlas, opened } = this
     const { lit, show } = look
     const changes = look.mode === 'changes'
-    const some = lit?.uses.size || lit?.used.size ? [['uses', lit.uses], ['used', lit.used]] : changes && !lit?.dims ? [['', atlas.once('news', () => atlas.links.filter((link) => link.was))]] : []
+    const some = lit?.uses.size || lit?.used.size ? [[lit.tone ?? 'uses', lit.uses], ['used', lit.used]] : changes && !lit?.dims ? [['', atlas.once('news', () => atlas.links.filter((link) => link.was))]] : []
     const key = opened.join('\n')
     if (this.air?.key === key && this.air.lit === lit && this.air.atlas === atlas && this.air.show === show) return this.air.all
     const all = new Map()
@@ -728,9 +731,9 @@ export class Solid extends Painter {
     this.top.push(() => {
       for (const { from, to, way, weight, wrong } of all) {
         if (!cards.has(from) || !cards.has(to)) continue
-        const colour = { uses: colours.uses, used: colours.used, new: colours.newLine, gone: colours.goneLine }[way]
+        const colour = { uses: colours.uses, used: colours.used, felt: colours.felt, new: colours.newLine, gone: colours.goneLine }[way]
         const at = this.bow(cards.get(from), cards.get(to), { colour, width: Math.min(3.4, 1.3 + Math.log2(weight) * 0.45), alpha: 0.92 * quiet * this.standing, dash: way === 'gone' ? [6, 5] : null })
-        this.trails.push({ at, long: at.long, colour })
+        this.trails.push({ at: way === 'felt' ? (share) => at(1 - share) : at, long: at.long, colour })
         if (wrong) super.warn({ points: [[0, 0], [0, 0]] }, ...at(0.5), 1)
       }
     })

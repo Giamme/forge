@@ -184,6 +184,7 @@ Object.assign(studio, {
     if (studio.record) return (studio.record = null), studio.draw(), true
     if (theirs.told) return theirs.done(), true
     if (studio.step) return lists.flows.leave(), true
+    if (studio.aimed) return studio.reach(studio.aimed), true
     if (studio.picked.length || studio.road || studio.change || studio.finding) {
       studio.letGo()
       studio.draw()

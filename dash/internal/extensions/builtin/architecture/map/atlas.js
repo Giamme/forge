@@ -270,6 +270,14 @@ export class Atlas {
 
   link() {
     const all = new Map()
+    // What the files of one folder use of each other is read once somebody looks into it (read/near.js). Between two
+    // states such a link counts when both were read: else each would be new, or gone.
+    const known = (side, from, to) => {
+      const other = side === 'before' ? 'after' : 'before'
+      if (!this[other]) return true
+      const [a, b] = [from, to].map((path) => this.files.get(side === 'before' ? this.nowAt(path) : path)?.[other]?.path)
+      return !a || !b || dirOf(a) !== dirOf(b) || !!this[other].mates?.has(dirOf(a))
+    }
     const take = (side, from, to, uses) => {
       const before = side === 'before'
       const [a, b] = [this.at(before ? this.nowAt(from) : from), this.at(before ? this.nowAt(to) : to)]
@@ -284,7 +292,7 @@ export class Atlas {
       for (const { from, to, line, answered, text } of state.wires.calls) take(side, from, to, [{ line, kind: 'call', answered, text }])
       for (const { from, to, line, answered, text } of state.wires.sent) take(side, from, to, [{ line, kind: 'sent', answered, text }])
       for (const { from, to, about } of this.book?.links ?? []) take(side, from, to, [{ line: 0, kind: 'said', text: about }])
-      for (const { from, to, at } of state.near ?? []) take(side, from, to, at.map(([line, kind, names]) => ({ line, kind, names })))
+      for (const { from, to, at } of state.near ?? []) if (known(side, from, to)) take(side, from, to, at.map(([line, kind, names]) => ({ line, kind, names })))
     }
     for (const one of this.outside()) {
       for (const side of ['before', 'after']) for (const { path, line, text } of one[side]) take(side, path, one.id, [{ line, kind: '', text }])

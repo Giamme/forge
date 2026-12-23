@@ -8,6 +8,7 @@ import { iconOfThing, THINGS } from '../map/sorts.js'
 import { linesOf } from '../map/things.js'
 import { baseOf } from '../read/resolve.js'
 import { DOORS as COMES } from '../read/walk.js'
+import { reached, reachKey } from './reached.js'
 import { address, number, partKey, plural, sizes, talkKey } from './words.js'
 
 const DOORS = [
@@ -89,9 +90,11 @@ export function thingPane(pane, id) {
       <div class="keys">
         <button type="button" class="fd-key" data-size="small" @click=${() => studio.read(id)}><fd-icon name=${was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${was === 'changed' ? 'See what changed' : 'Read it'}</button>
         ${studio.home || was === 'gone' || !WAYS.has(thing.kind) ? nothing : html`<button type="button" class="fd-key" data-size="small" data-tip="Where it goes from here, step by step" @click=${() => studio.attempt(() => studio.trail(doorOf(part)))}><fd-icon name="route" size="14"></fd-icon>Follow it</button>`}
+        ${was === 'gone' || !WAYS.has(thing.kind) ? nothing : reachKey(studio, id)}
         ${talkKey(studio, 'Explain it', `Explain \`${thing.of ? `${thing.of}.` : ''}${thing.name}\` in \`${path}:${thing.line}\` to me: what it does, step by step, and what to know before changing it.`)}
       </div>
     </div>
+    ${reached(pane, studio.felts.get(id))}
     ${part.parts.length ? list('In it', 'in', part.parts.map((child) => atlas.get(child)), (child) => thingKey(studio, { path, id: child.thing.id, thing: child.thing, was: child.was === 'changed' ? '' : child.was }, { label: true, note: child.was || String(child.lines) })) : nothing}
     ${list('Uses', 'uses', ties.uses, (use) => thingKey(studio, use, { note: where(use, path), line: { path, line: use.line, side: use.was === 'gone' ? 'before' : side } }))}
     ${list('Data', 'data', ties.tables, ({ table, verbs, line, was: news }) => dataKey(studio, tables.get(table), { verbs, news, line: { path, line, side } }))}

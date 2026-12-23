@@ -45,6 +45,7 @@ export function strip(studio, { flows, theirs }) {
   return html`<div class="strip compare" role="group" aria-label="The comparison">
     <fd-segmented label="Which version to show" .options=${[{ value: 'before', title: 'Before' }, { value: 'both', title: 'Both' }, { value: 'after', title: 'After' }]} .value=${live(compare.show)} @change=${({ detail }) => { compare.show = detail.value; studio.draw() }}></fd-segmented>
     <button type="button" class="fd-tool" aria-pressed=${compare.only} aria-label=${command('only').title} data-tip=${command('only').title} data-keys="O" @click=${() => command('only').run(studio)}><fd-icon name="funnel" size="14"></fd-icon></button>
+    <button type="button" class="fd-tool" aria-pressed=${!!compare.reach} aria-label=${command('reach').title} data-tip=${command('reach').title} data-keys="W" @click=${() => studio.reach('')}><fd-icon name="radar" size="14"></fd-icon></button>
     ${studio.canLeave ? html`<button type="button" class="fd-tool" aria-label=${studio.home ? 'Back to what the run does' : 'Leave the comparison'} data-tip=${studio.home ? 'Back to what the run does' : 'Leave the comparison'} @click=${() => studio.leaveCompare()}><fd-icon name="x" size="14"></fd-icon></button>` : nothing}
   </div>${said}`
 }
@@ -58,12 +59,13 @@ export function legend(studio, look) {
   const { colours } = studio.map
   if (compare) rows.push(chip(colours.newLine, 'new'), chip(colours.goneLine, 'gone'), chip(colours.amber, 'changed inside', 'dot'))
   if (look.lit && look.lit.dims && (look.lit.uses.size || look.lit.used.size) && studio.picked.length === 1) rows.push(chip(colours.uses, 'what it uses', 'line'), chip(colours.used, 'what uses it', 'line'))
-  if (look.lens) for (const one of look.lens.legend) rows.push(one.colour ? chip(one.share ? `color-mix(in srgb, ${one.colour} ${one.share * 100}%, var(--fd-module))` : one.colour, one.title ?? LANGUAGES[one.language]?.title ?? one.language) : html`<li>${one.title}</li>`)
+  const paler = (colour, share) => `color-mix(in srgb, ${colour} ${share * 100}%, var(--fd-module))`
+  if (look.lens) for (const one of look.lens.legend) rows.push(one.ramp ? html`<li>${one.ramp.map((share) => html`<i style=${`--c: ${paler(one.colour, share)}`}></i>`)}${one.title}</li>` : one.colour ? chip(one.share ? paler(one.colour, one.share) : one.colour, one.title ?? LANGUAGES[one.language]?.title ?? one.language) : html`<li>${one.title}</li>`)
   if (look.mode === 'health') {
     const found = new Set(look.marks.values())
     for (const [level, colour, title] of [['high', colours.red, 'mend first'], ['mid', colours.amber, 'worth a look'], ['low', colours.muted, 'good to know']]) if (found.has(level)) rows.push(chip(colour, title, 'dot'))
   }
-  const tall = studio.view.solid && (compare ? 'the higher, the more changed' : HEIGHTS.find((one) => one.value === studio.view.height)?.legend)
+  const tall = studio.view.solid && (studio.radius ? 'the higher, the nearer to it' : compare ? 'the higher, the more changed' : HEIGHTS.find((one) => one.value === studio.view.height)?.legend)
   if (tall) rows.push(chip(colours.muted, tall, 'tall'))
   return rows.length ? html`<ul>${rows}</ul>` : nothing
 }

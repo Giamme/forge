@@ -124,7 +124,7 @@ export class Flows {
     const { steps, left, door } = flow
     return html`<div class="fd-scroll list">
       <header class="about">
-        <p class="fd-line named">${this.back()}<b title=${`${door.path}:${door.line}`}>${flow.title}</b>
+        <p class="fd-line named">${this.back()}<b title=${`${door.path}:${door.line}`}>${flow.title.split('/').map((word, i) => (i ? html`<wbr />/${word}` : word))}</b>
           ${readOnly ? nothing : html`<button type="button" class="fd-tool" aria-label="Keep it" data-tip="Keep it among the written ones, to name and change it" @click=${() => studio.attempt(() => this.keep(flow))}><fd-icon name="bookmark" size="15"></fd-icon></button>`}
           <button type="button" class="fd-tool" aria-label="More about this flow" aria-haspopup="menu" @click=${(event) => this.more(flow, event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
         ${this.keys(flow)}
@@ -138,7 +138,7 @@ export class Flows {
           </li>`
         })}
       </ol>
-      ${steps.length > 1 ? nothing : html`<p class="fd-caption pad">It goes no further than this.</p>`}
+      ${flow.felt ? html`<p class="fd-caption pad">${steps.length > 1 ? 'So a change is felt here: from where one comes in, down to what changed.' : 'What changed is where one comes in.'}</p>` : steps.length > 1 ? nothing : html`<p class="fd-caption pad">It goes no further than this.</p>`}
       ${left ? html`<p class="fd-caption pad">${plural(left, 'smaller step')} left out.</p>` : nothing}
     </div>`
   }
@@ -153,10 +153,11 @@ export class Flows {
     // A method is found by its class. A file that is called as what is in it says nothing more.
     const home = own === one.name ? (baseOf(one.path).split('.')[0] === own ? '' : file) : one.of
     const words = dataWords(one.data)
+    const was = studio.wasOf(one.to)
     const systems = [...new Set([...one.data.flatMap(({ system }) => system ?? [])])]
     return html`<button type="button" class="step" aria-current=${on ? 'step' : nothing} title=${`${one.path}:${one.line}`} @click=${() => { this.stop(); this.go(i) }}>
       <i>${i + 1}</i>
-      <span class="what"><b>${name}</b>${home && home !== name ? html`<small>${home}</small>` : nothing}</span>
+      <span class="what"><b>${name}</b>${was ? html`<em data-was=${was}>${was}</em>` : nothing}${home && home !== name ? html`<small>${home}</small>` : nothing}</span>
       ${one.about ? html`<span class="says">${one.about}</span>` : nothing}
       ${one.via && !one.name.includes(one.via.text) ? html`<span class="does"><fd-icon name=${one.via.kind === 'http' ? 'globe' : 'send'} size="13"></fd-icon>${one.via.kind === 'http' ? 'asks' : 'sends'} ${one.via.text}</span>` : nothing}
       ${words ? html`<span class="does"><fd-icon name="database" size="13"></fd-icon>${words}</span>` : nothing}

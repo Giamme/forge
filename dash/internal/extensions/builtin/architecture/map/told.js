@@ -1,6 +1,7 @@
 // told.js: a comparison as it is read: the groups its changes stand in, the key its note is kept under, and all of it
 // written as Markdown, for a pull request, a message or an AI.
 import { wordsOf } from './compare.js'
+import { feltWords } from './felt.js'
 import { many } from './names.js'
 
 const GROUPS = [
@@ -27,9 +28,9 @@ export const nameOfEnd = (ref, commit) => (/^[0-9a-f]{12,}$/.test(ref) ? commit.
 export const placesOf = (at) => [...new Set(at.filter(({ line }) => line > 0).map(({ path, line }) => `${path}:${line}`))]
 
 // markdownOf writes a comparison: {title, headline, changes, from, to, one, two, now} of an atlas, with the note
-// somebody wrote of it. most is how many places of a change are named; within a pull request, which has a title and its
-// branches itself, it does not say those again.
-export function markdownOf({ compare, atlas, book, most = 3, within = false }) {
+// somebody wrote of it, and how far it is felt where that was looked for (map/felt.js). most is how many places of a
+// change are named; within a pull request, which has a title and its branches itself, it does not say those again.
+export function markdownOf({ compare, atlas, book, felt = null, most = 3, within = false }) {
   const note = book.notes[noteKey(compare)]
   const ends = `From \`${nameOfEnd(compare.from, compare.one)}\` to \`${compare.now ? 'now' : nameOfEnd(compare.to, compare.two)}\`, ${many(atlas.root.changed, 'file')} changed.`
   const lines = [within ? '## What it does to the architecture' : `## Architecture: ${compare.title}`, '', `**${compare.headline}.**${within ? '' : ` ${ends}`}`]
@@ -42,5 +43,6 @@ export function markdownOf({ compare, atlas, book, most = 3, within = false }) {
       lines.push(`- ${wordsOf(atlas, one.say)}${at.length ? ` (${at.slice(0, most).map((place) => `\`${place}\``).join(', ')}${at.length > most ? `, and ${at.length - most} more` : ''})` : ''}${why ? `. ${why}` : ''}`)
     }
   }
+  if (felt?.starts.length) lines.push('', '### How far it is felt', '', ...feltWords(atlas, felt))
   return `${lines.join('\n')}\n`
 }

@@ -207,14 +207,14 @@ export class Painter {
 
   // ---- roads
 
-  // way says whether a road carries what is being looked at: 'uses' or 'used'; null when it is to step back for that,
-  // and undefined when nothing asks for it.
+  // way says whether a road carries what is being looked at: 'uses', 'used' or 'felt'; null when it is to step back for
+  // that, and undefined when nothing asks for it.
   way(road, state) {
     const { lit } = this.look
     if (!lit) return undefined
     // Where a function is looked at, the road between the two files is lit for it, and the other way round.
     const isIn = (links, link) => links.has(link) || (link.base ? links.has(link.base) : lit.far.has(link) && links === lit[lit.far.get(link)])
-    if (!lit.kept.has(road)) lit.kept.set(road, road.links.some((link) => isIn(lit.uses, link)) ? 'uses' : road.links.some((link) => isIn(lit.used, link)) ? 'used' : null)
+    if (!lit.kept.has(road)) lit.kept.set(road, road.links.some((link) => isIn(lit.uses, link)) ? (lit.tone ?? 'uses') : road.links.some((link) => isIn(lit.used, link)) ? 'used' : null)
     return lit.kept.get(road) ?? (state || !lit.dims ? undefined : null)
   }
 
@@ -254,7 +254,7 @@ export class Painter {
     for (const [line, road, paint] of all) {
       this.line(line, x, y, unit, widthFor(road, small) * paint.wide, paint, unit > 0.22)
       const way = paint.over && this.way(road, state)
-      if (way) this.trail(id, road, x, y, unit, this.colours[way])
+      if (way) this.trail(id, road, x, y, unit, way)
     }
     if (this.look.road && this.look.road.over === id) {
       const line = map.roads.get(this.look.road.id)
@@ -266,10 +266,12 @@ export class Painter {
     }
   }
 
-  // trail notes the way of a road that is looked at, for the lights that run along it (lights.js): {at, long, colour}.
-  trail(id, road, x, y, unit, colour) {
+  // trail notes the way of a road that is looked at, for the lights that run along it (lights.js): {at, long, colour}. A
+  // change is felt against the way of the calls.
+  trail(id, road, x, y, unit, way) {
     const { points } = this.scene.flat(id).find((one) => one.road === road.id)
-    this.trails.push({ ...along(points.map((one, i) => (i % 2 ? y : x) + one * unit)), colour })
+    const { at, long } = along(points.map((one, i) => (i % 2 ? y : x) + one * unit))
+    this.trails.push({ at: way === 'felt' ? (share) => at(1 - share) : at, long, colour: this.colours[way] })
   }
 
   // isAtFault says whether one of a road's links is among those (spot.js: faultOf).

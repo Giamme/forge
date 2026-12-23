@@ -1,16 +1,17 @@
 // studio.js: what the page knows and does: the project, the state of it the map shows, the one that is compared with
 // it, what is picked, and how the map is looked at. The parts of the page draw from it and call it.
 import { changesOf, headline, placeOf } from '../map/compare.js'
+import { Felt, startsOf } from '../map/felt.js'
 import { doorsOf, Found } from '../map/found.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
 import { Desk } from '../desk.js'
 import { Fields } from './fields.js'
-import { heightsOf } from './heights.js'
+import { heightsOf, heightsOfFelt } from './heights.js'
 import { learn } from './pictures.js'
 import { Scene } from './scene.js'
-import { againstOf, lensOf, marksOf, spotFor, spotOfParts, wrongOf } from './spot.js'
+import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, spotOfParts, wrongOf } from './spot.js'
 
 // solid: the map stands up. Then height is what the height of a part says (heights.js), and floors has each layer lie on
 // one of its own.
@@ -33,12 +34,12 @@ export class Studio {
 
   clear() {
     this.abort?.abort()
-    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null })
+    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null, reached: null })
     this.letGo()
   }
   // letGo picks nothing.
   letGo() {
-    Object.assign(this, { picked: [], road: null, change: null, finding: null, step: null, guest: null })
+    Object.assign(this, { picked: [], road: null, change: null, finding: null, step: null, guest: null, aimed: null })
   }
 
   // ---- drawing, once for all who ask until the next frame
@@ -193,6 +194,7 @@ export class Studio {
     if (!same) {
       this.use()
       this.later()
+      if (compare) this.attempt(() => this.readChanged())
     }
     if (said) this.note(same ? 'The map is up to date' : 'The map shows the files as they are now')
     return !same
@@ -216,6 +218,7 @@ export class Studio {
     const lost = this.picked.filter((id) => shut.includes(fileOf(id)))
     this.picked = this.picked.filter((id) => this.atlas.get(id))
     if (this.road && !this.atlas.road(this.road.from, this.road.to)) this.road = null
+    if (this.aimed && !this.felts.has(this.aimed)) this.atlas.get(this.aimed) ? this.attempt(() => this.feel(this.aimed)) : (this.aimed = null)
     this.arrange({ smooth })
     if (shut.length) this.attempt(() => this.enter(shut, { pick: lost }))
     // An AI, or another hand on the map's file, may have chosen a picture that was never drawn here.
@@ -310,11 +313,18 @@ export class Studio {
     const { one, deep } = after ?? before ?? {}
     return one?.things[deep.thingAt(one, line)]?.id ?? ''
   }
-  // readChanged reads the files a comparison changed, so that the lists can name what changed in them.
+  // readChanged reads the files a comparison changed, so that the lists can name what changed in them, and looks how far
+  // that is felt.
   async readChanged() {
     const { desk, atlas, compare } = this
+    const near = () => [compare.before, compare.after].map((state) => state.near?.length ?? 0).join()
+    const had = near()
     await desk.look(atlas, [...atlas.files.keys()].filter((path) => atlas.get(path)?.was).slice(0, READ))
-    if (compare === this.compare) this.draw()
+    if (compare !== this.compare || desk !== this.desk) return
+    // With what a file holds comes what it uses of those beside it, without an import.
+    if (near() === had) this.draw()
+    else this.use()
+    await this.feel()
   }
   // leave makes cards of opened files again.
   leave(paths) {
@@ -457,7 +467,7 @@ export class Studio {
   // pickStep goes to a step of a flow, from 0 on, or with -1 to all of it. The functions a step goes through show then:
   // their files are opened, those of all steps at once, so that the map is laid out only once.
   pickStep(flow, step) {
-    if (this.step?.flow !== flow) this.before = { opened: this.opened, place: this.map?.place }
+    if (this.step?.flow !== flow && !this.step) this.before = { opened: this.opened, place: this.map?.place, tab: this.view.tab, picked: this.picked, aimed: this.aimed }
     this.letGo()
     this.hinted = null
     this.step = { flow, step }
@@ -490,6 +500,11 @@ export class Studio {
         this.arrange()
       }
       if (back) map?.back(before.place)
+      // One goes on where one saw what the change reaches.
+      if (before.felt) {
+        Object.assign(this, { picked: before.picked.filter((id) => this.atlas.get(id)), aimed: before.aimed })
+        this.view = { ...this.view, tab: before.tab }
+      }
     }
     this.draw()
   }
@@ -553,12 +568,14 @@ export class Studio {
   async again(old) {
     const { found, atlas } = this
     found.known.set(old.id, old)
+    if (old.felt) return
     const door = old.door.at ? old.door : (doorsOf(atlas).find(({ id }) => id === old.id) ?? old.door)
     const flow = await found.way(atlas, door, { anew: true })
     if (this.ways === found && this.step?.flow === old.id) this.pickStep(old.id, Math.min(this.step.step, flow.steps.length - 1))
   }
   // hint has the map show a flow while the pointer is on its name.
   hint(flow) {
+    this.wanted = null
     if (this.hinted === flow) return
     this.hinted = flow
     this.map?.draw()
@@ -573,16 +590,107 @@ export class Studio {
     return now.every((id) => atlas.opens(id)) ? [] : [...new Set([...now, ...files(flow.steps)])].slice(0, OPEN).reverse()
   }
 
+  // ---- how far a change is felt (map/felt.js)
+
+  // felts are those worked out of the state the map shows: Map('' for the open comparison, or a part -> Felt).
+  get felts() {
+    const { compare } = this
+    const deep = this.desk.deep(this.atlas.after)
+    if (this.reached?.deep !== deep || this.reached.compare !== compare) this.reached = { deep, compare, all: new Map() }
+    return this.reached.all
+  }
+  // feel works one out, of the comparison or of what a change of one part would reach; it grows while it is looked for.
+  async feel(id = '') {
+    const { desk, felts } = this
+    if (id) await desk.look(this.atlas, [this.atlas.get(id).path])
+    const { atlas } = this
+    if (desk !== this.desk || felts !== this.felts || !atlas.get(id)) return
+    const felt = new Felt(atlas, desk.deep(atlas.after), id ? { of: id, starts: this.startsIn(id) } : startsOf(atlas, (path) => this.inside(path)))
+    felts.set(id, felt)
+    const on = () => desk === this.desk && felts === this.felts && felts.get(id) === felt
+    await felt.work(atlas, { on, news: () => on() && this.draw() })
+    if (!on()) return
+    if (this.radius === felt) this.spread()
+    this.draw()
+  }
+  // startsIn are the functions of a file or a class, or one function alone.
+  startsIn(id) {
+    const { path, kind, thing } = this.atlas.get(id)
+    const { one } = this.desk.sides(this.atlas, path).after
+    const within = (own) => own && (own.id === thing.id || within(one.things[own.over]))
+    return [...(kind === 'file' ? [{ path: one.path, id: '' }] : []), ...one.things.filter((own) => kind === 'file' || within(own)).map((own) => ({ path: one.path, id: own.id, thing: own }))]
+  }
+  // reach shows on the map how far the comparison is felt, or what a change of a part would reach; asked again it does
+  // no more.
+  reach(id = this.compare ? '' : this.picked[0]) {
+    if (id === '') this.compare.reach = !this.compare.reach
+    else this.aimed = this.aimed === id ? null : id
+    if (id && this.aimed && !this.felts.has(id)) this.attempt(() => this.feel(id))
+    if (this.radius) this.spread()
+    this.draw()
+  }
+  // felt is how far the open comparison is felt, once that is known.
+  get felt() {
+    const felt = this.compare && this.felts.get('')
+    return felt?.done ? felt : null
+  }
+  // radius is what the map shows of it now.
+  get radius() {
+    if (!this.atlas) return null
+    return this.felts.get(this.aimed ?? (this.compare?.reach ? '' : null)) ?? null
+  }
+  // spread shows all it comes to.
+  spread() {
+    const { atlas, radius } = this
+    const files = [...radius.far.keys()].filter((id) => atlas.get(id)?.kind === 'file')
+    this.map?.span([...new Set(files.map((id) => atlas.get(id).over || id))].slice(0, 60))
+  }
+  // openFelt goes the way from a place where somebody comes in down to what changed; hintFelt shows it on the map while
+  // the pointer is on its name.
+  async openFelt(felt, id) {
+    const { found, desk } = this
+    const flow = await this.wayOfFelt(felt, id)
+    if (desk !== this.desk || found !== this.ways) return
+    found.known.set(flow.id, flow)
+    // What a run did has no list of flows beside it: there one goes from step to step over the map.
+    await this.pickStep(flow.id, this.home ? 0 : -1)
+    if (this.step?.flow !== flow.id) return
+    this.before.felt = true
+    if (!this.home) this.set({ tab: 'flows' })
+  }
+  async hintFelt(felt, id) {
+    const wanted = (this.wanted = {})
+    const flow = await this.wayOfFelt(felt, id)
+    if (this.wanted === wanted) this.hint(flow)
+  }
+  // Where what answers there changed itself, the way is all that happens from there on.
+  wayOfFelt(felt, id) {
+    const { door, far } = felt.doors.find((one) => one.id === id)
+    return far ? felt.flow(this.atlas, id) : this.found.way(this.atlas, door)
+  }
+  // wasOf says of a place in the code, 'path#name', whether the open comparison made it or changed it: 'new', 'changed'
+  // or ''.
+  wasOf(ref) {
+    const { atlas, compare } = this
+    const file = fileOf(ref)
+    if (!compare || !atlas.files.has(file) || !atlas.get(file)?.was) return ''
+    const was = this.inside(file)?.find(({ id }) => `${file}#${id}` === ref)?.was
+    return was === 'new' || was === 'changed' ? was : ''
+  }
+
   // ---- what the map lights
 
   get spot() {
-    const { scene, picked, road, change, finding, step, guest, hinted } = this
+    const { scene, picked, road, change, finding, step, guest, hinted, radius, aimed } = this
     if (!scene) return null
-    const name = JSON.stringify([picked, road, change, finding, step, guest, hinted?.id])
+    const name = JSON.stringify([picked, road, change, finding, step, guest, hinted?.id, radius && [radius.of, radius.nodes.size, radius.done, aimed]])
     if (this.lights?.name !== name || this.lights.scene !== scene || this.lights.history !== this.history) this.lights = { name, scene, history: this.history, spot: this.makeSpot() }
     return this.lights.spot
   }
   makeSpot() {
+    const { radius } = this
+    const other = this.road || this.picked.length || this.change || this.finding
+    if (radius && !this.openFlow && !this.hinted && (this.aimed || !other)) return spotOfFelt(this.atlas, this.scene.atlas, radius)
     return spotFor(this.atlas, this.scene.atlas, { road: this.road, parts: this.picked, one: this.openChange ?? this.openFinding, step: this.openStep, flow: this.openFlow ?? this.hinted })
   }
 
@@ -595,7 +703,7 @@ export class Studio {
 
   // look is how the map is painted now.
   look(hover = null) {
-    const { atlas, scene, view, compare } = this
+    const { atlas, scene, view, compare, radius } = this
     if (!atlas) return {}
     const mode = compare ? 'changes' : view.tab === 'health' ? 'health' : ''
     const lit = this.spot ?? (hover !== null && hover !== '' && atlas.get(hover) ? this.spotUnder(hover) : null)
@@ -611,9 +719,9 @@ export class Studio {
       show: compare?.show,
       only: compare?.only,
       wrong: compare?.wrong,
-      lens: compare ? null : this.lens,
+      lens: radius ? this.tintOf(radius) : compare ? null : this.lens,
       ...(mode === 'health' ? this.marks : scene.layers && !compare && { bad: this.against }),
-      heights: this.map.standing ? this.heights : null,
+      heights: !this.map.standing ? null : radius ? (radius.heights ??= heightsOfFelt(radius)) : this.heights,
       flow: flow?.steps ? { flow, step: this.step?.step >= 0 ? this.step.step : null } : null,
     }
   }
@@ -624,6 +732,12 @@ export class Studio {
     if (made?.atlas === atlas && made.name === view.lens && made.history === history && made.colours === map.colours) return made.lens
     this.made = { atlas, name: view.lens, history, colours: map.colours, lens: lensOf(atlas, view.lens, { colours: map.colours, history }) }
     return this.made.lens
+  }
+
+  tintOf(felt) {
+    const { colours } = this.map
+    if (this.tinted?.felt !== felt || this.tinted.colours !== colours || this.tinted.far !== felt.far) this.tinted = { felt, colours, far: felt.far, lens: lensOfFelt(felt, { colours }) }
+    return this.tinted.lens
   }
 
   // heights are how high the parts stand: in a comparison by how much of them changed.

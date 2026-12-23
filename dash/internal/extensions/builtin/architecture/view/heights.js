@@ -32,6 +32,10 @@ const VALUES = {
   },
 }
 
+// heightsOfFelt has the parts stand the higher the nearer they are to a change (map/felt.js).
+const NEAR = [1, 0.72, 0.5, 0.34, 0.22]
+export const heightsOfFelt = (felt) => ({ name: 'felt', of: (id) => (felt.far.has(id) ? NEAR[Math.min(felt.far.get(id), NEAR.length - 1)] : 0) })
+
 // heightsOf answers {name, of(id) -> 0 to 1}.
 export function heightsOf(atlas, name, { history = null } = {}) {
   const value = VALUES[name]

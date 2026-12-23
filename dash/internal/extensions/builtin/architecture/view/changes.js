@@ -3,6 +3,7 @@
 import { html, nothing, ref, render } from '../~kit/html.js'
 import { plain, taskOf, titlesOf } from '../desk.js'
 import { wordsOf } from '../map/compare.js'
+import { feltIn } from '../map/felt.js'
 import { grouped, markdownOf, noteKey } from '../map/told.js'
 import { baseOf } from '../read/resolve.js'
 import { toExplain } from './goal.js'
@@ -182,6 +183,7 @@ export class Changes {
     const { studio } = this
     const { compare, atlas } = studio
     const { changes = [] } = compare
+    const felt = studio.felts.get('')
     const note = studio.book.notes[noteKey(compare)]
     const groups = grouped(changes)
     if (this.steps?.of !== stepsKey(compare)) this.readSteps()
@@ -191,6 +193,7 @@ export class Changes {
           <button type="button" class="fd-tool" aria-label="More about this comparison" aria-haspopup="menu" @click=${(event) => this.more(event.currentTarget)}><fd-icon name="ellipsis" size="15"></fd-icon></button></p>
         <h2>${compare.headline}</h2>
         <p class="fd-caption">${plural(atlas.root.changed, 'file')} changed ${sizes(atlas.root)}</p>
+        ${felt?.doors.length ? html`<p class="fd-caption">${feltIn(felt)}</p>` : nothing}
         ${note ? html`<div class="note"><fd-markdown .text=${note.text}></fd-markdown><small>Written by ${within(note.by)}</small></div>` : nothing}
         <div class="keys">
           ${talkKey(studio, note ? 'Explain it again' : 'Explain it', toExplain(compare), { variant: '' })}
@@ -304,7 +307,7 @@ export class Changes {
   }
   text(how) {
     const { compare, atlas, book } = this.studio
-    return markdownOf({ compare, atlas, book, ...how })
+    return markdownOf({ compare, atlas, book, felt: this.studio.felt, ...how })
   }
   copy() {
     return this.studio.copy(this.text())

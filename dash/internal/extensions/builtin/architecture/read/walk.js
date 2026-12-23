@@ -32,8 +32,9 @@ const HOLDS = new Set(['function', 'method', 'component', 'class'])
 const DATABASES = new Set([...SQL, 'sql'])
 // What goes on for as long as the program does is called so in most of them: aeMain, runLoop, serve.
 const LOOPS = /(?:^|_)(?:main|run|loop|serve|listen|start)(?:_|$)|(?:Main|Run|Loop|Serve|Listen|Start)(?![a-z])|^(?:run|serve|listen|start)(?=[A-Z])/
-// A page that is written in words of its own holds more than its functions.
-const PAGES = new Set(['vue', 'svelte', 'astro', 'razor', 'html', 'php'])
+// A page that is written in words of its own holds more than its functions, and a widget keeps its state in a class
+// beside it.
+const PAGES = new Set(['vue', 'svelte', 'astro', 'razor', 'html', 'php', 'dart', 'swift'])
 
 // What one asks of a job, a mailer or a service that its class has from elsewhere: OrderMailer.deliver_later(order).
 const STARTS = /^(?:perform|dispatch|deliver|call|run|enqueue|delay|execute|invoke|handle|send|apply|start|schedule)/i
@@ -60,12 +61,18 @@ function spanOf(text, line) {
   return text.slice(0, end).split('\n').length
 }
 
-// doorAt is where an address, a page, a command or a message is answered: { path, id, lines }, lines being the part of
-// what holds it that belongs to this one, null for all of it. by is who answers it where the address itself says it, as
-// Rails and Laravel do: 'api/v1/accounts#show', 'App\\Http\\Controllers\\OrderController#show'.
-export async function doorAt(deep, { path, line = 1, kind = '', text = '', by }) {
+// answererOf is the file that answers an address where the address itself says who does, as those of Rails and Laravel
+// do: 'api/v1/accounts#show', 'App\\Http\\Controllers\\OrderController#show'; null where it is the file it stands in.
+export function answererOf(deep, { path, by }) {
   const other = by && (controllerOf(path, by) ?? deep.linksFrom(path).find(({ to }) => to.endsWith(`/${by.replace(/#.*$/, '').split('\\').pop()}.php`))?.to)
-  if (other && deep.state.files.has(other)) {
+  return other && deep.state.files.has(other) ? other : null
+}
+
+// doorAt is where an address, a page, a command or a message is answered: { path, id, lines }, lines being the part of
+// what holds it that belongs to this one, null for all of it.
+export async function doorAt(deep, { path, line = 1, kind = '', text = '', by }) {
+  const other = answererOf(deep, { path, by })
+  if (other) {
     const there = await deep.one(other)
     const action = by.replace(/^.*#/, '')
     const thing = there?.things.find((of) => of.name === action && of.kind === 'method')

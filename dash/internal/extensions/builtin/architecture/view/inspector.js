@@ -9,6 +9,7 @@ import { languagesOf, OFFERS } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
+import { reached, reachKey } from './reached.js'
 import { followKey, insideList, thingPane } from './thing.js'
 import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
 
@@ -79,13 +80,14 @@ export class Inspector {
         ${this.languages(part)}
         ${compare ? this.counts(part) : nothing}
         <div class="keys">
-          ${file ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: id })}><fd-icon name=${part.was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${part.was === 'changed' ? 'See what changed' : 'Read it'}</button>${atlas.opens(id) ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.go(id))}><fd-icon name="maximize" size="14"></fd-icon>Open it</button>`}` : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>`}
+          ${file ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: id })}><fd-icon name=${part.was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${part.was === 'changed' ? 'See what changed' : 'Read it'}</button>${atlas.opens(id) ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.go(id))}><fd-icon name="maximize" size="14"></fd-icon>Open it</button>`}${reachKey(studio, id)}` : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>`}
           ${talkKey(studio, 'Explain it', `Explain \`${id}\` to me: what it does, what it leans on, and what to know before changing it.`)}
         </div>
       </div>
       ${file ? nothing : html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick([id], said.layer, layer)}</h3></div>`}
       ${compare && (part.was || part.changed) ? this.changes(id) : nothing}
       ${inner.length ? this.section('In it', html`<div class="tos">${this.some(`in ${id}`, inner, (row) => row, 14)}</div>`, { count: studio.inside(id).length }) : nothing}
+      ${file ? reached(this, studio.felts.get(id)) : nothing}
       ${this.uses(id, 'from', 'Uses')}
       ${this.uses(id, 'to', 'Used by')}
       ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class="line" title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small>${followKey(studio, one)}</li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
@@ -156,8 +158,8 @@ export class Inspector {
     const { studio } = this
     const { root } = studio.atlas
     return html`
-      <header class="who"><span class="picture"><fd-icon name="git-compare" size="18"></fd-icon></span><b class="name">What it touches</b><small class="where words">${root.changed ? html`${plural(root.changed, 'file')} ${sizes(root)}` : 'no file'}</small></header>
-      ${root.changed ? html`<div class="fd-section">${this.touched('')}</div>` : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}`
+      <header class="who"><span class="picture"><fd-icon name="git-compare" size="18"></fd-icon></span><b class="name">What it reaches</b><small class="where words">${root.changed ? html`${plural(root.changed, 'file')} ${sizes(root)}` : 'no file'}</small></header>
+      ${root.changed ? html`${reached(this, studio.felts.get(''))}${this.section('Changed', this.touched(''), { count: root.changed })}` : html`<div class="pad"><p class="fd-caption">The two versions hold the same code.</p></div>`}`
   }
 
   // uses lists what a part uses, or what uses it, as keys with a bar for how much; a press shows the lines.

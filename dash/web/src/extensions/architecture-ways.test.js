@@ -1,0 +1,134 @@
+// The ways through a project: what happens from a page, an address or a command on, down to the data; and the way back,
+// how far a change is felt and which tests would notice.
+import { describe, expect, it } from 'vitest'
+import { feltIn, feltWords, Felt, startsOf } from '../../../internal/extensions/builtin/architecture/map/felt.js'
+import { doorsOf, Found, keptOf, passesWords, titleOfDoor } from '../../../internal/extensions/builtin/architecture/map/found.js'
+import { pairsOf } from '../../../internal/extensions/builtin/architecture/map/things.js'
+import { markdownOf } from '../../../internal/extensions/builtin/architecture/map/told.js'
+import { lensOfFelt, spotOfFelt } from '../../../internal/extensions/builtin/architecture/view/spot.js'
+import { deskOf, readProject } from './read-project.js'
+
+const desk = await deskOf()
+
+const SHOP = {
+  'package.json': '{"name": "shop", "workspaces": ["web", "api", "money"]}',
+  'web/package.json': '{"name": "@shop/web", "dependencies": {"@shop/money": "*"}}',
+  'web/src/router.tsx': "import { CheckoutPage } from './pages/checkout'\nimport { CartPage } from './pages/cart'\n\nexport const pages = { '/checkout': CheckoutPage, '/cart': CartPage }\n",
+  'web/src/client.ts': "export const orders = {\n  place: (cart: string) => fetch('/api/orders', { method: 'POST', body: cart }),\n}\n",
+  'web/src/pages/checkout.tsx': "import { withVat } from '@shop/money'\nimport { orders } from '../client'\n\nexport function CheckoutPage({ cart }) {\n  const pay = () => orders.place(cart)\n  return <button onClick={pay}>{withVat(3)}</button>\n}\n",
+  'web/src/pages/cart.tsx': "import { inCents } from '@shop/money'\n\nexport function CartPage() {\n  return <p>{inCents(3)}</p>\n}\n",
+  'money/package.json': '{"name": "@shop/money", "main": "src/index.ts"}',
+  'money/src/index.ts': "export { inCents } from './cents'\nexport { withVat } from './vat'\n",
+  'money/src/cents.ts': 'export const inCents = (sum: number) => Math.round(sum * 100)\n',
+  'money/src/vat.ts': "import { inCents } from './cents'\n\n// vatOf is what the state takes.\nexport function vatOf(sum: number) {\n  return sum * 0.2\n}\n\nexport function withVat(sum: number) {\n  return inCents(sum + vatOf(sum))\n}\n",
+  'money/test/vat.test.ts': "import { withVat } from '../src/index'\n\nit('adds it', () => {\n  expect(withVat(1)).toBe(120)\n})\n",
+  'api/package.json': '{"name": "@shop/api", "dependencies": {"express": "4", "pg": "8", "@shop/money": "*"}}',
+  'api/src/server.ts': "import express from 'express'\nimport { place, refund } from './orders'\n\nconst app = express()\napp.post('/api/orders', async (req, res) => {\n  res.send(await place(req.body))\n})\napp.post('/api/orders/:id/refund', refund)\n",
+  'api/src/orders.ts': "import { withVat } from '@shop/money'\nimport { save, move } from './db'\n\n// place takes the money, and keeps the order.\nexport async function place(cart: string) {\n  const sum = withVat(3)\n  return save(cart, sum)\n}\n\nexport async function refund(req, res) {\n  await move(req.params.id, 'refunded')\n}\n",
+  'api/src/db.ts': "import { Pool } from 'pg'\n\nconst pool = new Pool()\n\nexport function save(cart: string, sum: number) {\n  return pool.query('INSERT INTO orders (cart, sum) VALUES ($1, $2)', [cart, sum])\n}\n\nexport function move(id: string, status: string) {\n  return pool.query('UPDATE orders SET status = $2 WHERE id = $1', [id, status])\n}\n",
+  'api/migrations/001.sql': 'CREATE TABLE orders (\n  id uuid primary key,\n  cart text,\n  sum int\n);\n',
+}
+const at = (files = SHOP, commit) => readProject(files, { commit })
+const mapOf = (files) => desk.atlas({ after: at(files), name: 'shop' })
+const stepsOf = (flow) => flow.steps.map(({ name, data }) => [name, ...data.map(({ table, verbs, system }) => system ?? `${verbs.join('+')} ${table}`)].join(' · '))
+
+describe('what happens from where something comes in', () => {
+  it('knows the pages, addresses and commands of a project', () => {
+    const atlas = mapOf()
+    expect(doorsOf(atlas).map((door) => titleOfDoor(atlas, door)).sort()).toEqual(['POST /api/orders', 'POST /api/orders/:id/refund', 'Page Cart', 'Page Checkout'])
+  })
+  it('goes from a page over the network down to the table', async () => {
+    const atlas = mapOf()
+    const found = new Found(desk.deep(atlas.after))
+    const door = doorsOf(atlas).find(({ kind, text }) => kind === 'page' && text === 'Checkout')
+    const flow = await found.way(atlas, door)
+    expect(stepsOf(flow)).toEqual(['CheckoutPage', 'orders.place', 'POST /api/orders', 'place', 'save · WRITE orders'])
+    expect(flow.steps[2].via).toEqual({ kind: 'http', text: 'POST /api/orders' })
+    expect(flow.steps[3].about).toBe('place takes the money, and keeps the order.')
+    expect(passesWords(atlas, flow)).toBe('pages, web and api, down to PostgreSQL')
+    // It is worked out once, and can be kept among the written ones.
+    expect(await found.way(atlas, door)).toBe(flow)
+    expect(keptOf(flow).steps[1]).toMatchObject({ from: 'web/src/pages/checkout.tsx#CheckoutPage' })
+  })
+})
+
+describe('how far a change is felt', () => {
+  // felt works it out between two states of the project, or for what a change of some functions would reach.
+  async function felt(after, before = SHOP) {
+    const [was, is] = [at(before), at(after, 'c2')]
+    const atlas = desk.atlas({ before: was, after: is, moved: new Map(), sizes: new Map(), name: 'shop' })
+    await desk.look(atlas, [...atlas.files.keys()].filter((path) => atlas.get(path)?.was))
+    const starts = startsOf(atlas, (path) => pairsOf(desk.sides(atlas, path), true))
+    return { atlas, starts, felt: await new Felt(atlas, desk.deep(is), starts).work(atlas) }
+  }
+  const named = (atlas, doors) => doors.map(({ door, far, was }) => `${titleOfDoor(atlas, door)} ${far}${was ? ` ${was}` : ''}`)
+  const VAT = { ...SHOP, 'money/src/vat.ts': SHOP['money/src/vat.ts'].replace('sum * 0.2', 'sum * 0.22') }
+
+  it('goes back along the calls to the pages and addresses, and hears which tests call it', async () => {
+    const { atlas, starts, felt: got } = await felt(VAT)
+    expect(starts.starts.map(({ id, was }) => [id, was])).toEqual([['vatOf', 'changed']])
+    expect(named(atlas, got.doors)).toEqual(['Page Checkout 2', 'POST /api/orders 3'])
+    expect(got.tests.map(({ path, to }) => [path, to.id])).toEqual([['money/test/vat.test.ts', 'withVat']])
+    expect(got.untold).toEqual([])
+    expect([got.far.get('money/src/vat.ts'), got.far.get('api/src/orders.ts'), got.far.get('api')]).toEqual([0, 2, 2])
+    expect(got.far.has('web/src/pages/cart.tsx')).toBe(false)
+    expect(feltIn(got)).toBe('Felt in 1 page and 1 address')
+    // The way from there leads down to what changed.
+    const flow = await got.flow(atlas, got.doors[0].id)
+    expect(flow.steps.map(({ name }) => name)).toEqual(['CheckoutPage', 'withVat', 'vatOf'])
+    expect(flow.steps[1].code).toBe('return <button onClick={pay}>{withVat(3)}</button>')
+  })
+  it('shows it on the map, also over a file that only hands on', async () => {
+    const { atlas, felt: got } = await felt(VAT)
+    const spot = spotOfFelt(atlas, atlas, got)
+    expect([...spot.uses].map(({ from, to }) => `${from} > ${to}`).sort()).toEqual(['api/src/orders.ts > money/src/index.ts', 'api/src/server.ts > api/src/orders.ts', 'money/src/index.ts > money/src/vat.ts', 'web/src/client.ts > api/src/server.ts', 'web/src/pages/checkout.tsx > money/src/index.ts', 'web/src/pages/checkout.tsx > web/src/client.ts', 'web/src/router.tsx > web/src/pages/checkout.tsx'])
+    expect(spot.tone).toBe('felt')
+    const lens = lensOfFelt(got, { colours: { amber: '#fc0' } })
+    const [, changed] = lens.tint(atlas.at('money/src'))
+    const [, called] = lens.tint('api')
+    expect(changed).toBeGreaterThan(called)
+    expect([lens.tint('web/src/pages/cart.tsx'), lens.glows(atlas.at('money/src')), lens.glows('api')]).toEqual([null, true, false])
+  })
+  it('leaves out comments and spaces, and of a class what did not change', async () => {
+    const { starts } = await felt({ ...SHOP, 'money/src/vat.ts': SHOP['money/src/vat.ts'].replace('// vatOf is', '// It is').replace('  return sum', '    return sum') })
+    expect(starts.starts).toEqual([])
+    const shop = (rate) => ({ ...SHOP, 'api/src/till.ts': `export class Till {\n  open() {\n    return 1\n  }\n  count() {\n    return ${rate}\n  }\n}\nexport const till = new Till()\n` })
+    expect((await felt(shop(3), shop(2))).starts.starts.map(({ id }) => id)).toEqual(['Till.count'])
+  })
+  it('knows a new address, and what no test calls', async () => {
+    const more = { ...SHOP, 'api/src/server.ts': `${SHOP['api/src/server.ts']}app.delete('/api/orders/:id', drop)\n`.replace('place, refund }', 'drop, place, refund }'), 'api/src/orders.ts': `${SHOP['api/src/orders.ts']}\nexport function drop(req, res) {\n  return move(req.params.id, 'gone')\n}\n` }
+    const { atlas, felt: got } = await felt(more)
+    expect(named(atlas, got.doors)).toEqual(['DELETE /api/orders/:id 0 new'])
+    expect(got.untold.map(({ id }) => id)).toEqual(['drop', 'DELETE /api/orders/:id'])
+  })
+  it('takes the function that answers an address before the line that gives it one', async () => {
+    const go = (more, how) => ({ 'go.mod': 'module x.com/shop', 'web/server.go': `package web\n\nimport "net/http"\n\ntype Server struct{}\n\nfunc New() http.Handler {\n\tmux := http.NewServeMux()\n\ts := &Server{}\n\tmux.HandleFunc("GET /orders", s.list)\n${more}\treturn mux\n}\n`, 'web/orders.go': `package web\n\nimport "net/http"\n\nfunc (s *Server) list(w http.ResponseWriter, r *http.Request) {}\n${how}` })
+    const drop = go('\tmux.HandleFunc("DELETE /orders/{id}", s.drop)\n', '\nfunc (s *Server) drop(w http.ResponseWriter, r *http.Request) {}\n')
+    const { atlas, felt: got } = await felt(drop, go('', ''))
+    expect(named(atlas, got.doors)).toEqual(['DELETE /orders/{id} 0 new'])
+    expect(got.found.get(got.doors[0].id).node).toMatchObject({ path: 'web/orders.go', id: 'drop' })
+    // The line alone, of a function that was there.
+    const { felt: line } = await felt(drop, go('', '\nfunc (s *Server) drop(w http.ResponseWriter, r *http.Request) {}\n'))
+    expect(line.doors.map(({ far }) => far)).toEqual([0])
+    expect(line.found.get(line.doors[0].id).node.id).toBe('New')
+  })
+  it('takes a table that changed to those that ask it', async () => {
+    const { atlas, starts, felt: got } = await felt({ ...SHOP, 'api/migrations/001.sql': SHOP['api/migrations/001.sql'].replace('sum int', 'sum bigint') })
+    expect(starts.starts.map(({ id }) => id)).toEqual(['orders'])
+    expect(named(atlas, got.doors)).toEqual(['Page Checkout 5', 'POST /api/orders/:id/refund 2', 'POST /api/orders 3'])
+  })
+  it('is told in the text one copies', async () => {
+    const { atlas, felt: got } = await felt(VAT)
+    expect(feltWords(atlas, got)).toEqual(['- Felt in `Page Checkout`, `POST /api/orders`', '- Tests that call it: `money/test/vat.test.ts`'])
+    const compare = { title: 'VAT', headline: 'Nothing new', changes: [], from: 'main', to: 'vat', one: 'c1', two: 'c2', now: false }
+    expect(markdownOf({ compare, atlas, book: { notes: {} }, felt: got })).toContain('### How far it is felt\n\n- Felt in `Page Checkout`')
+    expect(markdownOf({ compare, atlas, book: { notes: {} } })).not.toContain('How far')
+  })
+  it('asks the same of a function nobody changed', async () => {
+    const atlas = mapOf()
+    const deep = desk.deep(atlas.after)
+    const got = await new Felt(atlas, deep, { of: 'api/src/db.ts#move', starts: [{ path: 'api/src/db.ts', id: 'move' }] }).work(atlas)
+    expect(named(atlas, got.doors)).toEqual(['POST /api/orders/:id/refund 1'])
+    expect(got.tests).toEqual([])
+  })
+})

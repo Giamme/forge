@@ -21,7 +21,7 @@ export async function save(studio, what) {
 async function fileOf(studio, what) {
   const { atlas, map, project } = studio
   if (what === 'text') return { name: `${slug(project.name)}-architecture.md`, text: architectureOf(studio) }
-  if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book }) }
+  if (what === 'changes') return { name: `${slug(studio.compare.title)}.md`, text: markdownOf({ compare: studio.compare, atlas, book: studio.book, felt: studio.felt }) }
   if (what === 'flow') return { name: `${slug(studio.openFlow.title)}.md`, text: flowText(studio, studio.openFlow) }
   const name = slug(`${project.name} ${map.here === '' ? 'architecture' : titleOf(atlas, map.here)}`)
   if (what === 'svg') return { name: `${name}.svg`, text: svgOf(studio) }

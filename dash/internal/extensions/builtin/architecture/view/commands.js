@@ -56,6 +56,7 @@ export const COMMANDS = [
     studio.compare.only = !studio.compare.only
     studio.draw()
   } },
+  { id: 'reach', title: 'See what it reaches', icon: 'radar', keys: 'W', group: 'What changed', when: (studio) => compared(studio) || (one(studio) && /file|thing/.test(studio.atlas.get(studio.picked[0]).kind)), on: (studio) => !!studio.radius, run: (studio) => studio.reach() },
   { id: 'next', title: 'The next change, finding or step', icon: 'arrow-down', keys: 'N', group: 'What changed', when: shown, run: (studio) => step(studio, 1) },
   { id: 'last', title: 'The one before', icon: 'arrow-up', keys: 'Shift N', group: 'What changed', when: shown, run: (studio) => step(studio, -1) },
   { id: 'play', title: 'Play the flow, or have it rest', icon: 'play', keys: 'K', group: 'What is picked', when: (studio) => !!studio.openFlow, run: (studio) => studio.play() },

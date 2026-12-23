@@ -87,7 +87,7 @@ const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', sca
 // A row may be asked for first and then act by itself: order = Order.find(1), order.save!. HOLDS say what a name stands
 // for, the latest before it is used; ACTS what is done with one.
 const HOLDS = {
-  js: [/\b(?:const|let|var)\s+(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?<of>[A-Z]\w+)(?:\.(?:find|create|build)\w*)?\(/g, /(?<name>\w+)\s*[?!]?\s*:\s*(?:\w*Repository|\w*Model)<\s*(?<of>[A-Z]\w+)/g],
+  js: [/\b(?:const|let|var)\s+(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+)?(?<of>[A-Z]\w+)(?:\.(?:find|create|build)\w*)?\(/g, /(?<=(?<name>\w+)\s*[?!]?\s*:\s*\w*)(?:Repository|Model)<\s*(?<of>[A-Z]\w+)/g],
   py: [
     /\b(?<name>\w+)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:models\.)?(?<of>[A-Z]\w+)(?:\.objects(?:\.\w+\([^()\n]*\))*\.(?:a?get|a?create|a?first|a?last|get_or_create)|\.(?:model_validate|from_orm|parse_obj))?\(/g,
     /\b(?<name>\w+)\s*=\s*(?:await\s+)?[\w.]*session\.(?:get|merge|scalars?|exec|execute|query)\(\s*(?:select\(\s*)?(?:models\.)?(?<of>[A-Z]\w+)/g,

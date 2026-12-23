@@ -4,7 +4,7 @@ import { Atlas } from './map/atlas.js'
 import { Book } from './map/book.js'
 import { changesOf, headline, wordsOf } from './map/compare.js'
 import { tiesBoth } from './map/ties.js'
-import { joinsOf } from './map/things.js'
+import { joinsOf, nowIn } from './map/things.js'
 import { turnsOf } from './map/together.js'
 import { Deep } from './read/deep.js'
 import { Git } from './read/git.js'
@@ -267,7 +267,11 @@ export class Desk {
     const side = (state, own, id) => ({ deep: this.deep(state), one: own, id })
     const now = was === 'gone' ? null : side(atlas.after, one, thing.id)
     const then = was === 'gone' ? side(atlas.before, one, thing.id) : old ? side(atlas.before, old.one, old.thing.id) : null
-    return tiesBoth(now, then, (path) => atlas.nowAt(path))
+    return tiesBoth(now, then, (path, id) => {
+      const at = atlas.nowAt(path)
+      const sides = id && atlas.files.has(at) && this.sides(atlas, at)
+      return [at, sides ? nowIn(sides)(id) : id]
+    })
   }
 
   // history says how often each file changed in the last commits, and which change together.

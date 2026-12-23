@@ -1,6 +1,7 @@
 // calls.js: what each function of a file uses: others beside it, what other files define, addresses it calls, messages
 // it sends, tables it reads and writes, systems outside. What a name in it stands for the file's own imports say, as the
 // scan has led them to their files (resolve.js), and the types its variables are given.
+import { blank, linesOf } from './bare.js'
 import { WORDS } from './lang/defines.js'
 import { closing } from './lang/each.js'
 import { languageOf } from './languages.js'
@@ -29,12 +30,14 @@ export function packageIn(row) {
 // speechless is the code with what stands in quotes blanked out, each letter in its place; what a text fills in while
 // the program runs, `${...}`, is code.
 function speechless(text, language) {
-  const blank = (said) => said.replace(/[^\n]/g, ' ')
   if (language === 'rs') return text.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\.|[^'\\\n])'/g, blank)
   if (language === 'sql') return text.replace(/'(?:[^'\n]|'')*'/g, blank)
   if (language === 'hs') return text.replace(/"(?:\\.|[^"\\\n])*"/g, blank)
   return text.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`/g, (said) => (said[0] === '`' && SCRIPT.has(language) ? said.replace(/\$\{([^{}]*)\}|[^\n]/g, (one, code) => (code === undefined ? ' ' : `  ${code} `)) : blank(said)))
 }
+
+// muteOf is that of a file, once for each.
+const muteOf = (inside, language) => (inside.mute ??= speechless(inside.text, language))
 
 // bindings are the names the imports of a file bring, by the line of each: Map(line -> [[name there, name here]]), '*'
 // for all of a file and 'default' for what it gives without a name.
@@ -51,7 +54,7 @@ function bindings(text, language, lineAt) {
       .filter(([name]) => /^[\w$]+$/.test(name))
       .map(([name, here = name]) => [name, here.trim()])
   if (SCRIPT.has(language)) {
-    for (const m of text.matchAll(/(?:^|[;}\s])import\s+(?:type\s+)?([\w$\s{},*]+?)\s*\bfrom\s*['"]/g)) {
+    for (const m of text.matchAll(/(?:^|[;}\s])(?:import|export)\s+(?:type\s+)?([\w$\s{},*]+?)\s*\bfrom\s*['"]/g)) {
       const pairs = []
       const [, words] = m
       const some = /\{([^}]*)\}/.exec(words)
@@ -71,6 +74,16 @@ function bindings(text, language, lineAt) {
     for (const m of text.matchAll(/^[ \t]*import[ \t]+([^\n]+)/gm)) put(m.index + m[0].search(/\S/), m[1].split(',').map((one) => one.trim().split(/\s+as\s+/)).filter(([name]) => /^[\w.]+$/.test(name)).map(([name, here]) => ['*', here ?? name.split('.').pop()]))
   }
   return out
+}
+
+// broughtAs says where a name of a file is from: { line, name }, the line of the import that brings it and what it is
+// called there, or '*' where it stands for all of that file; undefined when no import says so.
+export function broughtAs(one, name) {
+  if (!one.brought) {
+    const lines = linesOf(one.text)
+    one.brought = new Map([...bindings(one.text, one.language, lines.at)].flatMap(([line, pairs]) => pairs.map(([there, here]) => [here, { line, name: there }])))
+  }
+  return one.brought.get(name)
 }
 
 // aliases are the other names a language's imports give to what they bring: use a::b as c.
@@ -191,20 +204,19 @@ function localsOf(one, said) {
 
 // typeIn says what a field, a variable or an argument of a file is: the name of a type.
 export function typeIn(inside, language, name) {
-  const text = speechless(inside.text, language)
   const type = keptOf(inside, language).get(name)
   // A property of C# has a large first letter: public IOrderQueries Queries { get; }.
-  return type ?? (language === 'cs' ? new RegExp(String.raw`\b([A-Z]\w*)(?:<[^<>;()\n]*>)?\??\s+${name}\s*(?:\{|=|;)`).exec(text)?.[1] : undefined)
+  return type ?? (language === 'cs' ? new RegExp(String.raw`\b([A-Z]\w*)(?:<[^<>;()\n]*>)?\??\s+${name}\s*(?:\{|=|;)`).exec(muteOf(inside, language))?.[1] : undefined)
 }
 
-// typesIn are the types of all that a file keeps in a field or is handed: Set of their names.
+// typesIn are the types of all that a file keeps in a field or is handed: Set of their names, without their package.
 export function typesIn(inside, language) {
-  const text = language === 'cs' ? speechless(inside.text, language) : ''
+  const text = language === 'cs' ? muteOf(inside, language) : ''
   const own = language === 'cs' ? [...text.matchAll(/\b([A-Z]\w*)(?:<[^<>;()\n]*>)?\??\s+[A-Z]\w*\s*(?:\{|=|;)/g)].map(([, type]) => type) : []
-  return new Set([...keptOf(inside, language).values(), ...own])
+  return new Set([...[...keptOf(inside, language).values()].map((type) => type.split('.').pop()), ...own])
 }
 // keptOf are the types of the names in a file, once for each file.
-const keptOf = (inside, language) => (inside.kept ??= typed(speechless(inside.text, language), (one) => /^(?:\w+\.)?[A-Z]/.test(one), language))
+const keptOf = (inside, language) => (inside.kept ??= typed(muteOf(inside, language), (one) => /^(?:\w+\.)?[A-Z]/.test(one), language))
 
 // usesOf answers for each thing of a file what it uses: a list for each, in the order of its lines, of
 //   { own }            the place in the list of another thing of the file
@@ -221,18 +233,10 @@ const keptOf = (inside, language) => (inside.kept ??= typed(speechless(inside.te
 export function usesOf({ path, inside, links, facts, wired = {}, mates: apart }) {
   const { things, through } = inside
   const language = languageOf(path)
-  const text = speechless(inside.text, language)
+  const text = muteOf(inside, language)
   const starts = [0]
   for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) starts.push(at + 1)
-  const lineAt = (place) => {
-    let [low, high] = [0, starts.length - 1]
-    while (low < high) {
-      const mid = (low + high + 1) >> 1
-      if (starts[mid] <= place) low = mid
-      else high = mid - 1
-    }
-    return low + 1
-  }
+  const { at: lineAt } = linesOf(text)
 
   // ---- what the names in it stand for
 
@@ -371,7 +375,13 @@ export function usesOf({ path, inside, links, facts, wired = {}, mates: apart })
     const names = []
     for (let one = over; one; one = one.over) names.unshift(one.name)
     const self = SELF.test(names[0]) || names[0] === selfIn.get(i)
-    if (!self && (tops.has(names[0]) || far.has(names[0]))) return
+    if (!self && (tops.has(names[0]) || far.has(names[0]))) {
+      // api.orders.place(to), where another file gathers in api what others hold.
+      const box = SCRIPT.has(language) && !tops.has(names[0]) && far.get(names[0])
+      const inner = names.slice(1).join('.')
+      if (box && inner) take(i, `far ${box.path} ${names[0]}.${inner} ${called}`, { path: box.path, name: called, of: box.name === 'default' ? names[0] : box.name, field: inner }, line, 'call')
+      return
+    }
     const known = names.findIndex((name, at) => (at || !self) && far.has(types.get(name)))
     const type = known >= 0 ? types.get(names[known]) : self ? (awayOf(i) ?? bases?.find((base) => far.has(base))) : null
     const found = type && far.get(type)

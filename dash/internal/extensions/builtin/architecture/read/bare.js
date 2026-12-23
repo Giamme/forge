@@ -2,7 +2,7 @@
 // is left stands where it stood: a place in the bare text is the same place in the file. Strings stay, but for
 // those that run over several lines, which hold text and not code.
 
-const blank = (text) => text.replace(/[^\n]/g, ' ')
+export const blank = (text) => (text.includes('\n') ? text.replace(/[^\n]/g, ' ') : ' '.repeat(text.length))
 
 // A string is matched too, so that what looks like a comment inside one is not taken for one.
 const QUOTED = String.raw`"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'`

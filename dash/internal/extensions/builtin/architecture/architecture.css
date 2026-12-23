@@ -298,7 +298,7 @@ kbd {
   bottom: calc(14px + var(--under));
   left: calc(12px + var(--over-left, 0px));
   z-index: 2;
-  max-width: calc(50% - 170px);
+  max-width: calc(50% - 172px);
   pointer-events: none;
 }
 #legend > ul {
@@ -386,6 +386,10 @@ kbd {
 #tip small {
   color: var(--fd-muted);
   font-size: 11.5px;
+}
+/* In 3D there are two keys more beside it. */
+:where(#middle:has(.threed[aria-pressed="true"])) #legend {
+  max-width: calc(50% - 202px);
 }
 /* On a narrow page the foot of the map is for the tools. */
 #middle {
@@ -1029,6 +1033,15 @@ button.line:hover {
   margin-left: 8px;
   color: var(--fd-muted);
   font-size: 11.5px;
+}
+/* What the open comparison did to it. */
+.step > .what > em {
+  color: var(--fd-lamp-amber);
+  font-size: 11.5px;
+  font-style: normal;
+}
+.step > .what > em[data-was="new"] {
+  color: var(--fd-add-ink);
 }
 .way .what {
   display: flex;

@@ -28,7 +28,8 @@ const RANK = { call: 0, http: 0, sent: 0, new: 0, late: 1, name: 2, mark: 3, typ
 // A class uses what its methods do. What is inside of it is not told.
 export function tiesOf(deep, one, id) {
   const { things, path } = one
-  const own = ownOf(things, one.places.get(id))
+  // A file that is all about one class stands for it.
+  const own = id ? ownOf(things, one.places.get(id)) : new Set(things.keys())
   const all = { uses: new Map(), used: new Map(), systems: new Map(), tables: new Map() }
   const add = (map, name, make, { line, lines = [line], times = 1, how }) => {
     const known = map.get(name)
@@ -74,7 +75,7 @@ export function tiesOf(deep, one, id) {
       else add(all.used, `${use.path}#${use.id}`, () => ({ ...there(use.path, use.id)(), ...(use.through && { through: use.through }) }), use)
     }
   }
-  const { bases = [], kind } = things[one.places.get(id)]
+  const { bases = [], kind } = (id ? things[one.places.get(id)] : one.through) ?? {}
   const typed = kind === 'class' || kind === 'type'
   const after = bases.map((name) => {
     const found = deep.classOf(one, name)
@@ -86,8 +87,9 @@ export function tiesOf(deep, one, id) {
 }
 
 // tiesBoth is that of a thing that is compared: each row says with was whether it is new or gone.
-//   now, then: { deep, one, id }, one of them missing for a thing that came or went; nowAt: where a path of before is now
-export function tiesBoth(now, then, nowAt = (path) => path) {
+//   now, then: { deep, one, id }, one of them missing for a thing that came or went; nowAt(path, id): where a thing of
+//   before is now, and what it is called there: [path, id]
+export function tiesBoth(now, then, nowAt = (...where) => where) {
   if (!now || !then) {
     const { deep, one, id } = now ?? then
     return tiesOf(deep, one, id)
@@ -99,7 +101,10 @@ export function tiesBoth(now, then, nowAt = (path) => path) {
     const has = new Set(list.map((one) => name(one, false)))
     return [...list.map((one) => (had.has(name(one, false)) ? one : { ...one, was: 'new' })), ...old.filter((one) => !has.has(name(one, true))).map((one) => ({ ...one, was: 'gone' }))]
   }
-  const place = ({ path, id, name }, was) => `${was ? nowAt(path) : path}#${id || name}`
+  const place = ({ path, id, name }, was) => {
+    const [at, own] = was ? nowAt(path, id) : [path, id]
+    return `${at}#${own || name}`
+  }
   return {
     ...after,
     uses: both(after.uses, before.uses, place),

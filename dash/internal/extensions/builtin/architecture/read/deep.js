@@ -1,12 +1,12 @@
 // deep.js: the insides of a state's files, each read when somebody looks into it, and where what a function uses is
 // written in the other files. The scan says which file uses which; from here on one gets from a function to the next,
 // also through a file that only passes names on, a field of another class, and a type to the class made after it.
-import { packageIn, spread, typeIn, typesIn, usesOf, wiredOf } from './calls.js'
+import { broughtAs, packageIn, spread, typeIn, typesIn, usesOf, wiredOf } from './calls.js'
 import { insideOf } from './inside.js'
 import { factsOf, isTest, languageOf } from './languages.js'
 import { baseOf, dirOf } from './resolve.js'
 
-const HELD = 600 // files held at once; the one asked for first is the first to go
+const HELD = 900 // files held at once; the one asked for first is the first to go
 const FAR = 6 // steps a name is followed, from file to file
 const CALLERS = 80 // files read to say who uses what is in one
 const MAKERS = 40 // files read to find what is made after a type
@@ -42,16 +42,26 @@ export class Deep {
   async read(paths) {
     const missing = [...new Set(paths)].filter((path) => this.state.files.has(path) && !this.all.has(path) && !this.asked.has(path))
     if (missing.length) {
-      const work = this.take(missing)
-      for (const path of missing) this.asked.set(path, work)
-      const done = () => missing.forEach((path) => this.asked.delete(path))
-      work.then(done, done)
+      // What is asked for at one time is read together: each time git is asked it takes a while.
+      const batch = (this.batch ??= this.gather())
+      batch.paths.push(...missing)
+      for (const path of missing) this.asked.set(path, batch.work)
     }
     await Promise.all(paths.map((path) => this.asked.get(path)))
     return paths.map((path) => this.all.get(path) ?? null)
   }
   async one(path) {
     return (await this.read([path]))[0]
+  }
+  gather() {
+    const paths = []
+    const work = breath().then(() => {
+      this.batch = null
+      return this.take(paths)
+    })
+    const done = () => paths.forEach((path) => this.asked.delete(path))
+    work.then(done, done)
+    return { paths, work }
   }
   async take(paths) {
     await this.near(this.state, [...new Set(paths.map(dirOf))])
@@ -154,7 +164,7 @@ export class Deep {
   // fieldOf is the type of what a field of a class holds: { one, name }, one being the file that says it: that of the
   // class, or of what it is made after.
   fieldOf(one, holder, field, far = 0) {
-    const name = typeIn(one, one.language, field)
+    const name = typeIn(one, one.language, field) ?? this.gathered(one, holder, field)
     if (name) return { one, name }
     if (far > 3) return null
     for (const base of this.basesOf(one, holder)) {
@@ -164,6 +174,14 @@ export class Deep {
       if (type) return type
     }
     return null
+  }
+  // gathered is what an object has under a name: api = { orders, stock: levels }.
+  gathered(one, place, field) {
+    if (place < 0 || !/^values?$/.test(one.things[place].kind)) return undefined
+    const { line, end } = one.things[place]
+    const said = one.text.split('\n').slice(line - 1, end).join('\n')
+    const [, other] = new RegExp(String.raw`[{,]\s*${field}\s*(?::\s*(?:new\s+)?([A-Za-z_$][\w$]*)|(?=[,}]))`).exec(said) ?? []
+    return other ?? (new RegExp(String.raw`[{,]\s*${field}\s*[,}]`).test(said) ? field : undefined)
   }
   basesOf(one, place) {
     return (place < 0 ? one.through?.bases : one.things[place].bases) ?? []
@@ -212,6 +230,19 @@ export class Deep {
     const { facts } = this.state
     const defines = (path) => facts.get(path)?.names.some(([, own]) => own === name)
     const ways = this.linksFrom(one.path)
+    const brought = broughtAs(one, name)
+    const from = brought && ways.find(({ at }) => at.some(([line]) => line === brought.line))?.to
+    if (from && brought.name === '*') {
+      // The name is that of a whole file: import * as orders from './orders.js'.
+      if (this.all.get(from) === undefined) return this.state.files.has(from) ? { wants: from } : null
+      if (use.of !== name) return { path: from, id: '', sure: true }
+      const [of = '', ...rest] = (use.field ?? '').split('.')
+      return this.leads({ ...use, path: from, of, field: rest.join('.') || undefined }, far + 1)
+    }
+    if (from && brought.name !== name) {
+      const found = this.leads({ ...use, path: from, ...(use.of === name ? { of: brought.name } : { name: brought.name }) }, far + 1)
+      if (found.wants || found.sure) return found
+    }
     const said = ways.filter(({ at }) => at.some(([, , names]) => names?.includes(name)))
     const own = ways.filter(({ to, at }) => stemOf(to) === name && at.some(([, , names]) => names?.includes(SELF)))
     const open = ways.filter(({ to, at }) => at.some(([, , names]) => !names || names.includes('*')) && (defines(to) || (isDoor(to) && isDoor(one.path))))
@@ -326,20 +357,23 @@ export class Deep {
   async asking(path) {
     return this.once(`asking ${path}`, async () => {
       const by = new Map()
-      const looked = new Set([path])
+      const looked = new Map([[path, null]]) // with what is in them: others may be read before these are asked
       const through = new Set([path]) // the file, and those that pass on what is in it
       const keepers = new Set() // those that keep one of its types in a field: services.orders.save(order)
       const own = await this.one(path)
+      // Of a method that stands in another file than its type one hears where the type is used.
+      const homes = this.homesOf(own)
+      homes.forEach((one) => through.add(one))
       const types = new Set((own ? [...(own.through ? [own.through] : []), ...own.things] : []).filter(({ kind }) => kind === 'class' || kind === 'type').map(({ name }) => name.split('.').pop()))
       let left = 0
-      for (let turn = 0, next = [path]; next.length && turn < 4; turn++) {
+      for (let turn = 0, next = [...through]; next.length && turn < 4; turn++) {
         const files = [...new Set(next.flatMap((one) => this.linksTo(one).map(({ from }) => from)))].filter((one) => !looked.has(one))
         files.sort((a, b) => isTest(a) - isTest(b))
         left += Math.max(0, files.length - CALLERS)
         const some = files.slice(0, CALLERS)
-        some.forEach((one) => looked.add(one))
         next = []
-        for (const one of await this.read(some)) {
+        for (const [i, one] of (await this.read(some)).entries()) {
+          looked.set(some[i], one)
           if (one && this.passes(one, through)) {
             through.add(one.path)
             next.push(one.path)
@@ -350,8 +384,7 @@ export class Deep {
           turn = 2
         }
       }
-      const some = [...looked].flatMap((from) => {
-        const one = from === path ? null : this.all.get(from)
+      const some = [...looked].flatMap(([from, one]) => {
         return (one?.uses ?? []).flatMap((uses, i) => uses.filter((use) => through.has(use.path) || (use.field && keepers.has(use.path))).map((use) => [from, one.things[i].id, use]))
       })
       await this.led(some.map(([, , use]) => use))
@@ -365,15 +398,21 @@ export class Deep {
       return { by, left }
     })
   }
+  // homesOf are the files that hold the types whose methods stand in another one, as Go has them.
+  homesOf(one) {
+    const names = one?.language === 'go' ? one.things.filter(({ away }) => away).map(({ name }) => name) : []
+    return names.length ? this.linksFrom(one.path).filter(({ to, at }) => dirOf(to) === dirOf(one.path) && at.some(([, , own]) => own?.some((name) => names.includes(name)))).map(({ to }) => to) : []
+  }
   // keeps says whether a file has a field of one of some types, or is handed one.
   keeps(one, types) {
     one.typed ??= typesIn(one, one.language)
     for (const type of types) if (one.typed.has(type)) return true
     return false
   }
-  // passes says whether a file hands on what it takes from one of some others.
+  // passes says whether a file hands on what it takes from one of some others, also gathered in an object of its own.
   passes(one, some) {
     if (isDoor(one.path)) return true
+    if (one.things.some(({ kind, over }, i) => over < 0 && /^values?$/.test(kind) && one.uses[i].some(({ how, path }) => how === 'name' && some.has(path)))) return true
     const rows = one.raw.split('\n')
     return this.linksFrom(one.path).some(({ to, at }) => some.has(to) && at.some(([line]) => /^\s*(?:export\b|pub\s+use\b)/.test(rows[line - 1] ?? '')))
   }

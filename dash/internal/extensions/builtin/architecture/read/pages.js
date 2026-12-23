@@ -1,6 +1,8 @@
 // pages.js: addresses that no file says of itself, because a framework takes them from the names of its files and
-// folders: the pages and endpoints of Next.js, SvelteKit, Nuxt, Astro, Remix and Expo, and the commands of Django.
-import { languageOf } from './languages.js'
+// folders: the pages and endpoints of Next.js, SvelteKit, Nuxt, Astro, Remix and Expo, and the commands of Django. Where
+// a project shows its pages by a rule of its own they go by their names: CheckoutPage, ForYouScreen.
+import { isTest, languageOf } from './languages.js'
+import { baseOf, dirOf } from './resolve.js'
 
 const VERBS = /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/
 const bare = (path) => path.replace(/\.[^./]+$/, '')
@@ -72,6 +74,17 @@ const FRAMEWORKS = [
   },
 ]
 
+// screenOf is what a page goes by that only its name tells of: 'For You' of ForYouScreen; null for what is none. In an app
+// for a phone its file is called as it is.
+function screenOf(path, language, name) {
+  const [, own] = /^([A-Z]\w*?)(?:Page|Screen)$/.exec(name) ?? []
+  if (!own) return null
+  const fits = /\.[jt]sx$/.test(path) || ((language === 'dart' || language === 'swift' || language === 'kt') && baseOf(path).replace(/\.\w+$/, '').replace(/[^a-z\d]/gi, '').toLowerCase() === name.toLowerCase())
+  return fits ? own.replace(/([a-z\d])([A-Z])/g, '$1 $2') : null
+}
+// homeOf is the app a file is of: what stands over its folder of sources.
+const homeOf = (path) => (/(?:^|\/)(?:lib|src|app|Sources)\//.test(path) ? path.replace(/(?:^|\/)(?:lib|src|app|Sources)\/.*$/, '') : dirOf(path))
+
 // pagesOf answers what to add to the files' own offers: Map(path -> [[line, kind, text]]).
 export function pagesOf({ facts, finder }) {
   const out = new Map()
@@ -106,6 +119,14 @@ export function pagesOf({ facts, finder }) {
       }
       break
     }
+  }
+  const told = new Set([...facts].filter(([path, { offers }]) => [...offers, ...(out.get(path) ?? [])].some(([, kind]) => kind === 'page')).map(([path]) => homeOf(path)))
+  for (const [path, { names, uses }] of facts) {
+    if (isTest(path) || told.has(homeOf(path))) continue
+    const language = languageOf(path)
+    const passed = new Set(uses.flatMap(([, , , own]) => own ?? [])) // one that only passes another file's on has none
+    const screens = names.filter(([, name]) => !passed.has(name)).map(([line, name]) => [line, 'page', screenOf(path, language, name)]).filter(([, , text]) => text)
+    if (screens.length) add(path, screens)
   }
   return out
 }

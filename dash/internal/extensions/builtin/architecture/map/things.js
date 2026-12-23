@@ -103,32 +103,33 @@ export function enter(atlas, insides) {
 export function pairsOf({ before, after }, compared) {
   const named = new Map()
   const order = []
+  const { thingsOf, idOf, overOf } = namesOf(before?.one, after?.one)
   after?.one.things.forEach((thing, i) => {
-    named.set(thing.id, { after: thing })
+    named.set(thing.id, { after: thing, over: thing.over < 0 ? '' : after.one.things[thing.over].id })
     order.push([thing.id, i])
   })
   // One that is gone stands where it stood, after the last before it that is still there.
   let last = -1
-  before?.one.things.forEach((thing) => {
-    if (named.has(thing.id)) {
-      named.get(thing.id).before = thing
-      last = order.find(([id]) => id === thing.id)[1]
-    } else {
-      named.set(thing.id, { before: thing })
-      order.push([thing.id, last + 0.5])
+  for (const thing of thingsOf()) {
+    const id = idOf(thing)
+    if (named.has(id)) {
+      named.get(id).before = thing
+      last = order.find(([own]) => own === id)[1]
+    } else if (thing.id) {
+      named.set(id, { before: thing, over: overOf(thing) })
+      order.push([id, last + 0.5])
     }
-  })
+  }
   order.sort((a, b) => a[1] - b[1])
   const deep = (id, turn = 0) => {
-    const { after: now, before: then } = named.get(id)
-    const [side, thing] = now ? [after, now] : [before, then]
-    return thing.over < 0 || turn > 6 ? 0 : 1 + deep(side.one.things[thing.over].id, turn + 1)
+    const { over } = named.get(id)
+    return !over || turn > 6 ? 0 : 1 + deep(over, turn + 1)
   }
   const out = []
   for (const [id, , far] of order.map((one, i) => [...one, deep(one[0]), i]).sort((a, b) => a[2] - b[2] || a[3] - b[3])) {
-    const { after: now, before: then } = named.get(id)
+    const { after: now, before: then, over } = named.get(id)
     const [side, thing] = now ? [after, now] : [before, then]
-    const one = { id, thing, one: side.one, over: thing.over < 0 ? '' : side.one.things[thing.over].id, deep: far, was: '', more: 0, less: 0, ...(now && then && { old: { thing: then, one: before.one } }) }
+    const one = { id, thing, one: side.one, over, deep: far, was: '', more: 0, less: 0, ...(now && then && { old: { thing: then, one: before.one } }) }
     if (compared && now && then) {
       const numbers = [linesOf(then), linesOf(now)]
       const [a, b] = [before.one, after.one].map((one, side) => numbers[side].map((n) => rowsOf(one)[n - 1] ?? ''))
@@ -140,6 +141,37 @@ export function pairsOf({ before, after }, compared) {
     out.push(one)
   }
   return out
+}
+
+// nowIn answers what a thing of a file, by its name before, is called in it now.
+export const nowIn = ({ before, after }) => {
+  const { idOf } = namesOf(before?.one, after?.one)
+  return (id) => idOf({ id })
+}
+
+// namesOf says what the things of a file that was are called in the file that is. Where a file is all about one class the
+// things of that go by their own names, and no longer so once something else stands beside it: then they are known by
+// their whole names, and the class itself is among them.
+function namesOf(then, now) {
+  const things = then?.things ?? []
+  const overOf = ({ over }) => (over < 0 ? '' : things[over].id)
+  const depth = (one) => one.through?.name.split('.').length ?? 0
+  if (!then || !now || depth(then) === depth(now)) return { thingsOf: () => things, idOf: ({ id }) => id, overOf }
+  const own = then.through ? `${then.through.name}.` : ''
+  const theirs = now.through ? `${now.through.name}.` : ''
+  const whole = (id) => `${own}${id}`.replace(/\.$/, '')
+  const short = (name) => (name.startsWith(theirs) ? name.slice(theirs.length) : name)
+  // What the file as a whole stands for now is no thing of it.
+  const isAll = (name) => theirs.startsWith(`${name}.`)
+  const known = new Set([...things, ...now.things].map(({ id }) => id))
+  return {
+    thingsOf: () => [...(then.through ? [{ ...then.through, id: '', over: -1 }] : []), ...things].filter(({ id }) => !isAll(whole(id))),
+    idOf: ({ id }) => short(whole(id)),
+    overOf: (thing) => {
+      const name = whole(overOf(thing))
+      return isAll(name) || !known.has(short(name)) ? '' : short(name)
+    },
+  }
 }
 
 function fill(atlas, file, sides) {
@@ -191,13 +223,15 @@ function join(atlas, insides) {
     const part = atlas.things.get(id)
     if (part && (side === 'after') !== (part.was === 'gone')) ((part.ends ??= { uses: new Set(), used: new Set() })[way]).add(name)
   }
+  const names = new Map([...insides].map(([path, sides]) => [path, nowIn(sides)]))
   for (const [path, sides] of insides) {
     if (!atlas.parts.has(path)) continue
     for (const side of ['before', 'after']) {
       if (!sides[side]) continue
       const here = (some) => (side === 'before' ? atlas.nowAt(some) : some)
-      const partOf = ([some, id]) => {
+      const partOf = ([some, own]) => {
         const at = atlas.at(here(some))
+        const id = side === 'before' ? (names.get(at)?.(own) ?? own) : own
         const thing = id && at !== null ? `${at}#${id}` : ''
         return atlas.things.has(thing) ? thing : at
       }
