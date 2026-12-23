@@ -100,14 +100,15 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const { over, go } = await canvasOf(page, frame, element)
   const written = (path, was) => until(() => read(path) !== was && read(path))
   // pick presses a thing, and goes on once the panes are drawn for it: on a slow computer the next key would else go to a
-  // field that is still about the thing before. With keys, a press goes deeper, or adds to what is picked.
+  // field that is still about the thing before. With keys, a press goes deeper, or adds to what is picked. On a Mac that is
+  // Cmd: Ctrl and a press are the right button there.
   const pick = async (id, selector, spot, keys = []) => {
     for (const key of keys) await page.keyboard.down(key)
     await page.mouse.click(...(await over(id, selector, spot)))
     for (const key of keys) await page.keyboard.up(key)
     await drawn(frame)
   }
-  const deep = (id, selector, more = []) => pick(id, selector, undefined, ['Control', ...more])
+  const deep = (id, selector, more = []) => pick(id, selector, undefined, ['ControlOrMeta', ...more])
   // Where each thing of a page stands, in the page's own pixels.
   const places = (id) =>
     frame.evaluate((one) => {
@@ -120,12 +121,12 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const [stood, shop] = [await places('shop'), read('frames/shop.html')]
   await deep('shop', '.card:nth-of-type(2) h2')
   await deep('shop', '.card:nth-of-type(2) p', ['Shift'])
-  await page.keyboard.press('Control+KeyG')
+  await page.keyboard.press('ControlOrMeta+KeyG')
   const boxed = await written('frames/shop.html', shop)
   const kept = (await places('shop')) === stood
-  await page.keyboard.press('Control+Shift+KeyG')
+  await page.keyboard.press('ControlOrMeta+Shift+KeyG')
   const loose = await written('frames/shop.html', boxed)
-  if (!boxed || !/<div[^>]*>\s*<h2>Sencha/.test(boxed) || !kept || !loose || /<div/.test(loose) || (await places('shop')) !== stood) fail(`two things in a box, in their places ${kept}: ${boxed && changed(boxed, shop)}; out of it: ${loose && changed(loose, shop)}`)
+  if (!boxed || !/<div[^>]*>\s*<h2>Sencha<\/h2>\s*<p>Fresh.*\s*<\/div>/.test(boxed) || !kept || !loose || /<div/.test(loose) || (await places('shop')) !== stood) fail(`two things in a box, in their places ${kept}: ${boxed && changed(boxed, shop)}; out of it: ${loose && changed(loose, shop)}`)
   else step('two things put into a box, and taken out of it, stand where they stood')
 
   // ---- A row dragged in the layers moves the thing in the page.
@@ -154,11 +155,11 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
       return [fontSize, color, fontWeight].join(' ')
     }, [id, selector])
   const was = await look('shop', '.card:nth-of-type(2) h2')
-  await page.keyboard.press('Control+KeyC')
+  await page.keyboard.press('ControlOrMeta+KeyC')
   await go('tea')
   await pick('tea', '#name', [0.05, 0.5])
   const tea = read('frames/tea.html')
-  await page.keyboard.press('Control+KeyV')
+  await page.keyboard.press('ControlOrMeta+KeyV')
   const pasted = await written('frames/tea.html', tea)
   const now = pasted && (await look('tea', 'h2'))
   if (now !== was || !was.startsWith('22px')) fail(`a copy on another page looks ${now}, and not ${was}`)
@@ -170,7 +171,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   await width.fill('50%')
   await width.press('Enter')
   const half = await written('frames/tea.html', pasted)
-  await page.keyboard.press('Control+KeyZ')
+  await page.keyboard.press('ControlOrMeta+KeyZ')
   const whole = await until(() => read('frames/tea.html') === pasted)
   if (!half?.includes('width: 50%') || !whole) fail(`a width of 50%: ${half?.includes('width: 50%')}, back with Ctrl Z in its field ${!!whole}`)
   else step('a width of 50% stands in the page as it was written, and Ctrl Z in its field takes it back')
@@ -187,9 +188,9 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   // ---- Cards that look alike become copies of one component.
   await go('shop')
   await pick('shop', '.card:nth-of-type(1)', [0.5, 0.05])
-  await page.keyboard.press('Control+Alt+KeyA')
+  await page.keyboard.press('ControlOrMeta+Alt+KeyA')
   const three = await until(() => frame.evaluate(() => window.studio.picked.length === 3))
-  await page.keyboard.press('Control+Alt+KeyK')
+  await page.keyboard.press('ControlOrMeta+Alt+KeyK')
   const ask = page.getByRole('alertdialog')
   await ask.getByRole('textbox').fill('Tea card')
   await pressOn(page, ask.getByRole('button', { name: 'Make it' }))
@@ -234,7 +235,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   let steps = 0
   for (; steps < 24 && all() !== first; steps++) {
     const now = all()
-    await page.keyboard.press('Control+KeyZ')
+    await page.keyboard.press('ControlOrMeta+KeyZ')
     await until(() => all() !== now, 20)
   }
   if (all() !== first) fail(`undone ${steps} times: ${files.filter((path, i) => read(path) !== JSON.parse(first)[i]).join(', ')} not as before`)

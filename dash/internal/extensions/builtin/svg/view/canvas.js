@@ -205,6 +205,14 @@ export class Canvas {
     return move(this, event, { click: () => studio.pick(key ? [key] : []) })
   }
 
+  // through is a press on a handle of what is picked that did not pull it: it means what lies there.
+  through(event) {
+    const { studio } = this
+    const key = this.item(event, { deep: event.ctrlKey || event.metaKey })
+    if (!key || studio.picked.some((one) => this.within(key, one))) return undefined
+    return studio.pick(event.shiftKey ? [...studio.picked, key] : [key])
+  }
+
   within(key, other) {
     for (let up = this.studio.doc.drawing.get(key); up; up = up.parent) if (up.key === other) return true
     return false

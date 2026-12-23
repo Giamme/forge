@@ -111,6 +111,7 @@ export function resizeFrame(canvas, event, frame, side) {
       studio.gesture = { lines }
     },
     drop: () => studio.commit(last, `Resize ${frame.title || frame.id}`),
+    click: (at) => canvas.through(at),
   })
 }
 
@@ -146,6 +147,7 @@ export function resize(canvas, event, item, side) {
       studio.gesture = { lines }
     },
     drop: () => studio.commit(last, `Resize ${studio.called(item)}`),
+    click: (at) => canvas.through(at),
   })
 }
 

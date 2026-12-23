@@ -761,6 +761,14 @@ export function chord(event) {
   return [...parts, key].join(' ')
 }
 
+// On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
+// event.button hears so as well, and does not take it for a press with Ctrl on top of the menu.
+if (/^(Mac|iP)/.test(navigator.platform)) {
+  for (const type of ['pointerdown', 'mousedown']) {
+    window.addEventListener(type, (event) => event.button === 0 && event.ctrlKey && Object.defineProperty(event, 'button', { value: 2 }), { capture: true })
+  }
+}
+
 // isTyping says that a key pressed on an element is meant as text.
 export const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 
