@@ -3185,6 +3185,18 @@ def _frozen_profile(reader):
     return dict(name=profile_name, level=level, overridden=overridden)
 
 
+def _planner(reader):
+    """settings.planner: the planner that splits the plan's tasks when nobody names another, by the rule of
+    forge_split_planner (scripts/forge-lib-decompose.sh): the one kept for that, the one that wrote the plan, the
+    profile's. None when nothing names one, and forge has to be told."""
+    kept = reader.line('split_planner') or reader.line('planner')
+    if kept:
+        return kept
+    routing = (reader.object('profile.json') or {}).get('body')
+    routing = routing.get('routing') if isinstance(routing, dict) else None
+    return _str(routing.get('planner')) or None if isinstance(routing, dict) else None
+
+
 def _solo_detail(reader, source):
     result = _solo_summary(reader, source)
     status = next(iter(result['counts']))
@@ -3400,7 +3412,7 @@ def detail(path, source='plan') -> dict:
                               qa_threshold=threshold[0], qa_threshold_source=threshold[1],
                               escalate_after=reader.number('escalate_after', int),
                               verify_retries=reader.number('verify_retries', int), final_qa=reader.line('final_qa'),
-                              profile=_frozen_profile(reader))
+                              profile=_frozen_profile(reader), planner=_planner(reader))
     result['summaries'] = _run_summaries(reader)
     waves, wave_map = _waves(reader)
     result['waves'] = [waves.get(n, []) for n in range(1, max(waves, default=0) + 1)]

@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import forge_decompose  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_split  # noqa: E402
 
 
 def child(tid, files, deps=(), **more):
@@ -186,6 +187,16 @@ class SplittingTests(Case):
         self.assertNotIn('split', summary)
         mark.write_text(json.dumps(dict(planner='opus', at=1000, **self.GONE)))
         self.assertEqual(self.seen(plan)[2]['d']['status'], 'NEEDS_DECISION')
+
+    def test_the_settings_name_the_planner_that_is_asked_when_nobody_names_another(self):
+        plan = self.plan()
+        self.assertIsNone(detail(plan)['settings']['planner'])
+        profile = dict(name='mine', level='user', body=dict(routing=dict(planner='opus:high')), overridden=[])
+        for name, text, planner in (('profile.json', json.dumps(profile), 'opus:high'), ('planner', 'sol:high\n', 'sol:high'),
+                                    ('split_planner', 'sonnet\n', 'sonnet')):
+            (plan / name).write_text(text)
+            self.assertEqual(detail(plan)['settings']['planner'], planner)
+            self.assertEqual(forge_split.planner_of(plan), planner, 'forge asks the same')
 
     def test_a_task_that_an_agent_took_up_meanwhile_runs(self):
         plan = self.plan()
