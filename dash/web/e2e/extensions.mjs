@@ -200,7 +200,9 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
+  // Not counted: what the pass throws itself, and the answer to a page that calls just as its extension is taken away.
+  const expected = /Error: (e2e: |the extension is not on$)/
+  page.on('pageerror', (error) => expected.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
