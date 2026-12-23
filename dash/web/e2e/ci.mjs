@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
 import { keep } from './fakegh/keep.mjs'
 import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
@@ -50,7 +50,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
 
   // ---- A failed run: why it failed, from its log; there the line, what else has the same words, and its steps folded.
   await home().getByRole('button', { name: /feat\/search/ }).first().click()
-  const card = () => frame.locator('.whys .card')
+  const card = () => frame.locator('.whys .why')
   const why = await shown(card(), new RegExp(`${FAILED} unit \\(ubuntu\\) and unit \\(macos\\) in .*box\\.ts:24`))
   const named = await shown(page.locator('[data-slot=page-header]'), /Tests #\d+/)
   await picture('why')
@@ -66,12 +66,21 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await picture('log')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
+  // Left for the summary and gone back to, the log is where it was.
+  const down = () => frame.locator('.log-scroll').evaluate((el) => Math.round(el.scrollTop))
+  await frame.locator('.log-scroll').evaluate((el) => el.scrollTo({ top: Math.min(400, el.scrollHeight - el.clientHeight - 40) }))
+  await frame.waitForTimeout(200)
+  const left = await down()
+  await frame.getByRole('tab', { name: 'Summary' }).click()
+  await card().waitFor()
+  await frame.getByRole('tab', { name: 'Log', exact: true }).click()
+  const back = await until(async () => (await down()) === left)
   const lines = () => frame.locator('.log-line').count()
   const open = await lines()
   await page.keyboard.press('f')
   const folded = await until(async () => !(await lines()))
-  if (!why || !named || !picked || !found || !next || !open || !folded) fail(`a failed run: why ${why}; in the header ${named}; in its log ${picked}; found ${found}, then ${next}; ${open} lines, folded ${folded}: ${await frame.locator('#pane').innerText()}`)
-  else step('a failed run says why, and its log shows at the line, is searched and folds')
+  if (!why || !named || !picked || !found || !next || left < 20 || !back || !open || !folded) fail(`a failed run: why ${why}; in the header ${named}; in its log ${picked}; found ${found}, then ${next}; left at ${left}, back there ${!!back}; ${open} lines, folded ${folded}: ${await frame.locator('#pane').innerText()}`)
+  else step('a failed run says why, and its log shows at the line, is searched, stays where it was left, and folds')
 
   // ---- An AI in any harness: it reads why and what the log says, shows the person a line, and what would change GitHub
   // waits for the same dialog as theirs.
@@ -212,6 +221,16 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await app(theme ? 'PUT' : 'DELETE', '/app/prefs/theme', theme)
   if (wrong.length) fail(`CI: axe ${wrong.join('; ')}`)
   else step(`CI: axe finds nothing serious in ${Object.keys(at).join(', ')}, dark and light`)
+
+  // ---- High contrast takes every fill away: what is picked or shown is told all the same, and so is how it went.
+  await page.emulateMedia({ forcedColors: 'active' })
+  await frame.evaluate(() => (window.page.show('runs'), window.page.open({ kind: 'run', id: '9009' })))
+  const untold = await toldInContrast(frame, { 'the row that is picked': '.row[aria-selected="true"]', 'the part that is shown': '.tabs > button[aria-selected="true"]' }, { 'a step of a job': '.ran > i' })
+  await frame.evaluate(() => window.page.open({ kind: 'flow', id: '101' }))
+  untold.push(...(await toldInContrast(frame, {}, { 'a run of a workflow': '.plot [data-went] > i' })))
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (untold.length) fail(`CI in high contrast: ${untold.join('; ')}`)
+  else step('in high contrast the picked row, the shown part, the steps of the jobs and the runs of a workflow are told')
 
   // ---- What gh cannot do is said over what was read before, with a key that helps.
   const mode = join(ghDir, 'gh-mode')

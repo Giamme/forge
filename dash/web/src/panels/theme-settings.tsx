@@ -31,12 +31,15 @@ export function ThemeSettings() {
   const [draft, setDraft] = useKept<Draft | null>('theme.draft', null) // the theme being edited
   const [asking, setAsking] = useKept('theme.ask', false)
   const file = useRef<HTMLInputElement>(null)
-  const cards = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const shown = draft?.theme ?? current
   const saved = custom.some((t) => t.id === shown.id) // it is one of the user's, and not a copy nobody saved yet
-  const focusCard = () => requestAnimationFrame(() => cards.current?.querySelector<HTMLElement>('[role=radio][aria-checked=true]')?.focus())
+  // The key that opens the editor goes as it does, and the editor's own as it closes: the keys go on to what comes next.
+  const focusOn = (what: string) => requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(what)?.focus())
+  const focusCard = () => focusOn('[role=radio][aria-checked=true]')
 
   const customise = () => {
+    focusOn('[data-slot=theme-editor] input')
     if (saved) return setDraft(draftOf(current))
     const copy: ThemeDef = {
       id: newId(current.name, all.map((t) => t.id)),
@@ -126,20 +129,18 @@ export function ThemeSettings() {
 
   const without = leftOut(current)
   return (
-    <div className="flex flex-col gap-3">
-      <div ref={cards}>
-        <ThemeCards
-          themes={!draft ? all : saved ? all.map((t) => (t.id === shown.id ? shown : t)) : [...all, shown]}
-          value={shown.id}
-          mode={mode}
-          notes={draft && !saved ? { [shown.id]: 'not saved' } : {}}
-          onPick={(theme) => {
-            if (theme.id === shown.id) return
-            leave()
-            setId(theme.id)
-          }}
-        />
-      </div>
+    <div ref={root} className="flex flex-col gap-3">
+      <ThemeCards
+        themes={!draft ? all : saved ? all.map((t) => (t.id === shown.id ? shown : t)) : [...all, shown]}
+        value={shown.id}
+        mode={mode}
+        notes={draft && !saved ? { [shown.id]: 'not saved' } : {}}
+        onPick={(theme) => {
+          if (theme.id === shown.id) return
+          leave()
+          setId(theme.id)
+        }}
+      />
       <div data-setting-name={settingId('Customise a theme')} className={cn('flex flex-wrap items-center gap-1.5', LIT, 'before:-inset-y-2')}>
         {!draft && (
           <Button variant="outline" size="sm" onClick={customise}>

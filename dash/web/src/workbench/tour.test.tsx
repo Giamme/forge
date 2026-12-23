@@ -3,6 +3,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { keysHome } from '@/lib/keys-home'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { parse } from './address'
@@ -88,6 +89,20 @@ describe('the tour', () => {
     await card()
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Tour, / })).toBeNull())
+  })
+
+  it('gives the keys back as it ends', async () => {
+    const m = renderShell()
+    const give = vi.fn()
+    const leave = keysHome({ give, page: () => m.store.pageKey(), holds: () => true })
+    for (const end of [() => userEvent.keyboard('{Escape}'), () => userEvent.click(screen.getByRole('button', { name: 'Skip the tour' }))]) {
+      act(() => tour.start())
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus())
+      await end()
+      await waitFor(() => expect(give).toHaveBeenCalledOnce())
+      give.mockClear()
+    }
+    leave()
   })
 
   it('does not show on its own when it is not due, or once done', () => {

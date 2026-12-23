@@ -140,6 +140,9 @@ describe('over a message', () => {
     expect($$('.pick .mono').map(words)).toEqual(['main'])
     await begin(provider, {}, { mode: 'signed-out' })
     expect($('fd-empty').getAttribute('heading')).toMatch(/signed in/)
+    shop.world.data.mode = ''
+    press('Try again')
+    await until(() => expect($$('.pick')).toHaveLength(2))
   })
 
   it('open in CI where the list is a panel of its own', async () => {

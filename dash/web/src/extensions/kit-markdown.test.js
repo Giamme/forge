@@ -31,6 +31,11 @@ describe('blocks', () => {
     expect(html('- a\n\nafter')).toBe('<ul><li>a</li></ul><p>after</p>')
   })
 
+  it('runs from right to left where the letters do, each block by its own', () => {
+    expect(html('# السلة\n\nPlain words.\n\n- מצב\n- two\n\n> `x`')).toBe('<h2 dir="auto">السلة</h2><p dir="auto">Plain words.</p><ul dir="auto"><li>מצב</li><li>two</li></ul><blockquote dir="auto"><p dir="auto"><code>x</code></p></blockquote>')
+    expect(html('Only `x` → y, 日本語')).not.toContain('dir=')
+  })
+
   it('does not take a year for a list', () => {
     expect(html('It was built in\n1998. It still stands.')).toBe('<p>It was built in\n1998. It still stands.</p>')
   })

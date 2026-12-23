@@ -21,6 +21,8 @@ const ENDED = {
   stale: state('off', 'given up'),
   action_required: state('hollow-amber', 'waiting to be let in'),
 }
+// KINDS are the words by which GitHub picks out runs of a kind, where the newest of all are not enough.
+export const KINDS = { bad: ['failure', 'timed_out', 'startup_failure'], live: ['in_progress'], waits: ['waiting', 'action_required', 'queued', 'pending'], good: ['success'], off: ['cancelled'] }
 const UNKNOWN = state('off', 'ended')
 export const stateOf = ({ status, conclusion }) => (status && status !== 'completed' ? (GOING[status] ?? GOING.pending) : (ENDED[conclusion] ?? UNKNOWN))
 
@@ -45,17 +47,30 @@ export const EVENTS = {
   dynamic: 'GitHub',
 }
 
+// GitHub calls a workflow whose file gives it no name by the path of that file.
+const calledBy = (name, path = '') => (!name || name === path || /^\.github\/workflows\//.test(name) ? (name || path).split('/').at(-1) : name) || 'A workflow'
+
+// queueOf is what a branch of the merge queue stands for: {base, pull}, or null for any other. GitHub makes one for each
+// pull request that waits in it.
+export function queueOf(branch) {
+  const [, base, pull] = /^gh-readonly-queue\/(.+)\/pr-(\d+)-[0-9a-f]{40}$/.exec(branch ?? '') ?? []
+  return pull ? { base, pull: Number(pull) } : null
+}
+
 export function runOf(raw) {
   const own = stateOf(raw)
   const from = ms(raw.from) ?? ms(raw.made)
+  const path = (raw.path ?? '').replace(/@.*$/, '')
+  const queue = queueOf(raw.branch)
   return {
     id: String(raw.id),
-    name: raw.name || raw.path?.split('/').at(-1) || 'A workflow',
+    name: calledBy(raw.name, path),
     // GitHub calls a run by the clock, or one started by hand, like its workflow: what it ran on says more.
-    title: (raw.title !== raw.name && raw.title) || raw.said || raw.title || raw.name || `Run ${raw.id}`,
+    title: (raw.title !== raw.name && !raw.title?.startsWith('.github/workflows/') && raw.title) || raw.said || raw.title || raw.name || `Run ${raw.id}`,
     n: raw.n,
     flow: String(raw.flow),
-    path: (raw.path ?? '').replace(/@.*$/, ''),
+    suite: raw.suite ?? null,
+    path,
     branch: raw.branch ?? '',
     sha: raw.sha ?? '',
     event: raw.event,
@@ -66,7 +81,8 @@ export function runOf(raw) {
     made: ms(raw.made),
     from,
     to: own.live ? null : ms(raw.to),
-    pulls: raw.pulls ?? [],
+    touched: ms(raw.to), // GitHub's word for when it changed last, also while it goes on
+    pulls: queue ? [queue.pull] : (raw.pulls ?? []),
     fork: !!raw.fork,
     said: raw.said ?? '',
     url: raw.url,
@@ -117,10 +133,16 @@ export const commitOf = (run) => short(run.sha)
 
 // The lamp of several: one that failed says it for all, then one that is going on.
 const ORDER = ['red', 'amber', 'hollow-amber', 'green', 'off']
+// familiesOf puts the jobs of a run together that are of one kind, those of a matrix or of a workflow that it calls:
+// [{name, jobs, bad, state}].
+export const familiesOf = (jobs) => [...Map.groupBy(jobs, ({ group }) => group)].map(([name, own]) => ({ name, jobs: own, bad: own.filter(({ state: is }) => is.bad), state: worst(own.map(({ state: is }) => is)) }))
+
+// byNeed puts jobs in the order somebody needs them: what failed, what goes on, and then the rest, each as they came.
+export const byNeed = (all) => [...all].sort((a, b) => ORDER.indexOf(a.state.lamp) - ORDER.indexOf(b.state.lamp))
 export const worst = (states) => [...states].sort((a, b) => ORDER.indexOf(a.lamp) - ORDER.indexOf(b.lamp))[0] ?? UNKNOWN
 
-// flowOf is a workflow. GitHub keeps several words for one that is off.
-export const flowOf = ({ id, name, path, state: is, url }) => ({ id: String(id), name: name || path, path, file: path.split('/').at(-1), on: is === 'active', idle: is === 'disabled_inactivity', url, own: path.startsWith('.github/') })
+// flowOf is a workflow. GitHub keeps several words for one that is off, and goes on naming one whose file was deleted.
+export const flowOf = ({ id, name, path, state: is, url }) => ({ id: String(id), name: calledBy(name, path), path, file: path.split('/').at(-1), on: is === 'active', idle: is === 'disabled_inactivity', gone: is === 'deleted', url, own: path.startsWith('.github/') })
 
 export const headOf = ({ name, target, associatedPullRequests }) => ({
   name,

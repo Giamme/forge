@@ -7,6 +7,8 @@ import { clip, plural } from './words.js'
 
 const MOST = 40 // finds that are kept
 const ROOM = 16 // lines of one that show
+const WIDE = 2000 // letters of a line that are read: more than that no tool says in one, but a file of one line has them
+const TITLE = 300 // letters of what a find says
 
 const NETWORK = /ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|EPIPE|socket hang up|could not resolve host|temporary failure in name resolution|connection (?:timed out|reset|refused)|TLS handshake timeout|i\/o timeout|network is unreachable|fetch failed|(?:HTTP|status(?: code)?|error)[: ]*(?:429|50[234])|50[234] (?:Bad Gateway|Service Unavailable|Gateway Time-?out)|429 Too Many Requests|too many requests/i
 const EXIT = /^Process completed with exit code (\d+)\.?$/
@@ -81,12 +83,22 @@ function goTests(rows) {
 }
 const panics = (rows) => each(rows, /^(panic: .+|fatal error: .+)$/, ([, words], at) => ({ title: words, says: '', at, to: till(rows, at, /^exit status/), ...placeIn(rows, at + 1, at + 14) })).slice(0, 1)
 
+// pytest names each test that failed at its end. What went wrong stands further up, in the same order, under a head of
+// its own: "____ TestLamps.test_dusk[2] ____", or "____ ERROR at setup of test_dusk ____".
 function pytest(rows) {
-  return each(rows, /^(?:FAILED|ERROR) (\S+?\.py)(?:::(\S+))?(?: - (.+))?$/, ([, path, name, says = ''], at) => {
-    // What went wrong stands further up, under the name of the test.
-    const head = rows.findIndex(({ text }) => name && /^_{3,} .+ _{3,}$/.test(text) && text.includes(name.split('::').at(-1).replace(/\[.*/, '')))
-    const line = Number((head < 0 ? [] : rows.slice(head, at)).map(({ text }) => new RegExp(`^${path.replace(/[.]/g, '\\.')}:(\\d+): `).exec(text)?.[1]).find(Boolean)) || null
-    return { title: name?.replaceAll('::', ' > ') ?? path, says, path, line, at: head < 0 ? at : head, to: head < 0 ? at + 1 : till(rows, head, /^_{3,} .+ _{3,}$|^=+ /, 40) }
+  const HEAD = /^_+ (.*[^\s_].*) _+$/
+  const heads = each(rows, HEAD, ([, words], at) => ({ words, at, error: words.startsWith('ERROR ') }))
+  heads.forEach((head, i) => (head.end = heads[i + 1]?.at ?? rows.length))
+  return each(rows, /^(FAILED|ERROR) (\S+?\.py)(?:::([^\s[]+(?:\[.*?\])?))?(?: - (.+))?$/, ([, how, path, name, says = ''], at) => {
+    const own = name ? /(?:^|::)([^:[]+(?:\[.*)?)$/.exec(name)?.[1] : `collecting ${path}`
+    const [after, inside] = [` ${own}`, `.${own}`]
+    const i = heads.findIndex(({ words, error, at: top }) => top < at && error === (how === 'ERROR') && (words === own || words.endsWith(after) || words.endsWith(inside)))
+    const title = name?.replaceAll('::', ' > ') ?? path
+    if (i < 0) return { title, says, path, line: null, at, to: at + 1 }
+    const [head] = heads.splice(i, 1) // another test of the same name has the next one
+    const wrote = rows.slice(head.at, Math.min(head.end, at)).map(({ text }) => text)
+    const place = wrote.map((text) => text.replaceAll('\\', '/')).find((text) => text.startsWith(`${path}:`) && /^\d+: /.test(text.slice(path.length + 1)))
+    return { title, says: says || (/^E\s+(\S.*)/.exec(wrote.find((text) => /^E\s+\S/.test(text)))?.[1] ?? ''), path, line: place ? parseInt(place.slice(path.length + 1), 10) : null, at: head.at, to: Math.min(head.end, till(rows, head.at, /^=+ /, 40)) }
   })
 }
 function unittest(rows) {
@@ -135,7 +147,7 @@ const saying = (pattern) => (rows) => each(rows, pattern, (_, at) => ({ title: r
 // "FAIL the name", "✗ the name", "not ok 3 - the name": how checks of one's own say it as a rule
 const shouted = (rows) => onceEach(each(rows, /^\s*(?:\[?(?:FAIL|FAILED)\]?:?|✗|✘|not ok(?: \d+)?(?: -)?)\s+(\S.*)$/, ([, words], at) => ({ title: words, says: '', at, to: at + 1, ...placeIn([{ text: words }], 0, 1) })))
 
-const tests = (n, [one]) => (n === 1 ? `A test failed: ${one.title}` : `${n} tests failed`)
+const tests = (n, [one]) => (n === 1 ? `A test failed: ${one.title}` : `${plural(n, 'test')} failed`)
 const errors = (tool) => (n) => `${tool} found ${plural(n, 'error')}`
 const KNOWN = [
   // What ends a step from outside is said by GitHub, at its end.
@@ -151,14 +163,14 @@ const KNOWN = [
   ['code', tsc, errors('TypeScript'), 'no'],
   ['code', rustc, errors('Rust'), 'no'],
   ['code', eslint, (n) => `The linter found ${plural(n, 'problem')}`, 'no'],
-  ['code', compilers, (n, [one]) => (n === 1 ? clip(one.title, 120) : `${n} errors in the code`), 'no'],
+  ['code', compilers, (n, [one]) => (n === 1 ? clip(one.title, 120) : `${plural(n, 'error')} in the code`), 'no'],
   ['crash', panics, (n, [one]) => clip(one.title, 120), null],
   ['memory', saying(/heap out of memory|out of memory|OOMKilled|cannot allocate memory|exit code 137/i), () => 'It ran out of memory', null],
   ['disk', saying(/no space left on device|ENOSPC|not enough space on the disk/i), () => 'The disk was full', 'may'],
   ['missing', missing, (n, [one]) => `The program ${one.title} is not on the machine`, 'no'],
   ['secret', saying(/Input required and not supplied|Resource not accessible by integration|Permission (?:to \S+ )?denied to|Bad credentials|HTTP 40[13]\b/), () => 'It lacks a permission or a secret', 'no'],
   ['packages', npm, (n, [one]) => `npm: ${clip(one.title, 120)}`, null],
-  ['other', shouted, (n, [one]) => (n === 1 ? clip(one.title, 140) : `${n} things failed`), null],
+  ['other', shouted, (n, [one]) => (n === 1 ? clip(one.title, 140) : `${plural(n, 'thing')} failed`), null],
 ]
 
 // whyOf reads a part of the log ({from, to}): {kind, title, again, n, finds, from, to}. from and to are the lines that
@@ -167,13 +179,13 @@ export function whyOf(lines, { from, to }) {
   // Not what the step was given: a file or a setting named there is no fault.
   const script = lines.slice(from, to).findIndex(({ kind }) => kind === 'end')
   const start = lines[from]?.kind === 'group' && script > 0 ? from + script + 1 : from
-  const rows = lines.slice(start, to)
-  const move = (one) => ({ path: null, line: null, ...one, at: one.at + start, to: one.to + start })
+  const rows = lines.slice(start, to).map((line) => (line.text.length > WIDE ? { kind: line.kind, text: line.text.slice(0, WIDE) } : line))
+  const move = ({ path = null, line = null, title, says = '', at, to: end }) => ({ title: clip(title, TITLE), says: clip(says, 2 * TITLE), ...(path?.length > TITLE ? { path: null, line: null } : { path, line }), at: at + start, to: end + start })
   for (const [kind, reader, title, again] of KNOWN) {
     const finds = reader(rows)
     if (!finds.length) continue
     const net = again === null && finds.some(({ title: what, says }) => NETWORK.test(`${what} ${says}`))
-    return { kind, title: title(finds.length, finds), again: net ? 'may' : again, n: finds.length, finds: finds.slice(0, MOST).map(move), from: finds[0].at + start, to: finds[0].to + start }
+    return { kind, title: clip(title(finds.length, finds), TITLE), again: net ? 'may' : again, n: finds.length, finds: finds.slice(0, MOST).map(move), from: finds[0].at + start, to: finds[0].to + start }
   }
   return marked(rows, move) ?? lastWords(rows, start)
 }
