@@ -95,6 +95,7 @@ export async function desk(page, { step, fail, go, drawn, run }) {
   await page.waitForLoadState('networkidle') // the setting is saved
   await page.reload()
   await page.locator('.xterm-rows').first().waitFor()
+  await drawn() // until then the browser gives a page no key
   if (!((await size()) > usual)) fail(`after a reload the terminal's text is ${await size()} px, as before it was made bigger than ${usual}`)
   await holds('.xterm', 'a page of terminals that was loaded again')
   await keys.press('ControlOrMeta+Digit0')

@@ -5,23 +5,27 @@
 import * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { useFinalFocus } from '@/lib/frame-focus'
+import { DialogOpen, useDialogKeys } from '@/lib/dialog-keys'
 import { KeysGoHome } from '@/lib/keys-home'
 import { useHeld } from '@/lib/unasked'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
 function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  return (
+    <DialogOpen value={!!props.open}>
+      <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+    </DialogOpen>
+  )
 }
 
 function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
 }
 
-function AlertDialogContent({ className, children, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
-  const backTo = useFinalFocus(finalFocus)
+function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
   const popup = React.useRef<HTMLDivElement>(null)
+  const keys = useDialogKeys(popup, guarded ? popup : initialFocus, finalFocus)
   const held = useHeld(guarded, () => popup.current?.ownerDocument.defaultView)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
@@ -37,8 +41,7 @@ function AlertDialogContent({ className, children, finalFocus, guarded = false, 
           className,
         )}
         ref={popup}
-        initialFocus={guarded ? popup : undefined}
-        finalFocus={backTo}
+        {...keys}
         {...props}
       >
         {guarded ? (

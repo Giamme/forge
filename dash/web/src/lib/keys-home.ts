@@ -20,9 +20,14 @@ export function keysHome(now: Home): () => void {
   }
 }
 
+// pageNow names the page that shows, for what asks later whether it still does.
+export function pageNow(): string | undefined {
+  return home?.page()
+}
+
 // soon looks once what closed has given the keys back to what opened it: whether that is still there, and whether the
 // person has gone to another page since (from is the one it opened on), which has them then.
-function soon(from = home?.page()) {
+function soon(from = pageNow()) {
   const then = home
   if (!then) return
   setTimeout(() => {
@@ -34,7 +39,7 @@ function soon(from = home?.page()) {
 
 // byKey goes to another page by a key: the keys go there too, also from the bar and the sidebar, which stay.
 export function byKey(go: () => void) {
-  const from = home?.page()
+  const from = pageNow()
   go()
   soon(from)
 }
@@ -42,7 +47,7 @@ export function byKey(go: () => void) {
 // KeysGoHome is in every menu, popover and dialog: once it has closed, the keys are somewhere.
 export function KeysGoHome() {
   useEffect(() => {
-    const from = home?.page()
+    const from = pageNow()
     return () => soon(from)
   }, [])
   return null

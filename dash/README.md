@@ -122,9 +122,10 @@ one needs to change it, in `web/src/workbench`.
 - **Keys** are in one table, `keys.ts`, which the tooltips, the keys sheet and Settings read too. Alt Shift
   is the app's own modifier, since a browser tab keeps Ctrl 1 to 8, W, T and N. On a Mac Ctrl is Cmd and
   Alt is Option. A terminal keeps every Ctrl key, a field every key that writes in it.
-- **Who has the keys** is part of every change. What a key opens has them, what closes gives them back, and an
-  element that goes away or moves in the page loses them without a word: `panel-focus.ts`, `lib/keys-home.ts`
-  and `lib/frame-focus.ts` see to that. A dialog that the palette opens has no `autoFocus`.
+- **Who has the keys** is part of every change. What a key opens has them, what closes gives them back, both
+  there and then (`lib/dialog-keys.ts`; Base UI waits for a drawn frame, and what one types meanwhile is lost).
+  An element that goes away or moves in the page loses them without a word: `panel-focus.ts` and
+  `lib/keys-home.ts` see to that. A dialog that the palette opens has no `autoFocus`.
 - **What waits for the person** (`lib/waiting.ts`) is read from the runs and the terminals; a note gives it only
   its words. So it is gone once it is done, and there with its kind switched off too. The bell lists it, and
   `go-to-need.ts` leads to it.
