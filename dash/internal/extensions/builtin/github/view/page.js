@@ -4,7 +4,7 @@ import { html } from '../~kit/html.js'
 import { reviewOf } from '../hub/draft.js'
 import { troubleIn } from '../hub/gh.js'
 import { keep, keptOf } from '../hub/kept.js'
-import { readBranches, readFile, readKind, readLocal, readLog, readPicture } from '../hub/read.js'
+import { readBranches, readFile, readKind, readLocal, readLog, readPicture, toldIn } from '../hub/read.js'
 import { goalOf, workOf } from '../hub/ties.js'
 import { firstLine, short } from '../hub/words.js'
 import { delta, stateOf } from './bits.js'
@@ -460,11 +460,11 @@ export class Page {
   }
 
   askWhy(pull, check, { step, lines }) {
-    this.ask(`The check "${check.name}" of #${pull.number} (${pull.title}) failed${step ? ` in "${step}"` : ''}. Why, and what would mend it?\n\n\`\`\`\n${lines.slice(-40).join('\n')}\n\`\`\``)
+    this.ask(`The check "${check.name}" of #${pull.number} (${pull.title}) failed${step ? ` in "${step}"` : ''}. Why, and what would mend it?\n\n\`\`\`\n${toldIn(lines, 40).join('\n')}\n\`\`\``)
   }
 
   mend(pull, check, { step, lines }) {
-    const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}. It failed${step ? ` in "${step}"` : ''}:`, `\`\`\`\n${lines.slice(-60).join('\n')}\n\`\`\``, `The pull request: ${pull.url}`].join('\n\n')
+    const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}. It failed${step ? ` in "${step}"` : ''}:`, `\`\`\`\n${toldIn(lines, 60).join('\n')}\n\`\`\``, `The pull request: ${pull.url}`].join('\n\n')
     this.forge.ui.startRun({ goal: goal.slice(0, 10_000) }).catch((error) => this.desk.fail(error))
   }
 

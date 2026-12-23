@@ -28,6 +28,6 @@ export const fill = (part, label) => html`<span class="bar" role="img" aria-labe
 export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') => html`<div class="wait" role="status" aria-label=${words}>${lines.map((width) => html`<i style=${`width:${width}%`}></i>`)}</div>`
 
 // trouble says in the page what went wrong with one part of it, and offers to try again.
-export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><b>${what.whole ? what.message : title}</b><p>${what.whole ? what.help : what.detail}</p></div>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
+export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert">${icon('alert', 15)}<p><b>${what.whole ? what.message : title}.</b> ${what.whole ? what.help : what.detail}</p>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
 // part draws what was read of one thing, or that it is being read, or why it was not.
 export const part = (page, entry, draw, { title, lines = [70, 52, 64], words } = {}) => (entry.value ? draw(entry.value) : entry.trouble ? trouble(entry.trouble, { title, again: () => page.desk.tryAgain(entry) }) : wait(lines, words))

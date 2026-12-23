@@ -7,6 +7,7 @@ import { Gh, Trouble, troubleIn, troubleOf } from '../../../internal/extensions/
 import { Looked } from '../../../internal/extensions/builtin/github/hub/looked.js'
 import { stageOf, whyOf } from '../../../internal/extensions/builtin/github/hub/next.js'
 import { checkOf, eventsOf, issueOf, localBranches, moreOf, pullOf, repoOf, wholePull } from '../../../internal/extensions/builtin/github/hub/shapes.js'
+import { toldIn } from '../../../internal/extensions/builtin/github/hub/read.js'
 import { aboutOf, changeOf, partsOf, spotOf, suggestionOf } from '../../../internal/extensions/builtin/github/hub/suggest.js'
 import { quoted, standOf, talkOf } from '../../../internal/extensions/builtin/github/hub/talk.js'
 import { branchesFor, branchesOfRun, findingLine, goalOf, issueFrom, issuesNamed, loneRuns, pullOfRun, runsHere, runsOfPull, runState } from '../../../internal/extensions/builtin/github/hub/ties.js'
@@ -215,6 +216,32 @@ it('reads issues, checks and branches', () => {
     { name: 'feat/a', sha: 'abc', at: '2026-12-22T10:00:00+01:00', upstream: 'origin/feat/a', title: 'Add a', here: true },
     { name: 'main', sha: 'def', at: '2026-12-20T10:00:00+01:00', upstream: null, title: 'First', here: false },
   ])
+})
+
+describe('the log of a check that failed', () => {
+  const EXIT = 'Error: Process completed with exit code 1.'
+  const told = (...lines) => toldIn([...lines, EXIT], 40)
+
+  it('begins where something went wrong, not with what went well before', () => {
+    const vitest = [' ❯ src/box.test.ts (6 tests | 1 failed) 188ms', '   × the arrow keys move over what was found 31ms']
+    expect(told('> vitest run', ' ✓ src/pay.test.ts (9 tests) 41ms', ' ✓ a payment that failed keeps the cart 3ms', ...vitest)).toEqual([...vitest, EXIT])
+    const cargo = ['error[E0382]: borrow of moved value: `row`', '  --> src/table.rs:41:22']
+    expect(told('test result: ok. 12 passed; 0 failed; 0 ignored', '   Compiling prices v0.1.0', ...cargo)).toEqual([...cargo, EXIT])
+    const go = ['--- FAIL: TestPay (0.00s)', '    pay_test.go:14: got 2, want 3']
+    expect(told('ok  \tshop/cart\t0.012s', '=== RUN   TestPay', ...go)).toEqual([...go, EXIT])
+    const playwright = ['  1) [chromium] › pay.spec.ts:9:3 › pays with a card', '    Expected: visible']
+    expect(told('  34 passed (1.6m)', '', ...playwright)).toEqual([...playwright, EXIT])
+  })
+
+  it('has the file above it where that stands on a line of its own', () => {
+    const eslint = ['/home/runner/work/shop/shop/src/pay.ts', "Error:   14:9  error  'order' is never used  no-unused-vars"]
+    expect(told('> eslint .', '', ...eslint)).toEqual([...eslint, EXIT])
+  })
+
+  it('is its end where nothing in it says so', () => {
+    expect(toldIn(['one', 'two', 'three', EXIT], 2)).toEqual(['three', EXIT])
+    expect(toldIn([], 2)).toEqual([])
+  })
 })
 
 describe('a diff', () => {

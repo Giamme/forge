@@ -148,9 +148,8 @@ button.job[aria-current] {
   }
 }
 .log-pane > .notice {
-  margin: 0;
-  border-width: 0 0 1px;
-  border-radius: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--fd-rule);
 }
 .log-pane > fd-empty,
 .log-pane > .trouble {

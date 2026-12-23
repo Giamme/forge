@@ -57,7 +57,7 @@ export function strip(page) {
   const { trouble, at, repo } = page.desk
   if (!trouble || !repo) return nothing
   return html`<div class="strip" role="status">
-    <fd-lamp state=${/^(offline|slow|limit)$/.test(trouble.kind) ? 'amber' : 'red'} decorative></fd-lamp>
+    <fd-lamp state=${/^(offline|slow|limit|other)$/.test(trouble.kind) ? 'off' : 'hollow-red'} decorative></fd-lamp>
     <span><b>${trouble.whole ? trouble.message : 'GitHub’s answer could not be read'}.</b> ${trouble.whole ? '' : `${trouble.detail}. `}${at ? `What you see was read ${ago(at) === 'now' ? 'just now' : ago(at)}.` : ''}</span>
     ${helps(page, trouble)}
   </div>`

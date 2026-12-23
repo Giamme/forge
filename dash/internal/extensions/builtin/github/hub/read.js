@@ -263,6 +263,18 @@ async function readOwnBetween(gh, from, branch, options) {
 // of this computer.
 export const between = (gh, repo, { base, one, local }, options) => (one.state === 'there' ? readBetween(gh, repo, base, one.name, options) : readOwnBetween(gh, local.some(({ name }) => name === base) ? base : `origin/${base}`, one.name, options))
 
+// What programs write when something is wrong, as far as the common ones go, and what they write of what is well, which
+// may have the same words.
+const WRONG = /^\s*(?:\d+\) \[|E {3}|--- FAIL|FAIL\b)|\b(?:errors?|failed|failures?|fatal|panic(?:ked)?)\b|[✗✘×]/i
+const WELL = /^\s*(?:[✓✔√]|ok\b|PASS\b).*|\b(?:0|no) (?:errors?|failed|failures?)\b|^Error: Process completed with exit code \d+/gi
+// toldIn are the lines of a log that say what went wrong, as many as there is room for: from the first of its end that
+// does, with the file above it where that stands on a line of its own. Where none does, they are the last ones.
+export function toldIn(lines, most) {
+  const at = lines.findIndex((line) => WRONG.test(line.replace(WELL, '')))
+  if (at < 0) return lines.slice(-most)
+  return lines.slice(at > 0 && /^\s*[\w.@-]*[/\\][\w.@/\\-]+$/.test(lines[at - 1]) ? at - 1 : at).slice(0, most)
+}
+
 const COLOURS = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*m`, 'g') // a program's colours, as a terminal reads them
 
 // readLog is the end of a failed job's log, as the steps wrote it: gh puts the job, the step and the time

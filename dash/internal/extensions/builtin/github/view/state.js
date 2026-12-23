@@ -57,7 +57,7 @@ export function strip(page) {
   if (!trouble || !repo) return nothing
   const since = at && ago(new Date(at).toISOString())
   return html`<div class="strip" role="status">
-    <fd-lamp state=${/^(offline|slow|limit)$/.test(trouble.kind) ? 'amber' : 'red'} decorative></fd-lamp>
+    <fd-lamp state=${/^(offline|slow|limit|other)$/.test(trouble.kind) ? 'off' : 'hollow-red'} decorative></fd-lamp>
     <span><b>${trouble.whole ? trouble.message : 'GitHub’s answer could not be read'}.</b> ${trouble.whole ? '' : `${trouble.detail}. `}${since ? `What you see was read ${since === 'now' ? 'just now' : since}.` : ''}</span>
     ${helps(page, trouble)}
   </div>`

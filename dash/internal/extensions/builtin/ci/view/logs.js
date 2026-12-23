@@ -48,7 +48,7 @@ const jobKey = (page, run, job, on, inFamily) => html`<button type="button" clas
 function one(page, run, job) {
   const { entry, given, waits } = page.logOf(job)
   return html`${tools(page, run, job, given)}
-    ${given?.missing && !given.missing.total ? html`<p class="notice">${icon('info', 14)}<span>The log is longer than what can be read here.${job.state.bad ? ' What the failed steps wrote is whole.' : ''}</span><span class="fd-spacer"></span>${key('Open all of it in the browser', () => page.visit(page.rawOf(run, job)), { icon: 'external-link' })}</p>` : nothing}
+    ${given?.missing && !given.missing.total ? html`<p class="notice">${icon('info', 14)}<span>The log is longer than what can be read here.${job.state.bad ? ' What the failed steps wrote is whole.' : ''}</span>${key('Open all of it in the browser', () => page.visit(page.rawOf(run, job)), { icon: 'external-link' })}</p>` : nothing}
     ${given ? html`<ci-log aria-label=${`The log of ${job.name}`} .given=${given} @found=${({ detail }) => page.hits(job, detail)} @picked=${({ detail }) => page.picked(job, detail)}></ci-log>${bar(page, run, job, given)}` : nothing}
     ${waits ? html`<fd-empty heading=${waits[0]} description=${waits[1]}></fd-empty>` : nothing}
     ${!given && entry?.trouble ? gone(page, run, entry) : !given && !waits ? html`<div class="log-wait">${wait([34, 62, 78, 58, 70, 44, 66], 'Reading the log')}</div>` : nothing}`

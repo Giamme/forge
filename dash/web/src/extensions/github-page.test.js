@@ -409,10 +409,11 @@ describe('the changes', () => {
 })
 
 describe('checks', () => {
-  it('that failed show the end of their log, and go to the maintainer or to a run', async () => {
+  it('that failed show what went wrong, and go to the maintainer or to a run', async () => {
     await open()
     await pull(29, 'checks')
     await until(() => expect(words($('.checks'))).toContain("Cannot read properties of undefined (reading 'length')"))
+    expect(words($('.checks pre'))).toMatch(/^❯ src\/search\/box\.test\.ts \(6 tests \| 1 failed\)/) // and not the tests that passed
     press('Start a run that mends it')
     await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalled())
     const { goal } = shop.bridge.ui.startRun.mock.calls[0][0]

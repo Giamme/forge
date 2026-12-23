@@ -75,7 +75,7 @@ function summary(page, run, newest, jobs) {
   const refused = bad.length > 0 && bad.every((job) => neverBegan(job) && page.desk.why(job).value?.refused)
   return html`<div class="reading" id="reading" tabindex="0">
     <div class="column">
-      ${run.attempt < newest.attempt ? html`<p class="notice">${bare(newest.state)}<span>This is attempt ${run.attempt}. Attempt ${newest.attempt} ${newest.state.live ? 'is' : 'has'} ${newest.state.word}.</span><span class="fd-spacer"></span>${key('Show it', () => page.attempt(newest.attempt))}</p>` : nothing}
+      ${run.attempt < newest.attempt ? html`<p class="notice">${bare(newest.state)}<span>This is attempt ${run.attempt}. Attempt ${newest.attempt} ${newest.state.live ? 'is' : 'has'} ${newest.state.word}.</span>${key('Show it', () => page.attempt(newest.attempt))}</p>` : nothing}
       ${gates(page, run)}
       ${idle(run, all)}
       ${run.state.bad || bad.length ? failures(page, run, bad, jobs) : nothing}
@@ -133,7 +133,7 @@ function failures(page, run, bad, jobs) {
   const { groups, reading, rest } = page.reasons(run, bad)
   return html`<section class="whys" aria-label="Why it failed">${groups.map((group, i) => reason(page, run, group, { first: i === 0 }))}
     ${reading.length ? html`<div class="why">${groups.length ? html`<p>Reading the log of ${fewOf(reading.map(({ name }) => name))}</p>` : nothing}${wait(groups.length ? [70, 48] : [48, 88, 70, 80], 'Reading why it failed')}</div>` : nothing}
-    ${rest.length ? html`<p class="notice"><span>${plural(rest.length, 'more job')} failed: ${fewOf(rest.map(({ name }) => name))}.</span><span class="fd-spacer"></span>${key('Read why', () => page.flag(`whys ${run.id}`, true))}</p>` : nothing}
+    ${rest.length ? html`<p class="notice"><span>${plural(rest.length, 'more job')} failed: ${fewOf(rest.map(({ name }) => name))}.</span>${key('Read why', () => page.flag(`whys ${run.id}`, true))}</p>` : nothing}
   </section>`
 }
 

@@ -36,9 +36,12 @@
   align-items: center;
   gap: 8px 10px;
   padding: 7px 12px;
-  border-bottom: 1px solid var(--fd-warn-rule);
-  background: var(--fd-warn-wash);
-  color: var(--fd-ink);
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+}
+.strip b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
 }
 .strip > span {
   flex: 1;
@@ -1567,14 +1570,8 @@ code[role="cell"] i[data-tone="word"] {
 .checks > .fd-section {
   padding: 0 0 10px;
 }
-.check {
-  border: 1px solid transparent;
-  border-radius: var(--fd-radius-panel);
-}
 .check[data-open] {
-  margin: 4px 0 8px;
-  border-color: var(--fd-rule);
-  background: var(--fd-module-2);
+  margin-bottom: 12px;
 }
 .check-row {
   display: flex;
@@ -1604,7 +1601,7 @@ code[role="cell"] i[data-tone="word"] {
   flex-grow: 1;
 }
 .log {
-  padding: 0 12px 12px 36px;
+  padding: 0 0 6px 38px;
 }
 .log > p {
   margin: 0 0 6px;
@@ -1748,7 +1745,9 @@ button.todo:hover {
 }
 .todo > em {
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-mono);
+  font-size: 12px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
 }
 .todo.stone > .bar {
   flex: 0 1 110px;

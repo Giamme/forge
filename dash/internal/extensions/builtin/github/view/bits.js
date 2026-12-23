@@ -50,7 +50,7 @@ export const headRow = (page, what, keys = nothing) => html`<div class="head-row
 export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') => html`<div class="wait" role="status" aria-label=${words}>${lines.map((width) => html`<i style=${`width:${width}%`}></i>`)}</div>`
 
 // trouble says in the page what went wrong with one part of it, and offers to try again.
-export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><b>${what.whole ? what.message : title}</b><p>${what.whole ? what.help : what.detail}</p></div>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
+export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert">${icon('alert', 15)}<p><b>${what.whole ? what.message : title}.</b> ${what.whole ? what.help : what.detail}</p>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
 
 export const counted = (n) => (n ? html`<span class="n">${n.toLocaleString('en')}</span>` : nothing)
 export const files = (n) => plural(n, 'file')

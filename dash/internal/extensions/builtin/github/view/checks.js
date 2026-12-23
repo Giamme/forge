@@ -1,10 +1,12 @@
 // checks.js: the checks of a pull request, those that failed first, each with the end of its log and what to do
 // about it.
 import { html, nothing } from '../~kit/html.js'
+import { toldIn } from '../hub/read.js'
 import { ago, lasted, on, plural, short } from '../hub/words.js'
 import { icon, key, tool, trouble, wait, when, who } from './bits.js'
 
 const RANK = { red: 0, amber: 1, green: 2, off: 3 }
+const SHOWN = 40 // lines of a log
 
 export function checksPane(page, pull) {
   const { checks, lacks } = pull
@@ -41,10 +43,9 @@ function logOf(page, pull, check) {
   const log = page.logOf(check)
   if (log.trouble) return trouble(log.trouble, { title: 'The log could not be read', again: () => page.logOf(check, true) })
   if (!log.lines) return wait([70, 58, 80], 'Reading the log')
-  const end = log.lines.slice(-24)
   return html`<div class="log">
-    <p class="fd-caption">${log.step ? html`It failed in <b>${log.step}</b>. ` : nothing}The end of its log:</p>
-    <pre tabindex="0" aria-label=${`The end of the log of ${check.name}`}>${end.map((line) => html`<span ?data-bad=${/^Error: |\b(error|failed|FAIL|✗|×)\b/i.test(line)}>${line || ' '}</span>`)}</pre>
+    ${log.step ? html`<p class="fd-caption">It failed in <b>${log.step}</b></p>` : nothing}
+    <pre tabindex="0" aria-label=${`What ${check.name} wrote when it failed`}>${toldIn(log.lines, SHOWN).map((line) => html`<span ?data-bad=${/^Error: |\b(error|failed|FAIL|✗|×)\b/i.test(line)}>${line || ' '}</span>`)}</pre>
     <div class="keys">
       ${key('Ask why it failed', () => page.askWhy(pull, check, log), { icon: 'bot' })}
       ${key('Start a run that mends it', () => page.mend(pull, check, log), { icon: 'rocket', disabled: page.desk.readOnly })}

@@ -39,9 +39,12 @@
   align-items: center;
   gap: 8px 10px;
   padding: 7px 12px;
-  border-bottom: 1px solid var(--fd-warn-rule);
-  background: var(--fd-warn-wash);
-  color: var(--fd-ink);
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink-2);
+}
+.strip b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
 }
 .strip > span {
   flex: 1;

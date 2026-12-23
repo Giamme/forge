@@ -13,7 +13,7 @@ export const formPane = (page, shown) => FORMS[shown.form](page, shown)
 const frame = (page, title, body, foot) => html`${headRow(page, html`<b>${title}</b>`)}
   <div class="reading"><form class="column form" @submit=${(event) => event.preventDefault()}>${body}<footer>${foot}</footer></form></div>`
 
-const written = (by) => (by ? html`<p class="notice">${icon('bot', 14)} Written by ${by}. Read it before you send it.</p>` : nothing)
+const written = (by) => (by ? html`<p class="notice">${icon('bot', 14)}<span>Written by ${by}. Read it before you send it.</span></p>` : nothing)
 
 // ---- a new issue
 
@@ -108,10 +108,10 @@ function pullForm(page) {
       <span>${icon('arrow-right', 15)}</span>
       ${choice('Into', base, (event) => page.picker.open(event.currentTarget, { title: 'Where it goes', offer: offer(() => page.known.remote ?? [], 'GitHub has no branches'), picked: [base], done: (name) => name && set({ base: name }) }))}
     </div>
-    ${known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${known.trouble}</span><span class="fd-spacer"></span>${key('Try again', () => page.branches(true))}</p>` : nothing}
-    ${has ? html`<p class="notice">${icon('git-pull-request', 14)} <span><b>${branch}</b> has a pull request already.</span><span class="fd-spacer"></span>${key(`Open #${has.number}`, () => page.open(has))}</p>` : nothing}
+    ${known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${known.trouble}</span>${key('Try again', () => page.branches(true))}</p>` : nothing}
+    ${has ? html`<p class="notice">${icon('git-pull-request', 14)} <span><b>${branch}</b> has a pull request already.</span>${key(`Open #${has.number}`, () => page.open(has))}</p>` : nothing}
     ${branch && !own && !has && !reading && !known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${branch === base ? 'A branch cannot go into itself: pick another one.' : html`Neither GitHub nor this computer has a branch <b>${branch}</b>.`}</span></p>` : nothing}
-    ${own && !reading && (own.state === 'here' || own.state === 'behind') ? html`<p class="notice">${icon('cloud-upload', 14)} <span><b>${branch}</b> ${own.state === 'here' ? 'is only on this computer. Put it on GitHub first.' : 'has commits that GitHub does not have yet.'}</span><span class="fd-spacer"></span>${key('Push', push, { icon: 'upload' })}</p>` : nothing}
+    ${own && !reading && (own.state === 'here' || own.state === 'behind') ? html`<p class="notice">${icon('cloud-upload', 14)} <span><b>${branch}</b> ${own.state === 'here' ? 'is only on this computer. Put it on GitHub first.' : 'has commits that GitHub does not have yet.'}</span>${key('Push', push, { icon: 'upload' })}</p>` : nothing}
     ${reading ? wait([50, 38], 'Reading the branches') : between ? preview(page, between, base) : nothing}
     <input class="title" id="title" aria-label="Title" placeholder="What does it do?" maxlength="256" .value=${live(title)} @input=${(event) => set({ title: event.target.value })} />
     ${writer(page, { id: 'body', value: body, label: 'Description', placeholder: 'What does it do, and why? "Closes #12" closes an issue with it.', typed: (next) => set({ body: next, by: null }), send })}`,
@@ -137,8 +137,8 @@ function compare(page, base, one, local = []) {
 
 function preview(page, { busy, trouble, commits, files, ahead, behind }, base) {
   if (busy) return wait([50, 38], 'Comparing the branches')
-  if (trouble) return html`<p class="notice">${icon('alert', 14)} The two could not be compared: ${trouble}</p>`
-  if (!ahead) return html`<p class="notice">${icon('alert', 14)} It has nothing that ${base} does not have.</p>`
+  if (trouble) return html`<p class="notice">${icon('alert', 14)}<span>The two could not be compared: ${trouble}</span></p>`
+  if (!ahead) return html`<p class="notice">${icon('alert', 14)}<span>It has nothing that ${base} does not have.</span></p>`
   return html`<details class="between"><summary>${plural(ahead, 'commit')}, ${plural(files.length, 'file')} ${delta(files.reduce((n, f) => n + f.plus, 0), files.reduce((n, f) => n + f.minus, 0))}${behind ? html`<span class="fd-caption">${base} has ${plural(behind, 'commit')} it lacks</span>` : nothing}</summary>
     <ul>${commits.slice(-8).map((one) => html`<li>${commit(one.sha)}<span>${one.title}</span></li>`)}</ul>
     <ul>${files.slice(0, 12).map((one) => html`<li><code>${one.path}</code><span class="fd-spacer"></span>${delta(one.plus, one.minus)}</li>`)}${files.length > 12 ? html`<li class="fd-caption">and ${files.length - 12} more</li>` : nothing}</ul>
