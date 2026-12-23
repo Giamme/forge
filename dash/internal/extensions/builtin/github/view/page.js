@@ -512,7 +512,7 @@ export class Page {
     const anchor = document.getElementById('go-file')
     if (!anchor || !files?.length) return
     const options = files.map((file) => ({ id: file.path, words: file.path, shows: html`<span class="path">${named(file.path)}</span>${delta(file.plus, file.minus)}` }))
-    this.picker.open(anchor, { title: 'Go to a file', options, picked: this.file ? [this.file] : [], align: 'start', wide: true, done: (path) => this.toFile(path ?? this.file) })
+    this.picker.open(anchor, { title: 'Go to a file', options, picked: this.file ? [this.file] : [], wide: true, done: (path) => this.toFile(path ?? this.file) })
   }
 
   // toLine shows the line of a conversation among the changes.
@@ -761,13 +761,14 @@ export class Page {
   // rebase asks for another branch a pull request goes into.
   rebase(pull) {
     this.branches()
+    const { host, slug: repo } = this.desk.repo
     const anchor = document.querySelector('.top .branch') ?? document.body
     const option = ({ name }) => ({ id: name, words: name, shows: html`<b>${name}</b>` })
     const offer = () => {
       const { remote = [], busy, trouble } = this.known
       return { options: remote.filter(({ name }) => name !== pull.head).map(option), empty: busy ? 'Reading the branches' : trouble ?? 'There is no other branch', find: this.finds(option) }
     }
-    this.picker.open(anchor, { title: 'The branch it goes into', offer, picked: [pull.base], done: (base) => base && this.act('pr-base', { number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
+    this.picker.open(anchor, { title: 'The branch it goes into', offer, picked: [pull.base], done: (base) => base && this.act('pr-base', { host, repo, number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
   }
 
   // ---- what a text names

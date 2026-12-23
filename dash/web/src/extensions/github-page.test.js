@@ -236,7 +236,7 @@ describe('a pull request', () => {
     await key(document.body, 'l')
     await pick('urgent')
     press('Apply', $('#picker'))
-    await until(() => expect(last()).toBe('gh pr edit 31 --add-label urgent --remove-label '))
+    await until(() => expect(last()).toBe('gh issue edit 31 --add-label urgent --remove-label '))
     await quiet()
     await key(document.body, 'q')
     expect(words($('#picker h2'))).toBe('Ask for a review')
@@ -250,6 +250,44 @@ describe('a pull request', () => {
     expect(words($('#picker h2'))).toBe('Assigned to')
     await key(document.body, 'o')
     expect(shop.bridge.ui.openUrl).toHaveBeenLastCalledWith({ url: 'https://github.com/lantern/shop/issues/16' })
+  })
+
+  it('asks people and teams for a review, and others no longer', async () => {
+    await open({ before: ({ world }) => (world.pull(31).asked = ['mira', '@design']) })
+    await pull(31)
+    const tick = (name) => press($$('#picker [role=option]').find((el) => words(el).startsWith(name)))
+    const asks = (method, people) => `gh api --hostname github.com --method ${method} repos/lantern/shop/pulls/31/requested_reviewers --input - --jq .html_url <<< ${JSON.stringify(people)}`
+    await key(document.body, 'q')
+    await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(2))
+    expect($$('#picker [aria-selected=true]').map(words)).toEqual(['design', expect.stringMatching(/^MI ?mira/)])
+    tick('design')
+    tick('OK')
+    press('Apply', $('#picker'))
+    await until(() => expect(shop.asked).toEqual([asks('POST', { reviewers: ['okan'] }), asks('DELETE', { reviewers: [], team_reviewers: ['design'] })]))
+    expect(shop.world.pull(31).asked).toEqual(['mira', 'okan'])
+    await until(() => expect(words($('.facts section'))).toMatch(/okan/))
+    // Who says no to the first of the two is not asked about the second.
+    await key(document.body, 'q')
+    tick('OK')
+    tick('JU')
+    shop.refuse = true
+    const before = shop.bridge.act.mock.calls.filter(([action]) => action === 'pr-reviewers').length
+    press('Apply', $('#picker'))
+    await drawn()
+    await drawn()
+    expect(shop.bridge.act.mock.calls.filter(([action]) => action === 'pr-reviewers')).toHaveLength(before + 1)
+  })
+
+  it('takes a label with a comma in its name for one', async () => {
+    await open({ before: ({ world }) => world.data.labels.push({ name: 'good, "first" one', color: '7057ff', about: '' }) })
+    await pull(31)
+    await key(document.body, 'l')
+    await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(0))
+    press($$('#picker [role=option]').find((el) => words(el).startsWith('good, ')))
+    press($$('#picker [role=option]').find((el) => words(el).startsWith('urgent')))
+    press('Apply', $('#picker'))
+    await until(() => expect(last()).toBe('gh issue edit 31 --add-label "good, ""first"" one",urgent --remove-label '))
+    expect(shop.world.pull(31).labels.slice(-2)).toEqual(['good, "first" one', 'urgent'])
   })
 
   it('is merged once nothing stands between, and shows what does until then', async () => {
@@ -370,7 +408,7 @@ describe('the changes', () => {
     press('Send the review')
     await until(() => expect(shop.asked).toHaveLength(1))
     const [line_, body] = last().split(' <<< ')
-    expect(line_).toBe('gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews --input -')
+    expect(line_).toBe('gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews --input - --jq .html_url')
     expect(JSON.parse(body)).toMatchObject({ event: 'REQUEST_CHANGES', body: 'One thing before it goes in.', comments: [{ path: 'src/checkout/pay.ts', line: 19, side: 'RIGHT', body: 'With a 502?' }] })
     await until(() => expect(window.desk.hasDraft({ kind: 'pr', number: 31 })).toBe(false))
     expect($('#review-panel').opened).toBe(false)

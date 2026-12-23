@@ -469,16 +469,23 @@
     },
     "pr-update": {
       "title": "Bring the pull request's branch up to date",
-      "run": ["gh", "pr", "update-branch", "{number}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" } },
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PUT", "repos/{repo}/pulls/{number}/update-branch", "-f", "expected_head_sha={sha}", "--jq", ".message"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" }
+      },
       "changes": true,
       "cwd": "project",
       "timeout": 120
     },
     "pr-base": {
       "title": "Change the branch the pull request goes into",
-      "run": ["gh", "pr", "edit", "{number}", "--base", "{base}"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/pulls/{number}", "-f", "base={base}", "--jq", ".html_url"],
       "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
         "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
         "base": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$", "title": "Into" }
       },
@@ -496,17 +503,14 @@
     },
     "pr-reviewers": {
       "title": "Change who reviews the pull request",
-      "run": ["gh", "pr", "edit", "{number}", "--add-reviewer", "{add}", "--remove-reviewer", "{remove}"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "{method}", "repos/{repo}/pulls/{number}/requested_reviewers", "--input", "-", "--jq", ".html_url"],
+      "stdin": "people",
       "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
         "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
-        "add": {
-          "pattern": "^$|^(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?)(,(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?))*$",
-          "title": "Ask"
-        },
-        "remove": {
-          "pattern": "^$|^(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?)(,(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?))*$",
-          "title": "No longer ask"
-        }
+        "method": { "pattern": "^(POST|DELETE)$", "title": "Ask or no longer" },
+        "people": { "pattern": "^\\{[\\s\\S]+\\}$", "title": "People and teams" }
       },
       "changes": true,
       "cwd": "project",
@@ -514,7 +518,7 @@
     },
     "pr-approve": {
       "title": "Approve the pull request",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=APPROVE", "-F", "body=@-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=APPROVE", "-F", "body=@-", "--jq", ".html_url"],
       "stdin": "body",
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
@@ -529,7 +533,7 @@
     },
     "pr-refuse": {
       "title": "Ask for changes to the pull request",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=REQUEST_CHANGES", "-F", "body=@-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=REQUEST_CHANGES", "-F", "body=@-", "--jq", ".html_url"],
       "stdin": "body",
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
@@ -544,7 +548,7 @@
     },
     "pr-review": {
       "title": "Send the review",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "--input", "-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "--input", "-", "--jq", ".html_url"],
       "stdin": "review",
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
@@ -558,7 +562,7 @@
     },
     "thread-reply": {
       "title": "Answer the review comment",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/comments/{comment}/replies", "-F", "body=@-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/comments/{comment}/replies", "-F", "body=@-", "--jq", ".html_url"],
       "stdin": "body",
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
@@ -670,10 +674,9 @@
     },
     "title": {
       "title": "Change its title",
-      "run": ["gh", "{noun}", "edit", "{number}", "--title", "{title}"],
+      "run": ["gh", "issue", "edit", "{number}", "--title", "{title}"],
       "fields": {
-        "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" },
-        "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
         "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" }
       },
       "changes": true,
@@ -682,11 +685,10 @@
     },
     "body": {
       "title": "Change its description",
-      "run": ["gh", "{noun}", "edit", "{number}", "--body-file", "-"],
+      "run": ["gh", "issue", "edit", "{number}", "--body-file", "-"],
       "stdin": "body",
       "fields": {
-        "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" },
-        "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
         "body": { "pattern": "^[\\s\\S]*$", "title": "Description" }
       },
       "changes": true,
@@ -695,10 +697,9 @@
     },
     "labels": {
       "title": "Change its labels",
-      "run": ["gh", "{noun}", "edit", "{number}", "--add-label", "{add}", "--remove-label", "{remove}"],
+      "run": ["gh", "issue", "edit", "{number}", "--add-label", "{add}", "--remove-label", "{remove}"],
       "fields": {
-        "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" },
-        "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
         "add": { "pattern": "^[^\\n\\r]{0,1000}$", "title": "Add" },
         "remove": { "pattern": "^[^\\n\\r]{0,1000}$", "title": "Take off" }
       },
@@ -708,10 +709,9 @@
     },
     "assignees": {
       "title": "Change who has it",
-      "run": ["gh", "{noun}", "edit", "{number}", "--add-assignee", "{add}", "--remove-assignee", "{remove}"],
+      "run": ["gh", "issue", "edit", "{number}", "--add-assignee", "{add}", "--remove-assignee", "{remove}"],
       "fields": {
-        "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" },
-        "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
         "add": {
           "pattern": "^$|^(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?)(,(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?))*$",
           "title": "Assign"
@@ -727,10 +727,9 @@
     },
     "milestone-set": {
       "title": "Set its milestone",
-      "run": ["gh", "{noun}", "edit", "{number}", "--milestone", "{milestone}"],
+      "run": ["gh", "issue", "edit", "{number}", "--milestone", "{milestone}"],
       "fields": {
-        "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" },
-        "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
         "milestone": { "pattern": "^[^\\n\\r]{1,250}$", "title": "Milestone" }
       },
       "changes": true,
@@ -739,15 +738,15 @@
     },
     "milestone-none": {
       "title": "Take it out of its milestone",
-      "run": ["gh", "{noun}", "edit", "{number}", "--milestone="],
-      "fields": { "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" }, "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" } },
+      "run": ["gh", "issue", "edit", "{number}", "--milestone="],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" } },
       "changes": true,
       "cwd": "project",
       "timeout": 120
     },
     "comment-edit": {
       "title": "Change the comment",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/{where}/comments/{comment}", "-F", "body=@-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/{where}/comments/{comment}", "-F", "body=@-", "--jq", ".html_url"],
       "stdin": "body",
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
@@ -776,7 +775,7 @@
     },
     "milestone-new": {
       "title": "Make a milestone",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/milestones", "--input", "-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/milestones", "--input", "-", "--jq", ".html_url"],
       "stdin": "milestone",
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
@@ -789,7 +788,7 @@
     },
     "milestone-edit": {
       "title": "Change the milestone",
-      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/milestones/{number}", "--input", "-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/milestones/{number}", "--input", "-", "--jq", ".html_url"],
       "stdin": "milestone",
       "fields": {
         "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
@@ -1088,7 +1087,7 @@
       "fields": {
         "title": "What it is about, in a few words",
         "body": "The issue, in Markdown",
-        "labels": "Labels the repository has, with commas between them; empty for none",
+        "labels": "Labels the repository has, with commas between them, one that has a comma itself in double quotes; empty for none",
         "assignees": "Who has it, with commas between them; @me is the person; empty for nobody",
         "milestone": "An open milestone, by its title; empty for none"
       }
@@ -1115,23 +1114,22 @@
       "action": "title",
       "title": "Change a title",
       "description": "Changes the title of a pull request or an issue.",
-      "fields": { "noun": "pr for a pull request, issue for an issue", "number": "Its number", "title": "The new title" }
+      "fields": { "number": "The number of the pull request or issue", "title": "The new title" }
     },
     "edit_description": {
       "action": "body",
       "title": "Change a description",
       "description": "Puts another description in place of a pull request's or an issue's. Read the old one first and keep what is still true.",
-      "fields": { "noun": "pr for a pull request, issue for an issue", "number": "Its number", "body": "All of the new description, in Markdown" }
+      "fields": { "number": "The number of the pull request or issue", "body": "All of the new description, in Markdown" }
     },
     "edit_labels": {
       "action": "labels",
       "title": "Change the labels",
       "description": "Puts labels on a pull request or an issue, and takes others off. Only labels that the repository has (choices).",
       "fields": {
-        "noun": "pr for a pull request, issue for an issue",
-        "number": "Its number",
-        "add": "Labels to put on, with commas between them; empty for none",
-        "remove": "Labels to take off, with commas between them; empty for none"
+        "number": "The number of the pull request or issue",
+        "add": "Labels to put on, with commas between them, one that has a comma itself in double quotes; empty for none",
+        "remove": "Labels to take off, likewise; empty for none"
       }
     },
     "edit_assignees": {
@@ -1139,8 +1137,7 @@
       "title": "Change who has it",
       "description": "Gives a pull request or an issue to people, and takes it from others.",
       "fields": {
-        "noun": "pr for a pull request, issue for an issue",
-        "number": "Its number",
+        "number": "The number of the pull request or issue",
         "add": "Who gets it, with commas between them; @me is the person; empty for nobody",
         "remove": "Who no longer has it, with commas between them; empty for nobody"
       }
@@ -1149,7 +1146,7 @@
       "action": "milestone-set",
       "title": "Set the milestone",
       "description": "Puts a pull request or an issue into a milestone.",
-      "fields": { "noun": "pr for a pull request, issue for an issue", "number": "Its number", "milestone": "An open milestone, by its title" }
+      "fields": { "number": "The number of the pull request or issue", "milestone": "An open milestone, by its title" }
     },
     "create_milestone": {
       "action": "milestone-new",
@@ -1164,11 +1161,13 @@
     "ask_reviewers": {
       "action": "pr-reviewers",
       "title": "Ask for a review",
-      "description": "Asks people to review a pull request, or no longer asks them.",
+      "description": "Asks people or teams to review a pull request, or no longer asks them.",
       "fields": {
+        "host": "The host overview gives, such as github.com",
+        "repo": "The repository, owner/name",
         "number": "The number of the pull request",
-        "add": "Who to ask, with commas between them; empty for nobody",
-        "remove": "Who is no longer asked, with commas between them; empty for nobody"
+        "method": "POST to ask them, DELETE to no longer ask them",
+        "people": "JSON: {\"reviewers\": [\"okan\"], \"team_reviewers\": [\"design\"]}: people by their login, teams by the last part of their name. reviewers is always there, empty where only teams are meant"
       }
     },
     "mark_ready": {

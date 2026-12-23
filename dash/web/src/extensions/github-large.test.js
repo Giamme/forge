@@ -594,15 +594,36 @@ describe('odd things', () => {
     expect($$('.row-title b').map(words)).toEqual(expect.arrayContaining(['إصلاح سلة التسوق', 'No title']))
   })
 
-  it('an old gh reads all of it, and says what it is too old for', async () => {
+  it('an old gh reads all of it, and changes all of it', async () => {
     await open()
     shop.world.data.mode = 'old'
     window.desk.refresh()
     await quiet()
     await pull(29)
     expect([window.desk.trouble, window.desk.stateOf().trouble]).toEqual([null, null])
-    await window.page.act('pr-update', { number: '29' })
-    await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalledWith({ title: 'This gh is too old for that', description: 'Update gh, then try again. It said: unknown command "update-branch" for "gh pr"', lamp: 'red' }))
+    const [one, all, sha] = [{ number: '29' }, { host: 'github.com', repo: 'lantern/shop' }, window.desk.item().sha]
+    shop.world.pull(29).behind = true
+    const changes = {
+      title: { ...one, title: 'Search at each letter' },
+      body: { ...one, body: 'Finds while one types.' },
+      labels: { ...one, add: 'urgent', remove: 'search' },
+      assignees: { ...one, add: 'okan', remove: '' },
+      'milestone-set': { ...one, milestone: '1.4 Checkout' },
+      'milestone-none': one,
+      'pr-base': { ...all, ...one, base: 'chore/deps' },
+      'pr-reviewers': { ...all, ...one, method: 'POST', people: '{"reviewers":["june"]}' },
+      'pr-draft': one,
+      'pr-ready': one,
+      'pr-update': { ...all, ...one, sha },
+      'pr-close': { ...one, comment: 'Later' },
+      reopen: { ...one, noun: 'pr' },
+      comment: { ...one, noun: 'pr', body: 'It is back' },
+    }
+    for (const [action, fields] of Object.entries(changes)) await window.page.act(action, fields, action)
+    expect(shop.bridge.ui.toast.mock.calls.map(([{ title, description, lamp }]) => [title, lamp, description])).toEqual(Object.keys(changes).map((name) => [name, 'green', undefined]))
+    expect(shop.world.pull(29)).toMatchObject({ title: 'Search at each letter', base: 'chore/deps', asked: ['june'], milestone: null, body: 'Finds while one types.' })
+    // Nobody is asked to update gh for a command that another one does as well.
+    expect(shop.asked.join('\n')).not.toMatch(/gh pr (edit|update-branch)/)
   })
 
   it('an organization that asks who they are gets a key that leads there', async () => {

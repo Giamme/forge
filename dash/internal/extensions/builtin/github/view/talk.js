@@ -49,7 +49,7 @@ function earlier(page, item) {
 function said(page, item, entry) {
   const { desk } = page
   const editing = page.editing[entry.id]
-  const ticks = entry.opening && entry.mine && !desk.locked && ((event) => page.act('body', { noun: item.kind, number: String(item.number), body: event.detail.text }))
+  const ticks = entry.opening && entry.mine && !desk.locked && ((event) => page.act('body', { number: String(item.number), body: event.detail.text }))
   if (entry.hidden && !page.on(`hidden ${entry.id}`)) return html`<div class="event"><span>${icon('eye-off', 14)}</span><p>A comment of <b>${entry.who}</b> is hidden: ${entry.hidden}. <button type="button" class="words" @click=${() => page.flag(`hidden ${entry.id}`, true)}>Show it</button></p></div>`
   const more = tool('ellipsis', 'More', (event) => sayMenu(page, item, entry, event.currentTarget), { size: 15 })
   const words = html`${editing ? editor(page, item, entry, editing) : entry.body.trim() ? prose(page, entry.body, { task: ticks || null }) : html`<p class="fd-caption">${entry.opening ? 'No description.' : 'No words.'}</p>`}
@@ -87,7 +87,7 @@ function editor(page, item, entry, { text, was }) {
   const { id } = entry
   const save = async () => {
     const where = { host: desk.repo.host, repo: desk.repo.slug, where: entry.thread ? 'pulls' : 'issues', comment: String(entry.number) }
-    const done = entry.opening ? await page.act('body', { noun: item.kind, number: String(item.number), body: text }, 'The description is changed') : await page.act('comment-edit', { ...where, body: text }, 'The comment is changed')
+    const done = entry.opening ? await page.act('body', { number: String(item.number), body: text }, 'The description is changed') : await page.act('comment-edit', { ...where, body: text }, 'The comment is changed')
     if (done !== null) page.edit(id, null, item)
   }
   return writer(page, {

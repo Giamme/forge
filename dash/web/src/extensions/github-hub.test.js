@@ -14,6 +14,7 @@ import { Ticks } from '../../../internal/extensions/builtin/github/hub/ticks.js'
 import { branchesFor, branchesOfRun, findingLine, goalOf, issueFrom, issuesNamed, loneRuns, pullOfRun, runsHere, runsOfPull, runState } from '../../../internal/extensions/builtin/github/hub/ties.js'
 import { ago, due, inBytes, initials, lasted, listed, plural } from '../../../internal/extensions/builtin/github/hub/words.js'
 import { fakeBridge } from './fake-bridge.js'
+import { manifestOf } from './github-world.js'
 
 describe('times and counts', () => {
   const now = Date.parse('2026-12-22T12:00:00Z')
@@ -98,6 +99,13 @@ describe('gh', () => {
     })
     expect(await gh.read('repo')).toEqual({ ok: true })
     expect(await gh.change('no')).toBeNull()
+  })
+
+  it('gives the address of what was changed, not all that GitHub answers: the app shows it to the person', () => {
+    const { actions } = manifestOf('github')
+    const sends = Object.entries(actions).filter(([, { changes, run }]) => changes && run[1] === 'api' && !run.includes('graphql') && !run.includes('DELETE'))
+    expect(sends.length).toBeGreaterThan(8)
+    expect(sends.filter(([, { run }]) => run.at(-2) !== '--jq').map(([name]) => name)).toEqual([])
   })
 
   it('says what is wrong in words, from what gh really writes', () => {
@@ -233,6 +241,7 @@ describe('a pull request', () => {
     const passed = [{ name: 'lint', lamp: 'green' }]
     expect(whyOf({ ...into(null, lint, talks), checks: passed, threads: [{ done: false }, { done: true }] }, 'ada')).toEqual(['unit has not reported yet', '1 conversation on its lines has to be resolved'])
     expect(whyOf({ ...into(null), merge: { able: 'MERGEABLE', state: 'BEHIND' } }, 'ada')).toEqual(['it has to be brought up to date with main'])
+    expect(whyOf({ ...into(null), merge: { able: 'UNKNOWN', state: 'UNKNOWN' } }, 'ada')).toEqual(['GitHub is still looking for conflicts'])
     expect(whyOf(into(null), 'ada')).toEqual(['a rule of main holds it back'])
     expect(whyOf({ ...into(null), queue: 'has' }, 'ada')).toEqual(['nothing holds it back'])
     expect([held(into(null)), held({ ...into(null), queue: 'has' }), held(pullOf(listed12))]).toEqual([true, false, false])

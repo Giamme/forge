@@ -76,7 +76,7 @@ describe('the overview', () => {
     press('Approve')
     await until(() => expect(shop.asked).toHaveLength(1))
     const [line, body] = last().split(' <<< ')
-    expect(line).toBe('gh api --hostname github.com --method POST repos/lantern/shop/actions/runs/9013/pending_deployments --input -')
+    expect(line).toBe('gh api --hostname github.com --method POST repos/lantern/shop/actions/runs/9013/pending_deployments --input - --jq .[].environment')
     expect(JSON.parse(body)).toEqual({ environment_ids: [expect.any(Number)], state: 'approved', comment: 'Approved' })
   })
 

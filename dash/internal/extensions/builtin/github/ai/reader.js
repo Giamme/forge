@@ -5,11 +5,13 @@ import { readFailed } from '../hub/failed.js'
 import { Gh, Trouble, troubleIn } from '../hub/gh.js'
 import { keptOf } from '../hub/kept.js'
 import { between, findChoices, findIn, laid, longer, readBranches, readChanges, readChecks, readChoices, readEarlier, readFile, readIssue, readKind, readList, readLocal, readLone, readMilestone, readMilestones, readMore, readParts, readPull, readRepo, readWaits } from '../hub/read.js'
+import { unsettled } from '../hub/next.js'
 import { runsHere } from '../hub/ties.js'
 
 const YOUNG = 10_000 // ms a list is given again
 const SLOW = 5 * 60_000 // the same for what seldom changes
 const MOST_PARTS = 50 // of a conversation, a hundred comments each
+const PACES = [1500, 3000] // ms until GitHub is asked again whether a pull request conflicts
 
 export class Readers {
   constructor() {
@@ -95,6 +97,11 @@ class Reader {
     const [repo, is] = await Promise.all([this.repo(), kind ?? this.kindOf(number)])
     const parts = readParts(this.gh, repo, is, number)
     let item = await (is === 'pr' ? readPull : readIssue)(this.gh, repo, number)
+    for (const ms of PACES) {
+      if (!unsettled(item)) break
+      await new Promise((done) => setTimeout(done, ms))
+      item = await readPull(this.gh, repo, number)
+    }
     for (let i = 0; i < MOST_PARTS && (item.before.comments || item.before.reviews); i++) item = longer(item, await readEarlier(this.gh, repo, item))
     for (const [name, part] of Object.entries(parts)) item = await part.then((got) => laid(item, name, got), (error) => laid(item, name, null, troubleIn(error)))
     return item

@@ -51,7 +51,7 @@ function named(event, page, item) {
   if (event.key !== 'Enter' || event.isComposing) return
   const title = page.naming.text.trim()
   page.name(null)
-  if (title && title !== item.title) page.act('title', { noun: item.kind, number: String(item.number), title }, 'The title is changed')
+  if (title && title !== item.title) page.act('title', { number: String(item.number), title }, 'The title is changed')
 }
 
 const branch = (page, name) => html`<button type="button" class="branch" title=${`Copy ${name}`} @click=${() => page.copy(name)}>${name}</button>`

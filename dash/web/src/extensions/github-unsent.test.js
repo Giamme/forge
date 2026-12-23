@@ -78,7 +78,7 @@ describe('a review', () => {
     expect($('#review-panel fd-segmented').value).toBe('APPROVE')
     pushed()
     press('Send the review')
-    await until(() => expect(shop.asked).toEqual([`gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews -f commit_id=${sha} -f event=APPROVE -F body=@-`]))
+    await until(() => expect(shop.asked).toEqual([`gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews -f commit_id=${sha} -f event=APPROVE -F body=@- --jq .html_url`]))
     await until(() => expect(window.desk.hasDraft({ kind: 'pr', number: 31 })).toBe(false))
     expect(shop.world.pull(31).reviews.at(-1)).toMatchObject({ state: 'APPROVED', sha, body: '' })
   })

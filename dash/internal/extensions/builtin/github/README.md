@@ -62,11 +62,17 @@ A test may not call GitHub, so what follows is easily broken without a red test.
 - **Any `gh` from 2.23 on.** Older ones lack fields of `gh pr view` and commands such as `gh pr update-branch`. So the
   questions are our own, in GraphQL, with values in variables only, and what changes something uses the commands that
   all of them have. Ubuntu 24.04 has 2.45.
+- **Never `gh pr edit`.** Each one before 2.82 asks for the projects (classic) there, which GitHub took away, and stops
+  without a change. `gh issue edit` takes a pull request too; its base and its reviewers go through `gh api`.
+- **What `gh api` changes answers with an address** (`--jq .html_url`). The app shows the person what a command wrote,
+  and GitHub's own answer is up to 30 KB. When GitHub refuses, `gh` still writes all of it, with the reasons.
 - **An answer has two limits:** the 4 MB that the app takes, and the ten seconds after which GitHub gives up on a
   question. `read.js` asks for less then, and goes on from there: rows of a list, comments, threads, the files of a
   change. `restOf` counts what is still missing, and the page says it.
 - **What waits for a person is asked for by itself** (`waits`), in all of the repository. The newest fifty pull requests
   of a busy one are less than a day.
+- **GitHub says some things a moment later.** It looks for conflicts only once somebody asks (`UNKNOWN`), and brings a
+  branch up to date after it has said yes. `desk.settle` asks again until it knows, a few times.
 - **The log of a failed check is read from its own job.** `gh run view --log-failed` answers only once all of the run is
   done, and downloads the logs of its every job. GitHub's store for logs gives the end of one by itself (`Range`).
 

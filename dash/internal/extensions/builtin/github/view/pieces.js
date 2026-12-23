@@ -8,7 +8,7 @@ import { carried } from '../hub/carry.js'
 import { awayOf, fits, only, parseQuery, toSearch } from '../hub/filter.js'
 import { Gh, troubleIn } from '../hub/gh.js'
 import { pullsOfRuns } from '../hub/marks.js'
-import { held, stageOf, wayInto, whyOf } from '../hub/next.js'
+import { held, stageOf, unsettled, wayInto, whyOf } from '../hub/next.js'
 import { clip, listed, plural } from '../hub/words.js'
 import { checksLamp, icon, key, label, mark, pill, tool, trouble, wait, when, who } from './bits.js'
 
@@ -222,6 +222,6 @@ forge.on('context.changed', (now) => {
 })
 forge.on('project.changed', () => onRun || read())
 forge.on('action.ended', again) // here, in GitHub's own page, or an AI's
-if (onRun) setInterval(() => document.hidden || Date.now() - at < EVERY || read(), 15_000)
+if (onRun) setInterval(() => document.hidden || Date.now() - at < (pull && unsettled(pull) ? 0 : EVERY) || read(), 15_000)
 draw()
 await read()

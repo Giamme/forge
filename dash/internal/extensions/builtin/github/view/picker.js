@@ -26,7 +26,7 @@ export class Picker {
   // words themselves. each has done told of every pick at once, with all that is picked. offer() answers options, empty
   // and find as they are now, for what is still being read (see renew), and wrong: why it could not be.
   // wide gives rows with much to say more room.
-  open(anchor, { title, offer = null, options, picked = [], many = false, each = false, empty = 'There is nothing to pick', align = 'end', wide = false, find = null, own = null, done }) {
+  open(anchor, { title, offer = null, options, picked = [], many = false, each = false, empty = 'There is nothing to pick', align = 'start', wide = false, find = null, own = null, done }) {
     clearTimeout(this.timer)
     this.el.toggleAttribute('data-wide', wide)
     Object.assign(this, { ask: { anchor, align, title, offer, options, before: new Set(picked), many, each, empty, find, own, done, ...offer?.() }, words: '', at: 0, picked: new Set(picked), found: new Set(), asking: null, unasked: false })

@@ -66,6 +66,14 @@ describe('reading', () => {
     await expect(call('read', { number: 999 })).rejects.toThrow(/999/)
   })
 
+  it('waits a moment for GitHub to say whether a pull request conflicts', async () => {
+    Object.assign(shop.world.pull(30), { conflict: true, unsure: NOW + 1000 })
+    const reading = call('read', { number: 30 })
+    await vi.waitFor(() => expect(shop.ran.some((line) => line.includes('mergeStateStatus'))).toBe(true))
+    shop.world.data.skew = 2000
+    expect(await reading).toContain('Where it stands: conflicts with main.')
+  })
+
   it('reads the changes: all, of a file by the end of its name, of a commit', async () => {
     expect(await call('changes', { number: 31 })).toContain('src/checkout/pay.ts')
     const one = await call('changes', { number: 31, file: 'pay.ts' })

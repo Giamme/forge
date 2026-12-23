@@ -245,9 +245,11 @@ export class World {
   rules = (base) => ({ approvals: 0, checks: [], threads: false, ways: null, strict: true, ...this.data.repo.rules?.[base] })
   rulesOf = (pull) => this.rules(pull.base ?? this.data.repo.base)
 
+  // unsure says that GitHub has not looked for conflicts yet since its branch or its base has moved: it takes a moment.
+  unsure = (pull) => pull.unsure > this.now(false)
   // standing says whether GitHub would merge a pull request now, in its own words.
-  standing(pull) {
-    if (pull.state) return 'UNKNOWN'
+  standing(pull, { sure = !this.unsure(pull) } = {}) {
+    if (pull.state || !sure) return 'UNKNOWN'
     if (pull.draft) return 'DRAFT'
     if (pull.conflict) return 'DIRTY'
     const { checks, threads, strict } = this.rulesOf(pull)
@@ -291,8 +293,22 @@ export class World {
     this.change()
   }
 
-  // tick moves the world on: what merges by itself does so once nothing holds it back.
+  // later has a pull request's branch brought up to date, which GitHub does a moment after it said yes.
+  later(pull) {
+    pull.due = this.now(false) + 1200
+    this.change()
+  }
+  update(pull) {
+    const title = `Merge branch '${pull.base ?? this.data.repo.base}' into ${pull.head}`
+    pull.commits.push({ sha: this.sha(), title, text: '', at: this.now(), by: this.data.me, diff: '' })
+    Object.assign(pull, { due: null, behind: false, at: this.now(), unsure: this.now(false) + 1500 })
+    this.data.runs.unshift({ id: 9100 + this.data.runs.length, flow: 'Tests', title, branch: pull.head, sha: pull.commits.at(-1).sha, event: 'pull_request', by: this.data.me, at: this.now(), jobs: { of: 'tests' } })
+    this.change()
+  }
+
+  // tick moves the world on: a branch is up to date, and what merges by itself does so once nothing holds it back.
   tick() {
+    for (const pull of this.data.pulls) if (pull.due && pull.due <= this.now(false)) this.update(pull)
     for (const pull of this.data.pulls) if (pull.auto && AT_ONCE.test(this.standing(pull))) this.merge(pull)
   }
 
@@ -449,7 +465,7 @@ function pullNode(w, pull) {
     mergeStateStatus: w.standing(pull),
     viewerCanEnableAutoMerge: mine && !pull.state && w.data.repo.auto !== false,
     baseRef: { refUpdateRule: null, rules: (args) => nodesOf(ruleNodes(w.rulesOf(pull)), args) },
-    mergeable: pull.state ? 'UNKNOWN' : pull.conflict ? 'CONFLICTING' : 'MERGEABLE',
+    mergeable: pull.state || w.unsure(pull) ? 'UNKNOWN' : pull.conflict ? 'CONFLICTING' : 'MERGEABLE',
     reviewDecision: w.decision(pull),
     reviewThreads: (args) => (args.first ? nodesOf(threadsOf(pull), args, (thread) => threadNode(w, thread, pull)) : { totalCount: threadsOf(pull).length }),
     reviewRequests: (args) => nodesOf(pull.asked, args, (login) => ({ requestedReviewer: personOf(w, login) })),
@@ -630,7 +646,8 @@ function split(args) {
   return { words, flags }
 }
 
-const names = (text) => (text ?? '').split(',').filter(Boolean)
+// names are those of one value, as gh takes them: with commas between, and in quotes where one holds a comma itself.
+const names = (text) => [...(text ?? '').matchAll(/"((?:[^"]|"")*)"|[^,]+/g)].map(([all, quoted]) => quoted?.replaceAll('""', '"') ?? all)
 
 function gh(w, args, stdin) {
   const { words, flags } = split(args)
@@ -663,20 +680,17 @@ function begin(w, one) {
   return `${w.linkOf(made)}\n`
 }
 
-function edit(w, { what, flags, stdin, isPull }) {
-  const one = of(w, isPull, what)
+// edit takes a pull request too: gh looks for either.
+function edit(w, { what, flags, stdin }) {
+  const one = w.any(what)
   const me = (login) => (login === '@me' ? w.data.me : login)
   if (flags.title !== undefined) {
     w.happened(one, 'RenamedTitleEvent', { before: one.title, after: flags.title })
     one.title = flags.title
   }
   if (flags['body-file']) one.body = stdin
-  if (flags.base) {
-    w.happened(one, 'BaseRefChangedEvent', { before: one.base ?? w.data.repo.base, after: flags.base })
-    one.base = flags.base
-  }
   for (const label of names(flags['add-label'])) {
-    if (!w.data.labels.some(({ name }) => name === label)) throw new Failed(`failed to update ${w.linkOf(one)}: '${label}' not found\nfailed to update 1 ${isPull ? 'pull request' : 'issue'}`)
+    if (!w.data.labels.some(({ name }) => name === label)) throw new Failed(`failed to update ${w.linkOf(one)}: '${label}' not found\nfailed to update 1 issue`)
     if (one.labels.includes(label)) continue
     one.labels.push(label)
     w.happened(one, 'LabeledEvent', { label })
@@ -694,18 +708,12 @@ function edit(w, { what, flags, stdin, isPull }) {
     one.people = one.people.filter((name) => name !== login)
     w.happened(one, 'UnassignedEvent', { who: login })
   }
-  for (const login of names(flags['add-reviewer'])) {
-    if (one.asked.includes(login)) continue
-    one.asked.push(login)
-    w.happened(one, 'ReviewRequestedEvent', { who: login })
-  }
-  if (flags['remove-reviewer']) one.asked = one.asked.filter((login) => !names(flags['remove-reviewer']).includes(login))
   if (flags.milestone) {
     const milestone = w.milestone(flags.milestone)
     one.milestone = milestone.number
     w.happened(one, 'MilestonedEvent', { milestone: milestone.title })
   }
-  if (flags['remove-milestone']) {
+  if (flags['remove-milestone'] || flags.milestone === '') {
     w.happened(one, 'DemilestonedEvent', { milestone: milestoneOf(w, one)?.title ?? '' })
     one.milestone = null
   }
@@ -757,7 +765,7 @@ const COMMANDS = {
     if (flags['disable-auto']) return ((pull.auto = false), w.change(), '')
     if (flags['match-head-commit'] !== pull.commits.at(-1).sha) throw new Failed(`GraphQL: Head branch was modified. Review and try the merge again. (${flags.auto ? 'enablePullRequestAutoMerge' : 'mergePullRequest'})`)
     if (w.data.repo.queue) return ((pull.queued = true), w.change(), '')
-    const standing = w.standing(pull)
+    const standing = w.standing(pull, { sure: true })
     const how = ['squash', 'merge', 'rebase'].find((one) => flags[one])
     if (standing === 'DRAFT') throw new Failed('GraphQL: Pull Request is still a draft (mergePullRequest)')
     if (!w.data.repo.methods.includes(how) || !(w.rulesOf(pull).ways ?? [how]).includes(how)) throw new Failed(`GraphQL: ${{ squash: 'Squash merges', merge: 'Merge commits', rebase: 'Rebase merges' }[how]} are not allowed on this repository. (mergePullRequest)`)
@@ -776,8 +784,11 @@ const COMMANDS = {
     w.happened(pull, flags.undo ? 'ConvertToDraftEvent' : 'ReadyForReviewEvent')
     return ''
   },
-  'pr update-branch': (w, { what }) => ((w.pull(what).behind = false), w.change(), '✓ PR branch updated\n'),
-  'pr edit': edit,
+  'pr update-branch': (w, { what }) => (w.later(w.pull(what)), '✓ PR branch updated\n'),
+  // Every gh before 2.82 asks for the projects (classic) here, whatever is edited. GitHub took those away, and gh stops.
+  'pr edit': () => {
+    throw new Failed('GraphQL: Projects (classic) is being deprecated in favor of the new Projects experience, see: https://github.blog/changelog/2024-05-23-sunset-notice-projects-classic/. (repository.pullRequest.projectCards)')
+  },
   'issue edit': edit,
   'pr close': close,
   'issue close': close,
@@ -820,6 +831,7 @@ function review(w, pull, { event, commit_id: sha, body: words = '', comments = [
   pull.asked = pull.asked.filter((login) => login !== w.data.me)
   pull.at = w.now()
   w.change()
+  return JSON.stringify({ id: w.id(), user: { login: w.data.me }, body: words, state: VERDICTS[event], html_url: `${w.linkOf(pull)}#pullrequestreview-${w.data.ids}`, commit_id: sha })
 }
 
 // ---- gh api
@@ -856,6 +868,7 @@ const milestoneRest = (w) => (one) => {
   const of = [...w.data.issues, ...w.data.pulls].filter(({ milestone }) => milestone === one.number)
   return { number: one.number, title: one.title, description: one.about, state: one.state, due_on: one.due, updated_at: one.at, closed_at: one.closed ?? null, html_url: `${w.url}/milestone/${one.number}`, open_issues: of.filter(({ state }) => !state).length, closed_issues: of.filter(({ state }) => state).length }
 }
+const pullRest = (w, pull) => JSON.stringify({ number: pull.number, html_url: w.linkOf(pull), title: pull.title, body: pull.body, state: 'open' })
 const fileRest = ({ path, from, status, additions, deletions, patch }) => ({ filename: path, previous_filename: from === path ? undefined : from, status, additions, deletions, patch })
 
 const findComment = (w, id) => {
@@ -921,22 +934,53 @@ const ROUTES = [
     const commits = pull ? pull.commits : commitsOf(branch)
     return JSON.stringify({ ahead_by: commits.length, behind_by: 0, commits: commits.map(({ sha, title, text, at }) => ({ sha, commit: { message: [title, text].filter(Boolean).join('\n\n'), committer: { date: at } } })), files: filesIn(pull?.diff ?? branch.diff).map(fileRest) })
   }],
-  ['POST', /^pulls\/(\d+)\/reviews$/, (w, [number], { read }) => {
-    review(w, w.pull(number), read)
-    return '{}'
+  ['PATCH', /^pulls\/(\d+)$/, (w, [number], { read: { base } }) => {
+    const pull = w.pull(number)
+    if (!branchesOf(w).some(({ name }) => name === base) && base !== w.data.repo.base) throw refused(`Proposed base branch '${base}' was not found`)
+    w.happened(pull, 'BaseRefChangedEvent', { before: pull.base ?? w.data.repo.base, after: base })
+    Object.assign(pull, { base, unsure: w.now(false) + 1500 })
+    return pullRest(w, pull)
   }],
+  ['PUT', /^pulls\/(\d+)\/update-branch$/, (w, [number], { read }) => {
+    const pull = w.pull(number)
+    if (read.expected_head_sha !== pull.commits.at(-1).sha) throw refused('expected head sha didn’t match current head ref.')
+    if (!pull.behind) throw refused('There are no new commits on the base branch.')
+    w.later(pull)
+    return JSON.stringify({ message: 'Updating pull request branch.', url: w.linkOf(pull) })
+  }],
+  // Teams are asked by the last part of their name, apart from people.
+  ['POST', /^pulls\/(\d+)\/requested_reviewers$/, (w, [number], { read: { reviewers = [], team_reviewers: teams = [] } }) => {
+    const pull = w.pull(number)
+    const known = [...w.data.people.map(({ login }) => login), ...Object.keys(w.data.teams ?? {}).map((slug) => `@${slug}`)]
+    const wanted = [...reviewers, ...teams.map((slug) => `@${slug}`)]
+    if (wanted.some((one) => !known.includes(one))) throw refused(`Reviews may only be requested from collaborators. One or more of the users or teams you specified is not a collaborator of the ${w.slug} repository.`)
+    if (wanted.includes(pull.by)) throw refused('Review cannot be requested from pull request author.')
+    for (const who of wanted.filter((one) => !pull.asked.includes(one))) {
+      pull.asked.push(who)
+      w.happened(pull, 'ReviewRequestedEvent', { who })
+    }
+    return pullRest(w, pull)
+  }],
+  ['DELETE', /^pulls\/(\d+)\/requested_reviewers$/, (w, [number], { read: { reviewers, team_reviewers: teams = [] } }) => {
+    if (!reviewers) throw new Failed('gh: Invalid request.\n\n"reviewers" wasn\'t supplied. (HTTP 422)', 1, '{"message":"Invalid request.\\n\\n\\"reviewers\\" wasn\'t supplied.","status":"422"}')
+    const pull = w.pull(number)
+    pull.asked = pull.asked.filter((one) => !reviewers.includes(one) && !teams.includes(one.slice(1)))
+    w.change()
+    return pullRest(w, pull)
+  }],
+  ['POST', /^pulls\/(\d+)\/reviews$/, (w, [number], { read }) => review(w, w.pull(number), read)],
   ['POST', /^pulls\/(\d+)\/comments\/(\d+)\/replies$/, (w, [number, id], { read }) => {
     const { one, list } = findComment(w, id)
     list.push({ by: w.data.me, at: w.now(), body: read.body })
     one.at = w.now()
     w.change()
-    return JSON.stringify({ number: Number(number) })
+    return JSON.stringify({ id: list.at(-1).id, html_url: `${w.linkOf(w.pull(number))}#discussion_r${list.at(-1).id}` })
   }],
-  ['PATCH', /^(?:issues|pulls)\/comments\/(\d+)$/, (w, [id], { read }) => {
-    const { list, at } = findComment(w, id)
+  ['PATCH', /^(issues|pulls)\/comments\/(\d+)$/, (w, [kind, id], { read }) => {
+    const { one, list, at } = findComment(w, id)
     Object.assign(list[at], { body: read.body, edited: true })
     w.change()
-    return '{}'
+    return JSON.stringify({ id: Number(id), body: read.body, html_url: `${w.linkOf(one)}#${kind === 'pulls' ? 'discussion_r' : 'issuecomment-'}${id}` })
   }],
   ['DELETE', /^(?:issues|pulls)\/comments\/(\d+)$/, (w, [id]) => {
     const { list, at } = findComment(w, id)

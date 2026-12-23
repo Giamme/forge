@@ -95,7 +95,7 @@ export function checkOf(raw, i = 0) {
 const DECISION = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', REVIEW_REQUIRED: 'review' }
 const VERDICT = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', COMMENTED: 'comment', DISMISSED: 'dismissed', PENDING: 'pending' }
 
-const askedOf = (raw) => nodes(raw.reviewRequests).map(({ requestedReviewer: one }) => one?.login || one?.slug).filter(Boolean)
+const askedOf = (raw, of = (one) => one?.login || one?.slug) => nodes(raw.reviewRequests).map(({ requestedReviewer: one }) => of(one)).filter(Boolean)
 
 // slugOf is the repository an address of GitHub's leads to: lantern/shop.
 const slugOf = (url) => /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\//.exec(url ?? '')?.[1] ?? null
@@ -145,7 +145,7 @@ export function pullOf(raw) {
     conflict: raw.mergeable === 'CONFLICTING',
     decision: DECISION[raw.reviewDecision] ?? null,
     asked: askedOf(raw), // people and teams
-    team: nodes(raw.reviewRequests).some(({ requestedReviewer: one }) => one?.slug),
+    teams: askedOf(raw, (one) => one?.slug), // those of them that are teams
     verdicts: nodes(raw.latestOpinionatedReviews).map((one) => ({ who: loginOf(one.author), state: VERDICT[one.state] ?? 'comment' })),
     closes: closing.filter(({ away }) => !away).map(({ number }) => number),
     closesAway: closing.filter(({ away }) => away),

@@ -63,7 +63,7 @@ function pickCommit(page, pull, at) {
     { id: ALL, words: 'All commits together', shows: html`<b>All commits together</b>` },
     ...[...pull.commits].reverse().map(({ sha, title }) => ({ id: sha, words: `${sha} ${title}`, shows: html`<span class="path">${title}</span>${commit(sha)}` })),
   ]
-  page.picker.open(at, { title: 'The changes of', options, picked: [page.sha ?? ALL], align: 'start', wide: true, done: (id) => page.commit(id === ALL ? null : id) })
+  page.picker.open(at, { title: 'The changes of', options, picked: [page.sha ?? ALL], wide: true, done: (id) => page.commit(id === ALL ? null : id) })
 }
 
 // ---- the files

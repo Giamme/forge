@@ -18,7 +18,7 @@ export function withWaits(items, kind, { asked, own, todo }) {
   const further = kind === 'pr' ? [...asked, ...own] : kind === 'issue' ? todo : []
   const all = [...items, ...further.filter(({ number }) => !had.has(number) && had.add(number))]
   const wanted = new Set(asked.map(({ number }) => number))
-  if (kind === 'pr') for (const pull of all) pull.wanted = pull.team && wanted.has(pull.number)
+  if (kind === 'pr') for (const pull of all) pull.wanted = !!pull.teams?.length && wanted.has(pull.number)
   return all
 }
 export const NO_WAITS = { asked: [], own: [], todo: [], more: false, read: false }
@@ -59,6 +59,10 @@ export function wayInto(pull, repo, picked = null) {
   return [picked, repo.method].find((how) => ways.includes(how)) ?? ways[0]
 }
 
+// unsettled says that GitHub has yet to work out whether an open pull request conflicts. It does so only once somebody
+// asks, and says it a moment later to whoever asks again.
+export const unsettled = ({ state, merge }) => (state === 'open' || state === 'draft') && merge?.able === 'UNKNOWN'
+
 // whyOf says in a few words what holds a pull request back, for its row and for the overview. asked says that a review
 // by this person is waited for, to them or to somebody else.
 export function whyOf(pull, me, { asked = 'you were asked for a review' } = {}) {
@@ -75,6 +79,7 @@ export function whyOf(pull, me, { asked = 'you were asked for a review' } = {}) 
     quiet.length && `${listed(quiet)} ${quiet.length === 1 ? 'has' : 'have'} not reported yet`,
     open && `${plural(open, 'conversation')} on its lines ${open === 1 ? 'has' : 'have'} to be resolved`,
     pull.merge?.state === 'BEHIND' && `it has to be brought up to date with ${pull.base}`,
+    unsettled(pull) && 'GitHub is still looking for conflicts',
   ].filter(Boolean)
   if (why.length) return why
   if (held(pull)) return [`a rule of ${pull.base} holds it back`]

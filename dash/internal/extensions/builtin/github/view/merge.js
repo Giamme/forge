@@ -53,11 +53,13 @@ function standing(page, pull) {
     quiet.length && { lamp: 'amber', title: quiet.length === 1 ? `${quiet[0]} has not reported yet` : `${quiet.length} checks have not reported yet`, about: quiet.length === 1 ? `${base} needs it to pass.` : `${some(quiet)}. ${base} needs them to pass.` },
     pull.conflict || pull.merge.able === 'CONFLICTING'
       ? { lamp: 'red', title: `It conflicts with ${pull.base}`, about: 'The same lines were changed there. They have to be brought together on its branch first.', does: ['Check it out in a terminal', () => page.checkout(pull)] }
-      : pull.merge.able === 'UNKNOWN'
-        ? { lamp: 'amber', title: 'GitHub is still looking for conflicts' }
-        : pull.merge.state === 'BEHIND' || pull.can.update
-          ? { lamp: pull.merge.state === 'BEHIND' ? 'amber' : 'hollow-amber', title: `${base} has moved on since`, about: pull.merge.state === 'BEHIND' ? `${base} needs it to be up to date.` : '', does: pull.can.update && !desk.locked ? ['Bring it up to date', () => page.act('pr-update', { number: String(pull.number) }, 'The branch is up to date')] : null }
-          : { lamp: 'green', title: `No conflicts with ${base}` },
+      : pull.moving
+        ? { lamp: 'amber', title: `GitHub is bringing it up to date with ${base}` }
+        : pull.merge.able === 'UNKNOWN'
+          ? { lamp: 'amber', title: 'GitHub is still looking for conflicts' }
+          : pull.merge.state === 'BEHIND' || pull.can.update
+            ? { lamp: pull.merge.state === 'BEHIND' ? 'amber' : 'hollow-amber', title: `${base} has moved on since`, about: pull.merge.state === 'BEHIND' ? `${base} needs it to be up to date.` : '', does: pull.can.update && !desk.locked ? ['Bring it up to date', () => desk.update(pull)] : null }
+            : { lamp: 'green', title: `No conflicts with ${base}` },
   ].filter(Boolean)
   // GitHub knows more rules than are told here, such as signed commits. It says itself which one it is.
   const told = /^(review|changes)$/.test(pull.decision) || quiet.length || (rules.threads && open) || lacks.checks || lacks.threads || [...failed, ...running].some((check) => check.needed)

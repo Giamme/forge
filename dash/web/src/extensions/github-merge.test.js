@@ -3,7 +3,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '../../../internal/extensions/kit/controls.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, emit, item, last, press, quiet, stage, until, words } from './page-app.js'
+import { $, $$, app, button, emit, item, last, press, quiet, stage, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -108,8 +108,6 @@ describe('a pull request', () => {
     await pull(30, { about: { behind: true } })
     expect(line('main has moved on')).toEqual(['amber', 'main has moved on since', 'main needs it to be up to date.'])
     expect([own('Merge').disabled, primary()]).toEqual([true, ['Merge when ready']])
-    press('Bring it up to date')
-    await until(() => expect(own('Merge')?.disabled).toBe(false))
     await pull(30, { rules: { strict: false }, about: { behind: true } })
     expect(line('main has moved on')).toEqual(['hollow-amber', 'main has moved on since', ''])
     expect([own('Merge').disabled, primary()]).toEqual([false, ['Merge']])
@@ -141,6 +139,82 @@ describe('a pull request', () => {
     await window.desk.refresh()
     await quiet()
     expect(line('Its checks')).toEqual(['off', 'Its checks were left out', ''])
+  })
+})
+
+describe('what GitHub says a moment later', () => {
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+  const later = (ms) => (shop.world.data.skew += ms)
+  const told = () => shop.bridge.ui.toast.mock.calls.map(([{ title, description, lamp }]) => [lamp, title, description].filter(Boolean))
+  beforeEach(() => (window.desk.paces = Array(100).fill(3)))
+
+  it('is asked for again: whether it conflicts', async () => {
+    await pull(30, { about: { unsure: NOW + 1000 } })
+    expect(line('GitHub is still')).toEqual(['amber', 'GitHub is still looking for conflicts', ''])
+    expect([own('Merge').disabled, primary()]).toEqual([false, []])
+    const before = shop.ran.length
+    later(2000)
+    await until(() => expect(line('No conflicts with main')).toBeTruthy())
+    expect(primary()).toEqual(['Merge'])
+    // Only the pull request itself is read again, and no more once it is known.
+    const again = shop.ran.slice(before)
+    expect(new Set(again.map((one) => /pullRequest\(number: \$number\) \{ (\S+ \S+)/.exec(one)?.[1])).size).toBe(1)
+    await pause(30)
+    expect(shop.ran.length).toBe(before + again.length)
+  })
+
+  it('is not asked for without end', async () => {
+    window.desk.paces = [1, 1]
+    await pull(30, { about: { unsure: NOW + 1000 } })
+    const before = shop.ran.length
+    await pause(40)
+    expect([shop.ran.length, line('GitHub is still')[0]]).toEqual([before + 2, 'amber'])
+  })
+
+  it('is the branch that it brings up to date', async () => {
+    await pull(30, { about: { behind: true } })
+    const was = shop.world.pull(30).commits.at(-1).sha
+    press('Bring it up to date')
+    await until(() => expect(last()).toBe(`gh api --hostname github.com --method PUT repos/lantern/shop/pulls/30/update-branch -f expected_head_sha=${was} --jq .message`))
+    await until(() => expect(line('GitHub is bringing')).toEqual(['amber', 'GitHub is bringing it up to date with main', '']))
+    expect([button('Bring it up to date'), told()]).toEqual([undefined, [['green', 'GitHub brings #30 up to date']]])
+    later(1300)
+    await until(() => expect(line('GitHub is still looking for conflicts')).toBeTruthy())
+    expect(window.desk.item().sha).not.toBe(was)
+    later(1600)
+    await until(() => expect(line('No conflicts with main')).toBeTruthy())
+    expect(words($('.talk'))).toContain("Merge branch 'main' into fix/login")
+  })
+
+  it('is read anew for whoever comes back to it meanwhile', async () => {
+    window.desk.paces = [60_000]
+    await pull(30, { about: { behind: true } })
+    press('Bring it up to date')
+    await until(() => expect(line('GitHub is bringing')).toBeTruthy())
+    window.page.open({ kind: 'issue', number: 24 })
+    await until(() => expect(window.desk.item()).toMatchObject({ kind: 'issue', number: 24 }))
+    later(1300)
+    window.page.open({ kind: 'pr', number: 30 })
+    await until(() => expect(line('GitHub is still looking for conflicts')).toBeTruthy())
+  })
+
+  it('gives the key back where nothing came of it', async () => {
+    await pull(30, { about: { behind: true } })
+    shop.world.later = () => {}
+    window.desk.paces = [5, 5]
+    press('Bring it up to date')
+    await until(() => expect(line('GitHub is bringing')).toBeTruthy())
+    await until(() => expect(button('Bring it up to date')).toBeTruthy())
+  })
+
+  it('and says why it does not, where somebody pushed meanwhile', async () => {
+    await pull(30, { about: { behind: true } })
+    const { commits } = shop.world.pull(30)
+    commits.push({ ...commits.at(-1), sha: 'f'.repeat(40) })
+    press('Bring it up to date')
+    await until(() => expect(told()).toEqual([['red', 'It did not work', 'expected head sha didn’t match current head ref. (HTTP 422)']]))
+    await until(() => expect(window.desk.item().sha).toBe('f'.repeat(40)))
+    expect(line('main has moved on since')).toBeTruthy()
   })
 })
 
