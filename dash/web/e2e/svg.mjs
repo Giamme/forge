@@ -540,12 +540,14 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else step('a drawing of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: 'Leave out kettle' }).click()
 
-  // ---- With Design, while that is on: a drawing goes from the wall onto the project's board.
+  // ---- With Design, while that is on: a drawing goes from the wall onto the project's board. A page that is open hears
+  // that Design was turned on.
+  await goTo('#/extensions/svg/studio')
+  const wallAgain = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
   const design = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((one) => one.key === 'built-in:design')
   await app('POST', '/app/extensions/allow', { key: design.key, digest: design.digest })
   const board = spawnSync(bin, ['board', 'new', 'Label'], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 })
-  await goTo('#/extensions/svg/studio')
-  const wallAgain = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded && window.studio.design)
+  await wallAgain.waitForFunction(() => window.studio.design, null, { timeout: 10_000, polling: 100 })
   // It opens where it was left: on the drawing that was pressed on the project's page.
   const stands = await until(() => wallAgain.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first))
   await wallAgain.evaluate(() => window.studio.go('gallery'))

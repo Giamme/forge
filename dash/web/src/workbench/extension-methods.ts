@@ -214,6 +214,13 @@ function pageOf(extension: string, panel: string): ExtensionPanelDef | undefined
   return isExtensionPanel(def) && def.extensionKey && !def.chat ? def : undefined
 }
 
+// openersNow is all that ui.openers answers from, as text: once it differs, every frame hears openers.changed.
+export const openersNow = () =>
+  JSON.stringify([
+    registry.panels().flatMap((p) => (isExtensionPanel(p) ? [[p.id, p.title, p.icon, p.extensionName]] : [])),
+    listedExtensions().flatMap((e) => (e.state === 'on' && e.manifest?.app?.opens ? [[e.id, e.manifest.app.opens]] : [])),
+  ])
+
 // openAcross opens a page of another extension, about the same project. The page hears whose words the context is:
 // <extension>/<page>.
 function openAcross(env: FrameEnv, params: Params, unseen: boolean, from: string): unknown {

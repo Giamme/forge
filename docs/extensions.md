@@ -513,9 +513,9 @@ const { openers } = await forge.ui.openers({ extension: 'ci', panel: 'ci' })
 if (openers.length) button.onclick = () => forge.ui.open({ extension: 'ci', panel: 'ci', context: { run: '812', job: '4401' } })
 ```
 
-`openers` is empty while that extension is not there or off: leave the key out then. The page that opens gets
-`{context, from}`, with `from` as `github/github`. Whatever another extension sends is a wish: look it up, show
-it, and change nothing because of it.
+`openers` is empty while that extension is not there or off: leave the key out then, and ask again when you hear
+`openers.changed`. The page that opens gets `{context, from}`, with `from` as `github/github`. Whatever another
+extension sends is a wish: look it up, show it, and change nothing because of it.
 
 A page shown in a colour scheme also tells the page around it where it is, with a window message:
 `{forge: 'page', path, title}` when a page shows, `{forge: 'away', href}` for a link out of the folders,
@@ -1260,6 +1260,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 |---|---|---|
 | `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
 | `keys.changed` | none | The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser |
+| `openers.changed` | none | Another extension was turned on or off, or one of its pages came or went: ask ui.openers again |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |

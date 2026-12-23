@@ -589,6 +589,26 @@ describe('the app’s keys', () => {
   })
 })
 
+describe('the other extensions', () => {
+  it('are told of when one comes, goes or is called something else, and only then', async () => {
+    await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'op1' }, source: frame.contentWindow })))
+    const [, , [port]] = posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]]
+    const heard: string[] = []
+    port.onmessage = ({ data }: MessageEvent<{ method?: string }>) => data.method === 'openers.changed' && heard.push(data.method)
+    const panel = (title: string) => ({ panel: 'studio', title, summary: '', icon: 'blocks', role: 'main', closable: false, needsRun: false, extensionKey: 'built-in:svg' }) as const
+    act(() => registry.setExtension('svg', [panel('SVG Studio')]))
+    act(() => registry.setExtension('svg', [panel('SVG Studio')]))
+    act(() => registry.setPieces([]))
+    act(() => registry.setExtension('svg', [panel('Drawings')]))
+    act(() => registry.setExtension('svg', []))
+    await vi.waitFor(() => expect(heard).toHaveLength(3))
+    port.close()
+  })
+})
+
 describe('an extension’s actions', () => {
   const acting = () =>
     extension({
