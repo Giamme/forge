@@ -70,12 +70,16 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
     return () => element.removeEventListener(FOCUS_ENTER, entered)
   }, [frame, connection])
 
-  // The keys go into its page: at the page's first word, or once it has loaded where it says none.
+  // The keys go into its page: at the page's first word, or once it has loaded where it says none. In a window of its
+  // own, where it loads anew, it has them at once.
   useEffect(() => {
     const element = frame.current
     if (!element) return
     let stop: (() => void) | undefined
-    const here = () => void (stop ??= onPanelFocus(api.id, () => intoFrame(element)))
+    const here = () => {
+      stop ??= onPanelFocus(api.id, () => intoFrame(element))
+      if (element.ownerDocument !== document) intoFrame(element)
+    }
     for (const name of [PAGE_HERE, 'load']) element.addEventListener(name, here)
     return () => {
       for (const name of [PAGE_HERE, 'load']) element.removeEventListener(name, here)

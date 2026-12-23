@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ExtensionPrompts } from '@/components/extension-prompts'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
+import * as frameFocus from '@/lib/frame-focus'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
 import { contextOf } from './extension-frames'
@@ -102,6 +103,19 @@ describe('an extension’s frame', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
     expect(api.setRenderer).toHaveBeenCalledWith('always')
+  })
+
+  it('has the keys at once in a window of its own, where its page loads anew', async () => {
+    await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const given = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    fireEvent.load(frame)
+    expect(given).not.toHaveBeenCalled() // in the app's window it waits until one goes to it
+    const own = document.body.appendChild(document.createElement('iframe'))
+    onTestFinished(() => own.remove())
+    own.contentDocument!.body.append(frame.closest('body > *')!) // as dockview moves it
+    fireEvent.load(frame)
+    expect(given).toHaveBeenCalledExactlyOnceWith(frame)
   })
 
   it('loads its page again when the extension’s files change', async () => {
