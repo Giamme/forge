@@ -102,7 +102,7 @@ function Panels({ store, onDone }: { store: WorkbenchStore; onDone: () => void }
                       key={def.id}
                       value={def}
                       onClick={(event) => add(def, event.ctrlKey || event.metaKey)}
-                      className="flex cursor-pointer items-start gap-2.5 px-3 py-1.5 outline-none select-none data-highlighted:tile-on"
+                      className="mx-1.5 flex cursor-pointer items-start gap-2.5 rounded-key px-1.5 py-1.5 outline-none select-none data-highlighted:bg-key-hover"
                     >
                       <Icon name={def.icon} size={15} className="mt-0.5 flex-none text-muted-foreground" />
                       <span className="flex min-w-0 flex-1 flex-col">
