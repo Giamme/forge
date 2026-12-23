@@ -103,7 +103,7 @@ export class Code {
       this.path = doc.path
       this.told = ''
       this.wrong = null
-      field.scrollTo(0, 0)
+      Object.assign(field, { scrollTop: 0, scrollLeft: 0 })
     }
     field.readOnly = studio.locked
     // What stands in the field and is not read yet, or does not read, stays there.

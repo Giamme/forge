@@ -23,7 +23,8 @@ export class Inspector {
     render(studio.doc && !studio.doc.problem ? this.page() : nothing, this.el)
     // Another thing is looked at from its top.
     const of = studio.look ?? studio.picked.join('|')
-    if (this.of !== of) this.el.querySelector('.fd-scroll')?.scrollTo(0, 0)
+    const pane = this.el.querySelector('.fd-scroll')
+    if (pane && this.of !== of) pane.scrollTop = 0
     this.of = of
   }
 

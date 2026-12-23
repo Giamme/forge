@@ -20,6 +20,13 @@ export default defineConfig([
       eqeqeq: ['error', 'always'],
       'no-console': ['error', { allow: ['warn', 'error'] }],
       'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name='scrollTo'][arguments.0.value=0][arguments.1.value=0]",
+          message: 'In WebKit scrollTo(0, 0) does nothing to a box that was hidden and is shown again: set its scrollTop.',
+        },
+      ],
     },
   },
 ])

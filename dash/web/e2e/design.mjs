@@ -300,7 +300,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   // ---- By hand: words changed where they stand, then a value in the inspector. Each is a line of the file.
   const before = read('frames/f01.html')
   const written = (path, was) => until(() => read(path) !== was && read(path))
-  await frame.locator('#layers fd-tree').evaluate((tree) => tree.scrollTo(0, 0))
+  await frame.locator('#layers fd-tree').evaluate((tree) => void (tree.scrollTop = 0))
   await frame.locator('#layers [role=treeitem][data-id="f01"]').click()
   const picked = await frame.evaluate(() => window.studio.picked.map((item) => item.frame).join())
   if (picked !== 'f01') fail(`a press on a layer picked ${picked}`)
