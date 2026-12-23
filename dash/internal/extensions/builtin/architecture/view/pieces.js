@@ -120,7 +120,7 @@ function ofProject() {
     ${shot({ label: `Open the map of ${project.name}`, press: () => open('map', {}), draw: (canvas, how) => still(canvas, atlas, { ...how, only: glanceOf(atlas) }), sign, height })}
     <div>
       <p class="lead">${many(root.files, 'file')} in ${many(root.parts.filter((id) => !atlas.get(id).outside).length, 'part')}</p>
-      <p class="quiet">${[layers.length && many(layers.length, 'layer'), rules.length && many(rules.length, 'rule'), found.length ? `${many(found.length, 'thing')} worth mending` : 'nothing that needs mending'].filter(Boolean).join(' · ')}</p>
+      <p class="quiet">${[layers.length && many(layers.length, 'layer'), rules.length && many(rules.length, 'rule'), found.length ? `${many(found.length, 'thing')} worth mending` : layers.length || rules.length ? 'nothing that needs mending' : 'Nothing that needs mending'].filter(Boolean).join(' · ')}</p>
       <ul class="rows">${found.slice(0, most).map((one) => html`<li><button type="button" class="row" data-was=${one.level === 'high' ? 'bad' : ''} @click=${() => open('map', { found: one.id })}><fd-icon name=${one.kind === 'cycle' ? 'refresh-cw' : one.kind === 'rule' ? 'shield-alert' : 'activity'} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>
     </div>
   </div>`

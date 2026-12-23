@@ -102,6 +102,14 @@ export function chord(event) {
   return `${mods}${event.shiftKey && (event.key.length > 1 || /[A-Z]/i.test(event.key)) ? 'Shift ' : ''}${key}`
 }
 const ALSO = { '=': '+', '_': '-', 'Ctrl F': '/', 'Ctrl Y': 'Ctrl Shift Z', H: '0', Home: '0' }
+// placed is the key as a keyboard with Latin letters has it in that place: others write their own letters there, and some
+// write the digits only with Shift.
+function placed(event) {
+  const [, kind, key] = /^(Key|Digit)(\w)$/.exec(event.code ?? '') ?? []
+  const own = event.key.length === 1 && (kind === 'Digit' || event.key > '~')
+  return key && own ? `${event.ctrlKey || event.metaKey ? 'Ctrl ' : ''}${event.altKey ? 'Alt ' : ''}${event.shiftKey ? 'Shift ' : ''}${key}` : null
+}
+const commandOf = (said) => said && COMMANDS.find((one) => one.keys === (ALSO[said] ?? said))
 
 const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
 // With Shift they turn a map that stands up, as if one pushed its near edge that way.
@@ -110,7 +118,7 @@ const TURNS = { 'Shift ArrowLeft': { yaw: 0.26 }, 'Shift ArrowRight': { yaw: -0.
 // press carries out a key on the map; it answers whether there was something to do.
 export function press(studio, event) {
   const said = chord(event)
-  const found = COMMANDS.find((one) => one.keys === (ALSO[said] ?? said))
+  const found = commandOf(said) ?? commandOf(placed(event))
   if (found) {
     // Undo and redo wait for their turn: what there is to take back is known once the step before is over.
     if (!(found.takes ?? found.when)(studio)) return false

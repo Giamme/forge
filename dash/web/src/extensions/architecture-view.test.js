@@ -548,6 +548,24 @@ describe('keys', () => {
     expect(press(studio, key('x'))).toBe(false)
     expect(command('undo').when({ ...studio, readOnly: true })).toBe(false)
   })
+  it('are there on a keyboard with other letters, by their places, and by what they write where that says it', () => {
+    const run = vi.fn()
+    const studio = { atlas: atlasOf(), picked: [], map: { zoomIn: () => run('nearer') }, view: {}, attempt: (work) => work(), set: (view) => run(JSON.stringify(view)), tab: (id) => run(id) }
+    const seen = (event) => {
+      run.mockClear()
+      return [press(studio, event), run.mock.calls[0]?.[0]]
+    }
+    // Russian, Arabic: the letters say nothing here. French: the digits come with Shift.
+    expect(seen(key('е', { code: 'KeyT' }))).toEqual([true, '{"tests":true}'])
+    expect(seen(key('ف', { code: 'KeyT' }))).toEqual([true, '{"tests":true}'])
+    expect(seen(key('&', { code: 'Digit1' }))).toEqual([true, 'parts'])
+    expect(seen(key('é', { code: 'Digit2' }))).toEqual([true, 'changes'])
+    // Czech: the key of the 1 writes +, which is a key of its own. Dvorak: a letter is what it says, not where it is.
+    expect(seen(key('+', { code: 'Digit1' }))).toEqual([true, 'nearer'])
+    expect(seen(key('y', { code: 'KeyT' }))).toEqual([false, undefined])
+    expect(seen(key('.', { code: 'KeyE' }))).toEqual([false, undefined])
+    expect(seen(key('&', { code: 'Digit7', shiftKey: true }))).toEqual([false, undefined])
+  })
   it('take back each step they are pressed for, however quickly, and end when a held one is let go', async () => {
     const { bridge } = fakeBridge()
     const book = await Book.open(bridge)

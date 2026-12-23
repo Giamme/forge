@@ -1,6 +1,7 @@
 // The page of Architecture: the project as a map between the lists of what is on it and what is known of the thing one
 // picked. What the map shows is read and kept by view/studio.js; the parts of the page stand in view/, the model in
 // map/, the scanner in read/. The AI's tools are in background.js.
+import { isTyping, undoes } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { FOLDER, idFor } from './map/book.js'
@@ -267,7 +268,10 @@ function room({ smooth = false, fit = true } = {}) {
   const over = (key) => (key.over && key.open ? key.pane.offsetWidth : 0)
   // What is said there for a moment moves nothing.
   const low = $('code').offsetHeight + $('film').offsetHeight
-  const said = $('legend').offsetHeight ? $('map').getBoundingClientRect().bottom - $('legend').getBoundingClientRect().top : 0
+  // Where little of the map is left, what only explains it makes way.
+  const tight = $('map').clientHeight - low < 260
+  $('middle').toggleAttribute('data-low', tight)
+  const said = !tight && $('legend').offsetHeight ? $('map').getBoundingClientRect().bottom - $('legend').getBoundingClientRect().top : 0
   const top = studio.openStep ? 124 : studio.work || studio.record || (studio.compare && !studio.film.on) ? 88 : 42
   map.free = { top, bottom: Math.max(58 + low, said && said + 8), left: over(sides[0]), right: over(sides[1]), foot: Math.max(low, said) + 4 }
   if (fit) map.fits({ smooth })
@@ -275,7 +279,8 @@ function room({ smooth = false, fit = true } = {}) {
 // lies are the places of the map that something small lies over.
 function lies() {
   const box = $('map').getBoundingClientRect()
-  return [...$('strip').children, $('legend'), $('small')].map((el) => el.getBoundingClientRect()).filter(({ width, height }) => width && height).map(({ x, y, width, height }) => ({ x: x - box.x, y: y - box.y, width, height }))
+  const some = $('middle').hasAttribute('data-low') ? [] : [$('legend'), $('small')]
+  return [...$('strip').children, ...some].map((el) => el.getBoundingClientRect()).filter(({ width, height }) => width && height).map(({ x, y, width, height }) => ({ x: x - box.x, y: y - box.y, width, height }))
 }
 const watch = new ResizeObserver(() => room())
 for (const id of ['left', 'right', 'code', 'film', 'strip', 'legend']) watch.observe($(id))
@@ -363,10 +368,12 @@ function missing() {
   const { project, problem, work, atlas } = studio
   const say = (icon, title, text, more = nothing) => html`<div class="say"><fd-icon name=${icon} size="24"></fd-icon><fd-empty heading=${title} description=${text}></fd-empty>${more}</div>`
   const again = (title) => html`<button type="button" class="fd-key" @click=${() => studio.attempt(() => studio.refresh())}>${title}</button>`
+  if (project === undefined) return nothing // which one it is comes in a moment
   if (atlas) return atlas.root.parts.length ? nothing : say('waypoints', 'No code to map yet', 'The map reads JavaScript, TypeScript, Go, Python, Rust, Java, C#, Ruby, PHP and twenty more. It shows here with the first files.', again('Scan again'))
   if (!project) return say('folder', 'Pick a project', 'The map is of one project: pick it in the bar at the top, or start a run in it.')
   if (project.missing) return say('folder', 'The project’s folder is not there', `${project.root} was moved or deleted.`, again('Look again'))
   if (problem) return say(problem.icon, problem.title, problem.text, again('Try again'))
+  if (studio.fresh) return nothing
   return say('waypoints', `Reading ${project.name}`, 'The first time every file is read once. After that only what changed.', html`<fd-progress .value=${work?.share ?? null} label="Reading the project"></fd-progress>`)
 }
 
@@ -465,13 +472,12 @@ forge.on('command.run', ({ id }) => run(id))
 
 // ---- keys
 
-const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 // In the panes these keys are the control's that has the focus.
 const THEIRS = /^(Shift )?(Tab|Enter| |Home|End|Page\w+|Arrow\w+|Backspace)$/
 
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || document.querySelector('dialog[open]') || $('form').opened) return
-  if (isTyping(event.target)) {
+  if (isTyping(event.target) && !undoes(event)) {
     if (event.key === 'Escape' || (event.key === 'Enter' && event.target.tagName === 'INPUT' && !event.target.closest('fd-search'))) event.target.blur()
     return
   }

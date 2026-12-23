@@ -104,7 +104,7 @@ function stands(studio) {
     ...(studio.film.shown ? [{ title: 'The height says how large each part was', disabled: true }] : compare ? [{ title: 'In a comparison the height says how much changed', disabled: true }] : HEIGHTS.map((one) => ({ title: one.title, checked: one.value === view.height, run: () => studio.set({ height: one.value }) }))),
     null,
     { title: 'Each layer on a floor of its own', checked: view.floors && scene.layers, disabled: !scene.layers, run: () => studio.set({ floors: !view.floors }) },
-    { title: 'Look from where one did at first', icon: 'rotate-ccw', keys: '0', run: () => studio.whole() },
+    { title: 'Back to the first angle', icon: 'rotate-ccw', keys: '0', run: () => studio.whole() },
   ]
 }
 

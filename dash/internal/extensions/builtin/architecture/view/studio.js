@@ -22,6 +22,7 @@ import { againstOf, lensOf, lensOfFelt, marksOf, spotFor, spotOfFelt, spotOfPart
 const OPEN = 12 // how many files show what is in them at a time
 const READ = 160 // files of a comparison that are read to name the functions that changed
 const READING = 'Reading the project'
+const FRESH = 500 // ms before it is worth a word that a project is read
 const NEAR = 600 // files of a very large project that are read at a time where one looks closer
 const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, groups: true, every: false, minimap: true, solid: false, height: 'lines', floors: true }
 
@@ -33,7 +34,8 @@ export class Studio {
     this.view = { ...VIEW, ...Object.fromEntries(Object.entries(view).filter(([key]) => key in VIEW)) }
     this.map = null
     this.home = null // the comparison a run's page is about: one goes back to it where another page leaves one
-    this.project = null
+    this.project = undefined // not known yet: null is none
+    this.fresh = false // a project was opened this moment
     this.waits = new Set()
     this.fields = new Fields({ draw: () => this.draw(), fail: (error) => this.fail(error) })
     this.film = new Film(this) // how the project grew, while one looks at that
@@ -88,6 +90,12 @@ export class Studio {
     this.first = first
     this.fields.fresh()
     this.project = project ?? null
+    this.fresh = true
+    clearTimeout(this.soon)
+    this.soon = setTimeout(() => {
+      this.fresh = false
+      this.draw()
+    }, FRESH)
     this.draw()
     if (!project || project.missing) return
     this.desk = new Desk(this.forge, { aside: this.aside })
