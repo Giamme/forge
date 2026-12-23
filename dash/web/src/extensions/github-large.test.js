@@ -102,6 +102,22 @@ describe('what waits for a person', () => {
     await go()
     await until(() => expect(part()).toMatch(/^What waits for you1Keep the cart/))
   })
+
+  it('is not said to be nothing while the issues are still being read', async () => {
+    let go
+    const begun = open((data) => {
+      Object.assign(data, { pulls: [], issues: [{ ...data.issues.find(({ number }) => number === 24), events: [] }] })
+      limit('waits', 0, tooSlow)
+      go = slowly('issues')
+    })
+    const part = () => words($('.home section:first-child'))
+    await until(() => expect(window.desk.lists.pr.open).toBeTruthy())
+    await drawn()
+    expect(part()).toBe('What waits for you')
+    await go()
+    await begun
+    await until(() => expect(part()).toMatch(/^What waits for you1The login page forgets/))
+  })
 })
 
 describe('an answer that is too much', () => {

@@ -16,7 +16,7 @@ export function homePane(page) {
   const [pulls, issues] = [desk.openOf('pr'), desk.openOf('issue')]
   const yours = waitsForMe({ pulls, issues, me })
   // In a large repository what waits may stand far down the lists: nobody can say that nothing does before GitHub has looked.
-  const known = allKnown(waits, [lists.pr.open, lists.issue.open])
+  const known = allKnown(waits, repo.issues ? [lists.pr.open, lists.issue.open] : [lists.pr.open])
   const none = () => {
     if (known) return html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>`
     return waits.wrong && !desk.busy ? unread(page, waits.wrong, { title: 'It could not be looked for', again: () => desk.refresh() }) : wait([70, 50, 62])

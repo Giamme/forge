@@ -24,7 +24,7 @@ export const NO_WAITS = { asked: [], own: [], todo: [], more: false, read: false
 
 // allKnown says whether nothing that waits for this person can be missing: GitHub was asked for it (readWaits), or the
 // lists of open ones hold all of them.
-export const allKnown = ({ read }, lists) => read || lists.every((page) => !page?.next)
+export const allKnown = ({ read }, lists) => read || lists.every((page) => page && !page.next)
 
 // asks says whether a pull request waits for a review by me, who is signed in.
 export const asks = (pull, me) => pull.asked.includes(me) || !!pull.wanted
