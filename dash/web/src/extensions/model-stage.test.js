@@ -1,0 +1,223 @@
+// What Model's view draws, and when. A picture takes long where there is no graphics card, so nothing is drawn anew that is
+// there already, and what moves is drawn smaller once a machine shows that it is slow. The painter, which needs WebGL, is a
+// stand-in that writes down what it is told to draw, and the frames of the browser come when a test says so.
+import { afterEach, expect, it, vi } from 'vitest'
+import { Stage } from '../../../extensions/model/view/stage.js'
+import { Studio } from '../../../extensions/model/view/studio.js'
+import { project, serve, worker } from './model-kit.js'
+
+const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
+const LAMP = {
+  forge_model: 1,
+  objects: [
+    { name: 'Foot', shape: 'box' },
+    { name: 'Shade', shape: 'sphere', position: [0, 1, 0] },
+    { name: 'Cut', join: 'subtract', position: [3, 0, 0], children: [{ name: 'Block', shape: 'box' }, { name: 'Hole', shape: 'cylinder', radius: 0.2, height: 3 }] },
+  ],
+  clips: { nod: { length: 1, tracks: { Shade: { rotation: [[0, [0, 0, 0]], [1, [0, 0, 30]]] } } } },
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+// opened is a model in the view of a machine: frame(ms) has the browser come round after so long, still(ms) lets it come
+// round until the view asks for no more, and drew() is what was drawn since it was asked last.
+async function opened({ soft = false } = {}) {
+  let [now, asked, log] = [0, [], []]
+  vi.stubGlobal('requestAnimationFrame', (run) => asked.push(run))
+  vi.stubGlobal('cancelAnimationFrame', () => {})
+  const lab = project({ 'models/lamp/scene.json': JSON.stringify(LAMP) })
+  serve(lab)
+  Object.assign(lab.bridge, { worker })
+  const studio = new Studio(lab.bridge)
+  const el = document.createElement('div')
+  for (const [side, length] of [['clientWidth', 800], ['clientHeight', 600]]) Object.defineProperty(el, side, { value: length })
+  const stage = new Stage(studio, el)
+  let taken = 0
+  const painter = {
+    soft,
+    programs: 0,
+    size() {},
+    show(world, _eye, { small }, moved) {
+      Object.assign(painter, { programs: 5, last: world })
+      taken = 0
+      log.push(`${small ? 'small' : 'whole'}${moved ? '' : ', turned'}`)
+    },
+    mark(world, { picked, pointed }) {
+      if (painter.last !== world) return false
+      log.push(`marks ${[picked, pointed].map((names) => names.join('+') || 'none').join(' and ')}`)
+      return true
+    },
+    settle: (_world, _eye, _options, _budget, most) => (log.push('finer'), (taken = Math.min(taken + 4, most))),
+    warming: () => ['light', 'programs', 'picture'].map((what) => async () => void log.push(`warm: ${what}`)),
+  }
+  Object.assign(stage, { painter, problem: null })
+  studio.stage = stage
+  await studio.start(SHOP)
+  await studio.open('models/lamp')
+  await studio.builder.ready(studio.scene)
+  stage.fitTo()
+  const frame = (ms = 16) => {
+    now += ms
+    const all = asked
+    asked = []
+    for (const run of all) run(now)
+  }
+  const still = (ms = 16) => {
+    for (let i = 0; stage.frame; i++) {
+      if (i > 500) throw new Error('the view never rests')
+      frame(ms)
+    }
+  }
+  const drew = () => {
+    const was = log
+    log = []
+    return was
+  }
+  return { studio, stage, painter, frame, still, drew }
+}
+const finer = (list) => list.filter((one) => one === 'finer').length
+
+it('draws what is pointed at and picked over the picture that is there, which stays as fine as it was', async () => {
+  const { studio, stage, still, drew } = await opened()
+  still()
+  expect(drew().slice(0, 2)).toEqual(['whole', 'finer'])
+  const { done } = stage
+  studio.over = 'Foot'
+  stage.changed('picked')
+  still()
+  expect(drew()).toEqual(['marks none and Foot'])
+  studio.pick(['Foot'])
+  stage.see() // as the page does once it has drawn its lists
+  still()
+  expect(drew()).toEqual(['marks Foot and none'])
+  expect(stage.done).toBe(done)
+})
+
+it('goes on getting finer from where it was when something is pointed at meanwhile', async () => {
+  const { studio, stage, frame, still, drew } = await opened()
+  for (let i = 0; finer(drew()) === 0 && i < 50; i++) frame()
+  const { done } = stage
+  studio.over = 'Shade'
+  stage.changed('picked')
+  frame()
+  expect([stage.done, drew()]).toEqual([done, ['marks none and Shade']])
+  still()
+  expect(drew().every((one) => one === 'finer')).toBe(true)
+})
+
+it('draws the model anew for all that is another in it', async () => {
+  const { studio, stage, still, drew } = await opened()
+  const after = (change) => {
+    still()
+    drew()
+    change()
+    stage.see()
+    still()
+    return drew()[0]
+  }
+  expect(after(() => (studio.grid = !studio.grid))).toBe('whole, turned') // the shadows are as they were
+  expect(after(() => (studio.mode = 'clay'))).toBe('whole')
+  expect(after(() => studio.showClip('nod'))).toBe('whole')
+  expect(after(() => (studio.time = 0.4))).toMatch(/^whole/)
+  expect(after(() => stage.turn(20, 0))).toBe('whole, turned')
+  expect(after(() => {})).toBe('marks none and none')
+})
+
+it('has a part of a join in the picture itself while it is picked', async () => {
+  const { studio, stage, still, drew } = await opened()
+  still()
+  drew()
+  studio.pick(['Hole'])
+  still()
+  expect(drew()[0]).toMatch(/^whole/)
+  studio.pick(['Foot'])
+  still()
+  expect(drew()[0]).toMatch(/^whole/) // without it
+  studio.pick(['Shade'])
+  still()
+  expect(drew()).toEqual(['marks Shade and none'])
+  expect(stage.world.ghosts.children).toHaveLength(0)
+})
+
+it('draws the model anew when the last picture was one for somebody else', async () => {
+  const { studio, painter, still, drew } = await opened()
+  still()
+  drew()
+  painter.last = null
+  studio.pick(['Foot'])
+  still()
+  expect(drew()[0]).toMatch(/^whole/)
+})
+
+it('draws what moves at half the size where that takes long, and whole once it stands still', async () => {
+  const { stage, frame, still, drew } = await opened({ soft: true })
+  still()
+  drew()
+  expect(stage.slow).toBe(false) // the first picture had its programs to make, and says nothing
+  stage.turn(9, 0)
+  frame()
+  frame(130)
+  expect(stage.slow).toBe(true)
+  for (let i = 0; i < 3; i++) {
+    stage.turn(9, 0)
+    frame(40)
+  }
+  expect(drew()).toEqual(['whole, turned', 'small, turned', 'small, turned', 'small, turned'])
+  still()
+  expect(drew()).toEqual(['whole, turned', 'finer', 'finer', 'finer'])
+  expect(stage.slow).toBe(false) // whole pictures are quick again
+})
+
+it('gets no finer where one picture takes a quarter of a second, and never draws small with a graphics card', async () => {
+  const slow = await opened({ soft: true })
+  slow.still()
+  slow.stage.turn(9, 0)
+  slow.frame()
+  slow.drew()
+  slow.still(300)
+  expect(slow.stage.heavy).toBe(true)
+  expect(slow.drew()).toEqual([])
+  // It was only busy with something else for a while.
+  for (let i = 0; i < 6; i++) {
+    slow.stage.turn(9, 0)
+    slow.frame()
+  }
+  slow.still()
+  expect(slow.stage.heavy).toBe(false)
+  expect(slow.drew()).toContain('finer')
+  const quick = await opened()
+  quick.still()
+  quick.drew()
+  for (let i = 0; i < 4; i++) {
+    quick.stage.turn(9, 0)
+    quick.frame(300)
+  }
+  expect(quick.drew()).toEqual(Array(4).fill('whole, turned'))
+})
+
+it('has the card made ready while the wall shows, step by step, and leaves it when a model is opened or it is ready', async () => {
+  vi.stubGlobal('requestIdleCallback', (run) => run())
+  const { studio, stage, painter, frame, drew } = await opened()
+  const step = async () => {
+    frame()
+    await new Promise((done) => setTimeout(done))
+  }
+  studio.go('wall')
+  frame()
+  drew()
+  let done = stage.warm()
+  for (let i = 0; i < 3; i++) await step()
+  await done
+  expect(drew()).toEqual(['warm: light', 'warm: programs', 'warm: picture'])
+  done = stage.warm()
+  await step()
+  await studio.open('models/lamp')
+  await step()
+  await done
+  expect(drew().filter((one) => one.startsWith('warm'))).toEqual(['warm: light'])
+  studio.go('wall')
+  painter.programs = 7
+  await stage.warm()
+  await step()
+  expect(drew().filter((one) => one.startsWith('warm'))).toEqual([])
+})

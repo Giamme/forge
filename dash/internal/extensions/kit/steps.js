@@ -17,11 +17,15 @@ export const CLASH = 'Somebody else changed the same place meanwhile: what they 
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 const gone = (path) => Object.assign(new Error(`${path} is not there any more`), { kind: 'unavailable' })
+const within = (path, folder) => path === folder || path.startsWith(`${folder}/`)
+// moved is a path once a file, or the folder that it lies in, has another name.
+const moved = (path, from, to) => (within(path, from) ? to + path.slice(from.length) : path)
 
 // A step is {id, title, by, join, when, undone, files}. What a file of it went through is one of
 //   {path, hunks}         its text changed
-//   {path, made, trash}   it came (made) or went; trash is where it is while it is not there, by the name the app gave
-//   {path, from}          it has another name
+//   {path, made, trash}   it came (made) or went, a folder with all that is in it; trash is where it is while it is not
+//                         there, by the name the app gave
+//   {path, from}          it has another name, a file or a folder
 
 // Work is a step being made. Each method does what it says at once, and notes how that is taken back.
 class Work {
@@ -104,13 +108,13 @@ class Work {
   }
 
   async move(path, to) {
-    await this.files.move({ ...this.at(path), to })
+    await this.files.move({ ...this.at(path), to: this.at(to).path })
     this.notes.push({ path: to, from: path })
   }
 }
 
 // renamed has every step that knows a file by its old name know it by the new one, but for the step of the id but.
-const renamed = (list, from, to, but = null) => list.map((step) => (step.id === but ? step : { ...step, files: step.files.map((file) => (file.path === from ? { ...file, path: to } : file.from === from ? { ...file, from: to } : file)) }))
+const renamed = (list, from, to, but = null) => list.map((step) => (step.id === but ? step : { ...step, files: step.files.map((file) => ({ ...file, path: moved(file.path, from, to), ...(file.from ? { from: moved(file.from, from, to) } : {}) })) }))
 
 // stepsIn is the list that the store has.
 const stepsIn = (value) => (Array.isArray(value?.list) ? value.list : [])
@@ -130,7 +134,7 @@ function turned({ hunks }, path, text, back) {
 async function fits(own, files, back) {
   const names = files.map((file, i) => {
     let name = file.path
-    if (file.hunks) for (const { path, from } of files.slice(0, i).reverse()) if (from && name === (back ? from : path)) name = back ? path : from
+    if (file.hunks) for (const { path, from } of files.slice(0, i).reverse()) if (from) name = back ? moved(name, from, path) : moved(name, path, from)
     return file.hunks ? name : null
   })
   const paths = [...new Set(names.filter(Boolean))]
@@ -139,20 +143,21 @@ async function fits(own, files, back) {
   for (const [i, name] of names.entries()) if (name) texts.set(name, turned(files[i], name, texts.get(name), back))
 }
 
-// touches lets through the steps that have to do with a file.
-export const touches = (path) => (step) => step.files.some((file) => file.path === path || file.from === path)
+// touches lets through the steps that have to do with a file, or with a folder and what is in it.
+export const touches = (path) => (step) => step.files.some((file) => within(file.path, path) || (file.from && within(file.from, path)))
 
 export class Steps {
-  // folder is one of the folders that the manifest declares, or "." for the files of its kinds wherever they are.
-  constructor(bridge, { folder = '.' } = {}) {
+  // folder is one of the folders that the manifest declares, or "." for the files of its kinds wherever they are. An
+  // extension with files in both gives at instead, which says of a path of the project in which of them it is.
+  constructor(bridge, { folder = '.', at = (path) => ({ folder, path }) } = {}) {
     this.bridge = bridge
-    this.at = (path) => ({ folder, path })
+    this.at = at
     this.list = []
     this.busy = Promise.resolve() // what changes files waits its turn
   }
 
   static async open(bridge, how) {
-    const steps = new Steps(bridge, how)
+    const steps = new this(bridge, how)
     await steps.load()
     return steps
   }
@@ -193,12 +198,12 @@ export class Steps {
         if (own.notes.length) {
           const before = id()
           step = { id: before ?? fresh(), title: typeof title === 'function' ? title() : title, by, join, when: Date.now(), undone: 0, files: own.notes }
-          const paths = new Set(own.notes.flatMap((note) => [note.path, note.from]).filter(Boolean))
+          const paths = own.notes.flatMap((note) => [note.path, note.from]).filter(Boolean)
           await this.change(() => {
             let list = this.list.filter((one) => one.id !== before)
             for (const { path, from } of own.notes) if (from) list = renamed(list, from, path)
             // What was undone in these files cannot be done again on top of this.
-            this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.has(file.path))), step]
+            this.list = [...list.filter((one) => !one.undone || !one.files.some((file) => paths.some((path) => within(file.path, path) || within(path, file.path)))), step]
           })
         }
       }
@@ -232,7 +237,7 @@ export class Steps {
           texts.set(file.path, text)
         } else if (file.from) {
           const [now, to] = back ? [file.path, file.from] : [file.from, file.path]
-          await this.bridge.files.move({ ...this.at(now), to })
+          await this.bridge.files.move({ ...this.at(now), to: this.at(to).path })
           moved.push([now, to])
           texts.set(now, null)
           texts.set(to, undefined)

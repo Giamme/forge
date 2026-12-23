@@ -1,0 +1,240 @@
+// The first page of Model by keyboard alone: which card it comes in on, where it goes when a model gets another name, a
+// copy, or is gone, and that it comes back from the app's own menus. And what the page shows where nothing can be drawn.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { duplicate, remove, rename } from '../../../extensions/model/doc/acts.js'
+import { comesBack, openMenuOf } from '../../../extensions/model/view/keyboard.js'
+import { Studio, YOU } from '../../../extensions/model/view/studio.js'
+import { Wall } from '../../../extensions/model/view/wall.js'
+import { project, serve } from './model-kit.js'
+
+const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
+const CUBE = `${JSON.stringify({ forge_model: 1, objects: [{ name: 'Cube', shape: 'box' }] }, null, 2)}\n`
+
+beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} }))
+afterEach(() => vi.unstubAllGlobals())
+
+async function walled(names, { problem, looks = {}, readOnly } = {}) {
+  document.body.innerHTML = '<div id="wall"></div><button id="other"></button>'
+  const lab = project({ ...Object.fromEntries(names.map((name) => [`models/${name}/scene.json`, CUBE])), 'assets/crate.obj': 'o crate\n' })
+  serve(lab)
+  const [opened, asked] = [[], []]
+  const studio = new Studio(lab.bridge, { readOnly, draw: () => wall.draw() })
+  Object.assign(studio, { stage: { problem, changed() {} } })
+  const el = document.getElementById('wall')
+  const wall = new Wall(studio, el, { of: ({ name }) => looks[name] ?? null }, { starters: [{ id: 'lamp', title: 'Desk lamp', src: null }], open: (one) => opened.push(one.path), menu: (_, one) => asked.push(one?.path ?? null) })
+  await studio.start(SHOP)
+  studio.now()
+  for (const one of names) wall.seen.add(`models/${one}`)
+  wall.seen.add('assets/crate.obj')
+  studio.now()
+  const cards = () => wall.cards().map((one) => one.dataset.path.slice('models/'.length))
+  const at = () => document.activeElement.dataset.path?.slice('models/'.length) ?? document.activeElement.tagName
+  const act = async (work) => {
+    const made = await studio.act(work)
+    studio.now() // drawn before anything is marked, as on a slow machine
+    return made
+  }
+  const press = (key, more = {}) => {
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more }))
+    studio.now()
+  }
+  return { ...lab, studio, wall, el, opened, asked, cards, at, act, press, stops: () => wall.cards().filter((one) => one.tabIndex === 0).map((one) => one.dataset.path.slice('models/'.length)) }
+}
+
+// hand presses on something as a person's hand does, which the wall hears of twice.
+const hand = (el, more) => {
+  el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, ...more }))
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...more }))
+}
+
+describe('the models by hand', () => {
+  it('are marked by a press and opened by another, are several with Ctrl, and none with a press beside them', async () => {
+    const { studio, wall, el, opened } = await walled(['boat', 'crane', 'lamp'])
+    const [first, second] = wall.cards()
+    hand(first)
+    expect([[...studio.marked], opened]).toEqual([[first.dataset.path], []])
+    hand(second, { ctrlKey: true })
+    expect([...studio.marked]).toEqual([first.dataset.path, second.dataset.path])
+    hand(second)
+    expect([[...studio.marked], opened]).toEqual([[second.dataset.path], []])
+    hand(second)
+    expect(opened).toEqual([second.dataset.path])
+    hand(first)
+    hand(first, { detail: 2 }) // the second half of a double press, which opens it by itself
+    expect(opened).toHaveLength(1)
+    hand(el.querySelector('h2'))
+    expect(studio.marked.size).toBe(0)
+  })
+})
+
+describe('the models by keyboard', () => {
+  it('have one stop for Tab, which is where the keyboard was last, and the arrows mark as they go', async () => {
+    const { studio, wall, at, cards, press, stops, opened } = await walled(['boat', 'crane', 'lamp'])
+    const [first, second] = cards()
+    expect(stops()).toEqual([first])
+    wall.cards()[0].focus()
+    press('ArrowRight')
+    expect([at(), stops(), [...studio.marked]]).toEqual([second, [second], [`models/${second}`]])
+    press('ArrowRight', { shiftKey: true })
+    expect(studio.marked.size).toBe(2)
+    press('Home')
+    press('Enter')
+    expect([at(), opened]).toEqual([first, [`models/${first}`]])
+    document.getElementById('other').focus()
+    expect(stops()).toEqual([first])
+  })
+
+  it('is on a model that got another name, on a copy, beside one that is gone, and on one that is back', async () => {
+    const { studio, wall, at, cards, act, press, stops } = await walled(['boat', 'crane', 'lamp'])
+    wall.cards()[1].focus()
+    const second = at()
+    studio.mark([await act((on) => rename(on, `models/${second}`, 'Tall ship', YOU))])
+    studio.now()
+    expect([at(), stops()]).toEqual(['tall-ship', ['tall-ship']])
+    for (const [undo, name] of [[true, second], [false, 'tall-ship']]) {
+      await studio.back(undo)
+      studio.now()
+      expect([at(), [...studio.marked]]).toEqual([name, [`models/${name}`]])
+    }
+    studio.mark([await act((on) => duplicate(on, 'models/tall-ship', YOU))])
+    studio.now()
+    expect(at()).toBe('tall-ship-copy')
+    const place = cards().indexOf('tall-ship-copy')
+    await act((on) => remove(on, ['models/tall-ship-copy'], YOU))
+    studio.mark([])
+    studio.now()
+    expect(at()).toBe(cards()[Math.min(place, 2)])
+    await studio.back()
+    studio.now()
+    expect(at()).toBe('tall-ship-copy')
+    // The last one goes: there is no card to be on, and nothing breaks.
+    await act((on) => remove(on, cards().map((name) => `models/${name}`), YOU))
+    press('ArrowRight')
+    expect([cards(), at()]).toEqual([[], 'BODY'])
+  })
+
+  it('stays where a hand put it, whatever is marked or changes', async () => {
+    const { studio, wall, at, cards, act } = await walled(['boat', 'crane', 'lamp'])
+    const [first, second, third] = cards()
+    const click = (i, more) => {
+      wall.cards()[i].focus()
+      hand(wall.cards()[i], more)
+      studio.now()
+    }
+    click(0)
+    click(1, { ctrlKey: true })
+    click(1, { ctrlKey: true })
+    expect([at(), [...studio.marked]]).toEqual([second, [`models/${first}`]])
+    await act((on) => remove(on, [`models/${third}`], 'Modeller'))
+    expect(at()).toBe(second)
+    studio.mark(cards().map((name) => `models/${name}`)) // Ctrl A
+    studio.now()
+    expect(at()).toBe(second)
+    // From a field outside the cards nothing pulls it in.
+    document.getElementById('other').focus()
+    studio.mark([`models/${first}`])
+    studio.now()
+    expect(at()).toBe('BUTTON')
+    wall.cards()[1].focus()
+    studio.now()
+    expect(at()).toBe(second)
+  })
+})
+
+describe('the menu by keyboard', () => {
+  it('is that of the model or the file that the keyboard is on, or of the page', async () => {
+    const { studio, wall, el, asked } = await walled(['boat', 'crane'])
+    const all = el.firstElementChild
+    openMenuOf(wall.cards()[1], all)
+    expect([...studio.marked]).toEqual(asked)
+    openMenuOf(el.querySelector('.small .card'), all)
+    openMenuOf(document.body, all)
+    expect(asked).toEqual([wall.cards()[1].dataset.path, 'assets/crate.obj', null])
+  })
+})
+
+describe('a browser that draws no 3D', () => {
+  it('has a sign in place of every picture, says why, and shows the models all the same', async () => {
+    const none = { none: true, count: 3, clips: 1 }
+    const { el } = await walled(['boat', 'crane'], { problem: 'no WebGL', looks: { boat: none, crane: none, 'crate.obj': none } })
+    expect(el.textContent).toContain('There are no pictures of them here. This browser has no WebGL.')
+    expect([...el.querySelectorAll('.card')].map((one) => [one.querySelector('.shot fd-icon').getAttribute('name'), !!one.querySelector('.waits')])).toEqual([['box', false], ['box', false], ['box', false]])
+    expect(el.querySelector('.card').textContent).toContain('3 objects')
+    expect(el.querySelectorAll('.starter fd-icon').length).toBe(el.querySelectorAll('.starter').length)
+  })
+
+  it('says nothing of that where it does', async () => {
+    const { el } = await walled(['boat'])
+    expect(el.textContent).not.toContain('WebGL')
+    expect(el.querySelectorAll('.waits').length).toBe(2)
+  })
+})
+
+describe('the keyboard after one of the app’s own menus', () => {
+  const page = `<div id="list" ><button id="a">A</button><span tabindex="0" id="b">B</span></div><input id="c">`
+  const $ = (id) => document.getElementById(id)
+  let time
+  const later = (ms) => (time += ms)
+  // away is what a browser tells when a menu of the page around it takes the keyboard, and back when that closes.
+  const away = () => {
+    document.activeElement.blur()
+    window.dispatchEvent(new Event('blur'))
+    later(500)
+  }
+  const back = () => window.dispatchEvent(new Event('focus'))
+  let undo
+  beforeEach(() => {
+    time = 1000
+    vi.spyOn(performance, 'now').mockImplementation(() => time)
+    document.body.innerHTML = page
+    const heard = []
+    for (const on of [document, window]) {
+      const add = on.addEventListener.bind(on)
+      vi.spyOn(on, 'addEventListener').mockImplementation((...how) => (heard.push([on, how]), add(...how)))
+    }
+    comesBack()
+    undo = () => heard.forEach(([on, how]) => on.removeEventListener(...how))
+  })
+  afterEach(() => {
+    undo()
+    vi.restoreAllMocks()
+  })
+
+  it('is where it was', () => {
+    $('a').focus()
+    away()
+    expect(document.activeElement).toBe(document.body)
+    back()
+    expect(document.activeElement).toBe($('a'))
+  })
+
+  it('is beside what the menu took away', () => {
+    $('a').focus()
+    away()
+    $('a').remove()
+    back()
+    expect(document.activeElement).toBe($('b'))
+    away()
+    $('list').remove()
+    back()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('is left alone where a person pressed, where something has it already, and where it was nowhere', () => {
+    $('a').focus()
+    away()
+    document.dispatchEvent(new Event('pointerdown'))
+    back()
+    expect(document.activeElement).toBe(document.body)
+    $('a').focus()
+    away()
+    $('c').focus()
+    back()
+    expect(document.activeElement).toBe($('c'))
+    $('c').blur() // with Escape, and long before the window goes
+    later(4000)
+    window.dispatchEvent(new Event('blur'))
+    back()
+    expect(document.activeElement).toBe(document.body)
+  })
+})

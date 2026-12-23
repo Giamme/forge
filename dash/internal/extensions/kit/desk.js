@@ -7,9 +7,10 @@
 const IDLE = 300_000 // ms
 
 export class Desk {
-  // open answers what the tools of a project work with. before is what it answered for the call before, or null.
-  constructor(open, { idle = IDLE } = {}) {
-    Object.assign(this, { open, idle })
+  // open answers what the tools of a project work with. before is what it answered for the call before, or null. close is
+  // told of what is put away: for one that holds a worker, a model or a canvas.
+  constructor(open, { idle = IDLE, close = () => {} } = {}) {
+    Object.assign(this, { open, idle, close })
     this.places = new Map() // a project's root -> {busy, had, timer}
   }
 
@@ -27,7 +28,10 @@ export class Desk {
         place.had = await this.open(call, project, place.had)
         return await work(place.had)
       } finally {
-        place.timer = setTimeout(() => this.places.delete(root), this.idle)
+        place.timer = setTimeout(() => {
+          this.places.delete(root)
+          if (place.had) this.close(place.had)
+        }, this.idle)
       }
     })
     place.busy = run.catch(() => {})

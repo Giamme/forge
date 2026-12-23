@@ -1,0 +1,155 @@
+{
+  "forge_model": 1,
+  "title": "Desk lamp",
+  "about": "A desk lamp on two arms. Its head nods in the movement nod.",
+  "world": { "strength": 0.55, "ground": "floor" },
+  "materials": {
+    "enamel": { "color": "#d4512a", "roughness": 0.36, "clearcoat": 0.7 },
+    "steel": { "color": "#c4c9cf", "metalness": 1, "roughness": 0.28 },
+    "brass": { "color": "#d9a650", "metalness": 1, "roughness": 0.3 },
+    "rubber": { "color": "#1d1f22", "roughness": 0.85 },
+    "paper": { "color": "#f2ede2", "roughness": 0.95 },
+    "cover": { "color": "#24484a", "roughness": 0.6 },
+    "bulb": { "color": "#fff1d6", "emissive": "#ffc98a", "emissiveIntensity": 5 }
+  },
+  "objects": [
+    {
+      "name": "Lamp", "rotation": [0, -28, 0],
+      "children": [
+        {
+          "name": "Foot", "shape": "cylinder", "radius": 0.088, "height": 0.02, "bevel": 0.007,
+          "position": [0, 0.002, 0],
+          "origin": "bottom", "material": "enamel"
+        },
+        {
+          "name": "Felt", "shape": "cylinder", "radius": 0.08, "height": 0.003, "origin": "bottom",
+          "material": "rubber"
+        },
+        {
+          "name": "Switch", "shape": "cylinder", "radius": 0.009, "height": 0.008, "bevel": 0.002, "detail": "low",
+          "position": [0.052, 0.022, 0.03],
+          "origin": "bottom", "material": "brass"
+        },
+        {
+          "name": "Post", "shape": "cylinder", "radius": 0.013, "height": 0.022, "bevel": 0.003,
+          "position": [0, 0.022, 0],
+          "origin": "bottom", "material": "steel"
+        },
+        {
+          "name": "Lower arm", "position": [0, 0.046, 0], "rotation": [0, 0, 24],
+          "children": [
+            {
+              "name": "Knee", "shape": "cylinder", "radius": 0.012, "height": 0.036, "bevel": 0.003,
+              "rotation": [90, 0, 0],
+              "material": "brass"
+            },
+            {
+              "name": "Lower rods", "shape": "capsule", "radius": 0.0042, "height": 0.21, "detail": "low",
+              "position": [0, 0, -0.011],
+              "origin": "bottom", "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
+            },
+            {
+              "name": "Spring", "shape": "torus", "radius": 0.0062, "tube": 0.0014, "detail": 0.35,
+              "position": [0, 0.035, 0],
+              "repeat": { "count": 16, "offset": [0, 0.0042, 0] }, "material": "steel"
+            },
+            {
+              "name": "Upper arm", "position": [0, 0.205, 0], "rotation": [0, 0, -88],
+              "children": [
+                {
+                  "name": "Elbow", "shape": "cylinder", "radius": 0.012, "height": 0.036, "bevel": 0.003,
+                  "rotation": [90, 0, 0],
+                  "material": "brass"
+                },
+                {
+                  "name": "Upper rods", "shape": "capsule", "radius": 0.0042, "height": 0.2, "detail": "low",
+                  "position": [0, 0, -0.011],
+                  "origin": "bottom", "repeat": { "count": 2, "offset": [0, 0, 0.022] }, "material": "steel"
+                },
+                {
+                  "name": "Head", "position": [0, 0.196, 0], "rotation": [0, 0, 92],
+                  "children": [
+                    {
+                      "name": "Neck", "shape": "cylinder", "radius": 0.011, "height": 0.036, "bevel": 0.003,
+                      "rotation": [90, 0, 0],
+                      "material": "brass"
+                    },
+                    {
+                      "name": "Shade", "shape": "lathe",
+                      "profile": [[0.02, 0], [0.027, 0.014], [0.033, 0.036], [0.054, 0.074], [0.076, 0.118]],
+                      "smooth": true, "wall": 0.0025, "position": [0, -0.004, 0], "rotation": [180, 0, 0],
+                      "material": "enamel"
+                    },
+                    {
+                      "name": "Socket", "shape": "cylinder", "radius": 0.0105, "height": 0.054, "bevel": 0.0015,
+                      "detail": "low",
+                      "position": [0, -0.007, 0], "origin": "top", "material": "rubber"
+                    },
+                    {
+                      "name": "Bulb", "shape": "sphere", "radius": 0.021, "position": [0, -0.078, 0],
+                      "material": "bulb"
+                    },
+                    {
+                      "name": "Light", "light": "spot", "color": "#ffd7a3", "intensity": 0.7, "angle": 108, "soft": 0.7,
+                      "position": [0, -0.082, 0]
+                    },
+                    {
+                      "name": "Glow", "light": "point", "color": "#ffd7a3", "intensity": 0.02, "distance": 0.14,
+                      "shadow": false,
+                      "position": [0, -0.1, 0]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Notebook", "position": [0.17, 0, 0.1], "rotation": [0, 18, 0],
+      "children": [
+        {
+          "name": "Cover", "shape": "box", "size": [0.115, 0.012, 0.16], "bevel": 0.002, "origin": "bottom",
+          "material": "cover"
+        },
+        {
+          "name": "Pages", "shape": "box", "size": [0.111, 0.0085, 0.156], "position": [0.0035, 0.0018, 0],
+          "origin": "bottom",
+          "material": "paper"
+        },
+        {
+          "name": "Pencil", "shape": "cylinder", "radius": 0.0036, "height": 0.13, "sides": 6,
+          "position": [0.012, 0.0155, 0.01],
+          "rotation": [90, 0, 26], "material": "brass"
+        }
+      ]
+    }
+  ],
+  "clips": {
+    "nod": {
+      "length": 2.4,
+      "tracks": {
+        "Head": {
+          "rotation": [
+            [0, [0, 0, 92]],
+            [0.35, [0, 0, 66]],
+            [0.7, [0, 0, 100]],
+            [1.05, [0, 0, 70]],
+            [1.5, [0, 0, 92]],
+            [2.4, [0, 0, 92]]
+          ]
+        },
+        "Upper arm": {
+          "rotation": [
+            [0, [0, 0, -88]],
+            [0.4, [0, 0, -93]],
+            [1.1, [0, 0, -92]],
+            [1.6, [0, 0, -88]],
+            [2.4, [0, 0, -88]]
+          ]
+        }
+      }
+    }
+  }
+}
