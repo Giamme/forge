@@ -42,7 +42,9 @@ jobs:
         run: go build -trimpath -o bin/forge-dash .
       - name: Without a screen, as the pass
         working-directory: dash/web
-        run: ROUNDS=5 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true
+        run: |
+          ROUNDS=5 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true
       - name: On the screen, as a person
         working-directory: dash/web
-        run: HEADED=1 ROUNDS=4 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true
+        run: |
+          HEADED=1 ROUNDS=4 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true
