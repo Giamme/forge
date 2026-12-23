@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // Version is the file's format. 1: {"version": 1, "layouts": [...]}. Before it (0) the file was the
@@ -271,7 +273,7 @@ func (s *Store) write(layouts []Layout) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
+	if err := paths.Replace(tmp.Name(), s.path); err != nil {
 		return err
 	}
 	s.layouts = layouts
