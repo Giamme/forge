@@ -26,7 +26,7 @@ export function iconOf(view, page, node) {
   const flow = flowOf(view, node.key)
   return flow.kind === 'grid' ? 'layout-grid' : flow.kind === 'flex' ? (flow.along === 'x' ? 'columns' : 'rows') : 'square'
 }
-export const frameIcon = (frame) => (frame.file.startsWith('components/') ? 'component' : sheetOf(frame)?.icon ?? (frame.width < 600 ? 'smartphone' : frame.width < 1100 ? 'tablet' : 'monitor'))
+export const frameIcon = (frame) => (frame.file.startsWith('components/') ? 'component' : sheetOf(frame)?.icon ?? (frame.width < 300 ? 'frame' : frame.width < 600 ? 'smartphone' : frame.width < 1100 ? 'tablet' : 'monitor'))
 
 // hintOf is what stands beside a name that only says the kind, such as those of three copies of one card: the first words in it.
 function hintOf(page, node) {
