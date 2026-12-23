@@ -3,7 +3,8 @@ import { html, render } from '../~kit/html.js'
 
 const PARTS = [
   ['The list', [['1 2 3', 'Pull requests, issues, milestones'], ['/', 'Find something'], ['Down', 'From there into what was found'], ['Esc', 'Empty that field, and once more to leave it'], ['J K', 'The next one, the one before'], ['Enter', 'From the list into what is open'], ['Left Right', 'Fold a group, or open it'], ['Alt Left', 'Back to what was open before'], ['H', 'The overview'], ['R', 'Refresh'], ['Ctrl \\', 'Put the list away, or bring it back']]],
-  ['A pull request', [['[ ]', 'The tab before, the next tab'], ['N P', 'The next file, the file before'], ['T', 'Go to a file by its name'], ['Down Up', 'From line to line, once the number of one is picked'], ['Shift Down', 'Take the next line too; Shift and a press does the same'], ['Enter', 'Write a comment on it']]],
+  ['A pull request', [['[ ]', 'The tab before, the next tab'], ['N P', 'The next file, the file before'], ['T', 'Go to a file by its name'], ['V', 'You have seen this file: on to the next one'], ['Down Up', 'From line to line, once the number of one is picked'], ['Shift Down', 'Take the next line too; Shift and a press does the same'], ['Enter', 'Write a comment on it']]],
+  ['What is open', [['L', 'Its labels'], ['A', 'Who it is assigned to'], ['M', 'Its milestone'], ['Q', 'Who is asked for a review'], ['O', 'Open it on GitHub']]],
   ['Writing', [['C', 'A new issue'], ['Ctrl Enter', 'Send it: the app shows the command and asks first'], ['Ctrl B', 'Bold'], ['Ctrl I', 'Slanted'], ['Ctrl E', 'Code'], ['@', 'Name a person'], ['#', 'Name an issue or a pull request']]],
 ]
 const FIND = [
@@ -14,6 +15,7 @@ const FIND = [
   ['milestone:"1.4"', 'What is in this milestone'],
   ['no:assignee', 'What nobody has'],
   ['-label:docs', 'Without this label'],
+  ['#31', 'The one of this number; its address works too'],
 ]
 
 export function openHelp() {

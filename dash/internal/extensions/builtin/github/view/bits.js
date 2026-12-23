@@ -10,6 +10,10 @@ export const who = (login, { name = false, small = false } = {}) => html`<span c
 // people are several of them, laid over each other.
 export const people = (logins, most = 3) => (logins.length ? html`<span class="people" title=${logins.join(', ')}>${logins.slice(0, most).map((login) => who(login, { small: true }))}${logins.length > most ? html`<em>+${logins.length - most}</em>` : nothing}</span>` : nothing)
 
+// titled is a title that somebody wrote: it runs the way its own letters do, and one of blanks alone says so.
+export const titled = (title) => html`<b dir="auto">${title.trim() || html`<i>No title</i>`}</b>`
+// news marks what something happened to since the person looked at it.
+export const news = () => html`<span class="news" title="Something happened to it since you looked">new</span>`
 export const label = ({ name, color }) => html`<span class="label"><i style=${`background:#${color}`}></i>${name}</span>`
 
 export const when = (iso, words = ago(iso)) => (iso ? html`<time datetime=${iso} title=${exactly(iso)}>${words}</time>` : nothing)
@@ -40,13 +44,15 @@ export const key = (title, press, { icon: name, variant, small = true, disabled 
 
 // headRow is the line along the top of the reading pane, beside the key that puts the list away: the way back,
 // what this is, and the keys for it.
-export const headRow = (page, what, keys = nothing) => html`<div class="head-row">${page.desk.shown ? tool('arrow-left', 'Back', () => page.desk.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${what}</div><div class="keys">${keys}</div></div>`
+export const headRow = (page, what, keys = nothing) => html`<div class="head-row">${page.desk.shown ? tool('arrow-left', 'Back', () => page.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${what}</div><div class="keys">${keys}</div></div>`
 
 // wait is what stands where something is being read: grey lines of a few widths.
 export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') => html`<div class="wait" role="status" aria-label=${words}>${lines.map((width) => html`<i style=${`width:${width}%`}></i>`)}</div>`
 
 // trouble says in the page what went wrong with one part of it, and offers to try again.
-export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><b>${what.whole ? what.message : title}</b><p>${what.whole ? what.help : what.detail}</p></div>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
+export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert">${icon('alert', 15)}<p><b>${what.whole ? what.message : title}.</b> ${what.whole ? what.help : what.detail}</p>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
+// unread is the same on the page, whose strip may say already why nothing of GitHub can be read. Then one line is enough.
+export const unread = (page, what, options) => (what.whole && page.desk.trouble?.whole ? html`<p class="unread">Not read yet. It shows once gh can read GitHub again.</p>` : trouble(what, options))
 
 export const counted = (n) => (n ? html`<span class="n">${n.toLocaleString('en')}</span>` : nothing)
 export const files = (n) => plural(n, 'file')

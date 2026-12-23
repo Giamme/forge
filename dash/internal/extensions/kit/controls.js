@@ -700,7 +700,8 @@ define(
     // open shows it beside an element, or at {x, y}; a second time, it moves there.
     open(anchor, { side = 'bottom', align = 'start', gap = 6 } = {}) {
       this.anchor = anchor instanceof Element ? anchor : null
-      if (!this.opened) this.showPopover()
+      // Told whose it is, the browser has Tab go from that key into it, and leaves open what the key itself stands in.
+      if (!this.opened) this.showPopover(this.anchor ? { source: this.anchor } : undefined)
       this.anchor?.setAttribute('aria-expanded', 'true')
       const box = this.anchor ? this.anchor.getBoundingClientRect() : new DOMRect(anchor.x, anchor.y, 0, 0)
       const own = this.getBoundingClientRect()

@@ -42,12 +42,14 @@ export function fileView(page, { path, ref, says = nothing, mark = null }) {
   const { desk } = page
   if (!path.startsWith('.github/')) return html`<fd-empty heading="GitHub made this workflow itself" description="It has no file in the repository."></fd-empty>`
   const entry = desk.file(path, ref)
-  const wrong = Number(/line (\d+)/.exec(entry.value?.problem ?? '')?.[1]) || null
   return html`<section class="file">
     <header>${icon('file-code', 15)}<b class="mono">${path}</b><span>${says}</span><span class="fd-spacer"></span>
       ${tool('copy', 'Copy the file', () => page.copy(entry.value.text), { size: 14, disabled: !entry.value })}
       ${tool('external-link', 'Open it on GitHub', () => page.visit(`${desk.repo.url}/blob/${ref}/${path}`), { size: 14 })}</header>
-    ${part(page, entry, ({ text, problem }) => html`${problem ? html`<p class="notice"><fd-lamp state="red" decorative></fd-lamp><span>It cannot be read as a workflow: ${problem}.</span></p>` : nothing}
-      <div class="code" role="group" aria-label=${path} tabindex="0">${linesOf(text).map((line, i) => html`<div class="code-line" ?data-mark=${i + 1 === wrong || (mark && i + 1 >= mark[0] && i + 1 <= mark[1])}><span class="log-no">${i + 1}</span><code>${toned(line.text, line.inside).map(([words, tone]) => (tone ? html`<i data-tone=${tone}>${words}</i>` : words))}</code></div>`)}</div>`, { title: 'The file could not be read', lines: [40, 30, 52, 46, 60, 38] })}
+    ${part(page, entry, ({ text, problem, faults }) => html`${faults.length ? html`<div class="faults"><p><fd-lamp state="red" decorative></fd-lamp><b>${problem ? 'It cannot be read as a workflow' : 'This may keep GitHub from running it'}</b></p>${faultRows(page, faults)}</div>` : nothing}
+      <div class="code" role="group" aria-label=${path} tabindex="0">${linesOf(text).map((line, i) => html`<div class="code-line" ?data-wrong=${faults.some(({ line: at }) => at === i + 1)} ?data-mark=${faults.some(({ line: at }) => at === i + 1) || (mark && i + 1 >= mark[0] && i + 1 <= mark[1])}><span class="log-no">${i + 1}</span><code>${toned(line.text, line.inside).map(([words, tone]) => (tone ? html`<i data-tone=${tone}>${words}</i>` : words))}</code></div>`)}</div>`, { title: 'The file could not be read', lines: [40, 30, 52, 46, 60, 38] })}
   </section>`
 }
+
+// faultRows name the mistakes in a file, each with the way to its line. go is what a press does.
+export const faultRows = (page, faults, go = (line) => page.toFileLine(line)) => html`<ul class="fault-rows">${faults.map(({ line, says }) => html`<li>${line ? html`<button type="button" class="place-key" data-tip="Show the line" @click=${() => go(line)}>line ${line}</button>` : nothing}<span>${says}</span></li>`)}</ul>`

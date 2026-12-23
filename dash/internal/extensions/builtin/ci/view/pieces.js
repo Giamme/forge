@@ -7,9 +7,9 @@ import { Readers } from '../ai/reader.js'
 import { troubleIn } from '../hub/gh.js'
 import { carried, goalOf, questionOf } from '../hub/goals.js'
 import { checksOf, mainOf } from '../hub/marks.js'
-import { branchesOf, branchOf, saysOf, share, usual } from '../hub/past.js'
+import { branchesOf, branchOf, calledOf, saysOf, share, usual, whereOf } from '../hub/past.js'
 import { nameOf, spanOf } from '../hub/shapes.js'
-import { about, lasted, upper } from '../hub/words.js'
+import { about, clip, took, upper } from '../hub/words.js'
 import { bare, commit, fill, icon, key, lamp, tool, trouble, wait, when } from './bits.js'
 
 const [CALM, LIVELY] = [60_000, 15_000] // ms after which what shows is read again, the second while a check runs
@@ -28,7 +28,7 @@ let context = hello.context ?? {}
 let wrong = null // a Trouble: why nothing could be read
 const reasons = new Map() // `run attempt` -> {groups}, or a promise of it
 
-const tell = (error) => error.kind !== 'cancelled' && forge.ui.toast({ title: error.message, lamp: 'red' }).catch(() => {})
+const tell = (error) => error.kind !== 'cancelled' && forge.ui.toast({ title: clip(error.message, 200), lamp: 'red' }).catch(() => {})
 const open = (about_) => forge.ui.open({ panel: 'ci', context: about_ }).catch(tell)
 
 // reasonsOf reads why a run failed, once for each of its attempts: [{jobs, title, why, log}].
@@ -104,7 +104,7 @@ function stands() {
   return html`<article class="checks">
     <header><button type="button" class="words" @click=${() => open({ branch: name })}>${icon('git-branch', 14)}<b class="mono">${name}</b></button>${ofMain ? html`<span>${upper(saysOf(checks))}</span>` : html`${commit(newest.sha)}<span>${newest.said || newest.title}</span>`}</header>
     <ul>${repeat(last, ({ flow }) => flow, checkRow)}</ul>
-    <footer>${group && !group.why?.unbegun ? html`${key(bad.length > 1 ? `Mend ${run.name} in a run` : 'Mend it in a run', () => mend(run, group), { icon: 'rocket', variant: 'primary', disabled: hello.read_only })}${key('Ask why', () => ask(run, group), { icon: 'bot' })}<span class="fd-spacer"></span>${tool('text-search', 'Show it in the log', () => toLog(run, group), { size: 14 })}` : html`${key('Open them', () => open({ branch: name }), { icon: 'workflow' })}<span class="fd-spacer"></span>`}${tool('external-link', 'Open it on GitHub', () => forge.ui.openUrl({ url: (run ?? newest).url }).catch(tell), { size: 14 })}</footer>
+    <footer>${group && !group.why?.unbegun ? html`${hello.read_only ? nothing : key(bad.length > 1 ? `Mend ${run.name} in a run` : 'Mend it in a run', () => mend(run, group), { icon: 'rocket', variant: 'primary' })}${key('Ask why', () => ask(run, group), { icon: 'bot' })}<span class="fd-spacer"></span>${tool('text-search', 'Show it in the log', () => toLog(run, group), { size: 14 })}` : html`${key('Open them', () => open({ branch: name }), { icon: 'workflow' })}<span class="fd-spacer"></span>`}${tool('external-link', 'Open it on GitHub', () => forge.ui.openUrl({ url: (run ?? newest).url }).catch(tell), { size: 14 })}</footer>
   </article>`
 }
 
@@ -113,7 +113,7 @@ function checkRow(run) {
   const part = share(run, usually.get(run.flow))
   const why = state.bad && titleOf(run)
   const says = why || state.word
-  return html`<li><button type="button" class="check-row" ?data-why=${why} @click=${() => open({ run: run.id })}>${lamp(state)}<b>${run.name}</b><span class="says" title=${says}>${says}</span>${part === null ? nothing : fill(part, `${Math.round(part * 100)}% of its usual time`)}<span class="took">${run.to ? lasted(spanOf(run)) : state.lamp === 'amber' ? `for ${about(spanOf(run))}` : ''}</span>${when(run.made)}</button></li>`
+  return html`<li><button type="button" class="check-row" ?data-why=${why} @click=${() => open({ run: run.id })}>${lamp(state)}<b>${run.name}</b><span class="says" title=${says}>${says}</span>${part === null ? nothing : fill(part, `${Math.round(part * 100)}% of its usual time`)}<span class="took">${run.to ? took(spanOf(run)) : state.lamp === 'amber' ? `for ${about(spanOf(run))}` : ''}</span>${when(run.made)}</button></li>`
 }
 
 // ---- for a message: the checks that failed. As a panel of its own, a press opens one in CI.
@@ -128,7 +128,8 @@ async function readFailed() {
   const now = {}
   try {
     const reader = await readers.of(forge)
-    const [repo, { runs }, { heads }, local] = await Promise.all([reader.repo(), reader.runs(), reader.heads(), reader.local()])
+    const [repo, { runs }, local] = await Promise.all([reader.repo(), reader.latest(), reader.local()])
+    const { heads } = await reader.heads([local?.here, ...runs.filter(({ state, fork }) => state.bad && !fork).map(({ branch }) => branch)])
     const branches = branchesOf(runs, heads, { main: repo.base, here: local?.here })
     now.failed = { here: local?.here ?? null, rows: branches.filter(({ gone }) => !gone).flatMap(({ bad }) => bad).sort((a, b) => b.made - a.made) }
     for (const run of now.failed.rows.slice(0, FEW)) reasonsOf(reader, run).catch(() => {})
@@ -154,7 +155,7 @@ async function attach(runs) {
     for (const [i, run] of runs.entries()) {
       const text = carried(run, await reasonsOf(reader, run), Math.floor(left / (runs.length - i)))
       left -= text.length
-      items.push({ id: run.id, title: `${nameOf(run)} on ${branchOf(run)}`.slice(0, 120), icon: 'workflow', text })
+      items.push({ id: run.id, title: `${nameOf(run)} on ${whereOf(run)}`.slice(0, 120), icon: 'workflow', text })
     }
     await forge.pieces.pick({ items })
   } catch (error) {
@@ -174,7 +175,7 @@ function toggle(run) {
 }
 
 const row = (run) => html`<li class="pick" ?data-on=${chosen.has(run.id)}>
-  <button type="button" class="face" ?disabled=${busy} @click=${(event) => press(event, run)} @keydown=${(event) => event.key === ' ' && picks && (event.preventDefault(), toggle(run))}>${bare(run.state)}<b>${titleOf(run) ?? `${run.name} ${run.state.word}`}</b><span class="facts"><span>${nameOf(run)}</span><span class="mono">${branchOf(run)}</span>${when(run.made)}</span></button>
+  <button type="button" class="face" ?disabled=${busy} @click=${(event) => press(event, run)} @keydown=${(event) => event.key === ' ' && picks && (event.preventDefault(), toggle(run))}>${bare(run.state)}<b>${titleOf(run) ?? `${run.name} ${run.state.word}`}</b><span class="facts"><span>${nameOf(run)}</span><span class="mono">${calledOf(branchOf(run))}</span>${when(run.made)}</span></button>
   ${picks ? html`<button type="button" class="check" role="checkbox" tabindex="-1" aria-checked=${chosen.has(run.id)} aria-label=${`Attach ${nameOf(run)} with others`} @click=${() => toggle(run)}>${icon('check', 12)}</button>` : nothing}
 </li>`
 
@@ -190,11 +191,11 @@ function walk(event) {
 }
 
 function toPick() {
-  if (wrong && !failed) return html`<fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>`
+  if (wrong && !failed) return html`<div class="lacks"><fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>${wrong.kind === 'unpicked' ? nothing : key('Try again', again, { icon: 'refresh-cw' })}</div>`
   if (!failed) return html`<div class="fd-scroll">${wait([80, 62, 74, 58, 70], 'Reading the checks')}</div>`
   if (!failed.rows.length) return html`<fd-empty heading="No check fails now" description="A check that fails shows here with why, to go with a message."></fd-empty>`
   const words = find.trim().toLowerCase()
-  const items = failed.rows.filter((run) => !words || [run.name, branchOf(run), run.title, titleOf(run) ?? '', `#${run.n}`].some((text) => text.toLowerCase().includes(words)))
+  const items = failed.rows.filter((run) => !words || [run.name, whereOf(run), run.title, titleOf(run) ?? '', `#${run.n}`].some((text) => text.toLowerCase().includes(words)))
   const own = items.filter((run) => branchOf(run) === failed.here)
   const rest = items.filter((run) => branchOf(run) !== failed.here)
   const group = (title, all) => (all.length ? html`${own.length && rest.length ? html`<h2>${title}</h2>` : nothing}<ul>${repeat(all, ({ id }) => id, row)}</ul>` : nothing)
