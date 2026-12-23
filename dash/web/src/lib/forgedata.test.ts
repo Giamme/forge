@@ -124,6 +124,34 @@ describe('ForgeData streams', () => {
     expect(data.mismatches()).toEqual([]) // nobody subscribed: the socket does not deliver it
   })
 
+  it('gives the panels a stand-in for what does not fit, and applies the changes to the answer as it came', () => {
+    const data = store()
+    data.watch('run:k1', Run, () => {})
+    const live = () => data.stream('run:k1').value as typeof RUN
+    socket.deliver('run:k1', { seq: 1, at: 1, full: { key: 'k1', n: null, tasks: [RUN.tasks[0], null, { id: 'c' }] } })
+    expect(live()).toEqual({ key: 'k1', n: 0, tasks: [RUN.tasks[0], { id: 'c', status: '' }] })
+    const kept = live().tasks[0]
+    // /tasks/2 is the third row of what forge sent, the second one here.
+    socket.deliver('run:k1', { seq: 2, at: 2, ops: [{ op: 'add', path: '/tasks/2/status', value: 'PENDING' }] })
+    expect(live().tasks).toEqual([RUN.tasks[0], { id: 'c', status: 'PENDING' }])
+    expect(live().tasks[0]).toBe(kept)
+    expect(socket.again).toEqual([])
+    socket.deliver('run:k1', { seq: 3, at: 3, ops: [{ op: 'remove', path: '/tasks/1' }, { op: 'replace', path: '/n', value: 2 }] })
+    expect(live()).toEqual({ key: 'k1', n: 2, tasks: [RUN.tasks[0], { id: 'c', status: 'PENDING' }] })
+    expect(data.mismatches()).toEqual([])
+  })
+
+  it('keeps the last answer over one of another kind altogether, and says so', () => {
+    const data = store()
+    data.watch('run:k1', Run, () => {})
+    socket.deliver('run:k1', { seq: 1, at: 1, full: RUN })
+    socket.deliver('run:k1', { seq: 2, at: 2, full: [] })
+    expect(data.stream('run:k1')).toEqual({ value: RUN, error: 'forge gave an answer this app cannot read', loading: false })
+    expect(data.mismatches()).toEqual([{ source: 'run:k1', problems: ['the answer: expected Run, got a list'] }])
+    socket.deliver('run:k1', { seq: 3, at: 3, full: RUN })
+    expect(data.stream('run:k1')).toEqual({ value: RUN, loading: false })
+  })
+
   it('keeps a topic a moment for a panel that comes straight back', () => {
     const data = store({ linger: 100 })
     const stop = data.watch('runs', Run, () => {})
@@ -191,7 +219,7 @@ describe('ForgeData reads', () => {
     data.read('/api/runs/k1/tasks/zz', Detail, undefined, true)
     pending[1].resolve({ id: 7 })
     await Promise.resolve()
-    expect(data.readState('/api/runs/k1/tasks/zz').value).toEqual({ id: 7 })
+    expect(data.readState('/api/runs/k1/tasks/zz').value).toEqual({ id: '7' }) // as a panel can read it
     expect(data.mismatches()).toEqual([{ source: '/api/runs/k1/tasks/zz', problems: ['id: expected a string, got number'] }])
   })
 
