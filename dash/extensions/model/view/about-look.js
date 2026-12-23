@@ -6,6 +6,7 @@ import { filled } from '../doc/fields.js'
 import { folderOf } from '../doc/library.js'
 import { GROUPS, MATERIAL, PLAIN } from '../doc/looks.js'
 import { find, freshName } from '../doc/scene.js'
+import { elsewhere } from './elsewhere.js'
 import { control, labelOf, row } from './fields.js'
 
 const FIRST = ['color', 'metalness', 'roughness']
@@ -60,7 +61,7 @@ export class AboutLook {
       <button type="button" class="pick-look" aria-haspopup="menu" ?disabled=${readOnly} @click=${(event) => studio.bridge.menu(event.currentTarget, this.menu(names, name, brings))}>
         ${mixed || !shown ? html`<i class="ball mixed"></i>` : this.ball(shown)}<span>${mixed ? 'Several' : (name ?? (holds ? 'As its parts have' : brings ? 'As in the file' : 'None'))}${from ? html`<small>from ${from}</small>` : nothing}</span><fd-icon name="chevron-down" size="13"></fd-icon>
       </button>
-      ${shown ? this.fields(shown, set, `${names}`) : brings && !mixed && names.length === 1 ? this.brought(objects[0]) : nothing}
+      ${shown ? this.fields(shown, set, `${names}`, look ? name : names[0]) : brings && !mixed && names.length === 1 ? this.brought(objects[0]) : nothing}
       ${others && !readOnly ? html`<p class="fd-caption with-key">On ${others} more <button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${alone}>Give ${names.length === 1 ? 'this' : 'these'} an own one</button></p>` : nothing}
     </section>`
   }
@@ -85,8 +86,8 @@ export class AboutLook {
     ]
   }
 
-  // fields are the controls of a look. set(fields, live) changes it.
-  fields(look, set, of) {
+  // fields are the controls of a look, which is called so. set(fields, live) changes it.
+  fields(look, set, of, called) {
     const { readOnly } = this.studio
     const has = filled(MATERIAL, look)
     const line = (key) => row(labelOf(key), control(MATERIAL[key], { name: key, value: has[key], disabled: readOnly, of, set: (value, now) => set({ [key]: value }, now) }), MATERIAL[key].about)
@@ -101,18 +102,19 @@ export class AboutLook {
     this.of = of
     return html`${FIRST.map(line)}
       ${Object.entries(MORE).map(([title, keys]) => html`<details class="more" ?open=${open(title, keys)}><summary @click=${turn(title, keys)}>${title}</summary>${keys.map(line)}</details>`)}
-      ${this.picture(has.map, set)}`
+      ${this.picture(has.map, set, called)}`
   }
 
-  picture(map, set) {
+  picture(map, set, called) {
     const { studio } = this
     if (typeof map === 'object' && map) return row('Picture', html`<span class="quiet">from its file</span>`)
-    const pick = (event) => studio.bridge.menu(event.currentTarget, [{ title: 'None', checked: !map, run: () => studio.attempt(() => set({ map: null }, false)) }, ...(studio.images?.length ? [null, ...studio.images.slice(0, 60).map((path) => ({ title: path, icon: 'file-image', checked: path === map, run: () => studio.attempt(() => set({ map: path }, false)) }))] : [null, { title: 'No .png, .jpg or .webp in the project', disabled: true }])])
-    return row('Picture', html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" ?disabled=${studio.readOnly} @click=${async (event) => {
-      const at = event.currentTarget
-      await studio.attempt(() => studio.findImages())
-      pick({ currentTarget: at })
-    }}><span>${map ? map.slice(map.lastIndexOf('/') + 1) : 'None'}</span></button>`, map ? `${MATERIAL.map.about}: ${folderOf(map)}` : MATERIAL.map.about)
+    const put = (path) => () => studio.attempt(() => set({ map: path }, false))
+    const pick = async ({ currentTarget: at }) => {
+      const [ways] = await Promise.all([elsewhere(studio, called, map), studio.attempt(() => studio.findImages())])
+      const images = (studio.images ?? []).slice(0, 60).map((path) => ({ title: path, icon: 'file-image', checked: path === map, run: put(path) }))
+      return studio.bridge.menu(at, [{ title: 'None', checked: !map, run: put(null) }, null, ...(images.length ? images : [{ title: 'No .png, .jpg or .webp in the project', disabled: true }]), ...ways])
+    }
+    return row('Picture', html`<button type="button" class="fd-key wide-key plain-key" data-size="small" aria-haspopup="menu" ?disabled=${studio.readOnly} @click=${pick}><span>${map ? map.slice(map.lastIndexOf('/') + 1) : 'None'}</span></button>`, map ? `${MATERIAL.map.about}: ${folderOf(map)}` : MATERIAL.map.about)
   }
 
   // ---- the one that is picked among the materials
@@ -124,7 +126,7 @@ export class AboutLook {
     const users = usersOf(scene, name)
     const { picked } = studio
     return html`<section class="fd-section preview" aria-label="How it looks">${this.ball(look, 132)}</section>
-      <section class="fd-section" aria-label="What it is like">${this.fields(look, (fields, now) => studio.edit(`Material ${name}`, (one) => relook(one, name, fields), { live: now }), name)}</section>
+      <section class="fd-section" aria-label="What it is like">${this.fields(look, (fields, now) => studio.edit(`Material ${name}`, (one) => relook(one, name, fields), { live: now }), name, name)}</section>
       <section class="fd-section last">
         <p class="fd-caption">${users.length ? `On ${users.length === 1 ? users[0] : `${users.length} objects`}` : 'On nothing'}</p>
         <div class="keys">

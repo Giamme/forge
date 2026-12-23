@@ -2,6 +2,7 @@
 // picked it moves it, and on a handle it does what the handle is for. A click picks, a double click goes into a group.
 // The right button, the middle one or Shift slides the view, the wheel comes nearer to what is under the pointer; two
 // fingers do both. After G, R or S what is picked follows the pointer with no button held.
+import { onMac } from '../~kit/controls.js'
 import { find } from '../doc/scene.js'
 import { clamp } from '../geo/vec.js'
 import { Gesture } from './gesture.js'
@@ -9,9 +10,10 @@ import { Gesture } from './gesture.js'
 const SLACK = 4 // px a press may wander and still be a click
 
 export class Hands {
-  constructor(stage, studio) {
+  constructor(stage, studio, mac = onMac) {
     this.stage = stage
     this.studio = studio
+    this.mac = mac
     this.down = new Map() // the pointers that are held down, by their ids
     this.drag = null // what a held pointer is doing: 'turn', 'pan', 'gesture', 'box'
     this.at = null // where the pointer was last, over the view
@@ -47,10 +49,12 @@ export class Hands {
     if (!this.free || event.target.closest('button')) return
     const { studio, stage } = this
     const at = this.place(event)
+    // On a Mac a press with Ctrl is one with the right button, and Cmd does there what Ctrl does elsewhere.
+    const button = this.mac && event.ctrlKey && event.button === 0 ? 2 : event.button
     // A thing that follows the pointer is put down by a click, or taken back by the other button.
     if (studio.gesture?.loose) {
       event.preventDefault()
-      if (event.button === 0) studio.gesture.end()
+      if (button === 0) studio.gesture.end()
       else studio.gesture.cancel()
       this.swallow = true
       return
@@ -67,9 +71,9 @@ export class Hands {
       return
     }
     const handle = event.target.closest('[data-handle]')?.dataset.handle
-    this.begun = { ...at, button: event.button, shift: event.shiftKey, alt: event.altKey, deep: event.ctrlKey || event.metaKey, handle, wandered: false }
+    this.begun = { ...at, button, shift: event.shiftKey, alt: event.altKey, deep: event.metaKey || (event.ctrlKey && !this.mac), handle, wandered: false }
     this.drag = null
-    if (handle && event.button === 0 && !studio.readOnly) {
+    if (handle && button === 0 && !studio.readOnly) {
       const [kind, ...axes] = handle.split('-')
       studio.gesture = new Gesture(stage, studio, kind, at, { axes: axes.length ? axes.map(Number) : null, copy: event.altKey && kind === 'move' })
       this.drag = 'gesture'

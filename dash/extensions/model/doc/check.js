@@ -12,6 +12,7 @@ import { unused } from './edit.js'
 const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
 const MANY = 1500 // bodies that are set against one another
 const PICTURE = 1 / 20 // seconds between two pictures of a film, at the most
+const LOOKS = 2000 // pairs of triangles after which it is good enough to know about how wide a gap is
 const HEAVY = 400_000 // triangles
 const FULL = 40_000 // triangles: more than a model for a web page or a game needs (skills/build)
 const TOLD = 4 // findings of one kind that are told by themselves
@@ -244,7 +245,7 @@ function loose(all, groups, { whole, touch, ground, flies, several, say }) {
     off,
     (list) => {
       const own = names(list)
-      const near = nearest(list, all.filter((one) => !list.includes(one)))
+      const near = nearest(list, all.filter((one) => !list.includes(one)), { looks: LOOKS })
       const many = all.filter((one) => one.name === own[0]).length
       const who = own.length === 1 && many > list.length ? `${list.length} of the ${many} copies of ${own[0]}` : listed(own)
       return { names: own, text: `${who} touch${own.length === 1 && list.length === 1 ? 'es' : ''} nothing else${near ? `: ${metres(near.far)} are between ${near.from.name} and ${near.to.name}, which ${near.from.name === near.to.name ? 'is its nearest copy' : 'is nearest'}` : ''}.` }
@@ -253,13 +254,13 @@ function loose(all, groups, { whole, touch, ground, flies, several, say }) {
   )
 }
 
-// nearest is the smallest gap between some bodies and others: { far, from, to }.
-export function nearest(some, others) {
+// nearest is the smallest gap between some bodies and others: { far, from, to }. looks is as in gapOf.
+export function nearest(some, others, { looks } = {}) {
   const pairs = some.flatMap((a) => others.map((b) => ({ from: a, to: b, far: boxGap(a.box, b.box) }))).sort((a, b) => a.far - b.far)
   let best = null
   for (const pair of pairs.slice(0, 12)) {
     if (best && pair.far >= best.far) break
-    const gap = pair.from.skin && pair.to.skin ? gapOf(pair.from.skin, pair.to.skin, { most: best?.far ?? Infinity }) : pair
+    const gap = pair.from.skin && pair.to.skin ? gapOf(pair.from.skin, pair.to.skin, { most: best?.far ?? Infinity, looks }) : pair
     if (gap && (!best || gap.far < best.far)) best = { ...pair, far: gap.far, places: [gap.from, gap.to] }
   }
   return best

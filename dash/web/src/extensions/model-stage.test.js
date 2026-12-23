@@ -2,6 +2,8 @@
 // there already, and what moves is drawn smaller once a machine shows that it is slow. The painter, which needs WebGL, is a
 // stand-in that writes down what it is told to draw, and the frames of the browser come when a test says so.
 import { afterEach, expect, it, vi } from 'vitest'
+import { change } from '../../../extensions/model/doc/edit.js'
+import { newSize } from '../../../extensions/model/view/spot.js'
 import { Stage } from '../../../extensions/model/view/stage.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
 import { project, serve, worker } from './model-kit.js'
@@ -21,7 +23,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 // opened is a model in the view of a machine: frame(ms) has the browser come round after so long, still(ms) lets it come
 // round until the view asks for no more, and drew() is what was drawn since it was asked last.
-async function opened({ soft = false } = {}) {
+async function opened({ soft = false, webgl = true } = {}) {
   let [now, asked, log] = [0, [], []]
   vi.stubGlobal('requestAnimationFrame', (run) => asked.push(run))
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -36,6 +38,7 @@ async function opened({ soft = false } = {}) {
   const painter = {
     soft,
     programs: 0,
+    pace: { each: 0 },
     size() {},
     show(world, _eye, { small }, moved) {
       Object.assign(painter, { programs: 5, last: world })
@@ -50,7 +53,7 @@ async function opened({ soft = false } = {}) {
     settle: (_world, _eye, _options, _budget, most) => (log.push('finer'), (taken = Math.min(taken + 4, most))),
     warming: () => ['light', 'programs', 'picture'].map((what) => async () => void log.push(`warm: ${what}`)),
   }
-  Object.assign(stage, { painter, problem: null })
+  if (webgl) Object.assign(stage, { painter, problem: null })
   studio.stage = stage
   await studio.start(SHOP)
   await studio.open('models/lamp')
@@ -76,6 +79,38 @@ async function opened({ soft = false } = {}) {
   return { studio, stage, painter, frame, still, drew }
 }
 const finer = (list) => list.filter((one) => one === 'finer').length
+
+it('lets a model be worked on where there is no WebGL: only the picture is missing', async () => {
+  const { studio, stage, frame, still, drew } = await opened({ webgl: false })
+  expect(stage.problem).toBeTruthy() // jsdom has none
+  still()
+  expect(stage.told.far).toBeGreaterThan(2) // the eye is where all of it would be seen
+  studio.pick(['Shade'])
+  still()
+  studio.commit(change(studio.doc.scene, 'Shade', { position: [0, 2, 0] }), 'Move it up')
+  still()
+  expect(stage.world.matrixOf('Shade')[13]).toBe(2)
+  studio.play(true)
+  for (let i = 0; i < 6; i++) frame(200)
+  studio.play(false)
+  still()
+  expect(drew()).toEqual([])
+})
+
+it('has something new fit where the view will be in a moment: in a model that opens, and while the eye flies', async () => {
+  const { studio, stage, still } = await opened()
+  const how = () => [newSize(studio), stage.middle(), stage.told.far]
+  const soon = how() // before the model was drawn for the first time
+  still()
+  expect([soon, stage.fresh]).toEqual([how(), null])
+  expect(soon[0]).toBe(2) // and not one metre, as in an empty model
+  stage.go({ far: stage.eye.state.far / 10, target: [3, 0, 0] })
+  const then = how()
+  expect([!!stage.flight, stage.eye.state.far > 5]).toEqual([true, true])
+  still()
+  expect([then, stage.flight]).toEqual([how(), null])
+  expect(then.slice(0, 2)).toEqual([0.2, [3, 0, 0]])
+})
 
 it('draws what is pointed at and picked over the picture that is there, which stays as fine as it was', async () => {
   const { studio, stage, still, drew } = await opened()
@@ -168,7 +203,22 @@ it('draws what moves at half the size where that takes long, and whole once it s
   expect(stage.slow).toBe(false) // whole pictures are quick again
 })
 
-it('gets no finer where one picture takes a quarter of a second, and never draws small with a graphics card', async () => {
+it('learns nothing from the first picture of a model, which has all of it to hand to the card', async () => {
+  const { stage, painter, frame, still, drew } = await opened({ soft: true })
+  painter.programs = 5 // those that it needs were made for the wall's small pictures
+  frame()
+  expect(drew()).toEqual(['whole'])
+  frame(900)
+  expect([stage.slow, stage.heavy]).toEqual([false, false])
+  still()
+  expect(drew()).toEqual(['finer', 'finer', 'finer'])
+  stage.turn(9, 0)
+  frame()
+  frame(900)
+  expect([stage.slow, stage.heavy]).toEqual([true, true])
+})
+
+it('gets no finer where one picture takes a quarter of a second', async () => {
   const slow = await opened({ soft: true })
   slow.still()
   slow.stage.turn(9, 0)
@@ -185,14 +235,33 @@ it('gets no finer where one picture takes a quarter of a second, and never draws
   slow.still()
   expect(slow.stage.heavy).toBe(false)
   expect(slow.drew()).toContain('finer')
-  const quick = await opened()
-  quick.still()
-  quick.drew()
-  for (let i = 0; i < 4; i++) {
-    quick.stage.turn(9, 0)
-    quick.frame(300)
+})
+
+it('takes a graphics card for slow once three pictures in a row were late, for one may be late for any reason', async () => {
+  const { stage, painter, frame, still, drew } = await opened()
+  const turns = (...times) => {
+    for (const ms of times) {
+      stage.turn(9, 0)
+      frame(ms)
+    }
+    return drew().map((one) => one.slice(0, 5))
   }
-  expect(quick.drew()).toEqual(Array(4).fill('whole, turned'))
+  still()
+  drew()
+  expect(turns(16, 300, 16, 300, 300, 16)).toEqual(Array(6).fill('whole'))
+  expect(turns(90, 90, 90, 90)).toEqual(['whole', 'whole', 'small', 'small'])
+  still()
+  expect(drew().slice(0, 2)).toEqual(['whole, turned', 'finer'])
+  expect(stage.slow).toBe(false)
+  // One that draws at each picture for so long gets no finer, and tries again the next time.
+  painter.pace.each = 300
+  expect(turns(16)).toEqual(['whole'])
+  still()
+  expect([drew(), stage.heavy]).toEqual([['finer'], true])
+  painter.pace.each = 2
+  turns(16)
+  still()
+  expect([drew().length > 9, stage.heavy]).toEqual([true, false])
 })
 
 it('has the card made ready while the wall shows, step by step, and leaves it when a model is opened or it is ready', async () => {
@@ -220,4 +289,18 @@ it('has the card made ready while the wall shows, step by step, and leaves it wh
   await stage.warm()
   await step()
   expect(drew().filter((one) => one.startsWith('warm'))).toEqual([])
+})
+
+it('stands still while the painter has other pictures to take, and is as the model is after that', async () => {
+  const { studio, stage, still, drew } = await opened()
+  still()
+  drew()
+  stage.rest(true)
+  studio.commit(change(studio.doc.scene, 'Shade', { position: [0, 2, 0] }), 'Move it up')
+  stage.changed()
+  still()
+  expect(drew()).toEqual([])
+  stage.rest(false)
+  still()
+  expect(drew().slice(0, 2)).toEqual(['whole', 'finer'])
 })

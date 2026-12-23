@@ -45,8 +45,9 @@ app: `model__export`, or the person's own hand.
 4. **Look, and mend the worst thing**, with `model__change` or `model__place`: two or three rounds are usual.
    `model__look` shows it from behind, from below, or at some moments of a movement.
 5. **`model__check` before you say you are done**: what hangs in the air, what flickers, a loop that jumps.
-6. `model__export` writes the `.glb` beside the scene, or where the page or the game wants it. `model__show` puts it
-   before the person.
+6. `model__export` writes the `.glb` beside the scene, or where the page or the game wants it. With `as=gif` it writes a
+   movement, or the way once round the model, as a picture that moves, for a README or a message. `model__show` puts the
+   model before the person.
 
 `references/looks.md` is about materials, light and pictures, `references/motion.md` about joints, keys and timing.
 

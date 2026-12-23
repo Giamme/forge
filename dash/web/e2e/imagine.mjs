@@ -105,13 +105,14 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
   await pressOn(page, button('Keep it'))
   const link = at('site/images/kettle-link.jpg')
   const kept = await until(() => existsSync(link) && readFileSync(link))
-  const size = await ask(async () => {
+  // The page reads its list anew when it hears of the file, and what was measured in the old one is then asked again.
+  const size = (await until(() => ask(async () => {
     const { files } = window.studio
     await files.load()
     await files.measure()
     const { width, height, size: heavy } = files.find('site/images/kettle-link.jpg') ?? {}
-    return { width, height, heavy }
-  })
+    return width ? { width, height, heavy } : null
+  }))) ?? {}
   if (!kept || kindOf(kept) !== 'jpg' || !kept.includes(MARK) || Math.abs(size.width / size.height - 1200 / 624) > 0.01 || !weight.startsWith(`${size.width} × ${size.height}, `)) fail(`a picture kept: ${kept && kindOf(kept)}, says what made it ${kept && kept.includes(MARK)}, ${JSON.stringify(size)}, told before ${weight}`)
   else step(`it is kept beside the project's own pictures, cut for a link, ${weight}, and its file says that a model drew it`)
 

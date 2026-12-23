@@ -15,9 +15,10 @@ import { partsOf } from '../in/files.js'
 import { glbOf, stlOf } from '../out/glb.js'
 import { stampOf } from '../out/stamp.js'
 import { STARTERS } from '../starter/list.js'
+import { filmed, momentsOf, secondsOf } from '../view/film.js'
 import { picturesOf } from '../view/pictures.js'
 import { Space, beside, goBy, pointOf, turnBy } from './place.js'
-import { momentsFor, sheet, sideFor, sidesFor, timesOf } from './look.js'
+import { momentsFor, roomFor, sheet, sideFor, sidesFor, timesOf } from './look.js'
 import { TOPICS, boxSay, broughtSay, clipSay, count, headOf, jsonOf, lineOf, listed, lookSay, outline, plain, point, quoted, sizeSay, worldSay } from './words.js'
 
 const MOST = 60_000 // characters of one answer
@@ -25,6 +26,7 @@ const LINES = 14 // objects told of after a change
 const JPEG = { type: 'image/jpeg', quality: 0.88 }
 const FRAMES = 6 // moments of a movement on one sheet
 const SHOWN = 700 // ms that an open page has to say that it shows what it was asked to
+const WIDEST = 1000 // pixels of a picture that moves
 
 // craft is one of the Modeller's skills, for an AI that does not have them: beside what a model may say, how it is made
 // well.
@@ -614,29 +616,41 @@ export function toolsOf(desk, { picture, starter, shown }) {
       })
     },
 
-    export({ model, as = 'glb', file, view = 'corner', width = 1600, height = 1200 }, call) {
+    export({ model, as = 'glb', file, view = 'corner', clip, round = false, clear = false, width, height }, call) {
       return desk.on(call, async (bench) => {
         const doc = await bench.doc(model, { reads: true })
         const { scene, folder, name, text } = doc
         const title = scene.title ?? wordsOf(name)
         if (!bodied(bench, scene)) throw new Error(`${name} has no bodies yet: there is nothing to export.`)
-        const path = file === undefined ? `${folder}/${name}.${as}` : fileFor(file, as, folder)
+        if (as !== 'glb' && as !== 'stl' && !bench.painter) throw new Error(blind(bench))
+        const clips = Object.keys(scene.clips)
+        const moves = as !== 'gif' || round ? null : clip === undefined ? (clips[0] ?? null) : clipIn(scene, clip)
+        const kind = as === 'gif' && clear ? 'png' : as
+        const own = as === 'gif' ? `${name}-${(moves && slugOf(moves)) || 'round'}` : name
+        const path = file === undefined ? `${folder}/${own}.${kind}` : fileFor(file, kind, folder)
+        const from = () => sidesFor(scene, [view], { user: bench.person(doc)?.view ?? null })[0]
         let bytes
         let what
         if (as === 'glb') {
           const pictures = await picturesOf(scene, (one) => bench.library.bytes(one))
           bytes = glbOf(scene, bench.builder, { title, pictures, stamp: stampOf(text) })
-          const clips = Object.keys(scene.clips)
           what = `a binary glTF 2.0 that browsers, game engines and other modellers open, with its objects by name${clips.length ? ` and ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}` : ''}`
         } else if (as === 'stl') {
           bytes = stlOf(scene, bench.builder, { title })
           what = 'an STL in millimetres with z up, as printers take it'
+        } else if (as === 'gif') {
+          const [wide, high] = [width ?? 480, height ?? 360]
+          if (Math.max(wide, high) > WIDEST) throw new Error(`A picture that moves is at most ${WIDEST} pixels wide and high.`)
+          await bench.pictures.ready(scene)
+          bytes = (await filmed(bench, scene, { clip: moves, from: from().view, width: wide, height: high, clear, room: roomFor(scene.world) })).data
+          const moments = momentsOf(moves && scene.clips[moves])
+          const others = clip === undefined && !round ? clips.slice(1) : []
+          what = `${moves ? `the movement ${moves}` : 'once round the model'} in ${moments.length} pictures of ${wide} by ${high}, ${plain(secondsOf(moments))} s, which ${clear ? 'every browser plays, with nothing behind the model' : 'every page, chat and mail plays'}. In a README it is ![${title}](${path})${others.length ? `. There ${others.length === 1 ? 'is' : 'are'} also ${listed(others)}: clip says which` : ''}`
         } else {
-          const user = bench.person(doc)?.view ?? null
-          const canvas = await taken(bench, scene, [{ ...sidesFor(scene, [view], { user })[0], caption: '' }], { width, height })
-          if (!canvas) throw new Error(blind(bench))
+          const [wide, high] = [width ?? 1600, height ?? 1200]
+          const canvas = await taken(bench, scene, [{ ...from(), caption: '' }], { width: wide, height: high, clear })
           bytes = new Uint8Array(await (await new Promise((done) => canvas.toBlob(done, 'image/png'))).arrayBuffer())
-          what = `a picture of ${width} by ${height}`
+          what = `a picture of ${wide} by ${high}${clear ? ' with nothing behind the model' : ''}`
         }
         await bench.act((on, by) => acts.put(on, path, bytes, by, `Export ${baseOf(path)}`))
         bench.tell(`Export ${baseOf(path)}`, { path: folder })

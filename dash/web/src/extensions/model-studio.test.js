@@ -39,7 +39,7 @@ afterEach(() => vi.unstubAllGlobals())
 // view stands in for the stage, which needs WebGL: it looks at the middle, and all in it is on the ground.
 const view = () => {
   const calls = Object.fromEntries(['begin', 'end', 'update', 'changed', 'bring', 'meet', 'fit', 'lookThrough'].map((name) => [name, vi.fn()]))
-  return { ...calls, step: 0.1, eye: { state: { turn: 34, lift: 22, fov: 35, far: 4, target: [0, 0, 0] } }, told: { turn: 34, lift: 22 }, world: { under: () => null }, middle: () => [0, 0, 0] }
+  return { ...calls, step: 0.1, goal: { turn: 34, lift: 22, fov: 35, far: 4, target: [0, 0, 0] }, told: { turn: 34, lift: 22 }, world: { under: () => null }, middle: () => [0, 0, 0] }
 }
 
 async function opened(has = {}) {

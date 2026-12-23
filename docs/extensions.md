@@ -412,9 +412,6 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Imagine](../dash/extensions/imagine/README.md) draws pictures from words, with a model of its own on your graphics
   card or with ComfyUI while you run it, puts them into the project in the right shape and weight, and makes the
   project's heavy pictures light.
-- [Model](../dash/extensions/model/README.md) is a small 3D modeller for you and your AI: shapes, joins and cuts,
-  materials, light and movement, kept as one readable file per model and written out as `.glb` for browsers, game
-  engines and Blender.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -1341,7 +1338,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 
 | On any element | What it does |
 |---|---|
-| `data-keys` | beside data-tip: the keys that do the same, separated by spaces |
+| `data-keys` | beside data-tip: the keys that do the same, separated by spaces: Ctrl Shift G, which a Mac shows as ⌘ ⇧ G |
 | `data-tip` | on any element: its tooltip |
 | `data-tip-side` | top, bottom, left or right |
 
@@ -1378,7 +1375,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl), caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
 
 ### Errors and limits
 

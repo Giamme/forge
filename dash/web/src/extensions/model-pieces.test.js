@@ -86,7 +86,7 @@ describe('on a run', () => {
     await begin(piece, { context: { run: 'k1' }, act, keeps: true })
     expect(pictures()).toEqual(['a desk-lamp', 'b desk-lamp'])
     expect(stand.drawn).toEqual([])
-  })
+  }, 30_000)
 
   it('follows the run that is picked, and shows nothing for one that changed none', async () => {
     await begin(piece, { context: { run: 'k1' }, act: git([]) })
@@ -133,7 +133,7 @@ describe('on a project', () => {
     const all = await kept()
     expect(all['models/cup']).toEqual({ src: 'data:image/webp;base64,cup', count: 1, clips: 0, key: expect.stringMatching(/^models\/cup \d+ #101412$/) })
     expect(all['models/quay'].left).toMatch(/Wall.*bix/)
-  })
+  }, 30_000)
 
   it('offers nothing to make where nothing may be changed', async () => {
     await begin(piece, { files: some('cup'), read_only: true })

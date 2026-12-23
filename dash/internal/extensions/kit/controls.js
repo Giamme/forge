@@ -82,7 +82,7 @@ function showTip(target) {
     document.body.append(tip)
   }
   tip.replaceChildren(document.createTextNode(text))
-  for (const key of (target.dataset.keys ?? '').split(' ').filter(Boolean)) {
+  for (const key of caps(target.dataset.keys ?? '')) {
     const cap = make('kbd')
     cap.textContent = key
     tip.append(cap)
@@ -762,9 +762,15 @@ export function chord(event) {
   return [...parts, key].join(' ')
 }
 
+// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⌘ ⇧ G on a Mac, where chord takes
+// Cmd for Ctrl. The app writes its own keys in the same way.
+export const onMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+const MAC_CAPS = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
+export const caps = (keys, mac = onMac) => keys.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
+
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
 // event.button hears so as well, and does not take it for a press with Ctrl on top of the menu.
-if (/^(Mac|iP)/.test(navigator.platform)) {
+if (onMac) {
   for (const type of ['pointerdown', 'mousedown']) {
     window.addEventListener(type, (event) => event.button === 0 && event.ctrlKey && Object.defineProperty(event, 'button', { value: 2 }), { capture: true })
   }

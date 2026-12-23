@@ -1,5 +1,5 @@
-// The wheel over Model's view: a mouse's comes nearer, fingers on a touchpad turn the eye, and a pinch comes nearer too,
-// each with the numbers that browsers really send for it.
+// The pointer over Model's view. The wheel: a mouse's comes nearer, fingers on a touchpad turn the eye, and a pinch comes
+// nearer too, each with the numbers that browsers really send for it. And Ctrl, which on a Mac is the right button.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Hands } from '../../../extensions/model/view/hands.js'
 
@@ -79,6 +79,34 @@ describe('a touchpad', () => {
     // Browsers send -100 times the logarithm of how much wider the fingers are.
     expect(turns(down(...Array(20).fill(-100 * Math.log(2 ** 0.05))), { ctrlKey: true })).toEqual(['nearer'])
     expect(zoomed()).toBeCloseTo(0.5, 6)
+  })
+})
+
+describe('a press with Ctrl', () => {
+  // press presses and lets go in one place, and tells what came of it.
+  const press = (mac, keys, by = 0) => {
+    const said = []
+    const el = Object.assign(document.createElement('div'), { setPointerCapture() {} })
+    const stage = { el, focus() {}, hit: () => ({ name: 'Lamp' }), pan: () => said.push('slid'), turn: () => said.push('turned'), over: { draw() {} } }
+    const studio = { place: 'edit', doc: {}, tool: 'select', picked: [], scene: { objects: [{ name: 'Table', children: [{ name: 'Lamp' }] }] }, pick: (names) => said.push(`picked ${names}`) }
+    const hands = new Hands(stage, studio, mac)
+    hands.boxed = () => said.push('boxed')
+    hands.onmenu = () => said.push('menu')
+    const event = (x, more) => ({ pointerId: 1, button: 0, target: el, clientX: x, clientY: 5, preventDefault() {}, ...keys, ...more })
+    hands.press(event(5))
+    if (by) for (const far of [5, by]) hands.move(event(5 + far))
+    hands.release(event(5 + by))
+    return said.join()
+  }
+
+  it('picks what lies deepest, and with a drag what is in a box; on a Mac Cmd does that', () => {
+    expect([press(false, {}), press(false, { ctrlKey: true }), press(true, { metaKey: true })]).toEqual(['picked Table', 'picked Lamp', 'picked Lamp'])
+    expect([press(false, { ctrlKey: true }, 40), press(true, { metaKey: true }, 40)]).toEqual(['boxed', 'boxed'])
+  })
+
+  it('is one with the right button on a Mac: the menu, and with a drag the view slides', () => {
+    expect([press(true, { ctrlKey: true }), press(false, { button: 2 })]).toEqual(['picked Table,menu', 'picked Table,menu'])
+    expect([press(true, { ctrlKey: true }, 40), press(false, { button: 2 }, 40)]).toEqual(['slid,slid', 'slid,slid'])
   })
 })
 

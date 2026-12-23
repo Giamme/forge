@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pressOn, tabThrough } from './hands.mjs'
+import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const PANEL = 'iframe[data-extension=model][title="Model"]'
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
@@ -456,6 +456,82 @@ async function fromTerminal({ step, fail, picture, bin, env, dir, read, frame, s
   if (!(await until(() => read(crane) === was))) fail(`the AI's lantern taken back: ${read(crane)}`)
 }
 
+// The ferry crosses in 0.4 seconds, so that its film is short.
+const FERRY = scene(
+  'Ferry',
+  [{ name: 'Water', shape: 'box', size: [2, 0.04, 0.6], position: [0, 0.02, 0] }, { name: 'Ferry', shape: 'box', size: [0.4, 0.2, 0.24], position: [-0.7, 0.14, 0], material: 'red' }],
+  { materials: { red: { color: '#d0201c', roughness: 0.6 } }, clips: { cross: { length: 0.4, tracks: { Ferry: { position: [[0, [-0.7, 0.14, 0], 'linear'], [0.4, [0.7, 0.14, 0]]] } } } } },
+)
+
+// plays is how the browser's own decoder plays a picture that moves: its size, for how many ms each picture is seen, how
+// far to the right the red is in each, of 100, and how solid a corner is.
+const plays = (page, bytes, type) =>
+  page.evaluate(
+    async ([data, type]) => {
+      const decoder = new window.ImageDecoder({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), type })
+      await decoder.tracks.ready
+      const { frameCount, repetitionCount } = decoder.tracks.selectedTrack
+      const [longs, reds] = [[], []]
+      let [size, corner] = ['', 0]
+      for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+        const { image } = await decoder.decode({ frameIndex })
+        const { displayWidth: width, displayHeight: height } = image
+        const context = new OffscreenCanvas(width, height).getContext('2d')
+        context.drawImage(image, 0, 0)
+        const { data: pixels } = context.getImageData(0, 0, width, height)
+        let [sum, count] = [0, 0]
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 200 && pixels[i] > 90 && pixels[i] > 2 * pixels[i + 1]) (sum += (i / 4) % width, count++)
+        longs.push(image.duration / 1000)
+        reds.push(Math.round((100 * sum) / count / width))
+        ;[size, corner] = [`${width} x ${height}`, pixels[3]]
+        image.close()
+      }
+      return { size, longs, reds, corner, forever: repetitionCount === Infinity }
+    },
+    [bytes.toString('base64'), type],
+  )
+
+// thatMoves has a movement as a picture for a README: by hand, who sees it made and played before it is saved, and by an
+// AI, with nothing behind the model.
+async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, frame, studio, wall, card, axe }) {
+  write('models/ferry/scene.json', FERRY)
+  await until(() => studio(() => window.model.studio.library?.models.some((one) => one.path === 'models/ferry')))
+  await studio(() => window.model.studio.open('models/ferry'))
+  await page.getByRole('button', { name: 'Export the model', exact: true }).click()
+  await pressOn(page, page.getByRole('menuitem', { name: 'Picture that moves', exact: true }))
+  const dialog = frame.getByRole('dialog', { name: 'A picture that moves', exact: true })
+  await dialog.getByRole('img', { name: 'cross, as the file plays it', exact: true }).waitFor({ timeout: 60_000 })
+  const says = await dialog.getByRole('status').innerText()
+  await picture('model-film')
+  const axed = await serious(frame, axe)
+  await pressOn(page, dialog.getByRole('button', { name: 'Into the project', exact: true }))
+  const [mine, theirs] = ['models/ferry/ferry-cross.gif', 'models/ferry/small.png']
+  const made = await until(() => existsSync(at(mine)) && readFileSync(at(mine)))
+  const closed = await until(async () => !(await dialog.count()) && studio(() => document.activeElement.id === 'view' && !window.model.stage.rests))
+  if (!made || !closed || axed.length) return fail(`a movement as a picture: ${JSON.stringify({ says, made: !!made, closed: !!closed, axed })}`)
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  const told = await call('export', { model: 'ferry', as: 'gif', clip: 'cross', clear: true, width: 160, height: 120, file: 'small' })
+  if (told.code || !existsSync(at(theirs))) return fail(`an AI's picture that moves: ${told.code} ${told.text}`)
+  const [hand, ai] = [await plays(page, made, 'image/gif'), await plays(page, readFileSync(at(theirs)), 'image/png')]
+  const right = ({ longs, reds, forever }) => longs.join() === Array(10).fill(40).join() && reds.every((at, i) => !i || at > reds[i - 1]) && reds[9] - reds[0] > 25 && forever
+  if (!right(hand) || !right(ai) || hand.corner !== 255 || ai.corner || ai.size !== '160 x 120' || !told.text.includes('![Ferry](models/ferry/small.png)')) fail(`a picture that moves, as the browser plays it: ${JSON.stringify({ hand, ai })}; the AI is told ${told.text}`)
+  else step(`a ferry's crossing goes into the project as a .gif of ${hand.size} pixels, which the browser plays; an AI has it with nothing behind it, for the README`)
+
+  // On the wall it crosses while the pointer is on it. It would for the keyboard too, which comes back to its card.
+  await studio(() => window.model.studio.go('wall'))
+  const its = card('Ferry')
+  await its.evaluate((el) => (el.focus(), el.blur()))
+  await its.hover()
+  const crossing = its.locator('canvas.plays')
+  const begun = await until(async () => (await crossing.count()) && crossing.evaluate((canvas) => canvas.toDataURL()))
+  const goes = begun && (await until(() => crossing.evaluate((canvas, begun) => canvas.toDataURL() !== begun, begun)))
+  await wall.getByRole('heading', { name: 'Models', exact: true }).hover() // Chrome tells no page of a driven pointer that goes out of it
+  const rests = await until(async () => !(await crossing.count()))
+  if (!goes || !rests) fail(`the ferry under the pointer: it begins ${!!begun}, goes ${!!goes}, and rests after that ${!!rests}`)
+  else step('on the wall it crosses while the pointer is on its picture, and rests when that is gone')
+  return undefined
+}
+
 // aFile looks at a 3D file of the project as it is, which writes nothing, and makes a model of its parts. In another model
 // it comes in one piece, and is taken apart there; its movement comes with it.
 async function aFile({ page, step, fail, picture, at, read, frame, studio, wall, view, keys }) {
@@ -525,7 +601,8 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   await wall.locator('[data-path="assets/crate.obj"]').click()
   await frame.getByRole('button', { name: 'Make a model of it', exact: true }).click()
   const crate = await named('crate', 'crate')
-  await frame.waitForFunction(() => window.model.studio.doc?.folder === 'models/crate' && window.model.stage.world.count().triangles === 12, null, { polling: 50 }) // the file that was looked at is called crate as well
+  // The file that was looked at is called crate as well, so the view may still show that one.
+  await frame.waitForFunction(() => window.model.studio.doc?.folder === 'models/crate' && window.model.stage.world.count().triangles === 12 && !window.model.stage.fresh, null, { polling: 50 })
   // drop lets go of files over the view, as a hand does that carries them in from a folder: in the middle of the top of
   // something, or on the ground so far to its side. It finds the place and lets go in one: the view may still draw back
   // for what came in before.
@@ -546,9 +623,10 @@ async function fromOutside({ page, step, fail, picture, at, read, frame, studio,
   await drawn(frame)
   await picture('model-dropped')
   const kept = existsSync(at('models/crate/parts/poster.png')) && readFileSync(at('models/crate/parts/poster.png')).toString('base64') === PIXEL
+  const [, high] = poster?.size ?? [1, 1] // a size that is as it always is at first is left out of the file
   const near = (one, wanted) => one?.position?.length === 3 && one.position.every((n, k) => Math.abs(n - wanted[k]) < 0.06)
   if (crate?.file !== 'assets/crate.obj' || crate.position || !anchor?.children?.length || !near(anchor, [0, 0.5, 0])) fail(`a drawing let go of on a crate: ${JSON.stringify({ crate, anchor })}`)
-  if (poster?.shape !== 'plane' || !near(poster, [-1, poster.size[1] / 2, 0]) || !kept) fail(`a picture let go of beside it: ${JSON.stringify({ poster, kept })}`)
+  if (poster?.shape !== 'plane' || !near(poster, [-1, high / 2, 0]) || !kept) fail(`a picture let go of beside it: ${JSON.stringify({ poster, kept })}`)
   // A part goes to another model over the clipboard, with its materials.
   await studio(() => window.model.studio.pick(['Anchor']))
   await view.focus()
@@ -608,7 +686,7 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
   }
   const theme = (await app('GET', '/app/prefs/theme')).body?.value
   const wrong = []
-  await page.mouse.move(800, 990) // on nothing: a page may come up with a key under the pointer, whose tip then fades in
+  await page.mouse.move(800, 990) // on nothing
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((mode) => document.documentElement.dataset.theme === mode, mode, { polling: 50 })
@@ -620,6 +698,8 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
           await keys(way)
         }
       }
+      // What comes to lie where the pointer was last seen in the page tells after a moment what it is: a wheel ends that.
+      await frame.evaluate(() => window.dispatchEvent(new Event('wheel')))
       await frame.waitForFunction(() => document.getAnimations().every((moving) => moving.playState !== 'running'), null, { polling: 50 })
       await drawn(frame)
       wrong.push(...(await serious(frame, axe)).map((found) => `${name}, ${mode}: ${found}`))
@@ -646,7 +726,7 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   }
   const key = ((await app('GET', '/api/runs')).body?.runs ?? []).find((one) => resolve(one.path) === resolve(runDir))?.key
   await goTo(`#/runs/${encodeURIComponent(key)}`)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const ofRun = await sectionOf('changed')
   await picture('model-run-section')
   await pressOn(page, ofRun.inner.getByRole('button', { name: 'Crane Changed', exact: true }))
@@ -694,7 +774,7 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   await goes.getByRole('button', { name: /^Leave out Crane/ }).first().click()
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
+const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
 
 // ---- at the end of the pass, when the app was started anew
 

@@ -61,9 +61,14 @@ export class Thumbs {
     if (this.queue.length) idle(() => this.work())
   }
 
-  async picture(scene) {
+  // tools are what a small picture is drawn with (small.js).
+  get tools() {
     const { bench, shelf, stage } = this.studio
-    if (stage.problem) return { none: true, count: namesOf(scene).size, clips: Object.keys(scene.clips).length }
-    return asImage(await small({ painter: stage.painter, pictures: stage.pictures, join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of) }, scene))
+    return { painter: stage.painter, pictures: stage.pictures, join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of) }
+  }
+
+  async picture(scene) {
+    if (this.studio.stage.problem) return { none: true, count: namesOf(scene).size, clips: Object.keys(scene.clips).length }
+    return asImage(await small(this.tools, scene))
   }
 }

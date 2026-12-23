@@ -82,3 +82,6 @@ it with the `clip`: it plays before the user.
   with `GLTFLoader` and an `AnimationMixer`: `mixer.clipAction(gltf.animations[0]).play()`.
 - Unity, Unreal, Godot and Blender import the file as it is, clips and all.
 - A `swing` is written there and back, so it loops everywhere.
+- A README, a chat or a mail plays no `.glb`. `export` with `as: "gif"` and `clip` writes one turn of the movement as a
+  picture that moves, with `round` once round the model, and says the line that a README shows it with. With `clear`
+  there is nothing behind the model, and it is a `.png` that moves.
