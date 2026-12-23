@@ -192,7 +192,7 @@ export const METHODS: MethodDef[] = [
     permission: 'folders',
     answers: 'broker',
     about:
-      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those",
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
   },
   { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {
@@ -212,7 +212,7 @@ export const METHODS: MethodDef[] = [
   { name: 'files.move', permission: 'folders', answers: 'broker', about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
   { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes" },
   { name: 'files.restore', permission: 'folders', answers: 'broker', about: 'Puts back what files.remove took: {folder, path, trash}' },
-  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often' },
+  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files' },
   {
     name: 'terminal.open',
     permission: 'terminal',
@@ -296,7 +296,7 @@ export const EVENTS: EventDef[] = [
   { name: 'scope.changed', permission: 'runs', about: 'The project or run a tab with a scope is about, when the page shows another' },
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
-  { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}' },
+  { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them' },
   { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
   { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
   { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },

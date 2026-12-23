@@ -304,14 +304,15 @@ and each is on the card:
 | `workers` | background threads from its own files, with `forge.worker(path)` |
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
 | `clipboard` | reading and writing the clipboard on a click or a key |
-| `large-files` | project files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
+| `large-files` | files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
+| `own-files` | files that it keeps for itself on this computer, 2 GB in all: `files.*` takes them in the folder `~own` |
 | `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
 
 A browser lets no page be heard before you have clicked in the app once, so right after a start a page may have to
 wait: an `AudioContext` is `suspended` then.
 
-A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB for the extension,
-`forge.state` 64 KB with each panel.
+A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
+`forge.state` 64 KB with each panel, and `own-files` whole files.
 
 ## Install and update
 
@@ -397,6 +398,20 @@ at a time. A listing has what git knows or would take in, so nothing that git ig
 pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt` to read only: never one
 that is run, built from or taken as instructions. An `.svg` written this way may not bring a script, a handler
 or a `javascript:` address that the file did not have.
+
+**Files of its own.** What an extension made or fetched and no project has yet, such as a picture that nobody has
+chosen, goes into the folder `~own`, with the capability `own-files`:
+
+```js
+await forge.files.put({ folder: '~own', path: `made/${id}.png`, data: blob })
+img.src = `./~own/made/${id}.png`
+```
+
+Every `files.*` method takes that folder, by the rules of a project's: no dot files, only the types the app serves,
+and what is removed can be put back. No project has to be picked. The files take 2 GB at most, and are not in the
+store's 5 MB. They stay when the extension is removed. The extension's page under Manage says how much they take
+and deletes them, and **Settings**, **Storage** lists those of every extension, removed ones too: let your page cope
+with files that are gone.
 
 `"opens": ["svg"]` in its `app` offers it wherever the app shows such a file (**Open in SVG Studio** over a
 diff, say): its page opens with `{file, project, run, task}` as its context. Another extension finds it with
@@ -922,7 +937,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
-| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `sound`; at most 7 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; sound lets a page be heard with no click in it, also the background page. |
+| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 8 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
 | `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
@@ -1080,14 +1095,14 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `local.fetch` | local | the page | Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json |
 | `local.stream` | local | the page | As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop |
 | `secrets.ask` | secrets, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
-| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those |
+| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most |
 | `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most |
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
 | `files.move` | folders | the app's server | Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go |
 | `files.remove` | folders | the app's server | Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes |
 | `files.restore` | folders | the app's server | Puts back what files.remove took: {folder, path, trash} |
-| `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often |
+| `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files |
 | `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
 | `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
 | `models.get` | none | the page | Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again |
@@ -1115,7 +1130,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `scope.changed` | runs | The project or run a tab with a scope is about, when the page shows another |
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
-| `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
+| `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them |
 | `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
