@@ -17,6 +17,10 @@ export const plain = (text) =>
     .replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, '$2')
     .replace(/&(amp|lt|gt|quot|nbsp);/g, (_, name) => ({ amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' ' })[name])
 
+// isAddress tells of a written word that it is one, or a path: that is spelled out, and no name to be learned. "CI/CD" is a
+// word like others.
+export const isAddress = (word) => /:\/\/|\w@\w|^(?:~|\.{1,2})?\/|\.[\w-]+\/|\/.*[./]/.test(word)
+
 // USUAL are words that developers write and the voices would get wrong by themselves. What a project says goes before them.
 export const USUAL = {
   AIs: 'A I’s',

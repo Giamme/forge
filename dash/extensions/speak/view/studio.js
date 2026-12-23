@@ -48,6 +48,7 @@ export class Studio {
   }
 
   clear() {
+    this.went++
     this.speaker.stop()
     this.tape.stop()
     this.library = null
@@ -94,7 +95,7 @@ export class Studio {
     this.project = project
     this.draw()
     if (!project || project.missing) return
-    const [library, steps] = [new Library(this.bridge), new Steps(this.bridge, { folder: FOLDER })]
+    const [library, steps] = [new Library(this.bridge, { docs: true }), new Steps(this.bridge, { folder: FOLDER })]
     await Promise.all([library.load(), steps.load()])
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })
@@ -172,12 +173,14 @@ export class Studio {
     if (!lines(script).length && !this.locked) script.items.push(line('', voiceById(this.draft.voice).name))
   }
 
-  // read shows a document of the project, to listen to.
+  // read shows a document of the project, to listen to, unless the person went somewhere else before it was read. It says
+  // whether it shows.
   async read(path) {
     const went = ++this.went
     const { text } = await this.bridge.files.read({ folder: '.', path })
-    if (went !== this.went) return
+    if (went !== this.went) return false
     this.listen(listen(text ?? '', { name: nameOf(path), who: voiceById(this.draft.voice).name, markdown: /\.md$/i.test(path) }), path)
+    return true
   }
 
   listen(script, path = null) {
@@ -192,26 +195,31 @@ export class Studio {
     const items = script.items
       .filter(({ kind, look }) => kind !== 'note' && look !== 'title')
       .map(({ look, added, ...item }) => (look === 'head' ? { id: item.id, kind: 'part', text: added ? item.text.slice(0, -1) : item.text } : item))
-    await this.make({ ...script, items })
+    return this.make({ ...script, items })
   }
 
-  // make writes a new script and opens it.
+  // make writes a new script and opens it, unless the person went somewhere else before it was written. It says whether
+  // it is open.
   async make(script = empty('New script')) {
     this.must()
-    const path = await this.library.make(this.steps, script, YOU)
-    await this.library.load()
-    await this.open(path)
+    const { library, steps } = this
+    const went = ++this.went
+    const path = await library.make(steps, script, YOU)
+    await library.load()
+    if (went === this.went) await this.open(path)
+    this.draw()
+    return this.doc?.path === path
   }
 
   // named has the file of the open script be called as the script is now, if it was so before: was is the name it had.
   async named(was) {
-    const { doc } = this
+    const { doc, library } = this
     const to = fileName(doc.script.title)
     if (this.locked || !doc.script.title.trim() || nameOf(doc.path) === to || nameOf(doc.path).replace(/-\d+$/, '') !== fileName(was)) return
-    const taken = new Set(this.library.scripts.map(({ path }) => path.toLowerCase()))
+    const taken = new Set(library.scripts.map(({ path }) => path.toLowerCase()))
     const folder = doc.path.slice(0, doc.path.lastIndexOf('/') + 1)
     await doc.rename(free(`${folder}${to}.md`, (path) => taken.has(path.toLowerCase())), YOU)
-    await this.library.load()
+    await library.load()
     this.draw()
   }
 

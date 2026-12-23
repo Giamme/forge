@@ -6,7 +6,7 @@ import { Engine } from '../../../extensions/speak/engine/engine.js'
 import { wordsOf } from '../../../extensions/speak/engine/pieces.js'
 import { Sounds } from '../../../extensions/speak/engine/sounds.js'
 import { VOICES } from '../../../extensions/speak/engine/voices.js'
-import { sayAs, USUAL, wordsIn } from '../../../extensions/speak/engine/words.js'
+import { isAddress, sayAs, USUAL, wordsIn } from '../../../extensions/speak/engine/words.js'
 
 describe('which word is said when', () => {
   const of = (text, spoken, said) => align(text, spoken.split(' '), said).map(({ at, end, first, last }) => [text.slice(at, end), spoken.split(' ').slice(first, last + 1).join(' ')])
@@ -44,6 +44,12 @@ describe('a project’s own words', () => {
     expect(say('Kubectl, the API and an api; gh pages in C++, not mykubectl')).toBe('cube control, the A P I and an api; G H pages in see plus plus, not mykubectl')
     expect(sayAs({})('**As** it `is`')).toBe('As it is')
     expect(sayAs(USUAL)('src/index.jsx, high-res')).toBe('source/index.J S X, high-res')
+  })
+
+  it('are no addresses, which nobody has to learn', () => {
+    const some = ['https://kettle.example/teas', 'ada@example.com', 'src/lib/app.ts', './run', '~/notes', 'kettle.example/teas', '/etc/hosts']
+    expect(some.filter((word) => !isAddress(word))).toEqual([])
+    expect(['CI/CD', 'Supabase', 'app.ts', 'v2.5', 'and/or', '50/50'].filter(isAddress)).toEqual([])
   })
 
   it('count for a text only where it has them', () => {

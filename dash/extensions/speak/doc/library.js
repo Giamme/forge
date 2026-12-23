@@ -1,9 +1,10 @@
-// library.js: what a project has to say: its scripts, in the folder "voice", its way to say some words, and the sounds that
-// are among its files.
+// library.js: what a project has to say: its scripts, in the folder "voice", its way to say some words, and the sounds and
+// the documents that are among its files.
 import { read, write } from './script.js'
 
 export const FOLDER = 'voice'
 export const SOUNDS = ['ogg', 'wav', 'mp3', 'm4a']
+export const DOCS = ['md', 'txt']
 const WORDS = 'words.json'
 
 const inFolder = (path) => ({ folder: FOLDER, path })
@@ -37,17 +38,20 @@ function latest(files) {
 }
 
 export class Library {
-  constructor(bridge) {
+  // docs: whether the documents are looked for, too.
+  constructor(bridge, { docs = false } = {}) {
     this.bridge = bridge
+    this.reads = docs
     this.scripts = [] // {path, title, script, modified}, the one changed last first
     this.sounds = [] // {path, name, size, modified, href}, too
+    this.docs = [] // {path, name, size, modified}: the texts that somebody may want to listen to, which are no scripts
     this.words = {} // what is written -> how it is said
     this.known = new Map() // path -> {modified, size, script}: a script is read again only when it changed
   }
 
   async load() {
-    const [scripts, sounds, words] = await Promise.all([this.list(), this.listSounds(), this.readWords()])
-    Object.assign(this, { scripts, sounds, words })
+    const [scripts, sounds, words, docs] = await Promise.all([this.list(), this.listSounds(), this.readWords(), this.reads ? this.listDocs() : []])
+    Object.assign(this, { scripts, sounds, words, docs })
   }
 
   async list() {
@@ -70,6 +74,12 @@ export class Library {
   async listSounds() {
     const { entries } = await this.bridge.files.list({ folder: '.', kinds: SOUNDS })
     return latest(entries.map(({ path, size, modified, href }) => ({ path, name: path.split('/').at(-1), size, modified, href })))
+  }
+
+  async listDocs() {
+    const { entries } = await this.bridge.files.list({ folder: '.', kinds: DOCS })
+    const docs = entries.filter(({ path }) => !path.startsWith(`${FOLDER}/`))
+    return docs.map(({ path, size, modified }) => ({ path, name: path.split('/').at(-1), size, modified })).sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path))
   }
 
   async readWords() {

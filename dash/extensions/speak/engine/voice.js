@@ -8,7 +8,7 @@ import { KaleTTS, termsReplacer } from '../vendor/kale/js/kale-tts.mjs'
 import { FILES, RATE } from './about.js'
 import { align } from './align.js'
 import { wordsOf } from './pieces.js'
-import { plain, sayAs, USUAL } from './words.js'
+import { isAddress, plain, sayAs, USUAL } from './words.js'
 
 // The model works out how many frames each sound lasts on its way, in a tensor that is not among its outputs. A graph is
 // a protobuf message, and two that follow one another are read as one: these bytes are a graph with nothing in it but one
@@ -123,7 +123,7 @@ export class Voice {
         const heard = times.slice(first - from, last + 1 - from).filter(Boolean)
         if (!heard.length) continue
         const text = written.slice(at, end)
-        const guess = fe.own(text) === plain(text) && heard.some(({ word }) => word.split('-').some((part) => fe.guesses.has(letters(part))))
+        const guess = !isAddress(text) && fe.own(text) === plain(text) && heard.some(({ word }) => word.split('-').some((part) => fe.guesses.has(letters(part))))
         marks.push({ at, end, from: heard[0].from, to: heard.at(-1).to, ...(guess && { guess }) })
       }
       return { samples: joined(one.sounds, s < read.length - 1 ? GAP * RATE : 0), marks }
@@ -160,7 +160,7 @@ export class Voice {
     fe.own = sayAs({ ...USUAL, ...own })
     const guessed = new Set()
     for (const word of plain(written).split(/\s+/)) {
-      if (!letters(word) || fe.own(word) !== word) continue
+      if (!letters(word) || isAddress(word) || fe.own(word) !== word) continue
       const said = fe.said(word).split(/[\s-]+/)
       fe.ipa(said.join(' '))
       if (said.some((part) => fe.guesses.has(letters(part)))) guessed.add(word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))

@@ -48,6 +48,11 @@ describe('a script', () => {
     expect(spoken(script, script.items[2])).toEqual({ voice: 'm3', text: 'And who does the work?' })
   })
 
+  it('begins with the first of its cast where a line has no name yet', () => {
+    const script = read('---\ncast: Narrator = Simone, Guest = Owen\n---\n\nOpen the shop.\n\nGuest: Why?\n')
+    expect(lines(script).map((item) => [item.who, spoken(script, item).voice])).toEqual([['Narrator', 'f06'], ['Guest', 'm3']])
+  })
+
   it('begins with the first voice where nobody is named, and takes a voice by its name', () => {
     const script = read('Hello.\n\nmagnus: In a world.\n\nToby\n')
     expect(lines(script).map(({ who, text }) => `${who}: ${text}`)).toEqual(['Kenzie: Hello.', 'Magnus: In a world.', 'Magnus: Toby'])

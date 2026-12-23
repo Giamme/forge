@@ -76,8 +76,9 @@ Guest: And who does the work?
 <!-- Nobody hears this. -->
 ```
 
-A paragraph is a line. A name before it says who speaks from there on. Keep a line to a few sentences: it is what
-one plays, moves and changes at a time. The tools number everything in it; the numbers are those that the user sees.
+A paragraph is a line. A name before it says who speaks from there on, and before any name it is the first of the
+cast. Keep a line to a few sentences: it is what one plays, moves and changes at a time. The tools number everything
+in it; the numbers are those that the user sees.
 
 ## From the script to the sound
 

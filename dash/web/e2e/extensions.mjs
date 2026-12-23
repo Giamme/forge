@@ -7,7 +7,8 @@
 // each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
-// (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings.
+// (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
+// (speak.mjs), which is in the index and not built in, is added from its folder, with voices that hum.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //

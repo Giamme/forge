@@ -44,8 +44,8 @@ write how it sounds, as you would tell a friend ("super base"). It holds for the
 line. With captions, `.vtt` or `.srt`, that say who speaks. It goes where the project keeps its sounds already, or in
 `voice/`.
 
-**Listen to a document.** Open a `.md` or `.txt` file of the project with Speak. It leaves out code, tables and
-addresses, and reads the rest.
+**Listen to a document.** The first page lists the project's `.md` and `.txt` files, the newest first. Speak leaves out
+code, tables and addresses, and reads the rest. What you want to keep and change becomes a script with one key.
 
 **Let Forge tell you.** Under **Announcements** you choose what is said while you look elsewhere: that a run has ended,
 that one has a question for you, what your AI has to tell. All of it is off at first, and it never talks over something
@@ -82,7 +82,7 @@ Guest: And who does the work?
 <!-- Nobody hears this. -->
 ```
 
-What the project says its own way is in `voice/words.json`, like `"Supabase": "super base"`.
+Before the first name, the first of the cast speaks. What the project says its own way is in `voice/words.json`, like `"Supabase": "super base"`.
 
 ## What it does not do
 

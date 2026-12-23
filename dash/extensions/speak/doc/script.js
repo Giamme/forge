@@ -19,8 +19,8 @@
 //   <!-- nobody hears this -->
 //
 // A paragraph is a line that is spoken. A name before it, of a voice or of somebody in the cast, says who speaks from
-// there on; a row of a paragraph that begins with one is a line of its own. A heading of the second level names a part, a
-// comment is a note, and neither is spoken.
+// there on, and before any name it is the first of the cast; a row of a paragraph that begins with one is a line of its
+// own. A heading of the second level names a part, a comment is a note, and neither is spoken.
 import { VOICES, voiceOf } from '../engine/voices.js'
 
 export const PAUSE = 0.4 // seconds between two lines that say nothing else
@@ -112,7 +112,7 @@ export function read(text, { cast = {}, who: first = null } = {}) {
       now = [unmasked(script, said.text)]
     } else if (now) now.push(unmasked(script, words))
     else {
-      who ??= FIRST
+      who ??= Object.keys(script.cast)[0] ?? FIRST
       now = [unmasked(script, words)]
     }
   }

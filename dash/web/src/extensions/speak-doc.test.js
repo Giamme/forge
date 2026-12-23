@@ -87,6 +87,18 @@ describe('a script that is open', () => {
 })
 
 describe('what a project has to say', () => {
+  it('has documents to listen to, which are no scripts, for a page that wants them', async () => {
+    const { bridge, put } = await start({ 'voice/a.md': '# One\n', 'readme.md': '# Read me\n', 'docs/notes.txt': 'Notes.\n' })
+    put('docs/plan.md', '# The plan\n')
+    const library = new Library(bridge, { docs: true })
+    await library.load()
+    expect(library.docs.map(({ path }) => path).sort()).toEqual(['docs/notes.txt', 'docs/plan.md', 'readme.md'])
+    expect(library.docs[0]).toMatchObject({ path: 'docs/plan.md', name: 'plan.md' }) // the newest first
+    const without = new Library(bridge)
+    await without.load()
+    expect(without.docs).toEqual([])
+  })
+
   it('is its scripts, its sounds and its own way to say words', async () => {
     const { bridge, put, log } = await start({ 'voice/a.md': '# One\n\nHello.\n', 'voice/tour/b.md': 'No title.\n', 'voice/words.json': '{"kubectl": "cube control", "x": 3}', 'assets/hi.ogg': 'o', 'readme.md': '# No' })
     const library = new Library(bridge)

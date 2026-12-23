@@ -95,7 +95,7 @@
     },
     "write_script": {
       "title": "Write a script",
-      "description": "Writes a new script, or one that is there anew as a whole. A paragraph is a line that is spoken. \"Host: \" before one says who speaks from there on, \"## A part\" names a part, [pause 1.5] on its own keeps silent for so many seconds, <!-- a note --> is heard by nobody. It answers the script with its numbers, what will be hard to follow by ear, and the words whose sound the voices would guess. To change some lines use change_script.",
+      "description": "Writes a new script, or one that is there anew as a whole. A paragraph is a line that is spoken. \"Host: \" before one says who speaks from there on; until then it is the first of the cast. \"## A part\" names a part, [pause 1.5] on its own keeps silent for so many seconds, <!-- a note --> is heard by nobody. It answers the script with its numbers, what will be hard to follow by ear, and the words whose sound the voices would guess. To change some lines use change_script.",
       "handler": "page",
       "changes": "document",
       "input": {

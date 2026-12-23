@@ -1,4 +1,4 @@
-// home.js: the first page: say something and hear it at once, the ten voices, and the sounds that the project has.
+// home.js: the first page: say something and hear it at once, the ten voices, and the sounds and documents of the project.
 import { html, nothing, render } from '../~kit/html.js'
 import { folderOf } from '../doc/library.js'
 import { sampleOf, voiceById, VOICES } from '../engine/voices.js'
@@ -8,12 +8,16 @@ import { ago, bytes, clock } from './words.js'
 import './wave.js'
 
 const SOUNDS = 12 // shown at first
+const DOCS = 4 // too
+const MANY = 12 // documents from which on one looks for a name
 
 export class Home {
-  // on: {save(anchor), script(), sound(event, sound)}
+  // on: {save(anchor), script(), sound(event, sound), listen(path), doc(event, doc)}
   constructor(studio, el, on) {
     Object.assign(this, { studio, el, on })
     this.all = false // whether every sound shows
+    this.docs = false // and every document
+    this.find = '' // what those are called that show
   }
 
   draw() {
@@ -42,6 +46,7 @@ export class Home {
           <p class="fd-caption">None of them is anybody’s voice: all ten are made up. They speak English.</p>
         </section>
         ${this.sounds()}
+        ${this.documents()}
       </div>`,
       this.el,
     )
@@ -116,6 +121,40 @@ export class Home {
       <button type="button" class="fd-tool" aria-label=${`${plays ? 'Stop' : 'Play'} ${one.name}`} @click=${() => this.hear(one)}><fd-icon name=${plays ? 'pause' : 'play'} size="14"></fd-icon></button>
       <b title=${one.path}>${one.name}</b><span class="folder">${folderOf(one.path)}</span><span>${bytes(one.size)}</span><span>${ago(one.modified)}</span>
       <button type="button" class="fd-tool more" aria-label=${`More for ${one.name}`} @click=${(event) => this.on.sound(event, one)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
+    </li>`
+  }
+
+  documents() {
+    const { docs = [] } = this.studio.library ?? {}
+    if (!docs.length) return nothing
+    const all = this.docs || docs.length <= DOCS + 1
+    const find = this.find.trim().toLowerCase()
+    const some = all ? docs.filter(({ path }) => path.toLowerCase().includes(find)) : docs.slice(0, DOCS)
+    return html`<section aria-labelledby="docs-title">
+      <h2 id="docs-title">Documents to listen to</h2>
+      ${all && docs.length > MANY ? html`<fd-search placeholder="Find a document" .value=${this.find} @input=${this.look}></fd-search>` : nothing}
+      <ul class="sounds">${some.map((one) => this.document(one))}</ul>
+      ${some.length ? nothing : html`<p class="fd-caption">None of the ${docs.length} documents is called so.</p>`}
+      ${all ? nothing : html`<button type="button" class="fd-key" data-variant="ghost" @click=${this.whole}>All ${docs.length} documents</button>`}
+    </section>`
+  }
+
+  whole = () => {
+    this.docs = true
+    this.studio.draw()
+  }
+
+  look = ({ detail }) => {
+    this.find = detail.value
+    this.studio.draw()
+  }
+
+  document(one) {
+    const { path, name, size, modified } = one
+    return html`<li @contextmenu=${(event) => this.on.doc(event, one)}>
+      <button type="button" class="fd-tool" aria-label=${`Listen to ${path}`} data-tip="Listen to it" @click=${() => this.on.listen(path)}><fd-icon name="book-open" size="14"></fd-icon></button>
+      <b title=${path}>${name}</b><span class="folder">${folderOf(path)}</span><span>${bytes(size)}</span><span>${ago(modified)}</span>
+      <button type="button" class="fd-tool more" aria-label=${`More for ${path}`} @click=${(event) => this.on.doc(event, one)}><fd-icon name="ellipsis" size="16"></fd-icon></button>
     </li>`
   }
 

@@ -10,7 +10,7 @@ import { spokenLines, titleOf } from './doc/text.js'
 import { voiceById } from './engine/voices.js'
 import { Aloud } from './view/aloud.js'
 import { Home } from './view/home.js'
-import { lineMenu, pauseMenu, scriptMenu, soundMenu } from './view/menu.js'
+import { docMenu, lineMenu, pauseMenu, scriptMenu, soundMenu } from './view/menu.js'
 import { Page } from './view/page.js'
 import { Player } from './view/player.js'
 import { Save } from './view/save.js'
@@ -28,6 +28,8 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
 const [who, save, another] = [new Who(studio), new Save(studio), new Another(studio)]
+// menu opens the app's menu, and says so when what was picked in it did not work.
+const menu = (at, entries) => studio.attempt(() => forge.menu(at, entries))
 
 const saveLines = (anchor, ids) => {
   const { doc, heard } = studio
@@ -39,12 +41,17 @@ const page = new Page(studio, $('script'), {
     const { picked, script } = studio
     const ids = picked.has(id) ? script.items.map((item) => item.id).filter((one) => picked.has(one)) : [id]
     const point = { x: at.clientX, y: at.clientY }
-    forge.menu(at, lineMenu(studio, ids, word?.text, { page, another: (text) => another.open(point, text, script.items.find((item) => item.id === id).who), save: (some) => saveLines(page.itemEl(ids[0]), some) }))
+    menu(at, lineMenu(studio, ids, word?.text, { page, another: (text) => another.open(point, text, script.items.find((item) => item.id === id).who), save: (some) => saveLines(page.itemEl(ids[0]), some) }))
   },
   voice: (anchor, id) => who.open(anchor, studio.picked.has(id) ? [...studio.picked] : [id]),
-  pause: (anchor, id) => forge.menu(anchor, pauseMenu(studio, [id])),
+  pause: (anchor, id) => menu(anchor, pauseMenu(studio, [id])),
 })
 const player = new Player(studio, $('player'), { save: (anchor) => saveLines(anchor) })
+// listen reads a document of the project aloud, at once where the voices are here.
+const listen = (path) =>
+  studio.attempt(async () => {
+    if ((await studio.read(path)) && studio.model.ready) studio.toggle()
+  })
 const home = new Home(studio, $('home'), {
   save: (anchor) => save.open(anchor, { lines: [studio.draftLine], title: titleOf(studio.draft.text) }),
   script: () =>
@@ -54,11 +61,13 @@ const home = new Home(studio, $('home'), {
       studio.draft.text = ''
       keepSoon()
     }),
-  sound: (at, sound) => forge.menu(at, soundMenu(studio, sound, { hear: (one) => home.hear(one) })),
+  sound: (at, sound) => menu(at, soundMenu(studio, sound, { hear: (one) => home.hear(one) })),
+  listen: (path) => listen(path),
+  doc: (at, doc) => menu(at, docMenu(studio, doc, { listen })),
 })
 const fresh = () =>
   studio.attempt(async () => {
-    await studio.make()
+    if (!(await studio.make())) return
     studio.hands = { id: 'title', at: 0 }
     studio.draw()
   })
@@ -70,7 +79,7 @@ const shelf = new Shelf(studio, $('left'), {
     home.focus()
   },
   script: (at, entry) =>
-    forge.menu(at, scriptMenu(studio, entry, {
+    menu(at, scriptMenu(studio, entry, {
       rename: async (path) => {
         if (studio.doc?.path !== path) await studio.open(path)
         studio.hands = { id: 'title', at: 0 }

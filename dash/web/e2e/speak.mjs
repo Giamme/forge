@@ -278,7 +278,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   // ---- An AI at the same script, while the person writes in it.
   const call = caller({ bin, env, projectDir: dir, extension: 'speak' })
   await item(1).locator('.text').click()
-  await page.keyboard.press('End')
+  await ask(() => window.page.go(window.studio.script.items[0].id, Infinity)) // the key End does not go there on macOS
   const picks = await until(async () => {
     const { text } = await call('selection', {})
     return /line 1\b|1\. Kenzie/.test(text) && text
@@ -302,8 +302,9 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   } else step(`it says how a name sounds, and makes the sound: ${told.text.split('\n')[0]}`)
 
   // ---- A document, read aloud: no code, no address. It stays a script where the person wants that.
-  await ask(() => window.studio.read('docs/brewing.md'))
-  const reading = await until(() => ask(() => window.studio.reading && window.studio.heard.map(({ text }) => text).join('|')))
+  await pressOn(page, button('Say something'))
+  await pressOn(page, button('Listen to docs/brewing.md'))
+  const reading = await until(() => ask(() => window.studio.reading && window.studio.speaker.runs && window.studio.heard.map(({ text }) => text).join('|')))
   const code = await ask(() => window.studio.script.items.filter(({ kind }) => kind === 'note').map(({ text }) => text).join('|'))
   await drawn(frame)
   await picture('speak-reading')
@@ -345,7 +346,7 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   writeFileSync(status, 'NEEDS_INPUT\n')
   const cried = await until(() => behind.evaluate(() => window.said.find((one) => one.includes('question'))), 30)
   writeFileSync(status, 'RUNNING\n')
-  rmSync(question)
+  rmSync(question, { force: true, maxRetries: 5, retryDelay: 200 })
   if (!/^The run, .+, has a question for you\. Should it say nothing at all, or only what went wrong\?$/.test(cried)) fail(`Forge says that a run waits: ${cried} (${JSON.stringify(await behind.evaluate(() => window.said))})`)
   else step(`with the switch on, Forge says aloud: ${cried}`)
   await pressOn(page, needs)

@@ -74,6 +74,14 @@ export function scriptMenu(studio, entry, { rename }) {
   ]
 }
 
+export function docMenu(studio, { path }, { listen }) {
+  return [
+    { title: 'Listen', icon: 'book-open', run: () => listen(path) },
+    { title: 'Make it a script', icon: 'file-plus', disabled: studio.locked, run: async () => (await studio.read(path)) && studio.keep() },
+    { title: 'Copy its path', icon: 'copy', run: () => studio.bridge.ui.copy({ text: path }) },
+  ]
+}
+
 const MADE = /\.(ogg|wav)$/i // what may be deleted from here
 
 export function soundMenu(studio, sound, { hear }) {
