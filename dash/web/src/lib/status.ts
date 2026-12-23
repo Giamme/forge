@@ -153,6 +153,14 @@ export function countTasks(run: Counted): { total: number; done: number; pending
   return { total, done: count(run.counts, DONE), pending: run.counts.PENDING ?? 0 }
 }
 
+// countAtWork is how many tasks of a run agents work on: in place of one that was split its parts, until they are in.
+export function countAtWork(run: Pick<RunSummary, 'counts'> & WithParts): number {
+  const parts = partStatuses(run)
+  const running = [...(run.task_statuses ?? []), ...parts].filter((task) => task.status === 'RUNNING')
+  const waiting = running.filter((task) => parts.some((part) => part.id.startsWith(`${task.id}/`) && !isDone(part.status)))
+  return (run.counts.RUNNING ?? 0) + parts.filter((part) => part.status === 'RUNNING').length - waiting.length
+}
+
 // has tells whether a task of the run, or a part of one, stands like that.
 const has = (run: Pick<RunSummary, 'counts'> & WithParts, words: string[]) => count(run.counts, words) > 0 || partStatuses(run).some((part) => words.includes(part.status))
 

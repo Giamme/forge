@@ -137,6 +137,15 @@ describe('RunStrip', () => {
     expect(open.mock.calls).toEqual([['k1', 'cart']])
   })
 
+  it('says that the run changed nothing once git was asked', async () => {
+    const run = { key: 'k1', task_count: 1, counts: { NOCHANGES: 1 } }
+    const landing = { run: 'k1', gone: false, branch: 'main', has: false, dirty: null, change: { files: 0, added: 0, removed: 0 } }
+    const h = await renderPanel(<RunStrip runKey="k1" />, { routes: { '/api/runs/k1/landing': landing } })
+    h.send('runs', { runs: [runSummary(run)] })
+    h.send('run:k1', runDetail({ ...run, tasks: [task({ status: 'NOCHANGES' })] }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[4]).toHaveTextContent('Reviewchanged nothing'))
+  })
+
   it('finds the work a person took in by hand, which only git knows', async () => {
     const run = { key: 'k1', task_count: 1, counts: { MERGED: 1 } }
     const landing = { run: 'k1', gone: false, branch: 'main', has: true, dirty: null, change: null }

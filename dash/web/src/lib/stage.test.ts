@@ -74,6 +74,18 @@ describe('stageOf', () => {
     expect(['run', 'verify', 'review', 'integrate'].map(at)).toEqual(['checking', 'checking', 'under review', 'taking it in'])
   })
 
+  it('says of a run that changed nothing that there is nothing to review or to take in', () => {
+    const done = { task_count: 1, counts: { NOCHANGES: 1 } }
+    const nothing = { stage: 'review', note: 'changed nothing', alert: false }
+    expect(stageOf(run(done), 0)).toEqual(nothing)
+    expect(stageOf(run({ ...done, final_review: 'PASS' }), 0)).toEqual(nothing)
+    expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: true }), 0)).toEqual(nothing)
+    // What stands in the way comes first, and a change of one file is one.
+    expect(stageOf(run({ ...done, verification_status: 'FAIL' }), 0).note).toBe('checks fail')
+    expect(stageOf(run({ ...done, final_review: 'FAIL' }), 0).note).toBe('failed')
+    expect(stageOf(run(done), 1).note).toBe('to review')
+  })
+
   it('is Review again when work merged after the final review', () => {
     const done = { task_count: 2, counts: { MERGED: 2 }, verification_status: 'PASS' }
     expect(stageOf(run({ ...done, final_review: 'PASS', final_review_outdated: true }))).toEqual({ stage: 'review', note: 'review outdated', alert: false })

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { partsIn, partTask, runSummary, splitTask } from '@/test/runs'
 import type { RunSummary } from './forge'
-import { hasBroken, inTheWay, look, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook } from './status'
+import { countAtWork, hasBroken, inTheWay, look, reviewLook, runState, runWaitingWord, standingsOf, STATUS, statusesOf, stripOf, taskLook } from './status'
 
 // forge-ui's own vocabulary: its run model's sets, and the words its reader writes.
 function forgeUiWords(): string[] {
@@ -142,6 +142,18 @@ describe('a task that was split', () => {
     expect([runState(stops), hasBroken(stops)]).toEqual(['stopped', false])
     expect(runState(run('MERGED', { 'cart/cart-code': 'FAIL' }))).toBe('finished')
     expect(runState(run('RUNNING', { 'cart/cart-code': 'NEEDS_INPUT' }))).toBe('running')
+  })
+
+  it('is counted at work by its parts, and as one again once they are all in', () => {
+    const at = (cart: string, parts: Record<string, string>, more = {}) => {
+      const task_statuses = [{ id: 'cart', status: cart, difficulty: null, title: 'cart', accepted: false }]
+      return countAtWork(runSummary({ task_count: 1, counts: { [cart]: 1, ...more }, task_statuses, decomposition: partsIn(parts) }))
+    }
+    expect(at('RUNNING', { 'cart/cart-code': 'RUNNING', 'cart/cart-tests': 'RUNNING' })).toBe(2)
+    expect(at('RUNNING', { 'cart/cart-code': 'MERGED', 'cart/cart-tests': 'PENDING' })).toBe(0)
+    expect(at('RUNNING', { 'cart/cart-code': 'RUNNING', 'cart/cart-code/lines': 'RUNNING', 'cart/cart-code/rules': 'PENDING' })).toBe(1)
+    expect(at('RUNNING', { 'cart/cart-code': 'MERGED', 'cart/cart-tests': 'MERGED' })).toBe(1)
+    expect(at('MERGED', { 'cart/cart-code': 'MERGED' }, { RUNNING: 2 })).toBe(2)
   })
 })
 

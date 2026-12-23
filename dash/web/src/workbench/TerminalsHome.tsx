@@ -15,7 +15,7 @@ import { useRun, useRuns, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { endingOf } from '@/lib/results'
 import { runTitle } from '@/lib/runview'
-import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { countAtWork, RUN_STATES, runState, stripOf } from '@/lib/status'
 import { namesOf } from '@/lib/terminal-names'
 import { SHELL_KEY, terminalLamp, turnSeconds, type TerminalList } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
@@ -266,7 +266,7 @@ function FollowOne({ store }: { store: WorkbenchStore }) {
         {busy.map((run) => {
           const look = RUN_STATES[runState(run)]
           const title = runTitle(run)
-          const tasks = run.counts.RUNNING ?? 0
+          const tasks = countAtWork(run)
           return (
             <Row
               key={run.key}

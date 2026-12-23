@@ -67,7 +67,8 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
   const state = runState(summary)
   const look = RUN_STATES[state]
   // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
-  const at = stageOf(landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary)
+  const taken = landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary
+  const at = stageOf(taken, landing?.change?.files)
   const branch = summary.repo_branch
   const atWork = working(summary)
   // A run held by a person is still up. What they asked for stands in place of its state.
