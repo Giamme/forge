@@ -8,6 +8,15 @@ export function bent(a, b, turn = 0) {
   return [(a[0] + b[0]) / 2 - ((b[1] - a[1]) / long) * bow, (a[1] + b[1]) / 2 + ((b[0] - a[0]) / long) * bow]
 }
 
+// sharesOf says where on a bow so many dots long its number may stand, from its middle on. One that goes far leaves the
+// window soon: the nearer to its ends, the closer to each other they are.
+const SHARES = [0.5, 0.43, 0.57, 0.36, 0.64, 0.29, 0.71, 0.22, 0.78, 0.15, 0.85, 0.08, 0.92]
+export function sharesOf(long) {
+  const all = [...SHARES]
+  for (let far = 24; far < long / 2; far *= 1.2) all.push(far / long, 1 - far / long)
+  return all.sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5))
+}
+
 // bowed says where on such a bow one is at a share of the way.
 export const bowed = (a, c, b) => (t) => [0, 1].map((k) => (1 - t) ** 2 * a[k] + 2 * t * (1 - t) * c[k] + t * t * b[k])
 

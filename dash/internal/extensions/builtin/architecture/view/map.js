@@ -15,6 +15,7 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const CLICK = 4 // a press that moves less is a click
 const NEAR = 460 // how wide a file's card is, in pixels, when one is so near that it shows what is in it
 const LARGEST = 4.2 // and how large the units of a function's card get
+const alike = (a, b) => a.x === b.x && a.y === b.y && a.zoom === b.zoom
 // overOf is what a part is in, by its name alone.
 const overOf = (id) => (fileOf(id) !== id ? fileOf(id) : id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : '')
 
@@ -38,6 +39,8 @@ export class MapView {
     this.fingers = new Set()
     this.free = { top: 0, right: 0, bottom: 0, left: 0, foot: 0 } // how much of each edge something else lies over; foot is that at the left of the lower one
     this.whole = null // the part that was fitted into the view, or several, until somebody moves it
+    this.aim = null // where the view was last sent to: (camera) => {x, y, zoom}, as the map may turn meanwhile
+    this.goal = null // and where that is with the camera there is; null once somebody turned the map around what they see
     this.hands = 0 // how often somebody moved the view themselves
     this.sent = null // what the view was last sent to: the parts it shows whole, else the view itself
     // First what is not the stage's: two fingers on a trackpad move the map, and nobody falls into a file.
@@ -203,7 +206,8 @@ export class MapView {
   stand(from) {
     this.face(Number.isFinite(from?.yaw) && from.tilt >= LOWEST && from.tilt <= DEEPEST ? from : standsFor(this.shape))
   }
-  // turn takes the camera somewhere: {yaw, tilt}. What is in the middle of the view stays there.
+  // turn takes the camera somewhere: {yaw, tilt}. What the view was sent to goes on being what it shows, else what is in
+  // its middle stays there.
   turn(to, { smooth = true, time = 720 } = {}) {
     cancelAnimationFrame(this.tilting?.asked)
     this.tilting = null
@@ -226,7 +230,10 @@ export class MapView {
     const { scene } = this
     const from = scene.apart
     const set = (apart) => {
+      const seen = this.looked
+      const low = scene.groundOf(seen.id)
       scene.apart = apart
+      if (this.whole === null && !this.flying) this.centre({ ...seen, z: seen.z + scene.groundOf(seen.id) - low })
       this.fits()
     }
     cancelAnimationFrame(this.spreading)
@@ -245,24 +252,65 @@ export class MapView {
   nudge({ yaw = 0, tilt = 0 }) {
     const at = this.tilting?.to ?? this.camera
     this.spin(false)
-    this.whole = null
+    this.whole = this.goal = null
     this.turn({ yaw: at.yaw + yaw, tilt: Math.min(DEEPEST, Math.max(LOWEST, at.tilt + tilt)) }, { time: 260 })
   }
   face(to) {
-    const [px, py] = this.middle
-    const [x, y] = this.take(px, py)
+    const { left, whole } = this
+    const seen = left && whole === null && !this.flying ? this.looked : null
     this.camera = cameraOf(to)
     // On a flight that sees to it where the view stands.
     if (!this.scene || this.flying) return this.draw()
-    if (this.whole !== null) return this.stage.set(this.viewOf([].concat(this.whole)))
-    this.stage.set(this.centred(x, y))
+    const view = seen ? null : whole !== null ? this.viewOf([].concat(whole)) : this.aim(this.camera)
+    if (!view) return this.centre(seen ?? this.looked)
+    this.stage.set(view)
+    if (!left) this.goal = { ...this.stage.at }
     return undefined
   }
-  // centred is the view that has a place of the sheet in its middle.
-  centred(x, y, zoom = this.stage.at.zoom) {
+  // looked is the place one sees in the middle of the view: {id, x, y, z}, on the sheet and how high over it. id is the
+  // part whose roof is there, or the open folder whose floor. The map is turned around that: around the sheet far below,
+  // what one looks at would swing out of the view.
+  get looked() {
+    const { scene, turned, stage } = this
+    if (!scene) return { id: '', x: 0, y: 0, z: 0 }
+    if (turned?.scene === scene && alike(turned.at, stage.at)) return turned.place
     const [px, py] = this.middle
-    const [sx, sy] = this.camera.put(x, y)
+    const folder = this.folderAt(px, py)
+    const id = this.childAt(folder, px, py) ?? folder
+    const z = id === folder ? scene.floorOf(id) : this.reach(id)[1]
+    const [x, y] = this.take(px, py, z)
+    return { id, x, y, z }
+  }
+  // centred is the view that has such a place in its middle; centre goes there, and knows the place until the view moves:
+  // turned by many small steps it does not wander off.
+  centred({ x, y, z = 0 }, zoom = this.stage.at.zoom, camera = this.camera) {
+    const [px, py] = this.middle
+    const [sx, sy] = camera.put(x, y, z)
     return { zoom, x: px - sx * zoom, y: py - sy * zoom }
+  }
+  centre(place) {
+    this.stage.set(this.centred(place))
+    this.turned = { scene: this.scene, at: { ...this.stage.at }, place }
+  }
+  // heightAt is how high what stands at a place of the sheet is.
+  heightAt(x, y) {
+    const { atlas } = this.scene
+    for (let id = ''; ; ) {
+      const next = atlas.get(id).parts.find((one) => {
+        const box = this.scene.at(one)
+        return x >= box.x && y >= box.y && x <= box.x + box.width && y <= box.y + box.height
+      })
+      if (next === undefined) return this.scene.floorOf(id)
+      if (!this.isOpen(next)) return this.reach(next)[1]
+      id = next
+    }
+  }
+  // ends is how the map will be seen once it has come to where it is on its way: {camera, at}.
+  get ends() {
+    if (!this.tilting && !this.flying) return { camera: this.camera, at: this.stage.at }
+    const camera = this.tilting ? cameraOf(this.tilting.to) : this.camera
+    const aimed = this.whole !== null ? this.viewOf([].concat(this.whole), camera) : this.left ? null : this.aim(camera)
+    return { camera, at: aimed ?? this.centred(this.looked, this.stage.at.zoom, camera) }
   }
   // put is where a place of the sheet is in the view, z over it; take is the place at that height one sees there.
   put(x, y, z = 0) {
@@ -283,10 +331,8 @@ export class MapView {
     return { x, y, width: box.width * zoom, height: box.height * zoom }
   }
   // frame is all of the view that a part takes up, with its height; that of the whole project with its ground.
-  frame(id) {
-    if (this.camera.flat) return this.box(id)
-    const { at } = this.stage
-    const box = id === '' ? this.scene.bounds([''], this.camera) : this.camera.around(this.scene.at(id), ...this.reach(id))
+  frame(id, { camera, at } = { camera: this.camera, at: this.stage.at }) {
+    const box = camera.flat ? this.scene.at(id) : id === '' ? this.scene.bounds([''], camera) : camera.around(this.scene.at(id), ...this.reach(id))
     return { x: at.x + box.x * at.zoom, y: at.y + box.y * at.zoom, width: box.width * at.zoom, height: box.height * at.zoom }
   }
   // reach is from where to where a block goes up, on the sheet.
@@ -339,11 +385,11 @@ export class MapView {
   }
 
   // isOpen says whether a folder or a file shows what is in it, now or at another zoom.
-  isOpen(id, { zoom } = this.stage.at) {
+  isOpen(id, { zoom } = this.stage.at, camera = this.camera) {
     const { atlas } = this.scene
     if (!atlas.opens(id)) return false
     const box = this.scene.at(id)
-    return shows(this.scene, atlas.get(id), { width: box.width * zoom, height: box.height * zoom }, box.scale * zoom, this.camera.near, this.look.near)
+    return shows(this.scene, atlas.get(id), { width: box.width * zoom, height: box.height * zoom }, box.scale * zoom, camera.near, this.look.near)
   }
 
   // childAt is the part of a folder that lies under a place of the view: of blocks the one in front.
@@ -397,7 +443,7 @@ export class MapView {
   fit(id = '', options) {
     const ids = [].concat(id).filter((one) => this.scene?.atlas.standing(one).length)
     if (!ids.length) return
-    this.go(this.viewOf(ids), options)
+    this.go((camera) => this.viewOf(ids, camera), options)
     this.whole = this.sent = id
   }
   fits({ smooth = false } = {}) {
@@ -408,51 +454,46 @@ export class MapView {
   // place is where one looks from, for going back there later; left says whether somebody has moved the map by hand
   // since it last went somewhere by itself.
   get place() {
-    return { at: { ...this.stage.at }, whole: this.whole }
+    return { at: { ...this.stage.at }, camera: this.camera, seen: this.looked, whole: this.whole }
   }
   get left() {
-    const { stage, goal, flying } = this
-    return !flying && !(goal && ['x', 'y', 'zoom'].every((one) => Math.abs(stage.at[one] - goal[one]) < 1e-3 * Math.max(1, Math.abs(goal[one]))))
+    return !this.flying && !(this.goal && alike(this.stage.at, this.goal))
   }
-  back({ at, whole }, options) {
-    this.go(at, options)
-    this.whole = whole !== null && [].concat(whole).every((one) => this.scene.atlas.get(one)) ? whole : null
+  back({ at, camera, seen, whole }, options) {
+    if (whole !== null && [].concat(whole).every((one) => this.scene.atlas.get(one))) this.fit(whole, options)
+    else this.go((now) => (now === camera ? at : this.centred(seen, at.zoom, now)), options)
   }
-  // viewOf is the view that shows these parts together.
-  viewOf(ids) {
-    return this.scene.view(ids, this.clear, this.camera)
+  // viewOf is the view that shows these parts together; null where none of them is there any more.
+  viewOf(ids, camera = this.camera) {
+    return ids.some((id) => this.scene.atlas.standing(id).length) ? this.scene.view(ids, this.clear, camera) : null
   }
 
-  // go flies to a view, in a time that fits how far it is, or in the one that is given.
-  go(to, { smooth = true, time } = {}) {
+  // go flies to a view, in a time that fits how far it is, or in the one that is given. aim answers the view for a camera:
+  // the map may turn on the way, and the view get another size.
+  go(aim, { smooth = true, time } = {}) {
     this.halt()
     this.whole = null
-    this.goal = this.sent = to
-    if (!smooth || still() || document.hidden || !this.size.width) return this.stage.set(to)
-    let way = fly(this.stage.at, to, this.size)
-    if (!(way.long > 1e-4)) return this.stage.set(to)
-    const long = time ?? Math.min(600, 200 + way.long * 130)
+    let last = aim(this.camera)
+    if (!last) return
+    const { camera, looked } = this
+    const first = { ...this.stage.at }
+    Object.assign(this, { aim, sent: last })
+    const arrive = () => {
+      this.stage.set(last)
+      this.goal = { ...this.stage.at }
+    }
+    const { long } = fly(first, last, this.size)
+    if (!smooth || still() || document.hidden || !this.size.width || !(long > 1e-4)) return arrive()
     const start = performance.now()
-    const from = this.sighted(this.stage.at)
-    const end = this.sighted(to)
-    let { camera } = this
     const step = (now) => {
-      const t = Math.min(1, Math.max(0, (now - start) / long))
+      const t = Math.min(1, Math.max(0, (now - start) / (time ?? Math.min(600, 200 + long * 130))))
       const ease = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
-      // The map may turn on the way, and the view get another size.
-      const last = this.whole !== null ? this.viewOf([].concat(this.whole)) : this.camera === camera ? to : this.centred(...end)
-      if (this.camera !== camera) way = fly(this.centred(...from), last, this.size)
+      last = aim(this.camera) ?? last
       this.flying = t < 1 ? requestAnimationFrame(step) : 0
-      this.stage.set(t < 1 ? way.at(ease) : last)
+      if (t >= 1) return arrive()
+      this.stage.set(fly(this.camera === camera ? first : this.centred(looked, first.zoom), last, this.size).at(ease))
     }
     this.flying = requestAnimationFrame(step)
-    return undefined
-  }
-  // sighted is a view by the place of the sheet that is in its middle: [x, y, zoom]. From another side the same place
-  // is seen by centred.
-  sighted({ x, y, zoom }) {
-    const [px, py] = this.middle
-    return [...this.camera.take((px - x) / zoom, (py - y) / zoom), zoom]
   }
   // halt stops a flight; hand: somebody moves the view themselves.
   halt({ hand = false } = {}) {
@@ -467,24 +508,26 @@ export class MapView {
     const own = ids.flatMap((id) => this.scene.atlas.standing(id))
     if (!own.length) return
     const { x, y, width, height } = this.clear
+    const { ends } = this
+    const { camera } = ends
     const seen = own.every((id) => {
-      const box = this.frame(id)
+      const box = this.frame(id, ends)
       const { over } = this.scene.atlas.get(id)
-      const open = id === '' || over === '' || this.isOpen(over)
+      const open = id === '' || over === '' || this.isOpen(over, ends.at, camera)
       const inside = box.x > x - 4 && box.y > y - 4 && box.x + box.width < x + width + 4 && box.y + box.height < y + height + 4
-      return open && inside && this.box(id).width > (this.scene.atlas.opens(id) ? 90 : 70)
+      return open && inside && this.scene.at(id).width * ends.at.zoom > (this.scene.atlas.opens(id) ? 90 : 70)
     })
     if (seen) return
     // A part is shown among its neighbours: the folder it is in, or the one where several meet.
     const folder = this.meetingOf(own)
     const one = own.length === 1 && own[0] !== '' ? this.scene.atlas.get(own[0]).over : folder
-    const { zoom } = this.viewOf([one])
+    const { zoom } = this.viewOf([one], camera)
     const { atlas } = this.scene
     const small = own.some((id) => this.scene.at(id).width * zoom < (atlas.opens(id) ? 90 : 60))
     // From where all of the folder is seen the files in it may still be closed.
-    const near = this.viewOf(own)
-    const shut = own.some((id) => atlas.get(id).kind === 'thing' && !this.isOpen(atlas.get(id).over, { zoom }) && this.isOpen(atlas.get(id).over, near))
-    if (small || shut) this.go(near, options)
+    const near = this.viewOf(own, camera)
+    const shut = own.some((id) => atlas.get(id).kind === 'thing' && !this.isOpen(atlas.get(id).over, { zoom }, camera) && this.isOpen(atlas.get(id).over, near, camera))
+    if (small || shut) this.go((now) => this.viewOf(own, now), options)
     else this.fit(one, options)
   }
   // span shows parts that lie far from each other, each by the smallest card that can be seen from there.
@@ -492,14 +535,16 @@ export class MapView {
     const { atlas } = this.scene
     const own = ids.flatMap((id) => atlas.standing(id))
     if (!own.length) return
-    let view = this.viewOf(own)
+    const { camera } = this.ends
+    let some = own
+    let view = this.viewOf(own, camera)
     for (let turn = 0; turn < 4; turn++) {
-      const shown = own.map((id) => atlas.chain(id).slice(1).find((over) => over !== id && !this.isOpen(over, view)) ?? id)
-      const next = this.viewOf([...new Set(shown)])
+      const shown = [...new Set(own.map((id) => atlas.chain(id).slice(1).find((over) => over !== id && !this.isOpen(over, view, camera)) ?? id))]
+      const next = this.viewOf(shown, camera)
       if (next.zoom > view.zoom * 0.99) break
-      view = next
+      ;[some, view] = [shown, next]
     }
-    this.go(view, options)
+    this.go((now) => this.viewOf(some, now), options)
   }
   // arrive goes along a step from one part to another: to both, where the second can be read then; else to the second
   // among what stands around it, and to a function in a long file as near as it takes.
@@ -508,18 +553,23 @@ export class MapView {
     const [there] = atlas.standing(to)
     if (there === undefined) return undefined
     const { scale, width } = this.scene.at(there)
-    const near = this.viewOf([there])
-    const both = from === null ? near : this.viewOf([...atlas.standing(from), there])
-    const among = this.viewOf([atlas.get(there).over || there])
-    if (atlas.get(there).kind !== 'thing') return this.go([both, among].find((view) => width * view.zoom >= 120) ?? near, options)
+    const { camera } = this.ends
+    // To both, else to the second and what is beside it, else to the second alone, by how near that is.
+    const first = (fits) => [from === null ? [there] : [...atlas.standing(from), there], [atlas.get(there).over || there]].find((ids) => fits(this.viewOf(ids, camera).zoom)) ?? [there]
+    if (atlas.get(there).kind !== 'thing') {
+      const ids = first((zoom) => width * zoom >= 120)
+      return this.go((now) => this.viewOf(ids, now), options)
+    }
     // Its code is large enough to be read, and no larger, so that one sees what is beside it.
     const [least, most] = [1.75 / scale, 2.4 / scale]
-    const view = [both, among].find(({ zoom }) => zoom >= least && zoom <= most)
-    if (view || near.zoom <= most) return this.go(view ?? near, options)
-    const [mx, my] = this.middle
-    const share = most / near.zoom
-    this.go({ zoom: most, x: mx - (mx - near.x) * share, y: my - (my - near.y) * share }, options)
-    return undefined
+    const ids = first((zoom) => zoom >= least && zoom <= most)
+    return this.go((now) => {
+      const view = this.viewOf(ids, now)
+      if (!view || view.zoom <= most) return view
+      const [mx, my] = this.middle
+      const share = most / view.zoom
+      return { zoom: most, x: mx - (mx - view.x) * share, y: my - (my - view.y) * share }
+    }, options)
   }
   // meetingOf is the smallest folder that holds all of some parts.
   meetingOf(ids) {
@@ -628,7 +678,7 @@ export class MapView {
         moved = true
         if (!turns) this.hands++
         this.asks = null
-        this.whole = null
+        this.whole = this.goal = null
         this.spin(false)
         cancelAnimationFrame(this.tilting?.asked)
         this.tilting = null
@@ -667,7 +717,7 @@ export class MapView {
     let last = performance.now()
     const step = (now) => {
       const { yaw, tilt } = this.camera
-      this.whole = null
+      this.whole = this.goal = null
       if (!document.hidden && !this.tilting) this.face({ yaw: yaw + Math.min(60, now - last) * 0.00016, tilt })
       last = now
       this.spinning = requestAnimationFrame(step)

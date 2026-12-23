@@ -105,6 +105,13 @@ export class SvgPen {
     for (const bend of bends(x, y, r, from, from + way)) this.add('C', ...bend)
     return undefined
   }
+  rect(x, y, w, h) {
+    this.moveTo(x, y)
+    this.lineTo(x + w, y)
+    this.lineTo(x + w, y + h)
+    this.lineTo(x, y + h)
+    this.closePath()
+  }
   roundRect(x, y, w, h, r) {
     this.path.push({ kind: 'rect', at: [x, y, w, h, Math.min(r, w / 2, h / 2)], matrix: this.matrix })
   }
@@ -177,14 +184,19 @@ export class SvgPen {
   createRadialGradient(x1, y1, _, x2, y2, r) {
     return gradient({ x1: x2, y1: y2, r })
   }
-  fillText(text, x, y) {
+  fillText(words, from, y) {
     const [, weight, size, family] = /^(\d+) ([\d.]+)px (.+)$/.exec(this.font) ?? [null, 400, 12, 'sans-serif']
+    // SVG leaves out the spaces at the ends of a text, and the second of two: code has many of them.
+    const text = words.trim()
+    if (!text) return
+    const x = this.textAlign === 'left' && words !== text ? from + this.measureText(words.slice(0, words.indexOf(text))).width : from
+    const gaps = /\s\s/.test(text) ? ' xml:space="preserve"' : ''
     const anchor = { center: ' text-anchor="middle"', right: ' text-anchor="end"' }[this.textAlign] ?? ''
     // Viewers differ on dominant-baseline: the middle of the letters is set by hand.
     const down = this.textBaseline === 'middle' ? Number(size) * 0.35 : 0
     // Where the font is not at hand another one stands in, which may be wider: the words keep the room they had.
     const wide = text.length > 1 ? ` textLength="${round(this.measureText(text).width)}" lengthAdjust="spacingAndGlyphs"` : ''
-    this.write(`<text x="${round(x)}" y="${round(y + down)}"${wide} font-family="${safe(family)}" font-size="${size}" font-weight="${weight}" fill="${this.fillStyle}"${anchor}${this.seen}${this.place}>${safe(text)}</text>`)
+    this.write(`<text x="${round(x)}" y="${round(y + down)}"${wide}${gaps} font-family="${safe(family)}" font-size="${size}" font-weight="${weight}" fill="${this.fillStyle}"${anchor}${this.seen}${this.place}>${safe(text)}</text>`)
   }
 
   text() {

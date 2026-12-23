@@ -5,7 +5,7 @@
 import { SYSTEM_ICONS, THINGS } from '../map/sorts.js'
 import { aboutOf, briefly, labelOf } from '../map/names.js'
 import { endsOf } from '../map/things.js'
-import { beside, bent, bowed, piece } from './bows.js'
+import { beside, bent, bowed, piece, sharesOf } from './bows.js'
 import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { mix } from './colours.js'
 import { ROOM } from './scene.js'
@@ -34,7 +34,6 @@ const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
 const NAMED = 40 // px: a narrower card has no name to read
 const FINE = 240 // steps along a bow on the way to where it leaves the window
-const SHARES = [0.5, 0.43, 0.57, 0.36, 0.64, 0.29, 0.71, 0.22, 0.78, 0.15, 0.85, 0.08, 0.92] // of a bow, where its number may stand
 // A road that no import makes is a broken line: an address that is called, a message, and what people wrote down.
 const DASHES = { call: [7, 4], sent: [7, 3, 1.5, 3], said: [2, 4] }
 
@@ -1028,7 +1027,8 @@ export class Painter {
   // over as little of one as can be. On a bow too short for that it is as far from the other numbers as can be. It is null
   // where nothing of the bow can be seen.
   calm(along, cards, taken, high = 20) {
-    const seen = SHARES.map(along).filter((place) => this.within(place))
+    const [start, end] = [along(0), along(1)]
+    const seen = sharesOf(Math.hypot(end[0] - start[0], end[1] - start[1])).map(along).filter((place) => this.within(place))
     const half = high / 2 + 1
     const over = ([x, y]) => cards.reduce((sum, box) => sum + Math.max(0, Math.min(x + half, box.x + box.width) - Math.max(x - half, box.x)) * Math.max(0, Math.min(y + half, box.y + box.height) - Math.max(y - half, box.y)), 0)
     const far = ([x, y]) => Math.min(...taken.map(([a, b]) => Math.hypot(a - x, b - y)))
@@ -1043,7 +1043,7 @@ export class Painter {
     return best?.place ?? null
   }
   // beyond says the name of what a bow leads to where it leaves the window, off the numbers of the steps and off the
-  // names that stand there already.
+  // names that stand there already: over or under the bow where too little of it is seen for both.
   beyond(along, id, taken, names) {
     if (this.within(along(1), 0)) return
     const { ctx, colours, atlas, size, free } = this
@@ -1053,15 +1053,17 @@ export class Painter {
     const pic = part.kind === 'system' ? 17 : 0
     const width = widthOf(ctx, words) + pic + 16
     const from = (x) => Math.min(size.width - (free.right ?? 0) - width - 6, Math.max((free.left ?? 0) + 6, x - width / 2))
-    const apart = ([x, y]) => taken.every(([a, b]) => Math.abs(a - x) > width / 2 + 13 || Math.abs(b - y) > 23) && names.every((one) => from(x) > one.x + one.width + 6 || from(x) + width < one.x - 6 || Math.abs(one.y - y) > 28)
-    let last = null
+    const apart = ([x, y]) => taken.every(([a, b]) => Math.abs(a - from(x) - width / 2) > width / 2 + 13 || Math.abs(b - y) > 23) && names.every((one) => from(x) > one.x + one.width + 6 || from(x) + width < one.x - 6 || Math.abs(one.y - y) > 28)
+    let [last, end] = [null, null]
     for (let i = 0; i <= FINE; i++) {
       const place = along(i / FINE)
-      if (!this.within(place, 16)) {
-        if (last) break
-      } else if (!last || apart(place)) last = place
+      if (this.within(place, 16)) {
+        if (!last || apart(place)) last = place
+        end = place
+      } else if (last) break
     }
     if (!last) return
+    if (!apart(last)) last = [-26, 26].map((by) => [end[0], end[1] + by]).find((place) => this.within(place, 16) && apart(place)) ?? last
     const x = from(last[0])
     names.push({ x, y: last[1], width })
     ctx.beginPath()

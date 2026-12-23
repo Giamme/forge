@@ -13,7 +13,6 @@ import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { GROUND, HEIGHT, lowered, tall } from './heights.js'
 import { factsOf, Painter, shows, smooth, widthFor } from './paint.js'
 import { pictureOf } from './pictures.js'
-import { ROOM } from './scene.js'
 
 const QUARTER = Math.PI / 2
 const MANY = 48 // bows from what is in an open folder one picked: of more it is the folder they leave from
@@ -356,7 +355,8 @@ export class Solid extends Painter {
     const { id, at, open } = card
     if (at.width < 34 || at.height < 13) return
     const sign = this.signOf(card)
-    const hides = this.before(card, [sign.left, sign.left + sign.long / 2, sign.left + sign.long].map((x) => this.onSign(card, x, sign.y)))
+    const line = sign.y + sign.size * 0.36 // that its letters stand on
+    const hides = this.before(card, [sign.left, sign.left + sign.long / 2, sign.left + sign.long].map((x) => this.onSign(card, x, line)))
     const up = this.share(`${id} up`, hides.length > 0)
     this.ctx.save()
     this.ctx.globalAlpha = this.strength(card) * open * (1 - up)
@@ -621,20 +621,29 @@ export class Solid extends Painter {
 
   // signOf is where the name of an open folder lies, at the edge of its floor, and how large it is there: {size, y, left,
   // long, facts, right}, long being the name and right the room for what it counts.
-  signOf({ id, part, at, free }) {
-    const { ctx, colours, atlas, camera } = this
-    // What is in a file stands close under its name, and hides a part of that strip.
-    const hides = part.kind === 'folder' || !camera.down ? 0 : (HEIGHT.thing / ROOM.top) * Math.cos(camera.yaw) * Math.tan(camera.tilt)
-    const size = Math.min(30, Math.max(Math.min(12.5, free * 0.72), free * 0.36))
-    const y = (camera.down ? 0 : at.height - free) + free * Math.min(0.46, Math.max(0.24, (1 - hides) / 2))
+  signOf({ id, box, part, at, unit, free }) {
+    const { ctx, colours, atlas, camera, look } = this
+    // What is in a file stands close under its name, and hides a part of that strip: it lies in what one sees of it.
+    const clear = part.kind === 'folder' || !camera.down ? free : this.clearOf(id, box, unit)
+    const size = Math.max(9, Math.min(30, clear * 0.72, Math.max(Math.min(12.5, free * 0.72), free * 0.36)))
+    const y = (camera.down ? 0 : at.height - free) + Math.min(free * 0.46, Math.max(size * 0.5, clear / 2))
     const left = free * 0.28 + 6 + size * 1.5
     ctx.font = font(colours, size, { weight: 600 })
     const long = Math.min(widthOf(ctx, labelOf(atlas, id)), at.width - left - 14)
     ctx.font = font(colours, size * 0.62)
-    const facts = this.factsOn(id, part, at)
+    // Where a walkthrough goes, the numbers of its steps stand at that corner.
+    const facts = part.kind === 'file' && look.flow ? '' : this.factsOn(id, part, at)
     // The name comes first.
     const beside = widthOf(ctx, facts) + 18
     return { size, y, left, long, facts, right: at.width > 330 && left + long + 14 + beside <= at.width ? beside : 0 }
+  }
+  // clearOf is how much one sees of an open file over what is in it, where the highest there would be in the first row.
+  clearOf(id, box, unit) {
+    const { scene, camera } = this
+    const { y, scale } = scene.hold(id, box)
+    const own = unit * scale
+    const first = Math.min(...[...scene.inside(id).boxes.values()].map((one) => one.y))
+    return y * unit + first * own - HEIGHT.thing * own * Math.cos(camera.yaw) * Math.tan(camera.tilt)
   }
   // onSign is a place of that strip on the sheet.
   onSign({ at }, x, y) {

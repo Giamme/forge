@@ -199,9 +199,10 @@ describe('the map that stands up', () => {
   it('keeps what is in the middle there while one turns it, and finds the neighbour one sees', () => {
     const map = view(atlasOf())
     map.whole = null
-    const before = map.take(...map.middle)
+    const { id, x, y, z } = map.looked
     map.nudge({ yaw: 0.8 })
-    near(map.take(...map.middle), before)
+    near(map.put(x, y, z), map.middle)
+    expect(map.looked).toEqual({ id, x, y, z })
     expect(map.camera.yaw).toBeCloseTo(1.3)
     map.nudge({ tilt: 9 })
     expect(map.camera.tilt).toBe(DEEPEST)

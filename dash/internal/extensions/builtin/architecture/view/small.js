@@ -12,7 +12,7 @@ export class Small {
       const at = this.at(event)
       const { map } = studio
       map.halt({ hand: true })
-      map.stage.set(map.centred(at.x, at.y))
+      map.centre({ ...at, z: map.heightAt(at.x, at.y) })
     }
     canvas.addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || !studio.scene) return
