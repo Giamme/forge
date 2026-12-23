@@ -41,7 +41,7 @@ import { useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
 import { titlePage } from '@/lib/window-title'
-import { AddPanel, AddPanelFrom } from './AddPanel'
+import { AddPanelFrom, PanelKey } from './AddPanel'
 import { format } from './address'
 import { PanelActions } from './chrome'
 import { AtWork, HeaderKeys, PanelMarks } from './HeaderKeys'
@@ -170,7 +170,7 @@ export function PageHeader() {
           </button>
         </Tip>
         <PieceKeys placed={placed} />
-        {!app && <AddPanel store={store} />}
+        {!app && <PanelKey store={store} />}
         <Regions store={store} app={app} />
         <DropdownMenu>
           <span ref={more} className="flex flex-none">

@@ -14,12 +14,29 @@ import type { PanelDef } from './panels'
 import { isExtensionPanel } from './registry'
 import type { WorkbenchStore } from './store'
 
-export function AddPanel({ store }: { store: WorkbenchStore }) {
+const KEY = 'relative @max-[720px]/head:px-2'
+
+// PanelKey is the page header's key for panels: Add panel, or on a locked page the word that it is locked, which unlocks
+// it. A page that holds no panels has no such key.
+export function PanelKey({ store }: { store: WorkbenchStore }) {
+  if (!store.holdsPanels()) return null
+  if (!store.locked()) return <AddPanel store={store} />
+  return (
+    <Tip label="Nothing on this page moves. Unlock it">
+      <Button variant="ghost" size="sm" className={KEY} aria-label="Locked: unlock this page" onClick={() => store.setLocked(false)}>
+        <Icon name="lock" size={13} />
+        <span className="@max-[720px]/head:sr-only">Locked</span>
+      </Button>
+    </Tip>
+  )
+}
+
+function AddPanel({ store }: { store: WorkbenchStore }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tip label="Add a panel to this page">
-        <PopoverTrigger render={<Button variant="ghost" size="sm" className="relative @max-[720px]/head:px-2" disabled={!store.canAddPanel()} />}>
+        <PopoverTrigger render={<Button variant="ghost" size="sm" className={KEY} />}>
           <Icon name="plus" size={13} />
           <span className="@max-[720px]/head:sr-only">Add panel</span>
         </PopoverTrigger>

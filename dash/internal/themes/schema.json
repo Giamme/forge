@@ -369,19 +369,19 @@
    "name": "lamp-green",
    "usage": "Lamp: merged, passed, found.",
    "dark": "#5bd57d",
-   "light": "#1d7a39"
+   "light": "#21904a"
   },
   {
    "name": "lamp-amber",
    "usage": "Lamp: running.",
    "dark": "#f4c443",
-   "light": "#9c6c00"
+   "light": "#b87c00"
   },
   {
    "name": "lamp-red",
    "usage": "Lamp: failed. Hollow: blocked, or waiting on you.",
    "dark": "#ff5f53",
-   "light": "#bf3127"
+   "light": "#c5332a"
   },
   {
    "name": "alert-ink",

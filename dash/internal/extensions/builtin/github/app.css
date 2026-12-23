@@ -768,7 +768,7 @@ button.path:hover {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--fd-lamp-green);
+  color: var(--fd-add-ink);
 }
 .answer {
   display: grid;
