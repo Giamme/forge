@@ -481,6 +481,21 @@ reviewed and not truncated: the group stops for a decision. That is separate fro
 and does truncate. Group review runs no shadow review and does not continue a reviewer session
 across rounds.
 
+**When one review cannot hold the group.** Its tasks changed the same lines (`CONFLICT`), or
+their diff is over the limit. No reviewer was asked, and the work of each task is in. Have each
+task reviewed alone, then run again:
+
+```bash
+forge group set <plan> <group> --review task
+forge-parallel.sh run <plan>
+```
+
+Each task then gets a review of its own, with no attempt spent, and merges by itself. When two
+of them changed the same lines, the second one is `CONFLICT` after its review, and its `retry`
+fits it to the first. Smaller groups in `groups.tsv`, or a higher `--group-max-diff-kb`, then
+`plan` and `run` again, work too: a task you leave out of every group is reviewed alone. In the
+dashboard the run's page offers it as **Review each alone**.
+
 ## Reviewer session (opt-in experiment)
 
 `plan --reviewer-session` continues the same reviewer's session across rounds. It is off

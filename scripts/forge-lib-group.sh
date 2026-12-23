@@ -359,9 +359,14 @@ group_status_line() { # group_status_line <gid> <group dir> <status>
   local gid="$1" G="$2" st="$3"
   case "$st" in
     PASS)          echo "group $gid: PASS — nothing to send back; merge it with _merge_group" ;;
-    NEEDS_DECISION) echo "group $gid: NEEDS_DECISION — see $G/decision.md; name who fixes it with _group_settle $PLAN $gid --tasks <id,id>" ;;
+    NEEDS_DECISION)
+      if [ "$(head -1 "$G/decision.md" 2>/dev/null)" = "reasons: oversized" ]; then
+        echo "group $gid: NEEDS_DECISION — too large for one review, see $G/decision.md; to have each of its tasks reviewed alone: forge group set $PLAN $gid --review task, then run again"
+      else
+        echo "group $gid: NEEDS_DECISION — see $G/decision.md; name who fixes it with _group_settle $PLAN $gid --tasks <id,id>"
+      fi ;;
     UNKNOWN)       echo "group $gid: UNKNOWN — the reviewer gave no verdict; review the group again" ;;
-    CONFLICT)      echo "group $gid: CONFLICT — its members conflict ($(tr '\n' ' ' 2>/dev/null < "$G/conflict.files" || true)); a member must change" ;;
+    CONFLICT)      echo "group $gid: CONFLICT — the work of its members does not merge ($(tr '\n' ' ' 2>/dev/null < "$G/conflict.files" | sed 's/ *$//' || true)); to have each of its tasks reviewed alone: forge group set $PLAN $gid --review task, then run again" ;;
     INFRA)         echo "group $gid: INFRA — infrastructure failure ($(group_infra_class "$G")); no attempt spent, review the group again" ;;
     TIMEOUT)       echo "group $gid: TIMEOUT — the review hit the dispatch timeout; review the group again" ;;
     ERROR)         echo "group $gid: ERROR — the review could not run, see $G/merge.out and $G/qa.out" ;;

@@ -1063,6 +1063,15 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
               file=sys.stderr, flush=True)
         return True
 
+    def review_alone(name: str) -> None:
+        """An IMPLEMENTED task outside every review=group group: its group reviews each task alone now (`forge group
+        set --review task`), or groups.tsv was edited and planned again without it. Its work is in and nobody has
+        judged it, so its next entry is a review only. Not a retry: no attempt is spent and nothing is counted."""
+        result = subprocess.run([forge_proc.bash_executable(), script, '_prepare_retry', str(plan), name, '--review'])
+        if result.returncode:
+            print('forge: ' + name + ' stays IMPLEMENTED: its own review could not be prepared',
+                  file=sys.stderr, flush=True)
+
     def at_cap(name: str) -> bool:
         """The task has spent its attempt cap (#69): `forge-route.py attempt-cap` prints "<used> <cap>"."""
         result = subprocess.run([sys.executable, ROUTE, 'attempt-cap', '--plan', str(plan), '--task', name],
@@ -1734,6 +1743,13 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
     def group_set(gid: str, state: str) -> None:
         _write_atomic(plan, state + '\n', 'groups', gid, 'status')
 
+    def unread(gid: str) -> bool:
+        """The group stopped before a reviewer was asked: its members conflict, or their diff is over the limit. A new
+        run looks again, since its members, the limit or the integration branch may have changed. That takes git
+        alone: a group that is still stuck ends the same way, with nothing dispatched."""
+        state = gstate(gid)
+        return state == 'CONFLICT' or (state == 'NEEDS_DECISION' and gread(gid, 'decision.md').startswith('reasons: oversized'))
+
     def group_ready(gid: str) -> bool:
         """Every member is IMPLEMENTED, nothing runs or merged it, and its status does not stop it: a group
         waiting for a person (NEEDS_DECISION, CONFLICT, ERROR) is left, an INFRA or TIMEOUT one is reviewed by the
@@ -2073,6 +2089,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if state == 'INFRA' and not interrupted and not resume(name):
                 pending.remove(name)
                 continue
+            if state == 'IMPLEMENTED' and name not in group_of and not interrupted:
+                review_alone(name)
             if status(name) not in ('PENDING', 'BLOCKED', 'INFRA'):
                 pending.remove(name)   # an IMPLEMENTED member is not implemented again: its group is reviewed
             if name in external and status(name) == forge_external.STATUS:
@@ -2089,7 +2107,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             elif state == 'FAIL' and not gsettled(gid) and not interrupted:
                 subprocess.run([forge_proc.bash_executable(), script, '_group_settle', str(plan), gid])
                 requeue_members(gid)
-            elif state in ('INTERRUPTED', 'INFRA', 'TIMEOUT'):
+            elif state in ('INTERRUPTED', 'INFRA', 'TIMEOUT') or unread(gid):
                 group_again.add(gid)
             elif state == 'INVALIDATED' and gread(gid, 'invalidated.reason') not in ('integration-moved', 'integration-dirty'):
                 group_again.add(gid)

@@ -486,7 +486,9 @@ plans_groups_restore() {
 # An IMPLEMENTED task (#140) is a group member whose own pipeline is done; only its group's review
 # judges it, so neither retry nor accept can act on it. Exit 3.
 plans_implemented_refuse() { # plans_implemented_refuse <plan> <id>
-  local gid; gid="$(forge_groups_id_of "$1" "$2")"
+  local gid="" review=""
+  IFS=$'\t' read -r gid review _ < <(forge_groups_py of "$1" "$2" 2>/dev/null) || true
+  [ "$review" = group ] || die "$2 is implemented and not reviewed yet: 'forge-parallel.sh run $1' reviews it" 3
   die "$2 is implemented and waits for group ${gid:-?}'s review" 3
 }
 

@@ -366,6 +366,7 @@ now** puts a run aside there until something changes in it.
 | was stopped, or its process went away | how much is left | **Go on** |
 | met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
+| has several tasks that one review cannot read together | that they changed the same lines, or are too much for one | **Review each alone** |
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | is done | the size of the change, and whether checks and review pass | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |

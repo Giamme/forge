@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -216,8 +217,10 @@ def decision(plan: Path, gid: str, reason: str, size: int, limit: int, attributi
             '(group_max_diff_kb in the plan). Nothing was dispatched, truncated or re-routed.',
             '',
             'Choices:',
-            '  split the group:        edit %s/groups.tsv so its members form smaller groups, then run plan again' % plan,
-            '  review each task alone: set the review of %s to `task` in %s/groups.tsv, then run plan again' % (gid, plan),
+            '  review each task alone: forge group set %s %s --review task, then run again (sets its review to `task`)'
+            % (shlex.quote(str(plan)), gid),
+            '  split the group:        edit %s/groups.tsv so its members form smaller groups, then plan and run again' % plan,
+            '  raise the limit:        plan again with --group-max-diff-kb, then run again',
         ]
     else:
         try:
@@ -237,7 +240,8 @@ def decision(plan: Path, gid: str, reason: str, size: int, limit: int, attributi
         lines += ['', 'The full review is in %s/qa.last.' % gdir, '',
                   'Choices:',
                   '  name the task:          answer with the member task id(s) each finding belongs to, then review again',
-                  '  review each task alone: set the review of %s to `task` in %s/groups.tsv, then run plan again' % (gid, plan)]
+                  '  review each task alone: forge group set %s %s --review task, then run again (sets its review to `task`)'
+                  % (shlex.quote(str(plan)), gid)]
     return '\n'.join(lines) + '\n'
 
 
