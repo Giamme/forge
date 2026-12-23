@@ -19,7 +19,7 @@ export function openHelp() {
   dialog.setAttribute('aria-label', 'The keys')
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
-      <div class="fd-scroll" tabindex="0">
+      <div class="fd-scroll" tabindex="0" role="group" aria-label="All of them">
         ${PARTS.map(([title, keys]) => html`<section><h3>${title}</h3><dl>${keys.map(([key, words]) => html`<div><dt>${caps(key).map((one) => html`<kbd>${one}</kbd>`)}</dt><dd>${words}</dd></div>`)}</dl></section>`)}
         <section><h3>What the search in a log takes</h3><dl>${FIND.map(([key, words]) => html`<div><dt><code>${key}</code></dt><dd>${words}</dd></div>`)}</dl></section>
       </div>`,

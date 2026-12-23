@@ -15,8 +15,8 @@ import { bare } from './bits.js'
 import { unfold } from './keys.js'
 import { foldedOf, listOf } from './list.js'
 
-// readingOf is the part of the page that shows what is open.
-export const readingOf = () => document.querySelector('#reading, .log-scroll, .home')
+// readingOf is the part of the page that shows what is open, where the arrows scroll: with a log, the log itself.
+export const readingOf = () => document.querySelector('.log-scroll, #reading[tabindex], .home')
 
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
@@ -206,10 +206,10 @@ export class Page {
     this.save()
   }
 
-  // attempt shows one of the attempts of the run that is open. The newest is the run itself, and what comes after it too.
-  attempt(n) {
-    const { shown: { kind, id }, tab } = this.desk
-    this.desk.open({ kind, id, ...(n !== this.desk.run(id)?.attempt && { attempt: n }) }, { back: false, tab, list: false })
+  // attempt shows one of the attempts of a run. The newest is the run itself, and what comes after it too.
+  attempt({ id }, n) {
+    const { desk } = this
+    desk.open({ kind: 'run', id, ...(n !== desk.run(id)?.attempt && { attempt: n }) }, { back: false, tab: desk.tab, list: false })
     this.save()
   }
 
@@ -325,7 +325,7 @@ export class Page {
   failedOf(run) {
     const bad = (this.desk.jobs(run).value ?? []).filter(({ state }) => state.bad)
     if (!bad.length) return []
-    const own = this.desk.tab === 'log' && this.jobOf(this.desk.jobs(run).value)
+    const own = this.desk.tab === 'log' ? this.jobOf(this.desk.jobs(run).value) : null
     return own?.state.bad ? [own] : (this.reasons(run, bad).groups[0]?.jobs ?? bad.slice(0, 1))
   }
   // askNow and mendNow are the keys for what is open.
@@ -528,10 +528,18 @@ export class Page {
 
   // ---- menus
 
+  // menu is a menu of the app, which stands there while the page goes on. What is picked in it once another project is
+  // here is about nothing any more: a number would mean another one's.
+  menu(at, items) {
+    const { turn } = this.desk
+    const own = (list) => list.map((one) => one && { ...one, ...(one.run && { run: () => (turn === this.desk.turn ? one.run() : undefined) }), ...(one.items && { items: own(one.items) }) })
+    this.forge.menu(at, own(items))
+  }
+
   repoMenu(at) {
     const { desk } = this
     const { repo } = desk
-    this.forge.menu(at, [
+    this.menu(at, [
       { title: 'Overview', icon: 'layout-dashboard', checked: !desk.shown, disabled: !repo, run: () => this.open(null) },
       { title: 'Caches', icon: 'database', checked: desk.shown?.kind === 'caches', disabled: !repo, run: () => this.open({ kind: 'caches' }) },
       null,
@@ -558,7 +566,7 @@ export class Page {
     ].filter(Boolean)
   }
   againMenu(at, run) {
-    this.forge.menu(at, this.again(run))
+    this.menu(at, this.again(run))
   }
 
   runMenu(at, run) {
@@ -569,7 +577,7 @@ export class Page {
     const failed = bad && this.desk.jobs(run).value?.filter(({ state }) => state.bad)
     const mendable = failed && failed.filter((job) => !neverBegan(job))
     const unstarted = run.state.word === 'could not start'
-    this.forge.menu(at, [
+    this.menu(at, [
       desk.isShown({ kind: 'run', id: run.id }) ? false : { title: 'Open it', icon: 'arrow-right', run: () => this.open({ kind: 'run', id: run.id }) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(run.url) },
       { title: 'Copy the link', icon: 'link', run: () => this.copy(run.url) },
@@ -603,7 +611,7 @@ export class Page {
   branchMenu(at, name) {
     const { desk } = this
     const pull = desk.branch(name)?.head?.pull
-    this.forge.menu(at, [
+    this.menu(at, [
       desk.isShown({ kind: 'branch', name }) ? false : { title: 'Open it', icon: 'arrow-right', run: () => this.open({ kind: 'branch', name }) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(`${desk.repo.url}/actions?query=${encodeURIComponent(`branch:${name}`)}`) },
       { title: 'Copy its name', icon: 'copy', run: () => this.copy(name) },
@@ -622,7 +630,7 @@ export class Page {
     at.preventDefault?.()
     const { desk } = this
     const may = this.mayRerun(run)
-    this.forge.menu(at, [
+    this.menu(at, [
       { title: 'Show its log', icon: 'text-search', run: () => this.toLog(run, job) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(job.url) },
       { title: 'Copy the link', icon: 'link', run: () => this.copy(job.url) },
@@ -637,7 +645,7 @@ export class Page {
     const long = !!given && given.lines.reduce((sum, { raw }) => sum + raw.length + 1, 0) > COPIED
     const whole = !given?.missing
     const may = this.mayRerun(run)
-    this.forge.menu(at, [
+    this.menu(at, [
       { title: 'Where it went wrong next', icon: 'circle-x', keys: 'N', disabled: !given, run: () => this.view?.toWrong(1) },
       { title: 'The first line', icon: 'arrow-up', disabled: !given, run: () => this.view?.toEnd(-1) },
       { title: 'The last line', icon: 'arrow-down', disabled: !given, run: () => this.view?.toEnd(1) },
@@ -654,7 +662,7 @@ export class Page {
 
   flowMenu(at, flow) {
     const { desk } = this
-    this.forge.menu(at, [
+    this.menu(at, [
       desk.isShown({ kind: 'flow', id: flow.id }) ? false : { title: 'Open it', icon: 'arrow-right', run: () => this.open({ kind: 'flow', id: flow.id }) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(flow.own ? `${desk.repo.url}/actions/workflows/${flow.file}` : flow.url) },
       { title: 'Copy the path of its file', icon: 'copy', run: () => this.copy(flow.path) },
