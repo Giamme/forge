@@ -4,6 +4,10 @@ An extension of forge's dashboard app for building 3D models, by hand and with y
 props, a logo as a sign. You put them together from shapes, give them materials and light, have them move, and take
 them out as a `.glb` that browsers, game engines and Blender open.
 
+<p align="center">
+  <img src="../../docs/media/model.webp" width="880" alt="Model with a small robot open: its parts on the left, the robot in the middle with the handles on the arm that is picked, the arm's place, turn and size on the right, and the keys of its wave below.">
+</p>
+
 - **A model is a file you can read.** `models/<name>/scene.json` says "a cylinder, 7.5 cm wide, red" and not a million
   numbers. A cylinder stays one: change its radius next week, see the change in a diff, take it back.
 - **You and your AI work on the same thing.** It has your means, in 25 tools. What it does shows before your eyes, in
@@ -46,7 +50,11 @@ millimetres for a printer; as a picture of the view, also without a background. 
 `.glb` was written, the page says so.
 
 **Show it.** "Picture that moves" writes one turn of a movement, or once round the model, as a `.gif` for a README, a chat
-or a mail, or as a `.png` that moves with nothing behind the model. You see it play before you save it.
+or a mail, or as a `.png` that moves with nothing behind the model. You see it play before you save it. This is one:
+
+<p align="center">
+  <img src="../../docs/media/model-robot.gif" width="400" alt="The robot leans its head to one side and waves.">
+</p>
 
 **In the rest of the app** a project's page shows its models, a run's page the models that it changed, before and
 after, and a message can take a picture of one along. From a run you open the change itself: what is new, what is gone,
