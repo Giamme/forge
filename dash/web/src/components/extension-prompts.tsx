@@ -33,7 +33,7 @@ export function ExtensionPrompts() {
 function PromptDialog({ prompt }: { prompt: Prompt }) {
   return (
     <AlertDialog open onOpenChange={(open) => !open && endPrompt(prompt.id, false)}>
-      <AlertDialogContent guarded={isGuarded(prompt)} className="w-[min(560px,calc(100vw-32px))]">
+      <AlertDialogContent guarded={isGuarded(prompt)} className="w-[min(560px,calc(100%-32px))]">
         {bodyOf(prompt)}
       </AlertDialogContent>
     </AlertDialog>

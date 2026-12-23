@@ -43,7 +43,8 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            'z-50 flex max-h-(--available-height) w-72 origin-(--transform-origin) flex-col overflow-y-auto rounded-panel border border-rule-2 bg-module-2 text-ink-strong shadow-pop outline-none opens',
+            // The room that is there is measured on the page, which is not scaled as the popover itself is.
+            'z-50 flex max-h-[calc(var(--available-height)/var(--fd-zoom,0.9))] w-72 origin-(--transform-origin) flex-col overflow-y-auto rounded-panel border border-rule-2 bg-module-2 text-ink-strong shadow-pop outline-none opens',
             className,
           )}
           ref={hold}

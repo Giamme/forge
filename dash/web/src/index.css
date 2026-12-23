@@ -197,7 +197,8 @@
   [data-slot='dialog-content'],
   [data-slot='alert-dialog-content'],
   [data-slot='app-gone-box'],
-  [data-slot='toast-viewport'] {
+  [data-slot='toast-viewport'],
+  [data-slot='window-controls'] {
     zoom: var(--fd-zoom, 0.9);
   }
 
@@ -211,22 +212,52 @@
   }
 }
 
-/* The app's desktop window (lib/desktop.ts): the header is the window's title bar. Its words are not
-   text to select, it leaves room for the window's buttons at its top right (WindowControls) or, on
-   macOS, for the system's own at its top left (out of the way in full screen), and on an edge of the
-   window the cursor says the window resizes from there, whatever is under it. */
+/* The app's desktop window (lib/desktop.ts) has no title bar: the page's top row is it ([data-window-drag]). Its words are
+   not text to select, it leaves room for the window's buttons, and on an edge of the window the cursor says that the window
+   resizes from there, whatever is under it.
+   --window-keys is the room at the top right for the buttons that the app draws on Linux and Windows (WindowControls).
+   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there: from 13 to
+   65 points across and 13 to 25 down (--lights and --lights-foot, with some air). In full screen it takes them away. They
+   lie over the top of the bar, which begins under them (--corner-height), and over the start of the row beside it: that of
+   the sidebar, or of the page where no sidebar stands beside it.
+   Both kinds stand above whatever lies over the page, so a dialog stays clear of them: --window-top is how far down they
+   reach, and --sheet-edge how far a dialog stays from the top and the foot of the window. */
+:root {
+  --window-keys: 0px;
+  --corner: 0px;
+  --corner-height: 0px;
+  --window-top: 0px;
+  --sheet-edge: max(24px, var(--window-top) + 8px);
+}
+
 :root[data-desktop] [data-window-drag] {
   user-select: none;
   -webkit-user-select: none;
 }
 
-:root[data-desktop='linux'] [data-window-drag],
-:root[data-desktop='windows'] [data-window-drag] {
-  padding-right: calc(46px * 3 + 10px);
+:root[data-desktop='linux'],
+:root[data-desktop='windows'] {
+  --window-keys: calc(46px * 3 + 10px);
+  --window-top: calc(var(--fd-size-header) * var(--fd-zoom, 0.9));
 }
 
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-window-drag] {
-  padding-left: 84px;
+:root[data-desktop='darwin']:not([data-window-fullscreen]) {
+  --lights: 80px;
+  --lights-foot: 30px;
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9));
+  --corner-height: calc(var(--lights-foot) / var(--fd-zoom, 0.9));
+  --window-top: var(--lights-foot);
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] ~ * {
+  --corner: 0px;
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] + *,
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'] ~ * {
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 48px);
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'][data-labels] + *,
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'][data-labels] ~ * {
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 64px);
 }
 
 :root[data-window-edge='n'],
@@ -307,13 +338,50 @@ p[aria-busy='true']::before {
    size of its own, which nobody sees, only stands outside. */
 @utility frame-scaled {
   zoom: calc(1 / var(--fd-zoom, 0.9));
-  width: calc(100% / var(--fd-zoom, 0.9));
-  height: calc(100% / var(--fd-zoom, 0.9));
+  /* A frame ends on a whole pixel of its own, short of the panel's edge: a light line showed there under a darker page. */
+  width: calc(100% / var(--fd-zoom, 0.9) + 1px);
+  height: calc(100% / var(--fd-zoom, 0.9) + 1px);
   transform: scale(var(--fd-zoom, 0.9));
   transform-origin: 0 0;
 }
 @utility frame-unzoomed {
   zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+
+/* A column without a scroll bar fades out at the end where it goes on. A browser that has no timeline of a scroll cuts it
+   there. */
+@property --fade-head {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-foot {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fd-goes-on {
+  from {
+    --fade-head: 0px;
+    --fade-foot: 28px;
+  }
+  20% {
+    --fade-head: 28px;
+  }
+  80% {
+    --fade-foot: 28px;
+  }
+  to {
+    --fade-head: 28px;
+    --fade-foot: 0px;
+  }
+}
+@utility fades-on {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(transparent, black var(--fade-head), black calc(100% - var(--fade-foot)), transparent);
+    animation: fd-goes-on linear both;
+    animation-timeline: scroll(self);
+  }
 }
 
 /* What has its place after something still on its way waits out of sight until that is there, a second at most: shown at
@@ -527,6 +595,18 @@ p[aria-busy='true']::before {
   --tw-shadow: var(--fd-shadow-key);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   @apply on-in-contrast;
+}
+
+/* A card in a grid of them, which is picked or opened as a whole: a run as a block, a skill or a harness of a
+   marketplace, a workspace. It is an edge on the sheet and nothing more, since a grid of filled boxes hides what is in
+   them. The pointer gives it a shade, and the one picked has the edge of what has the focus. */
+@utility card-key {
+  @apply rounded-panel border border-rule transition-[background-color,border-color,opacity] hover:bg-key-hover;
+  &:is([aria-selected='true'], [data-picked]) {
+    border-color: var(--fd-route);
+    background-color: var(--fd-module-2);
+    @apply on-in-contrast;
+  }
 }
 
 /* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.
