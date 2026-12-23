@@ -121,6 +121,7 @@ export const StorageRun = obj('run dir', {
   strays: num,
   other: num,
   reclaimable: num,
+  held: optional(nullable(str)), // active, recent: compacting many runs leaves this one for later
   complete: optional(bool),
   commands: arr(RowCommand),
   key: optional(nullable(str)),
@@ -141,7 +142,8 @@ export const StorageData = obj('disk report', {
     runs: num,
     worktrees: num,
     data_home: num,
-    reclaimable: num,
+    reclaimable: num, // by the runs that are not held
+    later: optional(num), // by those that are
     snapshots: optional(num),
     logs: optional(num),
     strays: optional(num),
@@ -178,7 +180,7 @@ export interface RepoUse {
 // storageview.js, as far as the panel calls it.
 export interface StorageView {
   humanBytes(n: number | null | undefined): string
-  summary(data: StorageData): { total: number; text: string; reclaimable: number }
+  summary(data: StorageData): { total: number; text: string; reclaimable: number; later: number }
   homeParts(home: StorageData['data_home']): { key: string; label: string; bytes: number }[]
   repoName(path: string | null | undefined): string
   breakdown(data: StorageData): DiskPart[]

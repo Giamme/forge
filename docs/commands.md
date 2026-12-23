@@ -267,7 +267,8 @@ What forge takes on disk, for the repository at the current directory, `--repo D
 repository (`--all`): each registered run dir (total, review snapshots, logs, other files, anything
 forge does not create, and what `forge runs compact --logs` would take back), each run's worktree
 folder, and forge's data home (the dataset and its blobs, which are kept, archives, exports, legacy
-files). It ends with the commands that take each part back. Sizes are disk usage, as `du` counts it;
+files). It ends with the commands that take each part back. What a run holds that is at work, or changed
+within the hour, is told apart as space for later: a compact of many runs skips it. Sizes are disk usage, as `du` counts it;
 every file is visited, so a large tree takes a while. It reads only, apart from keeping the totals for
 the `storage.warn-gb` check. forge-ui's **Disk** screen shows the same report and, when the server can write, compacts from it after a dry run ([Controls](forge-ui.md#controls)).
 

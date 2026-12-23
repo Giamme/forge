@@ -287,6 +287,23 @@ describe('Storage', () => {
     expect(screen.queryByRole('button', { name: /^Compact/ })).toBeNull()
   })
 
+  it('offers what can go now, and says what waits for runs that are at work or have just changed', async () => {
+    const [one, two] = STORAGE.data.runs
+    const held = { ...STORAGE.data, runs: [{ ...one, held: 'recent' }, two], totals: { ...STORAGE.data.totals, reclaimable: 1 * GB, later: 2 * GB } }
+    await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: held } })
+    const offer = (await screen.findByText('About 1.0 GB can go')).parentElement
+    expect(offer).toHaveTextContent('Every run stays viewable. 2.0 GB more can go later, from runs that are at work or changed in the last hour.')
+    expect(lines('By project').map((li) => li.textContent)).toEqual([expect.stringMatching(/^payments-api1 run\d/), expect.stringMatching(/^catalog1 run · about 1\.0 GB can go/)])
+    expect(screen.queryByRole('button', { name: 'Compact payments-api' })).toBeNull()
+    expect(lines('Largest runs')[0]).toHaveTextContent('2.0 GB can go later')
+    cleanup()
+
+    const all = { ...held, runs: held.runs.map((run) => ({ ...run, held: 'active' })), totals: { ...held.totals, reclaimable: 0, later: 3 * GB } }
+    await render(<DiskPanel />, { '/api/storage': { ...STORAGE, data: all } })
+    expect(await screen.findByText('Nothing can go now. About 3.0 GB can go later, from runs that are at work or changed in the last hour.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Compact/ })).toBeNull()
+  })
+
   it('compacts after the dry run said what it frees', async () => {
     const { h, bodies } = await render(<DiskPanel />, { '/api/storage': STORAGE })
     fireEvent.click(await screen.findByRole('button', { name: 'Compact' }))
@@ -294,9 +311,9 @@ describe('Storage', () => {
     expect(within(dialog).getByText('Compact every finished run?')).toBeInTheDocument()
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Dry run' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/dry/run')).toBe(true))
-    const report = { ok: true, dry_run: true, bytes_freed: 3 * GB, runs: [{ run_dir: 'a' }, { run_dir: 'b' }] }
+    const report = { ok: true, dry_run: true, bytes_freed: 3 * GB, runs: [{ status: 'would-compact' }, { status: 'would-compact' }, { status: 'nothing' }, { status: 'recent' }] }
     h.event('command:dry', { ...prepared('dry', 'disk.compact'), state: 'done', exit: 0, output: [{ stream: 'out', text: JSON.stringify(report) }] })
-    expect(await within(dialog).findByText('Would free 3.0 GB across 2 runs.')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Would free 3.0 GB across 2 runs; 1 run at work or changed less than an hour ago is left for later.')).toBeInTheDocument()
     await waitFor(() => expect(bodies).toHaveLength(2))
     expect(bodies).toEqual([
       { kind: 'disk.compact', all: true, dry_run: true },
