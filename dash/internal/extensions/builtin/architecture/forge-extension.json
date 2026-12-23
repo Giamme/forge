@@ -2,7 +2,7 @@
   "forge_dash_extension": 1,
   "id": "architecture",
   "name": "Architecture",
-  "about": "The project's architecture as a map you can zoom, read from its code at any commit, and every change told as what it does to that architecture, not only to the lines.",
+  "about": "The project's architecture as a map, flat or in 3D, from the whole down to a function and its code. It is read from the repository at any commit, and every change is told as what it does to that architecture, not only to the lines.",
   "version": "0.1.0",
   "app": {
     "icon": "waypoints",
