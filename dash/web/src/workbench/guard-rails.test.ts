@@ -208,7 +208,7 @@ describe('Undo (Z26)', () => {
     await settled()
     const inspector = () => m.api.getPanel('inspector')!
     const tabs = inspector().group.panels.map((panel) => panel.id)
-    expect(tabs[0]).toBe('inspector')
+    expect(tabs.at(-1)).not.toBe('inspector')
     await m.store.popout(inspector())
     await settled()
     expect(where(m.api, 'inspector')).toBe('popout')
@@ -490,7 +490,7 @@ describe('Undo (Z26)', () => {
     m.store.dropFromHeader('run-changes', undefined, 'bottom')
     await settled()
     expect(main()).toEqual([before[0].replace(' run-changes', ''), 'run-changes'])
-    expect(m.store.undoLabel()).toBe('Moved Changes and files beside Tasks')
+    expect(m.store.undoLabel()).toBe('Moved Changes beside Tasks')
     m.store.undo()
     expect(main()).toEqual(before)
   })

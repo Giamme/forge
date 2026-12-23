@@ -50,7 +50,7 @@ export function EnvironmentBanner({ run }: { run: Pick<RunDetail, 'key' | 'updat
                 {problem.hits.map((hit, i) => (
                   <li key={i} className="flex flex-col">
                     <span className="mono-meta text-muted-foreground">
-                      {hit.task} · attempt {hit.attempt ?? '?'} · {ROLE[hit.role] ?? hit.role}:{' '}
+                      {[hit.task, hit.attempt && `try ${hit.attempt}`, ROLE[hit.role] ?? hit.role].filter(Boolean).join(' · ')}:{' '}
                       <span className="font-mono text-ink-2">{(hit.command ?? '').split('\n')[0]}</span>
                     </span>
                     {hit.line && <span className="font-mono text-[12px] [overflow-wrap:anywhere] text-ink-2">{hit.line}</span>}

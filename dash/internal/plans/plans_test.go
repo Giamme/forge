@@ -193,6 +193,30 @@ func TestAPlanIsFoundInTheListElseInForgesRunList(t *testing.T) {
 	}
 }
 
+func TestAPlanThatGoesOnFromAnotherNamesItsPage(t *testing.T) {
+	base := t.TempDir()
+	first, second := mkdir(t, base, "first"), mkdir(t, base, "second")
+	said, _ := json.Marshal(map[string]any{"state": "waiting", "follows": map[string]any{"plan_dir": first, "goal": "Paginate", "stage": 2}})
+	m, _ := newManager(t, "", &fakeForge{states: map[string]string{first: `{"state":"waiting","follows":null}`, second: string(said)}}, nil)
+	for dir, want := range map[string]string{
+		first:  `null`,
+		second: fmt.Sprintf(`{"goal":"Paginate","key":%q,"plan_dir":%s,"stage":2}`, Key(first), quoted(first)),
+	} {
+		var shown struct {
+			Follows json.RawMessage `json:"follows"`
+		}
+		body, err := m.Show(context.Background(), m.Remember(dir), 0, 0)
+		if err != nil || json.Unmarshal(body, &shown) != nil || string(shown.Follows) != want {
+			t.Errorf("%s follows %s (%v), want %s", filepath.Base(dir), shown.Follows, err, want)
+		}
+	}
+}
+
+func quoted(text string) string {
+	body, _ := json.Marshal(text)
+	return string(body)
+}
+
 func TestTheListShowsEachPlanAndSaysWhyForgeCouldNotReadOne(t *testing.T) {
 	base := t.TempDir()
 	good, bad, gone := mkdir(t, base, "good"), mkdir(t, base, "bad"), mkdir(t, base, "gone")
@@ -295,6 +319,13 @@ func TestTheEndOfACommandUpdatesTheList(t *testing.T) {
 	if got := m.Ended("run.plan", "", printed("not json")); got != "" || len(m.Entries()) != 1 {
 		t.Errorf("an answer with no plan dir made %q", got)
 	}
+	// The next stage is asked for on the plan before it, and is a plan of its own.
+	stage := mkdir(t, base, "shop-20261217-121500")
+	body, _ = json.Marshal(map[string]string{"plan_dir": stage, "state": "planning"})
+	if got := m.Ended("run.next", key, printed(string(body))); got != Key(stage) || len(m.Entries()) != 2 {
+		t.Errorf("run.next made %q, entries %+v", got, m.Entries())
+	}
+	m.Forget(Key(stage))
 	// A plan that a triage proposed joins the list once it is approved. Its answer holds the plan itself, so the end
 	// of a long one is what is left of it.
 	approved := mkdir(t, base, "triage-1-p5")

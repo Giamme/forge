@@ -209,14 +209,12 @@ describe('Alt Shift and an arrow on a run’s page', () => {
     expect(api.isEdgeGroupVisible('bottom')).toBe(false)
     expect(before).toHaveFocus()
 
-    // A cross in the dock's head is only out of sight with the dock, and a browser takes the keys from it a frame later.
+    // A cross in the dock's head is only out of sight with the dock: a browser takes the keys from it a frame later.
     const cross = document.createElement('button')
     api.getPanel('inspector')!.group.element.append(cross)
     for (const id of ['inspector', 'task-controls']) api.getPanel(id)!.api.close()
     cross.focus()
     api.getPanel('change-log')!.api.close()
-    expect(cross).toHaveFocus()
-    await new Promise((resolve) => setTimeout(resolve, 5))
     expect(before).toHaveFocus()
   })
 

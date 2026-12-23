@@ -1,0 +1,105 @@
+// What comes next on a run, under its stages (lib/next.ts): what happened in one sentence, why, and the key that goes on
+// from there. A task that asks something is answered right here. While the run simply works there is nothing to say.
+import { useState, type ReactNode } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { lands, useLanding } from '@/lib/acts'
+import { useChain } from '@/lib/chain'
+import type { Task } from '@/lib/forge'
+import { useRun } from '@/lib/live'
+import { nextOf, type Next } from '@/lib/next'
+import { useSettled } from '@/lib/settled'
+import { ago, duration, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import { ActKeys } from './run-acts'
+import { TaskAsk } from './task-asks'
+
+const askKey = (task: Task) => `${task.id}:${task.status}:${task.attempts_total}`
+
+// expected: the run list says that there is something to say, so it has its place while the run is read.
+export function RunNext({ runKey, expected = false }: { runKey: string; expected?: boolean }) {
+  const run = useRun(runKey).value
+  const landing = useLanding(run)
+  const chain = useChain(run)
+  // Where the work of a run that is done goes, git says: the sentence waits for it.
+  const settled = useSettled(run ? !lands(run) || landing !== undefined : !expected)
+  // What just started is there a moment later, and a command at work has its time.
+  const coming = run?.launch && run.launch.ended === null && !run.at_work
+  const now = useNow(run?.at_work || coming ? 1000 : 30_000) / 1000
+  // The task answered here, until the run's data says that forge has the answer.
+  const [sent, setSent] = useState<string | null>(null)
+  if (!settled) return <NextToCome />
+  if (!run) return null
+  const next = nextOf(run, now, landing, chain)
+  if (!next) return null
+  const asking = next.ask ? run.tasks.find((task) => task.id === next.ask) : undefined
+  if (asking) {
+    if (sent === `${run.key}:${askKey(asking)}`) return <Place><NextWords next={{ lamp: 'amber', text: `${asking.id} has your answer.`, also: [] }} now={now} /></Place>
+    return (
+      <Place>
+        <TaskAsk
+          key={askKey(asking)}
+          run={run}
+          task={asking}
+          onSent={() => setSent(`${run.key}:${askKey(asking)}`)}
+          small={<p className="m-0 mono-meta text-muted-foreground">{[next.text, next.why].filter(Boolean).join(' ')}</p>}
+        />
+      </Place>
+    )
+  }
+  // Which branch it goes into is on the key: it waits for git's answer.
+  const known = next.act?.do === 'take-in' && landing === undefined ? { ...next, act: undefined, also: [] } : next
+  return (
+    <Place>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+        <NextWords next={next} now={now} className="flex-[1_1_360px]" />
+        <ActKeys run={run} next={known} landing={landing} chain={chain} />
+      </div>
+    </Place>
+  )
+}
+
+function Place({ children }: { children: ReactNode }) {
+  return (
+    <section data-slot="run-next" aria-label="What comes next" className="pt-1">
+      {children}
+    </section>
+  )
+}
+
+// NextToCome is the room of a sentence and the line under it, while they are on their way.
+export function NextToCome() {
+  return (
+    <div data-slot="next-to-come" aria-hidden="true" className="invisible pt-1">
+      <NextWords next={{ lamp: 'off', text: '\u00a0', why: '\u00a0', also: [] }} now={0} />
+    </div>
+  )
+}
+
+// Since is a time beside the sentence. A screen reader that says the sentence does not say each second of it.
+function Since({ children }: { children: ReactNode }) {
+  return (
+    <span aria-live="off" className="ml-2 mono-meta text-muted-foreground">
+      {children}
+    </span>
+  )
+}
+
+// NextWords is what comes next in words: the sentence, small under it where it comes from, why, and the last words of
+// what broke.
+export function NextWords({ next, now, small, className }: { next: Next; now: number; small?: ReactNode; className?: string }) {
+  return (
+    <div className={cn('flex min-w-0 items-start gap-2.5', className)}>
+      <Lamp state={next.lamp} decorative className="mt-[6px]" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <p className="m-0 text-panel text-ink-strong">
+          {next.text}
+          {next.since ? <Since>{duration(now - next.since)}</Since> : null}
+          {next.tried ? <Since>tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</Since> : null}
+        </p>
+        {small}
+        {next.why && <p className="m-0 max-w-[84ch] text-body text-ink-2">{next.why}</p>}
+        {next.words && <p className="m-0 max-w-[84ch] mono-code break-words whitespace-pre-wrap text-ink-2">{next.words}</p>}
+      </div>
+    </div>
+  )
+}

@@ -177,6 +177,26 @@ describe('the drawer', () => {
     expect(terminal).toHaveFocus()
   })
 
+  // The tile that a key would close next is the one that the person worked in, not the largest.
+  it('goes back to the tile in use, also a small one, whoever closes it', async () => {
+    const { m } = mount('#/terminals')
+    m.store.openTile(shell('k1'))
+    m.store.run({ kind: 'split', to: 'below' })
+    await settled()
+    m.store.run({ kind: 'split', to: 'right' })
+    await settled()
+    const [large, small] = [m.api.getPanel(tileId('k1'))!, m.api.getPanel(tileId(`n${n}`))!]
+    expect(large.group.width * large.group.height).toBeGreaterThan(small.group.width * small.group.height)
+    for (const inUse of [small, large]) {
+      inUse.api.setActive()
+      m.store.openPanel('session')
+      expect(where(m.api, 'session')).toBe('bottom')
+      expect(m.api.activePanel?.id).toBe('session')
+      m.store.toggleRegion('drawer')
+      expect(m.api.activePanel?.id).toBe(inUse.id)
+    }
+  })
+
   it('leaves the keys where they are when it closes and has none', () => {
     const { m } = mount('#/runs/k1/tasks')
     m.store.openPanel('terminals')

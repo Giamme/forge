@@ -1,14 +1,15 @@
 // The talk of a chat, for Start a run's Chat panel and an extension's: what each side said, what a message
 // is about and its pictures, what the model did on the way to each answer (folded to a line once it is
 // there), the answer on its way, and a drafted goal as a card to plan at once or to edit.
-import { useRef, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
 import { Spec } from '@/components/forge/spec'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { lastGoal, pictureUrl, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
+import type { Doing } from '@/lib/chat-desk'
+import { lastGoal, pictureUrl, saidIn, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
@@ -18,6 +19,7 @@ import { usePrefsStore } from '@/lib/prefs'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { Failed, Stopped } from './chat-ended'
 import { takeGoal } from './take-goal'
 import { usePlanIt } from './use-next-run'
 
@@ -31,11 +33,25 @@ export function Problem({ text }: { text: string | null }) {
 }
 
 // Messages is the talk, scrolled along with the answer while the reader is at its end. In a narrow pane
-// (an extension's chat beside its page) it is set closer.
-export function Messages({ chat, sending = null }: { chat: Pick<Chat, 'key' | 'repo' | 'messages' | 'turn'>; sending?: Sending | null }) {
+// (an extension's chat beside its page) it is set closer. onRetry asks the model once more for what failed last;
+// doing is what a key asked for that forge does not have yet, which shows as if it had.
+export function Messages({
+  chat,
+  sending = null,
+  doing = null,
+  onRetry,
+}: {
+  chat: Pick<Chat, 'key' | 'repo' | 'messages' | 'turn'>
+  sending?: Sending | null
+  doing?: Doing | null
+  onRetry?: () => void
+}) {
   const box = useRef<HTMLDivElement>(null)
-  const working = !!chat.turn
-  const { log } = useFollowEnd(box, `chat:${chat.key}`, `${chat.messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length}`)
+  const last = chat.messages[chat.messages.length - 1]
+  const messages = doing === 'again' ? saidIn(chat.messages) : chat.messages
+  const working = !!chat.turn || !!sending || doing === 'again' || doing === 'goal'
+  const drafting = chat.turn ? chat.turn.kind === 'goal' : doing === 'goal' || (doing === 'again' && last?.asked === 'goal')
+  const { log } = useFollowEnd(box, `chat:${chat.key}`, `${messages.length} ${chat.turn?.steps?.length} ${chat.turn?.text?.length} ${working} ${sending?.text.length}`)
   const goal = lastGoal(chat)
   return (
     <div
@@ -48,12 +64,20 @@ export function Messages({ chat, sending = null }: { chat: Pick<Chat, 'key' | 'r
       className="@container min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
     >
       <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-3.5 py-4 @lg:gap-5 @lg:px-5 @lg:py-5">
-        {chat.messages.length === 0 && !chat.turn && !sending && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
-        {chat.messages.map((message, i) => (
-          <Message key={message.n} message={message} chat={chat} latestGoal={goal?.n === message.n} newModel={message.model !== modelBefore(chat.messages, i)} />
+        {messages.length === 0 && !working && <p className="m-0 text-body text-muted-foreground">Nothing said yet: write below.</p>}
+        {messages.map((message, i) => (
+          <Message
+            key={message.n}
+            message={message}
+            chat={chat.key}
+            repo={chat.repo}
+            latestGoal={goal?.n === message.n}
+            newModel={message.model !== modelBefore(messages, i)}
+            onRetry={message === last && !working ? onRetry : undefined}
+          />
         ))}
         {sending && <Said text={sending.text} context={sending.context} pictures={sending.pictures} />}
-        {(working || sending) && <Working turn={chat.turn} />}
+        {working && <Working turn={chat.turn} word={doing === 'stop' ? 'Stopping' : drafting ? 'Drafting the goal' : chat.turn?.text?.trim() ? 'Writing' : 'Thinking'} />}
       </div>
     </div>
   )
@@ -65,28 +89,36 @@ function modelBefore(messages: ChatMessage[], i: number): string | undefined {
   return undefined
 }
 
-function Message({ message, chat, latestGoal, newModel }: { message: ChatMessage; chat: Pick<Chat, 'key' | 'repo'>; latestGoal: boolean; newModel: boolean }) {
+interface MessageProps {
+  message: ChatMessage
+  chat: string // its key
+  repo: string | null
+  latestGoal: boolean
+  newModel: boolean
+  onRetry?: () => void
+}
+
+// Message is drawn once: the talk is drawn anew at each key pressed below it and each second of an answer, and a long
+// one holds hundreds of them.
+const Message = memo(function Message({ message, chat, repo, latestGoal, newModel, onRetry }: MessageProps) {
   if (message.role === 'user') {
-    return <Said text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat.key, name))} />
+    return <Said text={message.text} context={message.context} pictures={message.images?.map((name) => pictureUrl(chat, name))} />
   }
   switch (message.kind) {
     case 'goal':
-      return <GoalCard message={message} repo={chat.repo ?? ''} latest={latestGoal} />
+      return <GoalCard message={message} repo={repo ?? ''} latest={latestGoal} />
     case 'error':
       return (
         <div className="flex flex-col gap-2">
           <Steps steps={message.steps} seconds={message.seconds} />
-          <div className="flex gap-2.5 rounded-panel border border-lamp-red/50 px-3 py-2.5 text-[13px]">
-            <Lamp state="red" decorative className="mt-1.5" />
-            <Markdown text={message.text} className="text-ink-2" />
-          </div>
+          <Failed message={message} name={chat} onRetry={onRetry} />
         </div>
       )
     case 'stopped':
       return (
         <div className="flex flex-col gap-2">
           <Steps steps={message.steps} seconds={message.seconds} />
-          <p className="m-0 text-[13px] text-muted-foreground italic">{message.text}</p>
+          <Stopped message={message} onRetry={onRetry} />
         </div>
       )
     default:
@@ -105,7 +137,7 @@ function Message({ message, chat, latestGoal, newModel }: { message: ChatMessage
         </div>
       )
   }
-}
+})
 
 function Copy({ text, what, className }: { text: string; what: string; className?: string }) {
   const [done, setDone] = useState(false)
@@ -158,7 +190,7 @@ function Picture({ address, name }: { address: string; name: string }) {
         onClick={() => setOpen(true)}
         className="size-16 flex-none overflow-hidden rounded-small border border-rule bg-field p-0 hover:border-rule-2 focus-visible:ring-2 focus-visible:ring-route"
       >
-        <img src={address} alt={name} className="size-full object-cover" />
+        <img src={address} alt={name} className="size-full object-contain" />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="w-auto max-w-full p-2">
@@ -235,12 +267,10 @@ const LATEST = 5
 // other harnesses show each message once it is whole), how long it has taken, and the last things it did.
 // The text is hidden from screen readers while it grows: the chat's log reads the answer once, whole, when
 // it lands.
-function Working({ turn }: { turn: Chat['turn'] }) {
+function Working({ turn, word }: { turn: Chat['turn']; word: string }) {
   const now = useNow(1000)
   const text = turn?.text?.trim() ?? ''
-  // What the model writes now is the text above, not a line here.
-  const steps = (turn?.steps ?? []).filter((s, i, all) => !(text && s.kind === 'say' && i === all.length - 1))
-  const word = turn?.kind === 'goal' ? 'Drafting the goal' : text ? 'Writing' : 'Thinking'
+  const steps = turn?.steps ?? []
   return (
     <div className="flex flex-col gap-2">
       {steps.length > 0 && (
@@ -274,9 +304,9 @@ function GoalCard({ message, repo, latest }: { message: ChatMessage; repo: strin
   const prefs = usePrefsStore()
   const planIt = usePlanIt()
   const status = useAppStatus()
-  const plan = () => planIt({ ...draft, goal: message.text, repo })
+  const plan = () => planIt({ ...draft, goal: message.text, repo, after: null })
   const edit = () => {
-    takeGoal(prefs, message.text, repo)
+    takeGoal(prefs, { goal: message.text, repo })
     store.openPlan(null)
   }
   return (

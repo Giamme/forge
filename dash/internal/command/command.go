@@ -141,6 +141,8 @@ type Options struct {
 	Extensions Extensions
 	// Acted, when set, is told the end of each such action that ran.
 	Acted func(ActEnd)
+	// Ended, when set, is called as each command that ran ends, whatever its end: forge's data may have changed.
+	Ended func()
 }
 
 // Segment is output from one stream, in order with the others.
@@ -273,6 +275,7 @@ type step struct {
 	line  string
 	env   []string
 	check bool // its exit code is reported and fails nothing (forge doctor exits 1 when a harness is missing)
+	mute  bool // it reads no input: the command's own was for the step before it
 }
 
 // New returns a Runner.
@@ -358,26 +361,46 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 		return State{}, err
 	}
 	timeout := spec.timeout
+	if req.GoOn {
+		timeout = goOnTimeout
+	}
 	if r.opts.Timeouts > 0 {
 		timeout = r.opts.Timeouts
 	}
-	argv := append(append([]string{}, r.opts.Program...), built.args...)
-	shown := append([]string{r.opts.Shown}, built.args...)
 	c := &command{
-		kind: req.Kind, run: run, task: req.Task, argv: argv, timeout: timeout,
-		line: Line(shown), input: built.input, lock: run.Dir, state: Prepared, dryRun: built.dryRun,
-		extension: asker,
+		kind: req.Kind, run: run, task: req.Task, timeout: timeout, input: built.input, lock: run.Dir,
+		state: Prepared, dryRun: built.dryRun, extension: asker,
 	}
-	if built.input != "" {
-		c.stdin = []byte(built.input)
-		c.copy = "printf '%s' " + Quote(built.input) + " | " + c.line
-	} else {
-		c.copy = c.line
+	steps := append([][]string{built.args}, built.then...)
+	if req.GoOn {
+		steps = append(steps, goOn(run.Dir, req.TakeOver))
 	}
+	r.carry(c, steps, false)
 	if built.gate != "" {
 		c.gate = run.Dir + "\x00" + built.gate
 	}
 	return r.keep(c)
+}
+
+// carry sets what a command runs: forge with each of these argument lists, one after the other. Its input goes to
+// the first of them, or to each.
+func (r *Runner) carry(c *command, steps [][]string, inputToEach bool) {
+	lines := make([]string, len(steps))
+	c.steps = make([]step, len(steps))
+	for i, args := range steps {
+		lines[i] = Line(append([]string{r.opts.Shown}, args...))
+		c.steps[i] = step{argv: append(append([]string{}, r.opts.Program...), args...), line: lines[i], mute: i > 0 && !inputToEach}
+	}
+	c.argv = c.steps[0].argv
+	if len(steps) == 1 {
+		c.steps = nil // one command: no steps to show
+	}
+	c.line = strings.Join(lines, "\n")
+	c.copy = strings.Join(lines, " && ")
+	if c.input != "" {
+		c.stdin = []byte(c.input)
+		c.copy = "printf '%s' " + Quote(c.input) + " | " + c.copy
+	}
 }
 
 // keep holds a prepared command for Start, and sends its state.
@@ -535,7 +558,7 @@ func (r *Runner) launch(c *command) error {
 		}
 	}
 	cmd.Env = env
-	if c.stdin != nil {
+	if c.stdin != nil && (c.steps == nil || !c.steps[c.step].mute) {
 		cmd.Stdin = bytes.NewReader(c.stdin)
 	}
 	cmd.Stdout = &stream{r: r, c: c, name: "out"}
@@ -772,6 +795,9 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		c.plan, c.state = key, state
 		snapshot = c.snapshot(r.readOnly())
 		r.mu.Unlock()
+	}
+	if r.opts.Ended != nil {
+		r.opts.Ended()
 	}
 	if c.act != nil && r.opts.Acted != nil && state != Error {
 		// Before the end goes out, too: the page that asked hears of its change before it has its answer, and

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { runSummary } from '@/test/runs'
+import type { RunSummary } from './forge'
 import { look, runState, STATUS, stripOf, taskLook } from './status'
 
 // forge-ui's own vocabulary: its run model's sets, and the words its reader writes.
@@ -46,17 +47,44 @@ describe('status words', () => {
   })
 
   it('name a run by what it most needs', () => {
-    const state = (counts: Record<string, number>, verification_status: string | null = null) =>
-      runState(runSummary({ counts, task_count: Object.values(counts).reduce((a, b) => a + b, 0), verification_status }))
+    const state = (counts: Record<string, number>, verification_status: string | null = null, over: Partial<RunSummary> = {}) =>
+      runState(runSummary({ counts, task_count: Object.values(counts).reduce((a, b) => a + b, 0), verification_status, ...over }))
     expect(state({ RUNNING: 1, NEEDS_INPUT: 1 })).toBe('running')
     expect(state({ MERGED: 3 }, 'RUNNING')).toBe('running')
     expect(state({ MERGED: 1, NEEDS_DECISION: 1 })).toBe('needs-you')
-    expect(state({ PENDING: 4 })).toBe('planned')
+    expect(state({ PENDING: 4 }, null, { approval: 'waiting' })).toBe('planned')
     expect(state({})).toBe('planned')
     expect(state({ MERGED: 1, FAIL: 1 })).toBe('failed')
+    // A task that is blocked waits for the one that failed; on its own it says nothing went wrong.
+    expect(state({ FAIL: 1, BLOCKED: 2 })).toBe('failed')
+    expect(state({ MERGED: 1, BLOCKED: 2 })).toBe('stopped')
+    expect(state({ MERGED: 1, INFRA: 1 })).toBe('stopped')
+    expect(STATUS.BLOCKED.lamp).toBe('off')
     expect(state({ MERGED: 2, NOCHANGES: 1 })).toBe('finished')
     expect(state({ MERGED: 1, INTERRUPTED: 1 })).toBe('stopped')
     expect(state({ MERGED: 1, PENDING: 1 })).toBe('stopped')
     expect(stripOf(runSummary())).toEqual(['green', 'amber'])
+  })
+
+  it('tells a run that is on its way from one that only looks like it', () => {
+    const state = (over: Partial<RunSummary>) => runState(runSummary({ verification_status: null, ...over }))
+    const waits = { counts: { MERGED: 1, PENDING: 1 }, task_count: 2 }
+    // Every task of it waits out a limit, and forge works on it all the same.
+    expect(state({ ...waits, at_work: { command: 'run', at: 1 } })).toBe('running')
+    expect(state(waits)).toBe('stopped')
+    // Nothing of it ran: at its approval it is a plan, else it ended at once, or its planning failed.
+    const planned = { counts: { PENDING: 3 }, task_count: 3 }
+    expect(state({ ...planned, approval: 'waiting' })).toBe('planned')
+    expect(state({ ...planned, approval: 'failed' })).toBe('failed')
+    expect(state(planned)).toBe('stopped')
+    // A run whose tasks are all in is finished only when its checks and its review do not say otherwise.
+    const done = { counts: { MERGED: 2 }, task_count: 2 }
+    expect(state({ ...done, verification_status: 'FAIL' })).toBe('failed')
+    expect(state({ ...done, final_review: 'FAIL', final_review_outdated: false })).toBe('failed')
+    expect(state({ ...done, final_review: 'FAIL', final_review_outdated: true })).toBe('finished')
+    // What was wrong with it is done with once its work is in a branch, or another run took it up.
+    expect(state({ ...done, verification_status: 'FAIL', landed: { branch: 'main', at: 1 } })).toBe('finished')
+    expect(state({ ...done, verification_status: 'FAIL', followed_by: [{ key: 'k2', run_id: null }] })).toBe('finished')
+    expect(state({ ...done, verification_status: 'PASS', final_review: 'PASS' })).toBe('finished')
   })
 })

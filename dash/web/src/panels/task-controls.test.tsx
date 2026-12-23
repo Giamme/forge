@@ -1,15 +1,20 @@
-// This task (E11): the picked task's own controls, each change through the confirm dialog.
-import { screen, within } from '@testing-library/react'
+// Task: what happened to the picked task, the ways on, what its review found, its tries, and how forge runs it. Each
+// change goes through the confirm dialog.
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
-import type { Controls } from '@/lib/forge'
+import type { Controls, RunDetail } from '@/lib/forge'
+import { forgetSharedScan } from '@/lib/model-scan'
 import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
-import { controlsAnswer, controlTask, runDetail, task } from '@/test/runs'
+import { pickModel } from '@/test/pick-model'
+import { controlsAnswer, controlTask, execution, runDetail, task } from '@/test/runs'
 import TaskControlsPanel from './task-controls'
 
 afterEach(() => {
+  forgetSharedScan()
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
@@ -18,14 +23,19 @@ function prepared(body: { kind: string }): CommandState {
   return { id: 'c1', kind: body.kind, run: 'k1', line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function panel(pick: string | null, controls: Controls = controlsAnswer(), run = runDetail()) {
+const review = (over: object = {}) => ({ kind: 'primary', execution: 'qa-1', attempt: 1, spec: 'sol:high', verdict: 'FAIL', state: 'done', findings: [], tests: null, ...over })
+const finding = (severity: string, summary: string, location: string) => ({ severity, status: 'CONFIRMED', location, line: 4, summary: `- [${severity}][CONFIRMED] ${location} — ${summary}`, facts: null, text: summary })
+
+async function panel(pick: string | null, controls: Controls = controlsAnswer(), run: RunDetail = runDetail(), { reviews = [] as object[] } = {}) {
   const bodies: unknown[] = []
   const h = await renderPanel(<TaskControlsPanel />, {
     values: { selection: { run: 'k1', task: pick } },
     routes: {
       '/api/runs/k1/controls': controls,
+      ...Object.fromEntries(run.tasks.map((t) => [`/api/runs/k1/tasks/${t.id}`, { run: 'k1', id: t.id, texts: TEXTS, reviews, truncated: [], warnings: [] }])),
       '/api/agents?run=k1': { agents: [{ name: 'backend', roles: ['dwarf'] }, { name: 'strict', roles: ['qa'] }] },
       '/api/skills': { skills: [{ name: 'pdf' }, { name: 'tdd' }] },
+      '/app/models': SCAN,
       'POST /app/commands': (body: { kind: string }) => {
         bodies.push(body)
         return prepared(body)
@@ -35,111 +45,199 @@ async function panel(pick: string | null, controls: Controls = controlsAnswer(),
   h.send('run:k1', run)
   return { h, bodies }
 }
+const TEXTS = { prompt: null, approach: null, retry_findings: null, accepted_by: null, known_issues: null, dwarf_input: null, qa_input: null }
 
-const dialogTitle = async (text: string) => within(await screen.findByRole('alertdialog')).getByText(text)
+const dialogTitle = async (text: string | RegExp) => within(await screen.findByRole('alertdialog')).getByText(text)
+const settings = async () => userEvent.click(await screen.findByText('How forge runs it'))
+const with_ = (one: ReturnType<typeof task>, over: Partial<RunDetail> = {}) => runDetail({ tasks: [task(), one], ...over })
 
-describe('This task', () => {
-  it('offers the run\'s tasks to pick, in place, and shows the one picked', async () => {
-    await panel(null)
-    const list = await screen.findByRole('list', { name: 'Tasks to pick' })
-    await userEvent.click(within(list).getByText('tests'))
+describe('Task', () => {
+  it('is about the task that needs somebody while none is picked, and about the run when none does', async () => {
+    const { h } = await panel(null, controlsAnswer(), with_(task({ id: 'tests', status: 'ERROR', stopped: { why: 'error', said: 'segmentation fault' } })))
     expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
+    expect(screen.getByText('It stopped with an error.')).toBeInTheDocument()
+    expect(screen.getByText('segmentation fault')).toBeInTheDocument()
+    h.send('run:k1', runDetail({ goal: 'Tidy up', request: '# Tidy up\n\nand keep the tests', tasks: [task()] }))
+    expect(await screen.findByText('and keep the tests')).toBeInTheDocument()
+    expect(screen.getByText('Pick a task to see what happened to it.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Tidy up' })).toBeNull() // the page has the run's name already
   })
 
-  it('has nothing to change for a merged task', async () => {
-    await panel('token-model')
-    expect(await screen.findByText('Merged: there is nothing left to change for this task.')).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: /reviews block from/ })).toBeNull()
+  it('has nothing to change for a merged task, and shows its changes', async () => {
+    const { h } = await panel('token-model')
+    expect(await screen.findByText(/It passed its review/)).toBeInTheDocument()
+    expect(screen.queryByText('How forge runs it')).toBeNull()
+    expect(screen.queryByRole('group', { name: /What to do with/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'See its changes' }))
+    expect(h.store.selection.getDiff()).toMatchObject({ run: 'k1', url: '/api/runs/k1/tasks/token-model/diff', finding: null })
+    expect(h.store.history.current().path).toEqual(['runs', 'k1', 'changes'])
+  })
+
+  it('offers no changes of a task whose one try changed nothing', async () => {
+    const empty = (attempts: number) =>
+      task({
+        id: 'tests',
+        status: 'FAIL',
+        attempts_total: attempts,
+        stopped: { why: 'empty', said: null },
+        trail: Array.from({ length: attempts }, (_, i) => ({ attempt: i + 1, dwarf: 'sonnet:high', verdict: null, findings: null, worst: null, reason: i ? 'retry' : 'first', executions: [] })),
+      })
+    const { h } = await panel('tests', controlsAnswer({ live: false }), with_(empty(1)))
+    expect(await screen.findByText('It ended without changing anything.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
+    h.send('run:k1', with_(empty(2)))
+    expect(await screen.findByRole('button', { name: 'See its changes' })).toBeInTheDocument()
+  })
+
+  it('shows what the last review found, the worst first, each in the diff that review read', async () => {
+    const reviews = [review({ findings: [finding('P3', 'the error could name `x`', 'a.py:8'), finding('P1', 'a total can fall below zero', 'a.py:44')] })]
+    const { h } = await panel('tests', controlsAnswer(), with_(task({ id: 'tests', status: 'FAIL' })), { reviews })
+    const part = await screen.findByRole('region', { name: 'What its last review found' })
+    const found = within(part).getAllByRole('listitem')
+    expect(found.map((item) => item.textContent)).toEqual(['severity P1A total can fall below zeroa.py:44', 'severity P3The error could name xa.py:8'])
+    await userEvent.click(within(found[0]).getByRole('button'))
+    expect(h.store.selection.getDiff()).toMatchObject({ url: '/api/runs/k1/executions/qa-1/diff', finding: 'qa-1:1' })
+  })
+
+  it('lists its tries, and opens what each agent said', async () => {
+    const steps = [execution({ id: 'dwarf-1', role: 'dwarf', attempt: 1, state: 'done' }), execution({ id: 'qa-1', role: 'qa', attempt: 1, state: 'done' })]
+    const trail = [{ attempt: 1, dwarf: 'sonnet:high', verdict: 'FAIL', findings: null, worst: null, reason: 'first', executions: [] }]
+    const { h } = await panel('tests', controlsAnswer(), with_(task({ id: 'tests', status: 'FAIL', trail, executions: steps })))
+    expect(within(await screen.findByRole('region', { name: 'Its one try' })).getByText('Try 1 failed its review')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Its review, try 1' }))
+    expect(h.store.selection.getConvo()).toMatchObject({ task: 'tests', execution: 'qa-1' })
+  })
+
+  describe('the ways on for a task that stopped', () => {
+    const failed = (over: Partial<RunDetail> = {}) => with_(task({ id: 'tests', status: 'FAIL', attempts_total: 3 }), { at_work: undefined, scheduler: null, ...over })
+
+    it('try it again, and start a run again that nothing works on', async () => {
+      const { bodies } = await panel('tests', controlsAnswer({ live: false }), failed())
+      const ways = await screen.findByRole('group', { name: 'What to do with tests' })
+      expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Try again', 'Another way', 'Take it as it is'])
+      await userEvent.click(within(ways).getByRole('button', { name: 'Try again' }))
+      expect(await dialogTitle('Try tests again?')).toBeInTheDocument()
+      expect(await dialogTitle('It goes on from its own work so far, with what its last review found, and the run goes on.')).toBeInTheDocument()
+      expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', go_on: true }])
+    })
+
+    it('try it another way: with a word to it, another model, or both, in the run at work', async () => {
+      const { bodies } = await panel('tests', controlsAnswer(), failed({ at_work: { command: 'run', at: 1 } }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Another way' }))
+      expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled()
+      await userEvent.type(screen.getByLabelText('What tests should do differently'), 'Read the spec first')
+      expect(screen.getByRole('button', { name: 'Try it' })).toBeEnabled()
+      expect(screen.getByRole('button', { name: 'The model for tests' })).toHaveTextContent('forge chooses the model')
+      await pickModel(screen.getByRole('button', { name: 'The model for tests' }), 'opus')
+      // The effort is a press away.
+      await userEvent.click(await screen.findByRole('button', { name: 'Effort of opus for tests: medium' }))
+      await userEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Try it' }))
+      expect(await dialogTitle('Try tests again with opus:high?')).toBeInTheDocument()
+      expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Read the spec first' }])
+    })
+
+    it('take its work as it is, with the reason', async () => {
+      const { bodies } = await panel('tests', controlsAnswer({ live: false }), failed())
+      await userEvent.click(await screen.findByRole('button', { name: 'Take it as it is' }))
+      await userEvent.type(screen.getByLabelText('Why its findings may stay'), 'They are fine')
+      await userEvent.click(screen.getByRole('button', { name: 'Take it' }))
+      expect(await dialogTitle('Take tests as it is?')).toBeInTheDocument()
+      expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', task: 'tests', reason: 'They are fine', go_on: true }])
+    })
+
+    it('are not there for one that works or waits', async () => {
+      await panel('tests')
+      await screen.findByRole('heading', { name: 'tests' })
+      expect(screen.queryByRole('group', { name: 'What to do with tests' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Follow its session' })).toBeInTheDocument()
+    })
+  })
+
+  it('has the form for what a task asks, unless the run page has it above', async () => {
+    const run = with_(task({ id: 'tests', status: 'NEEDS_INPUT', needs_input: 'Which one?' }), { at_work: undefined, scheduler: null })
+    const { h } = await panel('tests', controlsAnswer({ live: false }), run)
+    expect(await screen.findByLabelText('Your answer to tests')).toBeInTheDocument()
+    act(() => h.store.openRun('k1', 'tasks'))
+    expect(await screen.findByText('Answer it at the top of the page.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Your answer to tests')).toBeNull()
   })
 
   it("shows the task's values, and sets its own threshold or follows the run's", async () => {
     const { bodies } = await panel('tests')
-    expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
-    expect(screen.getByText('running · attempt 2 of 8')).toBeInTheDocument()
-    const bank = screen.getByRole('group', { name: 'tests: reviews block from' })
-    expect(within(bank).getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('P2 from the run')).toBeInTheDocument()
-    expect(screen.getByText('used 1 of 3, from the run')).toBeInTheDocument()
+    await settings()
+    const bank = await screen.findByRole('group', { name: 'Findings that send tests back' })
+    expect(within(bank).getByRole('button', { name: "The run's" })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('P2 and worse')).toBeInTheDocument()
+    expect(screen.getByText('1 of 3 used, as the run gives each task.')).toBeInTheDocument()
     await userEvent.click(within(bank).getByRole('button', { name: 'P0' }))
-    expect(await dialogTitle("Block tests's reviews from P0?")).toBeInTheDocument()
+    expect(await dialogTitle('Send tests back for only P0?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'control.set', run: 'k1', key: 'qa-threshold', value: 'P0', task: 'tests' }])
   })
 
-  it('drops its own threshold and budget to inherit the run’s', async () => {
+  it('drops its own threshold and retries to follow the run', async () => {
     const controls = controlsAnswer({ tasks: { ...controlsAnswer().tasks, tests: controlTask({ status: 'RUNNING', qa_threshold: 'P1', retry_budget: 5, retries_used: 2 }) } })
     const { bodies } = await panel('tests', controls)
-    const bank = await screen.findByRole('group', { name: 'tests: reviews block from' })
+    await settings()
+    const bank = await screen.findByRole('group', { name: 'Findings that send tests back' })
     expect(within(bank).getByRole('button', { name: 'P1' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByLabelText('Retry budget')).toHaveValue('5')
-    expect(screen.getByText('used 2 of 5')).toBeInTheDocument()
-    await userEvent.click(within(bank).getByRole('button', { name: 'Plan' }))
-    expect(await dialogTitle("Let tests follow the run's threshold (P2)?")).toBeInTheDocument()
+    expect(screen.getByLabelText('Retries by itself')).toHaveValue('5')
+    expect(screen.getByText('2 of 5 used.')).toBeInTheDocument()
+    await userEvent.click(within(bank).getByRole('button', { name: "The run's" }))
+    expect(await dialogTitle('Let tests follow the run (P2 and worse)?')).toBeInTheDocument()
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Inherit' }))
-    expect(await dialogTitle("Let tests use the run's retry budget?")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "Use the run's" }))
+    expect(await dialogTitle('Let tests have the retries the run gives?')).toBeInTheDocument()
     expect(bodies).toEqual([
       { kind: 'control.set', run: 'k1', key: 'qa-threshold', value: 'inherit', task: 'tests' },
       { kind: 'control.set', run: 'k1', key: 'retry-budget', value: 'inherit', task: 'tests' },
     ])
   })
 
-  it('pins the next full retry, says what the spec runs, and unpins it', async () => {
+  it('sets the model of its next try, says what it runs, and gives the choice back', async () => {
     const { bodies } = await panel('tests')
-    const pin = await screen.findByLabelText('Model for the next full retry')
-    expect(pin).toHaveAttribute('placeholder', 'sol:xhigh')
-    expect(screen.getByText('next by the policy: sol:xhigh')).toBeInTheDocument()
-    await userEvent.type(pin, 'opus:max')
-    expect(screen.getByText('runs claude-opus-5-5 on claude')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Pin' }))
-    expect(await dialogTitle("Pin tests's next full retry to opus:max?")).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.pin', run: 'k1', task: 'tests', spec: 'opus:max' }])
+    await settings()
+    const pin = await screen.findByRole('button', { name: "The model for tests's next try" })
+    expect(pin).toHaveTextContent('sol xhigh') // the one forge would take
+    await pickModel(pin, 'opus')
+    await userEvent.click(await screen.findByRole('button', { name: 'Use it' }))
+    expect(await dialogTitle("Use opus:medium for tests's next try?")).toBeInTheDocument()
+    expect(await dialogTitle(/^opus:medium runs claude-opus-5-5 on claude\./)).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.pin', run: 'k1', task: 'tests', spec: 'opus:medium' }])
   })
 
-  it('keeps a pin and a skill you are writing while another page shows', async () => {
+  it('keeps a model and a skill you are writing while another page shows', async () => {
     const { h } = await panel('tests')
-    await userEvent.type(await screen.findByLabelText('Model for the next full retry'), 'opus:m')
-    await userEvent.click(screen.getByRole('button', { name: '+ Skill' }))
+    await settings()
+    await pickModel(await screen.findByRole('button', { name: "The model for tests's next try" }), 'opus')
+    await userEvent.click(screen.getByRole('button', { name: 'Add a skill' }))
     await userEvent.type(screen.getByLabelText('Skill'), 'td')
     h.comeBack()
-    expect(await screen.findByLabelText('Model for the next full retry')).toHaveValue('opus:m')
+    expect(await screen.findByRole('button', { name: "Another model than opus for tests's next try" })).toBeInTheDocument()
     expect(screen.getByLabelText('Skill')).toHaveValue('td')
   })
 
-  it('unpins a pinned task', async () => {
+  it('lets forge choose again after a model was set', async () => {
     const controls = controlsAnswer({ tasks: { ...controlsAnswer().tasks, tests: controlTask({ status: 'RUNNING', pin: 'opus:high' }) } })
     const { bodies } = await panel('tests', controls)
-    await userEvent.click(await screen.findByRole('button', { name: 'Unpin' }))
-    expect(await dialogTitle('Remove the pin on tests?')).toBeInTheDocument()
+    await settings()
+    await userEvent.click(await screen.findByRole('button', { name: 'Let forge choose' }))
+    expect(await dialogTitle("Let forge choose tests's next model?")).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'control.unpin', run: 'k1', task: 'tests' }])
-  })
-
-  it('offers Retry now only for a task that ended without passing, in a live run', async () => {
-    await panel('tests')
-    await screen.findByRole('heading', { name: 'tests' })
-    expect(screen.queryByRole('button', { name: 'Retry now' })).toBeNull()
-  })
-
-  it('retries a failed task on the model named', async () => {
-    const run = runDetail({ tasks: [task(), task({ id: 'tests', status: 'FAIL', attempts_total: 3 })] })
-    const controls = controlsAnswer({ tasks: { ...controlsAnswer().tasks, tests: controlTask({ status: 'FAIL' }) } })
-    const { bodies } = await panel('tests', controls, run)
-    await userEvent.type(await screen.findByLabelText('Retry now'), 'opus:high')
-    await userEvent.click(screen.getByRole('button', { name: 'Retry now' }))
-    expect(await dialogTitle('Retry tests now on opus:high?')).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high' }])
   })
 
   it("chooses the task's agent per role from this machine's agents", async () => {
     const { bodies } = await panel('tests')
-    const dwarf = await screen.findByLabelText('Dwarf agent')
-    expect(within(dwarf).getAllByRole('option').map((o) => o.textContent)).toEqual(["the plan's (none)", 'none', 'backend'])
-    expect(within(screen.getByLabelText('QA agent')).getAllByRole('option').map((o) => o.textContent)).toEqual(["the plan's (none)", 'none', 'strict'])
+    await settings()
+    const dwarf = await screen.findByLabelText('Agent of its dwarf')
+    await waitFor(() => expect(within(dwarf).getAllByRole('option').map((o) => o.textContent)).toEqual(["the plan's (none)", 'none', 'backend']))
+    expect(within(screen.getByLabelText('Agent of its reviewer')).getAllByRole('option').map((o) => o.textContent)).toEqual(["the plan's (none)", 'none', 'strict'])
     await userEvent.selectOptions(dwarf, 'backend')
-    expect(await dialogTitle("Run tests's implementer with agent backend?")).toBeInTheDocument()
+    expect(await dialogTitle("Run tests's dwarf with agent backend?")).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'control.agent', run: 'k1', task: 'tests', agent: 'backend', role: 'dwarf' }])
   })
 
-  it('forces or blocks a skill, and drops a line', async () => {
+  it('loads a skill or leaves it out, and drops a line', async () => {
     const agents = {
       roles: {},
       agents: {},
@@ -152,16 +250,17 @@ describe('This task', () => {
       },
     }
     const { bodies } = await panel('tests', controlsAnswer({ agents }))
+    await settings()
     const skills = await screen.findByRole('list', { name: 'Skills for tests' })
     expect(within(skills).getByText('+ tdd')).toBeInTheDocument()
     await userEvent.click(within(skills).getByRole('button', { name: 'Drop dwarf:+tdd' }))
     expect(await dialogTitle('Drop the line dwarf:+tdd from tests?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'control.skills', run: 'k1', task: 'tests', drop: ['tdd'], role: 'dwarf' }])
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
-    await userEvent.click(within(skills).getByRole('button', { name: '+ Skill' }))
+    await userEvent.click(within(skills).getByRole('button', { name: 'Add a skill' }))
     await userEvent.type(screen.getByLabelText('Skill'), 'pdf')
     await userEvent.selectOptions(screen.getByLabelText('For'), 'qa')
-    await userEvent.click(screen.getByRole('button', { name: 'Block' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Leave it out' }))
     expect(await dialogTitle("Keep pdf away from tests's reviewer?")).toBeInTheDocument()
     expect(bodies[1]).toEqual({ kind: 'control.skills', run: 'k1', task: 'tests', block: ['pdf'], role: 'qa' })
   })
