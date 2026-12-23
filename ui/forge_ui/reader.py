@@ -233,6 +233,8 @@ def discover(plans=(), roots=(), registry=True, registry_dir=None):
         except OSError:
             entries = []
         for entry in entries:
+            if not _is_regular(entry):  # to open a pipe is to wait for its other end
+                continue
             try:
                 with entry.open(encoding='utf-8', errors='replace') as stream:
                     for line in stream:

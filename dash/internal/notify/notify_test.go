@@ -451,6 +451,12 @@ func TestABrokenFileIsMovedAsideAndANewerOneIsLeftAlone(t *testing.T) {
 	if len(f.c.List().Notes) != 0 {
 		t.Fatal("starts empty")
 	}
+	if err := os.Mkdir(f.path, 0o700); err != nil { // nor one that cannot be read
+		t.Fatal(err)
+	}
+	if note := f.open(); !strings.Contains(note, "moved to") {
+		t.Fatalf("%q", note)
+	}
 	newer := `{"version": 9, "notes": [{"id": "n1", "kind": "run-ended", "title": "From later", "lamp": "green", "at": 1, "read": false}]}`
 	if err := os.WriteFile(f.path, []byte(newer), 0o600); err != nil {
 		t.Fatal(err)

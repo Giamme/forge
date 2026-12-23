@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -529,6 +530,19 @@ class ReaderTests(unittest.TestCase):
         shutil.copytree(registry, config / 'forge/runs')
         with patch.dict(os.environ, {'XDG_CONFIG_HOME': str(config)}):
             self.assertEqual(discover(), [(root.resolve() / 'one', 'registry'), (external.resolve(), 'registry')])
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_registry_entry_that_is_no_file_is_passed_over(self):
+        """A pipe would hold the read for ever, and with it the whole run list."""
+        plan, registry = self.copy_plan(), self.base / 'registry'
+        (registry / 'a.txt').mkdir(parents=True)
+        os.mkfifo(registry / 'b.txt')
+        self.write(registry / 'c.txt', f'{plan}\n')
+        found = []
+        look = threading.Thread(target=lambda: found.extend(discover(registry_dir=registry)), daemon=True)
+        look.start()
+        look.join(10)
+        self.assertEqual(found, [(plan.resolve(), 'registry')])
 
     def test_default_registry_resolves_xdg_config_home_like_forge_writes_it(self):
         # forge_registry.registry_dir() expands ~ and treats a relative config home as unset.

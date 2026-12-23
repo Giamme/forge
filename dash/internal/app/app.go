@@ -249,7 +249,7 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 
 	// New run: the plans the app started, which forge plans in the background.
-	planned := planManager(found, stateDir, hub, fetch)
+	planned := planManager(found, stateDir, hub, fetch, logger)
 
 	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
 	talks := chatManager(found, hub)

@@ -14,8 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
 	"sort"
@@ -24,6 +22,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // Topic is the hub topic of the list.
@@ -238,20 +238,20 @@ func Open(opts Options) (*Center, string) {
 	if opts.Path == "" {
 		return c, ""
 	}
-	data, err := os.ReadFile(opts.Path)
-	if err != nil {
-		return c, ""
-	}
-	var kept file
-	if err := json.Unmarshal(data, &kept); err != nil || kept.Version < 1 {
-		if err == nil {
-			err = errors.New("no version")
+	kept := c.state
+	note := c.file().Load(func(data []byte) error {
+		var read file
+		if err := json.Unmarshal(data, &read); err != nil {
+			return err
 		}
-		aside := fmt.Sprintf("%s.broken-%s", opts.Path, opts.Now().Format("20060102-150405"))
-		if os.Rename(opts.Path, aside) == nil {
-			return c, fmt.Sprintf("the notifications file was not valid (%v); it was moved to %s", err, aside)
+		if read.Version < 1 {
+			return errors.New("no version")
 		}
-		return c, "the notifications file is not valid and could not be moved aside"
+		kept = read
+		return nil
+	}, opts.Now())
+	if note != "" {
+		return c, note
 	}
 	if kept.Runs == nil {
 		kept.Runs = map[string]runMemo{}
@@ -268,6 +268,10 @@ func Open(opts Options) (*Center, string) {
 		return c, ErrNewer.Error()
 	}
 	return c, ""
+}
+
+func (c *Center) file() *userfile.File {
+	return &userfile.File{Path: c.opts.Path, Name: "the notifications file", Most: 256 << 20}
 }
 
 // On says whether the user has a kind on.
@@ -450,22 +454,7 @@ func (c *Center) save() {
 	if err != nil {
 		return
 	}
-	dir := filepath.Dir(c.opts.Path)
-	if os.MkdirAll(dir, 0o700) != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(dir, ".notifications-*.json")
-	if err != nil {
-		return
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(append(data, '\n'))
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil && os.Chmod(tmp.Name(), 0o600) == nil {
-		_ = os.Rename(tmp.Name(), c.opts.Path)
-	}
+	_ = c.file().Replace(append(data, '\n'))
 }
 
 // ---- the run list
