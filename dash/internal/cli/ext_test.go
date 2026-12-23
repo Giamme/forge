@@ -58,7 +58,7 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 		ID    string
 		Files []string
 	}
-	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.ID != "github-viewer" || len(made.Files) != 4 {
+	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.ID != "github-viewer" || len(made.Files) != 5 {
 		t.Fatalf("new: %d %q", code, out)
 	}
 	if code, out, _ := runCLI("ext", "check", made.Dir); code != 0 || !strings.Contains(out, `an extension the app takes (github-viewer, "GitHub viewer")`) {

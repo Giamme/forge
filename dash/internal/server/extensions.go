@@ -27,8 +27,11 @@ import (
 //	                                    puts it in; one asking for more is off until its card is accepted
 //	GET  /app/extensions/index[?refresh=1] the index of known extensions (Giamme/forge-skills), each marked
 //	                                    when installed; kept an hour, and kept to answer when it cannot be read
-//	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins; it
-//	                                    is off until the user accepts its card, as any other
+//	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins, or
+//	                                    {from, path, replace}: what the user named, a repository (path: the
+//	                                    extension's folder in it) or a folder of this computer. It is off until
+//	                                    the user accepts its card, as any other. 422 with {found} names the
+//	                                    extensions a repository has when it is not where it was looked for
 //	POST /app/extensions/settings       {key, project, values}: the user's settings for an allowed
 //	                                    extension, each fitting its setting in the manifest
 //	POST /app/extensions/secret         {key, project, name, value}: keeps a secret the user typed in the
@@ -105,7 +108,7 @@ func (s *Server) changeExtension(verb string) http.HandlerFunc {
 			switch {
 			case errors.Is(err, extensions.ErrNotFound):
 				status = http.StatusNotFound
-			case errors.Is(err, extensions.ErrProblems), errors.Is(err, extensions.ErrStale), errors.Is(err, extensions.ErrNoConsent):
+			case errors.Is(err, extensions.ErrProblems), errors.Is(err, extensions.ErrStale), errors.Is(err, extensions.ErrNoConsent), errors.Is(err, extensions.ErrReplaced):
 				status = http.StatusConflict
 			}
 			writeJSON(w, status, map[string]any{"error": "the extension was not changed", "detail": err.Error(), "extension": e})
@@ -427,7 +430,7 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, extensions.ErrHasProblems):
 			status = http.StatusUnprocessableEntity
 		}
-		writeJSON(w, status, map[string]any{"error": "the extension was not updated", "detail": err.Error(), "problems": problems})
+		writeJSON(w, status, map[string]any{"error": "the extension was not updated", "detail": extensions.Why(err, problems), "problems": problems})
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -447,16 +450,27 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sent struct {
-		ID string `json:"id"`
+		ID      string `json:"id"`
+		From    string `json:"from"`
+		Path    string `json:"path"`
+		Replace bool   `json:"replace"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
-	if err != nil || json.Unmarshal(body, &sent) != nil || sent.ID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id}"})
+	if err != nil || json.Unmarshal(body, &sent) != nil || (sent.ID == "") == (sent.From == "") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id}, or {from, path, replace}"})
 		return
 	}
-	e, problems, err := s.opts.Extensions.InstallFromIndex(r.Context(), sent.ID)
+	var e extensions.Extension
+	var problems []extensions.Problem
+	if sent.ID != "" {
+		e, problems, err = s.opts.Extensions.InstallFromIndex(r.Context(), sent.ID)
+	} else {
+		e, problems, err = s.opts.Extensions.InstallFrom(r.Context(), sent.From, sent.Path, sent.Replace)
+	}
 	if err != nil {
+		answer := map[string]any{"error": "the extension was not installed", "detail": extensions.Why(err, problems), "problems": problems}
 		status := http.StatusBadGateway
+		var elsewhere *extensions.ElsewhereError
 		switch {
 		case errors.Is(err, extensions.ErrNotInIndex):
 			status = http.StatusNotFound
@@ -464,8 +478,12 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusConflict
 		case errors.Is(err, extensions.ErrHasProblems):
 			status = http.StatusUnprocessableEntity
+		case errors.As(err, &elsewhere):
+			status, answer["found"] = http.StatusUnprocessableEntity, elsewhere.Found
+		case errors.Is(err, extensions.ErrNoPlace):
+			status = http.StatusBadRequest
 		}
-		writeJSON(w, status, map[string]any{"error": "the extension was not installed", "detail": err.Error(), "problems": problems})
+		writeJSON(w, status, answer)
 		return
 	}
 	writeJSON(w, http.StatusOK, e)

@@ -175,6 +175,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
   items.push(
     place({ id: 'extensions:manage', title: 'Manage extensions', icon: 'blocks', address: '#/extensions/manage', words: 'extensions installed' }),
     place({ id: 'extensions:index', title: 'Extensions from the index', icon: 'search', address: '#/extensions/manage?get=index', words: 'install get' }),
+    place({ id: 'extensions:from', title: 'Extension from a repository', icon: 'branch', address: '#/extensions/manage?get=from', words: 'install get add folder github' }),
     place({ id: 'extensions:new', title: 'New extension', icon: 'plus', address: '#/extensions/manage?get=new', words: 'make build' }),
   )
   for (const e of data.extensions) {

@@ -19,11 +19,11 @@ import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { cardDiff, cardLines } from '@/lib/extension-card'
 import { useExtensionProblems } from '@/lib/extension-problems'
-import { refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
+import { listedAddress, refreshExtensions, type Extension, type ExtensionUpdate } from '@/lib/extensions'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
-import { useApps } from '@/workbench/registry'
+import { useApps, usePanels } from '@/workbench/registry'
 import { AskGroups, ChangedLines } from './extension-asks'
 import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
@@ -31,7 +31,7 @@ import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extens
 import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
 import { WhereItShows } from './extension-places'
 import { ProblemKeys, ProblemList } from './extension-problem-list'
-import { STATES, trustOf, waitsForOk } from './extension-words'
+import { opensOn, STATES, trustOf, waitsForOk } from './extension-words'
 import { AddressLink } from './home-parts'
 import { change, message, useExtensionHere, type ExtensionHere } from './use-extension'
 
@@ -105,6 +105,9 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
 function Head({ extension: e, building, busy, off, run, failure }: { extension: Extension; building?: TerminalInfo; busy: boolean; off?: string; run: (path: string) => void; failure: string }) {
   const commands = useCommands()
   const app = useApps().find((a) => a.key === e.key)
+  usePanels() // what Open shows comes and goes with them
+  const first = opensOn(e)
+  const instead = e.replaced_by ? listedAddress(e.replaced_by) : null
   return (
     <header className="flex flex-wrap items-start gap-x-3.5 gap-y-3">
       <ExtensionPlate extension={e} large />
@@ -118,6 +121,11 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
         <p className="m-0 flex items-center gap-2 text-body text-ink">
           <Lamp state={STATES[e.state].lamp} decorative />
           {stateLine(e, !!app)}
+          {instead && (
+            <AddressLink href={instead} className="text-ink underline">
+              Go to it
+            </AddressLink>
+          )}
         </p>
         {building && (
           <p className="m-0 flex flex-wrap items-center gap-2 text-body text-ink-2">
@@ -149,6 +157,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
               Open {app.title}
             </Button>
           )}
+          {first?.opens && <Button onClick={() => commands.openPanel(first.opens!)}>Open {first.title}</Button>}
           <Button variant="outline" disabled={busy || !!off} title={off} onClick={() => run(e.state === 'on' ? '/app/extensions/disable' : '/app/extensions/enable')}>
             {e.state === 'on' ? 'Turn off' : 'Turn on'}
           </Button>
@@ -170,6 +179,8 @@ function stateLine(e: Extension, app: boolean): string {
       return 'It asks for something new, and stays off until you allow it.'
     case 'problems':
       return 'It has problems, so it cannot run. Fix them in its folder; the app reads it again on its own.'
+    case 'replaced':
+      return 'It stands back while a copy of it is being written: that one runs in its place.'
   }
 }
 

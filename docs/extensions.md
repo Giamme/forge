@@ -79,7 +79,7 @@ run's page its pull request, its checks, the frames it builds and the drawings i
 ## Make one
 
 ```bash
-forge dash ext new my-panel                  # a starter: a manifest, a panel that lists the runs, one action that reads
+forge dash ext new my-panel                  # a starter: a panel with the runs and the last commits, two actions that read
 forge dash ext new my-notes --template app   # a starter that is an app: a page, a document, an AI beside it
 forge dash ext dev my-panel                  # load it in the running app; its panels reload on every save
 forge dash ext check my-panel                # what is wrong, each problem with the field and how to fix it
@@ -100,6 +100,9 @@ whose background page did not start answers with them too, and `ext tools` marks
 
 `forge dash ext check --live PATH` loads every page of the extension in the running app, out of sight,
 and exits with 5 when one met a problem.
+
+While `dev` loads a folder, an installed extension with the same id stands back, and the one being written runs in its
+place, with a card of its own; once `dev` ends, the installed one is there again.
 
 ### Where a panel shows
 
@@ -325,17 +328,22 @@ A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB 
 ```bash
 forge dash ext add ./my-panel                      # a folder: copied into the extensions folder
 forge dash ext add owner/repo@v1.2.0               # a repository, at the commit the ref names now
-forge dash ext add owner/repo --path extensions/x  # a folder inside a repository
+forge dash ext add owner/repo --path extensions/x  # one of several extensions of a repository
 forge dash ext add tagger                          # an extension of the index
 forge dash ext index                               # what the index has
 forge dash ext update                              # bring each one to its ref's newest commit
 ```
 
+In the app, **From a repository** (Extensions, **Get more**) takes the same: a repository, its page's
+address on GitHub or a link to a folder in it, or a folder of your computer. An extension that is the
+only one of its repository is found in whichever folder it is; where there are several, you are asked
+which one.
+
 An install never turns anything on: the extension waits for its card. One from a repository is
-pinned to the commit its ref named at the install; `ext update` (or **Look for an update** in its
-panel) puts in a newer commit when you ask. An update that asks for nothing new stays on; one that
-asks for more is off until you accept the difference. One from the index follows the commit the
-index pins, never a newer one upstream.
+pinned to the commit its ref named at the install; `ext update` (or **Look for an update** on its
+page) puts in a newer commit when you ask. An update that asks for nothing new stays on; one that
+asks for more is off until you accept the difference; one that has a problem is not put in, and the
+app says which. One from the index follows the commit the index pins, never a newer one upstream.
 
 The fetch runs `git` with no history, no hooks, no credential helper and only the https protocol.
 The app keeps where it came from in a `.forge-origin.json` beside the manifest; dot files are never

@@ -57,6 +57,7 @@ const (
 	StateConsent  = "consent"  // never allowed: off until the user accepts its card
 	StateChanged  = "changed"  // what it asks for changed since it was allowed: off until the new card is accepted
 	StateProblems = "problems" // it does not pass the check, so it cannot run
+	StateReplaced = "replaced" // it stands back while the same extension is being written in another folder
 )
 
 // The trust marks the consent card shows.
@@ -79,6 +80,7 @@ var ProjectFolder = filepath.Join(".forge", "extensions")
 var (
 	ErrNotFound   = errors.New("there is no such extension")
 	ErrProblems   = errors.New("the extension has problems, so it cannot be turned on")
+	ErrReplaced   = errors.New("the extension stands back while a copy of it is being written")
 	ErrStale      = errors.New("the extension changed what it asks for since its card was shown; read the card again")
 	ErrNoConsent  = errors.New("the extension has not been allowed; accept its card first")
 	ErrNotRemoved = errors.New("only an extension in the extensions folder can be removed")
@@ -99,6 +101,8 @@ type Extension struct {
 	Dir     string `json:"dir,omitempty"`
 	Project string `json:"project,omitempty"`
 	State   string `json:"state"`
+	// ReplacedBy is the key of the one being written that runs in its place (StateReplaced).
+	ReplacedBy string `json:"replaced_by,omitempty"`
 	// Hash is the hash of its files now; FilesChanged says it differs from the hash when it was allowed.
 	Hash         string `json:"hash"`
 	FilesChanged bool   `json:"files_changed,omitempty"`
@@ -349,6 +353,8 @@ func (m *Manager) allow(key, project, digest string) (Extension, error) {
 		return Extension{}, ErrNotFound
 	case e.State == StateProblems:
 		return e, ErrProblems
+	case e.State == StateReplaced:
+		return e, ErrReplaced
 	case digest != e.Digest:
 		return e, ErrStale
 	}
@@ -382,6 +388,8 @@ func (m *Manager) setOn(key, project string, on bool) (Extension, error) {
 		switch {
 		case e.State == StateProblems:
 			return e, ErrProblems
+		case e.State == StateReplaced:
+			return e, ErrReplaced
 		case !allowed:
 			return e, ErrNoConsent
 		case r.Digest != e.Digest:
@@ -582,6 +590,11 @@ func (m *Manager) scan(project string) []Extension {
 			continue
 		}
 		if other, taken := first[e.ID]; taken {
+			if other.Source == SourceDev && e.Source != SourceDev && e.State != StateProblems {
+				// Working on a copy of an installed one is no mistake: the copy being written is the one that runs.
+				e.State, e.ReplacedBy = StateReplaced, other.Key
+				continue
+			}
 			e.Problems = append(e.Problems, Problem{File: ManifestName, Field: "/id",
 				Problem: fmt.Sprintf("another extension has the id %q (%s)", e.ID, describe(other)), Fix: "give this one another id, or remove one of them"})
 			e.State = StateProblems

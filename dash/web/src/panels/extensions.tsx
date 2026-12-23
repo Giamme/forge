@@ -1,7 +1,8 @@
 // Extensions (X7, #365; #/extensions/manage): the extensions the app found, by where each comes from, with
 // what it is for, what it adds, its state and the key for that state: read what one asks for, turn one on or
 // off, open one. A row goes to the extension's own page (extension-overview.tsx). Below them, the ways to get more:
-// from the index (?get=index) and a new one (?get=new), each shown in the place of the list.
+// from the index (?get=index), from a repository or a folder (?get=from) and a new one (?get=new), each shown in the
+// place of the list.
 import { useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
@@ -9,11 +10,12 @@ import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { useAddress, useWorkbench } from '@/workbench/context'
-import { useApps } from '@/workbench/registry'
+import { useApps, usePanels } from '@/workbench/registry'
+import { FromRepository } from './extension-from'
 import { IndexBrowser } from './extension-index'
 import { UnusedModels } from './extension-models'
 import { ExtensionPlate, Failure, StateWord } from './extension-parts'
-import { addsLine, SOURCES, trustOf, waitsForOk } from './extension-words'
+import { addsLine, opensOn, SOURCES, trustOf, waitsForOk } from './extension-words'
 import { AddressLink } from './home-parts'
 import { Copy, Foot, Say } from './library-parts'
 import { NewExtension } from './new-extension'
@@ -43,6 +45,8 @@ export default function ExtensionsPanel() {
           <NewExtension readOnly={readOnly} onClose={close} onStarted={show} />
         ) : get === 'index' ? (
           <IndexBrowser readOnly={readOnly} onClose={close} onInstalled={show} />
+        ) : get === 'from' ? (
+          <FromRepository readOnly={readOnly} onClose={close} onInstalled={show} />
         ) : (
           <Installed extensions={extensions} readOnly={readOnly} />
         )}
@@ -83,7 +87,7 @@ function Installed({ extensions, readOnly }: { extensions: Extension[]; readOnly
               if (!here.length) return null
               return (
                 <section key={source} aria-label={title}>
-                  <h3 className="m-0 border-b border-rule pb-1.5 label-small text-muted-foreground">{title}</h3>
+                  <h2 className="m-0 border-b border-rule pb-1.5 label-small text-muted-foreground">{title}</h2>
                   <ul className="m-0 list-none p-0">
                     {here.map((e) => (
                       <Row key={e.key} extension={e} href={manageAddress(e, extensions)} readOnly={readOnly} />
@@ -97,9 +101,10 @@ function Installed({ extensions, readOnly }: { extensions: Extension[]; readOnly
       )}
       <UnusedModels readOnly={readOnly} />
       <section aria-label="Get more" className="flex flex-col gap-2.5">
-        <h3 className="m-0 border-b border-rule pb-1.5 label-small text-muted-foreground">Get more</h3>
-        <div className="grid gap-2.5 @min-[620px]:grid-cols-2">
+        <h2 className="m-0 border-b border-rule pb-1.5 label-small text-muted-foreground">Get more</h2>
+        <div className="grid gap-2.5 @min-[620px]:grid-cols-2 @min-[940px]:grid-cols-3">
           <Way href={`${LIST}?get=index`} icon="search" title="From the index" text="Extensions other people made. Read what each asks for before you install it." />
+          <Way href={`${LIST}?get=from`} icon="branch" title="From a repository" text="One somebody sent you, or your own: name its repository, or its folder on this computer." />
           <Way href={`${LIST}?get=new`} icon="plus" title="New extension" text="Describe one, and your AI builds it in a terminal here while its panel reloads beside it." />
         </div>
       </section>
@@ -143,6 +148,8 @@ function Row({ extension: e, href, readOnly }: { extension: Extension; href: str
 function Keys({ extension: e, href, readOnly }: { extension: Extension; href: string; readOnly: boolean }) {
   const store = useWorkbench()
   const app = useApps().find((a) => a.key === e.key)
+  usePanels() // what Open shows comes and goes with them
+  const first = opensOn(e)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
   const turn = async (to: 'enable' | 'disable') => {
@@ -162,8 +169,8 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
     <div className="flex flex-none flex-col items-end gap-1.5">
       <StateWord extension={e} />
       <span className="flex items-center gap-1.5">
-        {e.state === 'on' && app && (
-          <Button size="sm" variant="outline" className={keys} aria-label={`Open ${app.title}`} onClick={() => store.goApp(app.extension)}>
+        {e.state === 'on' && (app || first) && (
+          <Button size="sm" variant="outline" className={keys} aria-label={`Open ${app?.title ?? first?.title}`} onClick={() => (app ? store.goApp(app.extension) : store.openPanel(first!.opens!))}>
             Open
           </Button>
         )}

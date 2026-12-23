@@ -253,20 +253,12 @@ func Check(fsys fs.FS, root string) (*Manifest, []Problem) {
 		add(ManifestName, "", err.Error(), "")
 		return nil, problems
 	}
-	var syntax *json.SyntaxError
+	data = bytes.TrimPrefix(data, byteOrderMark)
 	value := decode(data)
 	if value == nil {
-		var probe any
-		err := json.Unmarshal(data, &probe)
-		p := Problem{File: ManifestName, Problem: "it is not JSON"}
-		if errors.As(err, &syntax) {
-			p.Line = 1 + bytes.Count(data[:min(int(syntax.Offset), len(data))], []byte("\n"))
-			p.Problem = "it is not JSON: " + syntax.Error()
-		} else if err != nil {
-			p.Problem = "it is not JSON: " + err.Error()
-		}
-		return nil, append(problems, p)
+		return nil, append(problems, notJSON(ManifestName, data))
 	}
+	problems = append(problems, twice(ManifestName, data)...)
 	if object, ok := value.(map[string]any); ok {
 		if v, ok := object["forge_dash_extension"].(json.Number); ok && v.String() != fmt.Sprint(Version) {
 			add(ManifestName, "/forge_dash_extension", fmt.Sprintf("this app takes version %d of the extension contract, not %s", Version, v),
@@ -293,6 +285,9 @@ func Check(fsys fs.FS, root string) (*Manifest, []Problem) {
 	return &m, problems
 }
 
+// manageID is no extension's: #/extensions/manage is the app's list of them, and #/extensions/<id> an extension's.
+const manageID = "manage"
+
 // rules are the checks the schema cannot say: names that must match, files that must be there.
 func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 	var problems []Problem
@@ -306,6 +301,9 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 		if problem := fileProblem(fsys, root, name); problem != "" {
 			add(field, fmt.Sprintf("%s %q %s", kind, name, problem), "")
 		}
+	}
+	if m.ID == manageID {
+		add("/id", fmt.Sprintf("%q is the address of the app's own page of extensions", m.ID), "give the extension another id")
 	}
 	panels := map[string]bool{}
 	for i, p := range m.Panels {

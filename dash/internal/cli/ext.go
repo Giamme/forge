@@ -438,13 +438,18 @@ func (c *extCmd) add(ctx context.Context, from, inside string, replace bool) int
 	}
 	if _, err := os.Stat(from); errors.Is(err, fs.ErrNotExist) {
 		o, err := extensions.ParseRepo(from)
-		if err != nil {
+		if errors.Is(err, extensions.ErrNotARepository) {
 			return c.fail(launcher.ExitUsage, "there is no folder %s, and it is %v", from, err)
+		}
+		if err != nil {
+			return c.fail(launcher.ExitUsage, "%v", err)
 		}
 		if err := extensions.CheckPath(inside); err != nil {
 			return c.fail(launcher.ExitUsage, "--path: %v", err)
 		}
-		o.Path = inside
+		if inside != "" {
+			o.Path = inside
+		}
 		origin = &o
 	} else if inside != "" {
 		return c.fail(launcher.ExitUsage, "--path is for a repository; give the folder itself")
@@ -472,6 +477,10 @@ func (c *extCmd) add(ctx context.Context, from, inside string, replace bool) int
 	if errors.Is(err, extensions.ErrInstalled) {
 		return c.fail(launcher.ExitState, "%v; --replace puts this one in its place", err)
 	}
+	var elsewhere *extensions.ElsewhereError
+	if errors.As(err, &elsewhere) {
+		return c.elsewhere(from, elsewhere)
+	}
 	if err != nil {
 		return c.fail(launcher.ExitState, "%v", err)
 	}
@@ -490,11 +499,46 @@ func (c *extCmd) add(ctx context.Context, from, inside string, replace bool) int
 	if len(done.Skipped) > 0 {
 		fmt.Fprintf(c.stdout, "Left out (dot files and links): %s.\n", strings.Join(done.Skipped, ", "))
 	}
-	fmt.Fprintln(c.stdout, "The app shows its card under Extensions; it runs only once the card is accepted.")
+	fmt.Fprintln(c.stdout, stands(done.Key))
 	return launcher.ExitOK
 }
 
-// addFromIndex installs the index's extension id, at the commit the index pins.
+// elsewhere names the extensions a repository has, each with the line that adds it.
+func (c *extCmd) elsewhere(from string, e *extensions.ElsewhereError) int {
+	if c.json {
+		c.emit(map[string]any{"error": e.Error(), "found": e.Found})
+		return launcher.ExitState
+	}
+	code := c.fail(launcher.ExitState, "%v", e)
+	for _, f := range e.Found {
+		line := "forge dash ext add " + from
+		if f.Path != "" {
+			line += " --path " + f.Path
+		}
+		fmt.Fprintf(c.stderr, "  %-60s  %s\n", line, f.Name)
+	}
+	return code
+}
+
+// stands says how the extension key stands now that its files are other ones: whether it runs.
+func stands(key string) string {
+	list, _ := installed("")
+	e, _ := find(list, key)
+	switch e.State {
+	case extensions.StateOn:
+		return "It asks for nothing new, so it stays on."
+	case extensions.StateOff:
+		return "It is turned off, as it was."
+	case extensions.StateChanged:
+		return "It asks for something you have not allowed: it is off until you accept the difference on its card, in the app's Extensions."
+	case extensions.StateProblems:
+		return "It cannot run: forge dash ext list says why."
+	case extensions.StateReplaced:
+		return "It stands back while a copy of it is being written (forge dash ext dev)."
+	}
+	return "The app shows its card under Extensions; it runs only once the card is accepted."
+}
+
 func (c *extCmd) addFromIndex(ctx context.Context, id string) int {
 	m, err := local()
 	if err != nil {
@@ -610,7 +654,7 @@ func (c *extCmd) update(ctx context.Context, name, ref string, look bool) int {
 		case look:
 			fmt.Fprintf(c.stdout, "%s has a newer commit: %s, after %s. forge dash ext update %s puts it in.\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), e.ID)
 		default:
-			fmt.Fprintf(c.stdout, "Updated %s to %s (was %s). If it asks for more than before, it is off until its card is accepted again in the app's Extensions.\n", e.Name, extensions.Short(r.To), extensions.Short(r.From))
+			fmt.Fprintf(c.stdout, "Updated %s to %s (was %s). %s\n", e.Name, extensions.Short(r.To), extensions.Short(r.From), stands(e.Key))
 		}
 		if err == nil {
 			results = append(results, r)
@@ -660,6 +704,8 @@ func (c *extCmd) list(project string) int {
 			line += fmt.Sprintf(" (%d problem(s): forge dash ext check %s)", len(e.Problems), e.Dir)
 		case e.State == extensions.StateConsent || e.State == extensions.StateChanged:
 			line += " (its card waits in the app's Extensions)"
+		case e.State == extensions.StateReplaced:
+			line += " (stands back for the copy being written)"
 		}
 		fmt.Fprintln(c.stdout, line)
 		fmt.Fprintf(c.stdout, "  %-9s %-20s %s, %s\n", "", "", e.Key, e.Source)
@@ -739,7 +785,18 @@ func (c *extCmd) setOn(name, project string, on bool) int {
 	if c.json {
 		c.emit(e)
 	} else {
-		fmt.Fprintf(c.stdout, "%s is %s.\n", e.Name, e.State)
+		switch e.State {
+		case extensions.StateConsent:
+			fmt.Fprintf(c.stdout, "%s waits for its card in the app's Extensions: nothing of it runs.\n", e.Name)
+		case extensions.StateChanged:
+			fmt.Fprintf(c.stdout, "%s asks for something new: nothing of it runs until you accept the difference on its card, in the app's Extensions.\n", e.Name)
+		case extensions.StateProblems:
+			fmt.Fprintf(c.stdout, "%s has problems, so nothing of it runs: forge dash ext list says which.\n", e.Name)
+		case extensions.StateReplaced:
+			fmt.Fprintf(c.stdout, "%s stands back while a copy of it is being written: nothing of it runs.\n", e.Name)
+		default:
+			fmt.Fprintf(c.stdout, "%s is %s.\n", e.Name, e.State)
+		}
 	}
 	return launcher.ExitOK
 }

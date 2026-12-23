@@ -135,6 +135,63 @@ describe('from the index', () => {
   })
 })
 
+describe('from a repository', () => {
+  const at = '#/extensions/manage?get=from'
+  const TIDES = extension({ key: 'user:tides', id: 'tides', name: 'Tides' })
+  const refuse = (status: number, body: object) => new Response(JSON.stringify(body), { status })
+  const field = () => screen.getByLabelText('Repository or folder')
+
+  it('gets the one named, and goes to its card', async () => {
+    const h = await showManage([], { at, routes: { 'POST /app/extensions/install': TIDES } })
+    expect(screen.getByRole('button', { name: 'Get it' })).toBeDisabled()
+    fireEvent.change(field(), { target: { value: ' acme/tides@v2 ' } })
+    fireEvent.submit(screen.getByRole('form', { name: 'From a repository' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ from: 'acme/tides@v2' }]))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+    h.list([TIDES])
+    expect(screen.getByRole('region', { name: 'Tides asks to' })).toBeInTheDocument()
+    act(() => void h.store.go(at))
+    expect(field()).toHaveValue('') // it is there: the next one is another
+  })
+
+  it('asks which one, where the repository has several', async () => {
+    const found = [
+      { path: 'extensions/tides', id: 'tides', name: 'Tides' },
+      { path: 'extensions/moon', id: 'moon' },
+    ]
+    const h = await showManage([], {
+      at,
+      routes: { 'POST /app/extensions/install': (body: { path?: string }) => (body.path ? TIDES : refuse(422, { error: 'the extension was not installed', detail: 'acme/many has no extension at its root; it has 2', found })) },
+    })
+    fireEvent.change(field(), { target: { value: 'acme/many' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    const which = await screen.findByRole('region', { name: 'Which one' })
+    expect(within(which).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Tidesextensions/tidesGet it', 'moonextensions/moonGet it'])
+    fireEvent.click(within(which).getByRole('button', { name: 'Get Tides' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ from: 'acme/many' }, { from: 'acme/many', path: 'extensions/tides' }]))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+  })
+
+  it('puts it in the place of one installed only when told to, and says why it could not get one', async () => {
+    const h = await showManage([TIDES], {
+      at,
+      routes: {
+        'POST /app/extensions/install': (body: { from: string; replace?: boolean }) =>
+          body.from === 'acme/gone' ? refuse(502, { error: 'the extension was not installed', detail: 'there is no public repository acme/gone' }) : body.replace ? TIDES : refuse(409, { error: 'the extension was not installed', detail: 'installed already' }),
+      },
+    })
+    fireEvent.change(field(), { target: { value: 'acme/gone' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('there is no public repository acme/gone')
+    fireEvent.change(field(), { target: { value: '/work/tides' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Put this one in its place' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install').at(-1)).toEqual({ from: '/work/tides', replace: true }))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+  })
+})
+
 describe('a new extension', () => {
   const at = '#/extensions/manage?get=new'
   const draft = extension({ key: 'dev:/drafts/ci-board', id: 'ci-board', name: 'CI board', source: 'dev', draft: true, dir: '/drafts/ci-board' })

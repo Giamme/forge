@@ -21,6 +21,7 @@ export function useExtensionProblems(e: Extension | undefined): ExtensionProblem
   const notGiven = [
     ...given.keys.map((k) => ({ at: `keys ${k.keys}`, problem: `${k.command}: ${k.problem}` })),
     ...given.layouts.map((l) => ({ at: 'layouts', problem: l })),
+    ...given.takenIn.map((t) => ({ at: 'the app', problem: t })),
   ]
   return { files, refused, notGiven, count: files.length + refused.length + notGiven.length }
 }

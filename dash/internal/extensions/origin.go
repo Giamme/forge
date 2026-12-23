@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -45,8 +47,13 @@ var (
 	idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 	// A commit as git spells it in full.
 	commitName = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+	// The start of a commit, as git and GitHub show it: a fetch does not take it.
+	shortCommit = regexp.MustCompile(`^[0-9a-f]{7,39}$`)
 	// The folder inside the repository: plain names, no dot part.
 	pathName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`)
+	// A repository on GitHub as its page, its clone key and a link into it spell it: with what stands after
+	// owner/repo in a link ("/tree/main/extensions/x"), when something does.
+	onGitHub = regexp.MustCompile(`^(?:(?:https://)?(?:www\.)?github\.com/|git@github\.com:|ssh://git@github\.com/)([^/@]+/[^/@]+?)(?:\.git)?/*(?:@(.*)|/(?:tree|blob)/([^/]+)/*(.*?)/*)?$`)
 )
 
 // ErrNotARepository says that a name is neither owner/repo[@ref] nor an https address.
@@ -56,11 +63,23 @@ var ErrNotARepository = errors.New("not a repository: give owner/repo, owner/rep
 var allowLocal = false
 
 // ParseRepo reads owner/repo[@ref] or https://host/path[@ref] into an Origin to fetch: Repo, URL
-// and Ref set.
+// and Ref set. A repository on GitHub may also be given as its page's address, as the address its clone key
+// copies, or as a link to a folder in it, which sets Path (a ref with a / in it goes after an @).
 func ParseRepo(spec string) (Origin, error) {
 	spec = strings.TrimSpace(spec)
+	inside := ""
+	if m := onGitHub.FindStringSubmatch(spec); m != nil {
+		spec = m[1]
+		if ref := m[2] + m[3]; ref != "" {
+			spec += "@" + ref
+		}
+		inside = strings.TrimSuffix(strings.TrimSuffix(m[4], ManifestName), "/")
+		if err := CheckPath(inside); err != nil {
+			return Origin{}, err
+		}
+	}
 	if m := repoSpec.FindStringSubmatch(spec); m != nil {
-		o := Origin{Repo: m[1] + "/" + strings.TrimSuffix(m[2], ".git"), Ref: m[3]}
+		o := Origin{Repo: m[1] + "/" + strings.TrimSuffix(m[2], ".git"), Ref: m[3], Path: inside}
 		o.URL = githubURL(o.Repo)
 		return o, checkRef(o.Ref)
 	}
@@ -71,7 +90,8 @@ func ParseRepo(spec string) (Origin, error) {
 	switch {
 	case strings.HasPrefix(address, "https://"):
 		rest := strings.TrimPrefix(address, "https://")
-		if strings.ContainsAny(rest, "@?#\\ \t") || !strings.Contains(rest, "/") || strings.Contains(rest, "..") {
+		host, _, _ := strings.Cut(rest, "/")
+		if strings.ContainsAny(rest, "@?#\\ \t") || host == rest || strings.Contains(rest, "..") || strings.TrimPrefix(host, "www.") == "github.com" {
 			return Origin{}, ErrNotARepository
 		}
 	case allowLocal && filepath.IsAbs(address):
@@ -152,7 +172,7 @@ func FetchRepo(ctx context.Context, o *Origin, scratch string) (string, error) {
 	}
 	// "--" ends the options: the URL and the ref are never read as one.
 	if _, err := git(ctx, dir, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "--", o.URL, want); err != nil {
-		return fail(fmt.Errorf("%s at %s: %w", o.Repo, want, err))
+		return fail(notFetched(*o, err))
 	}
 	if _, err := git(ctx, dir, "checkout", "--quiet", "--detach", "FETCH_HEAD"); err != nil {
 		return fail(err)
@@ -179,7 +199,7 @@ func Latest(ctx context.Context, o Origin) (string, error) {
 	}
 	out, err := git(ctx, os.TempDir(), "ls-remote", "--", o.URL, want, "refs/heads/"+want, "refs/tags/"+want+"^{}", "refs/tags/"+want)
 	if err != nil {
-		return "", fmt.Errorf("%s: %w", o.Repo, err)
+		return "", notFetched(o, err)
 	}
 	// A tag's own commit (^{}) wins over the tag object; otherwise the first line.
 	first := ""
@@ -196,9 +216,123 @@ func Latest(ctx context.Context, o Origin) (string, error) {
 		}
 	}
 	if first == "" {
-		return "", fmt.Errorf("%s has no %s", o.Repo, want)
+		return "", noRef(o)
 	}
 	return first, nil
+}
+
+// notFetched is why git did not reach o, in a sentence about the repository rather than about git.
+func notFetched(o Origin, err error) error {
+	said := err.Error()
+	has := func(words ...string) bool {
+		return slices.ContainsFunc(words, func(w string) bool { return strings.Contains(said, w) })
+	}
+	switch {
+	case has("couldn't find remote ref", "not our ref"):
+		return noRef(o)
+	case has("could not read Username", "Authentication failed", "' not found", "terminal prompts disabled", "error: 403", "error: 401"):
+		// Asked for a repository it does not show, GitHub asks for a password: it does not say which it is.
+		return fmt.Errorf("there is no public repository %s: its name is another, or it is private (clone it, and add the folder)", o.Repo)
+	case has("Could not resolve host", "Failed to connect", "Could not connect"):
+		return fmt.Errorf("%s could not be reached: %w", o.Repo, err)
+	}
+	return fmt.Errorf("%s: %w", o.Repo, err)
+}
+
+func noRef(o Origin) error {
+	switch {
+	case o.Ref == "":
+		return fmt.Errorf("%s has no commit yet", o.Repo)
+	case shortCommit.MatchString(o.Ref):
+		return fmt.Errorf("%s has no branch or tag named %s; a commit is given in full, with its 40 letters and digits", o.Repo, o.Ref)
+	}
+	return fmt.Errorf("%s has no branch, tag or commit named %s", o.Repo, o.Ref)
+}
+
+// Found is an extension in a repository: the folder it is in, and what its manifest calls it.
+type Found struct {
+	Path string `json:"path"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+// ElsewhereError says that the folder asked for holds no extension, with those the repository has.
+type ElsewhereError struct {
+	Repo  string
+	Path  string
+	Found []Found
+}
+
+func (e *ElsewhereError) Error() string {
+	where := e.Repo + " has no extension at its root"
+	if e.Path != "" {
+		where = fmt.Sprintf("%s has no extension in %s", e.Repo, e.Path)
+	}
+	folders := make([]string, len(e.Found))
+	for i, f := range e.Found {
+		folders[i] = f.Path
+		if f.Path == "" {
+			folders[i] = "its root"
+		}
+	}
+	switch len(folders) {
+	case 0:
+		return where + ", and in no folder of it: there is no " + ManifestName
+	case 1:
+		return where + "; it has one in " + folders[0]
+	}
+	return fmt.Sprintf("%s; it has %d: %s", where, len(folders), strings.Join(folders, ", "))
+}
+
+// How far extensionsIn looks: folders inside folders, files and folders in all, and extensions listed.
+const (
+	lookDepth   = 4
+	lookEntries = 20_000
+	lookFound   = 20
+)
+
+// extensionsIn lists the extensions in the folder root, by their manifests.
+func extensionsIn(root string) []Found {
+	found := []Found{}
+	seen := 0
+	_ = filepath.WalkDir(root, func(name string, d fs.DirEntry, err error) error {
+		if seen++; seen > lookEntries || len(found) >= lookFound {
+			return fs.SkipAll
+		}
+		rel, relErr := filepath.Rel(root, name)
+		if err != nil || relErr != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if d.IsDir() {
+			if rel != "." && (strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || strings.Count(rel, "/") >= lookDepth) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.Name() != ManifestName || !d.Type().IsRegular() {
+			return nil
+		}
+		f := Found{Path: strings.TrimSuffix(strings.TrimSuffix(rel, ManifestName), "/")}
+		if data, err := readLimited(os.DirFS(filepath.Dir(name)), ManifestName, MaxManifest); err == nil {
+			_ = json.Unmarshal(data, &f) // what it says of itself; the check of the one installed is strict
+			f.Path = strings.TrimSuffix(strings.TrimSuffix(rel, ManifestName), "/")
+		}
+		if CheckPath(f.Path) == nil {
+			found = append(found, f)
+		}
+		return nil
+	})
+	return found
+}
+
+// holdsManifest says that dir, a plain folder and no link to one, has a manifest at its root.
+func holdsManifest(dir string) bool {
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(dir, ManifestName))
+	return err == nil
 }
 
 // ReadOrigin reads the origin an installed extension keeps; nil when it came from a folder.
@@ -244,9 +378,17 @@ func addFromRepo(ctx context.Context, o Origin, dir string, replace bool, now ti
 		return Installed{}, nil, err
 	}
 	defer os.RemoveAll(fetched)
-	from := fetched
-	if o.Path != "" {
-		from = filepath.Join(fetched, filepath.FromSlash(path.Clean(o.Path)))
+	inside := func(folder string) string { return filepath.Join(fetched, filepath.FromSlash(path.Clean(folder))) }
+	from := inside(o.Path)
+	if !holdsManifest(from) {
+		// The one it has is the one meant, when no folder was named or it has the id looked for; else its folders
+		// are named, to choose from.
+		all := extensionsIn(fetched)
+		fits := slices.DeleteFunc(slices.Clone(all), func(f Found) bool { return id != "" && f.ID != id })
+		if len(fits) != 1 || (id == "" && o.Path != "") {
+			return Installed{}, nil, &ElsewhereError{Repo: o.Repo, Path: o.Path, Found: all}
+		}
+		o.Path, from = fits[0].Path, inside(fits[0].Path)
 	}
 	if id != "" {
 		if manifest, _ := Check(os.DirFS(from), from); manifest != nil && manifest.ID != id {
@@ -299,6 +441,51 @@ func Update(ctx context.Context, folder, ref string, look bool, now time.Time) (
 	}
 	r.Updated = true
 	return r, nil, nil
+}
+
+// ErrNoPlace says that what was typed names neither a repository nor a folder of this computer.
+var ErrNoPlace = errors.New("name a repository (owner/repo, or its address) or a folder of this computer by its whole path")
+
+// InstallFrom installs what a person named: a repository, as ParseRepo reads it, with the extension's folder in it
+// (inside, which wins over a link's), or a folder of this computer by its whole path ("~" is the home folder). It is
+// off until its card is accepted, as any other; replace lets it take the place of an installed one with the same id.
+func (m *Manager) InstallFrom(ctx context.Context, from, inside string, replace bool) (Extension, []Problem, error) {
+	from = strings.TrimSpace(from)
+	if m.opts.Dir == "" {
+		return Extension{}, nil, errors.New("there is no extensions folder")
+	}
+	folder := from
+	if rest, ok := strings.CutPrefix(from, "~"); ok && (rest == "" || os.IsPathSeparator(rest[0])) {
+		if home, err := os.UserHomeDir(); err == nil {
+			folder = filepath.Join(home, rest)
+		}
+	}
+	var done Installed
+	var problems []Problem
+	var err error
+	if filepath.IsAbs(folder) {
+		done, problems, err = Install(folder, m.opts.Dir, replace)
+	} else {
+		var o Origin
+		if o, err = ParseRepo(from); errors.Is(err, ErrNotARepository) {
+			return Extension{}, nil, ErrNoPlace
+		} else if err != nil {
+			return Extension{}, nil, err
+		}
+		if inside != "" {
+			o.Path = inside
+		}
+		done, problems, err = AddFromRepo(ctx, o, m.opts.Dir, replace, m.opts.Now())
+	}
+	if err != nil {
+		return Extension{}, problems, err
+	}
+	m.publish()
+	e, ok := m.Find(done.Key, "")
+	if !ok {
+		return Extension{}, nil, ErrNotFound
+	}
+	return e, nil, nil
 }
 
 // ErrNoOrigin says an extension was not installed from a repository.
