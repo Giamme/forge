@@ -32,9 +32,12 @@ _REQUIRED = ('started', 'wall_started', 'phase', 'phase_started', 'elapsed_s', '
 
 
 class _SigCache:
-    """LRU of parsed values, valid while a file keeps its (dev, inode, size, mtime_ns)."""
+    """LRU of parsed values, valid while a file keeps its (dev, inode, size, mtime_ns).
 
-    def __init__(self, size=8192):
+    It must hold every file of the runs that are being looked at: one too few and each read of them, every two
+    seconds while they work, throws out what the next one needs. An execution takes three or four."""
+
+    def __init__(self, size=32768):
         self.size = size
         self.lock = threading.Lock()
         self.items = OrderedDict()
@@ -80,9 +83,9 @@ def _signature(info):
 
 def _cached(reader, name, kind, parse):
     """parse(text) of one file through the cache; a hit replays the warnings the parse gave."""
-    path = reader.path / name
+    path = reader.at(name)
     try:
-        info = path.stat()
+        info = os.stat(path)
     except FileNotFoundError:
         if os.path.lexists(path):
             reader.warn(name, 'dangling symlink')
@@ -90,7 +93,7 @@ def _cached(reader, name, kind, parse):
     except (OSError, ValueError) as exc:
         reader.warn(name, f'cannot stat ({type(exc).__name__})')
         return None
-    key, sig = (kind, str(path)), _signature(info)
+    key, sig = (kind, path), _signature(info)
     hit = _CACHE.get(key, sig)
     if hit is not None:
         reader.present_files.add(name)
@@ -103,9 +106,10 @@ def _cached(reader, name, kind, parse):
     value = None if text is None else parse(text)
     new = reader.warnings[mark:]
     prefix = name + ': '
-    if text is not None and all(item.startswith(prefix) for item in new) and abs(time.time() - info.st_mtime) > _SETTLE_S:
+    if reader.keep and text is not None and all(item.startswith(prefix) for item in new) \
+            and abs(time.time() - info.st_mtime) > _SETTLE_S:
         try:
-            if _signature(path.stat()) == sig:
+            if _signature(os.stat(path)) == sig:
                 _CACHE.put(key, sig, (value, [item[len(prefix):] for item in new]))
         except (OSError, ValueError):
             pass
@@ -256,10 +260,10 @@ def resolved_of(reader, name):
 def real_dir(reader, rel):
     """realpath of a dir under the run, or None when it resolves outside it."""
     try:
-        real = os.path.realpath(reader.path / rel)
+        real = os.path.realpath(reader.at(rel))
     except (OSError, ValueError):
         return None
-    if not inside(reader.path, real):
+    if not inside(reader.dir, real):
         if os.path.isdir(real):
             reader.warn(rel, 'outside the run dir')
         return None

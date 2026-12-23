@@ -323,6 +323,19 @@ def _by_base_commit(sha, roots, has_commit):
 
 # ---- the batch ---------------------------------------------------------------------------------
 
+def known(path, repo):
+    """The identity of one run when it takes no other run to tell: its own ``repo.identity``, or what an earlier
+    ``resolve`` found by step 2 or 3. None when it takes the whole batch."""
+    if not isinstance(repo, str) or not repo.strip():
+        return _identity(None)
+    found = _from_identity_file(path)
+    if found is None:
+        with _LOCK:
+            found = _RESOLVED.get((path, repo))
+        found = dict(found) if found is not None else None
+    return found
+
+
 def resolve(runs):
     """{run dir: Identity} for every ``(path, repo, kind)`` in ``runs``; see the module docstring."""
     runs = list(runs)

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from forge_ui import executions, findings, models, reader
+from forge_ui import executions, findings, models, projects, reader
 from forge_ui.reader import (detail, execution_detail, execution_transcript, final_review_detail, run_findings,
                              summarize, task_detail)
 import run_fixture as F
@@ -431,13 +431,14 @@ class ExecutionTests(FixtureCase):
     def test_published_fail_review_outdated_after_later_merges(self):
         # The run list must judge the published dir only, and must not open the other reviews' attempts.
         opened = []
-        original = Path.open
+        original = reader._open
 
-        def wrapped(path, *args, **kwargs):
+        def wrapped(path):
             opened.append(str(path))
-            return original(path, *args, **kwargs)
+            return original(path)
 
-        with patch.object(Path, 'open', wrapped):
+        reader._SUMMARIES.items.clear()
+        with patch.object(reader, '_open', wrapped):
             self.assertIs(summarize(self.plan)['final_review_outdated'], False)
         opened_text = '\n'.join(opened)
         self.assertIn('accepted.integration', opened_text)
@@ -717,15 +718,27 @@ class LazyTests(FixtureCase):
         for bad in ('qa-' + F.uid(999), 'qa-' + 'f' * 31, 'bogus-' + F.uid(1), '../' + F.READER_QA1, F.SOLO_QA):
             self.assertIsNone(execution_detail(self.plan, bad), bad)
 
+    def test_a_sweep_over_all_runs_leaves_the_cache_to_the_runs_being_looked_at(self):
+        # An open run is read every two seconds: when a sweep pushes its files out, each of those reads parses them all.
+        cache = executions._SigCache()
+        catalog = reader.Catalog(plans=[self.plan, self.solo], registry=False)
+        with patch.object(executions, '_CACHE', cache), patch.object(executions, '_SETTLE_S', -1):
+            projects.Screen().listing(catalog)
+            with patch.object(models, '_RUNS', type(models._RUNS)()):
+                self.assertTrue(models.collect(reader.discover(**catalog.options))['tasks'])
+            self.assertEqual([key for key in cache.items if key[0] != 'summary'], [])
+            detail(self.plan)
+            self.assertGreater(len(cache.items), 10)
+
     def test_lazy_reads_never_open_logs_or_commands(self):
-        original = Path.open
+        original = reader._open
         opened = []
 
-        def guard(path, *args, **kwargs):
-            opened.append(path.name)
-            return original(path, *args, **kwargs)
+        def guard(path):
+            opened.append(os.path.basename(path))
+            return original(path)
         data = detail(self.plan)
-        with patch.object(Path, 'open', guard):
+        with patch.object(reader, '_open', guard):
             for task in data['tasks']:
                 task_detail(self.plan, task['id'])
                 for item in task['executions']:

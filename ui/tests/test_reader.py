@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from forge_ui import export
+from forge_ui import export, reader
 from forge_ui.reader import Catalog, detail, discover, run_key, summarize
 import run_fixture as F
 
@@ -253,12 +253,12 @@ class ReaderTests(unittest.TestCase):
                 self.assertIsNone(data['tasks'][0]['shadow'][0]['spec'])
                 self.assertTrue(any('shadow.json' in w for w in data['warnings']))
                 json.dumps(data, allow_nan=False)
-        original = Path.open
-        def deny_request(path, *args, **kwargs):
-            if path.name == 'request.md':
+        original = reader._open
+        def deny_request(path):
+            if os.path.basename(path) == 'request.md':
                 raise PermissionError('denied')
-            return original(path, *args, **kwargs)
-        with patch.object(Path, 'open', deny_request):
+            return original(path)
+        with patch.object(reader, '_open', deny_request):
             data = detail(plan)
         self.assertIsNone(data['request'])
         self.assertTrue(any('request.md' in w for w in data['warnings']))
@@ -266,7 +266,7 @@ class ReaderTests(unittest.TestCase):
     def test_log_read_is_bounded_and_utf8_tail_is_clean(self):
         plan = self.copy_plan()
         self.write(plan / 'verification.log', '尾' * 100000)
-        original = Path.open
+        original = reader._open
         bytes_read = []
         class CheckedStream:
             def __init__(self, stream):
@@ -281,10 +281,10 @@ class ReaderTests(unittest.TestCase):
                 value = self.stream.read(size)
                 bytes_read.append(len(value))
                 return value
-        def checked_open(path, *args, **kwargs):
-            stream = original(path, *args, **kwargs)
-            return CheckedStream(stream) if path.name == 'verification.log' else stream
-        with patch.object(Path, 'open', checked_open):
+        def checked_open(path):
+            stream = original(path)
+            return CheckedStream(stream) if os.path.basename(path) == 'verification.log' else stream
+        with patch.object(reader, '_open', checked_open):
             data = detail(plan)
         self.assertEqual(sum(bytes_read), 65536)
         self.assertEqual(data['verification']['log_tail'], '…' + '尾' * 4000)
@@ -580,13 +580,14 @@ class ReaderTests(unittest.TestCase):
         summarize(solo)
         self.assertEqual(snapshot(plan), before_plan)
         self.assertEqual(snapshot(solo), before_solo)
-        original = Path.open
+        original = reader._open
         def guard(allowed):
-            def wrapped(path, *args, **kwargs):
-                self.assertIn(path.name, allowed)
-                return original(path, *args, **kwargs)
+            reader._SUMMARIES.items.clear()
+            def wrapped(path):
+                self.assertIn(os.path.basename(path), allowed)
+                return original(path)
             return wrapped
-        with patch.object(Path, 'open', guard(
+        with patch.object(reader, '_open', guard(
                 {'run_id', 'repo', 'goal.txt', 'decompose_level', 'verification.status', 'tasks.tsv', 'status',
                  'final-review.verdict'})):
             self.assertEqual(summarize(plan)['task_count'], 3)
@@ -604,7 +605,7 @@ class ReaderTests(unittest.TestCase):
             os.utime(solo / 'prompt.md', (500, 500))
             self.assertEqual(summarize(solo)['updated'], 400.0)
         with self.subTest('solo summary reads'):
-            with patch.object(Path, 'open', guard({'repo', 'goal.txt', 'status', 'verdict', 'dwarf.spec', 'qa.spec',
+            with patch.object(reader, '_open', guard({'repo', 'goal.txt', 'status', 'verdict', 'dwarf.spec', 'qa.spec',
                                                    'dwarf.resolved', 'qa.resolved'})):
                 summary = summarize(solo)
             self.assertEqual(summary['task_count'], 1)

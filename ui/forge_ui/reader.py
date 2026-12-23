@@ -12,6 +12,7 @@ import re
 import shlex
 import stat
 import sys
+import threading
 import time
 import urllib.parse
 
@@ -39,22 +40,142 @@ _MAX_REVIEWS = 20
 
 
 def run_key(path) -> str:
-    return hashlib.sha1(os.fsencode(os.path.realpath(path))).hexdigest()[:12]
+    return _key_of(os.path.realpath(path))
+
+
+def _key_of(real) -> str:
+    """run_key of a path that is resolved already."""
+    return hashlib.sha1(os.fsencode(real)).hexdigest()[:12]
+
+
+# --- what an answer was read from: a run's summary is kept until one of its files changes -----------------
+# The run list is read every few seconds, and a run is some 40 files, so with hundreds of runs reading each one
+# anew kept a processor busy for nothing. Everything a summary looks at is written down while it is made: each
+# path with its signature, or None for one that was not there. The summary holds for as long as they all do.
+
+class _Trace(threading.local):
+    seen = None     # {path: signature or None} while a summary is made in this thread
+    links = ()      # [(path, what it resolved to)] of the other runs it names
+    settled = True  # False once the answer depends on more than files: whether a process is alive
+
+
+_TRACE = _Trace()
+# A write in the same clock tick that keeps the size would keep the signature too, so an answer read from a file
+# this young is not kept.
+_SETTLE_S = 3
+
+
+def _sign(info):
+    return info.st_mtime_ns, info.st_ctime_ns, info.st_size, info.st_ino
+
+
+def _saw(path, info):
+    """Write down that `path` was looked at; `info` is its stat, None when it could not be read."""
+    seen = _TRACE.seen
+    if seen is None:
+        return
+    sign = None if info is None else _sign(info)
+    if seen.setdefault(path, sign) != sign:
+        _TRACE.settled = False      # it changed while the summary was made
+
+
+def _look(path):
+    """os.stat of `path`, written down, or None."""
+    try:
+        info = os.stat(path)
+    except (OSError, ValueError):
+        info = None
+    _saw(path, info)
+    return info
+
+
+def _unsettled():
+    """The answer in the making depends on more than files (a process that may end): it is not kept."""
+    _TRACE.settled = False
+
+
+class _Kept:
+    """An answer and what it was read from."""
+    __slots__ = ('value', 'there', 'missing', 'links')
+
+    def __init__(self, value, seen, links):
+        self.value, self.links = value, links
+        self.there = [(path, sign) for path, sign in seen.items() if sign is not None]
+        self.missing = [path for path, sign in seen.items() if sign is None]
+
+    def holds(self):
+        """Whether every path it was read from is as it was."""
+        try:
+            for path, sign in self.there:
+                info = os.stat(path)
+                if (info.st_mtime_ns, info.st_ctime_ns, info.st_size, info.st_ino) != sign:
+                    return False
+            for path in self.missing:
+                if os.access(path, os.F_OK):    # no exception for each of the many files a run does not have
+                    return False
+            return all(os.path.realpath(path) == real for path, real in self.links)
+        except (OSError, ValueError):
+            return False
+
+
+class _Keep:
+    """Answers kept while what they were read from holds; the oldest go when there are more than `size`."""
+
+    def __init__(self, size):
+        self.size, self.lock, self.items = size, threading.Lock(), {}
+
+    def get(self, key, make):
+        kept = self.items.get(key)
+        if kept is not None and kept.holds():
+            return kept.value
+        outer = _TRACE.seen, _TRACE.links, _TRACE.settled
+        _TRACE.seen, _TRACE.links, _TRACE.settled = {}, [], True
+        try:
+            value = make()
+            seen, links, settled = _TRACE.seen, _TRACE.links, _TRACE.settled
+        finally:
+            _TRACE.seen, _TRACE.links, _TRACE.settled = outer
+        now = time.time()
+        settled = settled and all(sign is None or abs(now - max(sign[0], sign[1]) / 1e9) > _SETTLE_S for sign in seen.values())
+        with self.lock:
+            self.items.pop(key, None)
+            if settled:
+                self.items[key] = _Kept(value, seen, links)
+                while len(self.items) > self.size:
+                    del self.items[next(iter(self.items))]
+        return value
+
+
+_SUMMARIES = _Keep(50000)
+
+
+def _under(root, name):
+    """The path of `name` (written with /) under the dir `root`, as text: a run's list and page look at thousands."""
+    if not name:
+        return root
+    return os.path.join(root, name if os.sep == '/' else name.replace('/', os.sep))
+
+
+def _open(path):
+    return open(path, 'rb')
+
+
+def _is_regular(path):
+    info = _look(path)
+    return info is not None and stat.S_ISREG(info.st_mode)
 
 
 def _kind(path):
-    try:
-        # Check the directory first: stale registry entries cost just one stat.
-        path = Path(path)
-        if not stat.S_ISDIR(path.stat().st_mode):
-            return None
-        if (path / 'tasks.tsv').is_file():
-            return 'plan'
-        # Both markers are required, so a notes directory that only has prompt.md is not a run.
-        if (path / 'prompt.md').is_file() and (path / 'repo').is_file():
-            return 'solo'
-    except (OSError, ValueError):
+    path = os.fspath(path)
+    # Check the directory first: stale registry entries cost just one stat.
+    info = _look(path)
+    if info is None or not stat.S_ISDIR(info.st_mode):
         return None
+    if _is_regular(os.path.join(path, 'tasks.tsv')):
+        return 'plan'
+    # Both markers are required, so a notes directory that only has prompt.md is not a run.
+    if _is_regular(os.path.join(path, 'prompt.md')) and _is_regular(os.path.join(path, 'repo')):
+        return 'solo'
     return None
 
 
@@ -77,15 +198,14 @@ def discover(plans=(), roots=(), registry=True, registry_dir=None):
     found, seen = [], set()
 
     def add(path, source):
-        path = Path(path)
         kind = _kind(path)
         # `--root` stays plans-only: a tree of unrelated prompt.md files is not a run list.
         if kind is None or (source == 'root' and kind != 'plan'):
             return False
-        real = Path(os.path.realpath(path))
-        if real not in seen:
-            seen.add(real)
-            found.append((real, source))
+        real = os.path.realpath(path)
+        if os.path.normcase(real) not in seen:
+            seen.add(os.path.normcase(real))
+            found.append((Path(real), source))
         return True
 
     def scan(path, depth=0):
@@ -125,13 +245,22 @@ def discover(plans=(), roots=(), registry=True, registry_dir=None):
 
 
 class _Read:
-    def __init__(self, path):
-        self.path = Path(os.path.realpath(path))
+    def __init__(self, path, resolved=False):
+        """`resolved`: the path is one of discover()'s, so no link is left in it to follow."""
+        self.dir = os.fspath(path) if resolved else os.path.realpath(path)
+        self.path = Path(self.dir)
+        # Whether what is parsed goes into the cache of the runs being looked at (executions._CACHE). Not when
+        # every run there is gets read once: they would push those out.
+        self.keep = True
         self.warnings = []
         self.truncated = []
         self.present_files = set()
         self.updated = None
         self.exists('')
+
+    def at(self, name):
+        """The path of a name in the run dir, as text."""
+        return _under(self.dir, name)
 
     def warn(self, name, reason):
         self.warnings.append(f'{name}: {reason}')
@@ -142,15 +271,18 @@ class _Read:
             self.updated = value
 
     def stat(self, name):
+        path = _under(self.dir, name)
         try:
-            info = (self.path / name).stat()
+            info = os.stat(path)
+            _saw(path, info)
             self.track(info)
             return info
         except FileNotFoundError:
-            if os.path.lexists(self.path / name):
+            if os.path.lexists(path):
                 self.warn(name, 'dangling symlink')
         except (OSError, ValueError) as exc:
             self.warn(name, f'cannot stat ({type(exc).__name__})')
+        _saw(path, None)
         return None
 
     def exists(self, name):
@@ -171,16 +303,18 @@ class _Read:
         return values
 
     def text(self, name, last_bytes=None):
+        path = _under(self.dir, name)
         try:
-            path = self.path / name
             # Do not open special files (a FIFO could otherwise block forever).
-            info = path.stat()
+            info = os.stat(path)
+            _saw(path, info)
             self.present_files.add(name)
             if not stat.S_ISREG(info.st_mode):
                 self.warn(name, 'not a regular file')
                 return None
-            with path.open('rb') as stream:
+            with _open(path) as stream:
                 info = os.fstat(stream.fileno())
+                _saw(path, info)
                 self.track(info)
                 if not stat.S_ISREG(info.st_mode):
                     self.warn(name, 'not a regular file')
@@ -197,10 +331,11 @@ class _Read:
                     raw = raw[start:]
             return self._decode(name, raw)[0]
         except FileNotFoundError:
-            if os.path.lexists(self.path / name):
+            if os.path.lexists(path):
                 self.warn(name, 'dangling symlink')
         except (OSError, ValueError) as exc:
             self.warn(name, f'cannot read ({type(exc).__name__})')
+        _saw(path, None)
         return None
 
     def excerpt(self, name, head, tail, field):
@@ -208,15 +343,17 @@ class _Read:
 
         A big file costs two bounded reads, never a read of the whole file.
         """
+        path = _under(self.dir, name)
         try:
-            path = self.path / name
-            info = path.stat()
+            info = os.stat(path)
+            _saw(path, info)
             self.present_files.add(name)
             if not stat.S_ISREG(info.st_mode):
                 self.warn(name, 'not a regular file')
                 return None
-            with path.open('rb') as stream:
+            with _open(path) as stream:
                 info = os.fstat(stream.fileno())
+                _saw(path, info)
                 self.track(info)
                 if not stat.S_ISREG(info.st_mode):
                     self.warn(name, 'not a regular file')
@@ -228,10 +365,12 @@ class _Read:
                 stream.seek(info.st_size - 4 * tail)
                 last = stream.read(4 * tail)
         except FileNotFoundError:
-            if os.path.lexists(self.path / name):
+            _saw(path, None)
+            if os.path.lexists(path):
                 self.warn(name, 'dangling symlink')
             return None
         except (OSError, ValueError) as exc:
+            _saw(path, None)
             self.warn(name, f'cannot read ({type(exc).__name__})')
             return None
         # Drop a character the head read cut in half, and the tail's leading continuation bytes.
@@ -313,6 +452,7 @@ class _Read:
         return value
 
     def children(self, name):
+        _look(_under(self.dir, name))
         try:
             return sorted((self.path / name).iterdir())
         except FileNotFoundError:
@@ -411,6 +551,8 @@ def _mark_stale(reader, tasks):
     marked it INTERRUPTED) reads as INTERRUPTED with `stale` set, so the page stops its clock, the run and its
     project stop counting as live and its worktrees as in use. Nothing is probed while no task says RUNNING."""
     running = [task for task in tasks if task['status'] == 'RUNNING']
+    if running:
+        _unsettled()
     if not running or not _run_gone(reader):
         return
     for task in running:
@@ -427,9 +569,8 @@ _SOLO_START_FILES = ('prompt.md', 'repo', 'request.md', 'goal.txt')
 def _created(path, names):
     times = []
     for name in names:
-        try:
-            info = os.stat(path / name)
-        except (OSError, ValueError):
+        info = _look(_under(os.fspath(path), name))
+        if info is None:
             continue
         birth = getattr(info, 'st_birthtime', None)
         if birth and sys.platform in ('win32', 'cygwin'):
@@ -448,9 +589,12 @@ def _brief(title):
 
 def _real_path(value):
     try:
-        return os.path.realpath(value)
+        real = os.path.realpath(value)
     except (OSError, ValueError):
-        return os.fspath(value)
+        real = os.fspath(value)
+    if _TRACE.seen is not None:
+        _TRACE.links.append((value, real))
+    return real
 
 
 def _first_line(directory, name):
@@ -459,8 +603,10 @@ def _first_line(directory, name):
     One open. A missing file, a missing directory and a directory in the way are all None:
     a chain link is never worth an exception.
     """
+    path = os.path.join(os.fspath(directory), name)
+    _look(path)
     try:
-        with open(os.path.join(os.fspath(directory), name), encoding='utf-8', errors='replace') as stream:
+        with open(path, encoding='utf-8', errors='replace') as stream:
             line = stream.readline()
     except OSError:
         return None
@@ -496,23 +642,23 @@ def _note_followers(runs):
         run['followed_by'] = by_predecessor.get(run['path'], [])
 
 
-def _followers(listed, target):
-    """`{key, run_id}` of the listed runs whose `after` names `target`, in list order.
+def _followers(found, target):
+    """`{key, run_id}` of the runs of discover() whose `after` names `target`, in list order.
 
     Reads each other dir's `after` file and, on a hit, its `run_id`. Does not summarize them.
     Skips `target` itself: its `after` was already read to fill the predecessor, and a dir with
     no `after` file must not be read twice.
     """
     want = _real_path(target)
-    found = []
-    for path, _source, _entry in listed:
-        if _real_path(path) == want:
+    followers = []
+    for path, _source in found:
+        if os.fspath(path) == want:
             continue
         named = _first_line(path, 'after')
         if named is None or _real_path(named) != want:
             continue
-        found.append(dict(key=run_key(path), run_id=_first_line(path, 'run_id')))
-    return found
+        followers.append(dict(key=_key_of(path), run_id=_first_line(path, 'run_id')))
+    return followers
 
 
 # scripts/forge_legacy.REMOVED_IN and its selection file: a run made with Fractal stays readable.
@@ -553,10 +699,7 @@ _MAX_TREE_DEPTH = 8        # the depth limit tops out at 6
 def sub_plan(path, ident):
     """The sub-plan of a split task, `<plan>/tasks/<id>/sub` with a task table, or None."""
     sub = Path(path) / 'tasks' / ident / 'sub'
-    try:
-        return sub if (sub / 'tasks.tsv').is_file() else None
-    except (OSError, ValueError):
-        return None
+    return sub if _is_regular(os.path.join(sub, 'tasks.tsv')) else None
 
 
 def sub_plans(path, depth=0):
@@ -581,10 +724,7 @@ def _parent_plan(path):
     path = Path(path)
     if path.name != 'sub' or path.parent.parent.name != 'tasks':
         return None
-    try:
-        if not (path / 'parent.json').is_file() or not (path.parents[2] / 'tasks.tsv').is_file():
-            return None
-    except (OSError, ValueError):
+    if not _is_regular(os.path.join(path, 'parent.json')) or not _is_regular(os.path.join(path.parents[2], 'tasks.tsv')):
         return None
     return path.parents[2], path.parent.name
 
@@ -850,10 +990,17 @@ def _solo_summary(reader, source):
 
 
 def summarize(path, source='plan') -> dict:
-    reader = _Read(path)
-    if _kind(reader.path) == 'solo':
-        return _solo_summary(reader, source)
-    return _summary(reader, source)[0]
+    """The run's RunSummary. The caller may add to it, not change what is in it: it is kept while the run's files
+    are as they were."""
+    return _summarize(os.path.realpath(path), source)
+
+
+def _summarize(real, source):
+    """summarize() of a path that is resolved already."""
+    def make():
+        reader = _Read(real, resolved=True)
+        return _solo_summary(reader, source) if _kind(real) == 'solo' else _summary(reader, source)[0]
+    return dict(_SUMMARIES.get((real, source), make))
 
 
 def _attempt_log(reader, name):
@@ -3482,8 +3629,9 @@ def _prompts(item, owner_dir):
     return prompts
 
 
-def _diff_task(reader, task_id):
-    """What a task's diffs need: dir, diff files, attempt, executions and every review; None if no such task."""
+def _diff_task(reader, task_id, tasks=None):
+    """What a task's diffs need: dir, diff files, attempt, executions and every review; None if no such task.
+    `tasks`: the plan's _tasks, from a caller that asks for more than one of them."""
     kind = _kind(reader.path)
     if kind == 'solo' and task_id == 'solo':
         attempts = _history(reader, 'attempts.tsv')
@@ -3491,7 +3639,7 @@ def _diff_task(reader, task_id):
         base, names, shadows = '', _SOLO_DIFFS, []
         attempt, spec = max((item['attempt'] for item in attempts), default=None), _role_spec(reader, 'qa')
     elif kind == 'plan':
-        task = _plan_task(reader, _tasks(reader), task_id)
+        task = _plan_task(reader, _tasks(reader) if tasks is None else tasks, task_id)
         if task is None:
             return None
         base, names = f'tasks/{task_id}', _PLAN_DIFFS
@@ -3705,13 +3853,13 @@ def run_findings(path, source='plan'):
         return None
     keys = ('kind', 'execution', 'attempt', 'spec', 'verdict')
     if kind == 'solo':
-        task_ids, merges, accepted = ['solo'], [], None
+        rows, task_ids, merges, accepted = None, ['solo'], [], None
     else:
         rows = _tasks(reader)
         task_ids, merges, accepted = [task['id'] for task in rows], _merge_pairs(rows), reader.line('accepted.integration')
     tasks = []
     for task_id in task_ids:
-        ctx = _diff_task(reader, task_id)
+        ctx = _diff_task(reader, task_id, rows)
         reviews = [dict({key: review[key] for key in keys}, findings=found)
                    for review in (ctx['reviews'] if ctx else []) for found in [_findings_of(reader, review)] if found]
         if reviews:
@@ -3963,11 +4111,28 @@ def batch(found):
     """
     listed = []
     for path, source in found:
-        kind = _kind(path)
-        if kind:
-            reader = _Read(path)
-            listed.append((path, source, (str(reader.path), reader.line('repo'), kind)))
+        entry = _entry(path)
+        if entry:
+            listed.append((path, source, entry))
     return listed, repos.resolve([entry for _path, _source, entry in listed])
+
+
+def _entry(path):
+    """What repos.resolve takes of one of discover()'s runs, or None when it is no run (any more)."""
+    kind = _kind(path)
+    return (os.fspath(path), _Read(path, resolved=True).line('repo'), kind) if kind else None
+
+
+def summaries(found):
+    """[(path, source, RunSummary, identity)] of the runs among `found` ((path, source) pairs of discover)."""
+    listed = []
+    for path, source in found:
+        summary = _summarize(os.fspath(path), source)
+        # A run dir that went away since it was found has no task table to say it is one.
+        if summary['task_count'] or _kind(path):
+            listed.append((path, source, summary))
+    identities = repos.resolve([(summary['path'], summary['repo'], summary['kind']) for _path, _source, summary in listed])
+    return [(path, source, summary, identities[summary['path']]) for path, source, summary in listed]
 
 
 def repo_root(identity, repo):
@@ -3988,15 +4153,14 @@ class Catalog:
         self.options = dict(plans=tuple(plans), roots=tuple(roots), registry=registry, registry_dir=registry_dir)
 
     def runs(self):
-        listed, identities = batch(discover(**self.options))
-        runs = [_with_repo(summarize(path, source), identities[entry[0]]) for path, source, entry in listed]
+        runs = [_with_repo(summary, identity) for _path, _source, summary, identity in summaries(discover(**self.options))]
         runs = sorted(runs, key=lambda item: item['updated'] if item['updated'] is not None else float('-inf'), reverse=True)
         _note_followers(runs)
         return runs
 
     def keys(self):
         """The keys of every run the list shows, without summarizing any of them."""
-        return {run_key(path) for path, _source in discover(**self.options)}
+        return {_key_of(path) for path, _source in discover(**self.options)}
 
     def _where(self, key, found=None):
         """(found, (path, source)) for the run with this key; the pair is None for an unknown key.
@@ -4005,7 +4169,7 @@ class Catalog:
         plan it belongs to, with source `sub`, and only when no listed run has the key."""
         found = discover(**self.options) if found is None else found
         for path, source in found:
-            if run_key(path) == key:
+            if _key_of(path) == key:
                 return found, (path, source)
         for path, _source in found:
             for sub in sub_plans(path):
@@ -4013,20 +4177,24 @@ class Catalog:
                     return found, (Path(os.path.realpath(sub)), 'sub')
         return found, None
 
-    def _batch(self, key):
-        """batch() over the listed runs, with the run of this key added when it is a sub-plan."""
+    def _identified(self, key):
+        """(found, path, source, identity) of the run with this key; None for an unknown one.
+
+        A run that says itself which repository it is of needs no other run read. Any other is resolved in the same
+        batch as the list, so the two agree."""
         found, where = self._where(key)
-        if where is not None and where[1] == 'sub':
-            found = found + [where]
-        return batch(found)
+        entry = _entry(where[0]) if where is not None else None
+        if entry is None:
+            return None
+        identity = repos.known(entry[0], entry[1])
+        if identity is None:
+            identity = batch(found + [where] if where[1] == 'sub' else found)[1].get(entry[0])
+        return (found, *where, identity) if identity is not None else None
 
     def identity(self, key):
-        """The identity of the run with this key, resolved in the same batch as the list; None for no such run."""
-        listed, identities = self._batch(key)
-        for path, _source, entry in listed:
-            if run_key(path) == key:
-                return identities[entry[0]]
-        return None
+        """The identity of the run with this key, the one the list gives it; None for no such run."""
+        known = self._identified(key)
+        return known[3] if known is not None else None
 
     def _find(self, key, read, *args):
         _found, where = self._where(key)
@@ -4047,13 +4215,13 @@ class Catalog:
         return (str(where[0]), kind) if kind else None
 
     def get(self, key):
-        listed, identities = self._batch(key)
-        for path, source, entry in listed:
-            if run_key(path) == key:
-                result = _with_repo(detail(path, source=source), identities[entry[0]])
-                result['followed_by'] = _followers(listed, result['path'])
-                return result
-        return None
+        known = self._identified(key)
+        if known is None:
+            return None
+        found, path, source, identity = known
+        result = _with_repo(detail(path, source=source), identity)
+        result['followed_by'] = _followers(found, result['path'])
+        return result
 
     def task(self, key, task_id):
         return self._find(key, task_detail, task_id)
