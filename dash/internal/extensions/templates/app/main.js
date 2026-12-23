@@ -5,10 +5,10 @@ import { history } from './~kit/history.js'
 import { html, live, render } from './~kit/html.js'
 import { aboutRun, FOLDER, nameOf, notes } from './notes.js'
 
-const doc = notes(forge)
 const page = document.getElementById('app')
 
 let project = null // the picked project, {id, name, root}, when its folder is there
+let doc = null // its notes
 let readOnly = false // the app was started with --read-only
 let list = [] // the notes, the one changed last first
 let find = '' // what the search field holds
@@ -33,7 +33,9 @@ const keep = (change, by, join) =>
   })
 
 async function change(title, texts, join) {
+  const at = project
   const made = await doc.change(title, texts)
+  if (at !== project) return // another one was picked meanwhile, and has its own history
   if (made.notes.length) await keep(made, 'You', join)
   await refresh()
 }
@@ -71,8 +73,9 @@ function save() {
   clearTimeout(soon)
   saving = saving.catch(() => {}).then(async () => {
     while (open !== null && text !== saved) {
-      const now = text
+      const [at, now] = [project, text]
       await change(`Edit ${open}`, { [open]: now }, `edit ${open}`)
+      if (at !== project) return
       saved = now
       draw()
     }
@@ -275,9 +278,11 @@ forge.on('bus.message', ({ topic, data }) => {
   if (topic === 'change' && data.root === project?.root) attempt(() => keep(data.change, data.by))
 })
 
-// begin shows a project's notes.
+// begin shows a project's notes. What was typed and is not written yet still goes to the project it was typed in.
 async function begin(now) {
+  if (text !== saved) attempt(() => doc.change(`Edit ${open}`, { [open]: text }))
   project = now && !now.missing ? now : null
+  doc = notes(forge.for(project))
   open = null
   text = saved = ''
   list = []

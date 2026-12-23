@@ -28,7 +28,7 @@ export class Boards {
     this.el = el
     this.go = open
     this.find = ''
-    this.shelf = new Shelf((name) => Board.peek(studio.bridge, name), () => studio.draw())
+    this.shelf = new Shelf((name) => Board.peek(studio.own, name), () => studio.draw())
     this.gone = null // the board taken away last: {title, back}
   }
 
@@ -105,22 +105,22 @@ export class Boards {
     if (!title || title === one.title) return
     const work = (draft) => draft.set(null, { name: title })
     if (studio.board?.name === one.name) await studio.act(`Rename the board to ${title}`, work)?.saved
-    else await (await Board.peek(studio.bridge, one.name)).change(`Rename the board to ${title}`, 'You', work)
+    else await (await Board.peek(studio.own, one.name)).change(`Rename the board to ${title}`, 'You', work)
     await studio.list()
   }
 
   async copy(one) {
-    const { bridge, boards } = this.studio
+    const { bridge, own, boards } = this.studio
     const { value: title } = await bridge.ui.prompt({ title: `Copy ${one.title}`, label: 'Its name', value: `${one.title} copy`, confirm: 'Copy it' })
     if (!title?.trim()) return
-    const from = new Board(bridge, one.name)
-    await copyBoard(bridge, one.name, title.trim(), bytesIn(from))
+    const from = new Board(own, one.name)
+    await copyBoard(own, one.name, title.trim(), bytesIn(from))
     if (boards) await this.studio.list()
   }
 
   async drop(one) {
     const { studio } = this
-    this.gone = { title: one.title, back: await dropBoard(studio.bridge, one.name) }
+    this.gone = { title: one.title, back: await dropBoard(studio.own, one.name) }
     if (studio.board?.name === one.name) studio.close()
     await studio.list()
   }
@@ -159,8 +159,8 @@ export class Boards {
         try {
           const { width, height } = SIZES.find((size) => size.id === said.size)
           const title = said.title.trim()
-          const like = said.like && (await Board.peek(studio.bridge, said.like))
-          const name = await newBoard(studio.bridge, { title, about: said.about.trim(), ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height } })
+          const like = said.like && (await Board.peek(studio.own, said.like))
+          const name = await newBoard(studio.own, { title, about: said.about.trim(), ...(like && (await looksOf(like, bytesIn(like)))), frame: { title: 'Home', width, height } })
           dialog.close()
           await this.go(name)
           if (draws) await studio.bridge.chat.send({ chat: 'designer', text: `Design the board ${name}, "${title}". ${said.about.trim()}\nIts first frame, home, is ${width} × ${height}. Start with the screens that tell the story, and say what you left out.` })

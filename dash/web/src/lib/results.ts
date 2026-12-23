@@ -57,6 +57,14 @@ export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary
   return last ? last.findings : task.findings
 }
 
+// bySeverity is how many findings a review confirmed of each severity, the worst first. null stands for those that its
+// reviewer gave none: forge holds a task back for them as well.
+export function bySeverity(found: Pick<FindingsSummary, 'P0' | 'P1' | 'P2' | 'P3' | 'confirmed'>): [severity: 0 | 1 | 2 | 3 | null, n: number][] {
+  const { P0, P1, P2, P3, confirmed } = found
+  const all: [0 | 1 | 2 | 3 | null, number][] = [[0, P0], [1, P1], [2, P2], [3, P3], [null, confirmed - P0 - P1 - P2 - P3]]
+  return all.filter(([, n]) => n > 0)
+}
+
 // foundWords tells how much a review found, after its subject: "confirmed 2 findings, the worst P1, and suspects 1
 // more". Only what it confirmed can hold a run back, but the lists of findings show what it suspects as well.
 export function foundWords(found: Pick<FindingsSummary, 'confirmed' | 'plausible' | 'worst'> | null | undefined): string | undefined {

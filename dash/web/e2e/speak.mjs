@@ -410,6 +410,17 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`the Tab key in Speak: ${passed.wrong}`)
   else step(`every page of Speak passes axe, light and dark, and Tab goes through and out of it (to "${passed.after}")`)
+
+  // ---- What is typed just before another page of the app comes: the page that was left writes it, unseen, and is gone.
+  await ask(() => window.studio.open('how-tea-is-made.md'))
+  await frame.locator('.item[data-kind=line] .text').first().click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' So put the kettle on.')
+  await page.evaluate(() => (location.hash = '#/home'))
+  const last = await until(() => read(file).includes('So put the kettle on.'))
+  const went = await until(() => page.evaluate(() => !document.querySelector('#extension-pages-left iframe')))
+  if (!last || !went) fail(`what is typed just before another page comes: in the file ${last}, its page gone ${went}`)
+  else step('what is typed just before another page comes is in the file: the page that was left writes it')
   // It stays on: an app that may only look turns nothing on (speakLocked).
   const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)

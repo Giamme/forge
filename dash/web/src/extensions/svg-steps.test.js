@@ -1,6 +1,6 @@
 // The SVG studio's steps: every change of a project's drawings, taken back by whoever made it, with others writing in
 // the same files meanwhile.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Doc } from '../../../internal/extensions/builtin/svg/doc/doc.js'
 import * as edit from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { Steps, touches } from '../../../internal/extensions/kit/steps.js'
@@ -120,6 +120,23 @@ describe('steps', () => {
     await steps.undo()
     await steps.redo((step) => step.title === 'Edit')
     expect(text('icons/a.svg')).toBe(A.replace('4', '5'))
+  })
+
+  it('that cannot be kept, as on a full disk, say that the rest is done', async () => {
+    const { bridge, steps, text } = await start()
+    const { set } = bridge.store
+    bridge.store.set = async () => Promise.reject(Object.assign(new Error('the extension’s data cannot be written: the disk is full'), { kind: 'unavailable' }))
+    const write = (then = () => {}) => steps.run({ title: 'Write', by: 'you' }, async (work) => (await work.write('icons/b.svg', '<svg id="b"/>'), then()))
+    await expect(write()).rejects.toMatchObject({ kind: 'unavailable', message: 'This is done, but undo will not know of it: the extension’s data cannot be written: the disk is full' })
+    expect(text('icons/b.svg')).toBe('<svg id="b"/>')
+    // Where something went wrong before that, it is what is said.
+    const wrong = () => {
+      throw new Error('icons/c.svg could not be written')
+    }
+    await expect(write(wrong)).rejects.toThrow(/^icons\/c.svg could not be written$/)
+    bridge.store.set = set
+    await steps.run({ title: 'Write', by: 'you' }, (work) => work.write('icons/b.svg', '<svg id="c"/>'))
+    expect(steps.list.map(({ title }) => title)).toEqual(['Write'])
   })
 
   it('that no longer fit go, and say why', async () => {
@@ -310,6 +327,72 @@ describe('an open drawing', () => {
     await Promise.all([followed, saved])
     expect(doc.text).toBe(red.replace('r="3"/>', 'r="3" cx="3"/>'))
     expect(text('icons/a.svg')).toBe(doc.text)
+  })
+
+  describe('while the disk is full', () => {
+    beforeEach(() => void vi.useFakeTimers())
+    afterEach(() => void vi.useRealTimers())
+    // full has the disk be full until it is let go.
+    function full(bridge) {
+      const { write } = bridge.files
+      bridge.files.write = async ({ path }) => Promise.reject(Object.assign(new Error(`${path} could not be written: the disk is full`), { kind: 'unavailable' }))
+      return () => (bridge.files.write = write)
+    }
+
+    it('keeps what was drawn, says so once, and writes it as one step when it can', async () => {
+      const { bridge, steps, text } = await start()
+      const tell = vi.fn()
+      const doc = await Doc.open(steps, 'icons/a.svg', tell)
+      const room = full(bridge)
+      for (const [id, dx] of [['b', 3], ['a', 2]]) await expect(nudge(doc, id, dx)).rejects.toThrow('the disk is full')
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(tell.mock.calls).toEqual([[]])
+      expect([steps.owing, doc.owed.why.message, text('icons/a.svg'), steps.list]).toEqual([[doc], 'icons/a.svg could not be written: the disk is full', A, []])
+      expect(await Doc.open(steps, 'icons/a.svg', tell)).toBe(doc)
+      room()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(text('icons/a.svg')).toBe(A.replace('height="4"/>', 'height="4" x="2"/>').replace('r="3"/>', 'r="3" cx="3"/>'))
+      expect([steps.owing, doc.owed.why, tell.mock.calls, steps.list.length]).toEqual([[], null, [[], []], 1])
+      await doc.undo()
+      expect([doc.text, text('icons/a.svg')]).toEqual([A, A])
+    })
+
+    it('takes back what the file did not get, and then what it has', async () => {
+      const { bridge, steps, text } = await start()
+      const doc = await Doc.open(steps, 'icons/a.svg', () => {})
+      const b = key(doc, 'b')
+      await nudge(doc, 'b', 1)
+      const room = full(bridge)
+      await expect(nudge(doc, 'b', 2)).rejects.toThrow('the disk is full')
+      nudge(doc, 'a', 2).catch(() => {})
+      expect([await doc.undo(), doc.redoes, await doc.redo()]).toEqual([{ title: 'Move', files: [{ path: 'icons/a.svg', hunks: [] }] }, null, null])
+      expect([doc.text.includes('cx="3"'), doc.text.includes(' x=')]).toEqual([true, false])
+      await doc.undo()
+      expect([doc.text, steps.owing]).toEqual([text('icons/a.svg'), []])
+      room()
+      await doc.undo()
+      expect([text('icons/a.svg'), key(doc, 'b')]).toEqual([A, b])
+    })
+
+    it('says so when what it kept is lost to somebody else, and tries nothing again for an AI', async () => {
+      const { bridge, steps, text, put } = await start()
+      const tell = vi.fn()
+      const doc = await Doc.open(steps, 'icons/a.svg', tell)
+      const room = full(bridge)
+      const size = (one, r) => one.change('Size', 'you', (draft) => draft.do((change, drawing) => change.set(drawing.byId('b'), 'r', r)))
+      await expect(size(doc, '5')).rejects.toThrow('the disk is full')
+      room()
+      put('icons/a.svg', A.replace('r="3"', 'r="9"'))
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(tell.mock.calls).toEqual([[], [], [expect.objectContaining({ message: expect.stringContaining('what they wrote stays') })]])
+      expect(doc.text).toBe(text('icons/a.svg'))
+      const theirs = await Doc.open(steps, 'icons/a.svg')
+      full(bridge)
+      await expect(size(theirs, '7')).rejects.toThrow('the disk is full')
+      room()
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect([text('icons/a.svg').includes('r="9"'), steps.owing]).toEqual([true, []])
+    })
   })
 
   it('is followed from its file', async () => {

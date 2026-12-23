@@ -582,7 +582,7 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 		return nil, callError(KindTooLarge, "the extension's storage is 5 MB at most: remove something first")
 	}
 	if err := file.Replace(data); err != nil {
-		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
+		return nil, callError(KindUnavailable, "%v", err)
 	}
 	if method == "store.remove" {
 		return map[string]any{"removed": true}, nil

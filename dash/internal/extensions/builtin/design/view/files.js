@@ -29,7 +29,7 @@ function placer(board) {
 // or nothing for one that is not taken. A step that then uses them names them (Draft.assets), so that they go
 // with it when it is taken back.
 export async function keepFiles(studio, files, nameOf) {
-  const { board, bridge } = studio
+  const { board } = studio
   const large = files.find((file) => file.size > MOST << 20)
   if (large) throw new Error(tooLarge(large.name, large.size))
   const place = placer(board)
@@ -38,7 +38,7 @@ export async function keepFiles(studio, files, nameOf) {
     const name = nameOf(file)
     if (!name) continue
     const path = place(`assets/${name}`)
-    await bridge.files.put({ ...inBoard(board.name, path), data: await file.arrayBuffer() })
+    await board.bridge.files.put({ ...inBoard(board.name, path), data: await file.arrayBuffer() })
     paths.push(path)
   }
   await studio.follow()
@@ -56,7 +56,7 @@ const bytesOf = async (address) => {
 
 // copyFiles copies files of another board of the project into this one, copyIn (below) says what it answers.
 export function copyFiles(studio, from, paths) {
-  const there = new Board(studio.bridge, from)
+  const there = new Board(studio.own, from)
   return copyIn(studio, paths.map((path) => ({ name: path, path, address: there.address(path) })))
 }
 
@@ -81,7 +81,7 @@ export const pictureName = (name) => named(name, (stem) => slug(stem) || 'pictur
 // it loads from. It answers names, which says the path each has here, and added, those that are new. One that is here
 // already is not copied again, and one that does not load is left out.
 async function copyIn(studio, files) {
-  const { board, bridge } = studio
+  const { board } = studio
   const place = placer(board)
   const names = new Map()
   const added = []
@@ -96,7 +96,7 @@ async function copyIn(studio, files) {
     if (mine) names.set(name, mine)
     if (mine) continue
     const to = place(path)
-    await bridge.files.put({ ...inBoard(board.name, to), data: data.buffer })
+    await board.bridge.files.put({ ...inBoard(board.name, to), data: data.buffer })
     names.set(name, to)
     added.push(to)
   }
