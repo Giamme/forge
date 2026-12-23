@@ -19,12 +19,14 @@ import { Bell } from './Bell'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import { AREA_BY_ID, BAR_AREAS, type AreaDef } from './pages'
+import { useApps } from './registry'
 
 export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; working?: number }) {
   const store = useWorkbench()
   const labels = usePref<unknown>(BAR_LABELS_KEY, false)[0] === true
   const area = store.appShown() ? null : store.area() // an extension's app is a place of its own
-  const listed = !!useExtensions() // which apps there are is known
+  const apps = useApps()
+  const listed = !!useExtensions() || apps.length > 0 // which apps there are is known, or was at the last start
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return
     const tiles = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="bar-tile"]')]

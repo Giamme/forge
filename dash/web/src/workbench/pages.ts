@@ -6,6 +6,7 @@
 // item (every run page shares the run page's), and builds it from here the first time or after Reset.
 import type { DockviewApi, SerializedDockview } from 'dockview-react'
 import type { IconName } from '@/components/icons'
+import { manifestTitle } from '@/lib/extensions'
 import { address, format, match, type Address } from './address'
 import { wellFormed } from './address-items'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, rendererOf, type ExtensionApp } from './registry'
@@ -330,7 +331,7 @@ export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[]
     }
     const mine = registry.panels().filter((p) => isExtensionPanel(p) && p.extension === params.extension && (p.id === named || regionOf(p.role) === 'main'))
     const tabs = mine.map((p): PageTab => ({ id: isExtensionPanel(p) ? p.panel : p.id, title: p.title, panel: p.id, extension: true }))
-    return tabs.length ? tabs : [{ id: params.panel, title: params.panel, panel: named, extension: true }]
+    return tabs.length ? tabs : [{ id: params.panel, title: manifestTitle(named) ?? params.panel, panel: named, extension: true }]
   }
   return page.tabs
 }
@@ -446,7 +447,7 @@ type Position = Parameters<DockviewApi['addPanel']>[0]['position']
 // addPanel adds a panel by id, the app's own or an extension's.
 export function addPanel(api: DockviewApi, id: string, position?: Position, extra: object = {}) {
   const component = registry.component(id)
-  return api.addPanel({ id, component, title: registry.get(id)?.title ?? id, renderer: rendererOf(component), position, ...extra })
+  return api.addPanel({ id, component, title: registry.get(id)?.title ?? manifestTitle(id) ?? id, renderer: rendererOf(component), position, ...extra })
 }
 
 // regionOf is the region a role lands in.

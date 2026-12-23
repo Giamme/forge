@@ -52,6 +52,13 @@ export interface ExtensionApp {
   tile: boolean // on the bar: not one the user took off it
 }
 
+// ExtensionParts is all that one extension has in the registry of panels: its panels, and its app when it is one.
+export interface ExtensionParts {
+  id: string
+  panels: Omit<ExtensionPanelDef, 'extension' | 'id'>[]
+  app: ExtensionApp | null
+}
+
 // rendererOf is how dockview keeps a panel's body. An extension's frame would reload whenever its element
 // moves in the page (a drag to another group, a float, a tab behind another), so its panels stay drawn
 // in one place, over their group; the app's own panels are drawn only while visible.
@@ -164,6 +171,11 @@ class PanelRegistry {
     else if (!this.extensions.delete(extension)) return
     if (JSON.stringify(apps) !== JSON.stringify(this.extensionApps)) this.extensionApps = apps
     this.changed()
+  }
+
+  // parts is what each extension has here, for the next start of the app (kept-extensions.ts).
+  parts(): ExtensionParts[] {
+    return [...this.extensions].map(([id, panels]) => ({ id, panels, app: this.app(id) ?? null }))
   }
 
   // clear takes out everything the extensions added.

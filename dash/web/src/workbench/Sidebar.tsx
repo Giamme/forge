@@ -727,6 +727,7 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
     byExtension.set(def.extension, entry)
   }
   const shown = [...byExtension.entries()].filter(([id, e]) => (e.panels.length || blocks.some((b) => b.extension === id)) && matches(filter, e.name, ...e.panels.map((p) => p.title)))
+  if (!shown.length && !list) return <Say busy>Reading the extensions.</Say>
   if (!shown.length) return filter ? <Say>No view is named so.</Say> : <AreaEmpty area="extensions" compact />
   return (
     <>
@@ -782,7 +783,7 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
             .filter((w) => w.extension === e.name)
             .map((w) => <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" meta="workspace" indent />),
         ])}
-        {!installed.length && <Say>{filter ? 'No extension is named so.' : 'None yet.'}</Say>}
+        {!installed.length && <Say busy={!list}>{!list ? 'Reading the extensions.' : filter ? 'No extension is named so.' : 'None yet.'}</Say>}
       </SideGroup>
       {building.length > 0 && (
         <SideGroup id="extensions.building" title="Being built" count={building.length}>

@@ -54,7 +54,7 @@ import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
-import { extensionOf, extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from './registry'
+import { extensionOf, extensionPanelId, isExtensionPanel, registry, useComplete, type ExtensionApp } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
@@ -332,6 +332,7 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
   const activePanel = store.api?.getGroup(store.tabsGroup ?? '')?.activePanel
   const active = activePanel?.id
   const { ref: row, className: scrolls } = useTabRow<HTMLDivElement>(`${active} ${ids}`)
+  const complete = useComplete()
   useEffect(() => {
     const el = row.current
     if (!el) return
@@ -354,11 +355,14 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
     }
   }, [ids, row])
   if (!r || !panels.length) return null
-  // A page of one panel shows no tabs while it holds only that: Home, a list of all there is, an app's page.
-  if (((r.page.build && !r.tabs.length) || r.page.tabs.length === 1 || r.app) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
+  // A page of one panel shows no tabs while it holds only that: Home, a list of all there is, an app's page, and that of
+  // an extension that is off or gone, which says so.
+  const off = complete && r.page.id === 'extensions/panel' && !r.tabs.some((t) => registry.get(t.panel))
+  if (((r.page.build && !r.tabs.length) || r.page.tabs.length === 1 || r.app || off) && panels.length === 1 && panelsOf(r).includes(panels[0].id)) return null
   const defs = new Map(r.tabs.map((t) => [t.panel, t]))
-  const own = panels.filter((p) => !extensionOf(p.id))
-  const extension = panels.filter((p) => extensionOf(p.id))
+  // On a page of Forge the extensions' tabs come last, after a line; on an extension's own page all stand as they are.
+  const guests = r.page.id === 'extensions/panel' ? [] : panels.filter((p) => extensionOf(p.id))
+  const own = panels.filter((p) => !guests.includes(p))
   const tab = (panelId: string) => {
     const def = defs.get(panelId)
     return <PageTabKey key={panelId} store={store} panelId={panelId} def={def} current={panelId === active} />
@@ -369,8 +373,8 @@ function PageTabs({ store }: { store: WorkbenchStore }) {
       <div ref={row} role="tablist" aria-label="Tabs of this page" data-slot="page-tabs" className={cn(scrolls, 'flex min-w-0 flex-1 items-center gap-0.5 p-0.5')}>
         <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
         {own.map((p) => tab(p.id))}
-        {own.length > 0 && extension.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-rule-2" />}
-        {extension.map((p) => tab(p.id))}
+        {own.length > 0 && guests.length > 0 && <span aria-hidden="true" className="mx-1.5 h-4 w-px flex-none bg-rule-2" />}
+        {guests.map((p) => tab(p.id))}
       </div>
       {more.length > 0 && (
         <DropdownMenu>
@@ -517,8 +521,11 @@ function useItemName(store: WorkbenchStore): string | null {
       return a.query.get === 'index' ? 'From the index' : a.query.get === 'new' ? 'New extension' : null
     case 'extensions/extension':
       return extensions ? (extensionBySlug(extensions.extensions, r.params.extension)?.name ?? r.params.extension) : null
-    case 'extensions/panel':
-      return extensions ? (extensions.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null) : null
+    case 'extensions/panel': {
+      const named = registry.get(extensionPanelId(r.params.extension, r.params.panel))
+      if (!extensions) return isExtensionPanel(named) ? (named.extensionName ?? null) : null
+      return extensions.extensions.find((e) => e.id === r.params.extension)?.name ?? r.params.extension ?? null
+    }
     case 'new': {
       if (a.query.plan) return planned ? runTitle(planned) : plan ? planTitle(plan) : 'A plan'
       if (a.query.chat) {

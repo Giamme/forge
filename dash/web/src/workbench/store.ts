@@ -476,7 +476,7 @@ export class WorkbenchStore {
 
   // appShown is the extension whose own app is the page shown.
   appShown(): ExtensionApp | undefined {
-    return this.resolved?.app
+    return this.resolved ? this.resolved.app : appAt(format(this.address()))
   }
 
   // goArea goes to an area: where the user last was in it, unless that is over, or to its root when it is
