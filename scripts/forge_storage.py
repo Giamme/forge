@@ -235,9 +235,8 @@ def held(path) -> str | None:
     (it changed less than an hour ago); None when they would take it. No lock is probed: a probe could fail a run
     that starts, and one at work without a scheduler has just changed."""
     try:
-        with open(os.path.join(path, 'scheduler.live'), 'rb') as handle:
-            pid = json.loads(handle.read(64 << 10))['pid']
-    except (OSError, ValueError, KeyError, TypeError):
+        pid = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')['pid']
+    except (ValueError, KeyError, TypeError):
         pid = None
     if forge_proc.pid_alive(pid):
         return 'active'
@@ -399,6 +398,8 @@ def _scripts():
 
 def _first_line(path) -> str | None:
     try:
+        if not os.path.isfile(path):
+            return None                                    # a pipe would be waited for without end
         with open(path, 'rb') as stream:
             line = stream.read(64 * 1024).decode('utf-8', 'replace').split('\n', 1)[0].strip()
     except OSError:

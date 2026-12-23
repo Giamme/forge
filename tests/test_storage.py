@@ -295,6 +295,11 @@ class DuTests(StorageCase):
         self.assertEqual(told(), ('active', 0, now, False))
         self.assertEqual([r['status'] for r in self.compactj('--repo', self.repo, '--logs', '--dry-run')[1]['runs']], ['active'])
         live.unlink()
+        if hasattr(os, 'mkfifo'):
+            os.mkfifo(live)     # in the place of the file: nobody waits for what never comes
+            os.utime(live, (OLD, OLD))
+            self.assertEqual(told()[0], None)
+            live.unlink()
         (self.plan / 'run.out').write_text('just now\n')
         held, can_go, later, offered = told()
         self.assertEqual((held, can_go, offered), ('recent', 0, False))
