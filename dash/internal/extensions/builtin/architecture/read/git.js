@@ -12,6 +12,10 @@ const MOST_IDS = 900
 // How many paths one call takes: an action has a field for each, p1 and on.
 const FOLDERS = 15
 const FILES = 12
+const PIPED = 60_000 // or bytes of text, where it reads them
+const USUAL = 4000 // bytes a file is taken for whose size git was not asked for
+// The tree with nothing in it, which git knows by itself: by the length of its ids.
+const NOTHING = { 40: '4b825dc642cb6eb9a060e54bf8d69288fbee4904', 64: '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321' }
 // How many commits of a branch one call lists, and how many are looked at in all.
 const PAGE = 9999
 const LONGEST = 200_000
@@ -125,22 +129,62 @@ export class Git {
     return code === 0 ? this.commit('FETCH_HEAD') : null
   }
 
-  // tree lists every file of a commit: {path, blob, size}. One that is too long is asked for in parts: the folders of
-  // its top level, as many as one call takes, and where one of them is still too long, the folders in it.
-  async tree(commit) {
+  // away are the contents of a commit that this clone left on its server (git clone --filter): a Set of their ids. git
+  // fetches such a one by itself the moment somebody asks for it, if only for its size, and each with a call of its own.
+  async away(commit) {
+    this.partial ??= this.ask('partial', {}, { codes: [0, 1] }).then((said) => /\strue$/m.test(said), () => false)
+    if (!(await this.partial)) return new Set()
+    const said = await this.ask('held', { commit }).catch((error) => {
+      if (error.kind === 'too_large') return ''
+      throw error
+    })
+    return new Set(said.split('\n').filter((id) => id.startsWith('?')).map((id) => id.slice(1)))
+  }
+  // bring has git fetch the contents of some files of a commit that this clone left on its server, many with one call:
+  // it is asked how much text they are, and gets all it needs for that at once.
+  async bring(commit, files) {
+    const calls = []
+    let room = 0
+    for (const { path } of files) {
+      const line = `:(literal)${path}\n`
+      const size = new TextEncoder().encode(line).length
+      if (size > room) [room] = [PIPED, calls.push('--\n')]
+      calls[calls.length - 1] += line
+      room -= size
+    }
+    try {
+      await Promise.all(calls.map((some) => this.ask('bring', { none: NOTHING[commit.length], commit, files: some })))
+      this.alone = false
+    } catch (error) {
+      if (error.kind !== 'git' && error.kind !== 'timeout') throw error
+      this.alone = true // nobody asks that server again by itself
+      throw new GitError(`This clone left these files on its server, and git could not fetch them: ${error.message}`, 'away')
+    }
+    for (const file of files) delete file.away
+  }
+
+  // tree lists every file of a commit: {path, blob, size, away}. One that is too long is asked for in parts: the folders
+  // of its top level, as many as one call takes, and where one of them is still too long, the folders in it. like is a
+  // commit whose files are here: what differs from them is then fetched at once, where this clone left it away.
+  async tree(commit, like = null) {
+    let away = await this.away(commit)
+    if (away.size && like && like !== commit) {
+      await this.changed(commit, like).catch(() => {})
+      away = await this.away(commit)
+    }
     const found = []
     const take = (out) => {
       const folders = []
       for (const entry of fields0(out)) {
-        const [, kind, blob, size, path] = /^\d+ (\w+) ([0-9a-f]+) +(-|\d+)\t([\s\S]+)$/.exec(entry) ?? []
-        if (kind === 'blob') found.push({ path, blob, size: Number(size) || 0 })
+        const [, kind, blob, size = USUAL, path] = /^\d+ (\w+) ([0-9a-f]+)(?: +(-|\d+))?\t([\s\S]+)$/.exec(entry) ?? []
+        if (kind === 'blob') found.push({ path, blob, size: Number(size) || 0, ...(away.has(blob) && { away: true }) })
         else if (kind === 'tree') folders.push(`${path}/`)
       }
       return folders
     }
     const under = async (paths) => {
       try {
-        take(await this.ask('tree', { commit, ...several(paths, FOLDERS) }))
+        take(await this.ask(away.size ? 'names' : 'tree', { commit, ...several(paths, FOLDERS) }))
         return
       } catch (error) {
         if (error.kind !== 'too_large') throw error
@@ -275,8 +319,7 @@ export class Git {
     return all.reverse()
   }
 
-  // together tells what the last commits changed, file by file, merges left out:
-  //   [{commit, time, who, files: [[path, lines]]}]
+  // together tells which files the last commits changed, merges left out: [{commit, time, who, files: [path]}]
   // Where they changed more than one answer holds they are fewer. The first commit of all, or of a clone that does not
   // go back to it, brings everything at once: that is no change.
   async together(commit, count = 500) {
@@ -293,11 +336,7 @@ export class Git {
       .map((entry) => {
         const [head, ...rows] = entry.split('\n')
         const [id, time, who] = fields0(head)
-        const files = rows
-          .map((row) => /^(-|\d+)\t(-|\d+)\t(.+)$/.exec(row))
-          .filter(Boolean)
-          .map(([, more, less, path]) => [unquote(path), (Number(more) || 0) + (Number(less) || 0)])
-        return { commit: id, time: Number(time) || 0, who, files }
+        return { commit: id, time: Number(time) || 0, who, files: rows.filter(Boolean).map(unquote) }
       })
   }
 

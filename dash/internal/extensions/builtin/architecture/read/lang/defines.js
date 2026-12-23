@@ -158,6 +158,8 @@ const ruby = {
     ['class', at(String.raw`(?:class|module)\s+(?<name>[A-Z][\w:]*)`), { box: true }],
     ['space', at(String.raw`(?:class\s*<<\s*self|included\s+do|class_methods\s+do|namespace\s+:?[\w'"]+\s+do)\b(?<name>)`), { space: true }],
     ['method', at(String.raw`(?:(?:private|protected|public|private_class_method|memoize)\s+)?def\s+(?:self\.)?(?<name>[\w]+[?!=]?|[^\s\w(]+)`)],
+    // A question that a model of Rails can be asked: scope :open, -> { where(open: true) }.
+    ['method', at(String.raw`scope\s+:(?<name>\w+)\s*,`)],
     ['function', at(String.raw`task\s+:?['"]?(?<name>[\w:]+)[^\n]*\bdo\b`)],
     ['test', at(String.raw`(?:describe|context|feature)\s+(?<name>[^\n]+?)(?:,[^\n]*)?\s+do\b`), { box: true }],
     ['test', at(String.raw`(?:it|specify|scenario|test)\s+(?<quote>['"])(?<name>.+?)\k<quote>[^\n]*\bdo\b`)],

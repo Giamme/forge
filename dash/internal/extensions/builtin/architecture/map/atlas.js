@@ -4,6 +4,7 @@
 // into has parts of its own: its functions and types (things.js).
 import { baseOf, dirOf } from '../read/resolve.js'
 import { languageOf } from '../read/languages.js'
+import { steadyIn } from './steady.js'
 import { fileOf } from './things.js'
 
 const SOFT = new Set(['type', 'name', 'const'])
@@ -74,8 +75,9 @@ export class Atlas {
     const files = new Map()
     for (const [state, side] of [[before, 'before'], [after, 'after']]) {
       for (const [path, file] of state?.files ?? []) {
-        if ((file.test && !tests) || this.hides(path)) continue
         const here = side === 'before' ? this.nowAt(path) : path
+        // Whether it helps tests alone may be told by others (read/helpers.js): what it is now, it was before.
+        if (((after?.files.get(here) ?? file).test && !tests) || this.hides(path)) continue
         if (like && !like.files.has(here)) continue
         const one = files.get(here) ?? files.set(here, {}).get(here)
         const said = state.facts.get(path)
@@ -307,11 +309,18 @@ export class Atlas {
       const link = all.get(name) ?? all.set(name, { from: a, to: b, before: [], after: [] }).get(name)
       for (const use of uses) link[side].push({ line: use.line, kind: use.kind, names: use.names, from, to, text: use.text, answered: use.answered })
     }
+    const steady = steadyIn(this, (side, path) => (side === 'before' ? this.nowAt(path) : this.files.get(path)?.before?.path))
     for (const [state, side] of [[this.before, 'before'], [this.after, 'after']]) {
       if (!state) continue
       for (const { from, to, at } of state.links) take(side, from, to, at.map(([line, kind, names]) => ({ line, kind, names })))
-      for (const { from, to, line, answered, text } of state.wires.calls) take(side, from, to, [{ line, kind: 'call', answered, text }])
-      for (const { from, to, line, answered, text } of state.wires.sent) take(side, from, to, [{ line, kind: 'sent', answered, text }])
+      for (const [kind, wires] of [['call', state.wires.calls], ['sent', state.wires.sent]]) {
+        for (const wire of wires) {
+          // One that both states have the two ends of is neither new nor gone: it is there if it is there now.
+          const other = steady(side, kind, wire)
+          if (other && side === 'before') continue
+          for (const [on, one] of other ? [['before', other], [side, wire]] : [[side, wire]]) take(on, one.from, one.to, [{ line: one.line, kind, answered: one.answered, text: one.text }])
+        }
+      }
       for (const { from, to, about } of this.book?.links ?? []) take(side, from, to, [{ line: 0, kind: 'said', text: about }])
       for (const { from, to, at } of state.near ?? []) if (known(side, from, to)) take(side, from, to, at.map(([line, kind, names]) => ({ line, kind, names })))
     }
