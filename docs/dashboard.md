@@ -206,6 +206,9 @@ What takes a while (an extension to install, a terminal, a plan) shows by itself
 the page you asked from. If you have gone to another page by then, you stay on it, and a notice with
 **Show** says that it is ready.
 
+The window's title says the place in words, and first how many notices you have not read:
+`(3) Add CSV export · Runs · Forge`. The app opens at the place where you left it.
+
 The **page header** says where you are (the area, the page, the item, the tab), and holds the page's
 tabs, **Add panel**, the switches of the detail pane and the drawer, and the page's menu. A page has
 three regions: the main area (its tabs, and any panel you split beside them), the **detail pane** on
@@ -299,8 +302,10 @@ goes; Ctrl Enter opens a panel beside the active one.
 The app fits a narrow window. Under 1,100 pixels the sidebar lays over the page instead of taking room
 from it: Ctrl B or the page header opens it, and it closes once you pick something, press Esc or click
 beside it. Under 900 pixels the detail pane does the same. The bar stays; a larger interface size
-counts as a narrower window. An area with nothing in it yet (no runs, no projects, no extension views,
-an empty workspace) says what goes there, with a way to start.
+counts as a narrower window. Half of a small screen (640 pixels) is enough: a page's tabs scroll where
+there is no room for all of them, and nothing else runs out of the window. An area with nothing in it
+yet (no runs, no projects, no extension views, an empty workspace) says what goes there, with a way to
+start.
 
 ## Runs
 
@@ -520,10 +525,11 @@ setting by its name, by another word for it (zoom, scrollback) or by forge's key
 to that very setting.
 
 - **The app**: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
-  by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
-  (read-only), Terminals, Notifications, Pages (one arrangement per project; the locked pages, each with
-  Unlock), Keyboard (every key), and About (which forge the app found, where its settings are kept, the
-  first-launch setup and the tour again, and Quit).
+  by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion, which the app also takes from
+  the system, as it does high contrast on Windows), Themes, Permissions (read-only), Terminals,
+  Notifications, Pages (one arrangement per project; the locked pages, each with Unlock), Keyboard
+  (every key), and About (which forge the app found, where its settings are kept, the first-launch
+  setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
   one repository. A change shows its command first.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
