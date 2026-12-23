@@ -9,6 +9,7 @@ import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
 import { DeskClicks } from './DeskClicks'
 import { detailOver, useDetailOver } from './detail-over'
+import { dragPictures } from './drag-picture'
 import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
 import { useNarrow } from './narrow'
@@ -168,6 +169,7 @@ export function Workbench() {
         onReady={({ api }) => {
           dock.current = api
           dropZonesAsSeen(api, root.current)
+          dragPictures(api)
           store.attach(api)
         }}
         popoutUrl="/popout.html"
