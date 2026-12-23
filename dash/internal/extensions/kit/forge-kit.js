@@ -631,25 +631,38 @@ async function menu(at, entries) {
   return entry
 }
 
-// worker starts a Web Worker from a module of the extension (the capability workers): a frame's origin
-// is opaque, so the browser starts none from an address. A small worker made here imports the module,
-// and keeps what the page sends until the module listens.
+// A frame's origin is opaque, so the browser starts no worker from an address there, and Chrome none that is a module. So
+// a worker begins with this: it imports the module at url, and keeps what comes until the module listens. The workers that
+// the module starts itself begin the same way: a WebAssembly library has its threads so.
+function thread(url) {
+  const early = []
+  const keep = (event) => early.push(event)
+  self.addEventListener('message', keep)
+  self.Worker = class extends Worker {
+    constructor(address, { type, ...options } = {}) {
+      super(type === 'module' ? threadOf(address) : address, options)
+    }
+  }
+  import(url).then(
+    () => {
+      self.removeEventListener('message', keep)
+      for (const { data, ports } of early) self.dispatchEvent(new MessageEvent('message', { data, ports }))
+    },
+    (error) => setTimeout(() => { throw error }),
+  )
+}
+
+// threadOf is the address of the script that does so: the two functions as text, for a worker to have them too.
+function threadOf(url) {
+  const script = `${thread}\n${threadOf}\nthread(${JSON.stringify(url)})`
+  const address = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }))
+  setTimeout(() => URL.revokeObjectURL(address), 10_000)
+  return address
+}
+
+// worker starts a Web Worker from a module of the extension (the capability workers).
 function worker(path, { name } = {}) {
-  const url = new URL(path, document.baseURI).href
-  const source = `const early = []
-const keep = (event) => early.push(event)
-self.addEventListener('message', keep)
-import(${JSON.stringify(url)}).then(
-  () => {
-    self.removeEventListener('message', keep)
-    for (const { data, ports } of early) self.dispatchEvent(new MessageEvent('message', { data, ports }))
-  },
-  (error) => setTimeout(() => { throw error }),
-)`
-  const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
-  const started = new Worker(blob, { name })
-  setTimeout(() => URL.revokeObjectURL(blob), 10_000)
-  return started
+  return new Worker(threadOf(new URL(path, document.baseURI).href), { name })
 }
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
@@ -664,7 +677,9 @@ forge.models.open = async (id) => {
   return { ...model, url, file: (path) => new URL(path, url).href }
 }
 forge.models.device = async () => {
-  const none = { gpu: false, wasm: typeof WebAssembly === 'object' }
+  // Several threads need memory that they share, which only a page with the capability threads has, in Chrome and Edge.
+  const processor = { wasm: typeof WebAssembly === 'object', threads: window.crossOriginIsolated ? navigator.hardwareConcurrency : 1 }
+  const none = { gpu: false, ...processor }
   if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU. Chrome and Edge have it; on a Mac so have Safari and Forge’s own window, from macOS 26 on.' }
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
@@ -672,7 +687,7 @@ forge.models.device = async () => {
   const { memory } = await forge.models.list().catch(() => ({})) // the app may be away: the card is there all the same
   return {
     gpu: true,
-    wasm: true,
+    ...processor,
     software: !!adapter.info?.isFallbackAdapter,
     name: description || [vendor, architecture].filter(Boolean).join(' ') || 'a graphics card',
     half: adapter.features.has('shader-f16'),

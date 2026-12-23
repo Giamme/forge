@@ -212,11 +212,20 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 	if m.Can(extensions.CapWorkers) {
 		workers = "blob:"
 	}
+	// A library puts the script of its threads together in the page.
+	if m.Can(extensions.CapThreads) {
+		scripts += " blob:"
+	}
 	h.Set("Content-Security-Policy", "sandbox "+extensions.Sandbox(m)+"; default-src 'none'; script-src "+scripts+
 		"; style-src "+self+" 'unsafe-inline'; img-src "+self+" data: blob:; font-src "+self+" data:; media-src "+self+" data: blob:"+
 		"; connect-src "+self+" data: blob:; frame-src "+frames+"; worker-src "+workers+"; object-src 'none'; base-uri 'none'; form-action 'none'"+
 		"; frame-ancestors "+app)
 	h.Set("Connection-Allowlist", onlyTo(only))
+	// Memory that threads share comes with a clock fine enough to read what lies beside it in the same process. So
+	// Chrome gives it to a page that has a process of its own, which this asks for. Safari and Firefox do not know it.
+	if m.Can(extensions.CapThreads) {
+		h.Set("Document-Isolation-Policy", "isolate-and-credentialless")
+	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	// The frame's origin is opaque, so its own files are another origin's to it: a module script needs

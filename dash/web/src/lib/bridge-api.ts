@@ -541,7 +541,7 @@ export function kitTypesText(): string {
     '/** The app’s own Paste, for the capability clipboard: run gets the text that the clipboard holds. */',
     'export interface PasteEntry { paste: true; disabled?: boolean; run?(text: string): unknown }',
     'export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
-    'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }',
+    'export interface Device { gpu: boolean; wasm: boolean; threads: number; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }',
     '',
     'export interface Forge {',
     '  /** The hello: who the page is, the theme, the permissions granted, the settings. */',

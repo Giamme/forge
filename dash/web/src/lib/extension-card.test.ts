@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import schema from '../../../internal/extensions/schema.json'
 import { cardDiff, cardLines, commandLine } from './extension-card'
 import type { Asks } from './extensions'
 
@@ -182,6 +183,12 @@ describe('the consent card', () => {
       ['capability', 'Run compiled code (WebAssembly) inside its own page'],
       ['capability', 'Fill the screen when you ask it to'],
     ])
+  })
+
+  it('has words for every capability that a manifest may name', () => {
+    const lines = cardLines({ capabilities: schema.properties.capabilities.items.enum })
+    expect(lines).toHaveLength(9)
+    for (const { text, code } of lines) expect(text, code).not.toBe(`Use ${code}`)
   })
 
   it('says where a panel that names no role shows by its home', () => {

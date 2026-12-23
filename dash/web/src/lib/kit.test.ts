@@ -113,6 +113,14 @@ describe("the kit's client", () => {
     expect(unknown).not.toHaveProperty('memory')
   })
 
+  it('says how many threads WebAssembly can have: one where threads share no memory', async () => {
+    vi.stubGlobal('navigator', { ...navigator, gpu: undefined, hardwareConcurrency: 8 })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    expect(await kit.forge.models.device()).toMatchObject({ gpu: false, wasm: true, threads: 1 })
+    vi.stubGlobal('crossOriginIsolated', true)
+    expect(await kit.forge.models.device()).toMatchObject({ gpu: false, wasm: true, threads: 8 })
+  })
+
   it('ends a call that cannot be sent, and goes on with the others', async () => {
     calls.length = 0
     // As many as are on their way at once, and one more: none of them keeps its place.

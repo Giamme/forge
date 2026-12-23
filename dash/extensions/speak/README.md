@@ -8,8 +8,9 @@ question for you.
 - **Nothing you write leaves the computer.** The voices are [Kale TTS 1 tiny](https://huggingface.co/KaleComputer/kale-tts-1-tiny),
   a model of 111 MB with its files (Apache-2.0). The app fetches it from Hugging Face once, when you press **Get the
   voices**, and checks each file. After that Speak works with the network off.
-- **No graphics card.** The model runs on the processor, in a thread of its own, about seven times as fast as one
-  listens. While it is loaded it takes some 500 MB of memory; a few minutes after the last word it gives them back.
+- **No graphics card.** The model runs on the processor, beside the page: about seven times as fast as one listens, and
+  twice as fast as that in Chrome and Edge, which let it use several cores at once. While it is loaded it takes some
+  500 MB of memory; a few minutes after the last word it gives them back.
 - **The voices are made up.** They read English, British or American, and are nobody's.
 
 ```bash

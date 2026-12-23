@@ -44,7 +44,7 @@ func newExtLab(t *testing.T) *extLab {
 		"filer/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "filer", "name": "Filer", "panels": [{"id": "main", "title": "Main", "page": "index.html"}], "permissions": {"folders": ["design"]}}`,
 		"filer/index.html":                 `<!doctype html><title>filer</title>`,
 		"maker/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "maker", "name": "Maker", "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
-		  "capabilities": ["wasm", "workers", "fullscreen", "pointer-lock", "clipboard"],
+		  "capabilities": ["wasm", "workers", "threads", "fullscreen", "pointer-lock", "clipboard"],
 		  "models": [{"id": "tiny", "title": "Tiny", "license": "MIT", "files": [{"path": "weights/tiny.bin"}, {"path": "weights/config.json"}]}]}`,
 		"maker/index.html": `<!doctype html><title>maker</title>`,
 		"keeper/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "keeper", "name": "Keeper", "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
@@ -225,6 +225,7 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 		"Access-Control-Expose-Headers": "Accept-Ranges, Content-Range",
 		"Cross-Origin-Resource-Policy":  "cross-origin", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 		"Cache-Control": "no-store", "Connection-Allowlist": `("` + origin + l.hello.Frame + `*")`,
+		"Document-Isolation-Policy": "",
 	} {
 		if got := headers.Get(name); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
@@ -350,7 +351,7 @@ func TestACapabilityOpensOneLimitOfTheSandbox(t *testing.T) {
 	maker, _ := l.manager.Find("user:maker", "")
 	_, headers, _ := raw(t, l.f, "GET "+maker.Frame+"index.html")
 	csp, policy := headers.Get("Content-Security-Policy"), headers.Get("Permissions-Policy")
-	for _, want := range []string{"sandbox allow-scripts allow-forms allow-pointer-lock;", " 'wasm-unsafe-eval';", "worker-src blob:;", "default-src 'none'"} {
+	for _, want := range []string{"sandbox allow-scripts allow-forms allow-pointer-lock;", " 'wasm-unsafe-eval' blob:;", "worker-src blob:;", "default-src 'none'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("CSP lacks %q: %s", want, csp)
 		}
@@ -362,6 +363,9 @@ func TestACapabilityOpensOneLimitOfTheSandbox(t *testing.T) {
 	}
 	if strings.Contains(policy, "fullscreen") || strings.Contains(policy, "clipboard") || !strings.Contains(policy, "camera=()") {
 		t.Errorf("Permissions-Policy: %s", policy)
+	}
+	if got := headers.Get("Document-Isolation-Policy"); got != "isolate-and-credentialless" {
+		t.Errorf("no process of its own for the threads: %q", got)
 	}
 	// Its model's files, by the manifest's list of them, in parts.
 	status, headers, body := raw(t, l.f, "GET "+maker.Frame+"~models/tiny/weights/tiny.bin", "Range: bytes=2-4")

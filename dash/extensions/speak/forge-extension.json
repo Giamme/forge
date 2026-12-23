@@ -705,6 +705,7 @@
   "capabilities": [
     "wasm",
     "workers",
+    "threads",
     "large-files",
     "sound"
   ]
