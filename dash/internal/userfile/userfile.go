@@ -12,9 +12,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // File is one such file. It remembers the file it last read or wrote, to tell when another took its place.
@@ -151,18 +152,7 @@ func (f *File) replace(data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return rename(tmp.Name(), to)
-}
-
-// rename is os.Rename. On Windows it is refused while another program (a virus scanner, a sync tool) has
-// one of the two files open, which is over in a moment.
-func rename(from, to string) error {
-	err := os.Rename(from, to)
-	for wait := 10 * time.Millisecond; err != nil && runtime.GOOS == "windows" && wait < 400*time.Millisecond; wait *= 2 {
-		time.Sleep(wait)
-		err = os.Rename(from, to)
-	}
-	return err
+	return paths.Replace(tmp.Name(), to)
 }
 
 // Aside moves a file whose text is not what it should be out of the way, beside it as
@@ -180,7 +170,7 @@ func (f *File) Aside(now time.Time) (string, error) {
 		}
 		aside = fmt.Sprintf("%s-%d", name, i)
 	}
-	if err := rename(from, aside); err != nil {
+	if err := paths.Replace(from, aside); err != nil {
 		return "", &because{err}
 	}
 	f.last = nil

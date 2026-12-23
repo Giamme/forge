@@ -181,6 +181,10 @@ type Options struct {
 	// or went.
 	Models        string
 	ModelsChanged func([]ModelState)
+	// OwnPorts are the ports the app itself listens on now, with those of the servers it started: no
+	// extension talks to them. LocalChanged is told how the local programs stand when that changes.
+	OwnPorts     func() []int
+	LocalChanged func([]LocalState)
 }
 
 // Manager finds the extensions and keeps the consent file. Its methods are safe for concurrent use.
@@ -193,7 +197,7 @@ type Manager struct {
 	unread  error         // why it was not read, while it is there: then no consent is given or changed
 	dev     []string
 	hashes  map[string]hashed
-	checks  map[string]*checked // what each extension's check said, by its Key
+	checks  map[string]*verdict // what each extension's check said, by its Key
 	last    []byte              // the last list published
 	// keys holds each extension's frame key (by its Key), and live the extensions that are on now by
 	// their frame key: the /ext/ routes serve only these.
@@ -219,6 +223,8 @@ type Manager struct {
 	watching   bool
 	// models keeps the files of the extensions' models; nil without a folder for them.
 	models *modelStore
+	// local is what the app knows of the local programs extensions talk to.
+	local *localDesk
 	// calls holds the latest calls of each extension's live tools (by its Key), newest first.
 	calls map[string][]ToolCallRecord
 }
@@ -236,6 +242,8 @@ type record struct {
 	// Auto holds the triggers the user lets run without asking: by index and project, the hash of the
 	// trigger and its action as they were then (triggers.go).
 	Auto map[string]string `json:"auto,omitempty"`
+	// Local is what the user chose for its local programs, by their id.
+	Local map[string]LocalChoice `json:"local,omitempty"`
 }
 
 type consentFile struct {
@@ -271,7 +279,7 @@ func Open(opts Options) (*Manager, string) {
 	if opts.Data == "" {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
-	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, checks: map[string]*checked{}, keys: map[string]string{},
+	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, checks: map[string]*verdict{}, keys: map[string]string{},
 		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet(),
 		file: userfile.File{Path: opts.Consent, Name: "the extensions' consent file", Most: MaxConsent}}
 	if opts.Models != "" {
@@ -281,6 +289,7 @@ func Open(opts Options) (*Manager, string) {
 			}
 		})
 	}
+	m.local = m.newLocalDesk()
 	m.loadDrafts()
 	note := m.readConsent()
 	if note != "" {
@@ -533,6 +542,7 @@ func (m *Manager) publish() {
 		if m.models != nil && m.opts.ModelsChanged != nil {
 			m.opts.ModelsChanged(m.Models()) // an extension that came on brings its models
 		}
+		m.tellLocal() // and its local programs
 	}
 }
 
@@ -625,6 +635,7 @@ func (m *Manager) track(found []Extension, project string) {
 		if !e.On() {
 			if ok {
 				delete(m.live, key)
+				m.local.leave(e.Key)
 			}
 			continue
 		}
@@ -639,6 +650,7 @@ func (m *Manager) track(found []Extension, project string) {
 		// A scan sees every place but the projects it was not asked about.
 		if !seen[e.Key] && (e.Source != SourceProject || e.Project == project) {
 			delete(m.live, key)
+			m.local.leave(e.Key)
 		}
 	}
 }
@@ -731,15 +743,17 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			Places map[string]Place `json:"places,omitempty"`
 			// What makes it an app of its own (round 2), each left out when it is not used, for the
 			// same reason: what its frames may use, its icon on the bar, who answers in its chats,
-			// what it adds to the app's own panels, and the models it fetches.
+			// what it adds to the app's own panels, the models it fetches, and the programs of this
+			// computer it talks to.
 			Capabilities []string         `json:"capabilities,omitempty"`
 			App          *App             `json:"app,omitempty"`
 			Agents       map[string]Agent `json:"agents,omitempty"`
 			Chats        []Chat           `json:"chats,omitempty"`
 			Pieces       []Piece          `json:"pieces,omitempty"`
 			Models       []Model          `json:"models,omitempty"`
+			Local        []Local          `json:"local,omitempty"`
 		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools, placesOf(manifest),
-			manifest.Capabilities, manifest.App, manifest.Agents, manifest.Chats, manifest.Pieces, manifest.Models})
+			manifest.Capabilities, manifest.App, manifest.Agents, manifest.Chats, manifest.Pieces, manifest.Models, manifest.Local})
 		for _, p := range manifest.Permissions.Programs {
 			if !KnowsVerbs(p) && !refused(p) {
 				e.Unsure = append(e.Unsure, p)

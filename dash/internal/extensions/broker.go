@@ -179,6 +179,10 @@ func Granted(e Extension, permission string) bool {
 		return len(p.Hosts) > 0
 	case "folders":
 		return len(p.Folders) > 0 || p.Files != nil
+	case "local":
+		return len(e.Manifest.Local) > 0
+	case "secrets":
+		return len(e.Manifest.Secrets) > 0
 	}
 	return false
 }
@@ -191,6 +195,8 @@ var grants = map[string][2]string{
 	"terminal": {"/permissions/terminal", `add "terminal": true to permissions`},
 	"programs": {"/permissions/programs", "list the programs its actions run in permissions.programs"},
 	"hosts":    {"/permissions/hosts", "list the hosts it reaches in permissions.hosts"},
+	"local":    {"/local", "name the program in the manifest's local, with its port, its probe and its calls"},
+	"secrets":  {"/secrets", "declare the secret in the manifest's secrets, with its header and where it goes"},
 	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files"},
 }
 

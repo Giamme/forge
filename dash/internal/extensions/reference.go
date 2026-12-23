@@ -128,6 +128,7 @@ func Reference() string {
 		limits = append(limits, k)
 	}
 	sort.Strings(limits)
+	b.WriteString("What a page sends, what it keeps, and how many calls wait at once. What the app answers has the limit of its method, named with it above.\n\n")
 	b.WriteString("| Limit | Value |\n|---|---|\n")
 	for _, k := range limits {
 		fmt.Fprintf(&b, "| %s | %s |\n", k, quantity(k, api.Limits[k]))
@@ -237,7 +238,7 @@ func walkSchema(b *strings.Builder, path string, n *schemaNode, needed bool) {
 	}
 }
 
-var manifestFields = []string{"$schema", "forge_dash_extension", "id", "name", "about", "version", "app", "panels", "commands", "layouts", "pieces", "background", "settings", "permissions", "capabilities", "actions", "tools", "agents", "chats", "secrets", "on", "skills", "models"}
+var manifestFields = []string{"$schema", "forge_dash_extension", "id", "name", "about", "version", "app", "panels", "commands", "layouts", "pieces", "background", "settings", "permissions", "capabilities", "actions", "tools", "agents", "chats", "secrets", "on", "skills", "models", "local"}
 
 func manifestOrder(names []string) []string {
 	rank := map[string]int{}

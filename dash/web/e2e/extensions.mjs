@@ -25,7 +25,8 @@ import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, onScreen, pressOn, steadyHands } from './hands.mjs'
+import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { local } from './local.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
@@ -304,6 +305,7 @@ try {
     await field.press('Enter')
   }
   const axeIn = async (selector) => {
+    await still(page)
     await page.evaluate(axe.source)
     return page.evaluate(
       async (where) =>
@@ -601,6 +603,8 @@ try {
     } else step('an AI\'s call of a changing tool shows its exact line in the app, and runs once the person confirms')
     for (const e of added) await app('POST', '/app/extensions/disable', { key: e.key })
   }
+  // ---- Programs of this computer (local.mjs): the skill's example talks to a stand-in for Ollama, and only as its card says.
+  await local({ page, app, step, fail, shots, origin, example: join(examples, 'ask-ollama'), install: installWhole, manageExtension, axeIn, axe })
   // ---- Project files (#378): a frame lists a folder it declares in the picked project, shows a picture
   // of it through ~project, redraws within a second when another program writes a file there, reads a
   // picked file and writes one of its own.
@@ -650,6 +654,16 @@ try {
       .then(() => true, () => false)
     if (!read || !wrote || !relisted) fail(`the notes frame: read ${read}, wrote ${wrote}, listed its own file ${relisted}`)
     else step('the frame reads a picked file and writes one of its own into the folder')
+    // A log with its colours, close to the 2 MB that files.read gives: written as JSON it is far longer than a message.
+    const log = '\u001b[31mnot ok\u001b[0m\n'.repeat(120_000)
+    writeFileSync(join(notesDir, 'log.md'), log)
+    const came = await notesFrame.evaluate(async () => {
+      const { forge } = await import('./~kit/forge-kit.js')
+      return forge.files.read({ folder: 'notes', path: 'log.md' }).then((file) => file.text.length, (error) => error.message)
+    })
+    rmSync(join(notesDir, 'log.md'))
+    if (came !== log.length) fail(`a file of ${log.length} letters reaches the frame: ${came}`)
+    else step('a file of almost 2 MB reaches the frame whole')
     if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })
     await app('POST', '/app/extensions/disable', { key: notes.key })
   }

@@ -87,6 +87,7 @@ type Manifest struct {
 	Chats        []Chat             `json:"chats,omitempty"`
 	Pieces       []Piece            `json:"pieces,omitempty"`
 	Models       []Model            `json:"models,omitempty"`
+	Local        []Local            `json:"local,omitempty"`
 	Skills       []string           `json:"skills,omitempty"`
 }
 
@@ -190,6 +191,7 @@ type Secret struct {
 	Header string   `json:"header"`
 	Prefix string   `json:"prefix,omitempty"`
 	Hosts  []string `json:"hosts"`
+	Local  string   `json:"local,omitempty"` // the local program it goes to, in place of hosts
 }
 
 // Setting is one entry of the extension's settings form.
@@ -233,11 +235,11 @@ func Check(fsys fs.FS, root string) (*Manifest, []Problem) {
 	return c.manifest, c.problems
 }
 
-// checked is what Check says of an extension, with what it says it from: the manifest's text, and what
+// verdict is what Check says of an extension, with what it says it from: the manifest's text, and what
 // its rules asked of the folder's files. The same text with the same answers is the same extension with
 // the same problems, so whoever looks at the folders again and again (Manager.load) reads the schema,
 // the patterns and the rules only when one of them changed.
-type checked struct {
+type verdict struct {
 	manifest *Manifest // nil when it does not read
 	problems []Problem
 
@@ -246,7 +248,7 @@ type checked struct {
 }
 
 // holds says whether check would say the same of the folder now.
-func (c *checked) holds(fsys fs.FS, root string) bool {
+func (c *verdict) holds(fsys fs.FS, root string) bool {
 	text, err := readLimited(fsys, ManifestName, MaxManifest)
 	if err != nil || c.text == nil || !bytes.Equal(text, c.text) {
 		return false
@@ -259,8 +261,8 @@ func (c *checked) holds(fsys fs.FS, root string) bool {
 	return true
 }
 
-func check(fsys fs.FS, root string) *checked {
-	c := &checked{problems: []Problem{}, asked: map[question]string{}}
+func check(fsys fs.FS, root string) *verdict {
+	c := &verdict{problems: []Problem{}, asked: map[question]string{}}
 	add := func(file, field, problem, fix string) {
 		c.problems = append(c.problems, Problem{File: file, Field: field, Problem: problem, Fix: fix})
 	}
@@ -535,6 +537,7 @@ func (m *Manifest) rules(ask asker) []Problem {
 	agentProblems(m, ask, panels, add, file)
 	pieceProblems(m, panels, add, file)
 	modelProblems(m, ask, add)
+	localProblems(m, add)
 	if len(m.On) > 0 && m.Permissions.Runs == "" {
 		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}
