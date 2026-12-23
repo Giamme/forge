@@ -54,6 +54,7 @@
       "skills": ["skills/build", "skills/looks", "skills/motion"]
     }
   },
+  "skills": ["skills/forge-model"],
   "tools": {
     "models": {
       "title": "List the project’s models",
@@ -61,13 +62,16 @@
       "handler": "page"
     },
     "guide": {
-      "title": "Read what a model can be made of",
-      "description": "The format, from Model itself: every field with what it takes and what it is when left out. objects says how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), world (light and ground), lights, cameras, movement (keys, eases and the ready movements).",
+      "title": "Read how a model is made",
+      "description": "What a model can say, with every field, what it takes and what it is when left out: objects tells how things are placed and is the one to read first; shapes, joins (one body of several, cuts, soft joins), modifiers (bend, twist, taper …), materials (also the ready ones), world (light and ground), lights, cameras, movement (keys, eases and the ready movements). And how it is done well: build (sizes, parts that hold together, tested parts to start from), looks (materials, light, pictures) and motion (joints, keys, timing).",
       "handler": "page",
       "input": {
         "type": "object",
         "properties": {
-          "about": { "description": "objects when left out", "enum": ["objects", "shapes", "joins", "modifiers", "materials", "world", "lights", "cameras", "movement"] }
+          "about": {
+            "description": "objects when left out",
+            "enum": ["objects", "shapes", "joins", "modifiers", "materials", "world", "lights", "cameras", "movement", "build", "looks", "motion"]
+          }
         }
       }
     },

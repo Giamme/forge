@@ -6,8 +6,8 @@ import { CHANGES } from '../geo/change.js'
 import { JOINS } from '../geo/join.js'
 import { SHAPES } from '../geo/shapes.js'
 import { EASES } from '../anim/ease.js'
-import { alike, read, readAll } from './fields.js'
-import { MATERIAL } from './looks.js'
+import { alike, colour, read, readAll } from './fields.js'
+import { MATERIAL, readyFor } from './looks.js'
 
 export const VERSION = 1
 export const MOST = { objects: 3000, deep: 32, copies: 500, clips: 40, keys: 2000 }
@@ -122,12 +122,53 @@ export function readScene(text) {
     objects: [],
     clips: {},
   }
-  for (const [name, look] of Object.entries(isPlain(materials) ? materials : {})) if (isPlain(look)) scene.materials[name] = readLook(look, say(`material ${name}`))
+  for (const [name, look] of Object.entries(isPlain(materials) ? materials : {})) if (isPlain(look)) scene.materials[name] = lookFrom(scene, look, say(`material ${name}`))
   const count = { objects: 0 }
-  scene.objects = objects.map((object) => readObject(object, { used, count, say, deep: 0 })).filter(Boolean)
+  scene.objects = objects.map((object) => readObject(dressed(scene, object, say), { used, count, say, deep: 0 })).filter(Boolean)
   if (count.objects > MOST.objects) problems.push({ where: 'the scene', field: 'objects', message: `it has more than ${MOST.objects} objects: the others are left out` })
   for (const [name, clip] of Object.entries(isPlain(clips) ? clips : {})) if (isPlain(clip)) scene.clips[name] = readClip(clip, used, say(`clip ${name}`))
   return { scene, problems }
+}
+
+// Who writes a file by hand may name a ready material that the file does not describe, or say a colour or a look in the
+// place of a name: those become materials of the scene.
+function dressed(scene, raw, say) {
+  if (!isPlain(raw)) return raw
+  const out = { ...raw }
+  if (typeof raw.material === 'string' || isPlain(raw.material)) out.material = worn(scene, raw, say(cleanName(raw.name ?? '') || labelOf(raw)))
+  if (Array.isArray(raw.children)) out.children = raw.children.map((child) => dressed(scene, child, say))
+  return out
+}
+
+function worn({ materials }, { name: object, material }, problem) {
+  if (isPlain(material)) {
+    const { name, ...look } = material
+    const read = lookFrom({ materials }, look, problem)
+    const wanted = cleanName(name ?? '') || `${cleanName(object ?? '') || 'Its'} material`
+    const label = materials[wanted] && alike(materials[wanted], read) ? wanted : freshName(new Set(Object.keys(materials)), wanted)
+    materials[label] = read
+    return label
+  }
+  if (materials[material]) return material
+  const ready = readyFor(material)
+  if (ready) {
+    materials[ready.name] ??= ready.look
+    return ready.name
+  }
+  try {
+    materials[material] = { color: colour(material) }
+  } catch {
+    problem('material', `there is no material called ${material}: it is plain`)
+  }
+  return material
+}
+
+// lookFrom reads a look, which may begin as another: { base, … }.
+function lookFrom({ materials }, { base, ...look }, problem) {
+  if (base === undefined) return readLook(look, problem)
+  const from = materials[base] ?? readyFor(base)?.look
+  if (!from) problem('base', `there is no material called ${base} to begin from`)
+  return { ...from, ...readLook(look, problem) }
 }
 
 const others = (from, ...fields) => Object.fromEntries(Object.entries(from).filter(([key]) => !fields.some((one) => key in one)))

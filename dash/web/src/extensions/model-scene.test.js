@@ -57,6 +57,25 @@ describe('the file', () => {
     for (const words of ['three lengths in metres', 'two objects called Lid', 'there is no shape "blob"', 'from 2 to 200', 'kind is one of bend', 'it moves Nobody', 'not colour', 'three numbers']) expect(told).toContain(words)
   })
 
+  it('takes a ready material, a colour or a look where somebody wrote it in the place of a name', () => {
+    const objects = [
+      { name: 'Top', shape: 'box', material: 'oak' },
+      { name: 'Legs', children: [{ name: 'Leg', shape: 'box', material: 'Oak' }, { name: 'Shoe', shape: 'box', material: 'gold' }] },
+      { name: 'Tag', shape: 'box', material: '#ff8800' },
+      { name: 'Cloth', shape: 'plane', material: { base: 'cloth', color: 'red' } },
+      { name: 'Vase', shape: 'box', material: { name: 'Glaze', color: '#224488' } },
+      { name: 'Odd', shape: 'box', material: 'Moonstone' },
+    ]
+    const { scene, problems } = readScene(JSON.stringify({ forge_model: 1, materials: { Brown: { base: 'oak', roughness: 0.2 } }, objects }))
+    expect(Object.keys(scene.materials)).toEqual(['Brown', 'oak', 'gold', '#ff8800', 'Cloth material', 'Glaze'])
+    expect(scene.materials.Brown).toEqual({ ...READY.oak, roughness: 0.2 })
+    expect(scene.objects.map((one) => one.material)).toEqual(['oak', undefined, '#ff8800', 'Cloth material', 'Glaze', 'Moonstone'])
+    expect(scene.objects[1].children.map((one) => one.material)).toEqual(['oak', 'gold'])
+    expect(problems).toEqual([{ where: 'Odd', field: 'material', message: 'there is no material called Moonstone: it is plain' }])
+    // What it wrote is a file like any other.
+    expect(readScene(write(scene)).scene).toEqual(scene)
+  })
+
   it('refuses what is no model, and one of a later kind', () => {
     expect(() => readScene('{')).toThrow('not JSON')
     expect(() => readScene('{"objects": 3}')).toThrow('no model')

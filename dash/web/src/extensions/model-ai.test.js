@@ -1,13 +1,16 @@
 // What an AI does with a project's models, through Model's tools: what each answers, what it leaves in the files as one
 // step in the AI's name, and what it refuses. How a model looks to it is for the pass in a browser.
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Desk } from '../../../extensions/model/ai/desk.js'
-import { toolsOf } from '../../../extensions/model/ai/tools.js'
+import { CRAFT, toolsOf } from '../../../extensions/model/ai/tools.js'
 import { TOPICS } from '../../../extensions/model/ai/words.js'
+import { check } from '../../../extensions/model/doc/check.js'
+import { write } from '../../../extensions/model/doc/format.js'
+import { readScene } from '../../../extensions/model/doc/scene.js'
 import { starterOf } from '../../../extensions/model/starter/list.js'
-import { project, serve, worker } from './model-kit.js'
+import { built, project, serve, worker } from './model-kit.js'
 
 const HERE = join(import.meta.dirname, '../../../extensions/model')
 const manifest = JSON.parse(readFileSync(join(HERE, 'forge-extension.json'), 'utf8'))
@@ -42,8 +45,15 @@ describe('the tools', () => {
     expect(Object.keys(tools).sort()).toEqual(names)
     const [, listed] = readFileSync(join(HERE, 'background.js'), 'utf8').match(/const TOOLS = '([^']+)'/)
     expect(listed.split(' ').sort()).toEqual(names)
-    expect(manifest.tools.guide.input.properties.about.enum).toEqual(Object.keys(TOPICS))
-    for (const topic of Object.keys(TOPICS)) expect(TOPICS[topic]().join('\n').length, topic).toBeGreaterThan(200)
+  })
+
+  it('the guide has something to say of each of its topics, how it is done well among them', async () => {
+    const { call } = desk()
+    const { enum: topics } = manifest.tools.guide.input.properties.about
+    expect(topics).toEqual([...Object.keys(TOPICS), ...CRAFT])
+    for (const about of topics) expect((await call('guide', { about })).length, about).toBeGreaterThan(200)
+    expect(await call('guide')).toBe(await call('guide', { about: 'objects' }))
+    expect(await call('guide', { about: 'build' })).toMatch(/^# Building a model\n/)
   })
 })
 
@@ -395,12 +405,77 @@ describe('an AI brings things in and out', () => {
   })
 })
 
+const skill = (path) => readFileSync(join(HERE, 'skills', path), 'utf8')
+const blocks = (text) => [...text.matchAll(/```json\n([\s\S]*?)```/g)].map(([, one]) => JSON.parse(one))
+
 describe('the skills', () => {
-  const parts = readdirSync(join(HERE, 'skills')).flatMap((name) => [...readFileSync(join(HERE, 'skills', name, 'SKILL.md'), 'utf8').matchAll(/```json\n([\s\S]*?)```/g)].map(([, text]) => [JSON.parse(text).name, JSON.parse(text)]))
+  const parts = CRAFT.flatMap((name) => blocks(skill(`${name}/SKILL.md`))).map((one) => [one.name, one])
 
   it.each(parts)('teach parts that hold: %s', async (_, object) => {
     const { call } = desk({})
     await call('create', { name: 'part', objects: [object], materials: JSON.stringify(object).includes('"Enamel"') ? { Enamel: { color: '#b3261e', roughness: 0.4 } } : {} })
     expect(await call('check')).toMatch(/^part is fine/)
   })
+
+  it('name tools that are there, with fields that they take', () => {
+    const outside = skill('forge-model/SKILL.md')
+    const inside = ['agents/modeller.md', ...CRAFT.map((name) => `skills/${name}/SKILL.md`)].map((path) => readFileSync(join(HERE, path), 'utf8')).join('\n')
+    for (const [, name] of outside.matchAll(/model__([a-z_]+)/g)) expect(manifest.tools, name).toHaveProperty(name)
+    const fields = (name) => Object.keys(manifest.tools[name].input?.properties ?? {})
+    for (const [, name, rest] of outside.matchAll(/^forge dash ext call model__([a-z_]+)(.*)$/gm)) for (const [, field] of rest.matchAll(/ ([a-z_]+)=/g)) expect(fields(name), name).toContain(field)
+    const [, name, body] = outside.match(/model__([a-z_]+) --fields - <<'JSON'.*\n([\s\S]*?)\nJSON/)
+    for (const field of Object.keys(JSON.parse(body))) expect(fields(name)).toContain(field)
+    // The Modeller calls them by their names alone: every word in ticks that is the name of an action is one.
+    const words = new Set([...inside.matchAll(/`([a-z]+)`/g)].map(([, one]) => one))
+    for (const tool of ['create', 'change', 'place', 'look', 'check', 'motion', 'animate', 'export', 'show', 'undo', 'measure', 'group', 'selection', 'guide']) expect(words).toContain(tool)
+  })
+
+  // What an AI in a terminal reads beside its skill is what the guide and the Modeller's skills say, so that both know the
+  // same. UPDATE_SKILLS=1 npx vitest run src/extensions/model-ai writes it.
+  it('for a terminal say the same as the guide does', async () => {
+    const { call } = desk()
+    const example = {
+      forge_model: 1, title: 'Desk lamp', about: 'Nods when it is spoken to', world: { light: 'studio', strength: 0.5, ground: 'floor' }, materials: LOOKS, objects: LAMP, clips: NOD,
+    } // prettier-ignore
+    const files = Object.fromEntries(await Promise.all(CRAFT.map(async (name) => [`${name}.md`, `${await call('guide', { about: name })}\n`])))
+    files['format.md'] = await format(call, example)
+    for (const [name, text] of Object.entries(files)) {
+      const path = join(HERE, 'skills/forge-model/references', name)
+      if (process.env.UPDATE_SKILLS) writeFileSync(path, text)
+      expect(readFileSync(path, 'utf8').replaceAll('\r\n', '\n'), `${name}: UPDATE_SKILLS=1 npx vitest run src/extensions/model-ai writes it`).toBe(text)
+    }
+    const [, scene] = blocks(files['format.md'])
+    const read = readScene(JSON.stringify(scene))
+    expect(read.problems).toEqual([])
+    expect(check(read.scene, await built(read.scene))).toEqual([])
+  })
 })
+
+// format is the guide's topics as a page.
+async function format(call, example) {
+  const line = (text) => {
+    const [, lead, name, rest] = /^( *)(?:([a-z][A-Za-z-]*)(?= \(|:))?(.*)$/.exec(text)
+    if (lead) return `${lead.slice(2)}- ${name ? `\`${name}\`` : ''}${rest}`
+    return `\n${name ? `**${name}**` : ''}${rest}\n`
+  }
+  const topics = await Promise.all(Object.keys(TOPICS).map(async (about) => `## ${about[0].toUpperCase()}${about.slice(1)}\n${(await call('guide', { about })).split('\n').map(line).join('\n')}`))
+  const text = `# The format of a model
+
+A model is \`models/<name>/scene.json\`, a text file of the project. What the file does not say is as it is when left out, so say only
+what is different. Fields that Model does not know stay in the file. A name of a ready material, a colour or a look may stand where an
+object says its material.
+
+\`\`\`json
+{ "forge_model": 1, "title": "…", "about": "…", "world": {}, "materials": { "Name": {} }, "objects": [], "clips": { "name": {} } }
+\`\`\`
+
+A small one, whole:
+
+\`\`\`json
+${write(example).trim()}
+\`\`\`
+
+${topics.join('\n\n')}
+`
+  return text.replace(/\n{3,}/g, '\n\n').replace(/\n+$/, '\n')
+}

@@ -24,6 +24,14 @@ const JPEG = { type: 'image/jpeg', quality: 0.88 }
 const FRAMES = 6 // moments of a movement on one sheet
 const SHOWN = 700 // ms that an open page has to say that it shows what it was asked to
 
+// craft is one of the Modeller's skills, for an AI that does not have them: beside what a model may say, how it is made
+// well.
+export const CRAFT = ['build', 'looks', 'motion']
+async function craft(name) {
+  const answer = await fetch(new URL(`../skills/${name}/SKILL.md`, import.meta.url))
+  return (await answer.text()).replace(/^---\r?\n[\s\S]*?\n---\r?\n/, '').trim()
+}
+
 const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
 const called = (names) => (names.length === 1 ? names[0] : names.length === 2 ? names.join(' and ') : `${names[0]} and ${names.length - 1} more`)
 const sized = (n) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`)
@@ -154,7 +162,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
     },
 
     guide({ about = 'objects' }) {
-      return TOPICS[about]().join('\n')
+      return TOPICS[about]?.().join('\n') ?? craft(about)
     },
 
     selection(_input, call) {
