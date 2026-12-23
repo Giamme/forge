@@ -155,7 +155,7 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
               <Spec spec={task.dwarf} />
               {task.difficulty && <span className="text-[12px] text-muted-foreground">{task.difficulty} difficulty</span>}
             </Fact>
-            <Fact name="QA">
+            <Fact name="Reviewer">
               <Spec spec={task.qa} />
             </Fact>
             <Fact name="After">{task.deps.length ? task.deps.map(go) : <span className="text-ink-2">nothing: it can start at once</span>}</Fact>

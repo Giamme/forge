@@ -196,7 +196,7 @@ function WhoDoesWhat({ routing, reading }: { routing: ProfileChoice['routing']; 
       <div className="grid grid-cols-[56px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-x-2.5 gap-y-2">
         <span className={head}>Difficulty</span>
         <span className={head}>Dwarf</span>
-        <span className={head}>QA</span>
+        <span className={head}>Reviewer</span>
         {TIERS.map((tier) => (
           <Fragment key={tier}>
             <span className="text-[13px] leading-5 text-ink-2">{TIER_NAME[tier]}</span>
@@ -205,7 +205,7 @@ function WhoDoesWhat({ routing, reading }: { routing: ProfileChoice['routing']; 
               {who(routing?.dwarf?.[tier])}
             </span>
             <span>
-              <span className="sr-only">QA </span>
+              <span className="sr-only">reviewer </span>
               {who(routing?.qa?.[tier])}
             </span>
           </Fragment>

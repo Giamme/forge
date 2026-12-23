@@ -31,7 +31,6 @@ import {
   runLevel,
   skillLines,
   skillOf,
-  specOf,
   taskLevel,
   useAgentList,
   useControls,
@@ -49,11 +48,12 @@ import { isDone, taskLook } from '@/lib/status'
 import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-story'
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
-import { atWork } from '@/lib/transcript'
+import { atWork, capital, tryName } from '@/lib/transcript'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, Labelled, Note, SetField, Spec, Why } from './controls-parts'
+import { OneModel } from './one-model'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
 import { TaskWays } from './task-ways'
@@ -160,7 +160,7 @@ function TaskPage({ run, task, controls, again }: Props) {
             <WordKey onClick={() => see()}>See its changes</WordKey>
           )}
         </Told>
-        <TaskWays run={run} task={task} models={run.models} onDone={again} />
+        <TaskWays run={run} task={task} onDone={again} />
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
           {done && (
             <Button size="sm" variant="outline" onClick={() => see()}>
@@ -278,14 +278,14 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
   return (
     <ol className="m-0 flex list-none flex-col gap-2 p-0">
       {tries.map((one) => {
-        const name = one.n === null ? 'the merge' : `try ${one.n}`
+        const name = tryName(one.n)
         return (
           <li key={one.key} data-slot="try" className="flex min-w-0 items-start gap-2">
             <Lamp state={one.lamp} decorative className="mt-[6px]" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
                 <span className="min-w-0 truncate text-ink">
-                  {one.n === null ? 'The merge' : `Try ${one.n}`} {one.words}
+                  {capital(name)} {one.words}
                   {one.findings > 0 && <span className="text-muted-foreground">, {one.findings === 1 ? '1 finding' : `${one.findings} findings`}</span>}
                 </span>
                 <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
@@ -434,9 +434,7 @@ function Budget({ controls, run, task, change }: PartProps) {
 
 function Pin({ controls, run, task, change }: PartProps) {
   const info = controls.tasks[task.id]
-  const field = `ctl-${run.key}-${task.id}-pin`
-  const [text, setText] = useKept(field, '')
-  const [error, setError] = useState<string | null>(null)
+  const [spec, setSpec] = useKept(`ctl-${run.key}-${task.id}-pin`, '')
   if (info?.pin) {
     return (
       <Labelled label="Model of its next try">
@@ -457,56 +455,34 @@ function Pin({ controls, run, task, change }: PartProps) {
       </Labelled>
     )
   }
-  const typed = text.trim()
-  const label = typed && specOf(typed).ok ? modelLabel(controls, typed) : null
-  const pin = (event: FormEvent) => {
-    event.preventDefault()
-    const spec = specOf(text)
-    if (!spec.ok) return setError(spec.error)
-    setError(null)
-    const what = modelLabel(controls, spec.value)
-    change(
-      { kind: 'control.pin', run: run.key, task: task.id, spec: spec.value },
-      `Use ${spec.value} for ${task.id}'s next try?`,
-      `${what ? `${spec.value} runs ${what}. ` : ''}A try that only goes on with its review keeps its model.`,
-      'Use it',
-      () => setText(''),
-    )
-  }
+  const runs = spec && modelLabel(controls, spec)
   return (
-    <form className="flex flex-col gap-1" onSubmit={pin} noValidate>
-      <Labelled label="Model of its next try" htmlFor={field}>
-        <div className="flex gap-1.5">
-          <Input
-            id={field}
-            size="sm"
-            className="min-w-0 flex-1 font-mono"
-            placeholder={info?.escalation_next ?? 'e.g. sol:xhigh'}
-            value={text}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={error ? true : undefined}
-            onChange={(event) => {
-              setText(event.target.value)
-              setError(null)
-            }}
-          />
-          <Button type="submit" size="sm" variant="outline" disabled={!typed}>
-            Use it
-          </Button>
+    <div className="flex flex-col gap-1">
+      <Labelled label="Model of its next try">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <OneModel what={`${task.id}'s next try`} value={spec} onChange={setSpec}>
+            {info?.escalation_next ? <Spec spec={info.escalation_next} /> : 'forge chooses'}
+          </OneModel>
+          {spec && (
+            <Button
+              size="sm"
+              onClick={() =>
+                change(
+                  { kind: 'control.pin', run: run.key, task: task.id, spec },
+                  `Use ${spec} for ${task.id}'s next try?`,
+                  `${runs ? `${spec} runs ${runs}. ` : ''}A try that only goes on with its review keeps its model.`,
+                  'Use it',
+                  () => setSpec(''),
+                )
+              }
+            >
+              Use it
+            </Button>
+          )}
         </div>
       </Labelled>
-      <FieldError>{error}</FieldError>
-      <Why>
-        {typed
-          ? label
-            ? `It runs ${label}.`
-            : 'forge does not know this model.'
-          : info?.escalation_next
-            ? `forge would take ${info.escalation_next}.`
-            : 'forge chooses it: a stronger one after failed reviews.'}
-      </Why>
-    </form>
+      {!spec && <Why>{info?.escalation_next ? 'forge would take this one.' : 'It takes a stronger one after failed reviews.'}</Why>}
+    </div>
   )
 }
 

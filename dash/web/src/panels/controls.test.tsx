@@ -5,12 +5,16 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import type { Controls } from '@/lib/forge'
+import { forgetSharedScan } from '@/lib/model-scan'
 import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
+import { pickModel } from '@/test/pick-model'
 import { controlsAnswer, controlTask, runDetail } from '@/test/runs'
 import ControlsPanel from './controls'
 
 afterEach(() => {
+  forgetSharedScan()
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
@@ -27,6 +31,7 @@ async function panel(controls: Controls = controlsAnswer(), run = runDetail()) {
     values: { selection: { run: 'k1', task: null } },
     routes: {
       '/api/runs/k1/controls': controls,
+      '/app/models': SCAN,
       '/api/agents?run=k1': { agents: [{ name: 'backend', roles: ['dwarf'] }, { name: 'broken', error: 'unreadable' }] },
       'POST /app/commands': (body: { kind: string }) => {
         bodies.push(body)
@@ -139,35 +144,52 @@ describe('Controls', () => {
     const { bodies } = await panel()
     await userEvent.click(screen.getByRole('button', { name: 'Change the low tasks' }))
     const models = screen.getByRole('form', { name: 'Models of the low tasks' })
-    await userEvent.type(within(models).getByLabelText('Dwarf'), 'haiku:xhigh, sonnet')
-    await userEvent.click(within(models).getByRole('button', { name: 'Apply models' }))
+    // They stand as they are, and there is nothing to use before one of them changed.
+    expect(within(models).getByRole('button', { name: 'Another model than haiku for the dwarf of the low tasks' })).toBeInTheDocument()
+    expect(within(models).queryByRole('button', { name: /^Use/ })).toBeNull()
+    await waitFor(() => expect(within(models).getByRole('button', { name: 'Add a model to the dwarf of the low tasks' })).toBeEnabled())
+    await pickModel(within(models).getByRole('button', { name: 'Add a model to the dwarf of the low tasks' }), 'opus')
+    await userEvent.click(within(models).getByRole('button', { name: 'Use these models' }))
     const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText('Use dwarf haiku:xhigh,sonnet for the 1 low task that has not started?')).toBeInTheDocument()
-    expect(within(dialog).getByText(/A pool is handed out in task order/)).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.models', run: 'k1', tier: 'low', dwarf: 'haiku:xhigh,sonnet' }])
+    expect(within(dialog).getByText('Use haiku:medium,opus:medium as the dwarf for the low task that has not started?')).toBeInTheDocument()
+    expect(within(dialog).getByText(/Several take turns, task by task/)).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.models', run: 'k1', tier: 'low', dwarf: 'haiku:medium,opus:medium' }])
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     const agents = screen.getByRole('form', { name: 'Agents of the low tasks' })
     const options = within(agents).getAllByRole('option', { hidden: true }).map((o) => o.textContent)
     expect(options).toContain('backend')
     expect(options).not.toContain('broken') // an agent with errors is not offered
-    await userEvent.selectOptions(within(agents).getByLabelText('Dwarf agent'), 'backend')
-    await userEvent.click(within(agents).getByRole('button', { name: 'Apply agents' }))
-    expect(await screen.findByText('Use agent backend for the dwarf in the 1 low task that has not started?')).toBeInTheDocument()
+    await userEvent.selectOptions(within(agents).getByLabelText("Dwarf's agent"), 'backend')
+    await userEvent.click(within(agents).getByRole('button', { name: 'Use this agent' }))
+    expect(await screen.findByText('Use agent backend for the dwarf in the low task that has not started?')).toBeInTheDocument()
     expect(bodies[1]).toEqual({ kind: 'control.agents', run: 'k1', tier: 'low', dwarf: 'backend' })
   })
 
-  it('keeps a value and the models you are writing while another page shows', async () => {
+  it('leaves no kind of task without a model, and puts back what was', async () => {
+    await panel()
+    await userEvent.click(screen.getByRole('button', { name: 'Change the low tasks' }))
+    const models = screen.getByRole('form', { name: 'Models of the low tasks' })
+    await userEvent.click(within(models).getByRole('button', { name: 'Remove luna from the reviewer of the low tasks' }))
+    expect(within(models).getByRole('button', { name: 'Use this model' })).toBeDisabled()
+    expect(within(models).getByText('Pick a reviewer first.')).toBeInTheDocument()
+    await userEvent.click(within(models).getByRole('button', { name: 'Put back' }))
+    expect(within(models).getByRole('button', { name: 'Another model than luna for the reviewer of the low tasks' })).toBeInTheDocument()
+    expect(within(models).queryByRole('button', { name: /^Use/ })).toBeNull()
+  })
+
+  it('keeps a value and the models you are picking while another page shows', async () => {
     const { h } = await panel()
     await userEvent.clear(screen.getByLabelText('Time limit, in minutes'))
     await userEvent.type(screen.getByLabelText('Time limit, in minutes'), '7')
     await userEvent.click(screen.getByRole('button', { name: 'Change the low tasks' }))
     const models = () => screen.getByRole('form', { name: 'Models of the low tasks' })
-    await userEvent.type(within(models()).getByLabelText('Dwarf'), 'haiku:xhigh, son')
+    await waitFor(() => expect(within(models()).getByRole('button', { name: /^Another model than haiku/ })).toBeEnabled())
+    await pickModel(within(models()).getByRole('button', { name: /^Another model than haiku/ }), 'opus')
     h.comeBack()
     await screen.findByRole('region', { name: RULES })
     expect(screen.getByLabelText('Time limit, in minutes')).toHaveValue('7')
-    expect(within(models()).getByLabelText('Dwarf')).toHaveValue('haiku:xhigh, son')
+    expect(within(models()).getByRole('button', { name: 'Another model than opus for the dwarf of the low tasks' })).toBeInTheDocument()
   })
 
   it('has nothing to change in a finished run', async () => {

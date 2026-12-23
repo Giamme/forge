@@ -5,10 +5,13 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
+import { forgetSharedScan } from '@/lib/model-scan'
 import type { Plan } from '@/lib/plans'
 import { toast } from '@/components/ui/toast'
 import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
+import { pickModel } from '@/test/pick-model'
 import { controlsAnswer, runDetail, runSummary, task, taskDetail } from '@/test/runs'
 import ApprovalPanel from './approval'
 import PlanSettingsPanel from './plan-settings'
@@ -16,6 +19,7 @@ import PlannerPanel from './planner'
 import StartRunPanel from './start-run'
 
 afterEach(() => {
+  forgetSharedScan()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeWebSocket.all = []
@@ -271,15 +275,16 @@ describe('Plan settings', () => {
     const detail = runDetail({ key: 'p1', approval: 'waiting', tasks: [task({ id: 'api-cursor', status: 'PENDING' })] })
     const { h, bodies } = await panel(<PlanSettingsPanel />, {
       values: { 'newrun.plan': 'p1' },
-      routes: { [PLAN_PATH]: plan(), '/api/runs/p1/controls': controlsAnswer(), '/api/agents?run=p1': { agents: [] } },
+      routes: { [PLAN_PATH]: plan(), '/api/runs/p1/controls': controlsAnswer(), '/api/agents?run=p1': { agents: [] }, '/app/models': SCAN },
     })
     await screen.findByRole('button', { name: 'Plan again' })
     h.send('run:p1', detail)
     const models = within(await screen.findByRole('region', { name: 'The models of this plan' }))
     await userEvent.click(models.getAllByRole('button', { name: /^Change the/ })[0])
-    await userEvent.type(models.getByRole('textbox', { name: 'Dwarf' }), 'opus:high')
-    await userEvent.click(models.getByRole('button', { name: 'Apply models' }))
-    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ kind: 'control.models', run: 'p1', dwarf: 'opus:high' })]))
+    await waitFor(() => expect(models.getByRole('button', { name: /^Another model than haiku/ })).toBeEnabled())
+    await pickModel(models.getByRole('button', { name: /^Another model than haiku/ }), 'opus')
+    await userEvent.click(models.getByRole('button', { name: 'Use this model' }))
+    await waitFor(() => expect(bodies).toEqual([expect.objectContaining({ kind: 'control.models', run: 'p1', dwarf: 'opus:medium' })]))
   })
 
   it('says when no profile gives the tasks their models', async () => {

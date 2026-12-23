@@ -17,6 +17,7 @@ import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { answerAsk, STEER_MAX } from '@/lib/say'
 import { listed } from '@/lib/words'
+import { OneModel } from './one-model'
 
 interface AskProps {
   run: RunDetail
@@ -83,7 +84,7 @@ function DecisionForm({ run, task, onSent }: AskProps) {
   const [reason, setReason] = useKept<string | null>(`${key}:why`, null)
   const { ways, files } = decisionOf(task)
   const why = reason ?? (way && WHY[way]) ?? ''
-  const ready = !!way && why.trim() !== '' && (way !== 'dwarf' || spec.trim() !== '')
+  const ready = !!way && why.trim() !== '' && (way !== 'dwarf' || spec !== '')
 
   const decide = (event: FormEvent) => {
     event.preventDefault()
@@ -106,7 +107,7 @@ function DecisionForm({ run, task, onSent }: AskProps) {
         `Let only ${level === 'P0' ? 'P0' : `${level} and worse`} findings stop ${task.id}?`,
         `Smaller findings stay as notes. ${again}`,
       ],
-      dwarf: (): [CommandRequest, string, string] => [{ kind: 'control.decide', ...base, dwarf: spec.trim() }, `Try ${task.id} again with ${spec.trim()}?`, again],
+      dwarf: (): [CommandRequest, string, string] => [{ kind: 'control.decide', ...base, dwarf: spec }, `Try ${task.id} again with ${spec}?`, again],
       accept: (): [CommandRequest, string, string] => [
         { kind: 'control.accept', ...base },
         `Take ${task.id} as it is?`,
@@ -162,13 +163,9 @@ function DecisionForm({ run, task, onSent }: AskProps) {
             </NativeSelect>
           )}
           {way === 'dwarf' && (
-            <Input
-              aria-label={`The model for ${task.id}`}
-              className="w-44 font-mono"
-              placeholder="e.g. opus:high"
-              value={spec}
-              onChange={(event) => setSpec(event.target.value)}
-            />
+            <OneModel what={task.id} value={spec} onChange={setSpec}>
+              Pick a model
+            </OneModel>
           )}
           <label htmlFor={`reason-${id}`} className="sr-only">
             Why

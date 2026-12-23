@@ -4,12 +4,16 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
+import { forgetSharedScan } from '@/lib/model-scan'
 import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
 import { renderPanel } from '@/test/panel'
+import { pickModel } from '@/test/pick-model'
 import { execution, runDetail, runSummary, task } from '@/test/runs'
 import NeedsYouPanel from './needs-you'
 
 afterEach(() => {
+  forgetSharedScan()
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
@@ -63,6 +67,7 @@ async function panel(values: Record<string, unknown> = {}) {
         return prepared(body)
       },
       'POST /app/commands/c1/run': { ...prepared({ kind: 'x' }), state: 'running' },
+      '/app/models': SCAN,
     },
   })
   return { h, bodies }
@@ -187,10 +192,11 @@ describe('Needs you', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
     await userEvent.click(within(d).getByRole('button', { name: 'Another model' }))
-    await userEvent.type(within(d).getByRole('textbox', { name: 'The model for retry-backoff' }), 'opus:high')
+    expect(within(d).getByRole('button', { name: 'Decide' })).toBeDisabled()
+    await pickModel(within(d).getByRole('button', { name: 'The model for retry-backoff' }), 'opus')
     await userEvent.click(within(d).getByRole('button', { name: 'Decide' }))
-    expect(await screen.findByText('Try retry-backoff again with opus:high?')).toBeInTheDocument()
-    expect(bodies.at(-1)).toMatchObject({ kind: 'control.decide', dwarf: 'opus:high', reason: 'Another model may get it' })
+    expect(await screen.findByText('Try retry-backoff again with opus:medium?')).toBeInTheDocument()
+    expect(bodies.at(-1)).toMatchObject({ kind: 'control.decide', dwarf: 'opus:medium', reason: 'Another model may get it' })
   })
 
   it('keeps an answer, a decision and evidence half written while another page shows', async () => {
