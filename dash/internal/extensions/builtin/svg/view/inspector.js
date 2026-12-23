@@ -216,7 +216,7 @@ export class Inspector {
 
   look(nodes) {
     const { studio, drawing } = this
-    const styles = stylesOf(drawing, studio.ground)
+    const styles = stylesOf(drawing, studio.under.now)
     const all = (name) => {
       const list = new Set(nodes.map((node) => styles.get(node, name)))
       return list.size === 1 ? [...list][0] : null
@@ -271,7 +271,7 @@ export class Inspector {
 
   text(nodes, one) {
     const { studio, drawing } = this
-    const styles = stylesOf(drawing, studio.ground)
+    const styles = stylesOf(drawing, studio.under.now)
     const title = `Words of ${studio.called()}`
     const same = (read) => {
       const all = new Set(nodes.map(read))

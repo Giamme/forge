@@ -52,7 +52,7 @@ export class Paint {
 
   // start is called before the controls are drawn: they read what is picked from here on.
   start(drawing, nodes) {
-    Object.assign(this, { drawing, nodes, leaves: leaves(nodes), styles: stylesOf(drawing, this.studio.ground) })
+    Object.assign(this, { drawing, nodes, leaves: leaves(nodes), styles: stylesOf(drawing, this.studio.under.now) })
   }
 
   // of lists those of them on which a property shows: a copy whose original says its own paint has none to give it.

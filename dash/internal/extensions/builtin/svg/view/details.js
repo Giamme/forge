@@ -11,6 +11,7 @@ import { colorList } from './colors.js'
 import { add, drop, keep, openTake, tidyAll } from './files.js'
 import { chooser } from './bring.js'
 import { BY, WAYS } from './gallery.js'
+import { betterFor } from './ground.js'
 import { both, inSizes, some } from './looks.js'
 import { exportMenu, homeMenu } from './menu.js'
 import { YOU } from './studio.js'
@@ -62,7 +63,7 @@ export class Details {
       </div>
       <div class="fd-scroll">
         ${both((scheme) => ({ library, entry, scheme }))}
-        ${drawing?.root && !drawing.problem ? inSizes(drawing, studio.ground) : nothing}
+        ${drawing?.root && !drawing.problem ? inSizes(drawing, facts?.better ?? studio.ground) : nothing}
         <div class="keys">
           <button type="button" class="fd-key" data-variant="primary" @click=${() => studio.attempt(() => studio.open(entry.path))}><fd-icon name="square-pen" size="14"></fd-icon>${readOnly ? 'Open' : 'Edit'}</button>
           <button type="button" class="fd-key" aria-haspopup="menu" ?disabled=${!drawing?.root || !!drawing.problem} @click=${(event) => studio.bridge.menu(event.currentTarget, exportMenu(studio, drawing, entry.path))}><fd-icon name="copy" size="14"></fd-icon>Copy as<fd-icon name="chevron-down" size="12"></fd-icon></button>
@@ -272,7 +273,7 @@ export class Details {
       </div>
       <div class="fd-scroll">
         ${both((scheme) => ({ text: take.text, scheme }))}
-        ${drawing.problem ? nothing : inSizes(drawing, studio.ground)}
+        ${drawing.problem ? nothing : inSizes(drawing, betterFor(take) ?? studio.ground)}
         <div class="keys">
           ${file
             ? html`<button type="button" class="fd-key" data-tip="Show it among the drawings" @click=${() => studio.show([take.kept])}><fd-icon name="check" size="14"></fd-icon>In the project</button>`

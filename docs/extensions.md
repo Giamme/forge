@@ -759,10 +759,11 @@ file, wherever the project keeps it. There is nothing to import or to export: th
 there, and what you or an AI change in it is a small change of that file, as if made by hand.
 
 **The gallery** has every drawing of the project on one wall, by folder, on a light ground, a dark one or a checkered
-one. A folder says what its drawings have in common, such as 24 pixels, lines 2 wide with round ends and the colour of
-the text, and marks the few that stand out: one press makes them as the many are. Mark several to recolour, resize,
-tidy, move or copy them at once, as one step. The pane beside the wall gives a drawing as code: the SVG itself, a
-React, Vue or Svelte component, a CSS class, a data address, an Android drawable, or a sprite of many.
+one. A drawing that would fade there, such as a logo with dark words on a dark ground, lies on the other one. A folder
+says what its drawings have in common, such as 24 pixels, lines 2 wide with round ends and the colour of the text, and
+marks the few that stand out: one press makes them as the many are. Mark several to recolour, resize, tidy, move or copy
+them at once, as one step. The pane beside the wall gives a drawing as code: the SVG itself, a React, Vue or Svelte
+component, a CSS class, a data address, an Android drawable, or a sprite of many.
 
 **The editor** opens with a press on **Edit it**: shapes, pen, pencil and text, points and curves, groups and layers,
 fills, gradients and lines, join, subtract, intersect and exclude, on a grid with an icon's keylines. A gradient is

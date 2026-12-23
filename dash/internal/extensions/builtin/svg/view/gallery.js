@@ -3,6 +3,7 @@
 import { html, live, nothing, render } from '../~kit/html.js'
 import { said } from '../doc/family.js'
 import { chooser } from './bring.js'
+import { betterFor } from './ground.js'
 import './look.js'
 import { SIZES, Wall } from './wall.js'
 
@@ -151,13 +152,17 @@ export class Gallery {
   }
 
   look(item) {
-    const { library, ground } = this.studio
+    const { library } = this.studio
     const facts = item.kind === 'drawing' ? library.known(item.entry) : null
+    // One that is lost in part on the ground of all lies on the other: here one looks for a drawing.
+    const on = item.kind === 'take' ? betterFor(item.take) : (facts?.better ?? null)
+    const scheme = on ?? this.studio.ground
     const wrong = facts?.problems.filter((one) => one.lamp !== 'info') ?? []
     const theirs = !!this.studio.theirs?.has(item.id)
     return {
+      on,
       theirs,
-      ground: html`${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme: ground } : { library, entry: item.entry, scheme: ground }}></svg-look>`}
+      ground: html`${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme } : { library, entry: item.entry, scheme }}></svg-look>`}
         ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'amber'} data-tip=${wrong[0].say}></fd-lamp>` : nothing}
         ${item.kind === 'take' || theirs ? html`<fd-icon class="by" name=${BY[item.take?.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}`,
       name: html`${item.kind === 'take' && this.studio.fileOf(item.take) ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}`,

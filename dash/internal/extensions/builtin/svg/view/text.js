@@ -71,7 +71,7 @@ export function editWords(canvas, key, { draft: fresh = null, at = null } = {}) 
   const node = drawing.get(key)
   const lines = node && (fresh ? [''] : linesOf(node))
   if (!lines) return node && studio.onpart?.(Math.max(0, partsOf(node).findIndex((part) => part.holder.key === at)))
-  const styles = stylesOf(drawing, studio.ground)
+  const styles = stylesOf(drawing, studio.under.now)
   const font = fontOf(drawing, node)
   const field = document.createElement('div')
   field.className = 'words'

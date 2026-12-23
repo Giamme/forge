@@ -198,7 +198,9 @@ describe('a command that fails', () => {
     const lines = COMMANDS.filter((c) => c.title.startsWith('Align'))
     expect(lines).toHaveLength(6)
     expect(lines.filter((c) => c.when(on.studio))).toEqual([])
-    expect(press(on.studio, { key: 'a', code: 'KeyA', altKey: true })).toBe(false)
+    // It stays Design's all the same: neither the app nor the browser gets it.
+    expect(press(on.studio, { key: 'a', code: 'KeyA', altKey: true })).toBe(true)
+    expect(on.board.undoes).toBeNull()
     on.studio.pick([{ frame: 'home' }, { frame: 'cart' }])
     expect(lines.every((c) => c.when(on.studio))).toBe(true)
   })

@@ -72,9 +72,9 @@ export class Canvas {
     const { zoom } = this.stage.at
     const { x, y } = this.stage.view(view.x, view.y)
     this.paper.style.cssText = `left: ${x}px; top: ${y}px; width: ${view.width * zoom}px; height: ${view.height * zoom}px`
-    this.el.dataset.ground = studio.ground
+    this.el.dataset.ground = studio.under.now
     this.el.toggleAttribute('data-checker', studio.checker)
-    this.scene.show(shown, { scheme: studio.ground, path, moves: studio.moves, hidden: studio.editing ? [studio.editing.key] : [] })
+    this.scene.show(shown, { scheme: studio.under.now, path, moves: studio.moves, hidden: studio.editing ? [studio.editing.key] : [] })
     studio.editing?.lay()
     this.over.draw()
   }

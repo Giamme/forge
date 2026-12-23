@@ -5,11 +5,13 @@ import { Steps } from '../~kit/steps.js'
 import * as acts from '../doc/acts.js'
 import { Aside } from '../doc/aside.js'
 import { Doc } from '../doc/doc.js'
+import { betterOn } from '../doc/inks.js'
 import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
 import { viewOf } from '../doc/measure.js'
 import { called, rename, selectorOf } from '../doc/names.js'
 import { Asks } from '../doc/asks.js'
 import { Takes } from '../doc/takes.js'
+import { Ground } from './ground.js'
 import { idle, soon } from './soon.js'
 
 export const YOU = 'You'
@@ -34,6 +36,7 @@ export class Studio {
     this.parts = new Set()
     this.frame = 0
     this.ground = 'light' // what the drawings are shown on
+    this.under = new Ground(this) // what the open one is shown on
     this.checker = false // whether the ground shows where they are see-through
     this.size = 104 // of a drawing in the gallery
     this.iconSize = 64 // of an icon of the set
@@ -233,6 +236,7 @@ export class Studio {
     if (went !== this.went) return doc
     this.leave()
     this.doc = doc
+    this.under.take(betterOn(doc.drawing), path)
     this.place = 'edit'
     this.marked = new Set([path])
     this.lead = path
