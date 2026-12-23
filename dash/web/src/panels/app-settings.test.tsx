@@ -3,9 +3,11 @@
 // notification; and the nav, which brings a section into view and opens forge's settings.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { onShowSection } from '@/lib/settings'
+import { KIND_LABELS } from '@/lib/notifications'
+import { onShowSection, SECTIONS, showSetting } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { notOnPage } from '@/test/settings'
 import { toast } from '@/components/ui/toast'
 import { usePalettes } from '@/theme/palettes'
 import AppSettingsPanel from './app-settings'
@@ -212,6 +214,51 @@ describe('the app settings', () => {
     stop()
     expect(scrolled).toHaveBeenCalledWith({ block: 'start' })
     expect(within(section).getByRole('heading', { name: 'Terminals' })).toHaveFocus()
+  })
+})
+
+describe('a setting one is led to', () => {
+  it('is there for each name the filter and the addresses know', async () => {
+    const h = await renderSettings()
+    h.event('notifications', { ...NOTES, kinds: Object.keys(KIND_LABELS).map((id) => ({ id, on: true })) })
+    expect(notOnPage(SECTIONS.flatMap((section) => section.settings))).toEqual([])
+  })
+
+  it('comes into view, has the focus, and is lit for a moment', async () => {
+    await renderSettings()
+    const row = document.querySelector<HTMLElement>('[data-setting-name=interface-size]')!
+    const scrolled = vi.fn()
+    row.scrollIntoView = scrolled
+    vi.useFakeTimers()
+    act(() => showSetting('interface-size'))
+    expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: 'center' })
+    expect(row).toHaveFocus()
+    expect(row).toHaveAttribute('data-lit')
+    act(() => vi.advanceTimersByTime(2000))
+    expect(row).not.toHaveAttribute('data-lit')
+    // a key is led to as well, and keeps its place among the keys
+    act(() => showSetting('quit-the-app'))
+    const quit = screen.getByRole('button', { name: 'Quit the app…' })
+    expect(quit).toHaveFocus()
+    expect(quit).not.toHaveAttribute('tabindex', '-1')
+    vi.useRealTimers()
+  })
+
+  it('is waited for while the page reads it, and given up when it does not come', async () => {
+    const h = await renderSettings()
+    const kinds = (...ids: string[]) => h.event('notifications', { ...NOTES, kinds: ids.map((id) => ({ id, on: true })) })
+    const named = (id: string) => document.querySelector(`[data-setting-name=${id}]`)
+    vi.useFakeTimers()
+    act(() => showSetting('verification-fails'))
+    kinds('needs-you', 'verification')
+    act(() => vi.advanceTimersByTime(100))
+    expect(named('verification-fails')).toHaveFocus()
+    act(() => showSetting('a-harness-update-is-ready'))
+    act(() => vi.advanceTimersByTime(6000))
+    kinds('needs-you', 'verification', 'harness-update')
+    act(() => vi.advanceTimersByTime(200))
+    expect(named('a-harness-update-is-ready')).not.toHaveFocus()
+    vi.useRealTimers()
   })
 })
 

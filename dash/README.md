@@ -91,7 +91,9 @@ get it and exits 127.
   V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click opens a link. Settings
   has the text size and how many lines each terminal keeps.
 - **Settings** (theme, pages, terminals) are kept in `<config home>/forge/dash/prefs.json`, saved
-  workspaces in `layouts.json` beside it. Both reach every open window.
+  workspaces in `layouts.json` beside it. Both reach every open window. A new setting is a row of
+  `web/src/panels/setting-parts.tsx` on its page and a name in `web/src/lib/settings.ts`, which the
+  sidebar's filter and the setting's address go by.
 
 ## The workbench
 

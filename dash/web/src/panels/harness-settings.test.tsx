@@ -3,10 +3,12 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TAB_SETTINGS } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { report } from '@/test/harnesses'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
+import { notOnPage } from '@/test/settings'
 import HarnessSettingsPanel from './harness-settings'
 
 afterEach(() => {
@@ -26,6 +28,11 @@ const sessions = () => within(screen.getByRole('region', { name: 'Your sessions'
 const updates = () => within(screen.getByRole('region', { name: 'Updates' }))
 
 describe('Harness defaults', () => {
+  it('has each setting that is found by name', async () => {
+    await show()
+    expect(notOnPage(TAB_SETTINGS.harnesses)).toEqual([])
+  })
+
   it('has a model for each harness of this machine, and names the ones that are not here', async () => {
     const m = await show({ 'terminal.launch.models': { claude: 'luna' } })
     expect(sessions().getAllByRole('combobox', { name: /^Model of a new/ })).toHaveLength(5)

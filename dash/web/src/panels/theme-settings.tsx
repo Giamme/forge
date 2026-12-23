@@ -10,11 +10,14 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/components/ui/toast'
 import { useKept } from '@/lib/kept'
 import { saveText } from '@/lib/save'
+import { settingId } from '@/lib/settings'
+import { cn } from '@/lib/utils'
 import { BUILT_IN, colours, DEFAULT_PALETTE, leftOut, nameOf, newId, newName, resolved, SHARED_TOKENS, sharedValue, usePalettes, type ThemeDef } from '@/theme/palettes'
 import { draftOf, type Draft } from '@/theme/draft'
 import { sameTheme } from '@/theme/quick'
 import { themeFromFile, themeText } from '@/theme/schema'
 import { shownMode, useTheme } from '@/theme/theme'
+import { LIT } from './setting-shown'
 import { ThemeCards } from './theme-cards'
 import { ThemeEditor } from './theme-editor'
 import { FolderThemes, MakeWithAI } from './theme-more'
@@ -133,7 +136,7 @@ export function ThemeSettings() {
           }}
         />
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div data-setting-name={settingId('Customise a theme')} className={cn('flex flex-wrap items-center gap-1.5', LIT, 'before:-inset-y-2')}>
         {!draft && (
           <Button variant="outline" size="sm" onClick={customise}>
             <Icon name="sliders" size={13} />

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { SCAN } from '@/test/models'
 import type { Profile, Routing } from './setup'
-import { harnessFor, lackOf, listed, profileWords } from './profile-words'
+import { harnessFor, lackOf, profileWords } from './profile-words'
 
 const profile = (routing: Routing): Profile => ({ name: 'p', level: 'builtin', default: false, body: { routing } })
 const BALANCED = profile({
@@ -32,10 +32,6 @@ describe('a profile in words', () => {
 
   it('has no words for a profile with no models', () => {
     expect(profileWords({ name: 'p', level: 'user', default: false })).toEqual({ writes: '', rest: '' })
-  })
-
-  it('joins words as one says them', () => {
-    expect([listed([]), listed(['a']), listed(['a', 'b']), listed(['a', 'b', 'c'], 'or')]).toEqual(['', 'a', 'a and b', 'a, b or c'])
   })
 })
 

@@ -15,7 +15,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
-import { isModelKey, isProviderKey, isSet, knownOf, problemOf, rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit, type Group, type Known } from '@/lib/config'
+import { isModelKey, isProviderKey, isSet, knownOf, problemOf, REPO_SETTINGS, rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit, type Group, type Known } from '@/lib/config'
 import { useKept } from '@/lib/kept'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { cn, shellWord } from '@/lib/utils'
@@ -66,10 +66,10 @@ export default function ForgeConfigPanel() {
   const change = { project: root, known: knownOf(show.value), onChanged: changed }
   const own = shown.filter((row) => row.group === 'repo')
   return (
-    <SettingsColumn slot="forge-config" data-scroll-key="forge-config">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="m-0 min-w-0 flex-1 basis-[300px] text-[12.5px] leading-[18px] text-muted-foreground">
-          What <span className="mono-meta text-ink-2">forge config show</span> prints. A change shows its command first; it runs when you say so.
+    <SettingsColumn slot="forge-config" data-scroll-key="forge-config" onMissing={() => setWhich('all')}>
+      <div className="-mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <p className="m-0 min-w-0 flex-1 basis-[300px] text-body text-muted-foreground">
+          What <span className="mono-value text-ink-2">forge config show</span> prints, in words.
         </p>
         <Choices
           label="Show"
@@ -105,7 +105,7 @@ export default function ForgeConfigPanel() {
           <KeyRow key={`${asked}:${row.id}`} row={row} {...change} />
         ))}
         {own.length === 0 && (
-          <SettingsNote className="text-muted-foreground">
+          <SettingsNote instead={REPO_SETTINGS}>
             {asked ? 'It sets none of them.' : choices.length ? 'Pick one to read and change its verify and setup commands.' : 'A repository forge ran in shows here.'}
           </SettingsNote>
         )}
@@ -179,7 +179,7 @@ function KeyRow({ row, ...change }: { row: ConfigRow } & Change) {
         )}
       </SettingRow>
       {open && texts.length > 0 && (
-        <div className="grid gap-x-4 gap-y-3 border-t border-rule bg-module-2 px-4 py-3 @min-[640px]/settings:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+        <div className="mb-3 grid gap-x-4 gap-y-3 rounded-key bg-module-2 px-3.5 py-3 @min-[640px]/settings:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
           {texts.map((edit) => (
             <TextEdit key={edit.key} edit={edit} named={choice} {...change} onSet={(value) => set(edit, value, () => setOpen(false))} />
           ))}

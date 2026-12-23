@@ -1,12 +1,14 @@
 // forge configuration (H7, board 20 right): every key `forge config show` prints, in words, with who set it; a
 // choice that asks at once and a text written in place, both with the command they run; values from the environment
 // shown and never edited; and the default profile.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
-import { problemOf } from '@/lib/config'
+import { GATES, problemOf } from '@/lib/config'
+import { showSetting, TAB_SETTINGS } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { notOnPage } from '@/test/settings'
 import ForgeConfigPanel from './forge-config'
 
 afterEach(() => {
@@ -97,6 +99,11 @@ const picked = (key: string) =>
     .map((b) => b.textContent)
 
 describe('forge configuration', () => {
+  it('has each setting that is found by name', async () => {
+    await show({ 'config.project': 'p1' }, { ...SHOW, decide: { ...SHOW.decide, gates: Object.fromEntries(GATES.map((name) => [name, gate('off')])) } })
+    expect(notOnPage(TAB_SETTINGS.forge)).toEqual([])
+  })
+
   it('lists every key in words, with its value and who set it', async () => {
     await show()
     expect(row('repo.verify')).toHaveTextContent(/^Verify command\s*repo\.verify/)
@@ -124,6 +131,25 @@ describe('forge configuration', () => {
     h.comeBack()
     await screen.findByRole('region', { name: 'Every run' })
     expect(document.querySelector('[data-key="retro"]')).toBeNull() // the choice is kept
+  })
+
+  it('shows a setting one is led to, also one that is not set while only the set ones show', async () => {
+    await show()
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    act(() => showSetting('model-of-the-brief'))
+    await waitFor(() => expect(row('brief.model').firstElementChild).toHaveFocus())
+    expect(screen.getByRole('button', { name: /^All\s*\d+$/ })).toHaveAttribute('aria-pressed', 'true')
+    // a set one is there already
+    fireEvent.click(screen.getByRole('button', { name: /^Set\s*\d+$/ }))
+    act(() => showSetting('verify-command'))
+    expect(row('repo.verify').firstElementChild).toHaveFocus()
+    expect(screen.getByRole('button', { name: /^Set\s*\d+$/ })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it("leads to the choice of a repository for a repository's setting while none is picked", async () => {
+    await show({})
+    act(() => showSetting('verify-command'))
+    expect(group('A repository’s own').getByText(/^Pick one to read and change/)).toHaveFocus()
   })
 
   it("writes a repository's key in place with the command it runs, and reads the configuration again after", async () => {

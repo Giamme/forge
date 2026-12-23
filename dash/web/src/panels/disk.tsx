@@ -4,7 +4,6 @@
 // review snapshots and log copies (`forge runs compact --all --logs`, or `--repo DIR` for one project) after its dry
 // run said what it frees.
 import { useMemo, useState, type ReactNode } from 'react'
-import { CommandLine } from '@/components/command-line'
 import { CopyKey } from '@/components/copy-key'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -16,7 +15,6 @@ import { useProjects, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { ago, useNow } from '@/lib/time'
-import { cn } from '@/lib/utils'
 import { projectHref, runHref } from '@/workbench/pages'
 import { KeptModels } from './extension-models'
 import { AddressLink } from './home-parts'
@@ -76,10 +74,10 @@ export default function DiskPanel() {
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-0.5">
             <p className="m-0 flex items-baseline gap-2 text-ink-strong">
-              <span className="font-mono text-[26px] leading-8 font-semibold">{data ? view.humanBytes(view.summary(data).total) : '—'}</span>
-              <span className="text-[13px] text-ink-2">on disk</span>
+              <span className="text-[26px] leading-8 font-semibold tabular-nums">{data ? view.humanBytes(view.summary(data).total) : 'Not measured'}</span>
+              {data && <span className="text-[13px] text-ink-2">on disk</span>}
             </p>
-            <p role="status" className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">
+            <p role="status" className="m-0 text-body text-muted-foreground">
               {measuring ? (
                 <Measuring progress={answer.progress} again={!!data} />
               ) : data ? (
@@ -126,17 +124,12 @@ function Measuring({ progress, again }: { progress?: { done: number; of: number 
 function CanGo({ bytes, view, onCompact }: { bytes: number; view: StorageView; onCompact(): void }) {
   if (bytes <= 0) return <p className="m-0 text-[13px] text-ink-2">Nothing can go now: every finished run is packed.</p>
   return (
-    <div className="flex flex-col gap-2.5 rounded-panel border border-rule-2 bg-module-2 px-4 py-3">
-      <p className="m-0 text-[13px] text-ink-2">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-key bg-module-2 px-3.5 py-3">
+      <p className="m-0 min-w-0 flex-1 basis-[300px] text-body text-ink-2">
         <span className="font-semibold text-ink-strong">About {view.humanBytes(bytes)} can go</span> by packing the review snapshots and the logs of finished runs. Every run stays
         viewable.
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1 basis-[260px]">
-          <CommandLine command="forge runs compact --all --logs" />
-        </div>
-        <Button onClick={onCompact}>Compact</Button>
-      </div>
+      <Button onClick={onCompact}>Compact</Button>
     </div>
   )
 }
@@ -145,16 +138,16 @@ function CanGo({ bytes, view, onCompact }: { bytes: number; view: StorageView; o
 // a key at the end. The bar says the size again, so it is for the eye only.
 function Line({ name, note, title, of, size, end }: { name: ReactNode; note?: ReactNode; title?: string; of: number; size: string; end?: ReactNode }) {
   return (
-    <li title={title} className="flex min-h-10 items-center gap-3 border-b border-rule px-4 py-1.5 last:border-b-0">
+    <li title={title} className="flex min-h-11 items-center gap-4 border-b border-rule py-1.5 last:border-b-0">
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-[13px] text-ink-strong">{name}</span>
         {note && <span className="truncate text-[12px] text-muted-foreground">{note}</span>}
       </span>
-      <span aria-hidden="true" className="h-2 w-[clamp(48px,22cqw,190px)] flex-none overflow-hidden rounded-[2px] bg-rule">
-        <span className="block h-full min-w-0.5 rounded-[2px] bg-muted-foreground" style={{ width: `${100 * of}%` }} />
+      <span aria-hidden="true" className="h-1.5 w-[clamp(48px,22cqw,190px)] flex-none overflow-hidden rounded-full bg-rule">
+        <span className="block h-full min-w-1 rounded-full bg-muted-foreground" style={{ width: `${100 * of}%` }} />
       </span>
-      <span className="w-[62px] flex-none text-right mono-value text-ink-strong">{size}</span>
-      {end !== undefined && <span className="flex w-[84px] flex-none justify-end text-right mono-meta text-muted-foreground">{end}</span>}
+      <span className="w-[62px] flex-none text-right text-[13px] text-ink-strong tabular-nums">{size}</span>
+      {end !== undefined && <span className="flex w-[68px] flex-none justify-end text-right text-[12px] text-muted-foreground tabular-nums">{end}</span>}
     </li>
   )
 }
@@ -273,9 +266,9 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
       {home && (
         <ul aria-labelledby="disk-home-title" className="m-0 list-none p-0">
           {view.homeParts(home).map((part) => (
-            <li key={part.key} className={cn('flex min-h-9 items-center gap-3 border-b border-rule px-4 py-1 last:border-b-0')}>
+            <li key={part.key} className="flex min-h-9 items-center gap-3 border-b border-rule py-1 last:border-b-0">
               <span className="min-w-0 flex-1 text-[13px] text-ink">{sentence(part.label)}</span>
-              <span className="mono-value text-ink-strong">{view.humanBytes(part.bytes)}</span>
+              <span className="text-[13px] text-ink-strong tabular-nums">{view.humanBytes(part.bytes)}</span>
             </li>
           ))}
         </ul>

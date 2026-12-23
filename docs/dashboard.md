@@ -514,13 +514,14 @@ cannot.
 ## Settings
 
 Settings has four pages, each a column of groups. Every setting says what it does, and one you changed
-has a key beside it that puts it back.
+has a key beside it that puts it back. The sidebar's filter finds a setting by its name, by another word for it
+(zoom, scrollback) or by forge's key for it (`brief.model`), and leads to that very setting.
 
 - **The app**: Appearance (light, dark or as the system is, interface size from 75% to 125%, 90%
   by default, which Ctrl +, Ctrl − and Ctrl 0 also change; less motion), Themes, Permissions
   (read-only), Terminals, Notifications, Pages (one arrangement per project; the locked pages, each with
-  Unlock), Keyboard (every key), and About (which forge the app found, the first-launch setup again, and
-  Quit).
+  Unlock), Keyboard (every key), and About (which forge the app found, where its settings are kept, the
+  first-launch setup and the tour again, and Quit).
 - **forge configuration**: every key of `forge config` in words, with who set it, for this machine or for
   one repository. A change shows its command first.
 - **Harness defaults**: the model and the folder a session starts with, one harness at a time, and the
@@ -529,8 +530,9 @@ has a key beside it that puts it back.
   **Compact** packs what finished runs keep of their reviews and their logs, after a dry run that says how
   much each gives back.
 
-Each group has an address (`#/settings/<section>`), and the sidebar's filter finds a setting by its name.
-The app keeps its settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.
+Each group and each setting has an address: `#/settings/terminals`, `#/settings/terminals?setting=text-size`.
+The app keeps its settings in `<config home>/forge/dash/prefs.json`, where a setting has the key that shows when
+you point at it, and every open window follows a change.
 
 ### Themes
 

@@ -49,11 +49,11 @@ function Sessions({ report }: { report: Report }) {
       )}
       {here.length === 0 && <SettingsNote>No harness was found on this machine.</SettingsNote>}
       {others.length > 0 && (
-        <SettingsNote className="text-muted-foreground">
+        <SettingsNote>
           Not on this machine: {listed(others)}. <TextLink href="#/library/harnesses/marketplace">Install one</TextLink>
         </SettingsNote>
       )}
-      <SettingsNote className="text-muted-foreground">
+      <SettingsNote>
         forge’s own agents do not use these: the profile of a run names their models. <TextLink href="#/library/models/profiles">Profiles</TextLink>
       </SettingsNote>
     </SettingsGroup>

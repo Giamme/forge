@@ -2,13 +2,9 @@
 // lacks on this machine: the models that do not run here, and the harnesses that run them.
 import { harnessOf, hereOf, poolOf, usableHere, type ModelScan, type Pool } from './profile-draft'
 import { TIERS, type Profile } from './setup'
+import { listed } from './words'
 
 const HARD: Record<(typeof TIERS)[number], string> = { low: 'easy', medium: 'medium', high: 'hard' }
-
-// listed joins words as one says them: a, b and c.
-export function listed(words: string[], last = 'and'): string {
-  return words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} ${last} ${words[words.length - 1]}`
-}
 
 // modelName is the model of a spec as one says it: its alias, or the end of an id that names a provider.
 export function modelName(spec: string): string {
