@@ -30,8 +30,9 @@ bodies, cut one out of another, or have them run into one another like clay. Eac
 still move the hole. Copies in a row, round a circle or in a mirror stay one object.
 
 **Give it a look.** 44 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
-how clear, or lay a picture of the project over it. Six kinds of light all around, and lamps, spots and suns of your
-own. Hold still for a moment, and the shadows turn soft.
+how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
+is on. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
+turn soft.
 
 **Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in
 the timeline, or record: move the time, move the part. A model can have many clips, each with a name. On the first page
