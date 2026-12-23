@@ -480,6 +480,17 @@ p[aria-busy='true']::before {
   }
 }
 
+/* The words of a menu stand in one column: where one entry has an icon or a tick in front, the others keep its place free.
+   An entry that draws its tick by hand has its place already (data-slot=menu-tick). */
+@utility one-column {
+  &:has([data-slot='dropdown-menu-item'] > :is(svg, [data-slot='menu-tick']), [data-slot='dropdown-menu-checkbox-item'], [data-slot='dropdown-menu-radio-item']) {
+    [data-slot='dropdown-menu-item']:not(:has(> :is(svg, [data-slot='menu-tick'], [data-slot='lamp']))),
+    [data-slot='dropdown-menu-sub-trigger']:not(:has(> svg ~ svg, > [data-slot='menu-tick'])) {
+      padding-left: 30px;
+    }
+  }
+}
+
 /* High contrast (a setting of Windows) draws no fill, no ring and no shadow of a page's own. What is on has an outline
    there, and what has the keys a wider one around it (the base layer's, which wins as an important rule). */
 @utility on-in-contrast {

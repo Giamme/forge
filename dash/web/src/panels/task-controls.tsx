@@ -545,8 +545,8 @@ function AgentPicker({
   return (
     <Labelled label={role === 'dwarf' ? 'Agent of its dwarf' : 'Agent of its reviewer'} htmlFor={field}>
       <NativeSelect id={field} size="sm" value={value} onChange={(event) => pick(event.target.value)}>
-        <NativeSelectOption value="inherit">the plan's ({state.plan ?? 'none'})</NativeSelectOption>
-        <NativeSelectOption value="none">none</NativeSelectOption>
+        <NativeSelectOption value="inherit">The plan's ({state.plan ?? 'none'})</NativeSelectOption>
+        <NativeSelectOption value="none">None</NativeSelectOption>
         {value !== 'inherit' && value !== 'none' && !offered.some((a) => a.name === value) && (
           <NativeSelectOption value={value}>{value} (kept in the plan)</NativeSelectOption>
         )}
@@ -565,9 +565,9 @@ function AgentPicker({
 }
 
 const ROLE_CHOICES: { value: '' | Role; text: string }[] = [
-  { value: '', text: 'both' },
-  { value: 'dwarf', text: 'the dwarf' },
-  { value: 'qa', text: 'the reviewer' },
+  { value: '', text: 'Both' },
+  { value: 'dwarf', text: 'The dwarf' },
+  { value: 'qa', text: 'The reviewer' },
 ]
 
 function Skills({ controls, run, task, change }: PartProps) {

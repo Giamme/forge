@@ -11,7 +11,7 @@
 // how it ended, with a key to what it made. A command of several steps (a harness update: the update, the harness started once,
 // forge doctor) shows one line per step and marks the one running. An update that waits for the sessions
 // and agents using its harness says which, and can stop waiting before it ran.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Words } from '@/components/command-line'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Problem } from '@/components/problem'
@@ -396,7 +396,6 @@ function CommandDialog({
               variant={ask.destructive && !isDryStep ? 'destructive' : 'default'}
               disabled={!canRun}
               onClick={confirm}
-              onKeyDown={notHeld}
               data-slot="command-dialog-action"
             >
               {isDryStep ? 'Dry run' : ask.action}
@@ -407,7 +406,7 @@ function CommandDialog({
               Stop waiting
             </Button>
           )}
-          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)} onKeyDown={notHeld}>
+          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)}>
             {started ? 'Close' : 'Cancel'}
           </Button>
           <span className="flex-1" />
@@ -417,8 +416,6 @@ function CommandDialog({
     </AlertDialog>
   )
 }
-
-const notHeld = (event: KeyboardEvent) => event.key === 'Enter' && event.repeat && event.preventDefault()
 
 // Command is a command as it will run: the exact line on glass, and what it reads on its input.
 function Command({ state, label, copy = false }: { state: CommandState; label: string; copy?: boolean }) {

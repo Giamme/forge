@@ -300,14 +300,14 @@ describe('Terminals: the launcher and the session list', () => {
     m.event('harnesses', report())
     m.send('runs', RUNS)
     // The installed harnesses (antigravity is not), then a plain shell, which needs no model.
-    expect(options(select(/^Open/))).toEqual(['codex', 'claude', 'openclaude', 'opencode', 'grok', 'plain shell'])
+    expect(options(select(/^Open/))).toEqual(['codex', 'claude', 'openclaude', 'opencode', 'grok', 'Plain shell'])
     expect(select(/^Open/)).toHaveValue('shell')
     expect(within(form()).queryByRole('combobox', { name: /^Model/ })).not.toBeInTheDocument()
     // The folders forge's runs worked in, the most recent first.
     expect(options(select(/^In/))).toEqual(['Home folder', 'forge', 'catalog'])
     await userEvent.selectOptions(select(/^Open/), 'codex')
     await userEvent.selectOptions(select(/^In/), '/src/forge')
-    expect(options(select(/^Model/))).toEqual(['its default', 'sol', 'luna'])
+    expect(options(select(/^Model/))).toEqual(['Its default', 'sol', 'luna'])
     await userEvent.selectOptions(select(/^Model/), 'sol')
     await userEvent.click(within(form()).getByRole('button', { name: 'Open' }))
     await waitFor(() => expect(panes()).toEqual(['codex · sol']))

@@ -121,7 +121,7 @@ function OpenOne({ store }: { store: WorkbenchStore }) {
                     aria-label={`Model of the ${found.id} session`}
                     value={model}
                     onChange={(event) => setModels({ ...models, [found.id]: event.target.value })}
-                    className="font-mono"
+                    className={cn(model && 'font-mono')}
                   >
                     <NativeSelectOption value="">Its default model</NativeSelectOption>
                     {found.models.map((row) => (

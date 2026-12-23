@@ -248,6 +248,43 @@ async function axeCheck(where, { notices = false } = {}) {
     reported.add(key)
     fail(`${where}: axe ${v.impact} ${v.id} (${v.help})\n      ${v.nodes.join('\n      ')}`)
   }
+  await clearOfTheEdge(where)
+}
+
+// clearOfTheEdge: the words of a question, a sheet or a card stand clear of the edge of their box. A title without its
+// padding is no fault to axe, and a test of the part has no pixels to see it by.
+async function clearOfTheEdge(where) {
+  const stuck = await page.evaluate(() => {
+    const shown = (one) => one.checkVisibility({ visibilityProperty: true, opacityProperty: true })
+    const box = [...document.querySelectorAll('[data-slot=alert-dialog-content], [data-slot=dialog-content], [data-slot=popover-content]')].filter(shown).at(-1)
+    if (!box) return []
+    const edge = box.getBoundingClientRect()
+    const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+    const out = []
+    for (let text; (text = words.nextNode()); ) {
+      if (!text.data.trim() || !shown(text.parentElement) || text.parentElement.closest('.sr-only')) continue
+      const range = document.createRange()
+      range.selectNode(text)
+      const at = range.getBoundingClientRect()
+      const [left, top] = [at.left - edge.left, at.top - edge.top]
+      if (left < 6 || top < 6) out.push(`“${text.data.trim().slice(0, 40)}” is ${Math.round(left)} from the left and ${Math.round(top)} from the top`)
+    }
+    return out
+  })
+  if (stuck.length) fail(`${where}: words at the edge of their box: ${stuck.slice(0, 4).join('; ')}`)
+}
+
+// oneColumn: the words of the menu that is open begin in one line, whatever stands in front of them.
+async function oneColumn(where) {
+  const starts = await page.evaluate(() =>
+    [...[...document.querySelectorAll('[role=menu]')].at(-1).querySelectorAll('[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio]')].map((entry) => {
+      const range = document.createRange()
+      range.selectNode(document.createTreeWalker(entry, NodeFilter.SHOW_TEXT).nextNode())
+      return { at: range.getBoundingClientRect().left, says: entry.textContent.trim() }
+    }),
+  )
+  const off = starts.filter(({ at }) => Math.abs(at - starts[0].at) > 1)
+  if (off.length) fail(`${where}: ${off.map(({ at, says }) => `“${says}” by ${Math.round(at - starts[0].at)}`).join(', ')} beside the words of “${starts[0].says}”`)
 }
 
 const unringed = new Set()
@@ -500,6 +537,13 @@ try {
   await page.waitForFunction((key) => window.location.hash.startsWith(`#/runs/${key}/`), picked.key)
 
   // --- A confirm dialog: a handoff note, shown as the command it runs, then cancelled. ---
+  // --- A menu of ticks with an entry that has none, then a dialog. ---
+  await page.getByRole('tab', { name: 'Tasks' }).click()
+  await page.getByRole('button', { name: /^Columns/ }).first().click()
+  await page.getByRole('menuitem', { name: 'Reset columns' }).waitFor()
+  await still(page)
+  await oneColumn('the menu of the columns')
+  await page.keyboard.press('Escape')
   step('opening a confirm dialog')
   await page.getByRole('tab', { name: 'Controls' }).click()
   const noteField = page.getByPlaceholder('What the next session should know')
@@ -563,6 +607,20 @@ try {
   }
   await brokenPanels('the Terminals area')
 
+  // --- The question before the app quits: with a terminal that would end, the keys are on Cancel. ---
+  await page.getByRole('button', { name: /^Search or go to/ }).click()
+  await page.getByRole('dialog', { name: 'Search or run a command' }).waitFor()
+  await page.keyboard.type('quit the app')
+  await page.getByRole('option', { name: /^Quit the app/ }).waitFor()
+  await page.keyboard.press('Enter')
+  const quitting = page.getByRole('alertdialog', { name: 'Quit the app?' })
+  await quitting.waitFor()
+  await axeCheck('the question before the app quits')
+  const first = await page.evaluate(() => document.activeElement?.textContent?.trim())
+  if (first !== 'Cancel') fail(`as the app asks whether to quit, the keys are on “${first}”, not on Cancel`)
+  await page.keyboard.press('Escape')
+  await quitting.waitFor({ state: 'hidden' })
+
   // --- Twelve tiles in one view (Z20): each typed into, then retiled; no keystroke lost, none blank. ---
   step('twelve terminal tiles')
   const opened = await page.evaluate(async () => {
@@ -624,6 +682,9 @@ try {
   await brokenPanels('the Review desk')
   await axeCheck('the Review desk')
   await page.getByRole('button', { name: 'More for this page' }).click()
+  await page.getByRole('menuitem', { name: 'Rename…' }).waitFor()
+  await still(page)
+  await oneColumn("the page's menu")
   await page.getByRole('menuitem', { name: 'Rename…' }).click()
   const naming = page.getByRole('alertdialog', { name: 'Rename' })
   await naming.getByRole('textbox', { name: 'Name' }).fill('E2E desk')

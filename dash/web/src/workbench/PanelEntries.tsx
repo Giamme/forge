@@ -40,7 +40,9 @@ export function PanelEntries({ panel, tabs = [] }: { panel: IDockviewPanel; tabs
             <DropdownMenuLabel>Tabs here</DropdownMenuLabel>
             {tabs.map((tab) => (
               <DropdownMenuItem key={tab.id} onClick={() => tab.api.setActive()}>
-                <span className="w-3.5 flex-none">{tab.id === panel.id && <Icon name="check" size={13} />}</span>
+                <span data-slot="menu-tick" className="w-3.5 flex-none">
+                  {tab.id === panel.id && <Icon name="check" size={14} />}
+                </span>
                 {nameOfPanel(tab)}
               </DropdownMenuItem>
             ))}

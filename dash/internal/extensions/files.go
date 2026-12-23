@@ -943,7 +943,7 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	if watched {
 		return answer, nil
 	}
-	w.look() // before the lock: a project may be large
+	w.look(m.ended) // before the lock: a project may be large
 	m.mu.Lock()
 	if again() {
 		m.mu.Unlock()
@@ -964,22 +964,24 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		delete(m.watches, mine[0])
 	}
 	m.watches[k] = w
-	start := !m.watching
-	m.watching = true
-	m.mu.Unlock()
-	if start {
-		go m.lookAtFolders()
+	if !m.watching && m.ended.Err() == nil {
+		m.watching = true
+		m.looks.Go(m.lookAtFolders)
 	}
+	m.mu.Unlock()
 	return answer, nil
 }
 
 // look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
-// look. Only one goroutine at a time looks.
-func (w *folderWatch) look() []string {
+// look. Only one goroutine at a time looks. Once ctx is done it tells nothing.
+func (w *folderWatch) look(ctx context.Context) []string {
 	var now map[string]string
 	if w.kinds != nil {
 		began := time.Now()
-		entries, _ := listKinds(context.Background(), w.root, "", "", w.kinds)
+		entries, _ := listKinds(ctx, w.root, "", "", w.kinds)
+		if ctx.Err() != nil {
+			return nil
+		}
 		now = make(map[string]string, len(entries))
 		for _, f := range entries {
 			now[f.Path] = strconv.FormatInt(f.Modified, 10) + "/" + strconv.FormatInt(f.Size, 10)
@@ -1038,12 +1040,17 @@ func snapshot(root string) map[string]string {
 }
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
-// is on. A whole project is looked at less often, beside the others. One that no page listens to rests: what
-// changes there meanwhile is told with the first look after a page listens again.
+// is on, until the app stops. A whole project is looked at less often, beside the others. One that no page listens to
+// rests: what changes there meanwhile is told with the first look after a page listens again.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
-	for range ticker.C {
+	for {
+		select {
+		case <-m.ended.Done():
+			return
+		case <-ticker.C:
+		}
 		heard := func(string) bool { return true }
 		if m.opts.Listeners != nil {
 			listeners := m.opts.Listeners()
@@ -1075,7 +1082,7 @@ func (m *Manager) lookAtFolders() {
 		m.mu.Unlock()
 		for _, w := range watches {
 			tell := func() {
-				paths := w.look()
+				paths := w.look(m.ended)
 				m.mu.Lock()
 				w.looking = false
 				m.mu.Unlock()
@@ -1086,7 +1093,7 @@ func (m *Manager) lookAtFolders() {
 				}
 			}
 			if w.kinds != nil {
-				go tell()
+				m.looks.Go(tell)
 			} else {
 				tell()
 			}

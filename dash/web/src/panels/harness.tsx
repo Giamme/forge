@@ -273,7 +273,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
           </>
         )}
         {(action?.source || entry) && (
-          <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-body">
+          <p className="m-0 flex flex-wrap gap-x-4 gap-y-2 text-body">
             {action?.source && <Source href={action.source}>Where this command comes from</Source>}
             {entry && <Source href={entry.docs.url}>{entry.docs.title}</Source>}
           </p>
