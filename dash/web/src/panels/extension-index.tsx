@@ -17,10 +17,10 @@ import { message } from './use-extension'
 // How many extensions the index lists before it is worth a field to find one.
 const FIND_FROM = 8
 
-export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boolean; onClose: () => void; onInstalled: (e: Extension) => void }) {
+export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { extensions: Extension[]; readOnly: boolean; onClose: () => void; onInstalled: (e: Extension) => void }) {
   const store = useCommands()
   const [index, setIndex] = useState<ExtensionIndex | null>(null)
-  const [state, setState] = useState<{ busy?: string; error?: string }>({ busy: 'read' })
+  const [state, setState] = useState<{ busy?: string; error?: string; about?: string }>({ busy: 'read' }) // about: the one that could not be installed
   const [find, setFind] = useState('')
   const read = async () => {
     setState({ busy: 'read' })
@@ -53,7 +53,7 @@ export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boo
       refreshExtensions()
       way.go(() => onInstalled(e), `${entry.name} is installed: read what it asks for`)
     } catch (error) {
-      setState({ error: message(error) })
+      setState({ error: message(error), about: entry.id })
       way.failed(`${entry.name} was not installed`, message(error))
     }
   }
@@ -78,14 +78,23 @@ export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boo
         </p>
       )}
       {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read now ({index.note}); this is the copy kept from earlier.</p>}
-      <Failure>{state.error}</Failure>
+      <Failure>{!state.about && state.error}</Failure>
       {index && all.length === 0 && <p className="m-0 text-body text-ink-2">The index lists no extension yet.</p>}
       {all.length >= FIND_FROM && <Input aria-label="Find in the index" placeholder="Find by name or by what it does" value={find} onChange={(event) => setFind(event.target.value)} className="max-w-96" />}
       {all.length > 0 && !shown.length && <p className="m-0 text-body text-ink-2">Nothing in the index has those words.</p>}
       {shown.length > 0 && (
         <ul className="m-0 flex list-none flex-col p-0">
           {shown.map((entry) => (
-            <Entry key={entry.id} entry={entry} busy={state.busy} off={readOnly ? 'The app is read-only: it installs no extension.' : undefined} onInstall={() => void install(entry)} />
+            <Entry
+              key={`${entry.id} ${entry.repo}`}
+              entry={entry}
+              here={extensions.find((e) => e.key === entry.installed)}
+              busy={state.busy}
+              error={state.about === entry.id ? state.error : undefined}
+              off={readOnly ? 'The app is read-only: it installs no extension.' : undefined}
+              onInstall={() => void install(entry)}
+              onGo={onInstalled}
+            />
           ))}
         </ul>
       )}
@@ -95,7 +104,20 @@ export function IndexBrowser({ readOnly, onClose, onInstalled }: { readOnly: boo
 
 const short = (commit: string) => commit.slice(0, 7)
 
-function Entry({ entry, busy, off, onInstall }: { entry: IndexEntry; busy?: string; off?: string; onInstall: () => void }) {
+// standing says how the extension of this name that is installed stands to the index's.
+const standing = (entry: IndexEntry) => (entry.current ? 'installed' : entry.elsewhere ? 'installed from elsewhere' : 'installed, and the index has an update')
+
+interface EntryProps {
+  entry: IndexEntry
+  here?: Extension // the installed one with its id
+  busy?: string
+  error?: string
+  off?: string
+  onInstall: () => void
+  onGo: (e: Extension) => void
+}
+
+function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
   const name = entry.name || entry.id
   const asks = cardLines({ permissions: entry.permissions ?? {} })
   const changes = entry.changes ?? []
@@ -104,9 +126,16 @@ function Entry({ entry, busy, off, onInstall }: { entry: IndexEntry; busy?: stri
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-item text-ink-strong">{name}</span>
         {entry.version && <Badge>{entry.version}</Badge>}
-        <span className="ml-auto flex items-center">
+        <span className="ml-auto flex items-center gap-2.5">
           {entry.installed ? (
-            <span className="mono-meta text-muted-foreground">{entry.current ? 'installed' : 'installed, another commit'}</span>
+            <>
+              <span className="text-body text-muted-foreground">{standing(entry)}</span>
+              {here && (
+                <Button size="sm" variant="ghost" aria-label={`Go to ${name}`} onClick={() => onGo(here)}>
+                  Go to it
+                </Button>
+              )}
+            </>
           ) : (
             <Button size="sm" variant="outline" disabled={!!busy || !!off} title={off} onClick={onInstall}>
               {busy === entry.id ? 'Installing…' : 'Install…'}
@@ -114,6 +143,7 @@ function Entry({ entry, busy, off, onInstall }: { entry: IndexEntry; busy?: stri
           )}
         </span>
       </div>
+      <Failure>{error}</Failure>
       {entry.about && <p className="m-0 max-w-[76ch] text-body text-pretty text-ink-2">{entry.about}</p>}
       <ul aria-label={`What ${name} asks for`} className="m-0 flex max-w-[76ch] list-disc flex-col gap-0.5 pl-5 text-body text-ink-2 marker:text-muted-foreground">
         {asks.map((line) => (

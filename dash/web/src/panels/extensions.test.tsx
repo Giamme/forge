@@ -97,6 +97,34 @@ describe('from the index', () => {
     expect(screen.getByRole('region', { name: 'Tagger asks to' })).toBeInTheDocument()
   })
 
+  it('says how an installed one stands to it, and goes to its page', async () => {
+    const own = (id: string) => extension({ key: `user:${id}`, id, name: id, state: 'on' })
+    const listed = (id: string, more: object) => ({ ...TAGGER, id, name: id, installed: `user:${id}`, ...more })
+    const h = await showManage([own('same'), own('older'), own('mine')], {
+      at,
+      routes: { 'GET /app/extensions/index': index([listed('same', { current: true }), listed('older', {}), listed('mine', { elsewhere: true })]) },
+    })
+    expect(await screen.findByText('installed')).toBeInTheDocument()
+    expect(screen.getByText('installed, and the index has an update')).toBeInTheDocument()
+    expect(screen.getByText('installed from elsewhere')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to older' }))
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'older'])
+  })
+
+  it('says in the row of one why it could not be installed', async () => {
+    await showManage([], {
+      at,
+      routes: {
+        'GET /app/extensions/index': index([TAGGER, { ...TAGGER, id: 'other', name: 'Other' }]),
+        'POST /app/extensions/install': () => new Response(JSON.stringify({ error: 'the commit is not there' }), { status: 502 }),
+      },
+    })
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Install…' }))[1])
+    const why = await screen.findByRole('alert')
+    expect(why).toHaveTextContent('the commit is not there')
+    expect(why.closest('li')).toHaveTextContent('Other')
+  })
+
   it('says in a notice that one is installed, or why not, to somebody who is on another page by then', async () => {
     const add = vi.spyOn(toast, 'add').mockReturnValue('')
     let end = (_answer: unknown) => {}

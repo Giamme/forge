@@ -591,11 +591,13 @@ func (c *extCmd) index(ctx context.Context, refresh bool) int {
 		switch {
 		case e.Current:
 			mark = " (installed)"
+		case e.Elsewhere:
+			mark = " (installed from elsewhere)"
 		case e.Installed != "":
-			mark = " (installed, another commit: ext update " + e.ID + ")"
+			mark = " (installed, with an update: forge dash ext update " + e.ID + ")"
 		}
 		fmt.Fprintf(c.stdout, "%-20s %s%s\n", e.ID, e.Name, mark)
-		fmt.Fprintf(c.stdout, "%-20s %s/%s at %s\n", "", e.Repo, e.Path, extensions.Short(e.Commit))
+		fmt.Fprintf(c.stdout, "%-20s %s at %s\n", "", e.Place(), extensions.Short(e.Commit))
 		if e.About != "" {
 			fmt.Fprintf(c.stdout, "%-20s %s\n", "", e.About)
 		}

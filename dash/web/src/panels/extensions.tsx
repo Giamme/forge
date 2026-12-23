@@ -44,7 +44,7 @@ export default function ExtensionsPanel() {
         {get === 'new' ? (
           <NewExtension readOnly={readOnly} onClose={close} onStarted={show} />
         ) : get === 'index' ? (
-          <IndexBrowser readOnly={readOnly} onClose={close} onInstalled={show} />
+          <IndexBrowser extensions={extensions} readOnly={readOnly} onClose={close} onInstalled={show} />
         ) : get === 'from' ? (
           <FromRepository readOnly={readOnly} onClose={close} onInstalled={show} />
         ) : (

@@ -285,6 +285,7 @@ export interface IndexEntry {
   changes?: string[]
   installed?: string // the key of the installed extension with this id
   current?: boolean // that one is the index's, at the commit the index pins now
+  elsewhere?: boolean // that one did not come from the index
 }
 
 export interface ExtensionIndex {

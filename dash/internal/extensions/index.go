@@ -40,10 +40,19 @@ type IndexEntry struct {
 	Updated     string          `json:"updated,omitempty"`
 	Permissions json.RawMessage `json:"permissions,omitempty"`
 	Changes     []string        `json:"changes,omitempty"`
-	// Installed is the key of the extension of the extensions folder with this id, and Current says
-	// it is the index's own at the commit the index pins now.
+	// Installed is the key of the extension of the extensions folder with this id. Current says it is
+	// the index's own at the commit the index pins now, and Elsewhere that it did not come from the index.
 	Installed string `json:"installed,omitempty"`
 	Current   bool   `json:"current,omitempty"`
+	Elsewhere bool   `json:"elsewhere,omitempty"`
+}
+
+// Place is where the extension is: its repository, and its folder there when it is not the whole of it.
+func (entry IndexEntry) Place() string {
+	if entry.Path == "" || entry.Path == "." {
+		return entry.Repo
+	}
+	return entry.Repo + "/" + entry.Path
 }
 
 // Index is the index as the app lists it.
@@ -125,7 +134,7 @@ func parseIndex(data []byte) ([]IndexEntry, error) {
 		if !idPattern.MatchString(e.ID) || !repoSpec.MatchString(e.Repo) || strings.Contains(e.Repo, "@") || CheckPath(path) != nil || !commitName.MatchString(e.Commit) {
 			continue
 		}
-		e.Installed, e.Current = "", false
+		e.Installed, e.Current, e.Elsewhere = "", false, false
 		out = append(out, e)
 	}
 	return out, nil
@@ -211,7 +220,8 @@ func (m *Manager) Index(ctx context.Context, refresh bool) (Index, error) {
 	for i, entry := range x.Extensions {
 		if e, ok := m.find(string(SourceUser)+":"+entry.ID, ""); ok {
 			x.Extensions[i].Installed = e.Key
-			x.Extensions[i].Current = e.Origin != nil && e.Origin.Index == entry.ID && e.Origin.Commit == entry.Commit
+			x.Extensions[i].Elsewhere = e.Origin == nil || e.Origin.Index != entry.ID
+			x.Extensions[i].Current = !x.Extensions[i].Elsewhere && e.Origin.Commit == entry.Commit
 		}
 	}
 	m.mu.Unlock()
