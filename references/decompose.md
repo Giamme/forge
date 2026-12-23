@@ -402,8 +402,9 @@ of the task is spent, the run says at once `needs you: <id>/<subtask> …`, and 
 `waiting for their subtasks:` with the sub-plan's path. Work on the subtask in its own plan
 (`retry <plan>/tasks/<id>/sub <subtask>`, and every `--answer`, `--decide`, `accept` and `forge
 control` form). A run that is still live enters the task again by itself; after one that ended,
-`run <plan>` again. `run --retry-failed N` and `--infra-retries M` reach the subtasks. Resume and
-retry keep accepted decisions and never make a subtask twice.
+`run <plan>` again. `run --retry-failed N` and `--infra-retries M` reach the subtasks, and so does
+what `forge control set`, `models` and `agents` change for the whole run. Resume and retry keep
+accepted decisions and never make a subtask twice.
 
 **Records.** `decomposition.json` in each plan of the tree: per task `decision` (`atomic`,
 `split`, `bounded`), `reason`, `by` (`planner`, `user`, `auto`, `default`), `at` and the limits
