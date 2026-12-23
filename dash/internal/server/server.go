@@ -137,6 +137,12 @@ func New(opts Options) *Server {
 		opts.Logger = log.Default()
 	}
 	s := &Server{opts: opts, mux: http.NewServeMux()}
+	s.tools.tell = func(asks []ToolAsk) {
+		if opts.Hub != nil {
+			opts.Hub.Publish(ToolAskTopic, map[string]any{"asks": asks})
+		}
+	}
+	s.tools.tell([]ToolAsk{}) // a page that was here before the app started anew hears that no AI waits any more
 	if opts.Dev != nil {
 		s.static = devProxy(opts.Dev, opts.Logger)
 	} else {

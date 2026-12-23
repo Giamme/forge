@@ -16,14 +16,15 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { sizeText } from '@/lib/extension-models'
-import { endPrompt, saveSecret, usePrompt, type Prompt, type SecretPrompt } from '@/lib/extension-prompts'
+import { endPrompt, isGuarded, saveSecret, usePrompt, type Prompt, type SecretPrompt } from '@/lib/extension-prompts'
 import { refreshExtensions } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
+import { useOnceQuiet } from '@/lib/unasked'
 
 const BODY_SHOWN = 4000
 
 export function ExtensionPrompts() {
-  const prompt = usePrompt()
+  const prompt = useOnceQuiet(usePrompt(), true)
   if (!prompt) return null
   // Keyed by the prompt, so a second one starts from an empty box.
   return <PromptDialog key={prompt.id} prompt={prompt} />
@@ -32,7 +33,9 @@ export function ExtensionPrompts() {
 function PromptDialog({ prompt }: { prompt: Prompt }) {
   return (
     <AlertDialog open onOpenChange={(open) => !open && endPrompt(prompt.id, false)}>
-      <AlertDialogContent className="w-[min(560px,calc(100vw-32px))]">{bodyOf(prompt)}</AlertDialogContent>
+      <AlertDialogContent guarded={isGuarded(prompt)} className="w-[min(560px,calc(100vw-32px))]">
+        {bodyOf(prompt)}
+      </AlertDialogContent>
     </AlertDialog>
   )
 }

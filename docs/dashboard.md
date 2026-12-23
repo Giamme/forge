@@ -489,7 +489,8 @@ The bell lists what happened: a task that needs you, a run that ended, a final r
 failed verification, a plan ready for approval, a newer harness, and forge's data going down. A failed
 task is off by default, since forge often retries it. Each kind has a switch in Settings; a new one
 also shows as a toast, and as a system notification when you allow them. The app tells each thing
-once.
+once. With system notifications on, your system also tells you that an AI waits for you to confirm a change,
+while no window of the app is in front.
 
 ## Read-only mode
 

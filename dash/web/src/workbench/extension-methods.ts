@@ -399,6 +399,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
           action,
           project,
           fields,
+          unasked: true,
           onEnd: (state) => {
             if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
             else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))

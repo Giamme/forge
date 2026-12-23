@@ -462,6 +462,8 @@ the exact command line.
 - One that changes something opens the confirm dialog in the app, with its exact line and "Your AI
   asks", and the call waits for your answer. Nothing runs until you confirm; the AI is told when you
   decline. Read-only mode refuses it before anything is shown.
+- The dialog is in every window of the app until you answer it in one. It waits until you stop typing, takes
+  no key or press in its first half second, and several questions come one after the other.
 
 **A live tool** (`"handler": "page"`) is answered by the extension's background page:
 

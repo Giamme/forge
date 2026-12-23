@@ -182,8 +182,8 @@ func (l *toolLab) post(path string, body any, into any) int {
 	return status
 }
 
-// page is the app's page as the user's: it runs the background pages, so it is the one asked, and
-// answers each ask with the next of answers (true: Run, false: Cancel).
+// page is a page of the app with its user, who answers each question of an AI with the next of answers (true: Run,
+// false: Cancel); it runs the background pages too.
 type page struct {
 	conn  *websocket.Conn
 	asked chan server.ToolAsk
@@ -191,7 +191,8 @@ type page struct {
 	live atomic.Pointer[func(server.ToolCall) map[string]any]
 }
 
-func (l *toolLab) openPage(answers ...bool) *page {
+// connect opens a window's socket and subscribes it to topics.
+func (l *toolLab) connect(topics ...string) *websocket.Conn {
 	l.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -201,15 +202,21 @@ func (l *toolLab) openPage(answers ...bool) *page {
 	if err != nil {
 		l.t.Fatal(err)
 	}
-	subscribe, _ := json.Marshal(map[string]any{"type": "subscribe", "topics": []string{"background-runner", server.ToolAskTopic, server.ToolCallTopic}})
+	subscribe, _ := json.Marshal(map[string]any{"type": "subscribe", "topics": topics})
 	if err := conn.Write(ctx, websocket.MessageText, subscribe); err != nil {
 		l.t.Fatal(err)
 	}
+	return conn
+}
+
+func (l *toolLab) openPage(answers ...bool) *page {
+	l.t.Helper()
+	conn := l.connect("background-runner", server.ToolAskTopic, server.ToolCallTopic)
 	p := &page{conn: conn, asked: make(chan server.ToolAsk, 8)}
 	runner := make(chan struct{})
 	go func() {
 		var once sync.Once
-		next := 0
+		next, seen := 0, map[string]bool{}
 		for {
 			_, data, err := conn.Read(context.Background())
 			if err != nil {
@@ -239,22 +246,32 @@ func (l *toolLab) openPage(answers ...bool) *page {
 			if m.Topic != server.ToolAskTopic {
 				continue
 			}
-			var ask server.ToolAsk
-			_ = json.Unmarshal(m.Data, &ask)
-			p.asked <- ask
-			confirm := next < len(answers) && answers[next]
-			next++
-			commandID := ""
-			if confirm {
-				var state command.State
-				request := map[string]any{"kind": command.ExtensionKind, "extension": ask.Key, "project": ask.Project,
-					"action": ask.Action, "fields": ask.Fields, "tool": ask.Tool}
-				if l.post("/app/commands", request, &state) != 200 || l.post("/app/commands/"+state.ID+"/run", map[string]any{}, nil) != http.StatusAccepted {
-					l.t.Errorf("the page could not run the confirmed change")
-				}
-				commandID = state.ID
+			var open struct {
+				Asks []server.ToolAsk `json:"asks"`
 			}
-			l.post("/app/extensions/tool/answer", map[string]string{"id": ask.ID, "command": commandID}, nil)
+			_ = json.Unmarshal(m.Data, &open)
+			for _, ask := range open.Asks {
+				if seen[ask.ID] {
+					continue
+				}
+				seen[ask.ID] = true
+				p.asked <- ask
+				confirm := next < len(answers) && answers[next]
+				next++
+				commandID, want := "", 200
+				if confirm {
+					var state command.State
+					request := map[string]any{"kind": command.ExtensionKind, "extension": ask.Key, "project": ask.Project,
+						"action": ask.Action, "fields": ask.Fields, "tool": ask.Tool}
+					if l.post("/app/commands", request, &state) != 200 {
+						l.t.Errorf("the page could not prepare the change")
+					}
+					commandID, want = state.ID, http.StatusAccepted
+				}
+				if got := l.post("/app/extensions/tool/answer", map[string]string{"id": ask.ID, "command": commandID}, nil); got != want {
+					l.t.Errorf("the user's answer %v: %d, want %d", confirm, got, want)
+				}
+			}
 		}
 	}()
 	select {
@@ -445,6 +462,82 @@ func TestAHarnessCallsAnExtensionsToolsUnderItsRules(t *testing.T) {
 		t.Fatalf("ext call off the pattern: %d %q", code, errOut)
 	}
 	_ = p.conn.CloseNow()
+}
+
+// Every window has the question, one opened meanwhile too. The first answer counts, and takes it from the others.
+func TestAnAIsQuestionIsInEveryWindow(t *testing.T) {
+	l := newToolLab(t)
+	h := startHarness(t, l.project)
+	open := func(conn *websocket.Conn) (asks []server.ToolAsk) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		for {
+			_, data, err := conn.Read(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m struct {
+				Topic string `json:"topic"`
+				Data  struct {
+					Asks []server.ToolAsk `json:"asks"`
+				} `json:"data"`
+			}
+			if json.Unmarshal(data, &m) == nil && m.Topic == server.ToolAskTopic {
+				return m.Data.Asks
+			}
+		}
+	}
+	oldest := l.connect(server.ToolAskTopic)
+	defer oldest.CloseNow()
+	if asks := open(oldest); len(asks) != 0 {
+		t.Fatalf("a window with no AI that waits: %+v", asks)
+	}
+	answered := make(chan callResult, 1)
+	go func() { answered <- h.call("tagger__tag", map[string]any{"name": "v1.0.0"}) }()
+	asks := open(oldest)
+	if len(asks) != 1 || asks[0].Line != "git tag v1.0.0" {
+		t.Fatalf("the oldest window has %+v", asks)
+	}
+	later := l.connect(server.ToolAskTopic)
+	defer later.CloseNow()
+	if got := open(later); len(got) != 1 || got[0].ID != asks[0].ID {
+		t.Fatalf("a window opened meanwhile has %+v", got)
+	}
+	// What the user confirms must be there, and be the change that the AI asked for.
+	answer := func(commandID string) int {
+		t.Helper()
+		return l.post("/app/extensions/tool/answer", map[string]string{"id": asks[0].ID, "command": commandID}, nil)
+	}
+	prepare := func(tool string) string {
+		t.Helper()
+		var state command.State
+		if status := l.post("/app/commands", map[string]any{"kind": command.ExtensionKind, "extension": asks[0].Key, "project": l.project,
+			"action": "tag", "fields": map[string]any{"name": "v1.0.0"}, "tool": tool}, &state); status != http.StatusOK {
+			t.Fatalf("prepare: %d", status)
+		}
+		return state.ID
+	}
+	if none, other := answer("nothing"), answer(prepare("tagger__other")); none != http.StatusNotFound || other != http.StatusBadRequest {
+		t.Fatalf("a command that is gone: %d, one of another tool: %d", none, other)
+	}
+	if status := answer(prepare("tagger__tag")); status != http.StatusAccepted {
+		t.Fatalf("confirmed in the window opened meanwhile: %d", status)
+	}
+	if status := answer(""); status != http.StatusGone {
+		t.Fatalf("declined in the other window after that: %d", status)
+	}
+	for _, window := range []*websocket.Conn{oldest, later} {
+		if asks := open(window); len(asks) != 0 {
+			t.Fatalf("a window still has %+v", asks)
+		}
+	}
+	if r := <-answered; r.IsError {
+		t.Fatalf("the AI was answered %+v", r)
+	}
+	if tags := git(t, l.project, "tag", "--list"); strings.TrimSpace(tags) != "v1.0.0" {
+		t.Fatalf("the confirmed change: tags %q", tags)
+	}
 }
 
 func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {

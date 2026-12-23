@@ -22,15 +22,13 @@ import {
   lampOf,
   markRead,
   since,
-  SYSTEM_KEY,
-  systemPermission,
   TOPIC,
   useNotifications,
   waitsOnYou,
   type Note,
 } from '@/lib/notifications'
 import { usePrefsStore } from '@/lib/prefs'
-import { useSystemNotes } from '@/lib/system-notes'
+import { inFront, tellSystem, useSystemNotes } from '@/lib/system-notes'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { BAR_TILE } from './bar-tile'
@@ -240,9 +238,8 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
         const fresh = event.notes.filter((note) => event.fresh?.includes(note.id) && !told.has(note.id))
         if (fresh.length === 0) return
         for (const note of fresh) told.add(note.id)
-        const inFront = document.visibilityState === 'visible' && document.hasFocus()
-        if (!inFront && prefs.get(SYSTEM_KEY) === true && systemPermission() === 'granted') {
-          for (const note of fresh) system(store, note, ask)
+        if (!inFront()) {
+          for (const note of fresh) tellSystem(prefs, { id: note.id, title: note.title, body: note.meta }, () => openNote(store, note, ask))
         }
         if (document.visibilityState === 'visible') {
           for (const note of fresh.slice(0, MOST_TOASTS)) {
@@ -259,19 +256,6 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
       }),
     [socket, prefs, store, ask],
   )
-}
-
-function system(store: WorkbenchStore, note: Note, ask: AskFunction) {
-  try {
-    const shown = new Notification(note.title, { body: note.meta ?? '', tag: note.id, icon: '/favicon.svg' })
-    shown.onclick = () => {
-      window.focus()
-      openNote(store, note, ask)
-      shown.close()
-    }
-  } catch {
-    // some systems allow notifications only from a service worker: the bell and the title still say it
-  }
 }
 
 // useTitleCount puts the unread count before the tab's title: (3) forge.
