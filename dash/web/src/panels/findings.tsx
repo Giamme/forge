@@ -225,7 +225,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
           )}
           <RowPieces placed={placed} beside={SUMMARY} className="ml-auto" />
         </div>
-        <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
+        <div className="truncate mono-code text-muted-foreground">{f.location ?? ''}</div>
       </div>
     </div>
   )
@@ -290,7 +290,7 @@ function findingColumns({ checked, toggle, root, goals }: Cells): GridColumn<Fin
           <div className="truncate text-[13px] text-ink-2" title={goals.get(f.run ?? '')}>
             {goals.get(f.run ?? '') ?? f.run_id ?? 'A run that is gone'}
           </div>
-          <div className="truncate mono-meta text-muted-foreground">{f.task ?? (f.final_review ? 'final review' : (f.kind ?? ''))}</div>
+          <div className="truncate mono-code text-muted-foreground">{f.task ?? (f.final_review ? 'final review' : (f.kind ?? ''))}</div>
         </div>
       ),
     },

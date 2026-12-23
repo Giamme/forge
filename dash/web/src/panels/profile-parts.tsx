@@ -149,7 +149,7 @@ function Spec({ spec, scan, about }: { spec: string; scan: ModelScan | null | un
       title={title ?? `Show ${alias} in the Model pane`}
       aria-pressed={about.picked === alias}
       onClick={() => about.onPick(alias)}
-      className={cn(look, '-mx-1.5 cursor-pointer rounded-small px-1.5 hover:bg-key-hover', about.picked === alias && 'bg-key shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+      className={cn(look, '-mx-1.5 cursor-pointer rounded-small px-1.5 hover:bg-key-hover', about.picked === alias && 'tile-on')}
     >
       {text}
     </button>
@@ -445,7 +445,7 @@ function ModelPicker({ label, choices, onPick, children }: { label: string; choi
                 onClick={() => setEffort(e)}
                 className={cn(
                   'cursor-pointer rounded-small px-1.5 py-px font-mono text-[11px] outline-none focus-visible:ring-2 focus-visible:ring-route',
-                  effort === e ? 'bg-key text-ink-strong shadow-[inset_0_0_0_1px_var(--fd-rule-2)]' : 'text-ink-2 hover:text-ink-strong',
+                  effort === e ? 'tile-on' : 'text-ink-2 hover:text-ink-strong',
                 )}
               >
                 {e}

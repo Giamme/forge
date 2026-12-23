@@ -47,7 +47,7 @@ export default function SkillMarketPanel() {
           <Input size="sm" aria-label="Filter the marketplace" placeholder="Filter by name or text" value={text} onChange={(e) => setText(e.target.value)} className="w-full pl-7" />
         </span>
         <span className="flex-1" />
-        <span className="mono-meta text-muted-foreground">{m.index ? m.index.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/.*$/, '$1') : ''}</span>
+        <span className="mono-code text-muted-foreground">{m.index ? m.index.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/.*$/, '$1') : ''}</span>
         <Tip label="Read the index again">
           <Button variant="ghost" size="icon-sm" aria-label="Read the index again" onClick={() => setRefresh((n) => n + 1)}>
             <Icon name="refresh" size={14} />

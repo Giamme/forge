@@ -2,13 +2,14 @@
 // (at most one per panel), `outline` the plain key, `ghost` the quiet icon or text button, `glass`
 // the quiet button on glass (a terminal), and `destructive` a key that removes something. Sizes: `lg` for the one primary key of a panel, `sm` for
 // keys in rows and panel headers, `icon*` for icon buttons (give them an aria-label). A key that switches something
-// (aria-pressed) stands in a tile with a ring while it is on; one that is off for now is dim, or has no fill.
+// (aria-pressed) stands in a tile with a ring while it is on; one that is off for now is dim, or has no fill. A key
+// answers the hand at once: its ground under the pointer, and it gives a little while it is pressed.
 import { Button as ButtonPrimitive } from '@base-ui/react/button'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap select-none box-border border no-underline transition-colors duration-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 disabled:cursor-not-allowed data-disabled:cursor-not-allowed',
+  'group/button inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap select-none box-border border no-underline transition-[color,background-color,border-color,box-shadow,scale] active:scale-[0.98] disabled:active:scale-100 [&_svg]:pointer-events-none [&_svg]:shrink-0 disabled:cursor-not-allowed data-disabled:cursor-not-allowed',
   {
     variants: {
       variant: {
@@ -19,7 +20,7 @@ const buttonVariants = cva(
         secondary:
           'border-rule-2 bg-key text-ink shadow-key hover:bg-key-hover disabled:bg-transparent disabled:text-muted-foreground disabled:shadow-none',
         ghost:
-          'border-transparent bg-transparent text-muted-foreground hover:bg-key hover:text-ink aria-pressed:border-rule-2 aria-pressed:bg-key aria-pressed:text-ink-strong aria-pressed:hover:bg-key-hover data-popup-open:bg-key data-popup-open:text-ink-strong disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-45',
+          'border-transparent bg-transparent text-ink-2 hover:bg-key-hover hover:text-ink-strong aria-pressed:tile-on data-popup-open:bg-key-hover data-popup-open:text-ink-strong disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-45',
         glass:
           'border-transparent bg-transparent text-glass-dim hover:bg-glass-off hover:text-glass-ink aria-pressed:bg-glass-off aria-pressed:text-glass-ink disabled:text-glass-off disabled:hover:bg-transparent',
         destructive:

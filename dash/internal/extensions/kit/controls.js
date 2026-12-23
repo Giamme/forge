@@ -17,6 +17,7 @@
 //   <fd-pane-key for="left" room="420">                    puts a side pane away and brings it back: el.open
 //   <fd-tree>: el.rows = [{id, depth, title, icon, open}]  a tree of any length, drawn as it scrolls
 //   <fd-progress value="0.4" label="Fetching"></fd-progress>
+import { glide } from './glide.js'
 import { ICONS } from './icons.js'
 
 function define(name, klass) {
@@ -582,6 +583,7 @@ define(
         return button
       })
       this.replaceChildren(...buttons)
+      glide(this, buttons.find((button) => button.getAttribute('aria-checked') === 'true'))
       if (focused) buttons[at]?.focus()
     }
   },

@@ -144,7 +144,7 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
                     key={item.id}
                     value={item}
                     onClick={(event) => choose(item, event.ctrlKey || event.metaKey)}
-                    className="flex min-h-[38px] cursor-pointer items-center gap-2.5 px-3.5 outline-none select-none data-highlighted:bg-key data-highlighted:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]"
+                    className="flex min-h-[38px] cursor-pointer items-center gap-2.5 px-3.5 outline-none select-none data-highlighted:tile-on"
                   >
                     <span className="flex w-4 flex-none justify-center text-muted-foreground">
                       {item.lamp ? <Lamp state={item.lamp} decorative /> : item.icon ? <Icon name={item.icon} size={16} /> : null}
@@ -156,7 +156,7 @@ function PaletteBody({ store }: { store: WorkbenchStore }) {
                     {item.note && <span className={cn('flex-none text-[11px]', item.note.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{item.note.text}</span>}{' '}
                     {item.keys && <Kbd className="flex-none">{item.keys}</Kbd>}{' '}
                     {item.address && (
-                      <span data-slot="palette-address" className="max-w-[40%] flex-none truncate mono-meta text-muted-foreground">
+                      <span data-slot="palette-address" className="max-w-[40%] flex-none truncate mono-code text-muted-foreground">
                         {item.address}
                       </span>
                     )}
