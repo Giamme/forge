@@ -1,19 +1,22 @@
-// terminalFor opens a terminal from a page that is not Terminals: in the drawer, which shows it.
+// terminalFor opens a terminal from a page that is not Terminals: in the drawer, which shows it. It has the keys, unless
+// the person went to write somewhere else while it started.
 import { toast } from '@/components/ui/toast'
 import { SHELL, type Launch } from '@/lib/launch'
 import { askEnd } from '@/lib/terminal-asks'
 import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { fromHere } from './from-here'
+import { keysFree } from './panel-focus'
 import type { WorkbenchStore } from './store'
 import { startTerminal, type TerminalLaunch } from './tiles'
 
 export async function terminalFor(store: WorkbenchStore, launch: TerminalLaunch) {
   const way = fromHere(store)
+  const free = keysFree()
   await starting(async () => {
     const info = await startTerminal(launch)
     way.go(() => {
       store.openPanel('terminals')
-      showTerminal(info.id)
+      showTerminal(info.id, free())
     }, `${info.title} is open`)
   })
 }

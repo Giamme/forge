@@ -1,24 +1,43 @@
 // Where the keys go when what had them is gone: a menu closes whose key went with its tile, a row leaves a list as
-// its terminal ends. Left on the window's body they reach nothing, and Tab starts over from the window's top. So the
+// its terminal ends, a dialog closes on another page than it opened on. Left on the window's body, or on a key of the
+// frame around the page, they reach nothing that one came for, and Tab starts over from the window's top. So the
 // workbench, which knows the panel in front, says how to give them to it.
 import { useEffect, useLayoutEffect, type RefObject } from 'react'
 
-let home: (() => void) | undefined
+export interface Home {
+  give(): void // gives them to the panel in front
+  page(): string // names the page that shows
+  holds(at: Element): boolean // whether an element is in that page, not in the frame around it
+}
+
+let home: Home | undefined
 
 // keysHome says who has the keys when nothing else does.
-export function keysHome(give: () => void): () => void {
-  home = give
+export function keysHome(now: Home): () => void {
+  home = now
   return () => {
-    if (home === give) home = undefined
+    if (home === now) home = undefined
   }
 }
 
-// soon looks once what closed has given the keys back to what opened it, if that is still there.
-const soon = () => void setTimeout(() => home && document.activeElement === document.body && home())
+// soon looks once what closed has given the keys back to what opened it: whether that is still there, and whether the
+// person has gone to another page since (from is the one it opened on), which has them then.
+function soon(from = home?.page()) {
+  const then = home
+  if (!then) return
+  setTimeout(() => {
+    if (home !== then) return
+    const at = document.activeElement
+    if (!at || at === document.body || (home.page() !== from && !home.holds(at))) home.give()
+  })
+}
 
 // KeysGoHome is in every menu, popover and dialog: once it has closed, the keys are somewhere.
 export function KeysGoHome() {
-  useEffect(() => soon, [])
+  useEffect(() => {
+    const from = home?.page()
+    return () => soon(from)
+  }, [])
   return null
 }
 

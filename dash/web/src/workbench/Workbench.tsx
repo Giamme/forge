@@ -129,9 +129,17 @@ export function Workbench() {
   }, [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
-  useEffect(() => keysHome(() => store.keepKeys()), [store])
-  // A narrow window's detail pane lays over the main area (Z28).
   const root = useRef<HTMLDivElement>(null)
+  useEffect(
+    () =>
+      keysHome({
+        give: () => store.giveKeys(),
+        page: () => store.pageKey(),
+        holds: (at) => at instanceof HTMLIFrameElement || !!root.current?.contains(at),
+      }),
+    [store],
+  )
+  // A narrow window's detail pane lays over the main area (Z28).
   useDockFillsItsBox(root)
   useNarrow()
   useDetailOver(store, root)

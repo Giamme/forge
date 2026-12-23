@@ -21,11 +21,11 @@ import { usePref } from '@/lib/prefs'
 import { useNarrow } from '@/lib/size'
 import { askEnd } from '@/lib/terminal-asks'
 import { namesOf } from '@/lib/terminal-names'
-import { busyWith, closeTerminal, onShowTerminal, terminalLamp, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
+import { busyWith, closeTerminal, onShowTerminal, terminalLamp, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList, type WantedTerminal } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { shortcut } from '@/workbench/keys'
-import { onPanelFocus, writesIn } from '@/workbench/panel-focus'
+import { keysFree, onPanelFocus } from '@/workbench/panel-focus'
 import type { PanelProps } from '@/workbench/panels'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { didNotStart, launchFrom } from '@/workbench/terminal-for'
@@ -53,7 +53,7 @@ export default function TerminalsPanel({ api }: PanelProps) {
   const [menu, setMenu] = useState<{ session: TerminalInfo; point: Point } | null>(null) // of a tab
   const handles = useRef(new Map<string, TerminalHandle>())
   const first = useRef<HTMLButtonElement>(null) // New terminal, where there is none
-  const wantsKeys = useRef(false)
+  const wantsKeys = useRef<string | null>(null) // the terminal to have the keys once it is drawn
   const [narrow, measure] = useNarrow(760)
   const [listOn, setListOn] = usePref('terminal.session-list', false, isBool)
 
@@ -76,15 +76,15 @@ export default function TerminalsPanel({ api }: PanelProps) {
   }, [shown])
 
   const show = (id: string, keys = true) => {
-    wantsKeys.current = keys
+    wantsKeys.current = keys ? id : null
     setPicked(id)
   }
 
   // The keys go to the terminal the person picked once it is drawn, and to the one on screen when the drawer opens.
   useEffect(() => {
-    const handle = wantsKeys.current && shown ? handles.current.get(shown) : undefined
+    const handle = shown && wantsKeys.current === shown ? handles.current.get(shown) : undefined
     if (!handle) return
-    wantsKeys.current = false
+    wantsKeys.current = null
     handle.focus()
   })
   const takeKeys = useEffectEvent(() => {
@@ -95,14 +95,17 @@ export default function TerminalsPanel({ api }: PanelProps) {
   useEffect(() => (ready ? onPanelFocus('terminals', () => takeKeys()) : undefined), [ready])
 
   // One that another panel asked for is shown once the list has it.
-  const [asked, setAsked] = useState<string | null>(wantedTerminal)
+  const [asked, setAsked] = useState(() => wantedTerminal()?.id ?? null)
   useEffect(() => {
-    const before = wantedTerminal()
-    if (before) terminalShown(before) // taken: this panel shows it
-    return onShowTerminal((id) => {
+    // Taken: this panel shows it.
+    const take = ({ id, keys }: WantedTerminal) => {
       terminalShown(id)
+      wantsKeys.current = keys ? id : null
       setAsked(id)
-    })
+    }
+    const before = wantedTerminal()
+    if (before) take(before)
+    return onShowTerminal(take)
   }, [])
   const found = !!asked && sessions.some((session) => session.id === asked)
   if (found) {
@@ -113,10 +116,10 @@ export default function TerminalsPanel({ api }: PanelProps) {
   // open starts a terminal and shows it; instead is one that ended, which it takes the place of.
   const open = (launch: TerminalLaunch, instead?: TerminalInfo) => {
     const size = shown ? handles.current.get(shown)?.size() : undefined
-    const at = document.activeElement
+    const free = keysFree()
     startTerminal(launch, { cols: size?.cols, rows: size?.rows }).then((info) => {
       setPending((all) => [...all, info])
-      show(info.id, !writesIn(document.activeElement) || document.activeElement === at)
+      show(info.id, free())
       if (instead) void closeTerminal(instead.id).catch(() => undefined)
     }, didNotStart)
   }

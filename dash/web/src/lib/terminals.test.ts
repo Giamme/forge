@@ -187,6 +187,7 @@ describe('a terminal stream', () => {
       { type: 'resize', cols: 100, rows: 30 },
       { type: 'resize', cols: 120, rows: 40 },
       { type: 'visibility', hidden: false, looked: true, held: true },
+      { type: 'resize', cols: 120, rows: 40 }, // another window may have given it another size
       { type: 'visibility', hidden: false, looked: true, held: false },
     ])
     first.drop()

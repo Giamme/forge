@@ -4,7 +4,7 @@
 import type * as React from 'react'
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { useFrameSafeFinalFocus } from '@/lib/frame-focus'
+import { useFinalFocus } from '@/lib/frame-focus'
 import { KeysGoHome } from '@/lib/keys-home'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
@@ -18,7 +18,7 @@ function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
 }
 
 function AlertDialogContent({ className, children, finalFocus, ...props }: AlertDialogPrimitive.Popup.Props) {
-  const backTo = useFrameSafeFinalFocus(finalFocus)
+  const backTo = useFinalFocus(finalFocus)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
       <KeysGoHome />

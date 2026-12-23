@@ -226,6 +226,9 @@ interface Redo extends Pick<Step, 'arrangement' | 'tabs' | 'wasChanged' | 'follo
 // The changes of a page share one notice, so its key is always about the last of them.
 const CHANGE_NOTICE = 'page-change'
 
+// shapeOf is an arrangement without its sizes.
+const shapeOf = (arrangement: object) => JSON.stringify(arrangement, (key, value: unknown) => (['size', 'width', 'height'].includes(key) ? undefined : value))
+
 // Followed is what a view that follows a run keeps of the run's tasks.
 type Followed = Pick<TerminalViewDef, 'seen' | 'hidden'>
 
@@ -256,6 +259,10 @@ export class WorkbenchStore {
   private listeners = new Set<() => void>()
   private disposables: { dispose(): void }[] = []
   private saveTimer: ReturnType<typeof setTimeout> | undefined
+  private arranged = false // the person arranged the page in this window since it was read or kept
+  // The page's arrangement as it was kept when this window read or wrote it last, and as it was here then, with its
+  // sizes and without (shapeOf).
+  private base = { kept: '', here: '', shape: '' }
   private wanted: string | null = null // a panel asked for before the dock was ready
   private loading = false
   private settling: object | null = null
@@ -391,8 +398,14 @@ export class WorkbenchStore {
       listen(window, 'pointerdown', (event) => {
         if ((event.target as Element | null)?.closest?.('.dv-sash, [class*="dv-resize-handle-"]')) this.resizing = true
       }),
+      // dockview says nothing of a dock that got another size.
       listen(window, 'pointerup', () => {
-        if (this.resizing) setTimeout(() => (this.resizing = false), 150)
+        if (!this.resizing) return
+        setTimeout(() => {
+          this.resizing = false
+          this.arranged = true
+          this.scheduleSave()
+        }, 150)
       }),
     ]
     this.lockApplied = null
@@ -553,6 +566,7 @@ export class WorkbenchStore {
     this.applyParams(r, a)
     const key = this.arrangementKey(r)
     const other = key !== this.key
+    const first = !this.key
     if (other) {
       this.saveNow()
       this.load(r, key)
@@ -565,8 +579,10 @@ export class WorkbenchStore {
     this.remember(a, r)
     if (!other) return
     this.openLate()
-    // Who goes to a view of terminals goes to type in one.
+    // Who goes to a view of terminals goes to type in one. Another page has the keys when what had them went with the
+    // last one: once it is drawn, since its tabs are in the page header.
     if (r.page.tiles) this.focusActiveTab()
+    else if (!first) setTimeout(() => this.keepKeys())
   }
 
   // stay makes the address name what the user picked on the page, which stays as it is: the panel in use
@@ -957,6 +973,7 @@ export class WorkbenchStore {
       this.showDock(side)
       if (region === 'drawer') this.takeKeys(side)
     }
+    this.arranged = true
     this.changed()
     this.scheduleSave()
   }
@@ -1027,6 +1044,7 @@ export class WorkbenchStore {
     if (!api) return
     this.loading = true
     let skipped: string[] = []
+    let asKept = false
     const workspace = r.page.id === 'workspaces' ? r.params.workspace : undefined
     try {
       const sources: [unknown, number][] = []
@@ -1056,6 +1074,7 @@ export class WorkbenchStore {
           this.tabsGroup = this.tabsGroupOf(r, tabs)
           this.madeFrom = typeof from === 'string' ? from : undefined
           restored = true
+          asKept = json === shape && version === PANELS_VERSION && !skipped.length
           break
         } catch (error) {
           console.warn(`The ${r.page.title} page did not load as it was kept.`, error)
@@ -1084,6 +1103,9 @@ export class WorkbenchStore {
     this.applyLock()
     this.applyTabsHeader()
     this.syncScopedTabs(r)
+    this.arranged = false
+    const now = asKept ? this.toKeep() : null
+    this.base = { kept: this.keptNow(), here: now ? JSON.stringify(now) : '', shape: now ? shapeOf(now) : '' }
     if (this.fill) this.keepFilled(this.fill)
     if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
   }
@@ -1183,6 +1205,7 @@ export class WorkbenchStore {
   // even while the page settles).
   private markChanged(forced = false) {
     if ((!forced && (this.settling || this.quiet || this.windowing)) || this.loading || this.showing || !this.api || !this.key) return
+    this.arranged = true
     this.applyTabsHeader()
     const list = this.changedPages()
     if (list.includes(this.key)) return
@@ -1451,6 +1474,7 @@ export class WorkbenchStore {
       const list = this.changedPages()
       if (!list.includes(key)) void this.prefs.set(CHANGED, [...list, key])
     } else this.clearChanged(key)
+    this.arranged = true
     this.saveNow()
     this.changed()
   }
@@ -1474,14 +1498,32 @@ export class WorkbenchStore {
     this.saveTimer = setTimeout(() => this.saveNow(), 400)
   }
 
-  // saveNow keeps the page's arrangement, with what it carries (VERSION_KEY and the others). The page of an
-  // extension that is not here holds what an address named, and no arrangement to keep.
+  // toKeep is the page's arrangement with what it carries (VERSION_KEY and the others).
+  private toKeep() {
+    const json = this.arrangement()
+    return json && { ...json, [VERSION_KEY]: PANELS_VERSION, [TABS_KEY]: this.tabsGroup ?? undefined, [DEFAULT_KEY]: this.madeFrom }
+  }
+
+  private keptNow(): string {
+    return JSON.stringify(this.prefs.get(working(this.key))) ?? ''
+  }
+
+  // saveNow keeps the page's arrangement, once it is another one here. Only what the person did in this window writes
+  // over what another window kept of the same page since; and sizes that follow the window's are nothing to keep.
+  // The page of an extension that is not here holds what an address named, and no arrangement to keep.
   saveNow() {
     clearTimeout(this.saveTimer)
     this.saveTimer = undefined
     if (!this.api || this.loading || !this.key || this.waiting || this.absent) return
-    const json = this.arrangement()
-    if (json) void this.prefs.set(working(this.key), { ...json, [VERSION_KEY]: PANELS_VERSION, [TABS_KEY]: this.tabsGroup ?? undefined, [DEFAULT_KEY]: this.madeFrom })
+    const now = this.toKeep()
+    if (!now) return
+    const { arranged, base } = this
+    const here = JSON.stringify(now)
+    const shape = shapeOf(now)
+    this.arranged = false
+    if (arranged ? here === base.here : shape === base.shape || this.keptNow() !== base.kept) return
+    void this.prefs.set(working(this.key), now)
+    this.base = { kept: here, here, shape }
   }
 
   // ---- workspaces
@@ -1617,8 +1659,8 @@ export class WorkbenchStore {
     return this.resolved?.page.id === 'workspaces' ? this.resolved.params.workspace : undefined
   }
 
-  // deleteWorkspace deletes one of the user's workspaces, with Undo in its notice: Undo brings it back
-  // as it was, with all that forget drops.
+  // deleteWorkspace deletes one of the user's workspaces and its pins on the bar, with Undo in its notice: Undo brings
+  // it back as it was, with all that forget drops.
   async deleteWorkspace(id: string): Promise<void> {
     const own = this.saved.get(id)
     if (!own) return
@@ -1630,11 +1672,13 @@ export class WorkbenchStore {
     const locked = this.locked(key)
     const picks = this.workspacePicks()[id]
     const steps = this.steps.filter((step) => step.key === key)
+    const pins = this.barViews().filter((view) => parse(view.address)?.path.join('/') === `workspaces/${id}`)
     await this.saved.remove(id)
     this.forget(key)
+    const unpinned = pins.length > 0 && this.takeOffBar(pins)
     toast.add({
       title: `Deleted ${own.name}`,
-      description: 'Pins to it on the bar stay, and say it is gone.',
+      description: unpinned ? 'It is off the bar too.' : undefined,
       actionProps: {
         children: 'Undo',
         onClick: () => {
@@ -1644,6 +1688,7 @@ export class WorkbenchStore {
             if (changed && !this.isChanged(key)) void this.prefs.set(CHANGED, [...this.changedPages(), key])
             if (locked) void this.prefs.set(LOCKED, { ...this.lockedPages(), [key]: true })
             if (picks) this.keepPicks(id, picks)
+            if (unpinned) unpinned()
             this.steps = [...steps, ...this.steps].slice(-UNDO_DEPTH)
             this.go(`#/workspaces/${id}`)
           }
@@ -1875,8 +1920,8 @@ export class WorkbenchStore {
     if (id === 'terminals' && r?.page.tiles) {
       const asked = wantedTerminal()
       if (asked) {
-        terminalShown(asked)
-        this.openTile(asked)
+        terminalShown(asked.id)
+        this.openTile(asked.id)
         return
       }
     }
@@ -2770,24 +2815,27 @@ export class WorkbenchStore {
     this.setBarViews(views)
   }
 
+  // takeOffBar takes views off the bar, and answers what puts each back where it was.
+  private takeOffBar(gone: BarView[]): () => void {
+    const views = this.barViews()
+    const isGone = (view: BarView) => gone.some(({ id }) => id === view.id)
+    this.setBarViews(views.filter((view) => !isGone(view)))
+    return () => {
+      const now = this.barViews().filter((view) => !isGone(view))
+      views.forEach((view, at) => isGone(view) && now.splice(Math.min(at, now.length), 0, view))
+      this.setBarViews(now)
+    }
+  }
+
   // removeBarView takes a view off the bar, with Undo; what it opens stays.
   removeBarView(id: string) {
-    const views = this.barViews()
-    const at = views.findIndex((v) => v.id === id)
-    if (at < 0) return
-    const view = views[at]
-    this.setBarViews(views.filter((v) => v.id !== id))
+    const view = this.barViews().find((v) => v.id === id)
+    if (!view) return
+    const putBack = this.takeOffBar([view])
     toast.add({
       title: `Took ${view.name} off the bar`,
       description: 'What it opened is still there.',
-      actionProps: {
-        children: 'Undo',
-        onClick: () => {
-          const now = this.barViews().filter((v) => v.id !== id)
-          now.splice(Math.min(at, now.length), 0, view)
-          this.setBarViews(now)
-        },
-      },
+      actionProps: { children: 'Undo', onClick: putBack },
     })
   }
 
@@ -2971,9 +3019,19 @@ export class WorkbenchStore {
     if (next || !from.element.contains(document.activeElement)) this.focusActiveTab()
   }
 
-  // keepKeys gives the active panel the keys when nothing has them: after a key moved it on the page or closed
-  // the one that had them, or a dialog closed whose opener is gone. An element that is moved loses the focus, and
-  // Tab would start over from the top of the window.
+  // pageKey names the arrangement that shows.
+  pageKey(): string {
+    return this.key
+  }
+
+  // giveKeys gives the keys to the panel in front (lib/keys-home.ts).
+  giveKeys() {
+    this.focusActiveTab()
+  }
+
+  // keepKeys does when nothing has them: after a key moved the panel on the page or closed the one that had them, or
+  // the page that had them is gone. An element that is moved loses the focus, and Tab would start over from the top
+  // of the window.
   keepKeys() {
     const at = document.activeElement
     if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.focusActiveTab()

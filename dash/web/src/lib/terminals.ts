@@ -121,27 +121,33 @@ export function turnSeconds(session: Pick<TerminalInfo, 'running' | 'turn' | 'tu
   return Number.isFinite(since) ? Math.max(0, (now - since) / 1000) : null
 }
 
-// showTerminal asks the Terminals panel to show a terminal in its focused pane: another panel opened
-// it, or lists it. The panel takes the request once it is open and the terminal is on its list.
+// showTerminal asks the Terminals panel to show a terminal and to give it the keys (not with keys: false): another
+// panel opened it, or lists it. The panel takes the request once it is open and the terminal is on its list.
 const SHOW = 'forge:show-terminal'
-let wanted: string | null = null
 
-export function showTerminal(id: string) {
-  wanted = id
-  window.dispatchEvent(new CustomEvent(SHOW, { detail: id }))
+export interface WantedTerminal {
+  id: string
+  keys: boolean
+}
+
+let wanted: WantedTerminal | null = null
+
+export function showTerminal(id: string, keys = true) {
+  wanted = { id, keys }
+  window.dispatchEvent(new CustomEvent(SHOW, { detail: wanted }))
 }
 
 // wantedTerminal is the terminal last asked for and not shown yet.
-export function wantedTerminal(): string | null {
+export function wantedTerminal(): WantedTerminal | null {
   return wanted
 }
 
 export function terminalShown(id: string) {
-  if (wanted === id) wanted = null
+  if (wanted?.id === id) wanted = null
 }
 
-export function onShowTerminal(listener: (id: string) => void): () => void {
-  const handle = (event: Event) => listener((event as CustomEvent<string>).detail)
+export function onShowTerminal(listener: (asked: WantedTerminal) => void): () => void {
+  const handle = (event: Event) => listener((event as CustomEvent<WantedTerminal>).detail)
   window.addEventListener(SHOW, handle)
   return () => window.removeEventListener(SHOW, handle)
 }
@@ -270,11 +276,14 @@ export class TerminalStream {
     this.send({ type: 'resize', cols, rows })
   }
 
-  // see says how the page shows the terminal now.
+  // see says how the page shows the terminal now. One shown in two windows has the size of the one that the person
+  // types in.
   see(sight: Sight) {
     if (this.sight.hidden === sight.hidden && this.sight.looked === sight.looked && this.sight.held === sight.held) return
+    const taken = sight.held && !this.sight.held
     this.sight = { ...sight }
     this.send({ type: 'visibility', ...this.sight })
+    if (taken && this.size) this.send({ type: 'resize', ...this.size })
   }
 
   private isOpen(): boolean {

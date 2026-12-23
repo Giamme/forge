@@ -220,6 +220,25 @@ describe('workspaces (Z24)', () => {
     expect(m.store.undoLabel()).toBe('Closed Inspector')
   })
 
+  it('takes its pins off the bar along with it, and puts them back where they were', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    const id = await m.store.newWorkspace('Desk', { blank: true })
+    m.store.addBarView({ name: 'Runs', icon: 'pulse', address: '#/runs/all' })
+    m.store.addBarView({ name: 'My desk', icon: 'star', address: `#/workspaces/${id}?run=k1` })
+    m.store.addBarView({ name: 'Skills', icon: 'book', address: '#/library/skills' })
+    await m.store.deleteWorkspace(id)
+    expect(m.store.barViews().map((v) => v.name)).toEqual(['Runs', 'Skills'])
+    const notice = add.mock.lastCall![0]
+    expect(notice).toMatchObject({ title: 'Deleted Desk', description: 'It is off the bar too.' })
+    ;(notice.actionProps as { onClick: () => void }).onClick()
+    await settled()
+    expect(m.store.barViews().map((v) => v.name)).toEqual(['Runs', 'My desk', 'Skills'])
+    // One without a pin says nothing of pins.
+    await m.store.deleteWorkspace(await m.store.newWorkspace('Other', { blank: true }))
+    expect(add.mock.lastCall![0].description).toBeUndefined()
+  })
+
   describe('draws the tab strip of every group, since the page header shows no tabs there', () => {
     // The panels of the groups whose strip is hidden.
     const hidden = (m: Mounted) => m.api.groups.filter((g) => g.header.hidden).map((g) => g.panels.map((p) => p.id))

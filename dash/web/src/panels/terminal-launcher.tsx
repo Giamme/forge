@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
 import { SHELL, useLaunchHarness, useLaunchModels, type Launch } from '@/lib/launch'
+import { useScrollFocus } from '@/lib/scroll-focus'
 import { namesOf } from '@/lib/terminal-names'
 import { terminalLamp, turnSeconds, type TerminalInfo } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
@@ -131,6 +132,7 @@ function Item({
 // SessionList is board 6's left column: forge's agents at work, the terminals opened here, those ended.
 export function SessionList({ sessions, current, onShow }: { sessions: TerminalInfo[]; current?: string; onShow: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
+  const scroller = useScrollFocus(box)
   const usage = useHarnessUsage(box)
   const commands = useCommands()
   const now = useNow(30_000)
@@ -159,8 +161,8 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
     )
   }
   return (
-    <div ref={box} data-slot="session-list" className="h-full min-h-0 overflow-auto">
-      <ul aria-label="Sessions" className="m-0 list-none p-0">
+    <div ref={scroller} data-slot="session-list" role="region" aria-label="Sessions" className="h-full min-h-0 overflow-auto outline-offset-[-2px]">
+      <ul className="m-0 list-none p-0">
         {agents.length > 0 && (
           <Group title="At work">
             {agents.map((use, index) => (

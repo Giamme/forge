@@ -374,9 +374,9 @@ describe('Terminals: the launcher and the session list', () => {
     app(m, { uses: [agent] })
     const open = vi.spyOn(m.store, 'openPanel')
     m.event('terminals', list([info('t1', { harness: 'claude', title: 'claude · forge · opus', dir: '/src/forge' }), info('t2'), info('t3', { running: false, exit_code: 1, title: 'tests' })]))
-    const sessions = screen.getByRole('list', { name: 'Sessions' })
+    const sessions = screen.getByRole('region', { name: 'Sessions' })
     await within(sessions).findByText('token-model')
-    const groups = within(sessions).getAllByRole('listitem').filter((item) => item.parentElement === sessions)
+    const groups = within(sessions).getAllByRole('listitem').filter((item) => item.parentElement === sessions.querySelector('ul'))
     expect(groups.map((group) => group.firstElementChild?.textContent)).toEqual(['At work', 'Opened by you', 'Ended'])
     expect(within(groups[1]).getAllByRole('button').map((button) => button.textContent)).toEqual([
       expect.stringMatching(/^claude · opusforge$/),
@@ -417,9 +417,9 @@ describe('Terminals: the launcher and the session list', () => {
   it('lists what runs beside the terminal on request, and has no launcher when the app is read-only', async () => {
     const m = await renderPanel(<TerminalsPanel def={DEF} />)
     m.event('terminals', list([info('t1')]))
-    expect(screen.queryByRole('list', { name: 'Sessions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Sessions' })).not.toBeInTheDocument()
     await more('List what runs beside it')
-    expect(screen.getByRole('list', { name: 'Sessions' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Sessions' })).toBeInTheDocument()
     expect(m.saved.get('terminal.session-list')).toBe(true)
     await userEvent.keyboard('{Escape}')
     const launcher = { name: 'Open a harness or a shell in a folder' }

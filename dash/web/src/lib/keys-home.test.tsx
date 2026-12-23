@@ -1,17 +1,21 @@
-// The keys are somewhere, whatever goes away with them: a menu's opener, the row of a terminal that ended.
-import { act, render, screen } from '@testing-library/react'
+// The keys are somewhere, whatever goes away with them: a menu's opener, the row of a terminal that ended, the page
+// that a dialog opened on.
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { keysHome, useKeysHome } from './keys-home'
 
 const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)))
 
 let leave: (() => void) | undefined
+let page = 'one'
 afterEach(() => leave?.())
 function home() {
   const give = vi.fn()
-  leave = keysHome(give)
+  page = 'one'
+  leave = keysHome({ give, page: () => page, holds: (at) => !!at.closest('main') })
   return give
 }
 
@@ -80,6 +84,19 @@ describe('a menu', () => {
     expect(give).toHaveBeenCalledOnce()
   })
 
+  it('sends them to the page that the person went to by it, not back to its opener', async () => {
+    const give = home()
+    const { rerender } = render(menu(false, true))
+    screen.getByRole('button', { name: 'More' }).focus()
+    rerender(menu(true, true))
+    await screen.findByRole('menu')
+    await settled()
+    page = 'two'
+    rerender(menu(false, true))
+    await settled()
+    expect(give).toHaveBeenCalledOnce()
+  })
+
   it('gives them back to what opened it when that is there', async () => {
     const give = home()
     const { rerender } = render(menu(false, true))
@@ -92,5 +109,63 @@ describe('a menu', () => {
     await settled()
     expect(opener).toHaveFocus()
     expect(give).not.toHaveBeenCalled()
+  })
+})
+
+describe('a dialog', () => {
+  const dialog = (open: boolean) => (
+    <>
+      <button>New view</button>
+      <main>
+        <button>New terminal</button>
+      </main>
+      <Dialog open={open}>
+        <DialogContent>
+          <DialogTitle>New view</DialogTitle>
+          <button>Make it</button>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+  const opened = async () => {
+    const { rerender } = render(dialog(false))
+    screen.getByRole('button', { name: 'New view' }).focus()
+    rerender(dialog(true))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Make it' })).toHaveFocus())
+    return async () => {
+      rerender(dialog(false))
+      await settled()
+    }
+  }
+
+  it('gives them back to what had them', async () => {
+    const give = home()
+    const close = await opened()
+    await close()
+    expect(screen.getByRole('button', { name: 'New view' })).toHaveFocus()
+    expect(give).not.toHaveBeenCalled()
+  })
+
+  it('leaves them to what was given them meanwhile, on this page or another', async () => {
+    const give = home()
+    let close = await opened()
+    screen.getByRole('button', { name: 'New terminal', hidden: true }).focus()
+    await close()
+    expect(screen.getByRole('button', { name: 'New terminal' })).toHaveFocus()
+    cleanup()
+    close = await opened()
+    page = 'two'
+    screen.getByRole('button', { name: 'New terminal', hidden: true }).focus()
+    await close()
+    expect(screen.getByRole('button', { name: 'New terminal' })).toHaveFocus()
+    expect(give).not.toHaveBeenCalled()
+  })
+
+  it('sends them to the page that was gone to', async () => {
+    const give = home()
+    const close = await opened()
+    page = 'two'
+    await close()
+    expect(give).toHaveBeenCalledOnce()
   })
 })

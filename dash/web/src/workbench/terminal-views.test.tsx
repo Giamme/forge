@@ -9,7 +9,7 @@ import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from './context'
 import { PageHeader } from './PageHeader'
 import { Sidebar } from './Sidebar'
-import { copyName, gridOrder, slotsOf, viewId, viewNameProblem, viewsOf, VIEWS_KEY } from './terminal-views'
+import { copyName, freeName, gridOrder, slotsOf, viewId, viewNameProblem, viewsOf, VIEWS_KEY } from './terminal-views'
 import { tileId } from './tiles'
 
 let mounted: Mounted | undefined
@@ -70,7 +70,7 @@ describe('the views setting', () => {
   it('names copies of a view whose name is as long as a name may be', () => {
     const long = 'Add auth: middleware and the token model' // 40 characters
     expect(long).toHaveLength(40)
-    // Each copy's end stays whole and the name is cut: a cut end would make every copy the same name,
+    // Each copy's end stays whole and the name is cut, after a word: a cut end would make every copy the same name,
     // and the search for a free one would never end.
     const views = [{ id: 'auth', name: long }]
     const names: string[] = []
@@ -79,10 +79,17 @@ describe('the views setting', () => {
       names.push(name)
       views.push({ id: `copy-${i}`, name })
     }
-    expect(names.slice(0, 2)).toEqual(['Add auth: middleware and the token copy', 'Add auth: middleware and the toke copy 2'])
-    expect(names.at(-1)).toBe('Add auth: middleware and the tok copy 12')
+    expect(names.slice(0, 2)).toEqual(['Add auth: middleware and the token… copy', 'Add auth: middleware and the… copy 2'])
+    expect(names.at(-1)).toBe('Add auth: middleware and the… copy 12')
     expect(new Set(names).size).toBe(12)
     for (const name of names) expect(name.length).toBeLessThanOrEqual(40)
+  })
+
+  it('takes a run’s goal for a name, cut after a whole word', () => {
+    expect(freeName('Add retry with exponential backoff to the exporter', [])).toBe('Add retry with exponential backoff to…')
+    expect(freeName('Reconcile payouts, invoices, refunds and credit notes', [])).toBe('Reconcile payouts, invoices, refunds…')
+    expect(freeName('a'.repeat(60), [])).toBe(`${'a'.repeat(39)}…`)
+    expect(freeName('Export invoices', [])).toBe('Export invoices')
   })
 
   it('shares tiles among a preset’s slots in their order', () => {
@@ -315,14 +322,18 @@ describe('the views row', () => {
     await userEvent.click(within(tabs).getByRole('tab', { name: 'Deploys' }))
     expect(window.location.hash).toBe('#/terminals/deploys')
 
+    // The keys are in the name from the start, and again when it will not do: what is typed next replaces it.
     await userEvent.click(screen.getByRole('button', { name: 'New view' }))
     const ask = await screen.findByRole('alertdialog', { name: 'New view' })
-    await userEvent.type(within(ask).getByLabelText('Name'), 'deploys')
+    const name = within(ask).getByLabelText('Name')
+    await waitFor(() => expect(name).toHaveFocus())
     await userEvent.click(within(ask).getByRole('button', { name: 'Make the view' }))
-    expect(within(ask).getByText('Another view has that name.')).toBeInTheDocument()
-    await userEvent.clear(within(ask).getByLabelText('Name'))
-    await userEvent.type(within(ask).getByLabelText('Name'), 'Auth run')
+    expect(within(ask).getByText('A view needs a name.')).toBeInTheDocument()
+    expect(name).toHaveFocus()
+    await userEvent.keyboard('deploys')
     await userEvent.click(within(ask).getByRole('button', { name: 'Make the view' }))
+    expect(name).toHaveAccessibleDescription('Another view has that name.')
+    await userEvent.keyboard('Auth run{Enter}')
     await waitFor(() => expect(window.location.hash).toBe('#/terminals/auth-run'))
     expect(within(screen.getByRole('tablist', { name: 'Views' })).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Scratch', 'Deploys', 'Auth run'])
 

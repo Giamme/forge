@@ -45,7 +45,7 @@ describe('In use', () => {
     m.event('harnesses', report())
     fireEvent.click(await screen.findByRole('button', { name: /codex · forge · sol/ }))
     expect(open).toHaveBeenCalledWith('terminals')
-    expect(wantedTerminal()).toBe('t1')
+    expect(wantedTerminal()?.id).toBe('t1')
     fireEvent.click(screen.getByRole('button', { name: /docs Implementer/ }))
     expect(open).toHaveBeenLastCalledWith('session')
     expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'docs' })

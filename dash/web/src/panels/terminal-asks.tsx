@@ -1,5 +1,6 @@
 // The dialog for what the app asks about a terminal (lib/terminal-asks.ts): end it, or name it.
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import { NameForm } from '@/components/name-form'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -10,7 +11,6 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { PopupHome } from '@/components/ui/popup-home'
 import { answered, endTerminal, nameTerminal, useTerminalAsk, type TerminalAsk } from '@/lib/terminal-asks'
 import { namesOf } from '@/lib/terminal-names'
@@ -68,27 +68,17 @@ const LONGEST = 80 // characters of a name (term.ErrName)
 
 function NameTerminal({ session }: { session: TerminalInfo }) {
   const { name: now } = namesOf(session)
-  const [name, setName] = useState(now)
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    answered()
-    if (name.trim() !== now) nameTerminal(session, name.trim())
-  }
   return (
-    <form onSubmit={submit} className="contents">
-      <AlertDialogBody>
-        <AlertDialogTitle>Rename {now}</AlertDialogTitle>
-        <AlertDialogDescription>{session.name ? 'Leave it empty, and it goes by what runs in it again.' : 'The name stays, whatever runs in the terminal.'}</AlertDialogDescription>
-        <label className="label-small text-muted-foreground" htmlFor="terminal-name">
-          Name
-        </label>
-        <Input id="terminal-name" value={name} maxLength={LONGEST} onFocus={(event) => event.target.select()} onChange={(event) => setName(event.target.value)} />
-      </AlertDialogBody>
-      <AlertDialogFooter>
-        <span className="flex-1" />
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <Button type="submit">Rename</Button>
-      </AlertDialogFooter>
-    </form>
+    <NameForm
+      title={`Rename ${now}`}
+      about={session.name ? 'Leave it empty, and it goes by what runs in it again.' : 'The name stays, whatever runs in the terminal.'}
+      action="Rename"
+      name={now}
+      longest={LONGEST}
+      onName={(name) => {
+        if (name !== now) nameTerminal(session, name)
+      }}
+      onDone={answered}
+    />
   )
 }

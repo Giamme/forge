@@ -126,8 +126,8 @@ describe("a workspace's own entries of the page's menu", () => {
     await user.click((await entries(user)).getByRole('menuitem', { name: 'Rename…' }))
     const dialog = await screen.findByRole('alertdialog', { name: 'Rename' })
     const field = within(dialog).getByRole('textbox', { name: 'Name' })
-    await user.clear(field)
-    await user.type(field, 'Night desk')
+    await waitFor(() => expect(field).toHaveFocus())
+    await user.keyboard('Night desk') // over the name there is, which is selected
     await user.click(within(dialog).getByRole('button', { name: 'Rename' }))
     await waitFor(() => expect(m.store.workspaceName(id)).toBe('Night desk'))
   })
@@ -171,8 +171,8 @@ describe('the run a workspace shows', () => {
     await act(async () => m.store.addFromHeader('tasks'))
     await user.click(await screen.findByRole('button', { name: 'Shows No run picked' }))
     const menu = within(await screen.findByRole('menu'))
-    // The one at work first, each with its repository.
-    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Rotate the keyspayments-api', 'Export invoicespayments-api'])
+    // The one at work first, each with its repository and when it last changed.
+    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/^Rotate the keyspayments-api · .+ ago$/), expect.stringMatching(/^Export invoicespayments-api · .+ ago$/)])
     await user.click(menu.getByRole('menuitem', { name: /Export invoices/ }))
     expect(window.location.hash).toMatch(/\?run=k1$/)
     expect(await screen.findByRole('button', { name: 'Shows Export invoices' })).toBeInTheDocument()

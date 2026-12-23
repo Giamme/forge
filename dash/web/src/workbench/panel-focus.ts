@@ -3,11 +3,15 @@
 // It answers false while it cannot: a panel whose tab was behind is drawn a frame after it comes to the front.
 type TakeKeys = () => boolean | void
 const handlers = new Map<string, TakeKeys>()
-let wanted: { panel: string; at: Element | null } | null = null // at: what had the keys then
+let wanted: { panel: string; free: () => boolean } | null = null
 
-// writesIn says whether an element is one that a person writes in: keys that come late are not taken from it.
-export function writesIn(at: Element | null): boolean {
-  return at instanceof HTMLElement && (at.isContentEditable || at.matches('input, textarea, select, iframe'))
+// keysFree, called as a wait begins (a terminal starts, a panel is drawn), says at its end whether what came may take
+// the keys: not from a field that the person went to write in since.
+export function keysFree(at = document.activeElement): () => boolean {
+  return () => {
+    const now = document.activeElement
+    return now === at || !(now instanceof HTMLElement && (now.isContentEditable || now.matches('input, textarea, select, iframe')))
+  }
 }
 
 // onPanelFocus says how a panel takes the keys; a panel asked for before it could is given them then, unless the
@@ -15,9 +19,9 @@ export function writesIn(at: Element | null): boolean {
 export function onPanelFocus(panel: string, focus: TakeKeys): () => void {
   handlers.set(panel, focus)
   if (wanted?.panel === panel) {
-    const { at } = wanted
+    const { free } = wanted
     wanted = null
-    if (!writesIn(document.activeElement) || document.activeElement === at) queueMicrotask(() => give(focus))
+    if (free()) queueMicrotask(() => give(focus))
   }
   return () => {
     if (handlers.get(panel) === focus) handlers.delete(panel)
@@ -27,10 +31,10 @@ export function onPanelFocus(panel: string, focus: TakeKeys): () => void {
 let turn = 0 // of the panel given the keys last
 
 // give has a panel take the keys, in one of the next frames if it cannot now.
-function give(focus: TakeKeys, at = document.activeElement, mine = ++turn, tries = 10) {
+function give(focus: TakeKeys, free = keysFree(), mine = ++turn, tries = 10) {
   if (focus() !== false || !tries) return
   requestAnimationFrame(() => {
-    if (mine === turn && (!writesIn(document.activeElement) || document.activeElement === at)) give(focus, at, mine, tries - 1)
+    if (mine === turn && free()) give(focus, free, mine, tries - 1)
   })
 }
 
@@ -41,7 +45,7 @@ export function focusPanel(panel: string): boolean {
     give(focus)
     return true
   }
-  wanted = { panel, at: document.activeElement }
+  wanted = { panel, free: keysFree() }
   return false
 }
 

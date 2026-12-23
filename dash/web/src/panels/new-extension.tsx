@@ -19,6 +19,7 @@ import { showTerminal } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
+import { keysFree } from '@/workbench/panel-focus'
 import { GetPage } from './extension-get'
 import { message } from './use-extension'
 
@@ -78,6 +79,7 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
     event.preventDefault()
     if (!ready || state.busy || draft) return
     const way = fromHere(commands)
+    const free = keysFree()
     setState({ busy: true })
     let made: Extension
     try {
@@ -105,7 +107,7 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
       way.go(() => {
         onStarted(made)
         commands.openPanelBeside('terminals')
-        showTerminal(session.id)
+        showTerminal(session.id, free())
       }, `${builder} is open to build ${made.name}`)
     } catch (error) {
       const why = `The folder is ready (${dir}), but ${builder} did not open: ${message(error)}`

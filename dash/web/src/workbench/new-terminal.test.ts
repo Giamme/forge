@@ -58,7 +58,7 @@ describe('a new terminal by its key', () => {
     await settled()
     expect(started()).toEqual(['/src/api'])
     expect(where(m.api, 'terminals')).toBe('bottom')
-    expect(wantedTerminal()).toBe(`n${n}`)
+    expect(wantedTerminal()).toEqual({ id: `n${n}`, keys: true })
     m.store.go('#/projects/shop')
     m.store.run({ kind: 'terminal' })
     await settled()
@@ -66,6 +66,18 @@ describe('a new terminal by its key', () => {
     m.store.run({ kind: 'terminal' })
     await settled()
     expect(started()).toEqual(['/src/api', '/src/shop', undefined])
+  })
+
+  it('leaves the keys to who began to write while it started', async () => {
+    const { m } = mount('#/runs/k1/tasks')
+    const field = document.body.appendChild(document.createElement('input'))
+    m.store.run({ kind: 'terminal' })
+    field.focus()
+    await settled()
+    expect(wantedTerminal()).toEqual({ id: `n${n}`, keys: false })
+    m.store.run({ kind: 'terminal' }) // asked for from the field: it is where the person was
+    await settled()
+    expect(wantedTerminal()).toEqual({ id: `n${n}`, keys: true })
   })
 
   it('splits the tile in use, and no panel that is none; a locked view takes neither', async () => {
