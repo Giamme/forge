@@ -135,7 +135,10 @@ def main(argv=None):
     stop = threading.Event()
     watcher = None
     try:
-        print(f'forge-ui on {url} ({len(catalog.runs())} runs)', flush=True)
+        # A program that starts the server waits for this line and gives up after a while, and to count the runs is to
+        # read each of them: with thousands on a slow disk it gave up every time. Only a person is told the number.
+        count = '' if token else f' ({len(catalog.runs())} runs)'
+        print(f'forge-ui on {url}{count}', flush=True)
         if args.open:
             webbrowser.open(url)
         # The idle window starts once we are accepting requests, after discovery and this line.
