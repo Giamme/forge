@@ -70,10 +70,10 @@ export default function HarnessUsePanel(_props: PanelProps) {
             const here = uses.filter((use) => use.harness === harness)
             return (
               <section key={harness} aria-label={harness}>
-                <h3 className="m-0 flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5 text-row text-ink-strong">
+                <h2 className="m-0 flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5 text-row text-ink-strong">
                   {harness}
                   <span className="text-[11px] text-muted-foreground">{here.length}</span>
-                </h3>
+                </h2>
                 <ul className="m-0 list-none p-0">
                   {here.map((use, index) => {
                     const what = whatUses(use)

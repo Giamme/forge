@@ -150,7 +150,7 @@ function OfferCell({ offer }: { offer: Offer }) {
 function SideBySide({ entries }: { entries: CatalogueEntry[] }) {
   return (
     <section aria-label="Side by side" className="flex flex-col">
-      <h3 className="m-0 border-b border-rule px-3.5 py-2 label-small text-muted-foreground">Side by side, with forge</h3>
+      <h2 className="m-0 border-b border-rule px-3.5 py-2 label-small text-muted-foreground">Side by side, with forge</h2>
       <Table className="min-w-[720px]">
         <TableHeader>
           <TableRow>

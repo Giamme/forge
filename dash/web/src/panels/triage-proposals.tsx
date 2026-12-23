@@ -35,9 +35,9 @@ export function Proposals({
     if (items.length === 0) return null
     return (
       <section key={kind} aria-label={PROPOSAL_KINDS[kind]} className="border-b border-rule px-3 pt-2.5 pb-3 last:border-b-0">
-        <h3 className="m-0 mb-2 flex items-baseline gap-2 text-item text-ink-strong">
+        <h2 className="m-0 mb-2 flex items-baseline gap-2 text-item text-ink-strong">
           {PROPOSAL_KINDS[kind]} <span className="mono-meta text-muted-foreground">{items.length}</span>
-        </h3>
+        </h2>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {items.map((p) => (
             <ProposalItem key={p.id} project={project} triage={triage} proposal={p} byFp={byFp} onChanged={onChanged} />
