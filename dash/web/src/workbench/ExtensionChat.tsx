@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -16,7 +17,7 @@ import { usePickedRoot } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { Messages, Problem } from '@/panels/chat-messages'
+import { Messages } from '@/panels/chat-messages'
 import { ChatComposer } from '@/panels/chat-composer'
 import { ModelChip } from '@/panels/chat-parts'
 import type { ExtensionPanelDef, PanelChat } from './registry'
@@ -86,7 +87,7 @@ export function ExtensionChat({ def }: { def: ChatDef }) {
         <Hello def={def} project={project} onStart={(text) => start({ text })} />
       )}
       <div className="flex w-full flex-col gap-1.5 px-2.5 pt-1 pb-2.5">
-        <Problem text={desk.problem ?? (live.error && key ? `forge could not read the chat: ${live.error}.` : null)} />
+        <Problem small className="px-1" text={desk.problem ?? (live.error && key ? `forge could not read the chat: ${live.error}` : null)} />
         <ChatComposer
           place={place}
           project={project}
@@ -272,11 +273,7 @@ function Earlier({ chat, current, when, readOnly, onOpen, onGone }: { chat: Chat
           </Button>
         )}
       </div>
-      {problem && (
-        <p role="alert" className="m-0 px-1.5 pb-1 text-[12px] text-alert-ink">
-          {problem}
-        </p>
-      )}
+      <Problem small text={problem} className="px-1.5 pb-1" />
     </div>
   )
 }

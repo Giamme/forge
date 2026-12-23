@@ -3,6 +3,7 @@
 // window leaves the app running, so its terminals live on; the first close says so once, with Quit
 // beside it.
 import { useEffect, useState } from 'react'
+import { Problem } from '@/components/problem'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -84,11 +85,7 @@ export function QuitDialog() {
             <AlertDialogTitle>Quit the app?</AlertDialogTitle>
             <AlertDialogBody>
               <AlertDialogDescription>{`${ends} forge's runs go on: they do not run in the app. forge dash open starts it again.`}</AlertDialogDescription>
-              {failed && (
-                <p role="alert" className="m-0 mt-2 text-body text-alert-ink">
-                  {`It did not quit: ${failed}`}
-                </p>
-              )}
+              <Problem text={failed && `It did not quit: ${failed}`} className="mt-2" />
             </AlertDialogBody>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>

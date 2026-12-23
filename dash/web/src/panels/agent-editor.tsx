@@ -7,6 +7,7 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -100,11 +101,7 @@ function Field({ label, hint, htmlFor, error, className, children }: { label: st
       )}
       {hint && <span className="-mt-1 text-[12px] text-muted-foreground">{hint}</span>}
       {children}
-      {error && (
-        <span role="alert" className="mono-meta text-alert-ink">
-          {error}
-        </span>
-      )}
+      <Problem small text={error} />
     </div>
   )
 }

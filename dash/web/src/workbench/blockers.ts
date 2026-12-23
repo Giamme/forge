@@ -19,11 +19,3 @@ export const FOUND_BY: Record<string, string> = {
   path: 'found on PATH',
   folder: 'found in a usual install folder',
 }
-
-// sentence makes an error message read as a sentence: a capital first, a full stop last.
-export function sentence(text: string): string {
-  const trimmed = text.trim()
-  if (!trimmed) return ''
-  const capital = trimmed[0].toUpperCase() + trimmed.slice(1)
-  return /[.!?]$/.test(capital) ? capital : `${capital}.`
-}

@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEven
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
@@ -515,11 +516,7 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
             Use
           </Button>
         </form>
-        {problem && (
-          <p id={`${id}-problem`} role="alert" className="m-0 px-1 text-[12px] leading-[1.4] wrap-anywhere text-alert-ink">
-            {problem}
-          </p>
-        )}
+        <Problem small id={`${id}-problem`} text={problem} className="px-1 leading-[1.4]" />
         <Button
           type="button"
           size="sm"

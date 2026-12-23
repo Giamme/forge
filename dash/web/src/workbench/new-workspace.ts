@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { toast } from '@/components/ui/toast'
 import { working } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
+import { whyOf } from '@/lib/words'
 import type { WorkbenchStore } from './store'
 import type { Template } from './templates'
 
@@ -13,7 +14,7 @@ export const READ_ONLY = 'Workspaces are read-only here: a later app keeps them'
 
 // failed says in a notice what the app could not keep, make or delete, and why.
 export const failed = (title: string) => (error: unknown) => {
-  toast.add({ title, description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+  toast.add({ title, description: whyOf(error), data: { lamp: 'red' } })
 }
 
 // importWorkspaceFile makes a workspace from an exported file and goes to it. A notice says what came of it, and which

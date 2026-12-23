@@ -5,6 +5,7 @@
 import { useId, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -30,7 +31,7 @@ import { ExtensionLocal } from './extension-local'
 import { ExtensionModels } from './extension-models'
 import { ExtensionSecrets, ExtensionSettings, ExtensionTriggers } from './extension-options'
 import { ExtensionOwnFiles } from './extension-own-files'
-import { ExtensionPlate, Failure, NoExtension, Section } from './extension-parts'
+import { ExtensionPlate, NoExtension, Section } from './extension-parts'
 import { WhereItShows } from './extension-places'
 import { ProblemKeys, ProblemList } from './extension-problem-list'
 import { opensOn, STATES, trustOf, waitsForOk } from './extension-words'
@@ -150,7 +151,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
         )}
         {e.origin && <Origin extension={e} off={off} />}
         {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground">{e.dir}</p>}
-        <Failure>{failure}</Failure>
+        <Problem text={failure} />
       </div>
       {(e.state === 'on' || e.state === 'off') && (
         <div className="flex flex-none items-center gap-2">

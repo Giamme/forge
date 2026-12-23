@@ -4,13 +4,14 @@
 // extension names any more, and KeptModels is what all of them take, for Storage.
 import { useState } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Problem } from '@/components/problem'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { changeModel, modelFacts, sizeText, timeLeft, useModels, type ModelPhase, type ModelState } from '@/lib/extension-models'
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
-import { Failure, Section } from './extension-parts'
+import { Section } from './extension-parts'
 import { AddressLink } from './home-parts'
 import { SettingsGroup } from './setting-parts'
 import { message } from './use-extension'
@@ -48,7 +49,7 @@ export function ExtensionModels({ extension: e, off }: { extension: Extension; o
           <Model key={m.id} model={m} off={off} change={(what) => void change(m.id, what)} />
         ))}
       </ul>
-      <Failure>{failure}</Failure>
+      <Problem text={failure} />
     </Section>
   )
 }
@@ -94,7 +95,7 @@ function Model({ model: m, off, change }: { model: ModelState; off?: string; cha
           </span>
         </div>
       )}
-      {m.problem && <p className="m-0 text-body text-alert-ink">{m.problem}</p>}
+      <Problem text={m.problem} />
       <p className="m-0 text-body text-muted-foreground">
         {modelFacts(m).join(' · ')}
         {m.home && (
@@ -151,7 +152,7 @@ export function KeptModels() {
           <UnusedModels readOnly={list.read_only} />
         </div>
       )}
-      <Failure>{failure}</Failure>
+      <Problem text={failure} />
     </SettingsGroup>
   )
 }
@@ -177,7 +178,7 @@ export function UnusedModels({ readOnly }: { readOnly: boolean }) {
       <Button size="sm" variant="outline" disabled={readOnly} title={readOnly ? 'The app is read-only.' : undefined} onClick={() => void clean()}>
         Delete them
       </Button>
-      <Failure>{failure}</Failure>
+      <Problem text={failure} />
     </section>
   )
 }

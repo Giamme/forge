@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { chatApi, chatTitle, useChats, type ChatSummary } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
@@ -98,11 +99,7 @@ function Row({ chat, picked }: { chat: ChatSummary; picked: boolean }) {
           </Button>
         )}
       </div>
-      {problem && (
-        <p role="alert" className="m-0 px-2 pb-1 text-[12px] text-alert-ink">
-          {problem}
-        </p>
-      )}
+      <Problem small text={problem} className="px-2 pb-1" />
     </li>
   )
 }

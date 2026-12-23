@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useAsk } from '@/lib/ask'
@@ -110,11 +111,7 @@ function Scan({ report }: { report: Report }) {
   const [failed, setFailed] = useState<string>()
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {failed && (
-        <span role="alert" className="text-body text-alert-ink">
-          {failed}
-        </span>
-      )}
+      <Problem text={failed} />
       <Button
         size="sm"
         variant="ghost"
@@ -149,7 +146,7 @@ function Looking() {
       <StepHead title="Looking for harnesses">A harness is an agent CLI that forge hands the work to.</StepHead>
       <div aria-busy="true" className="flex flex-col items-start gap-2.5">
         {failed ? (
-          <p role="alert" className="m-0 text-body text-alert-ink">{`The app could not look: ${failed}`}</p>
+          <Problem text={`The app could not look: ${failed}`} />
         ) : (
           late && <p className="m-0 text-body text-ink-2">This takes longer than it should. You can go on: the Library shows them once they are found.</p>
         )}

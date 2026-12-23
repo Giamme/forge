@@ -4,13 +4,13 @@
 // drafts the goal when you are ready. Plan it (Ctrl Enter) plans the text as it is: the command shows
 // first, and forge stops at the plan for approval.
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { NEW_RUN } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
 import { describe } from '@/workbench/keys'
 import { ChatComposer } from './chat-composer'
-import { Problem } from './chat-messages'
 import { ModelChip, ProfileChip, RepoChip } from './chat-parts'
 import { useNextRun } from './use-next-run'
 
@@ -61,7 +61,7 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
           </span>
         }
       />
-      <Problem text={desk.problem} />
+      <Problem small text={desk.problem} className="px-1" />
     </div>
   )
 }

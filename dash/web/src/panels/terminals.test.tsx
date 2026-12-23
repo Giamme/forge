@@ -254,7 +254,7 @@ describe('Terminals', () => {
     app(m, { failure: { status: 429, detail: '16 terminals are open: close one first' } })
     m.event('terminals', list([info('t1')]))
     await userEvent.click(screen.getByRole('button', { name: 'New terminal' }))
-    await waitFor(() => expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first' })))
+    await waitFor(() => expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'The terminal did not start', description: '16 terminals are open: close one first.' })))
     expect(tabs()).toHaveLength(1)
   })
 

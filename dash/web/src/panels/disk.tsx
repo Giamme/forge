@@ -15,6 +15,7 @@ import { useProjects, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { ago, useNow } from '@/lib/time'
+import { upper } from '@/lib/words'
 import { projectHref, runHref } from '@/workbench/pages'
 import { KeptModels } from './extension-models'
 import { KeptOwnFiles } from './extension-own-files'
@@ -269,7 +270,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
         <ul aria-labelledby="disk-home-title" className="m-0 list-none p-0">
           {view.homeParts(home).map((part) => (
             <li key={part.key} className="flex min-h-9 items-center gap-3 border-b border-rule py-1 last:border-b-0">
-              <span className="min-w-0 flex-1 text-[13px] text-ink">{sentence(part.label)}</span>
+              <span className="min-w-0 flex-1 text-[13px] text-ink">{upper(part.label)}</span>
               <span className="text-[13px] text-ink-strong tabular-nums">{view.humanBytes(part.bytes)}</span>
             </li>
           ))}
@@ -285,7 +286,6 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
   )
 }
 
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // CompactSummary is what `forge runs compact --json` reported, in forge-ui's words.
 function CompactSummary({ state, view }: { state: CommandState; view: StorageView }) {

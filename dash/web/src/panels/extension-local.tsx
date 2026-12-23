@@ -3,6 +3,7 @@
 // goes there. The app looks again every few seconds while this shows.
 import { useId, useState } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -10,7 +11,8 @@ import { changeLocal, useLocal, type LocalCallRecord, type LocalChange, type Loc
 import { sizeText } from '@/lib/extension-models'
 import type { Extension } from '@/lib/extensions'
 import { ago, useNow } from '@/lib/time'
-import { Failure, Section } from './extension-parts'
+import { sentence } from '@/lib/words'
+import { Section } from './extension-parts'
 import { message } from './use-extension'
 
 const PHASES: Record<LocalPhase, { lamp: LampState; word: string }> = {
@@ -73,13 +75,11 @@ function Program({ program: p, off }: { program: LocalState; off?: string }) {
       {p.about && <p className="m-0 text-body text-pretty text-ink-2">{p.about}</p>}
       {p.problem && <p className="m-0 text-body text-pretty text-ink-2">{sentence(p.problem)}</p>}
       <Port key={p.port} program={p} off={off} use={(port) => change({ ...at, do: 'port', port })} />
-      <Failure>{failure}</Failure>
+      <Problem text={failure} />
       {p.calls.length > 0 && <Calls calls={p.calls} title={p.title} />}
     </li>
   )
 }
-
-const sentence = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
 
 // Port is where the app looks for the program: the usual port, or the one that the user moved it to.
 function Port({ program: p, off, use }: { program: LocalState; off?: string; use(port: number): Promise<boolean> }) {

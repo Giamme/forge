@@ -4,6 +4,7 @@
 // another effort. PickModel is a key on its own, for wherever else a model is asked for.
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -126,7 +127,7 @@ function ModelsOfMachine({ onPick }: { onPick: (choice: Choice) => void }) {
     )
   return (
     <div className="flex flex-col items-start gap-2 px-1 pb-1">
-      <p role="alert" className="m-0 text-body text-alert-ink">{`The models could not be read: ${error}`}</p>
+      <Problem text={`The models could not be read: ${error}`} />
       <Button size="sm" variant="outline" onClick={again}>
         Try again
       </Button>

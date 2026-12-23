@@ -2,6 +2,7 @@
 // page under Manage and, for all of them, in Storage. They are what the user made with it, so deleting them asks
 // first: nothing brings them back.
 import { useState } from 'react'
+import { Problem } from '@/components/problem'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -15,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import { sizeText } from '@/lib/extension-models'
 import { removeOwnFiles, useOwnFiles, type OwnFiles, type OwnFilesList } from '@/lib/extension-own-files'
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
-import { Failure, Section } from './extension-parts'
+import { Section } from './extension-parts'
 import { AddressLink } from './home-parts'
 import { SettingsGroup } from './setting-parts'
 import { message } from './use-extension'
@@ -90,7 +91,7 @@ function DeleteThem({ own, off, onDeleted }: { own: OwnFiles; off?: string; onDe
       <Button size="sm" variant="ghost" disabled={!!off} title={off} aria-label={`Delete the files of ${nameOf(own)}`} onClick={() => setAsking(true)}>
         Delete…
       </Button>
-      <Failure>{failure}</Failure>
+      <Problem text={failure} />
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <AlertDialogContent className="w-[min(460px,calc(100vw-32px))]">
           <AlertDialogBody>

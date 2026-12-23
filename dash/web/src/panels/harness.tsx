@@ -8,6 +8,7 @@ import { useRef, useState } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
 import { KeyValue } from '@/components/key-value'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -122,11 +123,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           title={`${found.id} ${ready && newest?.version ? newest.version : (found.version ?? '')}`.trim()}
           meta={ready ? `installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'installed another way' : `installed with ${found.channel.name}`}
         />
-        {found.broken && !found.version && (
-          <p role="alert" className="m-0 text-body text-alert-ink">
-            {found.broken}
-          </p>
-        )}
+        <Problem text={!found.version && found.broken} />
         {found.state === 'off-path' && (
           <Banner tone="warn" lamp={<Lamp state="hollow-amber" decorative />} title="Not on PATH.">
             forge does not find it at {shortPath(found.path)}: add its folder to PATH, then Scan.

@@ -123,7 +123,7 @@ describe('from the index', () => {
     })
     fireEvent.click((await screen.findAllByRole('button', { name: 'Install…' }))[1])
     const why = await screen.findByRole('alert')
-    expect(why).toHaveTextContent('the commit is not there')
+    expect(why).toHaveTextContent('The commit is not there.')
     expect(why.closest('li')).toHaveTextContent('Other')
   })
 
@@ -162,7 +162,7 @@ describe('from the index', () => {
       expect(h.store.address().path).toEqual(['runs', 'all'])
     }
     await install(new Response(JSON.stringify({ error: 'the commit is not there' }), { status: 502 }))
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger was not installed', description: expect.stringContaining('the commit is not there') }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger was not installed', description: 'The commit is not there.' }))
     await install(extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' }))
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger is installed: read what it asks for' }))
     act(() => add.mock.lastCall![0].actionProps!.onClick!(undefined as never))
@@ -232,7 +232,7 @@ describe('from a repository', () => {
     })
     fireEvent.change(field(), { target: { value: 'acme/gone' } })
     fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('there is no public repository acme/gone')
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is no public repository acme/gone')
     fireEvent.change(field(), { target: { value: '/work/tides' } })
     expect(screen.queryByRole('alert')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Get it' }))

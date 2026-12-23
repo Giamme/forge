@@ -5,6 +5,7 @@
 // place of the list.
 import { useState } from 'react'
 import { Icon, type IconName } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
@@ -14,7 +15,7 @@ import { useApps, usePanels } from '@/workbench/registry'
 import { FromRepository } from './extension-from'
 import { IndexBrowser } from './extension-index'
 import { UnusedModels } from './extension-models'
-import { ExtensionPlate, Failure, StateWord } from './extension-parts'
+import { ExtensionPlate, StateWord } from './extension-parts'
 import { addsLine, opensOn, SOURCES, trustOf, waitsForOk } from './extension-words'
 import { AddressLink } from './home-parts'
 import { Copy, Foot, Say } from './library-parts'
@@ -198,7 +199,7 @@ function Keys({ extension: e, href, readOnly }: { extension: Extension; href: st
           </Button>
         )}
       </span>
-      <Failure>{failure}</Failure>
+      <Problem text={failure} />
     </div>
   )
 }

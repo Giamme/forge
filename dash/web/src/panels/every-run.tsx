@@ -5,6 +5,7 @@
 import { useCallback, useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
@@ -118,11 +119,11 @@ export default function EveryRunPanel() {
       )}
       <div className="flex min-h-0 flex-1 flex-col">
         {runs.loading ? (
-          <p className="m-0 px-3 py-3 mono-meta text-muted-foreground" aria-busy="true">
+          <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
             Reading forge's runs.
           </p>
         ) : runs.error && !all ? (
-          <p className="m-0 px-3 py-3 text-body text-alert-ink">forge could not list the runs: {runs.error}.</p>
+          <Problem text={`forge could not list the runs: ${runs.error}`} className="px-3 py-3" />
         ) : !all?.length ? (
           <AreaEmpty area="runs" />
         ) : view === 'blocks' ? (

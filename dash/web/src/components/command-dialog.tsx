@@ -13,6 +13,7 @@
 // and agents using its harness says which, and can stop waiting before it ran.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { Problem } from '@/components/problem'
 import {
   AlertDialog,
   AlertDialogBody,
@@ -363,11 +364,7 @@ function CommandDialog({
               Preparing the command.
             </p>
           )}
-          {refusal && (
-            <p role="alert" className="m-0 text-[13px] text-alert-ink">
-              {refusal}
-            </p>
-          )}
+          <Problem text={refusal} />
         </AlertDialogBody>
         <AlertDialogFooter>
           {!readOnly && (!step || step.state === 'prepared') && (

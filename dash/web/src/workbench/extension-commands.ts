@@ -7,6 +7,7 @@ import { askAction } from '@/lib/extension-act'
 import { brokerCall } from '@/lib/extension-broker'
 import type { ExtensionCommand } from '@/lib/extension-contributions'
 import { listedExtension } from '@/lib/extensions'
+import { sentence } from '@/lib/words'
 import { pressed } from './keys'
 import { registry } from './registry'
 import type { WorkbenchStore } from './store'
@@ -37,7 +38,7 @@ export interface ActionRun {
 
 // runAction runs one of an extension's actions: a read at once, a change after the user confirmed its line.
 export async function runAction({ title, extension, extensionKey, action: name, fields }: ActionRun, place: CommandPlace): Promise<void> {
-  const failed = (description: string) => void toast.add({ title: `${title} did not run`, description, data: { lamp: 'red' } })
+  const failed = (description: string) => void toast.add({ title: `${title} did not run`, description: sentence(description), data: { lamp: 'red' } })
   try {
     const answer = await brokerCall(extensionKey, place.project, 'act', { name, fields })
     if (answer.error) return failed(answer.error.message)

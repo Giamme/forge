@@ -5,6 +5,7 @@
 // looks at the machine again. Every key that changes something asks first, with the exact lines.
 import { useCallback, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -139,11 +140,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
   return (
     <>
       {toolbar}
-      {error && (
-        <p role="alert" className="m-0 border-b border-rule px-3 py-1.5 text-body text-alert-ink">
-          {error}
-        </p>
-      )}
+      <Problem text={error} className="border-b border-rule px-3 py-1.5" />
       <div className="min-h-0 flex-1 overflow-auto">
         {installed.length === 0 && !report.scanning ? (
           <Empty className="min-h-full">

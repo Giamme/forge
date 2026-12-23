@@ -21,6 +21,7 @@ import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settin
 import type { RunState } from '@/lib/status'
 import { byKey } from '@/lib/keys-home'
 import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
+import { whyOf } from '@/lib/words'
 import { format, parse, withQuery, type Address } from './address'
 import { fromHere } from './from-here'
 import { narrowWindow } from './narrow'
@@ -1750,7 +1751,7 @@ export class WorkbenchStore {
             this.go(`#/workspaces/${id}`)
           }
           this.saved.put(own.id, own.name, own.arrangement as SerializedDockview, own.panels).then(back, (error: unknown) => {
-            toast.add({ title: `${own.name} did not come back`, description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+            toast.add({ title: `${own.name} did not come back`, description: whyOf(error), data: { lamp: 'red' } })
           })
         },
       },

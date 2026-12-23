@@ -286,7 +286,7 @@ describe('the confirm dialog', () => {
         busy ? new Response('{"error":"busy","detail":"another command is changing this run"}', { status: 409 }) : command({ state: 'running' }),
     })
     await press('Apply')
-    expect(await screen.findByText('another command is changing this run')).toBeInTheDocument()
+    expect(await screen.findByText('Another command is changing this run.')).toBeInTheDocument()
     busy = false
     await press('Apply')
     await waitFor(() => expect(runs(h)).toHaveLength(2))

@@ -50,16 +50,6 @@ export function Section({ title, count, about, keys, slot, children }: { title: 
   )
 }
 
-// Failure is why a change was refused.
-export function Failure({ children }: { children: ReactNode }) {
-  if (!children) return null
-  return (
-    <p role="alert" className="m-0 text-body text-alert-ink">
-      {children}
-    </p>
-  )
-}
-
 // NoExtension stands in for a panel about one extension while there is none: the list is on its way, the
 // address names one that is not here, or, away from its page, none is picked yet. A panel beside the page
 // leaves it to the page to say that there is no such extension, and where all of them are.

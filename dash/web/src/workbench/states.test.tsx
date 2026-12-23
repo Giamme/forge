@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
 import type { AppStatus } from '@/lib/api'
-import { blockerOf, sentence } from './blockers'
+import { blockerOf } from './blockers'
 import { BlockedPage, DataBanner } from './ForgeStates'
 
 afterEach(() => {
@@ -39,12 +39,6 @@ describe('blockerOf', () => {
     expect(blockerOf(status({ forge: { state: 'too-old', version: '0.20' }, data_server: { state: 'no-forge' } }))).toBe('forge-too-old')
     expect(blockerOf(status({ data_server: { state: 'no-python' } }))).toBe('no-python')
     expect(blockerOf(status({ data_server: { state: 'no-forge', error: 'cannot find forge run registry' } }))).toBe('no-data')
-  })
-
-  it('turns error messages into sentences', () => {
-    expect(sentence('the data server exited')).toBe('The data server exited.')
-    expect(sentence(' Done. ')).toBe('Done.')
-    expect(sentence('')).toBe('')
   })
 })
 

@@ -2,6 +2,7 @@
 // with what it asks for, as the index read it from its manifest, and Install, which fetches the pinned
 // commit. The extension is then off until its own card, read from the files installed, is accepted.
 import { useEffect, useState, type ReactNode } from 'react'
+import { Problem } from '@/components/problem'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -13,7 +14,6 @@ import { followOutside } from '@/lib/outside'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
-import { Failure } from './extension-parts'
 import { message } from './use-extension'
 
 // How many extensions the index lists before it is worth a field to find one.
@@ -95,12 +95,12 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
       }
     >
       {state.busy === 'read' && (
-        <p aria-busy="true" className="m-0 text-body text-ink-2">
+        <p aria-busy="true" className="m-0 text-body text-muted-foreground">
           Reading the index.
         </p>
       )}
       {index?.note && <p className="m-0 text-body text-ink-2">The index could not be read now ({index.note}); this is the copy kept from earlier.</p>}
-      <Failure>{!state.about && state.error}</Failure>
+      <Problem text={!state.about && state.error} />
       {index && all.length === 0 && <p className="m-0 text-body text-ink-2">The index lists no extension yet.</p>}
       {all.length >= FIND_FROM && <Input aria-label="Find in the index" placeholder="Find by name or by what it does" value={find} onChange={(event) => setFind(event.target.value)} className="max-w-96" />}
       {all.length > 0 && !shown.length && <p className="m-0 text-body text-ink-2">Nothing in the index has those words.</p>}
@@ -164,7 +164,7 @@ function Entry({ entry, here, busy, error, off, onInstall, onGo }: EntryProps) {
           )}
         </span>
       </div>
-      <Failure>{error}</Failure>
+      <Problem text={error} />
       {entry.about && <p className="m-0 max-w-[76ch] text-body text-pretty text-ink-2">{entry.about}</p>}
       <dl className="@container m-0 flex max-w-[84ch] flex-col gap-2">
         {models.length > 0 && (
