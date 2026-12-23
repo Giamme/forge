@@ -48,12 +48,8 @@ const connected = connect().then(async ({ hello, port }) => {
   // Its page loads a second time in a window of its own, and its status item says so.
   const again = (await rpc('store.get', { key: 'seen' })).result?.found
   // It was opened from the palette, so it has the keyboard. That is no press in it, whatever it says itself. In a window
-  // of its own the pass types into it instead: one that the browser does not put in front says that it has no focus,
-  // whoever has its keys.
-  if (!again) {
-    for (let i = 0; i < 100 && !document.hasFocus(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
-    record('bridge: the keyboard, as it opens', document.hasFocus() ? 'open' : 'wrong: it does not have it')
-  }
+  // that the browser does not put in front it never says so: the pass types into it afterwards, and sees who hears it.
+  for (let i = 0; i < 40 && !document.hasFocus(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
   window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true })
   await refused('a link with no click', 'ui.open_url', { url: 'https://example.com/' })
   await refused('a copy with no click', 'ui.copy', { text: 'from the probe' })
