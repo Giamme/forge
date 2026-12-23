@@ -23,8 +23,11 @@ const (
 	RunPrefix = "run:"      // run:<key>, GET /api/runs/<key>
 	maxBody   = 64 << 20    // the largest answer read from the data server
 	maxBack   = time.Minute // the longest wait after failed requests
-	// after a command the poller reads often for this long: what it started on its own shows a moment later.
+	// after a command the poller reads often for this long: what it started on its own shows a moment later. For the
+	// first seconds, in which a run starts or stops, it reads every quick.
 	lively = 20 * time.Second
+	brisk  = 5 * time.Second
+	quick  = 400 * time.Millisecond
 )
 
 var runKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -229,7 +232,9 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 	if name != RunsTopic {
 		path = "/api/runs/" + key
 	}
+	asked := p.Now()
 	body, err := p.Fetch(ctx, path)
+	took := p.Now().Sub(asked)
 	var value any
 	if err == nil {
 		err = json.Unmarshal(body, &value)
@@ -267,7 +272,7 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 		t.working = working(value)
 		t.listed = p.listed[key]
 	}
-	t.next = now.Add(p.interval(t.working))
+	t.next = now.Add(max(p.interval(t.working), 2*took)) // with a great many runs, half the time at most goes into reading
 	seq := t.seq
 	defer func() {
 		if name == RunsTopic && p.OnList != nil && t.seq != seq {
@@ -301,6 +306,8 @@ func (p *Poller) interval(working bool) time.Duration {
 	switch {
 	case p.Hub.AllHidden():
 		return p.Hidden
+	case p.Now().Before(p.lively.Add(brisk - lively)):
+		return min(quick, p.Fast)
 	case working || p.Now().Before(p.lively):
 		return p.Fast
 	default:

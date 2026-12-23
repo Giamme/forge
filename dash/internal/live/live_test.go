@@ -301,10 +301,14 @@ func TestAfterACommandEverythingIsReadAtOnceAndOften(t *testing.T) {
 	}
 	*clock = clock.Add(time.Second)
 	p.Again()
-	if wait := p.Tick(ctx); wait != 2*time.Second || len(data.requests) != 2 {
+	if wait := p.Tick(ctx); wait != quick || len(data.requests) != 2 {
 		t.Fatalf("after a command: the next read in %v, %d requests", wait, len(data.requests))
 	}
-	for i := 0; i < 10; i++ {
+	*clock = clock.Add(brisk)
+	if wait := p.Tick(ctx); wait != 2*time.Second {
+		t.Fatalf("%v after a command: the next read in %v", brisk, wait)
+	}
+	for i := 0; i < 8; i++ {
 		*clock = clock.Add(2 * time.Second)
 		p.Tick(ctx)
 	}
