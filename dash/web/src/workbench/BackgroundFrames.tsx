@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react'
 import { allowUnseen, sandboxOf } from '@/lib/bridge'
 import { useExtensions, type Extension } from '@/lib/extensions'
 import { useSocket, useTopic } from '@/lib/live'
+import { cn } from '@/lib/utils'
 import { BACKGROUND } from './extension-frames'
 import { useFrameBridge } from './frame-bridge'
+import { frameOfItsSize } from './frame-size'
 
 // BackgroundFrame is an extension's one page nobody sees (manifest background): it watches and tells,
 // through the same bridge as a panel's page, with no panel and no panel state, and answers the extension's
@@ -26,7 +28,7 @@ function BackgroundFrame({ entry, page, panel = BACKGROUND }: { entry: Extension
       referrerPolicy="no-referrer"
       tabIndex={-1}
       onLoad={listen}
-      className="absolute top-0 left-0 block h-[900px] w-[1440px] border-0"
+      className={cn('absolute top-0 left-0 block h-[900px] w-[1440px] border-0', frameOfItsSize())}
     />
   )
 }

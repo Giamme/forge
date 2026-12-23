@@ -260,6 +260,20 @@ p[aria-busy='true']::before {
   }
 }
 
+/* The page of an extension in a browser that does not hand the interface size on to a frame (workbench/frame-size.ts): the
+   frame stands outside the zoom, as large as the page's own pixels make it, and is drawn in the interface size. One with a
+   size of its own, which nobody sees, only stands outside. */
+@utility frame-scaled {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+  width: calc(100% / var(--fd-zoom, 0.9));
+  height: calc(100% / var(--fd-zoom, 0.9));
+  transform: scale(var(--fd-zoom, 0.9));
+  transform-origin: 0 0;
+}
+@utility frame-unzoomed {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+
 /* What has its place after something still on its way waits out of sight until that is there, a second at most: shown at
    once, it would jump a moment later. */
 @utility stands-by {

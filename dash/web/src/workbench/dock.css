@@ -104,6 +104,11 @@
   border-color: var(--fd-route);
 }
 
+/* WebKit draws the app's own window on macOS and Linux. It keeps the width it first measured for a strip of tabs: none, for
+   a dock laid out before its tabs had their names, and its tabs were never seen. A strip that is a row is measured again. */
+.dockview-theme-forge .dv-tabs-and-actions-container > .dv-scrollable {
+  display: flex;
+}
 /* A tab's title stands 12px from the edge of its panel, as the panel's own words do. */
 .dockview-theme-forge .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--fd-panel-head-line);

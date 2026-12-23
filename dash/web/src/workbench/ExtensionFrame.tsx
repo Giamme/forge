@@ -10,6 +10,7 @@ import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
+import { frameThatFills } from './frame-size'
 import { FOCUS_ENTER } from './frame-tab'
 import type { ExtensionPanelDef } from './registry'
 import type { PageLoss } from './whole-page'
@@ -81,7 +82,7 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
         allow={allowOf(def.capabilities)}
         referrerPolicy="no-referrer"
         onLoad={listen}
-        className={cn('block h-full w-full border-0 bg-transparent', UNDRESSED, lost && 'invisible')}
+        className={cn('block border-0 bg-transparent', frameThatFills(), UNDRESSED, lost && 'invisible')}
       />
       {lost && (
         <div data-slot="panel-error" className="absolute inset-0 overflow-auto">
