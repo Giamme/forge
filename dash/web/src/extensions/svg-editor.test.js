@@ -1,9 +1,11 @@
 // The SVG studio's editor, without its pictures: what the keys and commands do to the open drawing, where a hand's
 // places line up, and how code is read.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
+import { command, paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
 import { elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
 import { sized } from '../../../internal/extensions/builtin/svg/view/frame.js'
+import { Inspector } from '../../../internal/extensions/builtin/svg/view/inspector.js'
+import { Layers } from '../../../internal/extensions/builtin/svg/view/layers.js'
 import { cutRun, put, rounded, smoothAt, without } from '../../../internal/extensions/builtin/svg/view/points.js'
 import { along, gridOf, keylinesOf, placesOf, spotAt, stepOf } from '../../../internal/extensions/builtin/svg/view/snaps.js'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
@@ -114,6 +116,50 @@ describe('the open drawing', () => {
     expect(body()).toBe(shapes)
     studio.doc.show(null)
     expect(studio.doc.shown).toBe(studio.doc.drawing)
+  })
+})
+
+describe('a copy and its original', () => {
+  const leaf = '<path id="leaf" fill="green" d="M4 4h4v4z"/>'
+  beforeEach(() => open(page(`${leaf}<use id="one" href="#leaf" x="8"/><use id="two" href="#leaf" y="8"/><path id="other" d="M20 20h2"/>`)))
+  const can = (id) => command(id).when(studio)
+  const sections = () => {
+    const el = document.createElement('div')
+    new Inspector(studio, el, {}).draw()
+    return [...el.querySelectorAll('h3')].map((one) => one.textContent.trim())
+  }
+
+  it('lead to each other, and a copy can be detached', () => {
+    pick('one')
+    expect([can('original'), can('detach'), can('copies')]).toEqual([true, true, false])
+    command('original').run(studio)
+    expect(picked()).toEqual(['leaf'])
+    expect([can('original'), can('detach'), can('copies')]).toEqual([false, false, true])
+    command('copies').run(studio)
+    expect(picked()).toEqual(['one', 'two'])
+    command('detach').run(studio)
+    expect(body()).toBe(`${leaf}<path id="one" fill="green" d="M12 4h4v4z"/><path id="two" fill="green" d="M4 12h4v4z"/><path id="other" d="M20 20h2"/>`)
+    expect(picked()).toEqual(['one', 'two'])
+  })
+
+  it('say so in the pane, where a copy has no paint that its original says itself', () => {
+    pick('one')
+    expect(sections()).toEqual(['A copy of leaf', 'Line', 'Look'])
+    pick('leaf')
+    expect(sections()).toEqual(expect.arrayContaining(['2 copies follow it', 'Fill', 'Line']))
+    pick('other')
+    expect(sections().join()).not.toMatch(/cop(y|ies)/)
+  })
+
+  it('stay in sight in the layers when a group comes around what is moved', () => {
+    const layers = new Layers(studio, document.createElement('div'))
+    pick('leaf')
+    layers.draw()
+    key('ArrowRight')
+    layers.draw()
+    expect(body()).toMatch(/^<g transform="translate\([.\d]+\)"><path id="leaf"/)
+    const rows = layers.rows(studio.doc.drawing)
+    expect(rows.map((row) => row.title)).toContain('leaf')
   })
 })
 

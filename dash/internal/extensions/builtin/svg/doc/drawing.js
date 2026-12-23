@@ -276,11 +276,12 @@ export class Change {
     return this.remove(...all)
   }
 
-  // ungroup puts what an element holds in its place. What the element said of them is the caller's to give them first.
+  // ungroup puts what an element holds in its place, but for the words that say what it is. What it said of them is the
+  // caller's to give them first.
   ungroup(node) {
     const { drawing } = this
     const indent = indentOf(drawing, node)
-    const parts = node.kids.filter((kid) => isElement(kid) || kid.kind === 'comment').map((kid) => (isElement(kid) ? kid : drawing.text.slice(kid.from, kid.to)))
+    const parts = node.kids.filter((kid) => (isElement(kid) ? !/^(title|desc|metadata)$/.test(kid.name) : kid.kind === 'comment')).map((kid) => (isElement(kid) ? kid : drawing.text.slice(kid.from, kid.to)))
     const { text, carry } = lay(drawing, parts, indent)
     this.pieces.push({ from: node.from - indent.length, to: node.to, text, carry })
     return this

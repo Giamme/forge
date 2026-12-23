@@ -3,7 +3,7 @@
 // finds.
 import { setTitle } from '../doc/check.js'
 import { paint, PAINTS } from '../doc/colors.js'
-import { add, align, asPath, boxOfAll, breakUp, combine, duplicate, flip, group, middleOf, move, moveInto, remove, reorder, resize, spread, turn, ungroup } from '../doc/edit.js'
+import { add, align, asPath, boxOfAll, breakUp, combine, detach, duplicate, flip, group, middleOf, move, moveInto, remove, reorder, resize, spread, turn, ungroup } from '../doc/edit.js'
 import { isGroup, isShape, kindOf, viewOf } from '../doc/measure.js'
 import { rename } from '../doc/names.js'
 import { dress, isProperty } from '../doc/style.js'
@@ -90,7 +90,12 @@ export function arrange(bench, draft, { elements, copy, group: grouped, ungroup:
     keys = [group(draft, keys)]
     if (typeof grouped === 'string') rename(draft, keys[0], grouped)
   }
-  if (apart) keys = ungroup(draft, keys.filter((key) => isGroup(draft.get(key))))
+  if (apart) {
+    const [was, are] = [draft.drawing.text, (test) => keys.filter((key) => test(draft.get(key)))]
+    const copies = are((node) => kindOf(node) === 'use')
+    keys = [...ungroup(draft, are(isGroup)), ...detach(draft, copies)]
+    if (draft.drawing.text === was) throw new Error('There is nothing to ungroup: none of them is a group or a copy (<use>), or it is a group that has to stay, as it is animated or what it holds would look otherwise without it.')
+  }
   if (into) moveInto(draft, keys, bench.key(draft.drawing, into))
   if (to) resize(draft, keys, box(), placed(box(), to))
   if (by) move(draft, keys, ...by)

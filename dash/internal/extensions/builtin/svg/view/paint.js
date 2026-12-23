@@ -4,7 +4,7 @@ import { html, live, nothing, typing } from '../~kit/html.js'
 import { colorsOf, paint as dye, recolor } from '../doc/colors.js'
 import { read, write } from '../doc/color.js'
 import { angleOf, begin, gradientOf, idIn, setAngle, setKind, setStops, stopAt, stopsOf, usersOf } from '../doc/gradient.js'
-import { drawnKids, isGroup, isShape, kindOf } from '../doc/measure.js'
+import { drawnKids, isGroup, isShape, kindOf, targetOf } from '../doc/measure.js'
 import { dress, stylesOf } from '../doc/style.js'
 import { plain } from '../geo/number.js'
 import { colorList, shows, TEXTS } from './colors.js'
@@ -15,6 +15,19 @@ const NAMES = { fill: 'Fill', stroke: 'Line' }
 
 // leaves are the shapes and texts that elements draw.
 export const leaves = (nodes) => nodes.flatMap((node) => (isGroup(node) ? leaves(drawnKids(node)) : isShape(node) || /^(text|use)$/.test(kindOf(node)) ? [node] : []))
+
+// takes says that what a copy (a <use>) shows has a property from it: its original leaves it open somewhere.
+const takes = (drawing, copy, name, seen = new Set()) => {
+  const target = targetOf(drawing, copy)
+  if (!target || seen.has(copy)) return false
+  const styles = stylesOf(drawing)
+  const open = (node) => {
+    if (styles.said(node, name)) return false
+    if (kindOf(node) === 'use') return takes(drawing, node, name, seen.add(copy))
+    return isShape(node) || kindOf(node) === 'text' || drawnKids(node).some(open)
+  }
+  return open(target)
+}
 
 // over is the outermost of some elements that an element stands in, or is itself; null for none.
 const over = (node, some) => {
@@ -35,11 +48,16 @@ export class Paint {
     Object.assign(this, { drawing, nodes, leaves: leaves(nodes), styles: stylesOf(drawing, this.studio.ground) })
   }
 
+  // of lists those of them on which a property shows: a copy whose original says its own paint has none to give it.
+  of(name) {
+    return this.leaves.filter((leaf) => kindOf(leaf) !== 'use' || takes(this.drawing, leaf, name))
+  }
+
   // places are the elements that a value is written on: who says it among what is picked, or what is picked itself.
   places(name) {
     const own = new Set(this.nodes)
     const out = new Set()
-    for (const leaf of this.leaves) {
+    for (const leaf of this.of(name)) {
       const by = this.styles.from(leaf, name)?.node
       out.add(by && over(by, own) ? by : over(leaf, own))
     }
@@ -48,13 +66,13 @@ export class Paint {
 
   // value is what all of it has, null when it differs.
   value(name) {
-    const all = new Set(this.leaves.map((leaf) => this.styles.get(leaf, name)))
+    const all = new Set(this.of(name).map((leaf) => this.styles.get(leaf, name)))
     return all.size === 1 ? [...all][0] : null
   }
 
   // color is a paint with the opacity that is said beside it.
   color(name) {
-    const all = new Set(this.leaves.map((leaf) => {
+    const all = new Set(this.of(name).map((leaf) => {
       const value = this.styles.get(leaf, name)
       const seen = this.styles.number(leaf, `${name}-opacity`)
       const rgba = seen < 1 && this.styles.from(leaf, `${name}-opacity`) && read(value)
@@ -83,6 +101,7 @@ export class Paint {
   // one is the section of a fill or a line.
   one(name) {
     const { inspector, studio } = this
+    if (!this.of(name).length) return nothing
     const value = this.color(name)
     const gradient = value && gradientOf(this.drawing, value)
     const other = value && !gradient && idIn(value)
@@ -130,7 +149,7 @@ export class Paint {
   line() {
     const { inspector } = this
     const width = this.value('stroke-width')
-    const numbers = this.leaves.map((leaf) => this.styles.number(leaf, 'stroke-width'))
+    const numbers = this.of('stroke-width').map((leaf) => this.styles.number(leaf, 'stroke-width'))
     const title = `Line of ${this.studio.called()}`
     const pick = (name, options) => html`<fd-select label=${options[0].title.split(' ')[1]} ?disabled=${this.studio.readOnly} .options=${options} .value=${live(this.value(name) ?? '')} @change=${({ detail }) => this.studio.attempt(() => this.set(name, detail.value, title))}></fd-select>`
     const dashes = this.value('stroke-dasharray')
@@ -240,7 +259,7 @@ export class Paint {
     const list = colorsOf(this.drawing)
       .map((color) => ({ ...color, uses: color.uses.filter(({ node }) => over(node, own)) }))
       .filter((color) => color.uses.length)
-    if (list.length < 2 && this.value('fill') !== null && this.value('stroke') !== null) return nothing
+    if (!list.length || (list.length < 2 && this.value('fill') !== null && this.value('stroke') !== null)) return nothing
     for (const color of list) color.note = `${color.uses.length}×`
     const set = (color, to, moving) => studio.attempt(() => studio.edit(`Colour of ${studio.called()}`, (draft) => {
       const now = colorsOf(draft.drawing).find((one) => one.key === color.key)

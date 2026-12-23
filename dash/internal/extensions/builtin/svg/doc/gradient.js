@@ -1,8 +1,11 @@
 // gradient.js: a shape's paint that goes from one colour to others: which one it has, its stops, and where it goes to. A
 // gradient that stands in the file for several shapes changes for them all.
-import { number } from '../geo/number.js'
+import * as matrix from '../geo/matrix.js'
+import { length, number } from '../geo/number.js'
 import { read, write } from './color.js'
-import { kindOf } from './measure.js'
+import { decimalsOf } from './decimals.js'
+import { store } from './held.js'
+import { boxIn, kindOf, ownMatrix } from './measure.js'
 import { dress, stylesOf } from './style.js'
 import { attr, isElement, quoted } from './xml.js'
 
@@ -17,14 +20,17 @@ export function gradientOf(drawing, value) {
 
 const stopNodes = (home) => home.kids.filter((kid) => isElement(kid) && kindOf(kid) === 'stop')
 
-// holder is where a gradient's stops stand: itself, or the one it takes them from.
-function holder(drawing, node) {
+// said finds the first gradient of which something holds: itself, or one that it goes on from.
+function said(drawing, node, holds) {
   for (let [at, n] = [node, 0]; at && n < 8; n++) {
-    if (stopNodes(at).length) return at
+    if (holds(at)) return at
     at = drawing.byId(at.attrs.find((a) => HREF.test(a.name))?.value.slice(1))
   }
-  return node
+  return null
 }
+
+// holder is where a gradient's stops stand: itself, or the one it takes them from.
+const holder = (drawing, node) => said(drawing, node, (one) => stopNodes(one).length) ?? node
 
 const share = (text) => Math.min(1, Math.max(0, (parseFloat(text) || 0) * (/%\s*$/.test(text ?? '') ? 0.01 : 1)))
 
@@ -121,6 +127,46 @@ export function begin(draft, keys, name, kind) {
     for (const node of keys.map((key) => now.get(key))) dress(change, node, name, `url(#${id})`)
   })
   return draft.drawing.byId(id).key
+}
+
+// pin has a shape's gradients stay where they go in the shape as it is, whatever its box is after this.
+export function pin(draft, key) {
+  for (const name of ['fill', 'stroke']) {
+    draft.do((change, drawing) => {
+      const node = drawing.get(key)
+      const by = gradientOf(drawing, stylesOf(drawing).get(node, name))
+      const back = by && matrix.invert(ownMatrix(drawing, node))
+      const box = back && boxIn(drawing, node, back)
+      const says = box?.width && box.height ? pinned(drawing, by, box, decimalsOf(drawing).inside(node)) : null
+      if (!says) return
+      const id = attr(by, 'id')
+      let next = id
+      for (let n = 2; drawing.byId(next); n++) next = `${id}-${n}`
+      const href = drawing.text.includes('xmlns:xlink') ? 'xlink:href' : 'href'
+      store(change, [`<${by.name} id="${next}" ${href}="#${id}"${Object.entries(says).map(([one, value]) => ` ${one}="${value}"`).join('')}/>`])
+      dress(change, node, name, `url(#${next})`)
+    })
+  }
+}
+
+// pinned is what a gradient that goes by a shape's box says to go there in the shape's own numbers; null for one that
+// does.
+function pinned(drawing, node, box, digits) {
+  const own = (name) => attr(said(drawing, node, (one) => attr(one, name) !== undefined) ?? node, name)
+  if (own('gradientUnits') === 'userSpaceOnUse') return null
+  const straight = kindOf(node) === 'linearGradient'
+  const from = straight ? { x1: 0, y1: 0, x2: 1, y2: 0 } : { cx: 0.5, cy: 0.5, r: 0.5, fx: undefined, fy: undefined, fr: undefined }
+  const at = Object.entries(from).map(([name, none]) => [name, length(own(name), 1) ?? none]).filter(([, value]) => value !== undefined)
+  const { x1, y1, x2, y2 } = Object.fromEntries(at)
+  const turned = matrix.read(own('gradientTransform')) ?? matrix.NONE
+  // What goes aslant in a box that is no square, or is round there, is stretched with it.
+  const plain = matrix.isNone(turned) && (Math.abs(box.width - box.height) < 1e-3 * box.width || (straight && (Math.abs(x1 - x2) < 1e-9 || Math.abs(y1 - y2) < 1e-9)))
+  const place = (name, value) => (/x/.test(name) ? box.x + value * box.width : /y/.test(name) ? box.y + value * box.height : value * box.width)
+  return {
+    ...Object.fromEntries(at.map(([name, value]) => [name, plain ? number(place(name, value), digits) : number(value, 4)])),
+    gradientUnits: 'userSpaceOnUse',
+    ...(plain ? {} : { gradientTransform: matrix.write(matrix.mul([box.width, 0, 0, box.height, box.x, box.y], turned), digits, 1) }),
+  }
 }
 
 // usersOf counts the shapes that a gradient paints.

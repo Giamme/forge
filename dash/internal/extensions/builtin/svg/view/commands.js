@@ -1,10 +1,11 @@
 // commands.js: what a person can do to the open drawing, by a key, the menu under the right button, the palette or a
 // control: each command once, with the words, the key and when it is there. And the tools.
 import { chord } from '../~kit/controls.js'
+import { held, shownBy } from '../doc/held.js'
 import { decimalsOf } from '../doc/decimals.js'
-import { add, align, asPath, boxOfAll, breakUp, combine, copyOf, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
+import { add, align, asPath, boxOfAll, breakUp, combine, copyOf, detach, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
 import { svgIn } from '../doc/export.js'
-import { boxOf, drawnKids, isGroup, isShape, kindOf, pathOf, viewOf } from '../doc/measure.js'
+import { boxOf, drawnKids, isGroup, isShape, kindOf, pathOf, targetOf, viewOf } from '../doc/measure.js'
 import { attr, isElement, parse } from '../doc/xml.js'
 import { write } from '../geo/path.js'
 import { simplify } from '../geo/simple.js'
@@ -38,7 +39,15 @@ export function groupPicked(studio) {
 export function ungroupPicked(studio) {
   const draft = studio.doc.draft()
   const keys = ungroup(draft, studio.nodes.filter((node) => kindOf(node) === 'g').map((node) => node.key))
-  studio.commit(draft, `Ungroup ${studio.called()}`, { pick: keys })
+  if (draft.drawing.text === studio.doc.text) return studio.say('It stays a group', 'What it holds would look otherwise without it.', 'hollow-route')
+  return studio.commit(draft, `Ungroup ${studio.called()}`, { pick: keys })
+}
+
+// detachPicked makes copies that follow another element elements of their own.
+export function detachPicked(studio) {
+  const draft = studio.doc.draft()
+  const keys = detach(draft, studio.nodes.filter((node) => kindOf(node) === 'use').map((node) => node.key))
+  studio.commit(draft, `Detach ${studio.called()}`, { pick: keys })
 }
 
 const does = (title, work) => (studio) => {
@@ -90,7 +99,8 @@ function fewer(studio) {
 // hide leaves an element out of what is drawn, or puts it back.
 export function hide(studio, keys = studio.picked) {
   const draft = studio.doc.draft()
-  const nodes = draft.nodes(keys)
+  const own = held(draft, keys)
+  const nodes = draft.nodes(own)
   const shown = nodes.some((node) => attr(node, 'display') !== 'none')
   draft.do((change) => nodes.forEach((node) => change.set(node, 'display', shown ? 'none' : null)))
   studio.commit(draft, `${shown ? 'Hide' : 'Show'} ${studio.called(keys)}`)
@@ -182,6 +192,7 @@ const on = {
   shapes: (s) => s.nodes.length > 1 && s.nodes.filter(isShape).length > 1,
   shape: (s) => s.nodes.length > 0 && s.nodes.every(isShape),
   groups: (s) => s.nodes.some((node) => kindOf(node) === 'g'),
+  copies: (s) => s.nodes.length > 0 && s.nodes.every((node) => kindOf(node) === 'use' && targetOf(s.doc.drawing, node)),
 }
 const writes = (when) => (s) => !s.readOnly && !!s.doc && when(s)
 const toggle = (name) => (s) => {
@@ -202,6 +213,9 @@ export const COMMANDS = [
   { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.doc, run: (s) => next(s, -1) },
   { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.any), run: groupPicked },
   { id: 'ungroup', title: 'Ungroup', icon: 'ungroup', keys: 'Ctrl Shift G', when: writes(on.groups), run: ungroupPicked },
+  { id: 'detach', title: 'Detach the copy', icon: 'unlink', when: writes(on.copies), run: detachPicked },
+  { id: 'original', title: 'Pick its original', icon: 'focus', when: (s) => s.nodes.length === 1 && on.copies(s), run: (s) => s.pick([targetOf(s.doc.drawing, s.nodes[0]).key]) },
+  { id: 'copies', title: 'Pick its copies', icon: 'copy', when: (s) => s.nodes.length === 1 && shownBy(s.doc.drawing).has(s.nodes[0]), run: (s) => s.pick(shownBy(s.doc.drawing).get(s.nodes[0]).map((node) => node.key)) },
   { id: 'forward', title: 'Bring forward', icon: 'bring-to-front', keys: 'Ctrl ]', also: ']', when: writes(on.any), run: does('Bring forward', (d, keys) => reorder(d, keys, 'up')) },
   { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', also: '[', when: writes(on.any), run: does('Send back', (d, keys) => reorder(d, keys, 'down')) },
   { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', when: writes(on.any), run: does('Bring to the front', (d, keys) => reorder(d, keys, 'front')) },

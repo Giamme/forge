@@ -481,7 +481,7 @@
           },
           "ungroup": {
             "type": "boolean",
-            "description": "Take the groups among them apart"
+            "description": "Take the groups among them apart, and make copies (<use>) elements of their own that follow their original no more"
           },
           "into": {
             "type": "string",

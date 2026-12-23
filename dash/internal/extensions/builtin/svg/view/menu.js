@@ -104,7 +104,7 @@ export function canvasMenu(studio, { ask, rename }) {
   return [
     entry(studio, 'copy'), entry(studio, 'cut'), paper, entry(studio, 'duplicate'),
     null,
-    ...there(['points', 'words', 'group', 'ungroup']),
+    ...there(['points', 'words', 'group', 'ungroup', 'original', 'copies', 'detach']),
     ...sub('Join', 'squares-unite', ['union', 'subtract', 'intersect', 'exclude']),
     ...sub('Its path', 'spline', ['path', 'simplify', 'apart']),
     null,

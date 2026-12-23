@@ -3,7 +3,8 @@
 // moves, and is one step once it is let go.
 import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
 import { boxOfAll, move, reshape, resize, topmost, turn } from '../doc/edit.js'
-import { fontOf, insideOf, isShape, kindOf, viewOf } from '../doc/measure.js'
+import { shownBy } from '../doc/held.js'
+import { fontOf, insideOf, isShape, kindOf, targetOf, viewOf } from '../doc/measure.js'
 import { iconOf, kindName, nameOf } from '../doc/names.js'
 import { dress, stylesOf } from '../doc/style.js'
 import { attr, decode, escaped } from '../doc/xml.js'
@@ -123,6 +124,7 @@ export class Inspector {
       <div class="fd-scroll">
         ${one ? this.crumbs(one) : nothing}
         ${points ? this.points() : this.place(nodes, one)}
+        ${one ? this.copies(one) : nothing}
         ${paint.leaves.filter(isShape).length > 1 && nodes.length > 1 ? this.part('Together', () => html`<div class="fd-tools wide">${JOINS.map(this.does)}</div>`) : nothing}
         ${words ? this.text(nodes, one) : nothing}
         ${paint.leaves.length ? html`${paint.one('fill')}${paint.one('stroke')}` : nothing}
@@ -191,6 +193,25 @@ export class Inspector {
     </section>`
   }
 
+  // ---- one that shows another, or is shown again
+
+  copies(node) {
+    const { drawing } = this
+    if (kindOf(node) === 'use') {
+      const target = targetOf(drawing, node)
+      return target ? this.part(`A copy of ${nameOf(target)}`, () => this.acts(['original', 'detach'])) : this.part('A copy', () => html`<p class="fd-caption">What it shows is not in this drawing.</p>`)
+    }
+    const all = shownBy(drawing).get(node)?.length
+    return all ? this.part(all === 1 ? 'A copy follows it' : `${all} copies follow it`, () => this.acts(['copies'])) : nothing
+  }
+
+  // acts are the commands that can be done now, each with its words.
+  acts = (ids) =>
+    html`<div class="acts">${ids.filter((id) => command(id).when(this.studio)).map((id) => {
+      const { title, icon, run } = command(id)
+      return html`<button type="button" class="fd-key" data-size="small" @click=${() => this.studio.attempt(() => run(this.studio))}><fd-icon name=${icon} size="13"></fd-icon>${title}</button>`
+    })}</div>`
+
   // ---- how it lies over the rest
 
   look(nodes) {
@@ -213,12 +234,8 @@ export class Inspector {
 
   path(node) {
     if (!isShape(node) || this.studio.readOnly) return nothing
-    const keys = ['points', 'path', 'simplify', 'apart'].filter((id) => command(id).when(this.studio))
-    if (!keys.length) return nothing
-    return html`<section class="fd-section"><div class="acts">${keys.map((id) => {
-      const { title, icon, run } = command(id)
-      return html`<button type="button" class="fd-key" data-size="small" @click=${() => this.studio.attempt(() => run(this.studio))}><fd-icon name=${icon} size="13"></fd-icon>${title}</button>`
-    })}</div></section>`
+    const ids = ['points', 'path', 'simplify', 'apart']
+    return ids.some((id) => command(id).when(this.studio)) ? html`<section class="fd-section">${this.acts(ids)}</section>` : nothing
   }
 
   points() {

@@ -7,8 +7,10 @@ import { areas, box as extent, curves, flat, partsOf, shift, transform, within, 
 import { pointsOf } from '../geo/shapes.js'
 import { together } from '../geo/together.js'
 import { decimalsOf } from './decimals.js'
-import { Change, Draft } from './drawing.js'
-import { aroundOf, boxOf, drawnKids, insideOf, isGroup, isShape, kindOf, pathOf, union, viewOf } from './measure.js'
+import { Change, Draft, unitOf } from './drawing.js'
+import { pin } from './gradient.js'
+import { animated, enclose, held, holds, shownBy, stays, store } from './held.js'
+import { aroundOf, boxIn, boxOf, common, drawnKids, fitted, insideOf, isGroup, isShape, kindOf, pathOf, readView, targetOf, union, viewOf } from './measure.js'
 import { dress, dressAll, INITIAL, inherits, isProperty, stylesOf } from './style.js'
 import * as css from '../~kit/css.js'
 import { attr, isElement, parse, walk } from './xml.js'
@@ -25,31 +27,40 @@ const GEOMETRY = {
 
 const transformOf = (change, node) => matrix.read(change.now(node, 'transform')) ?? matrix.NONE
 
-const setTransform = (change, node, m, by) => change.set(node, 'transform', matrix.write(m, decimalsOf(change.drawing).own(node, 'transform', by)) || null)
+const setTransform = (change, node, m, by) => {
+  const fit = decimalsOf(change.drawing)
+  return change.set(node, 'transform', matrix.write(m, fit.own(node, 'transform', by), fit.reach(node)) || null)
+}
 
 // upright says that a transform moves and sizes only, and quarter that it turns by a right angle on top.
 const upright = (m) => Math.abs(m[1]) < 1e-9 && Math.abs(m[2]) < 1e-9
 const quarter = (m) => Math.abs(m[0]) < 1e-9 && Math.abs(m[3]) < 1e-9
 const onlyMoves = (m) => upright(m) && Math.abs(m[0] - 1) < 1e-9 && Math.abs(m[3] - 1) < 1e-9
 
-// tied says that an element is painted with, cut by or filtered through something that stands in its own coordinates
-// (a gradient in userSpaceOnUse, a clip path): moving its numbers would leave that behind.
-export function tied(drawing, node) {
+// tied says that an element is painted with, cut by or filtered through something that would not come along when its
+// numbers do what m says: what stands in its own coordinates (a gradient in userSpaceOnUse, a clip path) never does, and
+// what goes by its box does not turn or flip with it. Nor do dashes, where the shape itself says where they begin.
+export function tied(drawing, node, m = matrix.NONE) {
   const styles = stylesOf(drawing)
+  const straight = upright(m) && m[0] > 0 && m[3] > 0
+  if (!straight && /^(rect|circle|ellipse)$/.test(kindOf(node)) && ['stroke', 'stroke-dasharray'].every((name) => styles.get(node, name) !== 'none')) return true
   return ['fill', 'stroke', 'clip-path', 'mask', 'filter'].some((name) => {
     const id = /url\(\s*["']?#([^"')\s]+)/.exec(styles.get(node, name))?.[1]
     const by = id && drawing.byId(id)
     if (!by) return false
+    if (!straight) return true
     const units = { linearGradient: 'gradientUnits', radialGradient: 'gradientUnits', pattern: 'patternUnits', clipPath: 'clipPathUnits', mask: 'maskContentUnits', filter: 'filterUnits' }[kindOf(by)]
     const usual = /^(clipPath|mask)$/.test(kindOf(by)) ? 'userSpaceOnUse' : 'objectBoundingBox'
     return (attr(by, units) ?? usual) === 'userSpaceOnUse'
   })
 }
 
+const LEAST = 1e-3 // of its size, for which an element still gets decimals of its own
+
 // bake has an element's own numbers do what a transform says, m being said inside the element. It answers false when they
 // cannot. whole says that what is not a place goes along: the corners' rounding; by is how much larger the drawing's page
 // gets with it, which says how many decimals a number needs then.
-function bake(change, node, m, { whole = false, by = 1 } = {}) {
+function bake(change, node, m, { whole = false, by = Math.max(LEAST, Math.min(1, matrix.evenScale(m))) } = {}) {
   const { drawing } = change
   const kind = kindOf(node)
   const view = viewOf(drawing)
@@ -125,6 +136,10 @@ function bake(change, node, m, { whole = false, by = 1 } = {}) {
       }
       if (onlyMoves(m)) continue
       for (const name of ['dx', 'dy']) if (attr(one, name) !== undefined) put(name, length(attr(one, name)) * m[0], one)
+      for (const name of ['letter-spacing', 'word-spacing']) {
+        const own = one === node || styles.said(one, name) ? styles.get(one, name) : undefined
+        if (length(own) && !/e[mx]\s*$/.test(own)) dress(change, one, name, n(length(own) * m[0]))
+      }
       if (one === node || styles.said(one, 'font-size')) dress(change, one, 'font-size', n((length(styles.get(one, 'font-size')) ?? 16) * m[0]))
     }
     return true
@@ -138,8 +153,8 @@ export function thicken(change, nodes, by, top = null) {
   const styles = stylesOf(change.drawing)
   const lined = Math.abs(by - 1) < 1e-9 ? [] : nodes.filter((node) => styles.get(node, 'stroke') !== 'none')
   const grown = (node, text) => text.trim().split(/[\s,]+/).map((v) => number((length(v) ?? 1) * by, decimalsOf(change.drawing).inside(node))).join(' ')
-  for (const name of ['stroke-width', 'stroke-dasharray']) {
-    const all = lined.map((node) => [node, styles.get(node, name)]).filter(([, value]) => value !== 'none').map(([node, value]) => [node, grown(node, value)])
+  for (const name of ['stroke-width', 'stroke-dasharray', 'stroke-dashoffset']) {
+    const all = lined.map((node) => [node, styles.get(node, name)]).filter(([, value]) => value !== INITIAL[name] || name === 'stroke-width').map(([node, value]) => [node, grown(node, value)])
     if (top) dressAll(change, all, name, top)
     else for (const [node, value] of all) dress(change, node, name, value)
   }
@@ -161,7 +176,8 @@ function inPlace(change, node, m, { whole, strokes, lines }) {
   const { drawing } = change
   const own = transformOf(change, node)
   const back = matrix.invert(own)
-  const loose = !tied(drawing, node)
+  const inner = back && matrix.mul(matrix.mul(back, m), own)
+  const loose = !tied(drawing, node, onlyMoves(m) ? matrix.NONE : (inner ?? m))
   if (onlyMoves(m)) {
     // The element moves in its own numbers, and what turns it turns about a point that moved along.
     if (loose && !/^(g|a|switch)$/.test(kindOf(node)) && bake(change, node, m)) {
@@ -171,10 +187,9 @@ function inPlace(change, node, m, { whole, strokes, lines }) {
     setTransform(change, node, matrix.mul(m, own))
     return false
   }
-  const inner = back && matrix.mul(matrix.mul(back, m), own)
   // A turn is kept as one, so that it can be seen and taken back, but for a right angle.
   const turns = !upright(m) && !quarter(m)
-  if (loose && inner && isGroup(node) && kindOf(node) !== 'svg' && !turns) return drawnKids(node).map((kid) => inPlace(change, kid, inner, { whole, strokes, lines })).every(Boolean)
+  if (loose && inner && isGroup(node) && kindOf(node) !== 'svg' && !turns && !holds(drawing, node)) return drawnKids(node).map((kid) => inPlace(change, kid, inner, { whole, strokes, lines })).every(Boolean)
   // A stroke that grows more one way than the other takes a transform.
   const skews = strokes && !matrix.isEven(m) && stylesOf(drawing).get(node, 'stroke') !== 'none'
   if (loose && inner && !turns && !skews && bake(change, node, inner, { whole })) {
@@ -187,8 +202,10 @@ function inPlace(change, node, m, { whole, strokes, lines }) {
 
 // placeAll does it to elements by a transform that is said in the drawing's own coordinates.
 function placeAll(draft, keys, m, how) {
+  if (matrix.isNone(m)) return
+  const own = held(draft, keys)
   draft.do((change, drawing) => {
-    for (const node of topmost(draft.nodes(keys))) {
+    for (const node of topmost(draft.nodes(own))) {
       const around = aroundOf(drawing, node)
       const back = matrix.invert(around)
       if (back) place(change, node, matrix.mul(matrix.mul(back, m), around), how)
@@ -231,11 +248,15 @@ export const resize = (draft, keys, from, to, how) => placeAll(draft, keys, stre
 
 // reshape sizes one element along its own sides, which may be turned: the boxes are said inside it.
 export function reshape(draft, key, from, to) {
+  const [around] = held(draft, [key])
   draft.do((change, drawing) => {
     const node = drawing.get(key)
     const own = transformOf(change, node)
     const m = stretched(from, to)
-    if (tied(drawing, node) || !bake(change, node, m)) setTransform(change, node, matrix.mul(own, m))
+    if (around !== key) {
+      const inside = matrix.mul(transformOf(change, drawing.get(around)), own)
+      place(change, drawing.get(around), matrix.mul(matrix.mul(inside, m), matrix.invert(inside) ?? matrix.NONE))
+    } else if (tied(drawing, node, m) || !bake(change, node, m)) setTransform(change, node, matrix.mul(own, m))
   })
 }
 
@@ -243,9 +264,10 @@ export function reshape(draft, key, from, to) {
 
 // align brings elements to a side or the middle of a box: the one around them all, or the drawing's for a single one.
 export function align(draft, keys, to) {
-  const nodes = topmost(draft.nodes(keys))
-  const all = nodes.length > 1 ? boxOfAll(draft.drawing, nodes) : viewOf(draft.drawing)
+  const own = held(draft, keys)
   draft.do((change, drawing) => {
+    const nodes = topmost(draft.nodes(own))
+    const all = nodes.length > 1 ? boxOfAll(drawing, nodes) : viewOf(drawing)
     for (const node of nodes) {
       const box = boxOf(drawing, node)
       if (!box) continue
@@ -266,8 +288,9 @@ export function align(draft, keys, to) {
 // spread gives three or more elements the same room between each two.
 export function spread(draft, keys, axis) {
   const [at, long] = axis === 'x' ? ['x', 'width'] : ['y', 'height']
+  const own = held(draft, keys)
   draft.do((change, drawing) => {
-    const all = topmost(draft.nodes(keys)).map((node) => ({ node, box: boxOf(drawing, node) })).filter(({ box }) => box).sort((a, b) => a.box[at] + a.box[long] / 2 - b.box[at] - b.box[long] / 2)
+    const all = topmost(draft.nodes(own)).map((node) => ({ node, box: boxOf(drawing, node) })).filter(({ box }) => box).sort((a, b) => a.box[at] + a.box[long] / 2 - b.box[at] - b.box[long] / 2)
     if (all.length < 3) return
     const [first, last] = [all[0].box, all.at(-1).box]
     const room = (last[at] + last[long] - first[at] - all.reduce((sum, { box }) => sum + box[long], 0)) / (all.length - 1)
@@ -322,12 +345,13 @@ function settle(change, node, into) {
 
 // moveInto puts elements inside another one, before its element at an index, where they looked and lay.
 export function moveInto(draft, keys, into, index = Infinity) {
-  const nodes = topmost(draft.nodes(keys)).filter((node) => {
+  const before = draft.get(into).kids.filter(isElement)[index]?.key
+  const own = held(draft, topmost(draft.nodes(keys)).filter((node) => node.parent.key !== into).map((node) => node.key))
+  const nodes = topmost(draft.nodes([...new Set([...own, ...keys])])).filter((node) => {
     for (let up = draft.get(into); up; up = up.parent) if (up === node) return false
     return true
   })
   if (!nodes.length) return
-  const before = draft.get(into).kids.filter(isElement)[index]?.key
   draft.do((change, drawing) => nodes.filter((node) => node.parent.key !== into).forEach((node) => settle(change, node, drawing.get(into))))
   draft.do((change, drawing) => {
     const parent = drawing.get(into)
@@ -355,21 +379,23 @@ export function group(draft, keys) {
 
 const CARRIED = ['clip-path', 'mask', 'filter', 'mix-blend-mode']
 
-// ungroup takes groups apart: what they said of their elements, the elements say themselves. It answers these. A part
-// that a <use> draws again elsewhere cannot take on the group's transform: the copy would too.
+// ungroup takes groups apart: what they said of their elements, the elements say themselves, or a group around one that
+// cannot. One that is animated stays: that is said of it as a whole. It answers these elements.
 export function ungroup(draft, keys) {
   const out = []
-  let left = new Set(keys.filter((key) => draft.get(key) && kindOf(draft.get(key)) === 'g'))
+  let left = new Set(keys.filter((key) => draft.get(key) && kindOf(draft.get(key)) === 'g' && !animated(draft.drawing, draft.get(key))))
   while (left.size) {
     // One in another is taken apart after it.
     const now = [...left].filter((key) => {
       for (let up = draft.get(key).parent; up; up = up.parent) if (left.has(up.key)) return false
       return true
     })
+    leaveCopies(draft, now)
+    const cannot = now.flatMap((key) => unable(draft.drawing, draft.get(key)))
+    if (cannot.length) enclose(draft, cannot.map((node) => node.key))
     draft.do((change, drawing) => {
       const styles = stylesOf(drawing)
       for (const own of now.map((key) => drawing.get(key))) {
-        const m = transformOf(change, own)
         for (const kid of drawnKids(own)) {
           out.push(kid.key)
           for (const name of LOOKS) {
@@ -379,8 +405,14 @@ export function ungroup(draft, keys) {
           const see = styles.number(own, 'opacity') * styles.number(kid, 'opacity')
           if (styles.said(own, 'opacity')) dress(change, kid, 'opacity', number(see, 2))
           for (const name of CARRIED) if (styles.said(own, name) && !styles.said(kid, name)) dress(change, kid, name, styles.said(own, name).value)
-          place(change, kid, m, { whole: true })
         }
+      }
+    })
+    // Once they say what they are painted and cut by themselves, it is known whether their numbers can do what the group did.
+    draft.do((change, drawing) => {
+      for (const own of now.map((key) => drawing.get(key))) {
+        const m = transformOf(change, own)
+        for (const kid of drawnKids(own)) place(change, kid, m, { whole: true })
       }
     })
     draft.do((change, drawing) => now.forEach((key) => change.ungroup(drawing.get(key))))
@@ -389,22 +421,107 @@ export function ungroup(draft, keys) {
   return out.filter((key) => draft.get(key))
 }
 
-export const remove = (draft, keys) => draft.do((change) => change.remove(...topmost(draft.nodes(keys)).filter((node) => node !== draft.drawing.root)))
+// unable are the elements of a group that cannot say themselves what it says of them: one that stays as it is, and one
+// that is cut already, or stands elsewhere than what the group is cut by.
+function unable(drawing, group) {
+  const styles = stylesOf(drawing)
+  const said = (node, names) => names.some((name) => styles.said(node, name))
+  const cut = said(group, CARRIED)
+  const says = cut || said(group, [...LOOKS, 'opacity']) || attr(group, 'transform') !== undefined
+  // What a <use> says of its place is a transform too.
+  const elsewhere = (kid) => attr(kid, 'transform') !== undefined || (kindOf(kid) === 'use' && ['x', 'y'].some((name) => length(attr(kid, name))))
+  return drawnKids(group).filter((kid) => (says && stays(drawing, kid)) || (cut && (said(kid, CARRIED) || elsewhere(kid))))
+}
+
+// leaveCopies has what draws a group again elsewhere draw one in the <defs>: the group that stands there can go.
+function leaveCopies(draft, keys) {
+  for (const key of keys) {
+    if (!shownBy(draft.drawing).has(draft.get(key))) continue
+    draft.do((change, drawing) => {
+      const node = drawing.get(key)
+      const ids = idsFor(drawing, node)
+      const next = (name, value) => (name === 'id' ? (ids.get(value) ?? value) : value.replace(/(url\(\s*["']?#|^#)([^"')\s]+)/g, (all, link, to) => link + (ids.get(to) ?? to)))
+      walk(node, (one) => one.attrs.forEach(({ name, value }) => void (next(name, value) !== value && change.set(one, name, next(name, value)))))
+      store(change, [drawing.source(node)])
+    })
+  }
+}
+
+// detach makes what a <use> draws elements of their own, which no longer follow the one that it is a copy of. It answers
+// them.
+export function detach(draft, keys) {
+  return keys.flatMap((key) => {
+    const { drawing } = draft
+    const node = drawing.get(key)
+    const target = targetOf(drawing, node)
+    if (!target) throw new Error('What it is a copy of is not in this drawing')
+    const view = viewOf(drawing)
+    const at = (name, whole) => length(attr(node, name), whole)
+    let place = matrix.mul(matrix.read(attr(node, 'transform')) ?? matrix.NONE, matrix.translate(at('x', view.width) ?? 0, at('y', view.height) ?? 0))
+    let text = drawing.source(target)
+    if (kindOf(target) === 'symbol') {
+      const own = readView(attr(target, 'viewBox'))
+      const size = { width: at('width', view.width) ?? view.width, height: at('height', view.height) ?? view.height }
+      const said = (names) => target.attrs.filter(({ name }) => names(name)).map((a) => ` ${drawing.text.slice(a.from, a.to)}`).join('')
+      const drawn = own && union(target.kids.filter(isElement).map((kid) => boxIn(drawing, kid, matrix.NONE, { ink: true })))
+      // A symbol shows no more than its view.
+      const cut = drawn && (drawn.x < own.x - 1e-6 || drawn.y < own.y - 1e-6 || drawn.x + drawn.width > own.x + own.width + 1e-6 || drawn.y + drawn.height > own.y + own.height + 1e-6)
+      if (own && !cut) place = matrix.mul(place, fitted(own, size, attr(target, 'preserveAspectRatio')))
+      const rest = said((name) => isProperty(name) || /^(class|style)$/.test(name) || (cut && /^(viewBox|preserveAspectRatio)$/.test(name)))
+      text = `${cut ? `<svg width="${number(size.width)}" height="${number(size.height)}"` : '<g'}${rest}>${drawing.text.slice(target.head, target.tail)}</${cut ? 'svg' : 'g'}>`
+    }
+    const says = node.attrs.filter(({ name }) => !/^((xlink:)?href|x|y|width|height|transform|id)$/.test(name)).map((a) => ` ${drawing.text.slice(a.from, a.to)}`).join('')
+    const fit = decimalsOf(drawing)
+    const move = matrix.write(place, fit.own(node, 'transform'), fit.reach(target))
+    const id = attr(node, 'id')
+    draft.do((change) => change.replace(node, freshIds(drawing, `<g${says}${move && ` transform="${move}"`}>${text}</g>`), [[key, 0]]))
+    if (id) draft.do((change, now) => change.set(now.get(key), 'id', id))
+    // One thing needs no group around it: neither that of the copy, nor that of a symbol.
+    let own = key
+    for (let n = kindOf(target) === 'symbol' ? 2 : 1; n > 0; n--) {
+      const [only, second] = drawnKids(draft.get(own))
+      if (!only || second || kindOf(draft.get(own)) !== 'g') break
+      ungroup(draft, [own])
+      own = only.key
+    }
+    if (id && draft.get(own) && !draft.drawing.byId(id)) draft.do((change, now) => change.set(now.get(own), 'id', id))
+    return [own]
+  })
+}
+
+// remove deletes elements. One that others draw again goes on being there for them, where it is not drawn itself.
+export function remove(draft, keys) {
+  const { drawing } = draft
+  const nodes = topmost(draft.nodes(keys)).filter((node) => node !== drawing.root)
+  const goes = (node) => nodes.some((one) => one === node || inside(node, one))
+  const stay = [...shownBy(drawing, { after: true })].filter(([node, by]) => goes(node) && by.some((one) => !goes(one))).map(([node]) => node)
+  const texts = topmost(stay).map((node) => drawing.source(node))
+  draft.do((change) => change.remove(...nodes))
+  if (texts.length) draft.do((change) => store(change, texts))
+}
 
 // ---- new ones
+
+// idsFor are the new ids for those of an element and all in it that a drawing has already: Map(id -> the new one).
+function idsFor(drawing, root) {
+  const own = new Set()
+  walk(root, (node) => void own.add(attr(node, 'id')))
+  const next = new Map()
+  for (const id of own) {
+    if (id === undefined || !drawing.byId(id)) continue
+    let n = 2
+    while (drawing.byId(`${id}-${n}`) || own.has(`${id}-${n}`)) n++
+    next.set(id, `${id}-${n}`)
+    own.add(`${id}-${n}`)
+  }
+  return next
+}
 
 // freshIds gives markup that comes into a drawing ids that nobody there has, and has its own references follow.
 export function freshIds(drawing, markup) {
   const { root, problem } = parse(`<g>${markup}</g>`)
   if (problem) throw new Error(`This is no SVG: ${problem.say}`)
-  const taken = new Map()
-  walk(root, (node) => {
-    const id = attr(node, 'id')
-    if (id === undefined || !drawing.byId(id)) return
-    let n = 2
-    while (drawing.byId(`${id}-${n}`)) n++
-    taken.set(id, `${id}-${n}`)
-  })
+  const taken = idsFor(drawing, root)
   if (!taken.size) return markup
   return markup.replace(/\b(id=)(["'])([^"']+)\2|(url\(\s*["']?#|href=["']#)([^"')\s]+)/g, (all, own, quote, id, link, to) => (own ? `${own}${quote}${taken.get(id) ?? id}${quote}` : `${link}${taken.get(to) ?? to}`))
 }
@@ -504,28 +621,49 @@ export function combine(draft, keys, way) {
 }
 
 // partsApart are the parts of a path that stand apart, each as commands. What lies on another part stays with it: a hole
-// that it cuts, or something that shows no more than the part does.
+// that it cuts, or something that shows no more than the part does. So do two that lie across each other, where one cuts
+// the other or its line shows on it.
+const apart = new WeakMap()
 export function partsApart(drawing, node) {
+  if (!apart.has(node)) apart.set(node, findParts(drawing, node))
+  return apart.get(node)
+}
+
+function findParts(drawing, node) {
   const styles = stylesOf(drawing)
   const parts = partsOf(pathOf(drawing, node))
   if (parts.length < 2 || styles.get(node, 'fill') === 'none') return parts
   const rings = parts.map((part, i) => {
-    const around = extent(part) ?? { x: 0, y: 0, width: 0, height: 0 }
-    const tolerance = Math.hypot(around.width, around.height) / 200 || 1
-    return { i, box: around, points: flat(part, tolerance)[0], size: areas(part, tolerance)[0] ?? 0 }
+    const own = extent(part) ?? { x: 0, y: 0, width: 0, height: 0 }
+    const tolerance = Math.hypot(own.width, own.height) / 200 || 1
+    return { i, box: own, points: flat(part, tolerance)[0], size: areas(part, tolerance)[0] ?? 0 }
   })
   const large = rings.toSorted((a, b) => Math.abs(b.size) - Math.abs(a.size))
   const even = styles.get(node, 'fill-rule') === 'evenodd'
   for (const [n, ring] of large.entries()) {
-    const under = large.slice(0, n).filter((one) => holds(one, ring))
+    const under = large.slice(0, n).filter((one) => around(one, ring))
     // How often they go around it says whether the ground there is filled.
     const turns = under.reduce((sum, one) => sum + (even ? 1 : Math.sign(one.size)), 0)
     ring.on = (even ? turns % 2 : turns) ? under.findLast((one) => !one.on) : null
   }
-  return rings.filter((ring) => !ring.on).map((ring) => rings.filter((one) => one === ring || one.on === ring).flatMap((one) => parts[one.i]))
+  const plain = styles.get(node, 'stroke') === 'none' && ['opacity', 'fill-opacity'].every((name) => styles.number(node, name) === 1)
+  const base = (ring) => {
+    while (ring.on) ring = ring.on
+    return ring
+  }
+  for (const [n, one] of large.entries()) {
+    for (const other of large.slice(n + 1)) {
+      const [a, b] = [base(one), base(other)]
+      if (a === b || (plain && !even && Math.sign(one.size) === Math.sign(other.size)) || !across(one, other)) continue
+      if (a.i < b.i) b.on = a
+      else a.on = b
+    }
+  }
+  return rings.filter((ring) => !ring.on).map((ring) => rings.filter((one) => base(one) === ring).flatMap((one) => parts[one.i]))
 }
-// holds says that one part of a path lies inside another: most of it, as their edges may touch.
-function holds(outer, inner) {
+
+// around says that one part of a path lies inside another: most of it, as their edges may touch.
+function around(outer, inner) {
   const [a, b] = [outer.box, inner.box]
   const slack = 1e-3 * Math.max(a.width, a.height)
   if (a.x > b.x + slack || a.y > b.y + slack || a.x + a.width < b.x + b.width - slack || a.y + a.height < b.y + b.height - slack) return false
@@ -534,21 +672,65 @@ function holds(outer, inner) {
   return some.filter((point) => within(outer.points, point)).length * 2 > some.length
 }
 
-// breakUp makes one path for each of them, and answers their keys.
+// across says that two parts of a path lie across each other: some of the edge of one is well inside the other, and some
+// of it well outside.
+const SPOTS = 72 // of an edge that are looked at
+function across(one, other) {
+  const box = common(one.box, other.box)
+  const near = Math.min(...[one.box, other.box].map((b) => Math.max(b.width, b.height))) / 200
+  if (!box || Math.min(box.width, box.height) < 2 * near) return false
+  return [[one, other], [other, one]].some(([edge, ground]) => {
+    let [inner, outer] = [0, 0]
+    for (const [x, y, dx, dy] of spots(edge)) {
+      const [a, b] = [within(ground.points, [x + dx * near, y + dy * near]), within(ground.points, [x - dx * near, y - dy * near])]
+      if (a && b) inner++
+      else if (!a && !b) outer++
+      if (inner && outer) return true
+    }
+    return false
+  })
+}
+// spots are places along the edge of a part, evenly spread, each with the way that leads off it.
+function spots(ring) {
+  ring.spots ??= (() => {
+    const { points } = ring
+    const sides = points.map((p, i) => [p, points[(i + 1) % points.length]]).map(([p, q]) => [p, q, Math.hypot(q[0] - p[0], q[1] - p[1])]).filter(([, , long]) => long > 0)
+    const step = sides.reduce((sum, [, , long]) => sum + long, 0) / SPOTS
+    const found = []
+    let next = step / 2
+    for (const [p, q, long] of sides) {
+      for (; next < long; next += step) {
+        const t = next / long
+        found.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, -(q[1] - p[1]) / long, (q[0] - p[0]) / long])
+      }
+      next -= long
+    }
+    return found
+  })()
+  return ring.spots
+}
+
+// breakUp makes one path for each of them, and answers their keys. One that is drawn again elsewhere becomes a group of
+// them, which is what is drawn there now. A gradient goes on over them all as it did.
 export function breakUp(draft, key) {
+  if (partsApart(draft.drawing, draft.get(key)).length < 2) return [key]
+  pin(draft, key)
   const node = draft.get(key)
   const parts = partsApart(draft.drawing, node)
-  if (parts.length < 2) return [key]
   const digits = decimalsOf(draft.drawing).inside(node)
   const open = draft.drawing.source(node)
   const { root } = parse(open)
   const d = root.attrs.find((a) => a.name === 'd')
+  const shown = shownBy(draft.drawing, { after: true }).has(node)
   const texts = parts.map((part, i) => {
     const text = open.slice(0, d.valueFrom) + write(part, digits) + open.slice(d.valueTo)
-    return i ? text.replace(/\sid=("[^"]*"|'[^']*')/, '') : text
+    return i || shown ? text.replace(/\sid=("[^"]*"|'[^']*')/, '') : text
   })
   const before = new Set(draft.drawing.elements.keys())
-  draft.do((change) => change.replace(node, texts.join(indentBefore(draft.drawing, node)), [[key, 0]]))
+  const indent = indentBefore(draft.drawing, node)
+  const deeper = indent && indent + unitOf(draft.drawing)
+  const head = `<g id="${attr(node, 'id')}">${deeper}`
+  draft.do((change) => change.replace(node, shown ? `${head}${texts.join(deeper)}${indent}</g>` : texts.join(indent), [[key, shown ? head.length : 0]]))
   return [key, ...draft.get(key).parent.kids.filter((kid) => isElement(kid) && !before.has(kid.key)).map((kid) => kid.key)]
 }
 const indentBefore = (drawing, node) => /\r?\n[ \t]*$/.exec(drawing.text.slice(0, node.from))?.[0] ?? ''

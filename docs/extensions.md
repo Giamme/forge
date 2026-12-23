@@ -742,6 +742,10 @@ changes the few characters it is about and leaves the rest of the file as it was
 beside it when you ask, and either can be changed. Every step can be taken back, over many files too, and also after a
 restart of the app. `?` lists the keys: they are the ones design tools share.
 
+What a file draws more than once (`<use>`) stays one thing: its shape and its colours change in every copy, and moving
+or deleting it leaves the copies where they are. The pane beside the canvas says what a copy is a copy of, leads to its
+original, and detaches it, so that it follows that no more.
+
 **New drawings** come from a picture, from words, from a set of 2,199 line icons ([Lucide](https://lucide.dev)) in the
 style of the folder they go to, or from an empty page. Three can draw, and **What can draw** says what each is good for:
 
