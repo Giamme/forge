@@ -311,7 +311,7 @@ export class Code {
     const lays = !wrong && !this.waits && !studio.readOnly && !!studio.doc
     render(
       wrong
-        ? html`<fd-lamp state="red"></fd-lamp><button type="button" class="more" @click=${() => this.go(wrong)}>Line ${wrong.line}</button><span class="fd-grow">${wrong.say}</span>`
+        ? html`<fd-lamp state="red" decorative></fd-lamp><button type="button" class="more" @click=${() => this.go(wrong)}>Line ${wrong.line}</button><span class="fd-grow">${wrong.say}</span>`
         : html`<span class="fd-grow">${bytes(text.length)}, ${this.starts.length === 1 ? '1 line' : `${this.starts.length} lines`}</span>
             <button type="button" class="more" ?disabled=${!lays} data-tip=${this.starts.length > 3 ? 'All of it on one line' : 'Each element on its own line'} @click=${() => this.arrange()}>${this.starts.length > 3 ? 'On one line' : 'Lay it out'}</button>`,
       this.foot,

@@ -255,7 +255,7 @@ function commits(page, run, { n, commits: all, files }) {
 
 // ---- what it noted and left behind
 
-const NOTED = { red: 'error', amber: 'warning', off: 'note' }
+const NOTED = { red: 'error', 'hollow-amber': 'warning', off: 'note' }
 
 // notes are what its jobs noted on lines of the code. GitHub gives all of the newest attempt in one answer; for one
 // before, each job is asked, so that waits until somebody wants it.

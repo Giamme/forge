@@ -270,7 +270,7 @@ export class FromWords {
     return html`<div title=${ask.words}>
       <b>${ask.of ? `${ask.of.title}: ${ask.words}` : ask.words}</b>
       ${waits
-        ? html`<small><fd-lamp state="amber"></fd-lamp> being drawn</small>`
+        ? html`<small><fd-lamp state="amber" decorative></fd-lamp> being drawn</small>`
         : drawn
           ? html`<small>${from ? `after ${from}, ` : ''}${ask.folder || 'the project’s own folder'}</small>${ask.of ? nothing : go('More ideas', 'plus', () => this.send(ask, { more: Math.max(2, ask.many) }))}`
           : html`<small>nothing came of it, the chat says why</small>${go('Ask again', 'rotate-cw', () => this.send(ask))}`}
