@@ -23,7 +23,7 @@ export function AppGone({ connection }: { connection: SocketState }) {
   if (!gone) return null
   const stopped = gone === 'stopped'
   return createPortal(
-    <div data-slot="app-gone" className="fixed inset-0 z-[1000] grid place-items-center bg-desk/80 p-6 backdrop-blur-[2px]">
+    <div data-slot="app-gone" data-scrim className="fixed inset-0 z-[1000] grid place-items-center bg-desk/80 p-6 backdrop-blur-[2px]">
       <div
         ref={box}
         data-slot="app-gone-box"

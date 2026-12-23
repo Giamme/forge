@@ -249,7 +249,7 @@ function ExportDialog({ run, open, onOpenChange }: { run: RunDetail; open: boole
   const href = `/api/runs/${encodeURIComponent(run.key)}/export?texts=${texts ? 1 : 0}&paths=${hide ? 0 : 1}`
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="w-[min(460px,calc(100vw-32px))]">
+      <AlertDialogContent className="w-[min(460px,calc(100%-32px))]">
         <AlertDialogBody>
           <AlertDialogTitle>Export this run</AlertDialogTitle>
           <AlertDialogDescription>
@@ -334,7 +334,7 @@ function DeleteDialog({
   }
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="w-[min(460px,calc(100vw-32px))]">
+      <AlertDialogContent className="w-[min(460px,calc(100%-32px))]">
         <AlertDialogBody>
           <AlertDialogTitle>Delete this run?</AlertDialogTitle>
           <AlertDialogDescription>

@@ -220,6 +220,18 @@ describe('the blocks of All runs and the filters', () => {
     expect(options(districts[0])).toEqual(['work', 'ask', 'old'])
   })
 
+  it('says of a run how it ended, how long ago, and once how many of its tasks are in', async () => {
+    const part = runSummary({ key: 'part', goal: 'Typo-tolerant queries', counts: { MERGED: 1, FAIL: 1 }, updated: now() - 2 * 86400 - 60 })
+    await renderBoth({ 'runs.view': 'blocks' }, [...RUNS(), part])
+    const said = (name: RegExp) => within(map()).getByRole('option', { name })
+    expect(said(/Dark mode/)).toHaveTextContent(/Review failed/)
+    expect(said(/Dark mode/)).toHaveTextContent(/2 h ago$/)
+    expect(said(/Rename the CLI flags/)).toHaveTextContent(/3 d ago$/)
+    expect(said(/Add auth/)).toHaveTextContent(/10m/) // at work: for how long
+    expect(said(/Typo-tolerant/)).toHaveTextContent('1/2')
+    expect(said(/Typo-tolerant/)).not.toHaveTextContent('1 of 2')
+  })
+
   it('fades the runs a filter leaves out and keeps them where they were, with how many match', async () => {
     const m = await renderBlocks()
     const before = options(map())

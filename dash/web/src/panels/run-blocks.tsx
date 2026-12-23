@@ -1,19 +1,23 @@
 // The blocks of All runs (board 13): one block a run, one district a repository, as forge-ui's map lays
-// them out but flat and readable. A filter fades the runs it leaves out and keeps them where they are;
-// each district says how many of its runs match.
+// them out but flat and readable. A district is a heading over its blocks and has no box of its own: a block
+// is the only thing with an edge. A filter fades the runs it leaves out and keeps them where they are; each
+// district says how many of its runs match.
 import { memo, useRef } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { stripLabel } from '@/components/forge/states'
 import { Strip } from '@/components/forge/strip'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
-import { runTag, runTitle } from '@/lib/runview'
+import { runAge, runTag, runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { PieceMarks, RowKeys } from '@/workbench/Pieces'
 import { useRowSlot } from '@/workbench/use-pieces'
 import type { RunViewProps } from './run-table'
 import { useRunKeys } from './use-run-keys'
+
+const ROOM = 66 // px for a block's strip: its count and its age stand beside it, in the narrowest block too
 
 interface District {
   name: string
@@ -42,8 +46,9 @@ export function RunBlocks({ runs, faded, picked, onPick, onOpen, onContextMenu }
     onPick,
     onOpen,
   )
+  const now = useNow(60_000)
   return (
-    <div className="h-full min-h-0 overflow-auto bg-desk p-2">
+    <div className="h-full min-h-0 overflow-auto px-3 pt-3.5 pb-4">
       <div
         role="listbox"
         aria-label="Every run, by repository"
@@ -51,12 +56,12 @@ export function RunBlocks({ runs, faded, picked, onPick, onOpen, onContextMenu }
         aria-activedescendant={keys.active}
         onKeyDown={keys.onKeyDown}
         onContextMenu={onContextMenu}
-        className="flex flex-col gap-1.5 outline-offset-[-2px]"
+        className="flex flex-col gap-5 outline-offset-4"
       >
         {districts.map((district) => (
-          <section key={district.name} role="group" aria-label={district.name} className="flex min-w-0 flex-col gap-2 rounded-panel border border-rule bg-module px-3 pt-2.5 pb-3">
+          <section key={district.name} role="group" aria-label={district.name} className="flex min-w-0 flex-col gap-2">
             <div className="flex items-baseline gap-2">
-              <span className="text-[13px] font-semibold text-ink-strong">{district.name}</span>
+              <span className="text-body font-semibold text-ink-strong">{district.name}</span>
               <span className="mono-meta text-muted-foreground">
                 {district.runs.length} {district.runs.length === 1 ? 'run' : 'runs'}
               </span>
@@ -65,9 +70,9 @@ export function RunBlocks({ runs, faded, picked, onPick, onOpen, onContextMenu }
                 <span className="mono-meta text-muted-foreground">{district.matching === 0 ? 'none match' : `${district.matching} match`}</span>
               )}
             </div>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-1.5">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2">
               {district.runs.map((run) => (
-                <RunBlock key={run.key} run={run} id={keys.optionId(run.key)} selected={run.key === picked} faded={faded.has(run.key)} onPick={onPick} onOpen={onOpen} />
+                <RunBlock key={run.key} run={run} id={keys.optionId(run.key)} selected={run.key === picked} faded={faded.has(run.key)} now={now} onPick={onPick} onOpen={onOpen} />
               ))}
             </div>
           </section>
@@ -82,13 +87,15 @@ interface RunBlockProps {
   id: string
   selected: boolean
   faded: boolean
+  now: number
   onPick: (key: string) => void
   onOpen: (key: string) => void
 }
 
-const RunBlock = memo(function RunBlock({ run, id, selected, faded, onPick, onOpen }: RunBlockProps) {
-  const look = RUN_STATES[runState(run)]
-  const tag = runTag(run)
+const RunBlock = memo(function RunBlock({ run, id, selected, faded, now, onPick, onOpen }: RunBlockProps) {
+  const state = runState(run)
+  const look = RUN_STATES[state]
+  const tag = runTag(run, { counted: true })
   const tasks = stripOf(run)
   const block = useRef<HTMLDivElement>(null)
   const placed = useRowSlot('runs.row', aboutRun(run), block)
@@ -102,21 +109,22 @@ const RunBlock = memo(function RunBlock({ run, id, selected, faded, onPick, onOp
         data-faded={faded || undefined}
         onClick={() => onPick(run.key)}
         onDoubleClick={() => onOpen(run.key)}
-        className={cn(
-          'box-border flex w-full min-w-0 cursor-default flex-col gap-1.5 rounded-key border bg-module-2 px-2.5 py-2 transition-opacity',
-          selected ? 'border-route' : 'border-rule-2 hover:bg-key-hover',
-          faded && 'opacity-45',
-        )}
+        className={cn('card-key flex w-full min-w-0 cursor-default gap-1.5 px-2.5 py-2', faded && 'opacity-45')}
       >
-        <span className="flex gap-1.5">
-          <Lamp state={look.lamp} label={look.word} className="mt-[3px]" />
-          <span className="line-clamp-2 min-h-[2.6em] min-w-0 flex-1 text-[13px] leading-[1.3] font-semibold text-ink-strong">{runTitle(run)}</span>
+        <Lamp state={look.lamp} label={look.word} className="mt-[3px]" />
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="line-clamp-2 text-[13px] leading-[1.3] font-semibold text-ink-strong" title={runTitle(run)}>
+              {runTitle(run)}
+            </span>
+            {tag && <span className={cn('truncate mono-meta', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
+          </span>
+          <PieceMarks placed={placed} plain className="flex-wrap" />
+          <span className="mt-auto flex min-w-0 items-center justify-between gap-2">
+            <Strip tasks={tasks} label={stripLabel(tasks)} room={ROOM} />
+            <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, state === 'running', now)}</span>
+          </span>
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-4">
-          <Strip tasks={tasks} label={stripLabel(tasks)} room={92} />
-          {tag && <span className={cn('label-small', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
-        </span>
-        <PieceMarks placed={placed} plain className="flex-wrap pl-4" />
       </div>
       <RowKeys placed={placed} className="-top-5 right-1" />
     </div>

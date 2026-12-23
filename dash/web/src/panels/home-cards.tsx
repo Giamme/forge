@@ -98,7 +98,7 @@ function HarnessLink({ found, update, uses }: { found: Found; update?: string; u
       className={cn(ROW, 'flex min-w-0 items-center gap-2 px-2 py-1.5 text-[13px]')}
       title={uses.length ? `In use: ${usesText(uses)}` : undefined}
     >
-      <Lamp state={look.state} label={look.word} />
+      <Lamp state={look.state} label={look.word} decorative={!well} />
       <span className="font-semibold text-ink-strong">{found.id}</span>
       <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{found.version ?? ''}</span>
       {uses.length > 0 && <span className="flex-none text-[12px] text-ink-2">{usesText(uses)}</span>}

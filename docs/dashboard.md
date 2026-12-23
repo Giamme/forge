@@ -129,11 +129,12 @@ extensions** too, to see whether one of them slows the app down.
 puts beside the app. It is the system's own web view (WebKitGTK on Linux, WebKit on macOS, WebView2 on
 Windows) with no title bar of the system's: the app's header is the title bar. Drag the window by it,
 double-click it to maximise the window (on macOS, what your system's setting for a double click says),
-and resize the window from its edges. On Linux and Windows the header carries the minimise, maximise and
-close buttons; on macOS the window keeps its own three, at the header's left. It remembers its size,
-in the state folder. A link to another site, such as a harness's documentation, opens in your usual
-browser. Closing the window leaves the app running, and its terminals with it: the first close says so
-once, with Quit beside it.
+and resize the window from its edges, down to 640 by 480 pixels. On Linux and Windows the minimise,
+maximise and close buttons stand at the header's end; on macOS the window keeps its own three, at its top
+left. All of this works while a question or the palette is open, too. The window remembers its size and
+the colour of your theme, which it opens in, in the state folder. A link to another site, such as a
+harness's documentation, opens in your usual browser. Closing the window leaves the app running, and its
+terminals with it: the first close says so once, with Quit beside it.
 
 What a browser does that this window does not:
 
@@ -211,8 +212,9 @@ the menu key) renames it, changes its icon, moves it or takes it off the bar, wh
 
 Beside the bar, the **sidebar** lists the open area's items: the runs by
 state, the projects, the terminals, the library's pages, the extensions and their panels, your
-workspaces, the sections of Settings. It has a filter field, remembers its width per area, and hides
-with Ctrl B (Home has none).
+workspaces, the sections of Settings. A press on a group's name folds it. What is open stays in sight, in a
+folded group too, and the filter field above the list looks into every group. The sidebar remembers its
+width per area, and hides with Ctrl B (Home has none).
 
 Every page has an **address**, shown in the status bar (a click copies it) and in the browser's
 location: `#/runs/<run>/changes?task=<task>` is one run's Changes tab with a task picked. Back and
@@ -351,7 +353,8 @@ The rows stand under their repository, their state or their day, each heading wi
 the words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
 selected run, has the rest (repository, start, kind, model, final review), and each filter that is on stands
 over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an edge between
-two headings can be dragged. The same runs also show as blocks by repository, with a lamp for each task.
+two headings can be dragged. The same runs also show as blocks by repository, each with
+a mark for each task, how it ended and how long ago.
 **Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
 ### What comes next
@@ -749,7 +752,7 @@ forge itself, and the harnesses your runs call, reach the network as they always
 
 | Where | What |
 |---|---|
-| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
+| `<state home>/forge/dash` (`~/.local/state` unless `XDG_STATE_HOME` says otherwise) | `server.json` (the running app's port, pid and token, readable by you only), `server.log`, `lock`, `open.html`, the desktop window's size and colour (`window-size.json`) and log (`window.log`), the Chrome window's browser profile (`window/`), the notifications, the harnesses' state and history, New run's plans, and `commands.jsonl`, the log of every change the app made |
 | `<config home>/forge/dash` (`~/.config`) | `prefs.json` (the settings) and `layouts.json` (your workspaces) |
 | `<data home>/forge/dash` (`~/.local/share`) | the downloaded program and a note of its version |
 

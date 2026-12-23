@@ -160,6 +160,16 @@ const MISSED = `
   }
   if (document.documentElement.scrollWidth > innerWidth + 1) missed.push('the page is wider than its window')
   return { missed: [...new Set(missed)], found }`
+// What lies under the buttons of the app's own window. The app draws them on Linux and Windows; a Mac draws its own three,
+// 12 pixels large, from 13 pixels off the corner on (dash/window/smoke.sh looks where they are).
+const UNDER_THE_BUTTONS = `
+  const { left, top, right, bottom } = document.querySelector('[data-slot=window-controls]')?.getBoundingClientRect() ?? { left: 0, top: 0, right: 66, bottom: 26 }
+  return [...document.querySelectorAll('#root *')].filter((e) => {
+    if (!e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false
+    if (!e.matches('a, button, input, svg') && ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) return false
+    const box = e.getBoundingClientRect()
+    return box.width > 1 && box.left < right && box.right > left && box.top < bottom && box.bottom > top
+  }).map((e) => (e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 30)) || e.tagName)`
 const STILL_COMING = `return !document.querySelector('[data-slot=page-header]') || [...document.querySelectorAll('[aria-busy=true]')].some((e) => e.checkVisibility({ visibilityProperty: true }))`
 
 let webkit
@@ -258,8 +268,39 @@ try {
   else fail(`the terminal did not answer: ${await webkit.script(`return [...document.querySelectorAll('.xterm-rows > div')].map((row) => row.textContent.trim()).filter(Boolean).join(' | ')`)}`)
   await look('a terminal')
 
+  // --- The app's own window has no title bar: its buttons lie over the page, at the top right, or on a Mac at the top left.
+  // Nothing of the page is under them, however narrow the window is, and those that the app draws are in reach whatever
+  // lies over the page. ---
+  const wrongs = await webkit.script('return window.wrong') // the page is loaded anew for each system
+  for (const os of ['linux', 'darwin']) {
+    await webkit.script('location.reload()')
+    await wait(500)
+    await until(() => webkit.script(`return !!document.querySelector('[data-slot=page-header]')`), 30)
+    await webkit.script(`window._wails = { invoke() {}, environment: { OS: arguments[0] } }; dispatchEvent(new Event('wails:runtime-config-ready'))`, os)
+    const under = new Set()
+    for (const width of [640, 1000, 1440]) {
+      await webkit.size(width, 800)
+      for (const address of ['#/home', `#/runs/${run}/tasks`]) {
+        await go(address)
+        for (const one of await webkit.script(UNDER_THE_BUTTONS)) under.add(`${one} (${address}, ${width} wide)`)
+        await webkit.picture(`window-${os}-${width}-${address.split('/')[1]}`)
+      }
+    }
+    if (under.size) fail(`in the app's own window on ${os} this lies under the window's buttons: ${[...under].join(', ')}`)
+    else step(`the app's own window, as on ${os}: nothing lies under its buttons`)
+    if (os === 'darwin') continue // the system draws them over everything
+    await press('[data-slot=page-header] button', 'Search or go to')
+    if (!(await until(() => webkit.script(`return !!document.querySelector('[data-slot=dialog-content][data-open]')`)))) fail('the palette did not open')
+    const covered = await webkit.script(`return [...document.querySelectorAll('[data-window-control]')].filter((key) => {
+      const { left, top, width, height } = key.getBoundingClientRect()
+      return document.elementFromPoint(left + width / 2, top + height / 2)?.closest('[data-window-control]') !== key
+    }).map((key) => key.getAttribute('aria-label'))`)
+    if (covered.length) fail(`with the palette open these buttons of the window cannot be pressed: ${covered.join(', ')}`)
+    else step("with the palette open the window's own buttons are in reach")
+  }
+
   // That a size is told a frame later than it could be is no error, though the engine says it as one.
-  for (const wrong of await webkit.script('return window.wrong')) if (!wrong.startsWith('ResizeObserver loop')) fail(`an error on the page: ${wrong}`)
+  for (const wrong of wrongs) if (!wrong.startsWith('ResizeObserver loop')) fail(`an error on the page: ${wrong}`)
 } catch (error) {
   fail(`the pass stopped: ${error.stack ?? error}`)
   await webkit?.picture('failure').catch(() => {})

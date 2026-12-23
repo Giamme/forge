@@ -95,7 +95,7 @@ function DeleteThem({ own, off, onDeleted }: { own: OwnFiles; off?: string; onDe
       </Button>
       <Problem text={failure} />
       <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent className="w-[min(460px,calc(100vw-32px))]">
+        <AlertDialogContent className="w-[min(460px,calc(100%-32px))]">
           <AlertDialogBody>
             <AlertDialogTitle>Delete the files that {nameOf(own)} keeps?</AlertDialogTitle>
             <AlertDialogDescription>

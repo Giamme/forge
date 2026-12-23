@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { cn } from '@/lib/utils'
 import { render, renderKit } from '../../scripts/tokens.mjs'
 import { lowPairs } from './contrast'
 import { BUILT_IN, colours } from './palettes'
@@ -53,6 +54,23 @@ describe('tokens', () => {
       expect(token.value.dark, token.name).toBeTruthy()
       expect(token.value.light, token.name).toBeTruthy()
     }
+  })
+})
+
+describe('the names of the tokens', () => {
+  // A name that cn (lib/utils.ts) does not know stays beside the one that should replace it, and the order of the
+  // stylesheet says which of the two is seen.
+  it('are all known where classes are merged', () => {
+    const css = render(tokens)
+    const names = (pattern: RegExp) => [...new Set([...css.matchAll(pattern)].map((found) => found[1]!))]
+    const both = (first: string, second: string) => (cn(first, second) === second ? [] : [`${first} beside ${second}`])
+    expect([
+      ...names(/--radius-([\w-]+):/g).flatMap((name) => both(`rounded-${name}`, 'rounded-full')),
+      ...names(/--shadow-([\w-]+):/g).flatMap((name) => both(`shadow-${name}`, 'shadow-none')),
+      ...names(/--spacing-([\w-]+):/g).flatMap((name) => both(`h-${name}`, 'h-auto')),
+      ...names(/--text-(\w+):/g).flatMap((name) => both(`text-${name}`, 'text-[14px]')),
+      ...names(/@utility ([\w-]+)/g).flatMap((name) => both(name, name === 'mono-meta' ? 'mono-value' : 'mono-meta')),
+    ]).toEqual([])
   })
 })
 
