@@ -91,7 +91,7 @@ function tabsOf(page, pull) {
   return [
     { id: 'talk', title: 'Conversation', n: pull.talks },
     { id: 'changes', title: 'Changes', n: pull.files, extra: pull.plus + pull.minus ? delta(pull.plus, pull.minus) : nothing },
-    { id: 'checks', title: 'Checks', n: pull.checks && pull.checks.length + quiet, extra: checksLamp(quiet && pull.lamp !== 'red' ? 'amber' : pull.lamp) },
+    { id: 'checks', title: 'Checks', n: pull.checks && pull.checks.length + quiet, extra: checksLamp(quiet && pull.lamp !== 'red' && pull.lamp !== 'amber' ? 'hollow-amber' : pull.lamp) },
     { id: 'commits', title: 'Commits', n: pull.sum },
   ]
 }

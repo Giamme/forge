@@ -51,9 +51,10 @@ import { totalsOf } from '@/lib/runtotals'
 import { useSettled } from '@/lib/settled'
 import { isDone, taskLook } from '@/lib/status'
 import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-story'
-import { taskTime } from '@/lib/tasknow'
+import { nowText, partsNow, taskTime, type NowText } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital } from '@/lib/transcript'
+import { cn } from '@/lib/utils'
 import { begun, ended, saysMore } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
@@ -144,7 +145,6 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   // What its review found stands over its tries: the two come together, so that neither moves the other.
   const settled = useSettled(!task.trail.some((entry) => entry.verdict) || !!detail || !!read.error)
   const state = taskLook(task)
-  const story = storyOf(task, now, run.tasks)
   const tries = triesOf(task, now)
   const time = taskTime(task, now)
   const found = lastReview(detail)
@@ -169,7 +169,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
             </p>
           )}
           <div className="flex min-w-0 items-center gap-2">
-            <Lamp state={state.lamp} label={state.word} />
+            <Lamp of={task.id} state={state.lamp} label={state.word} />
             <h2 className="m-0 min-w-0 flex-1 truncate font-mono text-panel text-ink-strong">{ownName(task.id)}</h2>
             {time !== null && (
               <span title="How long agents worked on it" className="flex-none mono-meta text-muted-foreground">
@@ -179,19 +179,19 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
           </div>
           {saysMore(ownName(task.id), task.title) && <p className="m-0 text-body text-ink">{task.title}</p>}
         </div>
-        <Told run={run} task={task} story={story} now={now}>
-          {!done && changed && <WordKey onClick={() => see()}>See its changes</WordKey>}
+        <Told run={run} task={task} now={now}>
+          {!done && !busy && changed && <WordKey onClick={() => see()}>See its changes</WordKey>}
         </Told>
         <TaskWays run={run} task={task} onDone={again} />
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          {done && changed && (
-            <Button size="sm" variant="outline" onClick={() => see()}>
-              See its changes
-            </Button>
-          )}
           {busy && (
             <Button size="sm" variant="outline" onClick={() => commands.openPanel('session')}>
               Follow its session
+            </Button>
+          )}
+          {(done || busy) && changed && (
+            <Button size="sm" variant="outline" onClick={() => see()}>
+              See its changes
             </Button>
           )}
           <PieceKeys placed={placed} look="words" className="flex flex-wrap" />
@@ -242,7 +242,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
 
 // Told is what happened, or the form that answers what the task asks. The run page has the first such form under its
 // stages, and one of it is enough.
-function Told({ run, task, story, now, children }: { run: RunDetail; task: Task; story: { text: string; words?: string }; now: number; children: ReactNode }) {
+function Told({ run, task, now, children }: { run: RunDetail; task: Task; now: number; children: ReactNode }) {
   const [area, shown] = useAddress().path
   const [sent, setSent] = useState(false)
   const asks = task.status === 'NEEDS_INPUT' || task.status === 'NEEDS_DECISION' || task.status === 'EXTERNAL'
@@ -256,6 +256,10 @@ function Told({ run, task, story, now, children }: { run: RunDetail; task: Task;
     )
   }
   if (asks) return <p className="m-0 text-body text-ink-2">It has your answer.</p>
+  const step = nowText(task, now, run.tasks)
+  // Between the end of its agent and the start of its reviewer it runs, and nothing says what.
+  if ((step.tone === 'live' || (task.status === 'RUNNING' && !task.waiting)) && !partsNow(task)) return <Step step={step} />
+  const story = storyOf(task, now, run.tasks)
   return (
     <div className="flex flex-col gap-1">
       <p className="m-0 text-body text-pretty text-ink-2">
@@ -263,6 +267,21 @@ function Told({ run, task, story, now, children }: { run: RunDetail; task: Task;
       </p>
       {story.words && <p className="m-0 mono-code break-words whitespace-pre-wrap text-ink-2">{story.words}</p>}
     </div>
+  )
+}
+
+// Step is what its agent does now. It has one line, however long the command behind it is: a step lasts seconds, and the
+// page under it stands still from one to the next.
+function Step({ step }: { step: NowText }) {
+  return (
+    <>
+      <p title={step.code} className="m-0 flex min-w-0 items-baseline gap-1.5 text-body text-ink">
+        <span className="flex-none">{step.text}</span>
+        {step.detail && <span className={cn('mono-meta text-muted-foreground', step.code ? 'flex-none' : 'min-w-0 truncate')}>{step.detail}</span>}
+        {step.code && <span className="min-w-0 truncate mono-code text-ink-2">{step.code}</span>}
+      </p>
+      {step.quiet && <p className="m-0 text-body text-warn-ink">Its log is {step.quiet}.</p>}
+    </>
   )
 }
 

@@ -177,6 +177,25 @@ describe('Task', () => {
     })
   })
 
+  it('says what its agent does in one line that keeps its place, with the command behind it in the tip', async () => {
+    const at = Date.now() / 1000 - 20
+    const works = (call: object | null, over: object = {}) =>
+      with_(task({ id: 'tests', status: 'RUNNING', now: { role: 'dwarf', execution: 'dwarf-1', attempt: 1, phase: 'model', phase_started: at, started: at, last_output_at: at, call }, ...over } as never))
+    const tests = { kind: 'command', tool: null, command: 'python3 -m unittest discover -s tests\necho done', started: at, check: 'test' }
+    const { h } = await panel('tests', controlsAnswer(), works(null))
+    const line = (await screen.findByText('Thinks')).closest('p')!
+    expect(line).toHaveTextContent(/^Thinks2\ds$/)
+    h.send('run:k1', works(tests))
+    expect(line).toHaveTextContent(/^Runs the tests2\dspython3 -m unittest discover -s tests$/) // the same line, with other words
+    expect(line).toHaveAttribute('title', 'python3 -m unittest discover -s tests')
+    expect(line.parentElement!.querySelectorAll('p')).toHaveLength(2) // the title of the task, and the line
+    // The next try can be followed, and what the reviewer had can be seen, side by side.
+    const trail = [{ attempt: 1, dwarf: 'sonnet:high', verdict: 'FAIL', findings: null, worst: null, reason: 'first', executions: [] }]
+    h.send('run:k1', works(tests, { trail }))
+    const follow = screen.getByRole('button', { name: 'Follow its session' })
+    expect(screen.getByRole('button', { name: 'See its changes' }).parentElement).toBe(follow.parentElement)
+  })
+
   it('has the form for what a task asks, unless the run page has it above', async () => {
     const run = with_(task({ id: 'tests', status: 'NEEDS_INPUT', needs_input: 'Which one?' }), { at_work: undefined, scheduler: null })
     const { h } = await panel('tests', controlsAnswer({ live: false }), run)

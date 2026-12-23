@@ -10,10 +10,10 @@ import { plain } from '../geo/number.js'
 import { colorList } from './colors.js'
 import { copyFor } from './files.js'
 import { Later } from './later.js'
+import { grave } from './looks.js'
 import { tidied } from './tidied.js'
 import { bytes } from './words.js'
 
-const LAMPS = { fail: 'red', warn: 'amber', info: 'hollow-route' }
 const SIZES = [16, 20, 24, 32, 48, 64, 96, 128, 256, 512]
 const WORTH = { least: 100, share: 0.05 } // characters that a tidy-up takes out from which it is offered: either is enough
 const SHOWS = ['grid', 'keylines', 'snaps', 'checker', 'ground']
@@ -124,12 +124,12 @@ export class Whole {
     const found = this.found.of(doc)
     if (!found) return inspector.part('Checks', () => html`<p class="fd-caption">Looking it over</p>`)
     const list = studio.library.problems(entry, found.value)
-    if (!list.length) return inspector.part('Checks', () => html`<p class="fine"><fd-lamp state="green"></fd-lamp>Nothing wrong with it</p>`)
+    if (!list.length) return inspector.part('Checks', () => html`<p class="fine"><fd-lamp state="green" decorative></fd-lamp>Nothing wrong with it</p>`)
     const mend = (one) => studio.attempt(() => studio.edit(one.title, (draft) => studio.acts.mended(draft, one.id, { name: entry.name, set: studio.library.set(entry.folder) })))
     const keys = [...found.drawing.elements.keys()]
     const seen = (one) => one.nodes.map((place) => keys[place]).filter((key) => studio.canvas.scene.el(key))
     return inspector.part('Checks', () => html`<ul class="problems">${list.map((one) => html`<li>
-      <fd-lamp state=${LAMPS[one.lamp]}></fd-lamp>
+      ${grave(one)}
       <div><p>${one.say}</p><div class="acts">
         ${one.title && !studio.readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => mend(one)}>${one.title}</button>` : nothing}
         ${one.ground && !studio.readOnly ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => copyFor(studio, entry, one.ground))}>Make one for it</button>` : nothing}

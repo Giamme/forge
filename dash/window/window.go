@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -17,9 +16,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
-
-//go:embed icon.png
-var icon []byte
 
 // title names the window in the system's window lists (the window shows no title of its own).
 const title = "Forge"
@@ -60,7 +56,7 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
-		Icon:        icon, // the Dock's icon on macOS, the window's on Linux
+		Icon:        icon,
 		// Wails serves a page of its own at wails://; this window shows the app's server instead.
 		Assets:   application.AssetOptions{Handler: http.NotFoundHandler()},
 		Logger:   slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn})),

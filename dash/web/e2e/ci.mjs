@@ -158,13 +158,17 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   }
   await rerun()
   await picture('rerun')
+  // For some seconds after a press in it, a page can take the keys by itself: the question over it has them again.
+  await frame.evaluate(() => (window.focus(), document.querySelector('#left input').focus()))
+  await page.waitForTimeout(300)
+  const held = await page.evaluate(() => !!document.activeElement?.closest('[role=alertdialog]'))
   await ask.cancel()
   const nothing = !ghCalls().includes('run rerun 9010')
   await rerun()
   await ask.run('the re-run')
   const second = await shown(frame.locator('#pane'), /attempt 2 of 2/)
-  if (!nothing || !(await called('run rerun 9010 --failed')) || !second) fail(`run again: nothing after Cancel ${nothing}; gh ${ghCalls()}; the page ${await frame.locator('#pane').innerText()}`)
-  else step('the failed jobs run again once confirmed, with the exact line first, and the page shows the next attempt')
+  if (!held || !nothing || !(await called('run rerun 9010 --failed')) || !second) fail(`run again: the question held the keys ${held}; nothing after Cancel ${nothing}; gh ${ghCalls()}; the page ${await frame.locator('#pane').innerText()}`)
+  else step('the failed jobs run again once confirmed, with the exact line first and a question that keeps the keys, and the page shows the next attempt')
 
   // ---- A run that somebody follows: it ends, and the bell tells it, once.
   await frame.evaluate(() => window.page.open({ kind: 'run', id: '9012' }))

@@ -11,9 +11,9 @@ import { FieldDescription } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useChatModels } from '@/lib/chats'
-import { TIER_NAME, TIERS } from '@/lib/controls'
-import { useRun } from '@/lib/live'
+import { TIER_NAME, TIERS, useControls } from '@/lib/controls'
 import { DEFAULT_DRAFT, useDraft, usePlan, useProfiles, type Draft, type Level, type Plan, type ProfileChoice } from '@/lib/plans'
+import { useSettled } from '@/lib/settled'
 import { usePickedPlan } from '@/workbench/context'
 import { SpecField } from './chat-parts'
 import { Setting } from './library-parts'
@@ -34,14 +34,19 @@ function BesidePlan({ planKey }: { planKey: string }) {
   const gone = read.error === 'not found' // discarded, here or in another window
   const plan = gone ? undefined : read.value
   const waiting = plan?.state === 'waiting'
-  const run = useRun(waiting ? planKey : null).value
+  // The models of a plan that waits come in with the words around them: a moment later they would push the settings away
+  // from under the pointer. Until then the panel says what it said while the plan was made.
+  const { run, controls } = useControls(waiting ? planKey : null)
+  const waits = useSettled(!!controls.value, waiting)
+  const known = useSettled(!!read.error || (!!plan && waits === waiting))
   // One that is being made can be planned again once it is there, one that started is a run, and one that is gone is
   // nothing any more: what changes here then is for another goal.
-  const next = gone || plan?.state === 'planning' || plan?.state === 'started'
+  const next = gone || plan?.state === 'planning' || plan?.state === 'started' || waits !== waiting
+  if (!known) return null
   return (
     <>
-      <Settings title={next ? 'For your next plan' : 'To plan it again'} stage={!next && !!plan?.follows?.stage} before={waiting ? <PlanModels planKey={planKey} /> : undefined} />
-      {waiting && <PlanAgain plan={plan} request={run?.request} />}
+      <Settings title={next ? 'For your next plan' : 'To plan it again'} stage={!next && !!plan?.follows?.stage} before={waits ? <PlanModels planKey={planKey} /> : undefined} />
+      {waits && plan && <PlanAgain plan={plan} request={run.value?.request} />}
     </>
   )
 }

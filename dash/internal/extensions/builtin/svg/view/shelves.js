@@ -93,7 +93,7 @@ export class Shelves {
     const { studio } = this
     return studio.engines.list().map(
       ({ id, title, icon, state, lamp, busy }) => html`<button type="button" class="entry" aria-current=${studio.place === 'engines' && studio.engine === id} @click=${() => this.on.engine(id)}>
-        <fd-icon name=${icon} size="14"></fd-icon><span>${title}<small>${state}</small></span>${busy === undefined ? html`<fd-lamp state=${lamp}></fd-lamp>` : html`<fd-progress value=${busy} label=${state}></fd-progress>`}
+        <fd-icon name=${icon} size="14"></fd-icon><span>${title}<small>${state}</small></span>${busy === undefined ? html`<fd-lamp state=${lamp} decorative></fd-lamp>` : html`<fd-progress value=${busy} label=${state}></fd-progress>`}
       </button>`,
     )
   }

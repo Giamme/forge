@@ -1334,7 +1334,7 @@ describe('who may only look', () => {
     await type($('#title'), 'Something')
     await key($('#body'), 'Enter', { ctrlKey: true })
     expect(shop.asked).toEqual([])
-    expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: 'Nothing was changed', description: 'The repository is archived: nothing can be written in it any more.', lamp: 'amber' })
+    expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: 'Nothing was changed', description: 'The repository is archived: nothing can be written in it any more.', lamp: 'hollow-amber' })
     expect($('#title').value).toBe('Something')
   })
 

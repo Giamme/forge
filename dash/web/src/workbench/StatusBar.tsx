@@ -126,7 +126,7 @@ function AddressItem({ settled }: { settled: boolean }) {
         onClick={() =>
           void copyText(here).then(
             () => toast.add({ title: 'Address copied', description: here }),
-            () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'amber' } }),
+            () => toast.add({ title: 'The address was not copied', description: here, data: { lamp: 'hollow-amber' } }),
           )
         }
         className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 mono-code text-[11px] text-muted-foreground transition-colors hover:text-ink-strong"
