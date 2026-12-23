@@ -15,6 +15,13 @@ const why = (pull, me) => listed(whyOf(pull, me, { asked: `waits for a review by
 
 export const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cut here, ${text.length - MOST} characters more. ${how}` : text)
 
+const PARTS = { checks: 'Its checks', threads: 'The conversations on its lines', events: 'What happened to it' }
+
+// ref is an issue or a pull request that another one names, with its repository where that is another.
+const ref = ({ number, away }) => `${away ?? ''}#${number}`
+const pullRef = (one) => `${ref(one)}${one.state ? ` (${one.state})` : ''}`
+const closing = ({ closes = [], closesAway = [] }) => [...closes.map((n) => `#${n}`), ...closesAway.map(ref)]
+
 // ---- rows
 
 export function rowOf(item, me) {
@@ -26,8 +33,8 @@ export function rowOf(item, me) {
     item.people.length && `Assigned to ${listed(item.people)}.`,
     item.labels.length && `Labels: ${names(item.labels)}.`,
     item.milestone && `Milestone: ${item.milestone.title}.`,
-    item.closes?.length && `Closes ${listed(item.closes.map((n) => `#${n}`))}.`,
-    item.pulls?.length && `${item.pulls.length === 1 ? 'Pull request' : 'Pull requests'} ${listed(item.pulls.map(({ number, state }) => `#${number}${state ? ` (${state})` : ''}`))}.`,
+    closing(item).length && `Closes ${listed(closing(item))}.`,
+    item.pulls?.length && `${item.pulls.length === 1 ? 'Pull request' : 'Pull requests'} ${listed(item.pulls.map(pullRef))}.`,
   ])
 }
 
@@ -43,7 +50,7 @@ function headOf(item, me, repo) {
   return [
     `# #${item.number} ${item.title}`,
     said([`${pull ? 'A pull request' : 'An issue'} by ${item.author}, ${stateWord(item)}, opened ${ago(item.created)}.`, item.mergedBy && `Merged by ${item.mergedBy} ${ago(item.merged)}.`, item.url]),
-    pull && `Branch ${item.head} into ${item.base}, last commit ${item.sha}. +${item.plus} −${item.minus} in ${plural(item.files?.length ?? 0, 'file')}.`,
+    pull && `Branch ${item.head} into ${item.base}, last commit ${item.sha}. +${item.plus} −${item.minus} in ${plural(item.files, 'file')}, ${plural(item.sum, 'commit')}.`,
     pull && (item.state === 'open' || item.state === 'draft') && `Where it stands: ${why(item, me)}.`,
     said([
       `Assigned to ${item.people.length ? listed(item.people) : 'nobody'}.`,
@@ -51,10 +58,12 @@ function headOf(item, me, repo) {
       `Milestone: ${item.milestone ? `${item.milestone.title} (number ${item.milestone.number})` : 'none'}.`,
       pull && item.asked.length && `Asked for a review: ${listed(item.asked)}.`,
       pull && item.verdicts.length && `Reviews: ${listed(item.verdicts.map(({ who, state }) => `${who} ${VERDICT[state]}`))}.`,
-      item.closes?.length && `It closes ${listed(item.closes.map((n) => `#${n}`))}.`,
-      item.pulls?.length && `Pull requests that close it: ${listed(item.pulls.map(({ number, state }) => `#${number}${state ? ` (${state})` : ''}`))}.`,
+      closing(item).length && `It closes ${listed(closing(item))}.`,
+      item.pulls?.length && `Pull requests that close it: ${listed(item.pulls.map(pullRef))}.`,
     ]),
-    pull && item.checks.length && checksLine(item.checks),
+    pull && item.checks?.length && checksLine(item.checks),
+    item.locked && 'Its conversation is locked: only those who may write to the repository can comment.',
+    ...Object.entries(item.lacks).filter(([, wrong]) => wrong).map(([name, wrong]) => `${PARTS[name]} could not be read: ${wrong.detail || wrong.message}.`),
     `For the tools: noun ${item.kind}, number ${item.number}, host ${repo.host}, repo ${repo.slug}${pull ? `, sha ${item.sha}` : ''}.`,
   ].filter(Boolean).join('\n')
 }
@@ -81,7 +90,7 @@ const ENTRY = {
   review: (one) => [`[review] ${one.who} ${VERDICT[one.state]}, ${ago(one.at)}${one.body.trim() ? `:\n${inset(one.body, 2)}` : ''}`, ...one.threads.map(threadOf)].join('\n'),
   threads: (one) => one.threads.map(threadOf).join('\n'),
   commits: (one) => `${one.who} pushed ${plural(one.commits.length, 'commit')}, ${ago(one.at)}: ${one.commits.map(({ sha, title }) => `${short(sha)} ${title}`).join('; ')}`,
-  event: (one) => `${one.who} ${one.labels ? listed(one.labels.map(({ say, label }) => `${say} ${label.name}`)) : `${one.say}${one.label ? ` the label ${one.label.name}` : ''}`}${one.from ? ` from "${one.from}" to "${one.to}"` : ''}${one.about ? ` #${one.about.number} ${one.about.title}` : one.sha ? ` in ${short(one.sha)}` : ''}, ${ago(one.at)}`,
+  event: (one) => `${one.who} ${one.labels ? listed(one.labels.map(({ say, label }) => `${say} ${label.name}`)) : `${one.say}${one.label ? ` the label ${one.label.name}` : ''}`}${one.from ? ` from "${one.from}" to "${one.to}"` : ''}${one.about ? ` ${ref(one.about)} ${one.about.title}` : one.sha ? ` in ${short(one.sha)}` : ''}, ${ago(one.at)}`,
 }
 
 // conversation is a pull request or an issue as one text: its head, its description, and what was said and done
@@ -130,7 +139,7 @@ const counts = (checks) => {
 }
 const checksLine = (checks) => `Checks: ${counts(checks)}.${checks.some(({ lamp }) => lamp === 'red') ? ` Failed: ${listed(checks.filter(({ lamp }) => lamp === 'red').map(({ name }) => name))}.` : ''}`
 
-export const checksText = (checks) => `${plural(checks.length, 'check')}: ${counts(checks)}.\n${[...checks].sort((a, b) => RANK[a.lamp] - RANK[b.lamp]).map((one) => `- ${one.name}: ${one.word}${one.from && one.to ? `, ${lasted(one.from, one.to)}` : ''}${one.group ? ` (${one.group})` : ''}${one.job ? `, job ${one.job}` : one.url ? `, ${one.url}` : ''}`).join('\n')}`
+export const checksText = (checks) => `${plural(checks.length, 'check')}: ${counts(checks)}.\n${[...checks].sort((a, b) => RANK[a.lamp] - RANK[b.lamp]).map((one) => `- ${one.name}: ${one.word}${one.from && one.to ? `, ${lasted(one.from, one.to)}` : ''}${one.group ? ` (${one.group})` : ''}${one.needed ? ', required' : ''}${one.job ? `, job ${one.job}` : one.url ? `, ${one.url}` : ''}`).join('\n')}`
 
 // ---- changes
 

@@ -4,7 +4,7 @@ import { html, nothing, repeat } from '../~kit/html.js'
 import { aboutOf } from '../hub/suggest.js'
 import { quoted, talkOf } from '../hub/talk.js'
 import { firstLine, plural } from '../hub/words.js'
-import { commit, icon, key, label, tool, wait, when, who } from './bits.js'
+import { commit, icon, key, label, tool, trouble, wait, when, who } from './bits.js'
 import { hunkOf } from './changes.js'
 import { mergeBox } from './merge.js'
 import { prose } from './prose.js'
@@ -16,14 +16,25 @@ export function talkPane(page, item) {
   const entries = talkOf(item)
   const all = entries.length <= LONG || page.on(`all ${item.kind} ${item.number}`)
   const shown = all ? entries : entries.slice(-LONG + 10)
+  const again = () => page.desk.load(item, { again: true })
   return html`<div class="talk">
     ${said(page, item, { id: `body-${item.number}`, who: item.author, at: item.created, body: item.body, likes: item.likes, mine: item.can?.write || item.mine, opening: true })}
-    ${all ? nothing : html`<button type="button" class="fd-key earlier" data-size="small" @click=${() => page.flag(`all ${item.kind} ${item.number}`, true)}>${icon('chevrons-up-down', 13)}Show the ${entries.length - shown.length} before</button>`}
+    ${all ? earlier(page, item) : html`<button type="button" class="fd-key earlier" data-size="small" @click=${() => page.flag(`all ${item.kind} ${item.number}`, true)}>${icon('chevrons-up-down', 13)}Show the ${entries.length - shown.length} before</button>`}
     ${repeat(shown, (entry, i) => `${entry.what} ${entry.id ?? entry.at} ${entry.say ?? i}`, (entry) => ENTRIES[entry.what](page, item, entry))}
     ${item.events === null ? wait([40, 56], 'Reading what happened') : nothing}
+    ${item.lacks.threads ? trouble(item.lacks.threads, { title: 'What was said on its lines could not be read', again }) : item.lacks.events ? trouble(item.lacks.events, { title: 'What happened to it could not be read', again }) : nothing}
     ${item.kind === 'pr' ? mergeBox(page, item) : nothing}
     ${answer(page, item)}
   </div>`
+}
+
+// earlier is the key for the part of a long conversation that was not read yet.
+function earlier(page, item) {
+  const { desk } = page
+  if (!item.before.comments && !item.before.reviews) return nothing
+  const rest = item.said - item.comments.length
+  const { further } = desk.stateOf(item)
+  return html`<button type="button" class="fd-key earlier" data-size="small" ?disabled=${further} @click=${() => desk.earlier(item)}>${icon('chevrons-up-down', 13)}${further ? 'Reading what was said before' : rest > 0 ? html`Show earlier comments, ${rest.toLocaleString('en')} before these` : 'Show what was said before'}</button>`
 }
 
 // ---- one thing that was said
@@ -81,7 +92,7 @@ function editor(page, item, entry) {
 const past = (at) => html`<span class="past">${when(at)}</span>`
 const line = (name, words, tone) => html`<div class="event" data-tone=${tone ?? nothing}><span>${icon(name, 14)}</span><p>${words}</p></div>`
 
-const about = (page, one) => html`<button type="button" class="words" title=${one.title} @click=${() => page.openNumber(one.number, one.pr ? 'pr' : 'issue')}>#${one.number} ${one.title}</button>`
+const about = (page, one) => html`<button type="button" class="words" title=${one.away ? `${one.title}\nOpens on GitHub` : one.title} @click=${() => (one.away ? page.visit(one.url) : page.openNumber(one.number, one.pr ? 'pr' : 'issue'))}>${one.away}#${one.number} ${one.title}</button>`
 
 function happened(page, _item, entry) {
   const labels = entry.labels ?? (entry.label ? [{ say: entry.say, label: entry.label }] : null)
@@ -135,6 +146,7 @@ export function thread(page, item, one, { inline = false } = {}) {
     ${open ? html`
       ${inline ? nothing : hunkOf(one)}
       ${one.comments.map((comment) => answered(page, item, { ...comment, id: `line ${comment.number}`, thread: true, on }))}
+      ${one.more ? html`<p class="fd-caption one">${key(`${plural(one.more, 'answer')} more on GitHub`, () => page.visit(one.comments[0].url), { variant: 'ghost', icon: 'external-link' })}</p>` : nothing}
       ${desk.readOnly ? nothing : html`<footer>
         ${page.on(`reply ${one.id}`) || draft.text
           ? writer(page, { id: `reply-${one.id}`, value: draft.text ?? '', label: 'Your answer', placeholder: 'Your answer', small: true, on: one.old ? null : on, typed: (next) => (desk.drafts.set(id, { text: next }), page.draw()), send, keys: html`${key('Cancel', () => (desk.drafts.drop(id), page.flag(`reply ${one.id}`, false)), { variant: 'ghost' })}${key('Answer', send, { variant: 'primary', disabled: !draft.text?.trim(), keys: 'Ctrl Enter' })}` })

@@ -43,7 +43,8 @@ async function readRun() {
     now.repo = await reader.repo()
     const [found] = await pullsOfRuns(reader, [context])
     now.me = await reader.me()
-    now.pull = found && { ...found, ...(await reader.pull(found.number)) }
+    const [whole, checks] = found ? await Promise.all([reader.pull(found.number), reader.checks(found.number).catch(() => null)]) : []
+    now.pull = found && { ...found, ...whole, checks }
   } catch (error) {
     now.wrong = troubleIn(error)
   }

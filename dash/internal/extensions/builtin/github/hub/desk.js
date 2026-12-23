@@ -6,7 +6,7 @@ import { arrange, fits, parseQuery, toSearch } from './filter.js'
 import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
 import { stageOf, STAGES } from './next.js'
-import { findIn, readChoices, readCommit, readDiff, readEvents, readIssue, readList, readLone, readMilestone, readMilestones, readMore, readPull, readRepo } from './read.js'
+import { findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo } from './read.js'
 import { runsHere } from './ties.js'
 
 const YOUNG = 20_000 // ms: what was read of one thing is shown as it is, and not read again
@@ -18,6 +18,16 @@ const LATE = new Error('a newer reading began')
 const FORMS = { issue: 'issue', pull: 'pr', milestone: 'milestone' } // the list a form belongs to
 
 const idOf = ({ kind, number }) => (kind === 'milestone' ? `milestone ${number}` : String(number))
+
+// renewed is one that was read again, with what was there of it: a thread does not go away and come back, and the earlier
+// part of a conversation stays. The checks are those of its last commit.
+function renewed(had, item) {
+  const { threads, events, words, queue, lacks } = had
+  const first = Math.min(...[item.comments[0], item.reviews[0]].filter(Boolean).map((one) => Date.parse(one.at)))
+  const older = (list, now) => list.filter((one) => Date.parse(one.at) < first && !now.some(({ id }) => id === one.id))
+  const deeper = item.before.comments || item.before.reviews ? longer(item, { comments: older(had.comments, item.comments), reviews: older(had.reviews, item.reviews), before: had.before }) : item
+  return { ...deeper, threads, events, words, queue, lacks, checks: had.sha === item.sha ? had.checks : null, can: { ...item.can, update: had.can.update } }
+}
 
 class List {
   constructor(kind) {
@@ -296,7 +306,7 @@ export class Desk {
   // stateOf says how the reading of what is open goes: {busy, trouble, whole}.
   stateOf(one = this.shown) {
     const read = one?.kind && this.whole.get(idOf(one))
-    return { busy: !!read?.busy, trouble: read?.trouble ?? null, whole: !!read?.item }
+    return { busy: !!read?.busy, trouble: read?.trouble ?? null, whole: !!read?.item, further: !!read?.further }
   }
 
   async load(one, { again = false } = {}) {
@@ -326,40 +336,65 @@ export class Desk {
     entry.item = await on(() => readMilestone(this.gh, this.repo, number, { soon: true }))
   }
 
-  // loadItem reads the thing itself first and shows it, then what gh says of it elsewhere.
+  // loadItem reads the thing itself first and shows it, then what belongs to it, each part as it comes.
   async loadItem({ kind, number }, entry, on) {
     const { gh, repo } = this
-    const more = kind === 'pr' ? readMore(gh, repo, number, { soon: true }) : Promise.resolve({})
-    const events = readEvents(gh, repo, kind, number, { soon: true })
-    const rest = Promise.allSettled([more, events])
-    const item = await on(() => (kind === 'pr' ? readPull(gh, number, this.me, { soon: true }) : readIssue(gh, number, this.me, { soon: true })))
-    // What was there before stays until the new answer: a thread does not go away and come back.
-    entry.item = { ...item, ...(entry.item && { threads: entry.item.threads, events: entry.item.events, can: entry.item.can, words: entry.item.words, queue: entry.item.queue }) }
+    const parts = readParts(gh, repo, kind, number, { soon: true }) // what is asked last goes first: the thing itself
+    const item = await on(() => (kind === 'pr' ? readPull : readIssue)(gh, repo, number, { soon: true }))
+    entry.item = entry.item ? renewed(entry.item, item) : item
     this.draw()
-    for (const { status, value } of await on(() => rest)) if (status === 'fulfilled') entry.item = { ...entry.item, ...value, can: { ...entry.item.can, ...value.can } }
-    entry.item = { ...entry.item, threads: entry.item.threads ?? [], events: entry.item.events ?? [] }
+    await Promise.all(Object.entries(parts).map(async ([name, part]) => {
+      const [got, wrong] = await on(() => part.then((answer) => [answer, null], (error) => [null, troubleIn(error)]))
+      entry.item = laid(entry.item, name, got, wrong)
+      this.draw()
+    }))
   }
 
-  // changes is the diff of a pull request, or of one of its commits: {files, cut, busy, trouble}. It is read once
-  // for a commit, and again after a refresh, while the one from before stays.
-  changes(pull, sha = null) {
+  // earlier reads the part of a conversation before the one that shows.
+  async earlier(one = this.shown) {
+    const entry = this.whole.get(idOf(one))
+    if (!entry?.item || entry.further) return
+    const { gh, repo } = this
+    entry.further = true
+    this.draw()
+    try {
+      const { before } = entry.item
+      const part = await this.on(() => readEarlier(gh, repo, entry.item, { soon: true }))
+      // It was read again meanwhile, and says something else of where it begins.
+      if (entry.item.before.comments === before.comments && entry.item.before.reviews === before.reviews) entry.item = longer(entry.item, part)
+    } catch (error) {
+      this.fail(error, 'The earlier comments could not be read')
+    } finally {
+      entry.further = false
+      this.draw()
+    }
+  }
+
+  // changes is the diff of a pull request, or of one of its commits: {files, cut, busy, trouble}. It is read once for
+  // a commit, and again after a refresh, while the one from before stays. One that could not be read says so until it is
+  // asked for again. A large one comes in parts, and what is there shows while the rest is read.
+  changes(pull, sha = null, { again = false } = {}) {
     this.diffs ??= new Map()
     const key = `${this.turn} ${pull.number} ${sha ?? pull.sha}`
     const diff = this.diffs.get(key) ?? { files: null, cut: false, old: true, trouble: null }
-    if (!diff.old) return diff
-    Object.assign(diff, { old: false, busy: true })
+    if (!diff.old && !again) return diff
+    Object.assign(diff, { old: false, trouble: null })
+    this.diffs.delete(key) // the last one looked at stays longest
     this.diffs.set(key, diff)
     if (this.diffs.size > 12) this.diffs.delete(this.diffs.keys().next().value)
-    this.on(() => (sha ? readCommit(this.gh, this.repo, sha, { soon: true }) : readDiff(this.gh, this.repo, pull.number, { soon: true })))
-      .then((read) => Object.assign(diff, read), (error) => {
-        if (diff.files) return
-        diff.trouble = troubleIn(error)
-        this.diffs.delete(key) // the next look asks again
-      })
-      .finally(() => {
-        diff.busy = false
+    this.fill(diff, async (on) => {
+      const { gh, repo } = this
+      let part = await on(() => readDiff(gh, repo, { number: pull.number, sha }, { soon: true }))
+      const read = { files: part.files, cut: part.cut }
+      const had = diff.files?.length ?? 0
+      while (part.next) {
+        if (read.files.length > had) Object.assign(diff, read)
         this.draw()
-      })
+        part = await on(() => readFiles(gh, repo, part.next, { soon: true }))
+        Object.assign(read, { files: [...read.files, ...part.files], cut: read.cut || part.cut })
+      }
+      Object.assign(diff, read)
+    })
     return diff
   }
 

@@ -1,13 +1,14 @@
 // reader.js: what an AI asks of GitHub, and what the pieces in the app's own panels ask, while nobody need have the
 // page open. A project's answers are kept for a moment: an AI asks many small things in a row, and fifty rows of a
 // list ask for the same.
-import { Gh, Trouble } from '../hub/gh.js'
+import { Gh, Trouble, troubleIn } from '../hub/gh.js'
 import { keptOf } from '../hub/kept.js'
-import { between, findIn, readBranches, readChoices, readCommit, readDiff, readEvents, readFile, readIssue, readList, readLocal, readLog, readLone, readMilestone, readMilestones, readMore, readPull, readRepo } from '../hub/read.js'
+import { between, findChoices, findIn, laid, longer, readBranches, readChanges, readChecks, readChoices, readEarlier, readFile, readIssue, readKind, readList, readLocal, readLog, readLone, readMilestone, readMilestones, readMore, readParts, readPull, readRepo } from '../hub/read.js'
 import { runsHere } from '../hub/ties.js'
 
 const YOUNG = 10_000 // ms a list is given again
 const SLOW = 5 * 60_000 // the same for what seldom changes
+const MOST_PARTS = 50 // of a conversation, a hundred comments each
 
 export class Readers {
   constructor() {
@@ -72,32 +73,40 @@ class Reader {
   async choices() {
     return readChoices(this.gh, await this.repo(), { age: SLOW })
   }
+  async findChoices(words) {
+    return findChoices(this.gh, await this.repo(), words, { age: YOUNG })
+  }
 
   // kindOf says whether a number is a pull request's or an issue's.
   async kindOf(number) {
     const repo = await this.repo()
     for (const kind of repo.issues ? ['pr', 'issue'] : ['pr']) if ((await this.list(kind)).items.some((one) => one.number === number)) return kind
-    if (!repo.issues) return 'pr'
-    const { url } = await this.gh.read('issue', { number: String(number) }, { age: SLOW })
-    return /\/pull\/\d+$/.test(url) ? 'pr' : 'issue'
+    return repo.issues ? readKind(this.gh, repo, number, { age: SLOW }) : 'pr'
   }
 
-  // whole is a pull request or an issue with all that was said and done. What gh says of it elsewhere (the
-  // conversations on lines, what happened) is left out where it cannot be read.
+  // whole is a pull request or an issue with all that was said and done. What cannot be read of what belongs to it (its
+  // checks, the conversations on lines, what happened) is named in lacks.
   async whole(number, kind = null) {
-    const [repo, me, is] = await Promise.all([this.repo(), this.me(), kind ?? this.kindOf(number)])
-    const [item, ...rest] = await Promise.allSettled([is === 'pr' ? readPull(this.gh, number, me) : readIssue(this.gh, number, me), is === 'pr' ? readMore(this.gh, repo, number) : {}, readEvents(this.gh, repo, is, number)])
-    if (item.status === 'rejected') throw item.reason
-    return Object.assign(item.value, ...rest.map(({ value = {} }) => value))
+    const [repo, is] = await Promise.all([this.repo(), kind ?? this.kindOf(number)])
+    const parts = readParts(this.gh, repo, is, number)
+    let item = await (is === 'pr' ? readPull : readIssue)(this.gh, repo, number)
+    for (let i = 0; i < MOST_PARTS && (item.before.comments || item.before.reviews); i++) item = longer(item, await readEarlier(this.gh, repo, item))
+    for (const [name, part] of Object.entries(parts)) item = await part.then((got) => laid(item, name, got), (error) => laid(item, name, null, troubleIn(error)))
+    return item
   }
 
-  // pull is a pull request without its conversation, for what only needs its branch and its last commit.
+  // pull is a pull request without what is read apart, for what only needs its branch and its commits.
   async pull(number) {
-    return readPull(this.gh, number, await this.me(), { age: YOUNG })
+    return readPull(this.gh, await this.repo(), number, { age: YOUNG })
+  }
+  async checks(number) {
+    return (await readChecks(this.gh, await this.repo(), number, { age: YOUNG })).checks
+  }
+  async threads(number) {
+    return (await readMore(this.gh, await this.repo(), number, { age: YOUNG })).threads
   }
   async diff(number, sha = null) {
-    const repo = await this.repo()
-    return sha ? readCommit(this.gh, repo, sha, { age: SLOW }) : readDiff(this.gh, repo, number, { age: YOUNG })
+    return readChanges(this.gh, await this.repo(), { number, sha }, { age: sha ? SLOW : YOUNG })
   }
   async file(path, sha) {
     return readFile(this.gh, await this.repo(), path, sha)

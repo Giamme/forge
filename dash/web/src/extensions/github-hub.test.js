@@ -120,15 +120,26 @@ const listed12 = {
 }
 
 describe('a pull request', () => {
-  it('is the same from a list and from gh pr view', () => {
+  it('is the same from a list and by itself, where it says more', () => {
     const row = pullOf(listed12)
     expect(row).toMatchObject({ kind: 'pr', number: 12, state: 'open', head: 'fix/login', base: 'main', asked: ['cleo', 'web'], closes: [7], talks: 3, lamp: 'green', decision: 'review', author: 'ada', people: ['bob'], milestone: { title: '1.0' } })
-    const whole = wholePull(
-      { ...listed12, labels: [{ name: 'ui', color: 'd4c5f9' }], assignees: [{ login: 'bob' }], reviewRequests: [{ login: 'cleo' }, { slug: 'acme/web', name: 'web' }], closingIssuesReferences: [{ number: 7 }], comments: [], commits: [{ oid: 'b'.repeat(40), messageHeadline: 'One', authors: [{ login: 'ada' }], committedDate: 'x' }], statusCheckRollup: [{ name: 'unit', workflowName: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/81/job/4', startedAt: '2026-12-22T10:00:00Z', completedAt: '2026-12-22T10:01:00Z' }, { context: 'deploy', state: 'PENDING', targetUrl: 'https://x.y' }] },
-      'ada',
-    )
-    expect(whole).toMatchObject({ kind: 'pr', number: 12, asked: ['cleo', 'acme/web'], closes: [7], lamp: 'red', mine: true })
-    expect(whole.checks).toMatchObject([{ name: 'unit', group: 'CI', lamp: 'red', word: 'failed', run: '81', job: '4' }, { name: 'deploy', group: 'Other checks', lamp: 'amber', word: 'waits', run: null }])
+    const page = (nodes, before = null) => ({ totalCount: nodes.length + (before ? 40 : 0), pageInfo: { hasPreviousPage: !!before, startCursor: before }, nodes })
+    const whole = wholePull({
+      ...listed12,
+      viewerDidAuthor: true,
+      viewerCanUpdate: true,
+      changedFiles: 324,
+      last: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] },
+      commits: { totalCount: 140, nodes: [{ commit: { oid: 'b'.repeat(40), messageHeadline: 'One', author: { name: 'Ada A.', user: { login: 'ada' } }, committedDate: 'x' } }, { commit: { oid: 'c'.repeat(40), messageHeadline: 'Two', author: { name: 'Somebody', user: null }, committedDate: 'x' } }] },
+      closingIssuesReferences: { nodes: [{ number: 7, title: 'x', url: 'https://github.com/acme/shop/issues/7' }, { number: 7, title: 'Of the lamps', url: 'https://github.com/acme/lamps/issues/7' }] },
+      comments: page([{ databaseId: 4, body: 'Hm', createdAt: 'x', author: null }], 'cut'),
+      reviews: page([]),
+    })
+    expect(whole).toMatchObject({ kind: 'pr', number: 12, asked: ['cleo', 'web'], lamp: 'red', mine: true, files: 324, sum: 140, said: 41, before: { comments: 'cut', reviews: null }, can: { write: true }, threads: null, checks: null })
+    expect(whole.commits.map(({ who }) => who)).toEqual(['ada', 'Somebody'])
+    expect(whole.comments).toMatchObject([{ number: 4, who: 'ghost' }])
+    // The numbers of another repository mean nothing here.
+    expect(whole).toMatchObject({ closes: [7], closesAway: [{ number: 7, title: 'Of the lamps', away: 'acme/lamps' }] })
   })
 
   it('waits for one thing, and says why', () => {
@@ -162,7 +173,11 @@ it('knows what a repository allows', () => {
 })
 
 it('reads issues, checks and branches', () => {
-  expect(issueOf({ number: 7, title: 'x', state: 'CLOSED', stateReason: 'NOT_PLANNED', labels: [], assignees: [], comments: [{}, {}], closedByPullRequestsReferences: { nodes: [{ number: 12, state: 'OPEN' }] } })).toMatchObject({ state: 'dropped', talks: 2, pulls: [{ number: 12, state: 'open' }] })
+  expect(issueOf({ number: 7, title: 'x', state: 'CLOSED', stateReason: 'NOT_PLANNED', url: 'https://github.com/acme/shop/issues/7', comments: { totalCount: 2 }, closedByPullRequestsReferences: { nodes: [{ number: 12, state: 'OPEN', url: 'https://github.com/acme/shop/pull/12' }] } })).toMatchObject({ state: 'dropped', talks: 2, pulls: [{ number: 12, state: 'open', pr: true, away: null }] })
+  expect([
+    checkOf({ __typename: 'CheckRun', name: 'unit', checkSuite: { workflowRun: { workflow: { name: 'CI' } } }, status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/acme/shop/actions/runs/81/job/4', isRequired: true }),
+    checkOf({ __typename: 'StatusContext', context: 'deploy', state: 'PENDING', targetUrl: 'https://x.y' }),
+  ]).toMatchObject([{ name: 'unit', group: 'CI', lamp: 'red', word: 'failed', run: '81', job: '4', needed: true }, { name: 'deploy', group: 'Other checks', lamp: 'amber', word: 'waits', run: null, needed: false }])
   expect(['SUCCESS', 'SKIPPED', 'NEUTRAL', 'TIMED_OUT', 'ACTION_REQUIRED', ''].map((conclusion) => checkOf({ name: 'a', conclusion, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS' })).map(({ lamp, word }) => `${lamp} ${word}`)).toEqual(['green passed', 'off left out', 'off no verdict', 'red ran out of time', 'red needs you', 'amber running'])
   expect(localBranches('*\tfeat/a\tabc\t2026-12-22T10:00:00+01:00\torigin/feat/a\tAdd a\tb\n \tmain\tdef\t2026-12-20T10:00:00+01:00\t\tFirst\n')).toEqual([
     { name: 'feat/a', sha: 'abc', at: '2026-12-22T10:00:00+01:00', upstream: 'origin/feat/a', title: 'Add a', here: true },
@@ -309,7 +324,6 @@ describe('the conversation', () => {
 
   it('is one story, with what belongs together in one entry', () => {
     const more = moreOf({
-      viewerCanUpdate: true,
       reviewThreads: { nodes: [
         { id: 'T1', path: 'a.ts', line: 3, diffSide: 'RIGHT', isResolved: false, comments: { nodes: [{ databaseId: 5, body: 'Why?', createdAt: on(5), author: { login: 'bob' }, pullRequestReview: { id: 'R1' } }] } },
         { id: 'T2', path: 'b.ts', line: null, isOutdated: true, originalLine: 9, diffSide: 'LEFT', isResolved: true, comments: { nodes: [{ databaseId: 6, body: 'Old', createdAt: on(1), author: { login: 'eve' }, pullRequestReview: { id: 'R9' } }] } },
@@ -325,13 +339,14 @@ describe('the conversation', () => {
         { __typename: 'ReviewRequestedEvent', createdAt: on(12), actor: { login: 'ada' }, requestedReviewer: { login: 'bob' } }, { __typename: 'ReviewRequestedEvent', createdAt: on(12), actor: { login: 'ada' }, requestedReviewer: { slug: 'web' } }, { __typename: 'ReviewRequestedEvent', createdAt: on(13), actor: { login: 'ada' }, requestedReviewer: { login: 'eve' } },
         { __typename: 'SubscribedEvent', createdAt: on(14) },
         { __typename: 'ClosedEvent', createdAt: on(15), actor: null, stateReason: 'COMPLETED', closer: { number: 12, title: 'x', url: 'https://github.com/acme/shop/pull/12' } },
-      ] } }),
+        { __typename: 'CrossReferencedEvent', createdAt: on(16), actor: { login: 'eve' }, source: { number: 7, title: 'y', state: 'OPEN', url: 'https://github.com/acme/lamps/issues/7' } },
+      ] } }, 'https://github.com/acme/shop/issues/7'),
     }
     const talk = talkOf(item)
     expect(talk.map((one) => [one.what, one.who, one.commits?.length ?? one.threads?.length ?? one.labels?.length ?? one.say ?? one.body])).toEqual([
-      ['commits', 'ada', 1], ['threads', 'eve', 1], ['commits', 'ada', 2], ['review', 'bob', 1], ['comment', 'ada', 'Done'], ['review', 'bob', 0], ['event', 'ada', 2], ['event', 'ada', 'asked bob, web and eve for a review'], ['event', 'someone', 'closed this'],
+      ['commits', 'ada', 1], ['threads', 'eve', 1], ['commits', 'ada', 2], ['review', 'bob', 1], ['comment', 'ada', 'Done'], ['review', 'bob', 0], ['event', 'ada', 2], ['event', 'ada', 'asked bob, web and eve for a review'], ['event', 'someone', 'closed this'], ['event', 'eve', 'named this in'],
     ])
-    expect(talk.at(-1).about).toEqual({ number: 12, title: 'x', url: 'https://github.com/acme/shop/pull/12', pr: true })
+    expect(talk.slice(-2).map(({ about }) => about)).toEqual([{ number: 12, title: 'x', url: 'https://github.com/acme/shop/pull/12', pr: true, state: null, away: null }, { number: 7, title: 'y', url: 'https://github.com/acme/lamps/issues/7', pr: false, state: 'open', away: 'acme/lamps' }])
     expect(item.threads.map(({ side, line, was, old }) => [side, line, was, old])).toEqual([['new', 3, null, false], ['old', null, 9, true]])
   })
 

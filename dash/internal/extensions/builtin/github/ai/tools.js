@@ -105,12 +105,12 @@ export function toolsOf(readers, screen) {
     }),
 
     changes: on(async (reader, { number, file, commit }) => {
-      const one = await reader.whole(number, 'pr')
+      const [one, threads] = await Promise.all([pull(reader, number), reader.threads(number).catch(() => [])])
       const sha = commit && one.commits.find((own) => own.sha.startsWith(commit))?.sha
       if (commit && !sha) throw new Error(`#${number} has no commit ${commit}. Its commits: ${one.commits.map((own) => `${own.sha.slice(0, 7)} ${own.title}`).join('; ')}`)
       const { files, cut: some } = await reader.diff(number, sha)
       const only = file ? fileIn(files, file, number) : null
-      const talks = (one.threads ?? []).filter(({ done, path }) => !done && (!only || path === only.path)).length
+      const talks = threads.filter(({ done, path }) => !done && (!only || path === only.path)).length
       return changesText(files, { cut: some, only }) + (talks && !sha ? `\n\n${plural(talks, 'conversation')} on these lines ${talks === 1 ? 'is' : 'are'} open: read has ${talks === 1 ? 'it' : 'them'}.` : '')
     }),
 
@@ -125,7 +125,8 @@ export function toolsOf(readers, screen) {
     }),
 
     checks: on(async (reader, { number, check, lines = LOG }) => {
-      const { checks } = await pull(reader, number)
+      await pull(reader, number)
+      const checks = await reader.checks(number)
       if (!checks.length) return `No checks ran on #${number}.`
       const failed = checks.filter(({ lamp, job }) => lamp === 'red' && job)
       const one = check ? checks.find(({ job, name }) => job === check || name === check) ?? checks.find(({ name }) => name.toLowerCase().includes(check.toLowerCase())) : failed[0]

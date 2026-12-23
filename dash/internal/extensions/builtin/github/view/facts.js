@@ -16,12 +16,21 @@ export function factsPane(page, item) {
   const pen = (title, press) => (may ? tool('pencil', title, press, { size: 13 }) : nothing)
   return html`<aside class="facts" aria-label="What is known of it">
     ${noun === 'pr' ? part('Reviewers', reviewers(page, item), pen('Ask for a review', (event) => pickPeople(page, event.currentTarget, { title: 'Ask for a review', picked: item.asked, without: item.author, done: ({ added, removed }) => page.act('pr-reviewers', { number, add: added.join(','), remove: removed.join(',') }, 'The reviewers are changed') }))) : nothing}
-    ${part('Assigned to', item.people.length ? item.people.map((login) => html`<div class="fact">${who(login, { name: true, small: true })}</div>`) : html`<p class="fd-caption">Nobody${may ? html`. ${key('Assign to me', () => page.act('assignees', { noun, number, add: '@me', remove: '' }, `#${number} is yours`), { variant: 'ghost' })}` : nothing}</p>`, pen('Assign to somebody', (event) => pickPeople(page, event.currentTarget, { title: 'Assigned to', picked: item.people, done: change('assignees', 'The assignees are changed') })))}
-    ${part('Labels', item.labels.length ? html`<div class="labels">${item.labels.map(label)}</div>` : html`<p class="fd-caption">None</p>`, pen('Change the labels', (event) => pickLabels(page, event.currentTarget, { picked: item.labels.map(({ name }) => name), done: change('labels', 'The labels are changed') })))}
+    ${part('Assigned to', item.people.length ? few(page, item, 'people', item.people, FEW, (login) => html`<div class="fact">${who(login, { name: true, small: true })}</div>`) : html`<p class="fd-caption">Nobody${may ? html`. ${key('Assign to me', () => page.act('assignees', { noun, number, add: '@me', remove: '' }, `#${number} is yours`), { variant: 'ghost' })}` : nothing}</p>`, pen('Assign to somebody', (event) => pickPeople(page, event.currentTarget, { title: 'Assigned to', picked: item.people, done: change('assignees', 'The assignees are changed') })))}
+    ${part('Labels', item.labels.length ? html`<div class="labels">${few(page, item, 'labels', item.labels, 2 * FEW, label)}</div>` : html`<p class="fd-caption">None</p>`, pen('Change the labels', (event) => pickLabels(page, event.currentTarget, { picked: item.labels.map(({ name }) => name), done: change('labels', 'The labels are changed') })))}
     ${part('Milestone', item.milestone ? html`<button type="button" class="fact" @click=${() => page.open({ kind: 'milestone', number: item.milestone.number })}>${icon('milestone', 14)}<span>${item.milestone.title}</span></button>` : html`<p class="fd-caption">None</p>`, pen('Change the milestone', (event) => pickMilestone(page, event.currentTarget, { picked: item.milestone?.title, done: (title) => (title ? page.act('milestone-set', { noun, number, milestone: title }, `It is in ${title}`) : page.act('milestone-none', { noun, number }, 'It is in no milestone')) })))}
     ${noun === 'pr' ? closes(page, item) : pulls(page, item)}
     ${runs(page, item)}
   </aside>`
+}
+
+const FEW = 5 // of the people in a part; the others show at a press
+
+// few are the first of what belongs to it, and a key that shows the others.
+function few(page, item, name, all, most, draw) {
+  const id = `every ${name} ${item.kind} ${item.number}`
+  if (all.length <= most + 1 || page.on(id)) return all.map(draw)
+  return html`${all.slice(0, most).map(draw)}<button type="button" class="words more" @click=${() => page.flag(id, true)}>and ${all.length - most} more</button>`
 }
 
 const part = (title, body, pen = nothing) => html`<section><h3>${title}<span class="fd-spacer"></span>${pen}</h3>${body}</section>`
@@ -30,20 +39,27 @@ function reviewers(page, pull) {
   const all = new Map(pull.asked.map((login) => [login, null]))
   for (const { who: login, state } of pull.verdicts) if (!all.has(login)) all.set(login, state)
   if (!all.size) return html`<p class="fd-caption">Nobody was asked.</p>`
-  return [...all].map(([login, state]) => {
+  return few(page, pull, 'reviewers', [...all], FEW, ([login, state]) => {
     const [lamp, word] = VERDICT[state] ?? ['hollow-amber', 'was asked']
     return html`<div class="fact">${who(login, { name: true, small: true })}<span class="fd-spacer"></span><fd-lamp state=${lamp} label=${word} title=${word}></fd-lamp></div>`
   })
 }
 
-const link = (page, kind, number, known) => html`<button type="button" class="fact" title=${known?.title ?? nothing} @click=${() => page.openNumber(number, kind)}>${known ? mark(known, 14) : icon(kind === 'pr' ? 'git-pull-request' : 'circle-dot', 14)}<span>#${number} ${known?.title ?? ''}</span></button>`
+const link = (page, kind, number, known) => html`<button type="button" class="fact" title=${known?.title ?? nothing} @click=${() => page.openNumber(number, kind)}>${known?.state ? mark({ kind, ...known }, 14) : icon(kind === 'pr' ? 'git-pull-request' : 'circle-dot', 14)}<span>#${number} ${known?.title ?? ''}</span></button>`
+// One of another repository opens on GitHub.
+const linkAway = (page, one) => html`<button type="button" class="fact" title=${`${one.title}\nOpens on GitHub`} @click=${() => page.visit(one.url)}>${icon('external-link', 14)}<span>${one.away}#${one.number} ${one.title}</span></button>`
 
-const closes = (page, pull) => (pull.closes.length ? part(pull.state === 'merged' ? 'Closed' : 'Closes', pull.closes.map((number) => {
-  const known = page.desk.item({ kind: 'issue', number })
-  return link(page, 'issue', number, known && pull.state === 'merged' ? { ...known, state: 'closed' } : known)
-})) : nothing)
+function closes(page, pull) {
+  const away = pull.closesAway ?? []
+  if (!pull.closes.length && !away.length) return nothing
+  const own = pull.closes.map((number) => {
+    const known = page.desk.item({ kind: 'issue', number })
+    return link(page, 'issue', number, known && pull.state === 'merged' ? { ...known, state: 'closed' } : known)
+  })
+  return part(pull.state === 'merged' ? 'Closed' : 'Closes', [...own, ...away.map((one) => linkAway(page, one))])
+}
 
-const pulls = (page, issue) => (issue.pulls.length ? part('Pull requests', issue.pulls.map(({ number }) => link(page, 'pr', number, page.desk.item({ kind: 'pr', number })))) : nothing)
+const pulls = (page, issue) => (issue.pulls.length ? part('Pull requests', issue.pulls.map((one) => (one.away ? linkAway(page, one) : link(page, 'pr', one.number, page.desk.item({ kind: 'pr', number: one.number }) ?? one)))) : nothing)
 
 function runs(page, item) {
   const { desk } = page

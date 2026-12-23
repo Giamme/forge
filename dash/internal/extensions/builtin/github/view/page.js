@@ -4,7 +4,7 @@ import { html } from '../~kit/html.js'
 import { reviewOf } from '../hub/draft.js'
 import { troubleIn } from '../hub/gh.js'
 import { keep, keptOf } from '../hub/kept.js'
-import { readBranches, readFile, readLocal, readLog, readPicture } from '../hub/read.js'
+import { readBranches, readFile, readKind, readLocal, readLog, readPicture } from '../hub/read.js'
 import { goalOf, workOf } from '../hub/ties.js'
 import { firstLine, short } from '../hub/words.js'
 import { delta, stateOf } from './bits.js'
@@ -169,8 +169,7 @@ export class Page {
     const known = kind ?? ['pr', 'issue'].find((one) => desk.item({ kind: one, number })?.kind === one)
     if (known) return this.open({ kind: known, number })
     try {
-      const { url } = await desk.gh.read('issue', { number: String(number) }, { soon: true })
-      return this.open({ kind: /\/pull\/\d+$/.test(url) ? 'pr' : 'issue', number })
+      return this.open({ kind: await readKind(desk.gh, desk.repo, number, { soon: true }), number })
     } catch (error) {
       return desk.fail(error, `#${number} did not open`)
     }

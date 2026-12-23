@@ -7,7 +7,8 @@ import { icon, key, tool, trouble, wait, when, who } from './bits.js'
 const RANK = { red: 0, amber: 1, green: 2, off: 3 }
 
 export function checksPane(page, pull) {
-  const { checks } = pull
+  const { checks, lacks } = pull
+  if (lacks.checks) return trouble(lacks.checks, { title: 'The checks could not be read', again: () => page.desk.load(pull, { again: true }) })
   if (!checks) return wait([50, 70, 62], 'Reading the checks')
   if (!checks.length) return html`<fd-empty heading="No checks ran on it" description="Checks come from the repository’s workflows, or from services that watch it."></fd-empty>`
   const groups = new Map()
@@ -28,7 +29,7 @@ function row(page, pull, check) {
   return html`<div class="check" ?data-open=${open && failed}>
     <div class="check-row">
       ${check.job && failed ? html`<button type="button" class="fold" aria-expanded=${open} aria-label=${open ? `Fold the log of ${check.name}` : `Show the log of ${check.name}`} @click=${() => page.flag(id, !open)}>${icon(open ? 'chevron-down' : 'chevron-right', 14)}</button>` : html`<span class="fold"></span>`}
-      <fd-lamp state=${check.lamp} label=${check.word}></fd-lamp><b>${check.name}</b><span>${check.word}</span><span class="fd-spacer"></span><span>${time || ''}</span>
+      <fd-lamp state=${check.lamp} label=${check.word}></fd-lamp><b>${check.name}</b><span>${check.word}</span>${check.needed ? html`<fd-badge title="Nothing is merged before it has passed">required</fd-badge>` : nothing}<span class="fd-spacer"></span><span>${time || ''}</span>
       ${check.job && page.others.ci ? tool('workflow', 'Open the job in CI', () => page.inCI(check), { size: 14 }) : nothing}
       ${check.url ? tool('external-link', check.job ? 'Open it on GitHub' : 'Open it', () => page.visit(check.url), { size: 14 }) : nothing}
     </div>
@@ -57,7 +58,8 @@ const dayOf = (iso) => (Date.now() - Date.parse(iso) < 24 * 3600_000 ? 'In the l
 export function commitsPane(page, pull) {
   const days = new Map()
   for (const one of [...pull.commits].reverse()) days.set(one.at?.slice(0, 10), [...(days.get(one.at?.slice(0, 10)) ?? []), one])
-  return html`<div class="commits">${[...days.values()].map((own) => html`<section><h3>${dayOf(own[0].at)}</h3>${own.map((one) => html`<div class="commit">
+  const before = pull.sum - pull.commits.length
+  return html`<div class="commits">${before > 0 ? html`<p class="fd-caption">These are the last ${pull.commits.length} of ${pull.sum}. ${key('See all on GitHub', () => page.visit(`${pull.url}/commits`), { variant: 'ghost' })}</p>` : nothing}${[...days.values()].map((own) => html`<section><h3>${dayOf(own[0].at)}</h3>${own.map((one) => html`<div class="commit">
     ${who(one.who)}
     <div><button type="button" class="words" title="See what it changes" @click=${() => page.commit(one.sha)}>${one.title}</button>${one.text ? html`<pre>${one.text}</pre>` : nothing}<span class="fd-caption">${one.who} · ${when(one.at)}</span></div>
     <button type="button" class="sha" title="Copy its number" @click=${() => page.copy(one.sha)}>${short(one.sha)}</button>

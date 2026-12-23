@@ -16,6 +16,8 @@ const WORDS = {
   limit: ['GitHub asks for a pause', 'gh has used up what GitHub allows in an hour. It works again within the hour.'],
 }
 
+const LARGE = 'GitHub’s answer is larger than the app takes'
+
 // Trouble is why something could not be read or done. kind is one of WORDS, or:
 //   gone (GitHub knows no such thing, or does not show it to this person), denied (they may not), large (more
 //   than the app takes), unpicked (no project), folder (the project's folder is gone), other.
@@ -61,6 +63,7 @@ export const nowhere = (project) => (!project ? new Trouble('unpicked') : projec
 export function troubleIn(error) {
   if (error instanceof Trouble) return error
   const text = error.message ?? String(error)
+  if (error.kind === 'too_large') return new Trouble('large', LARGE)
   if (/not installed/.test(text)) return new Trouble('missing', text)
   if (/none is picked/.test(text)) return new Trouble('unpicked', 'No project is picked')
   if (/folder|no such file/.test(text) && error.kind === 'unavailable') return new Trouble('folder', text)
@@ -161,7 +164,7 @@ function textOf(result) {
 }
 
 function dataOf(result) {
-  if (result.truncated) throw new Trouble('large', 'GitHub’s answer is larger than the app takes')
+  if (result.truncated) throw new Trouble('large', LARGE)
   let data = null
   try {
     data = JSON.parse(result.stdout)

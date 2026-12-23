@@ -13,18 +13,22 @@ import { writer } from './write.js'
 
 const FOLDS = 400 // lines of a file that show without asking
 
+// printOf tells one change of a file from another, to know which the person has seen. Each is counted once.
+const prints = new WeakMap()
 export const printOf = (file) => {
-  let sum = 2166136261
-  for (const { lines } of file.hunks) for (const { kind, text } of lines) for (const c of `${kind}${text}`) sum = Math.imul(sum ^ c.codePointAt(0), 16777619)
-  return `${file.plus}.${file.minus}.${(sum >>> 0).toString(36)}`
+  if (!prints.has(file)) {
+    let sum = 2166136261
+    for (const { lines } of file.hunks) for (const { kind, text } of lines) for (const c of `${kind}${text}`) sum = Math.imul(sum ^ c.codePointAt(0), 16777619)
+    prints.set(file, `${file.plus}.${file.minus}.${(sum >>> 0).toString(36)}`)
+  }
+  return prints.get(file)
 }
 
 export function changesPane(page, pull) {
   const { desk } = page
   const sha = page.sha
   const diff = desk.changes(pull, sha)
-  if (diff.trouble) return trouble(diff.trouble, { title: 'The changes could not be read', again: () => page.draw() })
-  if (!diff.files) return wait([30, 80, 72, 64, 90, 40, 70], 'Reading the changes')
+  if (!diff.files) return diff.trouble ? trouble(diff.trouble, { title: 'The changes could not be read', again: () => desk.changes(pull, sha, { again: true }) }) : wait([30, 80, 72, 64, 90, 40, 70], 'Reading the changes')
   const { files } = diff
   const seen = page.seenOf(pull)
   const done = sha ? 0 : files.filter((file) => seen[file.path] === printOf(file)).length

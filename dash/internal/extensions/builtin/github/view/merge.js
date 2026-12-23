@@ -15,11 +15,14 @@ const HOW = {
 // standing is where a pull request stands, a line for each thing that counts: [{lamp, title, about, does}].
 function standing(page, pull) {
   const { desk } = page
+  const { lacks } = pull
   const by = (lamp) => pull.checks.filter((check) => check.lamp === lamp)
   const [failed, running, passed] = ['red', 'amber', 'green'].map(by)
   const review = standOf(pull)
   const open = openThreads(pull).length
-  const checks = !pull.checks.length
+  const checks = lacks.checks
+    ? { lamp: 'amber', title: 'Its checks could not be read', about: lacks.checks.detail }
+    : !pull.checks.length
     ? { lamp: 'off', title: 'No checks ran on it' }
     : failed.length
       ? { lamp: 'red', title: `${plural(failed.length, 'check')} of ${pull.checks.length} failed`, about: listed(failed.slice(0, 3).map(({ name }) => name)) }
@@ -27,7 +30,7 @@ function standing(page, pull) {
         ? { lamp: 'amber', title: `${plural(running.length, 'check')} of ${pull.checks.length} still ${running.length === 1 ? 'runs' : 'run'}`, about: listed(running.slice(0, 3).map(({ name }) => name)) }
         : { lamp: 'green', title: passed.length === 1 ? 'The check passed' : `All ${passed.length} checks passed` }
   return [
-    { ...review, about: open ? `${plural(open, 'conversation')} on its lines ${open === 1 ? 'is' : 'are'} still open` : '' },
+    { ...review, about: lacks.threads ? 'The conversations on its lines could not be read' : open ? `${plural(open, 'conversation')} on its lines ${open === 1 ? 'is' : 'are'} still open` : '' },
     { ...checks, does: pull.checks.length ? ['See the checks', () => page.tab('checks')] : null },
     pull.conflict || pull.merge.able === 'CONFLICTING'
       ? { lamp: 'red', title: `It conflicts with ${pull.base}`, about: 'The same lines were changed there. They have to be brought together on its branch first.', does: ['Check it out in a terminal', () => page.checkout(pull)] }
@@ -40,7 +43,7 @@ function standing(page, pull) {
 }
 
 // ready says that nothing stands between it and its merge, as far as the page knows.
-export const ready = (page, pull) => !!pull.threads && pull.state === 'open' && !pull.auto && standing(page, pull).every(({ lamp }) => lamp === 'green' || lamp === 'off')
+export const ready = (page, pull) => !!pull.threads && !!pull.checks && pull.state === 'open' && !pull.auto && standing(page, pull).every(({ lamp }) => lamp === 'green' || lamp === 'off')
 
 export async function mergeNow(page, pull) {
   const how = page.how ?? page.desk.repo.method
@@ -54,7 +57,7 @@ export function mergeBox(page, pull) {
   const number = String(pull.number)
   if (pull.state === 'merged') return after(page, pull)
   if (pull.state === 'closed') return nothing
-  if (!pull.threads) return html`<div class="say"><span></span><div class="card">${wait([40, 52, 36], 'Reading where it stands')}</div></div>`
+  if (!pull.threads || !pull.checks) return html`<div class="say"><span></span><div class="card">${wait([40, 52, 36], 'Reading where it stands')}</div></div>`
   const lines = standing(page, pull)
   const red = lines.some(({ lamp }) => lamp === 'red')
   const how = page.how ?? desk.repo.method
@@ -87,7 +90,7 @@ function methods(page, pull, how, at) {
 function after(page, pull) {
   const { desk } = page
   const gone = pull.events?.some(({ say }) => say === 'deleted the branch')
-  if (gone || pull.fork || !desk.repo.writes || desk.readOnly || pull.events === null) return nothing
+  if (gone || pull.fork || !desk.repo.writes || desk.readOnly || pull.events === null || pull.lacks.events) return nothing
   return html`<div class="say"><span class="spot">${icon('git-branch', 15)}</span><section class="card stand"><footer><span class="fd-caption">Its branch <code>${pull.head}</code> is still on GitHub.</span><span class="fd-spacer"></span>${key('Delete the branch', () => page.act('branch-delete', { host: desk.repo.host, repo: desk.repo.slug, branch: pull.head.split('/').map(encodeURIComponent).join('/') }, 'The branch is gone'), { icon: 'trash' })}</footer></section></div>`
 }
 

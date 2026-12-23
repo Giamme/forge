@@ -25,9 +25,9 @@ export function readingPane(page) {
   const tab = tabs?.some(({ id }) => id === desk.tab) ? desk.tab : 'talk'
   return html`${head(page, item)}
     ${tabs ? tablist(page, tabs, tab) : nothing}
-    ${state.trouble && !desk.trouble ? trouble(state.trouble, { title: 'It could not be read again', again: () => desk.load(shown, { again: true }) }) : nothing}
+    ${state.trouble && !desk.trouble ? trouble(state.trouble, { title: state.whole ? 'It could not be read again' : `#${shown.number} could not be read`, again: () => desk.load(shown, { again: true }) }) : nothing}
     ${tab === 'changes' ? changesPane(page, item) : html`<div class="reading" id="reading" tabindex="0">
-      <div class="column">${!state.whole ? wait([92, 84, 70, 40], 'Reading it') : tab === 'talk' ? talkPane(page, item) : tab === 'checks' ? checksPane(page, item) : commitsPane(page, item)}</div>
+      <div class="column">${!state.whole ? (state.trouble ? nothing : wait([92, 84, 70, 40], 'Reading it')) : tab === 'talk' ? talkPane(page, item) : tab === 'checks' ? checksPane(page, item) : commitsPane(page, item)}</div>
       ${tab === 'talk' ? factsPane(page, item) : nothing}
     </div>`}`
 }
@@ -40,8 +40,8 @@ function head(page, item) {
   const naming = page.naming?.number === item.number && page.naming.kind === item.kind ? page.naming : null
   return html`${headRow(page, html`${mark(item)}<button type="button" class="words" data-tip="Copy the link" @click=${() => page.copy(item.url)}>#${item.number}</button>`, html`${item.kind === 'pr' ? pullKeys(page, item) : issueKeys(page, item)}${page.hasMap(item) ? tool('waypoints', 'What it does to the architecture', () => page.onMap(item), { size: 14 }) : nothing}${tool('external-link', 'Open it on GitHub', () => page.visit(item.url), { size: 14 })}${tool('ellipsis', 'More', (event) => page.itemMenu(event.currentTarget, item), { size: 16 })}`)}
   <header class="top">
-    ${naming ? html`<input class="name" aria-label="Its title" .value=${live(naming.text)} @input=${(event) => (page.naming.text = event.target.value)} @keydown=${(event) => named(event, page, item)} @blur=${() => page.name(null)} />` : html`<h1 @dblclick=${() => may && page.name(item)}>${item.title}</h1>`}
-    <div class="top-line">${pill(item)}${item.kind === 'pr' ? way(page, item) : html`<span><b>${item.author}</b> opened it ${when(item.created)}</span>`}${item.auto ? html`<span class="pill">${icon('git-merge', 13)}Merges by itself</span>` : nothing}${item.pinned ? html`<span title="Pinned">${icon('pin', 13)}</span>` : nothing}</div>
+    ${naming ? html`<input class="name" aria-label="Its title" .value=${live(naming.text)} @input=${(event) => (page.naming.text = event.target.value)} @keydown=${(event) => named(event, page, item)} @blur=${() => page.name(null)} />` : html`<h1 @dblclick=${() => may && page.name(item)}>${item.title.trim() || html`<i>No title</i>`}</h1>`}
+    <div class="top-line">${pill(item)}${item.kind === 'pr' ? way(page, item) : html`<span><b>${item.author}</b> opened it ${when(item.created)}</span>`}${item.auto ? html`<span class="pill">${icon('git-merge', 13)}Merges by itself</span>` : nothing}${item.pinned ? html`<span title="Pinned">${icon('pin', 13)}</span>` : nothing}${item.locked ? html`<span title="Its conversation is locked">${icon('lock', 13)}</span>` : nothing}</div>
   </header>`
 }
 
@@ -56,7 +56,7 @@ function named(event, page, item) {
 const branch = (page, name) => html`<button type="button" class="branch" title=${`Copy ${name}`} @click=${() => page.copy(name)}>${name}</button>`
 
 function way(page, pull) {
-  const n = pull.commits ? plural(pull.commits.length, 'commit') : 'its commits'
+  const n = pull.commits ? plural(pull.sum, 'commit') : 'its commits'
   const words = pull.state === 'merged' ? html`<b>${pull.mergedBy ?? pull.author}</b> merged ${n} into` : pull.state === 'closed' ? html`<b>${pull.author}</b> wanted to put ${n} into` : html`<b>${pull.author}</b> wants to put ${n} into`
   return html`<span>${words} ${branch(page, pull.base)} from ${pull.fork && pull.from ? html`${pull.from}:` : nothing}${branch(page, pull.head)}</span><span class="row-by">${when(pull.at)}</span>`
 }
@@ -80,12 +80,11 @@ function issueKeys(page, issue) {
 // ---- the tabs
 
 function tabsOf(page, pull) {
-  const files = pull.files?.length
   return [
-    { id: 'talk', title: 'Conversation', n: pull.threads ? pull.comments.length + pull.threads.length : pull.talks },
-    { id: 'changes', title: 'Changes', n: files, extra: pull.plus + pull.minus ? delta(pull.plus, pull.minus) : nothing },
+    { id: 'talk', title: 'Conversation', n: pull.talks },
+    { id: 'changes', title: 'Changes', n: pull.files, extra: pull.plus + pull.minus ? delta(pull.plus, pull.minus) : nothing },
     { id: 'checks', title: 'Checks', n: pull.checks?.length, extra: checksLamp(pull.lamp) },
-    { id: 'commits', title: 'Commits', n: pull.commits?.length },
+    { id: 'commits', title: 'Commits', n: pull.sum },
   ]
 }
 

@@ -1,5 +1,5 @@
-// shapes.js: what gh answers, in the page's own words. A list's question, `gh pr view` and `gh issue view`
-// each name things their own way; from here on a pull request is one thing.
+// shapes.js: what GitHub answers, in the page's own words. A row of a list, a pull request read by itself and one that
+// another only names each say something else of it; from here on a pull request is one thing.
 
 export const nodes = (list) => (Array.isArray(list) ? list : (list?.nodes ?? [])).filter(Boolean)
 const loginOf = (person) => person?.login || person?.name || 'ghost'
@@ -57,15 +57,17 @@ export function checkOf(raw, i = 0) {
   const state = (raw.conclusion || raw.state || raw.status || '').toUpperCase()
   const url = raw.detailsUrl || raw.targetUrl || ''
   const action = /\/actions\/runs\/(\d+)(?:\/job\/(\d+))?/.exec(url)
-  const ended = raw.completedAt && !raw.completedAt.startsWith('0001') ? raw.completedAt : null
+  const flow = raw.checkSuite?.workflowRun?.workflow?.name ?? ''
+  const name = raw.name || raw.context || 'check'
   return {
-    id: `${raw.workflowName ?? ''}/${raw.name || raw.context || 'check'}/${i}`,
-    name: raw.name || raw.context || 'check',
-    group: raw.workflowName || (raw.context ? 'Other checks' : 'Checks'),
+    id: `${flow}/${name}/${i}`,
+    name,
+    group: flow || (raw.context ? 'Other checks' : 'Checks'),
     lamp: lampOf(state),
     word: CHECK_WORDS[state] ?? (state.toLowerCase().replace(/_/g, ' ') || 'waits'),
-    from: raw.startedAt && !raw.startedAt.startsWith('0001') ? raw.startedAt : null,
-    to: ended,
+    needed: !!raw.isRequired, // nothing is merged before it has passed
+    from: raw.startedAt ?? raw.createdAt ?? null,
+    to: raw.completedAt ?? null,
     url,
     run: action?.[1] ?? null,
     job: action?.[2] ?? null,
@@ -79,6 +81,22 @@ const VERDICT = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', COMMENTED:
 
 const askedOf = (raw) => nodes(raw.reviewRequests).map((one) => one.requestedReviewer ?? one).map((one) => one.login || one.slug || one.name).filter(Boolean)
 
+// slugOf is the repository an address of GitHub's leads to: lantern/shop.
+const slugOf = (url) => /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\//.exec(url ?? '')?.[1] ?? null
+
+// thing is an issue or a pull request that the one at an address names: {number, title, url, pr, state, away}. away is its
+// repository where that is another one, whose numbers mean nothing here.
+function thing(one, at) {
+  if (!one?.number) return null
+  const slug = slugOf(one.url)
+  const pr = /\/pull\/\d+/.test(one.url ?? '')
+  return { number: one.number, title: one.title ?? '', url: one.url, pr, state: one.state ? (pr ? pullState(one) : issueState(one)) : null, away: slug && slug !== slugOf(at) ? slug : null }
+}
+const things = (list, at) => nodes(list).map((one) => thing(one, at))
+
+const pullState = (raw) => (raw.state === 'MERGED' ? 'merged' : raw.state === 'CLOSED' ? 'closed' : raw.isDraft ? 'draft' : 'open')
+const issueState = (raw) => (raw.state === 'OPEN' ? 'open' : /NOT_PLANNED|DUPLICATE/.test(raw.stateReason ?? '') ? 'dropped' : 'closed')
+
 const common = (raw) => ({
   number: raw.number,
   title: raw.title,
@@ -87,6 +105,7 @@ const common = (raw) => ({
   created: raw.createdAt,
   closed: raw.closedAt ?? null,
   author: loginOf(raw.author),
+  app: raw.author?.__typename === 'Bot', // GitHub's search knows an app by another name than a person
   mine: !!raw.viewerDidAuthor,
   labels: nodes(raw.labels).map(({ name, color }) => ({ name, color })),
   people: nodes(raw.assignees).map(loginOf),
@@ -94,13 +113,11 @@ const common = (raw) => ({
 })
 
 export function pullOf(raw) {
-  const merged = raw.state === 'MERGED'
-  const last = nodes(raw.commits).at(-1)?.commit
-  const checks = raw.statusCheckRollup ? raw.statusCheckRollup.map(checkOf) : null
+  const closing = things(raw.closingIssuesReferences, raw.url)
   return {
     kind: 'pr',
     ...common(raw),
-    state: merged ? 'merged' : raw.state === 'CLOSED' ? 'closed' : raw.isDraft ? 'draft' : 'open',
+    state: pullState(raw),
     head: raw.headRefName,
     sha: raw.headRefOid ?? null,
     base: raw.baseRefName,
@@ -111,10 +128,11 @@ export function pullOf(raw) {
     conflict: raw.mergeable === 'CONFLICTING',
     decision: DECISION[raw.reviewDecision] ?? null,
     asked: askedOf(raw),
-    verdicts: nodes(raw.latestOpinionatedReviews ?? raw.latestReviews).map((one) => ({ who: loginOf(one.author), state: VERDICT[one.state] ?? 'comment' })),
-    closes: nodes(raw.closingIssuesReferences).map(({ number }) => number),
-    talks: (raw.comments?.totalCount ?? raw.comments?.length ?? 0) + (raw.reviewThreads?.totalCount ?? 0),
-    lamp: checks ? worst(checks.map(({ lamp }) => lamp)) : lampOf(last?.statusCheckRollup?.state),
+    verdicts: nodes(raw.latestOpinionatedReviews).map((one) => ({ who: loginOf(one.author), state: VERDICT[one.state] ?? 'comment' })),
+    closes: closing.filter(({ away }) => !away).map(({ number }) => number),
+    closesAway: closing.filter(({ away }) => away),
+    talks: (raw.comments?.totalCount ?? 0) + (raw.reviewThreads?.totalCount ?? 0),
+    lamp: lampOf(nodes(raw.last ?? raw.commits).at(-1)?.commit.statusCheckRollup?.state),
     auto: !!raw.autoMergeRequest,
   }
 }
@@ -123,10 +141,10 @@ export function issueOf(raw) {
   return {
     kind: 'issue',
     ...common(raw),
-    state: raw.state === 'OPEN' ? 'open' : /NOT_PLANNED|DUPLICATE/.test(raw.stateReason ?? '') ? 'dropped' : 'closed',
-    talks: raw.comments?.totalCount ?? raw.comments?.length ?? 0,
+    state: issueState(raw),
+    talks: raw.comments?.totalCount ?? 0,
     likes: raw.reactions?.totalCount ?? 0,
-    pulls: nodes(raw.closedByPullRequestsReferences).map(({ number, state }) => ({ number, state: state?.toLowerCase() ?? null })), // `gh issue view` gives no state
+    pulls: things(raw.closedByPullRequestsReferences, raw.url),
   }
 }
 
@@ -154,9 +172,8 @@ export function milestoneOf(raw) {
 
 const talkOf = (raw) => ({
   what: 'comment',
-  id: raw.id,
-  // The number of a comment is at the end of its address.
-  number: raw.databaseId ?? (Number(/(?:issuecomment-|discussion_r)(\d+)$/.exec(raw.url ?? '')?.[1]) || null),
+  id: raw.databaseId,
+  number: raw.databaseId,
   at: raw.createdAt,
   who: loginOf(raw.author),
   body: raw.body ?? '',
@@ -170,52 +187,65 @@ const talkOf = (raw) => ({
 const LIKES = { THUMBS_UP: '👍', THUMBS_DOWN: '👎', LAUGH: '😄', HOORAY: '🎉', CONFUSED: '😕', HEART: '❤️', ROCKET: '🚀', EYES: '👀' }
 const likesOf = (groups) => (groups ?? []).map(({ content, users }) => ({ sign: LIKES[content] ?? '', n: users?.totalCount ?? 0 })).filter(({ sign, n }) => sign && n)
 
-// wholePull is `gh pr view` as one pull request with all that was said, done and checked.
-export function wholePull(raw, me) {
-  const checks = (raw.statusCheckRollup ?? []).map(checkOf)
+// saidOf is a part of what was said, the last hundred or those before: {comments, reviews, before}. before tells
+// GitHub where the part before it ends, and is null where there is none.
+const cursor = (list) => (list?.pageInfo?.hasPreviousPage ? list.pageInfo.startCursor : null)
+export const saidOf = (raw) => ({
+  comments: nodes(raw.comments).map(talkOf),
+  reviews: nodes(raw.reviews).map((one) => ({ what: 'review', id: one.id, at: one.submittedAt, who: loginOf(one.author), state: VERDICT[one.state] ?? 'comment', body: one.body ?? '', sha: one.commit?.oid ?? null })),
+  before: { comments: cursor(raw.comments), reviews: cursor(raw.reviews) },
+})
+
+// wholePull is a pull request read by itself. What else belongs to it is read apart, and is null until then: its review
+// threads (moreOf), its checks and what happened to it. lacks says which of them could not be read, and why.
+export function wholePull(raw) {
   return {
     ...pullOf(raw),
-    mine: raw.author?.login === me,
+    ...saidOf(raw),
     body: raw.body ?? '',
+    said: raw.comments?.totalCount ?? 0, // comments, of which the last hundred are here at first
+    locked: !!raw.locked,
     merge: { able: raw.mergeable ?? 'UNKNOWN', state: raw.mergeStateStatus ?? 'UNKNOWN' },
     mergedBy: raw.mergedBy ? loginOf(raw.mergedBy) : null,
     merged: raw.mergedAt ?? null,
     from: raw.headRepositoryOwner?.login ?? null,
-    checks,
-    commits: nodes(raw.commits).map((one) => ({
-      sha: one.oid,
-      title: one.messageHeadline ?? '',
-      text: one.messageBody ?? '',
-      at: one.committedDate ?? one.authoredDate,
-      who: loginOf(one.authors?.[0]),
+    files: raw.changedFiles ?? 0, // how many
+    sum: raw.commits?.totalCount ?? 0, // of its commits, of which the last hundred are here
+    commits: nodes(raw.commits).map(({ commit }) => ({
+      sha: commit.oid,
+      title: commit.messageHeadline ?? '',
+      text: commit.messageBody ?? '',
+      at: commit.committedDate,
+      who: commit.author?.user?.login ?? loginOf(commit.author),
     })),
-    files: nodes(raw.files).map(({ path, additions, deletions }) => ({ path, plus: additions, minus: deletions })),
-    comments: nodes(raw.comments).map(talkOf),
-    reviews: nodes(raw.reviews).map((one) => ({ what: 'review', id: one.id, at: one.submittedAt, who: loginOf(one.author), state: VERDICT[one.state] ?? 'comment', body: one.body ?? '', sha: one.commit?.oid ?? null })),
     likes: likesOf(raw.reactionGroups),
-    threads: null, // read apart (moreOf)
+    can: { write: !!raw.viewerCanUpdate, update: false },
+    threads: null,
+    checks: null,
     events: null,
-    can: { write: false, update: false },
+    lacks: {},
   }
 }
 
-export function wholeIssue(raw, me) {
+export function wholeIssue(raw) {
   return {
     ...issueOf(raw),
-    mine: raw.author?.login === me,
+    ...saidOf(raw),
     body: raw.body ?? '',
+    said: raw.comments?.totalCount ?? 0,
     pinned: !!raw.isPinned,
-    comments: nodes(raw.comments).map(talkOf),
+    locked: !!raw.locked,
     likes: likesOf(raw.reactionGroups),
+    can: { write: !!raw.viewerCanUpdate },
     events: null,
-    can: { write: false },
+    lacks: {},
   }
 }
 
-// moreOf is what `gh pr view` does not say: the review threads, and what this person may do.
+// moreOf is what is read of a pull request apart: a part of its review threads, and how it can be merged.
 export function moreOf(raw) {
   return {
-    can: { write: !!raw.viewerCanUpdate, update: !!raw.viewerCanUpdateBranch },
+    update: !!raw.viewerCanUpdateBranch,
     queue: raw.isMergeQueueEnabled ? (raw.isInMergeQueue ? 'in' : 'has') : null,
     words: { title: raw.viewerMergeHeadlineText ?? '', body: raw.viewerMergeBodyText ?? '' },
     threads: nodes(raw.reviewThreads).map((one) => {
@@ -236,6 +266,7 @@ export function moreOf(raw) {
         review: nodes(one.comments)[0]?.pullRequestReview?.id ?? null,
         hunk: nodes(one.comments)[0]?.diffHunk ?? '',
         comments,
+        more: Math.max(0, (one.comments?.totalCount ?? 0) - comments.length), // that are not here
       }
     }),
   }
@@ -244,7 +275,6 @@ export function moreOf(raw) {
 // ---- what happened to one
 
 const named = (one) => one?.login || one?.slug || 'someone'
-const thing = (one) => (one?.number ? { number: one.number, title: one.title, url: one.url, pr: /\/pull\/\d+/.test(one.url ?? '') } : null)
 
 const EVENTS = {
   HeadRefForcePushedEvent: () => ({ icon: 'git-branch', say: 'pushed over the branch' }),
@@ -260,9 +290,9 @@ const EVENTS = {
   ReadyForReviewEvent: () => ({ icon: 'git-pull-request', say: 'marked this ready for review' }),
   ConvertToDraftEvent: () => ({ icon: 'git-pull-request-draft', say: 'made this a draft' }),
   MergedEvent: ({ mergeRefName, commit }) => ({ icon: 'git-merge', tone: 'merged', say: `merged this into ${mergeRefName}`, sha: commit?.oid }),
-  ClosedEvent: ({ stateReason, closer }) => ({ icon: 'circle-check', tone: 'closed', say: /NOT_PLANNED/.test(stateReason ?? '') ? 'closed this as not planned' : /DUPLICATE/.test(stateReason ?? '') ? 'closed this as a duplicate' : 'closed this', about: thing(closer), sha: closer?.oid }),
+  ClosedEvent: ({ stateReason, closer }, at) => ({ icon: 'circle-check', tone: 'closed', say: /NOT_PLANNED/.test(stateReason ?? '') ? 'closed this as not planned' : /DUPLICATE/.test(stateReason ?? '') ? 'closed this as a duplicate' : 'closed this', about: thing(closer, at), sha: closer?.oid }),
   ReopenedEvent: () => ({ icon: 'circle-dot', tone: 'open', say: 'reopened this' }),
-  CrossReferencedEvent: ({ source, willCloseTarget }) => (thing(source) ? { icon: 'link', say: willCloseTarget ? 'will close this with' : 'named this in', about: thing(source) } : null),
+  CrossReferencedEvent: ({ source, willCloseTarget }, at) => (source?.number ? { icon: 'link', say: willCloseTarget ? 'will close this with' : 'named this in', about: thing(source, at) } : null),
   HeadRefDeletedEvent: () => ({ icon: 'git-branch', say: 'deleted the branch' }),
   BaseRefChangedEvent: ({ previousRefName, currentRefName }) => ({ icon: 'git-branch', say: `changed where this goes from ${previousRefName} to ${currentRefName}` }),
   PinnedEvent: () => ({ icon: 'pin', say: 'pinned this' }),
@@ -272,27 +302,42 @@ const EVENTS = {
   UnlockedEvent: () => ({ icon: 'lock', say: 'opened the conversation again' }),
 }
 
-export function eventsOf(raw) {
+// eventsOf are the events of one, whose address is at.
+export function eventsOf(raw, at) {
   return nodes(raw.timelineItems).flatMap((one) => {
-    const event = EVENTS[one.__typename]?.(one)
+    const event = EVENTS[one.__typename]?.(one, at)
     return event ? [{ what: 'event', at: one.createdAt, who: named(one.actor), ...event }] : []
   })
 }
 
 // ---- what a form chooses from
 
+// choicesOf is what a repository has to choose from. more says of which there are others than those: GitHub finds them by
+// their name.
 export function choicesOf({ viewer, repository }) {
+  const cutOf = (list) => (list?.totalCount ?? 0) > nodes(list).length
   return {
     me: viewer?.login ?? null,
     labels: nodes(repository.labels).map(({ name, color, description }) => ({ name, color, about: description ?? '' })),
     people: nodes(repository.assignableUsers).map(({ login, name }) => ({ login, name: name ?? '' })),
     milestones: nodes(repository.milestones).map(({ number, title, dueOn }) => ({ number, title, due: dueOn ?? null })),
+    more: { labels: cutOf(repository.labels), people: cutOf(repository.assignableUsers), milestones: cutOf(repository.milestones) },
     issueForms: (repository.issueTemplates ?? []).map(({ name, about, title, body }) => ({ name, about: about ?? '', title: title ?? '', body: body ?? '' })),
     pullForms: (repository.pullRequestTemplates ?? []).map(({ filename, body }) => ({ name: (filename ?? '').split('/').at(-1).replace(/\.md$/i, ''), body: body ?? '' })),
   }
 }
 
-// branchesOf are the branches of this computer: git's own list, a line for each.
+// branchOf is a branch on GitHub, with the pull requests of it.
+export const branchOf = ({ name, target, associatedPullRequests }) => ({
+  name,
+  sha: target?.oid ?? null,
+  at: target?.committedDate ?? null,
+  title: target?.messageHeadline ?? '',
+  who: target?.author?.user?.login ?? null,
+  pulls: nodes(associatedPullRequests).map(({ number, state }) => ({ number, state: state.toLowerCase() })),
+})
+
+// localBranches are the branches of this computer: git's own list, a line for each.
 export function localBranches(text) {
   return text.split('\n').filter(Boolean).map((line) => {
     const [head, name, sha, at, upstream, title] = line.split('\t')
