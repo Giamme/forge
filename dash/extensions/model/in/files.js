@@ -111,6 +111,9 @@ async function imagesOf(parser) {
 // The loader writes names anew that have a space or a dot; the file's own is kept beside.
 const nameOf = (node) => String(node.userData?.name ?? node.name ?? '').trim()
 
+// isHelp says whether a node only holds the place of one copy, or its body turned, as our own .glb files have it (out/glb.js).
+const isHelp = (node) => (node.children.length === 1 && nameOf(node) === `${nameOf(node.children[0])} place`) || (Boolean(node.parent) && nameOf(node) === `${nameOf(node.parent)} turned`)
+
 // partsOf lists what a file is made of, by the names it gives: [{ name, depth, meshes, node }].
 export function partsOf({ three }) {
   const parts = []
@@ -118,13 +121,13 @@ export function partsOf({ three }) {
   const go = (node, depth) => {
     const own = nameOf(node)
     let name = own
-    const named = Boolean(name) && node !== three
+    const named = Boolean(name) && node !== three && !isHelp(node)
     if (named) {
       for (let i = 2; used.has(name); i++) name = `${own} ${i}`
       used.add(name)
       let meshes = 0
       node.traverse((one) => void (one.isMesh && meshes++))
-      if (meshes) parts.push({ name, depth, meshes, node, own: Boolean(node.isMesh) || node.children.some((one) => one.isMesh && !nameOf(one)) })
+      if (meshes) parts.push({ name, depth, meshes, node, own: Boolean(node.isMesh) || node.children.some((one) => one.isMesh && (!nameOf(one) || isHelp(one))) })
     }
     for (const child of node.children) go(child, depth + (named ? 1 : 0))
   }

@@ -93,6 +93,10 @@ export function headOf(name, scene, { box, triangles } = {}) {
 
 // ---- what the format takes: the guide
 
+// amountSay is what the amount of a ready movement is, and what it is when nobody says.
+const amountSay = ({ amount, unit, axis }) =>
+  ({ metres: `amount in metres, ${amount} of its size when left out; along ${axis}`, degrees: `amount in degrees, ${amount} when left out; about ${axis}` })[unit] ?? `amount a ${unit}, ${amount} when left out`
+
 const RULE = {
   length: 'metres', count: 'a whole number', angle: 'degrees', part: '0 to 1', factor: 'a number', flag: 'true or false', colour: 'a colour such as #d9a83a',
   text: 'a text', point: '[x, y, z] in metres', turn: '[x, y, z] in degrees', scale: 'one number or [x, y, z]', size: '[width, height, depth]', sheet: '[width, depth]',
@@ -153,6 +157,6 @@ export const TOPICS = {
     '  or the four numbers of a curve, as CSS has them: [0.3, 0, 0.2, 1]',
     'What turns has to be a group that stands at the joint, or a shape whose origin is there. A loop ends as it began. A full turn goes to 360, linear.',
     'Ready movements, for the tool motion:',
-    ...Object.entries(MOTIONS).map(([name, { about, amount, unit, axis, count: times }]) => `  ${name}: ${about}; amount ${amount} ${unit}, about ${axis}, ${times} in the length`),
+    ...Object.entries(MOTIONS).map(([name, one]) => `  ${name}: ${one.about}; ${amountSay(one)}, ${one.count} in the length`),
   ],
 }

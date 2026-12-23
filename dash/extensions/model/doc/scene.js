@@ -257,6 +257,7 @@ export function readOrigin(value) {
 
 export const TRACKS = { position: PLACE.position, rotation: PLACE.rotation, scale: PLACE.scale }
 export const REPLAY = ['loop', 'once', 'swing']
+const NOTHING = 0.001 // the least size that a key has
 
 // readClip reads a clip: { length, play, tracks: { object: { position: [[time, value, ease]] } } }. names are the
 // objects there are: what moves another is left out.
@@ -301,7 +302,9 @@ export function readKeys(field, keys) {
     const [time, value, ease] = Array.isArray(key) ? key : isPlain(key) ? [key.time ?? key.t, key.value ?? key[field], key.ease] : []
     const t = Number(time)
     if (!Number.isFinite(t) || t < 0 || t > 3600) throw new Error('a key is [time in seconds, value]')
-    const got = read(TRACKS[field], value)
+    // What grows out of nothing begins as next to nothing: a size of 0 has no way back.
+    const some = (n) => (n === 0 ? NOTHING : n)
+    const got = read(TRACKS[field], field === 'scale' ? (Array.isArray(value) ? value.map(some) : some(value)) : value)
     if (ease !== undefined && ease !== null && !easeOk(ease)) throw new Error(`there is no ease ${JSON.stringify(ease)}: there are ${Object.keys(EASES).join(', ')}, or four numbers of a curve`)
     const time3 = Math.round(t * 1000) / 1000
     at.set(time3, ease && ease !== 'smooth' ? [time3, got, ease] : [time3, got])

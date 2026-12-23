@@ -13,7 +13,8 @@ const isPlain = (value) => value !== null && typeof value === 'object' && !Array
 export function take(scene, { objects, materials = {}, clips = {} }, { where = {}, strict = false, seat = (one) => one } = {}) {
   const wrong = []
   const notes = []
-  const say = (at) => (_, message) => wrong.push(`${at}: ${message}`)
+  // Two of one name are no fault: the later one gets another.
+  const say = (at) => (field, message) => (field === 'name' ? notes.push(`${message[0].toUpperCase()}${message.slice(1)}.`) : wrong.push(`${at}: ${message}`))
   let out = scene
 
   // ---- materials: one that the scene has already is that one, another of its name gets a number

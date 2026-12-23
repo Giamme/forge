@@ -5,6 +5,7 @@ import validator from 'gltf-validator'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { READY } from '../../../extensions/model/doc/looks.js'
 import { boxSize } from '../../../extensions/model/geo/vec.js'
+import { partsOf } from '../../../extensions/model/in/files.js'
 import { glbOf, stlOf } from '../../../extensions/model/out/glb.js'
 import { Box3, GLTFLoader, Vector3 } from '../../../extensions/model/vendor/three.js'
 import { boxAround, placed } from '../../../extensions/model/geo/build.js'
@@ -79,6 +80,9 @@ describe('the .glb', () => {
     size.forEach((n, i) => expect(n).toBeCloseTo(own[i], 2))
     expect(gltf.animations.map((one) => [one.name, one.duration])).toEqual([['nod', 2], ['grow', 2]]) // prettier-ignore
     expect(gltf.cameras).toHaveLength(1)
+    // What only holds the place of a copy is no part of it.
+    const parts = partsOf({ three: gltf.scene }).map((one) => one.name)
+    expect(parts).toEqual(['Base', 'Arm', 'Rod', 'Head', 'Bulb', 'Cup', 'Blob', 'Peg', 'Peg (2)', 'Peg (3)', 'Peg (4)', 'Peg (5)', 'Peg (6)', 'Poster'])
   })
 
   it('copies share one mesh, and each of them moves', () => {

@@ -12,6 +12,7 @@ const MOST = 60_000 // triangles of a body that are looked at closely; of a larg
 const MANY = 1500 // bodies that are set against one another
 const HEAVY = 400_000 // triangles
 const TOLD = 4 // findings of one kind that are told by themselves
+const ROUND = ['sphere', 'icosphere', 'capsule', 'torus'] // shapes that lie well when they are sunk in a little
 
 const listed = (names, most = 4) => `${names.slice(0, most).join(', ')}${names.length > most ? ` and ${names.length - most} more` : ''}`
 const plain = (n) => String(round(n, Math.abs(n) < 0.01 ? 5 : 3))
@@ -139,15 +140,18 @@ export function check(scene, builder) {
     several('twins', twins, ([a, b]) => ({ names: [...new Set([a.name, b.name])], text: `${b.name} is in the very same place as ${a.name === b.name ? 'another copy of it' : a.name}: move one of them, or take it away.` }), (list) => `${list.length} more objects are in the very same place as another.`)
     const shut = [...inside].filter(([, other]) => !isBright(material(other.material)))
     several('hidden', shut, ([one, other]) => ({ names: [one.name], text: `${one.name} lies wholly inside ${other.name}, where nobody sees it.` }), (list) => `${list.length} more lie wholly inside others.`)
-    loose(all, groups, { whole, touch, ground, several, say })
+    loose(all, groups, { whole, touch, ground, flies: flying(scene), several, say })
     flicker(pairs, { long, ground, floor: whole.min[1], several, material })
   }
 
   // ---- the ground, the lamps, the clips, the rest
 
   if (ground) {
-    const deep = [...new Set(all.filter((one) => one.box.min[1] < -Math.max(touch * 4, long * 0.004)).map((one) => one.name))]
-    if (deep.length) say('under', deep, `${listed(deep)} reach${deep.length === 1 ? 'es' : ''} into the ground, down to ${metres(whole.min[1])}. The ground is at 0.`)
+    // A stone or a cloud of dust that is sunk in a little lies on the ground; one that is sunk to its middle was put there
+    // without a thought of it.
+    const sunk = ({ object, box }) => ROUND.includes(object.shape) && -box.min[1] < (box.max[1] - box.min[1]) * 0.45
+    const deep = [...new Set(all.filter((one) => one.box.min[1] < -Math.max(touch * 4, long * 0.004) && !sunk(one)).map((one) => one.name))]
+    if (deep.length) say('under', deep, `${listed(deep)} reach${deep.length === 1 ? 'es' : ''} into the ground, down to ${metres(Math.min(...all.filter((one) => deep.includes(one.name)).map((one) => one.box.min[1])))}. The ground is at 0.`)
   }
   for (const { object, matrix } of placed(scene, builder)) {
     if (object.light !== 'point' && object.light !== 'spot') continue
@@ -184,8 +188,20 @@ class Together {
   }
 }
 
+// flying are the names of what a clip carries through the air, or has come out of nothing, with all that lies in it: a
+// rocket, a ball, steam. That it touches nothing is meant.
+function flying(scene) {
+  const go = new Set(Object.values(scene.clips).flatMap(({ tracks }) => Object.keys(tracks).filter((name) => tracks[name].position || away(tracks[name]))))
+  const out = new Set()
+  walk(scene, (object, parent) => void (go.has(object.name) || out.has(parent?.name) ? out.add(object.name) : null))
+  return out
+}
+
+// away says whether something has shrunk to nothing when its clip begins or ends.
+const away = ({ scale }) => !!scale && [scale[0], scale[scale.length - 1]].some(([, size]) => Math.min(...size.map(Math.abs)) < 0.02)
+
 // loose finds what touches nothing of the rest: a leg that ends short of its table.
-function loose(all, groups, { whole, touch, ground, several, say }) {
+function loose(all, groups, { whole, touch, ground, flies, several, say }) {
   const parts = new Map()
   for (const one of all) {
     const top = groups.of(one)
@@ -195,13 +211,13 @@ function loose(all, groups, { whole, touch, ground, several, say }) {
   const low = (list) => Math.min(...list.map((one) => one.box.min[1]))
   const stands = ground ? lists.filter((list) => low(list) <= touch * 2) : []
   const names = (list) => [...new Set(list.map((one) => one.name))]
-  if (ground && !stands.length) {
+  if (ground && !stands.length && !all.every((one) => flies.has(one.name))) {
     const high = whole.min[1]
     if (high < (whole.max[1] - whole.min[1]) * 0.5) say('hangs', [], `All of it hangs ${metres(high)} over the ground.`)
   }
   const size = (list) => boxSize(boxAround(list)).reduce((sum, n) => sum + n, 0)
   const firm = new Set(stands.length ? stands : [lists.reduce((a, b) => (size(b) > size(a) ? b : a))])
-  const off = lists.filter((list) => !firm.has(list))
+  const off = lists.filter((list) => !firm.has(list) && !list.every((one) => flies.has(one.name)))
   several(
     'loose',
     off,
@@ -292,7 +308,6 @@ function clipsOf(scene) {
     if (hidden.length) out.push({ kind: 'unseen', names: hidden, say: `The clip ${clip} moves ${listed(hidden)}, which ${hidden.length === 1 ? 'is' : 'are'} hidden.` })
     if (play !== 'loop') continue
     // What has shrunk to nothing when the clip ends comes anew without a jump.
-    const away = ({ scale }) => !!scale && [scale[0], scale[scale.length - 1]].some(([, size]) => Math.min(...size.map(Math.abs)) < 0.02)
     const jumps = Object.entries(tracks).filter(([, fields]) => !away(fields) && Object.entries(fields).some(([field, keys]) => keys[0][1].some((n, k) => {
       const off = Math.abs(keys[keys.length - 1][1][k] - n)
       return (field === 'rotation' ? Math.min(off % 360, 360 - (off % 360)) : off) > (field === 'rotation' ? 0.1 : 1e-4)
@@ -302,8 +317,10 @@ function clipsOf(scene) {
   return out
 }
 
-// fresh are the findings that were not there before.
+// fresh are the findings that were not there before. A gap that is wider now, or to another part, is still the same one.
+const MEASURED = ['size', 'hidden', 'loose', 'hangs', 'under', 'heavy']
 export const fresh = (now, before) => {
-  const known = new Set(before.map(({ say }) => say))
-  return now.filter(({ say }) => !known.has(say))
+  const same = ({ kind, names, say }) => (MEASURED.includes(kind) ? [kind, ...names].join('\n') : say)
+  const known = new Set(before.map(same))
+  return now.filter((one) => !known.has(same(one)))
 }

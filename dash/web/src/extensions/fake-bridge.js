@@ -58,13 +58,16 @@ export function fakeBridge(files = {}) {
       },
       move: async ({ path, to }) => {
         log.push(`move ${path} ${to}`)
-        if (!disk.has(path)) throw gone(path)
-        if (disk.has(to)) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
-        disk.set(to, disk.get(path))
-        disk.delete(path)
+        const goes = [...disk].filter(([name]) => name === path || name.startsWith(`${path}/`))
+        if (goes.length === 0) throw gone(path)
+        if ([...disk.keys()].some((name) => name === to || name.startsWith(`${to}/`))) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
+        for (const [name, file] of goes) {
+          disk.delete(name)
+          disk.set(to + name.slice(path.length), file)
+        }
         return { path: to }
       },
-      // A folder goes and comes back with all that is in it.
+      // A folder goes, comes back and gets another name with all that is in it.
       remove: async ({ path }) => {
         log.push(`remove ${path}`)
         const went = [...disk].filter(([name]) => name === path || name.startsWith(`${path}/`))
