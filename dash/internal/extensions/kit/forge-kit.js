@@ -614,16 +614,25 @@ forge.models.device = async () => {
 
 // ---- keys
 
-// A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys);
-// typing and the editing chords in a field stay with the page, and so do those of the clipboard anywhere.
-const EDITING = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
-const CLIPBOARD = new Set(['c', 'v', 'x'])
+// A chord with Ctrl, Alt or Meta that the page let through goes to the app (Ctrl K, the layout keys); those of the
+// clipboard stay with the page. In a field so does all that writes there, edits or goes through its text, as in the
+// app's own fields.
+const CLIPBOARD = /^([cvx]|Insert)$/i
+const EDITING = /^([acvxyz]|Insert|Backspace|Delete|Home|End|Arrow.+)$/i
+
+function staysHere(event) {
+  const { key, code, altKey } = event
+  const name = /^[ -~]/.test(key) ? key : /^Key([A-Z])$/.exec(code)?.[1] // by its place, on a Greek or a Russian keyboard
+  const at = event.composedPath()[0]
+  if (!(at instanceof HTMLElement) || !(at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return !altKey && CLIPBOARD.test(name)
+  // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
+  if (/^(Mac|iP)/.test(navigator.platform) && !event.metaKey) return true
+  return !altKey && EDITING.test(name)
+}
+
 window.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !(event.ctrlKey || event.altKey || event.metaKey)) return
-  if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key)) return
-  const target = event.target
-  const editing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-  if (!event.altKey && (editing ? EDITING : CLIPBOARD).has(event.key.toLowerCase())) return
+  if (['Control', 'Alt', 'Meta', 'Shift'].includes(event.key) || staysHere(event)) return
   event.preventDefault()
   const { key, code, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta, repeat } = event
   call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})

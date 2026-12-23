@@ -748,23 +748,41 @@ export const hex = ([r, g, b, a = 1]) => `#${two(r)}${two(g)}${two(b)}${a < 1 ? 
 
 // ---- keys
 
+const isMac = () => /^(Mac|iP)/.test(navigator.platform)
+
+// The signs of an English keyboard whose keys write a letter on others, by their place.
+const SIGNS = { BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Minus: '-', Equal: '=' }
+
 // chord writes a key press as data-keys and the app's menus do: 'Ctrl Shift G'. Cmd counts as Ctrl.
+//
+// What the key writes is what counts, on every keyboard: many need Shift for / and, on a Mac, Option for [, which belong
+// to the sign then.
 export function chord(event) {
+  const { key, code, altKey, shiftKey } = event
+  const bracket = { '[': '[', '{': '[', ']': ']', '}': ']' }[key]
+  const sign = bracket ?? (/^[/?]$/.test(key) || (key === '-' && !shiftKey) || (key === '+' && !/^Digit/.test(code)) ? key : undefined)
+  const shift = bracket ? /^[{}]$/.test(key) || (shiftKey && /^Bracket/.test(code)) : shiftKey && !sign
   const parts = []
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl')
-  if (event.altKey) parts.push('Alt')
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1]
-  const bracket = /^[[\]{}]$/.test(event.key) ? { BracketLeft: '[', BracketRight: ']' }[event.code] : null
-  // With Alt a Mac writes another letter: the key itself says which it was.
-  const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : null
-  const key = digit ?? bracket ?? letter ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key)
-  if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
-  return [...parts, key].join(' ')
+  if (altKey && !(bracket && isMac())) parts.push('Alt')
+  if (shift) parts.push('Shift')
+  return [...parts, sign ?? nameOf(event)].join(' ')
+}
+
+// nameOf is a key's letter, digit or name. A digit goes by its place, since with Shift its key writes a sign, on a
+// French keyboard without. So does what writes no letter of ours: on a Greek, a Russian or an Arabic keyboard, and with
+// Option on a Mac.
+function nameOf({ key, code, altKey }) {
+  const foreign = !/^[ -~]+$/.test(key) || /^(Dead|Process|Unidentified)$/.test(key)
+  if (key.length > 1 && !foreign) return key // Enter, F2
+  const [, letter, digit] = /^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(code) ?? []
+  const place = foreign || (altKey && isMac()) ? (letter ?? SIGNS[code]) : undefined
+  return digit ?? place ?? key.toUpperCase()
 }
 
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
 // event.button hears so as well, and does not take it for a press with Ctrl on top of the menu.
-if (/^(Mac|iP)/.test(navigator.platform)) {
+if (isMac()) {
   for (const type of ['pointerdown', 'mousedown']) {
     window.addEventListener(type, (event) => event.button === 0 && event.ctrlKey && Object.defineProperty(event, 'button', { value: 2 }), { capture: true })
   }

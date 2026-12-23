@@ -1409,9 +1409,12 @@ async function appStarter(page, axeIn, shots) {
   await page.keyboard.press('Enter')
   const field = frame.getByRole('textbox', { name: 'The text of Release plan' })
   await field.waitFor({ timeout: 10_000 })
-  await field.fill('# Release plan\n\nOn Friday.\n')
-  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}`)
-  else step('ext new --template app: a note typed on its page is a file in the project')
+  await pressOn(page, field)
+  await field.fill('# Release plan\n\nOn Monday')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace') // the word before
+  await page.keyboard.type('Friday.\n')
+  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}, which holds ${JSON.stringify(existsSync(file('Release plan')) && readFileSync(file('Release plan'), 'utf8'))}`)
+  else step('ext new --template app: a note typed on its page, a word of it taken back with the keys for that, is a file in the project')
 
   // Written by an AI: its tool answers in the background page, the page shows it, and it is one step to undo.
   const caller = spawn(bin, ['ext', 'call', 'team-notes__write', 'name=How it ships', 'text=# How it ships', '--by', 'Claude Code', '--project', projectDir, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })
