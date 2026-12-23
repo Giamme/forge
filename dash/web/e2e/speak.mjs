@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
 import { drawn, pace, pressOn, tabThrough } from './hands.mjs'
 
 const SOURCE = resolve(dirname(fileURLToPath(import.meta.url)), '../../extensions/speak')
@@ -196,8 +196,10 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const file = `voice/how-tea-is-made.md`
   const wrote = await until(() => (read(file).includes('ready.\n\nOwen: And') ? read(file) : null))
   const expected = `# How tea is made\n\nKenzie: Welcome to Kettle. Tea is mostly patience.\n\nTwo minutes for a green one. Then it is ready.\n\nOwen: And how much patience is that?\n`
+  // The file has its name a moment before the page has noted the step.
+  const follows = await until(async () => (await open()) === 'how-tea-is-made.md')
   await picture('speak-script')
-  if (!path || four !== 4 || three !== 3 || wrote !== expected || (await open()) !== 'how-tea-is-made.md') fail(`a script by hand: split ${four}, joined ${three}, open ${await open()}, its file ${JSON.stringify(wrote ?? read(file))}`)
+  if (!path || four !== 4 || three !== 3 || wrote !== expected || !follows) fail(`a script by hand: split ${four}, joined ${three}, open ${await open()}, its file ${JSON.stringify(wrote ?? read(file))}`)
   else step('a script is written as a play is: names say who speaks, Enter splits and Backspace joins, and its file reads the same')
 
   // The number at a line's left carries it, and the app's own keys take that back.
@@ -395,6 +397,9 @@ export async function speak({ page, app, step, fail, shots, bin, env, projectDir
   const passed = await tabThrough(page, await frame.frameElement())
   if (passed.wrong) fail(`the Tab key in Speak: ${passed.wrong}`)
   else step(`every page of Speak passes axe, light and dark, and Tab goes through and out of it (to "${passed.after}")`)
+  // It stays on: an app that may only look turns nothing on (speakLocked).
+  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  await app('PUT', '/app/prefs/projects.picked', before.id)
 }
 
 // speakLocked is for an app that was started to look only: every script can be heard, and neither a hand nor an AI changes
@@ -403,11 +408,12 @@ export async function speakLocked({ page, step, fail, bin, env, projectDir }) {
   const dir = join(dirname(projectDir), 'kettle')
   const file = join(dir, 'voice', 'how-tea-is-made.md')
   const was = readFileSync(file, 'utf8')
-  await page.evaluate(() => (location.hash = '#/extensions/speak/speak'))
-  const frame = await pageOf(page, 'speak', 'Speak', () => window.studio?.loaded && window.studio.model.ready)
+  const ready = () => window.studio?.loaded && window.studio.model.ready && window.studio.project.name === 'kettle'
+  const frame = await openIn({ page, bin, env, dir, key: 'user:speak', panel: 'speak', title: 'Speak', ready }, '--read-only')
   await frame.evaluate(() => window.studio.open('how-tea-is-made.md'))
   await until(() => frame.evaluate(() => window.studio.timeline.length && window.studio.timeline.every(({ sound }) => sound?.done)))
-  await pressOn(page, frame.getByRole('button', { name: 'Play', exact: true }).last())
+  // With the keyboard: at the interface size of now, 90 %, Playwright's pointer lands beside what is in a frame.
+  await frame.getByRole('button', { name: 'Play', exact: true }).last().press('Enter')
   const heard = await until(() => frame.evaluate(() => window.studio.speaker.place?.at > 0.1))
   const fields = await frame.locator('#script [contenteditable]').count()
   const saves = await frame.getByRole('button', { name: 'Save', exact: true }).last().isEnabled()
