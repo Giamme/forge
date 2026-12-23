@@ -60,25 +60,36 @@ export async function readFile(bytes, path, beside) {
   const kind = kindOfFile(path)
   if (!KINDS.includes(kind)) throw new Error(`${path} is no 3D file: Model reads .glb, .gltf and .obj`)
   if (kind === 'obj') return { three: new OBJLoader().parse(new TextDecoder().decode(bytes)), images: new Map(), clips: [], shares: new Set() }
-  const whole = kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes
   const loader = new GLTFLoader()
   loader.setMeshoptDecoder(MeshoptDecoder)
   let gltf
   try {
+    const whole = kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes
     gltf = await loader.parseAsync(whole.slice().buffer, '')
   } catch (error) {
-    throw new Error(/draco/i.test(error.message) ? `${path} is packed with Draco, which Model does not read: save it without` : `${path} does not read: ${error.message}`, { cause: error })
+    throw unread(path, error)
   }
   gltf.scene.updateMatrixWorld(true)
   const { associations, json } = gltf.parser
   // One that has several materials comes as a body for each of them.
   const shares = new Set()
-  for (const [one, { nodes, meshes }] of associations) {
+  // A look that three.js made for a body without one is there with nothing beside it.
+  for (const [one, { nodes, meshes } = {}] of associations) {
     if (nodes === undefined) one.isMesh && shares.add(one)
     // A node without a name goes by that of its mesh.
     else one.userData.name ??= json.meshes?.[meshes]?.name ?? ''
   }
   return { three: gltf.scene, images: await imagesOf(gltf.parser), clips: gltf.animations, shares }
+}
+
+// unread is why a file does not read. What a browser says of bytes that are none of the format, or not all of them, tells
+// a person nothing.
+function unread(path, error) {
+  const { message } = error
+  if (message.startsWith(`${path} `)) return error // it says so itself
+  if (/draco/i.test(message)) return new Error(`${path} is packed with Draco, which Model does not read: save it without`, { cause: error })
+  const broken = [RangeError, SyntaxError, TypeError].some((kind) => error instanceof kind)
+  return new Error(`${path} does not read: ${broken ? 'it is no 3D file, or not all of it is there' : message}`, { cause: error })
 }
 
 // together makes a .glb of a .gltf: its text and all that it names, its numbers and its pictures, in one.
@@ -160,7 +171,7 @@ const tidyPath = (path) => {
 async function imagesOf(parser) {
   const { json } = parser
   const images = new Map()
-  for (const [texture, { textures }] of parser.associations) {
+  for (const [texture, { textures } = {}] of parser.associations) {
     if (textures === undefined || !texture.isTexture) continue
     const { source, extensions } = json.textures[textures]
     const at = source ?? extensions?.EXT_texture_webp?.source

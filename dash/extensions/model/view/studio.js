@@ -438,7 +438,8 @@ export class Studio {
     this.draw()
     if (error?.kind === 'cancelled') return
     const text = error?.message ?? String(error)
-    this.bridge.ui.toast({ title: text[0].toUpperCase() + text.slice(1), lamp: 'red' }).catch(() => {})
+    // A path keeps its letters.
+    this.bridge.ui.toast({ title: /^[^\s/]*[/.]\S/.test(text) ? text : text[0].toUpperCase() + text.slice(1), lamp: 'red' }).catch(() => {})
   }
 
   say = (title, description, lamp = 'green') => this.bridge.ui.toast({ title, description, lamp }).catch(() => {})
