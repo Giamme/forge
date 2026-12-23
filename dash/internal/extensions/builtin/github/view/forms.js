@@ -155,7 +155,7 @@ function milestoneForm(page, shown) {
   const draft = desk.drafts.get(id)
   const { title = stone?.title ?? '', day = stone?.due?.slice(0, 10) ?? '', body = stone?.about ?? '' } = draft
   const set = (part) => {
-    desk.drafts.set(id, { title, day, body, ...part })
+    desk.drafts.set(id, { title, day, body, ...desk.drafts.get(id), ...part })
     page.draw()
   }
   const send = async () => {

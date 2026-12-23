@@ -123,6 +123,10 @@ export const press = (name, from) => {
   if (!el) throw new Error(`no button ${name}`)
   el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 0 }))
 }
+// mouse is the same with the mouse, as the browser tells it, all in one turn; or a part of it.
+export const mouse = (el, whats = ['pointerdown', 'pointerup', 'click'], more = {}) => {
+  for (const what of whats) el.dispatchEvent(new PointerEvent(what, { bubbles: true, composed: true, cancelable: true, button: 0, detail: 1, ...more }))
+}
 export const drawn = () => new Promise((done) => setTimeout(done))
 export const type = (el, text) => {
   el.value = text
