@@ -3,6 +3,9 @@
 import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
+import { restOf } from './hub/gh.js'
+import { bare } from './hub/hidden.js'
+import { calledOf } from './hub/past.js'
 import { nameOf } from './hub/shapes.js'
 import { branchesOf, workOf } from './hub/ties.js'
 import { clip } from './hub/words.js'
@@ -12,12 +15,14 @@ import { cachesPane } from './view/caches.js'
 import { flowPane, TABS as FLOW_TABS } from './view/flow.js'
 import { openHelp } from './view/help.js'
 import { homePane } from './view/home.js'
+import { isTyping, Place } from './view/keys.js'
 import { listPane, TITLES } from './view/list.js'
-import { CHAT, Page } from './view/page.js'
+import { CHAT, Page, readingOf } from './view/page.js'
 import { Picker } from './view/picker.js'
+import { Press } from './view/press.js'
 import { runPane, TABS as RUN_TABS } from './view/run.js'
 import { Starter } from './view/start.js'
-import { nothingHere, strip } from './view/state.js'
+import { broken, nothingHere, strip } from './view/state.js'
 
 const $ = (id) => document.getElementById(id)
 const hello = await forge.hello
@@ -33,14 +38,21 @@ page.help = openHelp
 
 // ---- drawing
 
+const place = new Place()
+// paneOf is where the keyboard goes when nothing is left of what had it: the list, or what is read.
+const paneOf = () => ($('left').contains(place.within) ? $('rows') : readingOf())
+addEventListener('focus', () => place.mend(paneOf()))
+
 let drawing = false
 let afters = []
-// draw has the page drawn once, however many ask in one go; after is done when it stands.
+const pressed = new Press()
+// draw has the page drawn once, however many ask in one go, and not while the mouse is down on something; after is done
+// when it stands.
 function draw(after) {
   if (after) afters.push(after)
   if (drawing) return
   drawing = true
-  queueMicrotask(() => {
+  pressed.over(() => {
     drawing = false
     now()
     const all = afters
@@ -50,25 +62,45 @@ function draw(after) {
 }
 
 const PANES = { branch: ({ name }) => branchPane(page, name), run: () => runPane(page), flow: ({ id }) => flowPane(page, id), caches: () => cachesPane(page) }
+const readingPane = () => (desk.shown && desk.repo ? PANES[desk.shown.kind](desk.shown) : homePane(page))
+
+// drawPart draws a part of the page. One that cannot be drawn says so in its place, and the rest goes on.
+function drawPart(part, el) {
+  try {
+    render(part(page), el)
+  } catch (error) {
+    reportError(error)
+    render(broken(page, error), el)
+  }
+}
+
 let last = ''
 function now() {
   const { repo, shown, trouble, tab } = desk
-  const whole = !repo || trouble?.kind === 'unpicked' || trouble?.kind === 'folder'
+  const whole = !!trouble && (!repo || trouble.kind === 'unpicked' || trouble.kind === 'folder')
   $('app').hidden = whole
   $('nothing').hidden = !whole
   render(whole ? nothingHere(page) : null, $('nothing'))
   render(whole ? null : strip(page), $('strip'))
   if (!whole) {
-    render(listPane(page), $('left'))
-    render(shown ? PANES[shown.kind](shown) : homePane(page), $('pane'))
+    drawPart(listPane, $('left'))
+    drawPart(readingPane, $('pane'))
     page.starter.draw()
     // What is opened begins at its top.
     const at = shown ? `${shown.kind} ${shown.id ?? shown.name ?? ''} ${shown.attempt ?? ''} ${tab}` : 'home'
-    if (at !== last) for (const el of document.querySelectorAll('#pane, #reading, .home, .alone')) el.scrollTop = 0
+    if (at !== last) {
+      for (const el of document.querySelectorAll('#pane, #reading, .home, .alone')) el.scrollTop = 0
+      document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (last) arrive($('pane'))
+    }
+    place.mend(paneOf(), at !== last)
     last = at
   }
   tell()
 }
+
+// arrive has what was opened come in softly. The app says how long, which is no time at all for who wants less motion.
+const arrive = (el) => el.animate?.({ opacity: [0.35, 1] }, { duration: parseFloat(getComputedStyle(el).getPropertyValue('--fd-motion-base')) || 0, easing: 'ease-out' })
 
 // ---- what the app shows of it: its tab, the keys in the page's header, the palette, what the chat is about
 
@@ -103,9 +135,16 @@ const keepSoon = soon(() => {
 
 const run = () => (desk.shown?.kind === 'run' ? desk.run(desk.shown.id) : null)
 const flow = () => (desk.shown?.kind === 'flow' ? desk.flow(desk.shown.id) : null)
+// shownAt is where GitHub shows what is open here.
+function shownAt() {
+  const { shown, repo } = desk
+  if (shown?.kind === 'branch') return `${repo.url}/actions?query=${encodeURIComponent(`branch:${shown.name}`)}`
+  if (shown?.kind === 'caches') return `${repo.url}/actions/caches`
+  return run()?.url ?? (flow() && (flow().own ? `${repo.url}/actions/workflows/${flow().file}` : flow().url)) ?? `${repo.url}/actions`
+}
 const COMMANDS = {
   refresh: { title: 'Refresh', icon: 'refresh-cw', when: () => !!desk.project, does: () => desk.refresh() },
-  start: { title: 'Start a workflow', icon: 'play', when: () => !!desk.repo?.writes && !desk.readOnly, does: () => page.startMenu($('left').querySelector('.fd-pane-head'), flow()) },
+  start: { title: 'Start a workflow', icon: 'play', when: () => desk.may, does: () => page.startMenu($('left').querySelector('.fd-pane-head'), flow()) },
   home: { title: 'Show the overview', icon: 'layout-dashboard', when: () => !!desk.repo && !!desk.shown, does: () => page.open(null) },
   branches: { title: 'Show the branches', when: () => !!desk.repo, does: () => page.show('branches') },
   runs: { title: 'Show the runs', when: () => !!desk.repo, does: () => page.show('runs') },
@@ -114,19 +153,19 @@ const COMMANDS = {
   main: { title: 'Show the checks of the main branch', when: () => !!desk.repo, does: () => page.open({ kind: 'branch', name: desk.repo.base }) },
   log: { title: 'Show the log', when: () => !!run(), does: () => page.tab('log') },
   caches: { title: 'Show the caches', when: () => !!desk.repo, does: () => page.open({ kind: 'caches' }) },
-  browser: { title: 'Open it on GitHub', when: () => !!desk.repo, does: () => page.visit(run()?.url ?? `${desk.repo.url}/actions`) },
+  browser: { title: 'Open it on GitHub', when: () => !!desk.repo, does: () => page.visit(shownAt()) },
   chat: { title: 'Ask the Mechanic', icon: 'bot', when: () => !!desk.project, does: () => page.ask('') },
 }
 
 const tell = soon(() => {
   const { shown } = desk
   const bad = desk.branch(onRun ? itsBranch : desk.repo?.base)?.bad.length ?? 0
-  const title = !shown || (onRun && isIts(shown)) ? null : shown.kind === 'branch' ? shown.name : shown.kind === 'caches' ? 'Caches' : run() ? nameOf(run()) : (flow()?.name ?? null)
-  once('title', { title: title && clip(title, 40), badge: bad ? String(bad) : null }, forge.panel.set)
+  const title = !shown || (onRun && isIts(shown)) ? null : shown.kind === 'branch' ? calledOf(shown.name) : shown.kind === 'caches' ? 'Caches' : run() ? nameOf(run()) : (flow()?.name ?? null)
+  once('title', { title: title && clip(title, 40), badge: bad && !title ? String(bad) : null }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
-  once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), key('start', { label: 'Start' })] : [] }, forge.panel.actions)
+  once('actions', { actions: desk.repo ? [key('home', { on: !shown, disabled: false }), key('chat', { label: 'Ask' }), ...(desk.may ? [key('start', { label: 'Start' })] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, one]) => ({ id, title: one.title })) }, forge.commands.set)
-  once('chat', { chat: CHAT, items: saysNow(page) }, forge.chat.context)
+  once('chat', { chat: CHAT, items: saysNow(page).map((one) => ({ ...one, title: bare(one.title), text: bare(one.text) })) }, forge.chat.context)
   keepSoon()
 }, 120)
 
@@ -135,17 +174,16 @@ forge.on('command.run', ({ id }) => COMMANDS[id]?.does())
 
 // ---- keys
 
-const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 const inLog = () => desk.shown?.kind === 'run' && desk.tab === 'log'
 const turn = (by) => desk.shown && ['run', 'flow'].includes(desk.shown.kind) && page.turn(by, desk.shown.kind === 'run' ? RUN_TABS : FLOW_TABS)
 // inTurn goes to the next place where a log went wrong, or to the next reason a run failed for.
 function inTurn(by) {
   if (inLog()) return page.view?.toWrong(by)
-  const cards = [...document.querySelectorAll('.whys > .card')]
-  const at = cards.indexOf(document.activeElement?.closest('.card'))
-  const card = cards[Math.max(0, Math.min(cards.length - 1, at + by))]
-  card?.scrollIntoView({ block: 'nearest' })
-  return card?.querySelector('button')?.focus({ preventScroll: true })
+  const all = [...document.querySelectorAll('.whys > .why')]
+  const at = all.indexOf(document.activeElement?.closest('.why'))
+  const one = all[Math.max(0, Math.min(all.length - 1, at + by))]
+  one?.scrollIntoView({ block: 'nearest' })
+  return one?.querySelector('footer button')?.focus({ preventScroll: true })
 }
 const KEYS = {
   '/': () => (inLog() ? $('find-in-log') : $('find'))?.querySelector('input').focus(),
@@ -157,6 +195,9 @@ const KEYS = {
   '[': () => turn(-1),
   ']': () => turn(1),
   l: () => run() && page.tab('log'),
+  a: () => page.askNow(),
+  m: () => page.mendNow(),
+  o: () => page.visit(shownAt()),
   n: () => inTurn(1),
   p: () => inTurn(-1),
   f: () => inLog() && page.foldAll(),
@@ -169,9 +210,11 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !desk.repo || document.querySelector('dialog[open]')) return
   if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
-    return desk.back()
+    return page.back()
   }
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
+  // Enter goes from the list to what is read, and Escape back.
+  if (event.key === 'Escape' && $('pane').contains(event.target) && !page.picker.el.opened) return page.focus('rows')
   const does = KEYS[event.key]
   if (!does) return undefined
   event.preventDefault()
@@ -202,6 +245,8 @@ document.addEventListener('keydown', (event) => {
 
 const isNumber = (value) => /^\d{1,20}$/.test(String(value ?? ''))
 
+page.goTo = (context) => goTo(context).catch((error) => desk.fail(error))
+
 // goTo opens what the page was opened for: {run, attempt, job, step, line}, {branch}, {workflow}, or a row of the app's
 // own: one of forge's runs, {run, branch, base, goal}. It answers whether there was something to open.
 async function goTo(context) {
@@ -219,20 +264,22 @@ async function goTo(context) {
   return true
 }
 
-// toJob shows a job of a run in its log, or its run's summary when no line is given.
+// toJob shows a job of a run in its log, or its run's summary when no line is given. A person who went elsewhere while
+// that was read is left there.
 async function toJob(id, attempt, job, where) {
   if (!isNumber(id)) return false
-  page.open({ kind: 'run', id: String(id) })
+  const there = { kind: 'run', id: String(id) }
+  page.open(there)
   if (!desk.run(id)) await desk.one(String(id)).work
   const newest = desk.run(id)
-  if (!newest) return true // the page says why it could not be read
+  if (!newest || !desk.isShown(there)) return true // the page says why it could not be read
   if (attempt && attempt !== newest.attempt) page.attempt(attempt)
   const entry = desk.attempt(newest, attempt)
   await entry.work
   const jobs = entry.value && desk.jobs(entry.value)
   await jobs?.work
   const found = jobs?.value?.find((one) => one.id === job)
-  if (found) page.toLog(entry.value, found, where)
+  if (found && desk.isShown(there)) page.toLog(entry.value, found, where)
   return true
 }
 
@@ -263,22 +310,26 @@ async function ofItsRun() {
   page.open({ kind: 'branch', name }, { back: false })
 }
 
+// begin takes up the project of the app, and goes where the page was opened for. Where the repository is not known yet, or
+// the workflow that was asked for, it goes there once it is.
+let start = null // the reading of the project that is taken up
 async function begin(project, context = null) {
+  const isKnown = () => !!desk.repo && !(context?.workflow && !desk.flows)
   const arrive = () => (!desk.repo ? null : context ? goTo(context) : onRun ? ofItsRun() : null)
   if (project?.id !== desk.project?.id || !!project?.missing !== !!desk.project?.missing) {
     keepPlace()
     page.clear()
     itsBranch = null
     let arrived = false // by what was kept, before GitHub has answered
-    const start = desk.begin(project, () => {
-      arrived = !!desk.repo
-      arrive()
+    start = desk.begin(project, () => {
+      arrived = isKnown()
+      if (arrived) arrive()
     })
     desk.section = hello.panel === 'workflows' ? 'flows' : kept.section in TITLES ? kept.section : 'branches'
     if (project && !context && !onRun && kept.at?.project === project.id && kept.at.shown?.kind in PANES) desk.open(kept.at.shown, { tab: kept.at.tab, back: false, list: false })
     await start
     if (arrived && !onRun) return
-  }
+  } else if (!isKnown()) await start
   await arrive()
 }
 
@@ -327,14 +378,15 @@ const lively = () => desk.runs.some(({ state }) => state.live)
 let watched = 0
 const look = () => {
   if (!visible || !(every in EVERY) || !desk.project || !desk.repo) return
-  if (desk.shown?.kind === 'run' && Date.now() - watched > WATCHED) {
+  if (desk.shown?.kind === 'run' && !desk.trouble && Date.now() - watched > WATCHED) {
     watched = Date.now()
     desk.watch()
   }
-  if (desk.busy || Date.now() - desk.at < (lively() ? LIVELY : EVERY[every])) return
+  if (desk.busy || Date.now() - Math.max(desk.at, desk.tried) < Math.max(lively() ? LIVELY : EVERY[every], restOf(desk.trouble))) return
   desk.look()
 }
 setInterval(look, 3000)
+addEventListener('online', () => visible && desk.trouble && desk.refresh())
 // The bars of what runs grow while somebody looks.
 setInterval(() => visible && lively() && draw(), 5000)
 forge.on('visible.changed', (is) => {

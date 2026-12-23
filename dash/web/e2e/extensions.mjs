@@ -1356,7 +1356,13 @@ try {
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')
-  fail(`the pass stopped: ${error.stack ?? error}${where ? `\n    at ${where}` : ''}`)
+  // The words of an extension's page that shows are in a frame of its own. One that does not answer is let be.
+  const pages = await Promise.all((failurePage?.frames() ?? []).slice(1).map((frame) => Promise.race([
+    frame.evaluate(() => innerHeight > 200 && document.body.innerText.replace(/\s+/g, ' ').trim().slice(0, 2000)).catch(() => ''),
+    new Promise((done) => setTimeout(done, 2000)),
+  ])))
+  const told = [where && `at ${where}`, ...pages.filter(Boolean).map((words) => `in an extension's page: ${words}`)].filter(Boolean)
+  fail([`the pass stopped: ${error.stack ?? error}`, ...told].join('\n    '))
 } finally {
   await Promise.all(pictures)
   await browser.close()

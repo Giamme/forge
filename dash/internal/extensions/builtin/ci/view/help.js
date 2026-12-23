@@ -2,8 +2,8 @@
 import { html, render } from '../~kit/html.js'
 
 const PARTS = [
-  ['The list', [['1 2 3', 'Branches, runs, workflows'], ['/', 'Find something; in a log, find in the log'], ['Down', 'From there into what was found'], ['Esc', 'Empty that field, and once more to leave it'], ['J K', 'The next one, the one before'], ['Left Right', 'Fold a group, or open it'], ['Alt Left', 'Back to what was open before'], ['H', 'The overview'], ['R', 'Refresh'], ['Ctrl \\', 'Put the list away, or bring it back']]],
-  ['A run', [['[ ]', 'The tab before, the next tab'], ['L', 'Its log'], ['N P', 'The next job that failed, the one before']]],
+  ['The list', [['1 2 3', 'Branches, runs, workflows'], ['/', 'Find something, or paste the link of a run; in a log, find in the log'], ['Down', 'From there into what was found'], ['Esc', 'Empty that field, and once more to leave it'], ['J K', 'The next one, the one before'], ['Left Right', 'Fold a group, or open it'], ['Alt Left', 'Back to what was open before'], ['H', 'The overview'], ['R', 'Refresh'], ['Ctrl \\', 'Put the list away, or bring it back']]],
+  ['A run', [['[ ]', 'The tab before, the next tab'], ['L', 'Its log'], ['N P', 'The next reason it failed, the one before'], ['A', 'Ask the Mechanic why it failed'], ['M', 'Mend it in a run'], ['O', 'Open what shows on GitHub']]],
   ['A log', [['Enter', 'The next line with the words you look for'], ['Shift Enter', 'The one before'], ['N P', 'The next place where it went wrong, the one before'], ['F', 'Fold all steps, or open them'], ['Shift Down', 'Once a line is picked by its number, take the next one too'], ['Esc', 'Let go of the lines']]],
 ]
 const FIND = [
