@@ -123,7 +123,7 @@ export function RunActivity({ runs, now, days = 28, height = 72, day: kept, onDa
           {list.map((d, i) => (
             // A label each week, counted back from today, which has the last one.
             <span key={d.key} className="relative h-4 min-w-0 flex-1">
-              {i === days - 1 ? <span className="absolute right-0 whitespace-nowrap">today</span> : (days - 1 - i) % 7 === 0 ? <span className="absolute left-0 whitespace-nowrap">{shortDay(d.at)}</span> : null}
+              {i === days - 1 ? <span className="absolute right-0 whitespace-nowrap">Today</span> : (days - 1 - i) % 7 === 0 ? <span className="absolute left-0 whitespace-nowrap">{shortDay(d.at)}</span> : null}
             </span>
           ))}
         </div>

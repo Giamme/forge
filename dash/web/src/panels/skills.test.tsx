@@ -136,8 +136,8 @@ describe('Skills', () => {
     const list = await screen.findByRole('listbox', { name: 'Installed skills' })
     const groups = within(list).getAllByRole('group')
     expect(groups.map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
-      '~/.claude/skills2no harness reads it',
-      '~/notes1no harness reads it',
+      '~/.claude/skills2No harness reads it',
+      '~/notes1No harness reads it',
     ])
     const tdd = option(/^test-driven-development/)
     // a cell for each harness on PATH: grok is not, so what it would do is not here

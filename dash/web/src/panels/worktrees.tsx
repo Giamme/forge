@@ -22,6 +22,7 @@ import { useRuns } from '@/lib/live'
 import { sameFolder } from '@/lib/projects'
 import { ago, useNow } from '@/lib/time'
 import { cn, shellWord } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { terminalFor } from '@/workbench/terminal-for'
 import { Bar, Choices, Copy, Foot } from './library-parts'
@@ -227,7 +228,7 @@ function RemovalSummary({ state, view }: { state: CommandState; view: WorktreesV
       {lines.map((line) => (
         <li key={line.path} className={cn('flex flex-col', line.status === 'removed' ? 'text-ink' : 'text-warn-ink')}>
           <span className="font-mono text-[12px] wrap-anywhere">{line.path}</span>
-          <span className="mono-meta">{line.reason ? `${line.status} (${line.reason})` : line.status}</span>
+          <span className="mono-meta">{upper(line.reason ? `${line.status} (${line.reason})` : line.status)}</span>
         </li>
       ))}
     </ul>
@@ -297,7 +298,7 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
       sortFn: 'basic',
       cell: ({ row: { original: w } }) => {
         const why = view.blockReason(w)
-        const tip = [w.note, why && why !== view.label(w.status) ? `cannot be removed: ${why}` : null].filter(Boolean).join('\n')
+        const tip = [w.note, why && why !== view.label(w.status) ? `It cannot be removed: ${why}` : null].filter(Boolean).join('\n')
         return (
           <span className="flex" title={tip || undefined}>
             <WorktreeState view={view} row={w} />

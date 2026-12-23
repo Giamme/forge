@@ -255,7 +255,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 }
 
 function Version({ found, report, skipped }: { found: Found; report: Report; skipped?: string }) {
-  if (found.state === 'missing') return <span className="text-muted-foreground">not installed</span>
+  if (found.state === 'missing') return <span className="text-muted-foreground">Not installed</span>
   const newest = newestOf(report, found.id, skipped)
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink">

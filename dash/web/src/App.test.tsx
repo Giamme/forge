@@ -149,7 +149,7 @@ describe('App', () => {
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now() - 125_000 } }))
     act(() => ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, data_server: { ...STATUS.data_server, state: 'starting' } } }))
     expect(bar).toHaveTextContent('forge data starting')
-    expect(bar).toHaveTextContent('read 2 min ago')
+    expect(bar).toHaveTextContent('Read 2 min ago')
   })
 
   it('answers the workbench keys', async () => {
@@ -230,7 +230,7 @@ describe('App', () => {
     fireEvent.click(areaOn('Settings'))
     // The page's code is read when it is first opened, which takes a busy computer more than a second.
     const about = await screen.findByRole('region', { name: 'About' }, { timeout: 4000 })
-    expect(about).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
+    expect(about).toHaveTextContent('forge 0.24/opt/forgeFound on PATH')
   })
 
   it('shows a banner over the workbench while the data server is down', async () => {

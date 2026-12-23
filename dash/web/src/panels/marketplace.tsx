@@ -108,7 +108,7 @@ function Card({ entry, found, picked, onShow, onInstall }: { entry: CatalogueEnt
         <button type="button" aria-pressed={picked} onClick={onShow} className="cursor-pointer rounded-small text-left text-[14px] font-semibold text-ink-strong after:absolute after:inset-0">
           {entry.id}
         </button>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{installed ? (found?.version ?? 'installed') : 'not installed'}</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{installed ? (found?.version ?? 'Installed') : 'Not installed'}</span>
         <Button size="sm" variant="outline" aria-label={`${installed ? 'Manage' : 'Install'} ${entry.id}`} onClick={installed ? onShow : onInstall} className="relative z-10 flex-none">
           {installed ? 'Manage' : 'Install'}
         </Button>

@@ -269,7 +269,7 @@ function SkillList({
             </span>
             <span className="mono-meta text-muted-foreground">{group.skills.length}</span>
             <span className="flex-1" />
-            <span className="truncate mono-meta text-muted-foreground">{group.readers.length ? `read by ${group.readers.join(', ')}` : 'no harness reads it'}</span>
+            <span className="truncate mono-meta text-muted-foreground">{group.readers.length ? `Read by ${group.readers.join(', ')}` : 'No harness reads it'}</span>
           </div>
           {group.skills.map((entry) => {
             const selected = entry === current

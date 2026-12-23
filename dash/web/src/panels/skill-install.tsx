@@ -117,7 +117,7 @@ function Install({
         <input type="checkbox" checked={force} onChange={(e) => choose(entry.name, { force: e.target.checked })} className="mt-0.5 accent-[var(--fd-route)]" />
         <span>
           Replace folders installed by hand too
-          <span className="block mono-meta text-muted-foreground">what is in them now is lost; the dry run names them</span>
+          <span className="block mono-meta text-muted-foreground">What is in them now is lost. The dry run names them.</span>
         </span>
       </label>
       <section className="border-t border-rule px-3 py-2.5">
