@@ -1,8 +1,8 @@
 // fonts.js: the board's typefaces among its assets, each drawn in itself. A press sets what is picked in one.
 import { html, repeat } from '../~kit/html.js'
-import { addFonts, dropFont, facesSay, firstOf, fontsOf, isFontUsed, looseFonts, valueOf } from '../doc/fonts.js'
+import { addFonts, askedFor, dropFont, facesSay, firstOf, fontsOf, isFontUsed, looseFonts, valueOf } from '../doc/fonts.js'
 import { setToken } from '../doc/tokens.js'
-import { keepFiles } from './files.js'
+import { askFiles, keepFiles } from './files.js'
 
 export const FONTS = '.woff2,.woff,.ttf,.otf'
 
@@ -22,6 +22,28 @@ function sampleOf(board, { faces }) {
 function offOf({ weight, style }) {
   const [least, most = least] = weight.split(/\s+/).map((one) => parseInt(one, 10) || 400)
   return Math.max(least - 400, 400 - most, 0) + (/italic|oblique/.test(style) ? 1000 : 0)
+}
+
+// isHere says whether this computer has a typeface: words set in it are not as wide as in what would stand in for it.
+// The app's own typefaces need not be loaded yet to be here.
+const PLAIN = ['monospace', 'serif']
+let pen
+function isHere(family) {
+  pen ??= document.createElement('canvas').getContext('2d')
+  const wide = (font) => ((pen.font = `72px ${font}`), pen.measureText('mmmwwwiiillljjj0123').width)
+  return !pen?.measureText || [...(document.fonts ?? [])].some((face) => firstOf(face.family) === family) || PLAIN.some((other) => wide(`${JSON.stringify(family)}, ${other}`) !== wide(other))
+}
+
+const hasFile = (board, { faces }) => faces.some(({ path }) => !path || board.assets.some((asset) => asset.path === path))
+
+// missing are the typefaces that the board asks for and nobody has, neither its folder nor this computer:
+// [{family, shows, file}], shows what its words are set in instead, and file the one that a stylesheet names for it.
+export function missing(board) {
+  const fonts = fontsOf(board)
+  const own = new Set(fonts.filter((font) => hasFile(board, font)).map(({ family }) => family))
+  return [...askedFor(board)]
+    .filter(([family]) => !own.has(family) && (fonts.some((font) => font.family === family) || !isHere(family)))
+    .map(([family, others]) => ({ family, shows: others.find((other) => own.has(other) || isHere(other)) ?? null, file: fonts.find((font) => font.family === family)?.faces[0].path ?? null }))
 }
 
 // valueFor is what an element says to have a typeface: the token that is this one, or its name.
@@ -52,15 +74,15 @@ function setUp(studio, paths, more = () => {}) {
   return families
 }
 
-// fontRows are the rows of the list: the board's typefaces, then the files no page knows of.
+// fontRows are the rows of the list: the board's typefaces, then the files no page knows of, then what has no file.
 export function fontRows(studio, says) {
   const { board, readOnly } = studio
-  const rows = [...fontsOf(board).map((font) => ({ ...font, id: font.family })), ...looseFonts(board).map((font) => ({ ...font, id: `loose ${font.family}`, loose: true }))].filter(({ family }) => says(family))
+  const rows = [...fontsOf(board).filter((font) => hasFile(board, font)).map((font) => ({ ...font, id: font.family })), ...looseFonts(board).map((font) => ({ ...font, id: `loose ${font.family}`, loose: true })), ...missing(board).map((font) => ({ ...font, id: `gone ${font.family}`, gone: true, faces: [] }))].filter(({ family }) => says(family))
   if (!rows.length) return null
   return html`<div class="faces">
     ${repeat(rows, ({ id }) => id, (font) => {
       const sample = sampleOf(board, font)
-      const about = font.loose ? 'not set up' : facesSay(font)
+      const about = font.gone ? 'no file here' : font.loose ? 'not set up' : facesSay(font)
       return html`<button type="button" class="face" ?disabled=${readOnly} @click=${(event) => press(studio, font, event)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), menu(studio, font, event))}>
         <span style=${sample ? `font-family: ${sample}` : ''}>${font.family}</span> <small>${about}</small>
       </button>`
@@ -70,11 +92,13 @@ export function fontRows(studio, says) {
 
 // press sets what is picked in a typeface. With nothing picked, it says what else can be done with it.
 function press(studio, font, event) {
+  if (font.gone) return askFiles(FONTS, (files) => studio.attempt(() => bringFonts(studio, files)))
   if (font.loose || !studio.styled.length) return menu(studio, font, event.currentTarget)
   return studio.attempt(() => studio.style(`Set it in ${font.family}`, { 'font-family': valueFor(studio, font.family) }))
 }
 
 function menu(studio, font, at) {
+  if (font.gone) return studio.bridge.menu(at, [{ title: 'Bring its file', icon: 'plus', disabled: studio.readOnly, run: () => press(studio, font) }])
   const { board, bridge, readOnly, tokens } = studio
   const { family, faces, loose } = font
   const act = (title, work) => () => studio.attempt(() => studio.act(title, work))

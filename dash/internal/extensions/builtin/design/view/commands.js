@@ -8,7 +8,7 @@ import { elements, value } from '../doc/markup.js'
 import { onElement, rulesOf, said } from '../doc/style.js'
 import { boxed, free, shown, unboxed } from './boxes.js'
 import { copy, hasCopied, isForeign, paste } from './clipboard.js'
-import { edit, make } from './copies.js'
+import { canMake, edit, hasAlike, make, pickAlike } from './copies.js'
 import { editable, tops } from './studio.js'
 
 export const PRESETS = [
@@ -255,6 +255,7 @@ export const COMMANDS = [
   { id: 'none', title: 'Pick what it stands in', keys: 'Escape', also: 'Shift Enter', when: on.any, run: up },
   { id: 'into', title: 'Go into it, or edit its words', keys: 'Enter', when: on.any, run: down },
   { id: 'next', title: 'Pick the next one', keys: 'Tab', when: on.any, run: (s) => next(s, 1) },
+  { id: 'alike', title: 'Pick all like it', icon: 'square-stack', keys: 'Ctrl Alt A', when: hasAlike, run: pickAlike },
   { id: 'before', title: 'Pick the one before', keys: 'Shift Tab', when: on.any, run: (s) => next(s, -1) },
   { id: 'group', title: 'Group', icon: 'group', keys: 'Ctrl G', when: writes(on.movable), run: (s) => boxed(s) },
   { id: 'ungroup', title: 'Ungroup', icon: 'ungroup', keys: 'Ctrl Shift G', when: writes((s) => s.items.length > 0 && s.items.every((item) => elements(item.node).length)), run: unboxed },
@@ -264,7 +265,7 @@ export const COMMANDS = [
   { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', also: '[', when: writes(on.movable), run: (s) => order(s, -1) },
   { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', when: writes(on.movable), run: (s) => order(s, 1, { far: true }) },
   { id: 'bottom', title: 'Send to the back', keys: 'Ctrl Shift [', when: writes(on.movable), run: (s) => order(s, -1, { far: true }) },
-  { id: 'component', title: 'Make it a component', icon: 'diamond-plus', keys: 'Ctrl Alt K', when: writes((s) => !!s.one?.node.parent && s.one.node !== s.one.page.body && value(s.one.node, 'data-component') === null), run: make },
+  { id: 'component', title: 'Make it a component', icon: 'diamond-plus', keys: 'Ctrl Alt K', when: writes(canMake), run: make },
   { id: 'original', title: 'Edit the component', icon: 'component', when: writes((s) => !!s.one && !!value(s.one.node, 'data-component')), run: (s) => edit(s, value(s.one.node, 'data-component')) },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'Ctrl Shift H', when: writes(on.items), run: (s) => hide(s) },
   { id: 'lock', title: 'Lock or unlock', icon: 'lock', keys: 'Ctrl Shift L', when: writes(on.items), run: (s) => lock(s) },

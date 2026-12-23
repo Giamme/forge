@@ -1,5 +1,5 @@
 // Which board shows: an answer that comes late takes nobody away from where they went since.
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
@@ -7,13 +7,15 @@ import { fakeBridge, serveFiles } from './fake-bridge.js'
 vi.stubGlobal('IntersectionObserver', class { observe() {} }) // jsdom has none, and the list makes its own at once
 const { Boards } = await import('../../../internal/extensions/builtin/design/view/boards.js')
 
+let project
 let studio
 let slow // what the disk waits for before it answers
 
 beforeEach(async () => {
   serveFiles()
   slow = null
-  const { bridge } = fakeBridge({})
+  project = fakeBridge({})
+  const { bridge } = project
   for (const title of ['Tea', 'Coffee']) await newBoard(bridge, { title, about: '', frame: { title: 'Home', width: 390, height: 844 } })
   const held = (method) => async (...of) => {
     const wait = slow
@@ -84,4 +86,71 @@ it('gets another name, whether it is open or not, and keeps its folder', async (
   expect(studio.boards.map(({ name, title }) => `${name}: ${title}`).sort()).toEqual(['coffee: Long coffee', 'tea: Green tea'])
   expect(await studio.undo()).toBeTruthy()
   expect(studio.board.title).toBe('Tea')
+})
+
+describe('whose folder goes while it is open', () => {
+  const away = () => project.bridge.files.remove({ path: 'tea' })
+  const page = () => {
+    const boards = new Boards(studio, document.createElement('div'), { open: (name) => studio.open(name) })
+    boards.draw()
+    return boards.el
+  }
+  // follow has the page look at the folder, and the moment go by after which it looks again.
+  const follow = async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const done = studio.follow()
+    await vi.advanceTimersByTimeAsync(1000)
+    vi.useRealTimers()
+    return done
+  }
+  beforeEach(async () => {
+    project.put('tea/assets/cup.png', new Uint8Array([1]))
+    await studio.list()
+    await studio.open('tea')
+    studio.onback = vi.fn()
+  })
+
+  it('stays where it is while git writes it anew', async () => {
+    const { trash } = await away()
+    const followed = follow()
+    await project.bridge.files.restore({ path: 'tea', trash })
+    await followed
+    expect(studio.board.name).toBe('tea')
+    expect(studio.lost).toBe(null)
+  })
+  it('closes, says so, and opens again once it is back', async () => {
+    const { trash } = await away()
+    await follow()
+    expect(studio.board).toBe(null)
+    expect(page().textContent).toContain('The folder of Tea is gone: it was deleted, or another branch is checked out.')
+    expect(page().querySelectorAll('article')).toHaveLength(1)
+    await project.bridge.files.restore({ path: 'tea', trash })
+    await studio.list()
+    expect(studio.onback).toHaveBeenCalledWith('tea')
+    expect(studio.lost).toBe(null)
+  })
+  it('leaves a person alone who went to another board meanwhile', async () => {
+    const { trash } = await away()
+    await follow()
+    await studio.open('coffee')
+    await project.bridge.files.restore({ path: 'tea', trash })
+    await studio.list()
+    expect(studio.onback).not.toHaveBeenCalled()
+  })
+  it('is not written in part by a change or an undo, and can be put back as it was held', async () => {
+    const { board } = studio
+    await board.change('Say what it is about', 'You', (draft) => draft.set(null, { about: 'For who drinks tea' }))
+    await away()
+    await expect(board.change('Rename', 'You', (draft) => draft.set(null, { name: 'Green tea' }))).rejects.toThrow('tea has no board.json')
+    await expect(board.undo()).rejects.toThrow('tea has no board.json')
+    expect(project.paths().filter((path) => path.startsWith('tea/'))).toEqual([])
+    await follow()
+    studio.bridge.ui.toast = vi.fn(async () => {})
+    page().querySelector('.gone button').click()
+    await vi.waitFor(() => expect(studio.bridge.ui.toast).toHaveBeenCalled())
+    expect(studio.bridge.ui.toast.mock.calls[0][0].title).toBe('Green tea is back without assets/cup.png')
+    expect(studio.board.title).toBe('Green tea')
+    expect(studio.board.frames).toHaveLength(1)
+    expect((await studio.undo()).title).toBe('Say what it is about')
+  })
 })

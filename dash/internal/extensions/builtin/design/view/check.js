@@ -2,10 +2,12 @@
 // read on their ground, things that stick out or are too small to press, pictures and pages that are not
 // there. The board's pane shows it, and an AI asks for it.
 import { rgba } from '../~kit/controls.js'
+import { isTorn } from '../doc/board.js'
 import { componentsOf, nameIn } from '../doc/components.js'
-import { labelOf, linksOf, nameOf, within } from '../doc/edit.js'
+import { labelled, labelOf, linksOf, nameOf, within } from '../doc/edit.js'
 import { attr, elements, find, inside, isText, value, walk } from '../doc/markup.js'
 import { rawColors, tokensOf } from '../doc/tokens.js'
+import { missing } from './fonts.js'
 
 const TARGET = 24 // px a thing to press is at least, each way (WCAG 2.2, 2.5.8)
 const TINY = 11 // px under which type is hard to read
@@ -17,7 +19,11 @@ const once = (work, done = new Map()) => (of) => {
   return done.get(of)
 }
 const colour = once(rgba)
-const mix = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]))
+// over is one colour laid on another, each as [red, green, blue, how solid it is].
+function over(top, under) {
+  const solid = top[3] + under[3] * (1 - top[3])
+  return solid ? [...[0, 1, 2].map((i) => (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / solid), solid] : [0, 0, 0, 0]
+}
 const light = (rgb) => {
   const [r, g, b] = rgb.map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4))
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -30,29 +36,48 @@ export function contrast(a, b) {
 
 const holds = (a, b) => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.width >= b.x + b.width - 1 && a.y + a.height >= b.y + b.height - 1
 
-// groundOf is the colour behind the words of an element; null when a picture is there, or something that lies
-// under it without holding it. boxOf(el) is the box of an element of the page.
-function groundOf(view, key, boxOf) {
-  const layers = []
-  const box = view.box(key)
-  for (let el = view.el(key); el && el !== view.view; el = el.parentElement) {
-    const style = getComputedStyle(el)
-    if (style.backgroundImage !== 'none') return null
-    const color = colour(style.backgroundColor)
-    if (color?.[3]) layers.push(color)
-    if (color?.[3] === 1) break
-    if (/^(absolute|fixed)$/.test(style.position)) return null
+const solid = (el) => {
+  const said = parseFloat(getComputedStyle(el).opacity)
+  return Number.isFinite(said) ? said : 1
+}
+
+// eye sees the words of the elements of a view: seen(key, color) is [their colour as it shows, the one behind them],
+// with how faint an element and those around it are. It is null when a picture is behind them, or something that lies
+// under them without holding them, and when they do not show at all.
+function eye(view) {
+  const boxOf = once((el) => (view.keyOf(el) ? view.box(view.keyOf(el)) : null))
+  const isFaint = once((el) => !!el && el !== view.view && (solid(el) < 1 || isFaint(el.parentElement)))
+  const covered = (el, box) => {
+    if (/^(absolute|fixed)$/.test(getComputedStyle(el).position)) return true
     for (let other = el.previousElementSibling; other; other = other.previousElementSibling) {
       const under = boxOf(other)
-      if (under && holds(under, box)) return null
+      if (under && holds(under, box)) return true
     }
+    return false
   }
-  if (layers.at(-1)?.[3] !== 1) {
-    const paint = getComputedStyle(view.paint)
-    if (paint.backgroundImage !== 'none') return null
-    layers.push(colour(paint.backgroundColor), colour(getComputedStyle(view.ground).backgroundColor))
+  return (key, color) => {
+    const box = view.box(key)
+    let [ink, ground, shows] = [color, [0, 0, 0, 0], 1]
+    const lie = (paint) => paint?.[3] && ([ink, ground] = [over(ink, paint), over(ground, paint)])
+    for (let el = view.el(key); el && el !== view.view; el = el.parentElement) {
+      if (ground[3] < 1) {
+        const style = getComputedStyle(el)
+        if (style.backgroundImage !== 'none') return null
+        lie(colour(style.backgroundColor))
+      }
+      const faint = solid(el)
+      if (faint < 1) [ink, ground, shows] = [[...ink.slice(0, 3), ink[3] * faint], [...ground.slice(0, 3), ground[3] * faint], shows * faint]
+      if (ground[3] < 1 && covered(el, box)) return null
+      if (ground[3] === 1 && !isFaint(el.parentElement)) break
+    }
+    if (shows < 0.05) return null
+    if (ground[3] < 1) {
+      const paint = getComputedStyle(view.paint)
+      if (paint.backgroundImage !== 'none') return null
+      for (const one of [colour(paint.backgroundColor), colour(getComputedStyle(view.ground).backgroundColor), [255, 255, 255, 1]]) lie(one)
+    }
+    return [ink, ground]
   }
-  return layers.reduceRight((under, layer) => mix(layer, under), [255, 255, 255])
 }
 
 const isShown = (view, key) => {
@@ -61,24 +86,28 @@ const isShown = (view, key) => {
 }
 const says = (page, node) => node.children.some((child) => child.type === 'text' && /[\p{L}\p{N}]/u.test(page.text.slice(child.start, child.end)))
 const isOff = (node) => value(node, 'disabled') !== null || value(node, 'aria-disabled') === 'true'
+// isEmptyField says that a field shows its hint.
+const isEmptyField = (page, node) => /^(input|textarea)$/.test(node.tag) && !!value(node, 'placeholder')?.trim() && !value(node, 'value') && !says(page, node)
 
 // The checks of one page as it is drawn: each answers [{key, title, text, grave, same}]; same puts what is the
 // same thing over and over together.
 const CHECKS = {
   words({ view, page, nodes }) {
     const found = []
-    const boxOf = once((el) => (view.keyOf(el) ? view.box(view.keyOf(el)) : null))
+    const seen = eye(view)
     for (const node of nodes) {
-      if (!says(page, node) || !isShown(view, node.key) || isOff(node) || (node.parent && isOff(node.parent))) continue
-      const style = view.style(node.key)
+      const hint = isEmptyField(page, node)
+      if ((!hint && !says(page, node)) || !isShown(view, node.key) || isOff(node) || (node.parent && isOff(node.parent))) continue
+      const style = hint ? view.hint(node.key) : view.style(node.key)
       const size = parseFloat(style.fontSize)
       if (size < TINY) found.push({ key: node.key, title: `Type of ${round(size)} px`, text: `Under ${TINY} px it is hard to read.`, same: `size ${size}` })
-      const ink = colour(style.color)
-      const ground = ink?.[3] && groundOf(view, node.key, boxOf)
+      const color = colour(style.color)
+      const [ink, ground] = (color?.[3] && seen(node.key, color)) || []
       if (!ground) continue
-      const got = contrast(mix(ink, ground), ground)
+      const got = contrast(ink, ground)
       const least = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5
-      if (got < least) found.push({ key: node.key, title: 'Hard to read', text: `The contrast with its ground is ${round(got)} to 1; ${least} to 1 is the least.`, grave: got < 3, same: `${style.color} ${ground}` })
+      const what = hint ? 'The hint in it: the contrast' : 'The contrast'
+      if (got < least) found.push({ key: node.key, title: 'Hard to read', text: `${what} with its ground is ${round(got)} to 1; ${least} to 1 is the least.`, grave: got < 3, same: `${hint} ${[...ink, ...ground].map(Math.round)}` })
     }
     return found
   },
@@ -130,7 +159,7 @@ const CHECKS = {
     return nodes.flatMap((node) => {
       if (node.tag === 'img' && !attr(node, 'alt')) return [{ key: node.key, title: 'A picture without words', text: 'Say in alt what it shows, or leave alt empty when it only decorates.', same: 'alt' }]
       if (!/^(input|select|textarea)$/.test(node.tag) || /^(hidden|submit|button|reset|image)$/.test(value(node, 'type') ?? '')) return []
-      const named = ['aria-label', 'aria-labelledby', 'title'].some((name) => value(node, name)) || labelOf(page, node)
+      const named = ['aria-label', 'aria-labelledby', 'title'].some((name) => value(node, name)) || labelled(page, node)
       return named ? [] : [{ key: node.key, title: 'A field without a label', text: 'A hint in it is no label: it goes when somebody types.', same: 'label' }]
     })
   },
@@ -214,11 +243,13 @@ export function checkBoard(board) {
   const found = []
   const say = (title, text, more = {}) => found.push({ frame: null, key: null, keys: [], kind: 'board', title, text, grave: false, name: '', ...more })
   if (board.problem) say('board.json does not read right', board.problem, { grave: true })
+  for (const [path, text] of board.texts) if (path !== 'board.json' && isTorn(text)) say('A merge conflict', `Git left both versions of a place in ${path}, between <<<<<<< and >>>>>>>. Keep one of them.`, { grave: true, frame: board.frames.find(({ file }) => file === path)?.id ?? null })
   const { path } = tokensOf(board)
   const raw = rawColors(board)
   const times = raw.reduce((sum, one) => sum + one.n, 0)
   if (path && times) say('Colours without a name', `Written out although the board has tokens: ${raw.slice(0, 4).map(({ color, n }) => `${color}${n > 1 ? ` (${n} times)` : ''}`).join(', ')}${raw.length > 4 ? ` and ${raw.length - 4} more` : ''}.`, { tab: 'tokens' })
   if (!path && times > 3) say('No tokens', 'Give the colours and sizes names, and a change of one changes every screen.', { tab: 'tokens' })
+  for (const { family, shows, file } of missing(board)) say(`${family} is not here`, `${file ? `${file} is not in the board’s folder` : 'Neither the board nor this computer has this typeface'}: its words show in ${shows ?? 'another'} instead. The board needs its font file.`, { tab: 'assets' })
   const { frames } = board
   const over = frames.find((a, i) => frames.some((b, j) => j > i && a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height))
   if (over) say('Frames lie over each other', `Move ${over.title || over.id} apart from the ones it covers.`, { frame: over.id })

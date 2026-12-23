@@ -58,16 +58,23 @@ const wordsIn = (page, node) => node.children.filter((child) => child.type === '
 const shape = (page, node) => node.children.filter((child) => child.type === 'element' || wordsIn(page, node).includes(child)).map((child) => child.tag ?? '#').join(' ')
 
 // follow writes a component's markup anew for a copy. What the copy says otherwise than the component did
-// before (was, when it is known) is its own, and stays.
+// before (was, when it is known) is its own, and stays. A drawing is one thing: a copy with another keeps it whole.
 function follow(markup, was, from, copy) {
   let made = Page.of(markup)
   const before = was && Page.of(was)
+  const flat = (page, node) => outer(page.text, node).replace(/\s+/g, ' ')
   const meet = (key, other, old, top) => {
     const node = () => made.node(key)
-    for (const name of [...OWN, ...(top ? ['id', 'data-name'] : [])]) {
+    if (other.tag === 'svg' && !top) {
+      if (!old || flat(from, other) !== flat(before, old)) made = made.edit(replace(made.text, node(), outer(from.text, other)))
+      return
+    }
+    const names = [...OWN, ...(top ? ['id', 'data-name'] : [])]
+    for (const name of names) {
       const [mine, theirs] = [attr(other, name), old && attr(old, name)]
       if (old ? mine?.value !== theirs?.value : mine) made = made.edit(setAttr(made.text, node(), name, mine ? mine.value : null))
     }
+    if (old) for (const { name, value: to } of other.attrs) if (!/^(class|data-component)$/.test(name) && !names.includes(name) && value(old, name) !== to) made = made.edit(setAttr(made.text, node(), name, to))
     const more = classes(other).filter((name) => !classes(node()).includes(name) && (old ? !classes(old).includes(name) : top))
     if (more.length) made = made.edit(setAttr(made.text, node(), 'class', [...classes(node()), ...more].join(' ')))
     if (isText(made.text, node()) && isText(from.text, other) && shape(from, other) !== (old ? shape(before, old) : shape(made, node()))) {
@@ -87,6 +94,15 @@ function follow(markup, was, from, copy) {
   }
   meet(elements(made.root)[0].key, copy, before && elements(before.root)[0], true)
   return made.text
+}
+
+// become makes an element that is built like a component a copy of it. was is what the component was made of: what the
+// element says otherwise is its own.
+export function become(draft, file, key, name, was) {
+  const now = draft.page(file)
+  const node = now.node(key)
+  draft.edit(file, replace(now.text, node, follow(markupOf(componentsOf(draft).find((c) => c.name === name)), was, now, node)))
+  linkSheet(draft, file, SHEET)
 }
 
 // refresh has the copies of a component follow it, and answers how many said something else before.

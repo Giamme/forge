@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { copyBoard, dropBoard, newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
+import { copyBoard, dropBoard, looksOf, newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { Board, boardsOf } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { goalOf } from '../../../internal/extensions/builtin/design/doc/goal.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
@@ -42,6 +42,22 @@ it('copies a board with all its files under another name', async () => {
   expect((await boardsOf(project.bridge)).map((one) => one.title).sort()).toEqual(['Coffee', 'Tea'])
   expect(project.has('coffee/assets/cup.png')).toBe(true)
   expect(project.text('coffee/tokens.css')).toBe(project.text('tea/tokens.css'))
+})
+
+it('looks like another board from the start: its tokens, and the typefaces they name', async () => {
+  project.put('tea/board.json', JSON.stringify({ forge_design_board: 1, name: 'Tea', tokens: 'styles/tokens.css', frames: [] }))
+  project.put('tea/styles/tokens.css', ':root { --ink: #111; --paper: url(../assets/paper.png); }\n@font-face { font-family: "Fraunces"; src: url("../assets/Fraunces.woff2"), url("https://fonts.example/f.woff2"); }\n')
+  project.put('tea/assets/Fraunces.woff2', new Uint8Array([1, 2, 3]))
+  project.put('tea/assets/other.png', new Uint8Array([4]))
+  const asked = []
+  const looks = await looksOf(await Board.open(project.bridge, 'tea'), async (path) => (asked.push(path), new Uint8Array([1, 2, 3])))
+  expect(asked).toEqual(['assets/Fraunces.woff2'])
+  await newBoard(project.bridge, { title: 'Coffee', ...looks })
+  expect(project.text('coffee/tokens.css')).toBe(':root { --ink: #111; --paper: url("assets/paper.png"); }\n@font-face { font-family: "Fraunces"; src: url("assets/Fraunces.woff2"), url("https://fonts.example/f.woff2"); }\n')
+  expect(project.has('coffee/assets/Fraunces.woff2')).toBe(true)
+  expect(project.has('coffee/assets/other.png')).toBe(false)
+  project.put('tea/styles/tokens.css', '')
+  await expect(looksOf(await Board.open(project.bridge, 'tea'), async () => null)).rejects.toThrow('Tea has no tokens to take')
 })
 
 it('takes a board away and puts it back', async () => {

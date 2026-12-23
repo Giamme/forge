@@ -157,9 +157,10 @@ const longs = (decl) => css.expand(decl.name, decl.value)
 // moved are the rules of the page's own that dress nothing else there: {sheet, n, left}, with the selectors in left that
 // find nothing now. motion is the movements that the rules name.
 // tags: false has what the page itself says of tags alone be the elements' own.
-export function dressing(view, nodes, { tags = true } = {}) {
+export function dressing(view, nodes, { tags = true, kin = [] } = {}) {
   const all = nodes.flatMap((node) => [...walk(node)]).filter((node) => node.type === 'element')
   const numbers = new Map(all.map((node, i) => [view.el(node.key), i]))
+  const near = new Set(kin.flatMap((node) => [...walk(node)]).filter((node) => node.type === 'element').map((node) => view.el(node.key)))
   // What they are with nothing around them: no selector names the tag that holds them.
   const apart = document.createElement('design-apart')
   const twins = new Map()
@@ -183,7 +184,7 @@ export function dressing(view, nodes, { tags = true } = {}) {
       const named = isNamed(text)
       const anywhere = hits.length && (named || tags || path || !isTag(text)) ? find(apart, base).map((el) => twins.get(el)) : []
       const goes = named || (path && !tags) ? anywhere : anywhere.filter((i) => !roots.has(i))
-      return { text, base, state, named, hits, others: found.length - hits.length, goes }
+      return { text, base, state, named, hits, others: found.filter((el) => !numbers.has(el) && !near.has(el)).length, goes }
     })
     const go = new Set(parts.flatMap((part) => part.goes))
     for (const { text, base, state, hits, goes } of parts) for (const at of hits) if (!go.has(at) || goes.includes(at)) worn[at].push({ text, base, state, wraps, decls, goes: go.has(at), weight: css.weight(text) })

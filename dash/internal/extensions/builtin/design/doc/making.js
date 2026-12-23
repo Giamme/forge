@@ -4,8 +4,8 @@
 import { inCss, inHtml, leads } from './addresses.js'
 import * as css from './css.js'
 import { slug, unique } from './board.js'
-import { componentsOf, fileOf, PLACE } from './components.js'
-import { around, classesIn, dressing, lasts, moves, renamed, written } from './dress.js'
+import { become, componentsOf, fileOf, PLACE } from './components.js'
+import { around, classesIn, dressing, find, lasting, lasts, moves, renamed, rulesIn, written } from './dress.js'
 import { unlocked } from './edit.js'
 import { linkSheet, SHEET } from './links.js'
 import { classes, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
@@ -30,14 +30,15 @@ const asText = (decls) => decls.map((decl) => `${decl.name}: ${written(decl)}`).
 // last keeps of declarations of the same thing the one that holds.
 const last = (decls) => [...new Map(decls.map((decl) => [decl.name, decl])).values()]
 
-// makeComponent makes an element of a frame a component, and the element its first copy. It answers the component's
-// name.
-export function makeComponent(draft, view, key, title) {
+// makeComponent makes an element of a frame a component, and the element its first copy. kin are the keys of others on the
+// page that are built like it (alike.js) and become copies too. It answers the component's name.
+export function makeComponent(draft, view, key, title, kin = []) {
   const { file, page: from } = view
   const node = from.node(key)
+  const like = kin.map((one) => from.node(one))
   const taken = componentsOf(draft).map((one) => one.name)
   const name = unique(slug(title, 40) || 'component', (n) => taken.includes(n))
-  const { rules, own, moved, motion } = dressing(view, [node], { tags: false })
+  const { rules, own, moved, motion } = dressing(view, [node], { tags: false, kin: like })
   const mine = rules.filter((rule) => !rule.path)
   const used = classNames(draft)
   const fresh = (base) => {
@@ -49,7 +50,7 @@ export function makeComponent(draft, view, key, title) {
   const made = Page.of(outer(from.text, node))
   const isCopy = (at) => at.type === 'element' && at.parent.type === 'element' && (value(at, 'data-component') !== null || isCopy(at.parent))
   const all = [...walk(made.root)].filter(isElement).map((n, i) => ({ node: n, top: !i, copy: isCopy(n), names: classes(n) }))
-  const others = elsewhere(draft, file, node)
+  const others = elsewhere(draft, file, [node, ...like])
   const names = namesFor({ all, mine, rules, others }, name, fresh)
   for (const one of all) if (!one.copy) one.names = one.names.flatMap((it) => names.get(it) ?? [it])
   const [root] = all
@@ -106,7 +107,10 @@ export function makeComponent(draft, view, key, title) {
   linkSheet(draft, file, SHEET)
   const now = draft.page(file)
   draft.edit(file, replace(now.text, now.node(key), copy))
-  for (const rule of [...moved].reverse()) drop(draft.sheet(file, rule.sheet.node), rule)
+  for (const one of kin) become(draft, file, one, name, outer(from.text, node))
+  const marks = marksOf(view, node, like, names)
+  for (const rule of [...moved, ...marks.filter((one) => one.left)].sort((a, b) => b.n - a.n)) drop(draft.sheet(file, rule.sheet.node), rule)
+  for (const { selector, decls, wraps } of marks) addRule(draft, file, selector, Object.fromEntries(decls.map((decl) => [decl.name, written(decl)])), null, wraps)
   return name
 }
 
@@ -129,16 +133,36 @@ function namesFor({ all, mine, rules, others }, name, fresh) {
   return names
 }
 
-// elsewhere are the classes that are worn or named on a board outside an element: on the pages, and in what every page
-// says itself but its own.
-function elsewhere(draft, file, node) {
+// marksOf are the rules of the page that dress only some of those built like a component, as one that is late, and name
+// classes that got other names: {selector, decls, wraps} by the new ones, and {sheet, n, left} of the old ones where nothing
+// else on the page is dressed by them.
+function marksOf(view, node, like, names) {
+  if (!like.length || !names.size) return []
+  const elsOf = (nodes) => new Set(nodes.flatMap((one) => [...walk(one)]).filter(isElement).map((one) => view.el(one.key)))
+  const [first, theirs] = [elsOf([node]), elsOf(like)]
+  return rulesIn(view.sheets, view.file).flatMap(({ path, sheet, n, selector, wraps, decls }) => {
+    if (path) return []
+    const parts = css.split(selector).map((text) => {
+      const found = find(view.root, lasting(text).text)
+      return { text, mark: classesIn(text).some((it) => names.has(it)) && found.some((el) => theirs.has(el)) && !found.some((el) => first.has(el)), alone: found.every((el) => theirs.has(el)) }
+    })
+    const marks = parts.filter((part) => part.mark)
+    if (!marks.length) return []
+    const said = marks.map(({ text }) => renamed(text, new Map([...names].map(([was, is]) => [was, is.at(-1)]))))
+    return [{ sheet, n, selector: said.join(', '), wraps, decls, left: marks.every((part) => part.alone) ? parts.filter((part) => !part.mark).map((part) => part.text) : null }]
+  })
+}
+
+// elsewhere are the classes that are worn or named on a board outside some elements of a page: on the pages, and in what
+// every page says itself but their own.
+function elsewhere(draft, file, nodes) {
   const found = new Set()
   for (const path of draft.board.texts.keys()) {
     if (!path.endsWith('.html') || draft.text(path) === null) continue
     const page = draft.page(path)
-    const skip = path === file ? page.node(node.key) : null
+    const skip = path === file ? nodes.map((node) => page.node(node.key)) : []
     const look = (at) => {
-      if (at === skip) return
+      if (skip.includes(at)) return
       if (isElement(at)) for (const name of classes(at)) found.add(name)
       if (at.tag === 'style' && path !== file) for (const name of classesIn(page.text.slice(at.open, at.close).replace(/\{[^{}]*\}/g, '{}'))) found.add(name)
       for (const child of at.children ?? []) look(child)

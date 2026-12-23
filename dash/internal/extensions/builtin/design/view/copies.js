@@ -1,19 +1,43 @@
 // copies.js: what a person does with the board's components: make one of what is picked, edit it, and follow or
 // leave it with a copy. The assets, the inspector, the menu and the keys do it through here.
 import { html, nothing } from '../~kit/html.js'
+import { alike, areAlike, plainest } from '../doc/alike.js'
 import { SIDE, slug, unique } from '../doc/board.js'
 import { componentsOf, copiesOf, detach, fileOf, nameIn, renameComponent, reset, titleOf } from '../doc/components.js'
 import { spotFor } from '../doc/edit.js'
 import { makeComponent } from '../doc/making.js'
 import { value } from '../doc/markup.js'
 
+// canMake says that what is picked can become a component: one thing, or several of a page that are built alike.
+export function canMake({ items, picked }) {
+  if (!items.length || items.length < picked.length) return false
+  const [{ page, frame }] = items
+  return items.every((item) => item.frame === frame && item.node.parent && item.node !== page.body && value(item.node, 'data-component') === null) && areAlike(items.map((item) => item.node))
+}
+
+// make asks for a name and makes what is picked a component: of several, the plainest, with the others as copies.
 export async function make(studio) {
-  const { one, board, bridge } = studio
-  const { value: title } = await bridge.ui.prompt({ title: 'Make it a component', text: 'What dresses it goes to components.css, and this one becomes its first copy.', label: 'Its name', value: studio.nameFor(one), confirm: 'Make it' })
+  const { items, board, bridge } = studio
+  const first = plainest(items.map((item) => item.node))
+  const one = items.find((item) => item.node === first)
+  const kin = items.filter((item) => item !== one).map((item) => item.key)
+  const more = kin.length ? 0 : alike(one.page, one.node).length
+  const { value: title } = await bridge.ui.prompt({
+    title: kin.length ? `Make these ${items.length} one component` : 'Make it a component',
+    text: `What dresses it goes to components.css, and ${kin.length ? 'all of them become its copies, each with its own words' : 'this one becomes its first copy'}.${more ? ` ${more} more on this page ${more > 1 ? 'are' : 'is'} built like it: pick ${more > 1 ? 'them' : 'it'} too, with Ctrl Alt A, for ${more > 1 ? 'them' : 'it'} to follow as well.` : ''}`,
+    label: 'Its name',
+    value: studio.nameFor(one),
+    confirm: 'Make it',
+  })
   if (title === null || board !== studio.board) return undefined
   studio.tab = 'assets'
-  return studio.act(`Make ${slug(title) || 'a component'} a component`, (draft) => makeComponent(draft, one.view, one.key, title))
+  return studio.act(`Make ${slug(title) || 'a component'} a component`, (draft) => makeComponent(draft, one.view, one.key, title, kin))
 }
+
+// pickAlike picks what is built like the things picked, on their pages, beside them.
+const likeThese = ({ items }) => items.flatMap(({ frame, page, node }) => [node, ...alike(page, node)].map(({ key }) => ({ frame: frame.id, key })))
+export const hasAlike = (studio) => studio.items.some(({ page, node }) => node.parent && node !== page.body && alike(page, node).some((other) => !studio.items.some((item) => item.page === page && item.node === other)))
+export const pickAlike = (studio) => studio.pick(likeThese(studio))
 
 // edit shows a component on the board, as a frame of its own page, and picks it.
 export function edit(studio, name) {

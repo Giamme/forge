@@ -103,6 +103,12 @@ class Sheet {
 
   // ---- finding things
 
+  // component is the name of the component that a frame's name means, or null.
+  component(name) {
+    const own = COMPONENT.test(name) ? name.replace(COMPONENT, '') : null
+    return own && componentsOf(this.board).some((one) => one.name === own) ? own : null
+  }
+
   // frame is a frame by its id, its title or its file; component:<name> is that component's own page, which need
   // not be on the board unless placed says so.
   frame(name, { placed = false } = {}) {
@@ -235,7 +241,7 @@ function near(page, selector) {
     return false
   })
   const asked = [...selector.matchAll(/[.#]?([a-zA-Z][\w-]*)/g)].map((m) => m[1].toLowerCase())
-  const alike = (name) => asked.some((word) => word.length > 2 && (name.includes(word) || word.includes(name) || apart(name, word) < 3))
+  const alike = (name) => asked.some((word) => Math.min(name.length, word.length) > 2 && (name.includes(word) || word.includes(name) || apart(name, word) < Math.min(3, word.length / 2)))
   return [...names].filter((name) => alike(name.slice(1).toLowerCase())).slice(0, 8)
 }
 

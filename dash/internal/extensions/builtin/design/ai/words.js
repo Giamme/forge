@@ -10,6 +10,7 @@ import { classes, decode, elements, isText, texts, value } from '../doc/markup.j
 import { notesOf } from '../doc/notes.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
 import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
+import { missing } from '../view/fonts.js'
 import { leadsTo } from '../view/frame.js'
 
 export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
@@ -61,9 +62,10 @@ function saysOf(page, node) {
     const label = labelOf(page, node)
     return [value(node, 'type'), label && quoted(nameOf(page, node)), value(node, 'placeholder') && `placeholder ${quoted(value(node, 'placeholder'))}`].filter(Boolean).join(' ')
   }
-  // Words beside an icon and the like.
-  const own = tidy(node.children.filter((child) => child.type === 'text').map((child) => page.text.slice(child.start, child.end)).join(' '))
-  return own && quoted(decode(own))
+  if (node.tag === 'svg') return value(node, 'data-icon') ? `the icon ${value(node, 'data-icon')}` : ''
+  // Words beside an icon and the like, with a mark where others stand among them that have a line of their own.
+  const own = tidy(node.children.map((child) => (child.type === 'text' ? page.text.slice(child.start, child.end) : child.type === 'element' && tidy(texts(page.text, child)) ? '…' : ' ')).join(''))
+  return /[^\s…]/.test(own) ? quoted(decode(own)) : ''
 }
 
 // refIn is what to call an element by, without what the element it stands in was called (within).
@@ -170,6 +172,7 @@ const KINDS = { color: 'colours', font: 'typefaces', size: 'text sizes', weight:
 const HOW = `How to work on it:
 - Take colours, type, space and corners from the tokens, as var(--name). set_tokens adds what is missing.
 - Write plain HTML with real words, and dress it by class in css. No scripts, and nothing from the network.
+- An icon is <svg data-icon="truck"></svg>, by its name in Lucide: its lines are drawn for you.
 - What comes back on more than one screen is a component: make_component, then write with component.
 - Lay out with flex and grid, with gap: absolute positions only for what lies over something else.
 - After a change, look at the frame. When you are done, check says what is left to see to.`
@@ -182,10 +185,12 @@ export function guidesSay(frame) {
 
 // fontsSay tells the typefaces a board brings, and the font files that no page can use yet.
 function fontsSay(board) {
-  const [own, loose] = [fontsOf(board), looseFonts(board)]
+  const [loose, gone] = [looseFonts(board), missing(board)]
+  const here = fontsOf(board).filter(({ family }) => !gone.some((one) => one.family === family))
   return [
-    own.length ? `Its own typefaces: ${own.map((font) => `${font.family} (${facesSay(font)})`).join(', ')}` : '',
+    here.length ? `Its own typefaces: ${here.map((font) => `${font.family} (${facesSay(font)})`).join(', ')}` : '',
     loose.length ? `Font files that no page can use yet: ${loose.flatMap(({ faces }) => faces.map(({ path }) => path)).join(', ')}. set_tokens, with fonts, makes typefaces of them.` : '',
+    ...gone.map(({ family, shows }) => `${family} is not here: its words show in ${shows ?? 'another typeface'} instead. Put its font file into assets/ and name it in set_tokens, with fonts, or choose a typeface that is here.`),
   ].filter(Boolean)
 }
 
@@ -224,16 +229,15 @@ export function overview(board, { open = false } = {}) {
   return lines.join('\n')
 }
 
-// tokensSay lists the tokens with their use, and the colours that have none.
-export function tokensSay(board) {
+// tokensSay lists the tokens with their use, and the colours that have none. With only, it tells those alone.
+export function tokensSay(board, only = null) {
   const { path, list, dark } = tokensOf(board)
   if (!list.length) return ['The board has no tokens yet: set_tokens makes them.', ...fontsSay(board)].join('\n')
   const uses = usesOf(board)
   const lines = [`${count(list.length, 'token')} in ${path}${dark ? `; the second value holds in the dark (${dark === 'media' ? 'prefers-color-scheme' : dark})` : ''}`]
-  for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) {
-    lines.push('', `${KINDS[kind] ?? kind}:`)
-    for (const token of all) lines.push(`- ${token.name}: ${token.value}${token.dark ? ` / ${token.dark}` : ''}${uses.get(token.name) ? `, used ${uses.get(token.name) > 1 ? `${uses.get(token.name)} times` : 'once'}` : ', not used'}`)
-  }
+  const told = (token) => `- ${token.name}: ${token.value}${token.dark ? ` / ${token.dark}` : ''}${uses.get(token.name) ? `, used ${uses.get(token.name) > 1 ? `${uses.get(token.name)} times` : 'once'}` : ', not used'}`
+  if (only) lines.push(...list.filter((token) => only.includes(token.name)).map(told))
+  else for (const [kind, all] of Map.groupBy(list, (token) => token.kind)) lines.push('', `${KINDS[kind] ?? kind}:`, ...all.map(told))
   const fonts = fontsSay(board)
   if (fonts.length) lines.push('', ...fonts)
   const raw = rawColors(board)

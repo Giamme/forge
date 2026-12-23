@@ -49,7 +49,8 @@ the app is open, the canvas follows within a second.
    dark. Its `fonts` sets up a font file that you have put into the board's `assets/`.
 3. Draw with `design__add_frame` and `design__write`. Change what is there with `design__change`, not by
    writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or the
-   same screen at another size, `design__make_component` a component, and `design__icons` finds line icons.
+   same screen at another size, `design__make_component` a component (`alike` for a whole list of them). An icon is
+   `<svg data-icon="truck"></svg>`, by its name in Lucide; `design__icons` finds names.
 4. `design__look` after each change, and mend what you see. From a shell it prints where it put the picture:
    open that file.
 5. `design__check` before you say you are done: contrast, what sticks out, small targets, dead links.

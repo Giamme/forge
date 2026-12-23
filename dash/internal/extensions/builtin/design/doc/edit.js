@@ -20,14 +20,14 @@ export function labelOf(page, node) {
 }
 
 // labelled is what the label of a field says, without what the field itself holds.
-function labelled(page, node) {
+export function labelled(page, node) {
   const label = labelOf(page, node)
   return label?.children.filter((child) => child !== node && !inside(node, child)).map((child) => (child.type === 'text' ? page.text.slice(child.start, child.end) : texts(page.text, child))).join(' ').replace(/\s+/g, ' ').trim()
 }
 
 // nameOf is what a layer is called: the name a person gave it, what it says, its class, or its tag.
 export function nameOf(page, node) {
-  const own = value(node, 'data-name') ?? value(node, 'data-component')
+  const own = value(node, 'data-name') ?? value(node, 'data-component') ?? (node.tag === 'svg' ? value(node, 'data-icon') : null)
   if (own) return own
   const field = /^(input|select|textarea|meter|progress)$/.test(node.tag)
   if (field || isText(page.text, node) || /^(a|button|label|option|summary|legend|caption|h[1-6])$/.test(node.tag)) {

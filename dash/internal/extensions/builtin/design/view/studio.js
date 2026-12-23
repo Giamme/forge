@@ -10,6 +10,8 @@ import { tokensOf } from '../doc/tokens.js'
 import { Elsewhere } from './elsewhere.js'
 import { soon } from './soon.js'
 
+const AWAY = 900 // ms a board's folder may be away while git writes it anew
+
 export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
 
 export class Studio {
@@ -29,6 +31,8 @@ export class Studio {
     this.canvas = null // set by the page
     this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.lost = null // the board whose folder went while it was open: {board, went}
+    this.onback = () => {} // set by the page: opens it again when it comes back
     this.clear()
   }
 
@@ -64,9 +68,14 @@ export class Studio {
   // ---- the board
 
   async list() {
-    const { project } = this
+    const { project, lost } = this
     const boards = await boardsOf(this.bridge)
     if (project?.id === this.project?.id) this.boards = boards // else another project was picked meanwhile
+    // The board that went is there again: the person goes on where they were, unless they went somewhere else.
+    if (lost && lost === this.lost && boards.some((one) => one.name === lost.board.name && !one.broken)) {
+      this.lost = null
+      if (lost.went === this.went) this.onback(lost.board.name)
+    }
     this.draw()
     return boards
   }
@@ -78,6 +87,7 @@ export class Studio {
     if (went !== this.went) return null
     this.clear()
     this.board = board
+    this.lost = null
     for (const { path } of board.assets) this.elsewhere.of(path) // a menu cannot wait for the answer
     this.draw()
     this.tellPicked()
@@ -87,6 +97,7 @@ export class Studio {
   // close goes back to the project's boards.
   close() {
     this.went++
+    this.lost = null
     this.board?.show(null)
     this.clear()
     this.draw()
@@ -96,13 +107,36 @@ export class Studio {
   // follow takes in what somebody else wrote in the board's folder.
   async follow() {
     const { board } = this
-    const changed = await board?.follow()
+    let changed
+    try {
+      changed = await board?.follow()
+    } catch (error) {
+      if (error.kind !== 'unavailable') throw error
+      changed = await this.miss(board)
+    }
     if (changed?.size && board === this.board) {
       this.held = null
       this.keep()
       this.draw()
     }
     return changed
+  }
+
+  // miss looks once more for the folder of a board that is not there: git takes files away and writes them anew when another
+  // branch is checked out. A board that stays away is closed. lost keeps it as it was, to be put back.
+  async miss(board) {
+    await new Promise((done) => setTimeout(done, AWAY))
+    try {
+      return await board.follow()
+    } catch (error) {
+      if (error.kind !== 'unavailable') throw error
+      if (board === this.board) {
+        this.close()
+        this.lost = { board, went: this.went }
+        await this.list()
+      }
+      return null
+    }
   }
 
   get tokens() {

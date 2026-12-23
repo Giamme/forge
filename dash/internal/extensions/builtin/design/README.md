@@ -23,7 +23,7 @@ it:
 the page of the pieces in the app's own panels: a run's frames, a project's boards, the frames to attach.
 `agents/` and `skills/` are the Designer's.
 
-Two rules hold it together:
+Three rules hold it together:
 
 - **The files are the truth.** Nothing about a board is kept elsewhere but the steps to take back. A page is
   never written anew: an edit is a range of its text and what comes in its place, so a hand edit is a small diff
@@ -40,6 +40,14 @@ Two rules hold it together:
 The board's fonts are files in `assets/` with an `@font-face` in the sheet of the tokens (`doc/fonts.js`). A
 shadow root does not load a font that a sheet inside it names, so `useFonts` in `view/frame.js` says those rules
 once more in the page's own sheet, with the addresses of the files.
+
+An icon is said by its name, `<svg data-icon="truck">`: the tools draw its lines when an AI writes one
+(`doc/icons.js`) and leave them out when it reads the page again. What is built alike on a page, such as the rows of a
+list (`doc/alike.js`), is picked together with Ctrl Alt A, and becomes copies of one component together.
+
+A board's folder can go while it is open, as when another branch is checked out. `Board.follow` then fails and leaves the
+board as it was held; `Studio.miss` looks once more, closes it, keeps it to be put back, and opens it again when the
+folder returns. Nothing is written where there is no `board.json`.
 
 One known limit of Play: when a page there has a link to another host pressed, or its script goes to one,
 Chrome's connection predictor may look that host up and open a connection to it before the app stops it. The

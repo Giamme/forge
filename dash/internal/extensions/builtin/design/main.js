@@ -50,6 +50,7 @@ const play = new Play(studio, $('play'), $('app'))
 const theirs = new Theirs(studio) // what an AI does while the board is open
 const sides = [...document.querySelectorAll('fd-pane-key')] // the left pane's and the right one's
 
+studio.onback = (name) => openBoard(name)
 Object.assign(canvas, {
   onmoved: () => keepSoon(),
   onmenu: (at) => studio.board && forge.menu(at, menuOf(studio, at)),
@@ -195,17 +196,26 @@ const tell = soon(() => {
 }, 200)
 
 // about is what the person has before them, for the Designer to read with their next message.
+const FEW = 3 // things picked that are told one by one; more of them come as one
+const MANY = 40 // of those, how many are named: a message has only so much room
 function about() {
   const { board } = studio
   if (!board) return []
-  const where = `The board ${board.name} (${FOLDER}/${board.name})`
   const { items, frames } = studio
-  const text = (page, node) => outerOf(page, node).slice(0, 900)
+  const where = `The board ${board.name} (${FOLDER}/${board.name})`
+  const picked = [
+    ...frames.map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', ref: `the frame ${frame.id}`, text: `${frame.file}, ${frame.width} × ${frame.height}.` })),
+    ...items.map(({ frame, page, node, key }) => ({ id: `${frame.id} ${key}`.slice(0, 120), title: nameOf(page, node), icon: 'square-mouse-pointer', ref: `${refOf(page, node)} in the frame ${frame.id} (${frame.file})`, node, page })),
+  ]
+  const saysOf = ({ node, page, text }) => text ?? outerOf(page, node).slice(0, 900)
+  const [first] = picked
+  const names = new Set(picked.map(({ title }) => title))
   return [
     { id: 'board', title: board.title, icon: 'pen-tool', text: `${where} is open in Design.` },
-    ...frames.slice(0, 6).map((frame) => ({ id: frame.id, title: frame.title || frame.id, icon: 'frame', text: `Picked: the frame ${frame.id}, ${frame.file}, ${frame.width} × ${frame.height}.` })),
-    ...items.slice(0, 6).map(({ frame, page, node, key }) => ({ id: `${frame.id} ${key}`.slice(0, 120), title: nameOf(page, node), icon: 'square-mouse-pointer', text: `Picked: ${refOf(page, node)} in the frame ${frame.id} (${frame.file}):\n${text(page, node)}` })),
-  ].slice(0, 7)
+    ...(picked.length > FEW
+      ? [{ id: 'picked', title: names.size === 1 ? `${picked.length} × ${first.title}` : `${picked.length} things`, icon: first.icon, text: `Picked, ${picked.length} things${picked.length > MANY ? `, of which these are ${MANY}` : ''}:\n${picked.slice(0, MANY).map(({ ref }) => `- ${ref.slice(0, 160)}`).join('\n')}\nThe first of them:\n${saysOf(first)}` }]
+      : picked.map((one) => ({ id: one.id, title: one.title, icon: one.icon, text: `Picked: ${one.ref}:\n${saysOf(one)}` }))),
+  ]
 }
 
 const run = (id) => {
@@ -391,7 +401,7 @@ forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 const listSoon = soon(() => studio.attempt(() => studio.list()), 300)
 forge.on('files.changed', ({ paths = [] }) => {
-  studio.attempt(() => studio.follow().then(() => play.draw()))
+  studio.attempt(() => studio.follow().then(() => (studio.board ? play.draw() : play.close())))
   // The list of boards is read again when one comes, goes or is renamed.
   if (!studio.board || paths.some((path) => /^[^/]+(\/board\.json)?$/.test(path))) listSoon()
 })

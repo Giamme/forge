@@ -115,6 +115,7 @@ const rulesOf = (text) => [...css.walk(css.parse(text).items)].filter((item) => 
 // tokens.
 export function setToken(draft, path, name, value, mode = 'base') {
   if (!/^--[A-Za-z0-9_-]+$/.test(name)) throw new Error(`${name} is not a token's name: use --words-with-dashes`)
+  if (!css.isValue(value)) throw new Error(/\S/.test(value) ? `${name} cannot be ${value}: that is no value of CSS` : `${name} needs a value`)
   const text = draft.text(path) ?? ''
   const ring = ringOf(text, name, value)
   if (ring) throw new Error(ring.length ? `${name} cannot be made of ${ring[0]}, which is made of it` : `${name} cannot be made of itself`)

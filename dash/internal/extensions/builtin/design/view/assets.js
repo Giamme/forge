@@ -11,7 +11,8 @@ import { edit, pickCopies, rename, sizesOf } from './copies.js'
 import { askFiles } from './files.js'
 import { bringFonts, fontRows, FONTS } from './fonts.js'
 import { bring } from './gestures.js'
-import { findIcons, iconHtml, icons } from '../~kit/lucide.js'
+import { iconOf } from '../doc/icons.js'
+import { findIcons, icons } from '../~kit/lucide.js'
 import { partsOf } from './parts.js'
 import { bringPictures, pictureOf } from './pictures.js'
 import './preview.js'
@@ -147,7 +148,7 @@ export class Assets {
 
   icon(name) {
     const drawing = this.library.get(name)[1]
-    const thing = { title: `the icon ${name}`, html: iconHtml(drawing) }
+    const thing = { title: `the icon ${name}`, html: iconOf(name, drawing) }
     return html`<button type="button" aria-label=${name} data-tip=${name} ?disabled=${this.studio.readOnly} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)}><svg viewBox="0 0 24 24" .innerHTML=${drawing}></svg></button>`
   }
 

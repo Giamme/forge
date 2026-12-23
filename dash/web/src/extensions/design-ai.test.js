@@ -164,12 +164,31 @@ describe('changing', () => {
     expect(text('frames/home.html')).toContain('href="cart.html"')
     expect(await steps()).toHaveLength(2)
   })
+  it('tells every element that it changed, also one that stands in another', async () => {
+    const told = await change({ element: 'main', style: { gap: '8px' } }, { element: '.title', style: { color: 'red' } })
+    expect(told.split('\n').map((line) => line.split(' · ')[0])).toEqual(['main', '.card:nth-of-type(1) > .title b "One"', '.card:nth-of-type(2) > .title b "Two"'])
+  })
+  it('takes a bare number for px where a length is meant', () => {
+    const supports = vi.spyOn(CSS, 'supports').mockImplementation((name, value) => (name === 'padding' ? /^(0|\d+px)$/.test(value) : /^\d+$/.test(value)))
+    expect(valuesOf({ padding: 12, zIndex: 3, '--own': 4 })).toEqual({ padding: '12px', 'z-index': '3', '--own': '4' })
+    supports.mockRestore()
+  })
+  it('says which rules nothing on the page fits, and refuses CSS that is no rule', async () => {
+    const said = await use('change', { frame: 'home', css: '.card:hover, .crad > b { color: red }\n@media (width < 700px) { .bar::before { content: "" } .titel { margin: 0 } }\n@keyframes in { from { opacity: 0 } }' })
+    expect(said).toBe('Nothing on the page fits .crad > b, .titel: a slip, or for later?')
+    await expect(use('change', { frame: 'home', css: 'color: red' })).rejects.toThrow('color: red is said of nothing. css takes rules, such as .total { color: red }.')
+    await expect(use('write', { frame: 'home', html: '<p>x</p>', css: 'nothing at all' })).rejects.toThrow('There is no rule in css')
+  })
   it('refuses what is no CSS or would run, and then changes nothing', async () => {
     await expect(change({ element: '.go', text: 'No' }, { element: '.go', style: { color: 'blurple' } })).rejects.toThrow('Not CSS: color: blurple. Nothing was changed.')
     await expect(change({ element: '.go', attributes: { onclick: 'x()' } })).rejects.toThrow('takes no onclick')
     await expect(change({ element: '.go', leads_to: 'nowhere' })).rejects.toThrow('There is no frame nowhere')
     expect(text('frames/home.html')).toBe(HOME)
     expect(await change({ element: '.go', attributes: { type: 'button' } })).toBe('Nothing changed: it was so already.')
+  })
+  it('leaves the page itself alone, when asked to take it out', async () => {
+    await expect(use('remove', { frame: 'home', elements: ['.go', 'body'] })).rejects.toThrow('That is the page itself')
+    expect(text('frames/home.html')).toBe(HOME)
   })
   it('moves elements in a frame and to another one, with their styles', async () => {
     await use('move', { frame: 'home', elements: ['.go'], to: 'main', where: 'first' })
@@ -178,6 +197,27 @@ describe('changing', () => {
     expect(text('frames/home.html')).not.toContain('<div class="card">')
     expect(text('frames/cart.html')).toMatch(/<div class="card">[\s\S]*Two[\s\S]*class="total"/)
     await expect(use('move', { frame: 'cart', elements: ['main'], to: '.total' })).rejects.toThrow('A thing cannot go into itself.')
+  })
+})
+
+describe('icons', () => {
+  beforeEach(() => serveFiles())
+  it('are drawn where a page only names them, and are short for an AI to read', async () => {
+    const said = await use('write', { frame: 'home', element: 'main', html: '<p class="ship"><svg data-icon="truck" class="big" width="20"></svg> Sent <i data-lucide="nope-nope"></i></p>' })
+    const [, icon] = text('frames/home.html').match(/(<svg data-icon="truck"[^>]*>.*?<\/svg>) Sent/)
+    expect(icon).toMatch(/ viewBox="0 0 24 24" width="20" .*stroke="currentColor".* aria-hidden="true" class="big"><path/)
+    expect(said).toContain('No icon is called nope-nope, so its place is empty.')
+    expect(await use('read', { frame: 'home', element: '.ship', as: 'html' })).toContain('<svg data-icon="truck" width="20" class="big"></svg> Sent')
+    expect(await use('read', { frame: 'home', element: '.ship' })).toContain('svg the icon truck')
+  })
+  it('make way for another by its name', async () => {
+    await use('write', { frame: 'home', element: 'main', html: '<svg data-icon="truck" aria-label="Sent"></svg>' })
+    const swap = (to) => use('change', { frame: 'home', changes: [{ element: '[data-icon]', attributes: { 'data-icon': to } }] })
+    await swap('package')
+    expect(text('frames/home.html')).toMatch(/<svg data-icon="package" [^>]*aria-label="Sent"><path/)
+    expect(text('frames/home.html')).not.toContain('aria-hidden')
+    await expect(swap('nope')).rejects.toThrow('No icon is called nope: icons finds one.')
+    await expect(use('change', { frame: 'home', changes: [{ element: '.go', attributes: { 'data-icon': 'truck' } }] })).rejects.toThrow('<button> shows no icon')
   })
 })
 
@@ -198,7 +238,32 @@ describe('tokens, components, notes and frames', () => {
     await use('change', { frame: 'component:tea-card', changes: [{ element: 'b', attributes: { class: 'title big' } }] })
     expect(text('frames/cart.html')).toContain('<b class="title big">One</b>')
     await expect(use('write', { frame: 'cart', component: 'nope' })).rejects.toThrow('There is no component nope. The components are tea-card.')
-    await expect(use('remove', { frame: 'component:tea-card' })).rejects.toThrow('has a page, but no frame on the board')
+    expect(await use('set_frame', { frame: 'component:tea-card', title: 'Offer' })).toBe('The component tea-card is called offer now, in its 2 copies too.')
+    expect(text('frames/cart.html')).toContain('data-component="offer"')
+    await expect(use('set_frame', { frame: 'component:offer', width: 300 })).rejects.toThrow('has a page, but no frame on the board')
+    expect(await use('remove', { frame: 'component:offer' })).toBe('The component offer is gone. Its 2 copies stay on the frames as they look, and follow nothing any more. undo brings it back.')
+    expect(text('components/offer.html')).toBeNull()
+    expect(text('frames/cart.html')).not.toContain('data-component')
+  })
+  it('says what else is built like a new component, and makes that copies too when asked', async () => {
+    expect(await use('make_component', { frame: 'home', element: '.card:nth-of-type(1)', name: 'Offer' })).toContain('1 more on the page is built like it. To have it follow too: undo, and make it again with alike true.')
+    await use('undo')
+    expect(await use('make_component', { frame: 'home', element: '.card:nth-of-type(1)', name: 'Offer', alike: true })).toContain('with the 1 built like it its first copies.')
+    expect(text('frames/home.html').match(/data-component="offer"/g)).toHaveLength(2)
+    expect(text('frames/home.html')).toMatch(/data-component="offer"><b class="offer-title">Two<\/b>/)
+    expect(text('frames/home.html')).not.toContain('.card {')
+    expect(text('components.css')).toMatch(/\.offer \{\s*padding: 16px;\s*color: #222;?\s*\}/)
+  })
+  it('names the board and says what it is for, without a frame', async () => {
+    expect(await use('set_frame', { title: 'Tea shop', note: 'Find a tea, buy it' })).toBe('The board shop is called "Tea shop". Find a tea, buy it')
+    expect(JSON.parse(text('board.json'))).toMatchObject({ name: 'Tea shop', about: 'Find a tea, buy it' })
+    await expect(use('set_frame', { width: 300 })).rejects.toThrow('Say which frame')
+  })
+  it('tells the tokens that it set, and refuses a value that would break the sheet', async () => {
+    expect(await use('set_tokens', { set: { '--gap': '8px' } })).toMatch(/^2 tokens in tokens\.css\n- --gap: 8px, not used\n\nColours written out/)
+    await expect(use('set_tokens', { set: { '--ink': 'red; } body { display: none' } })).rejects.toThrow('that is no value of CSS')
+    await expect(use('set_tokens', { set: { '--ink': '  ' } })).rejects.toThrow('--ink needs a value')
+    expect(text('tokens.css')).toContain('--ink: #222;')
   })
   it('reads, pins and answers notes', async () => {
     project.put('shop/comments.json', JSON.stringify({ forge_design_comments: 1, comments: [{ id: 'n1', frame: 'home', x: 5, y: 6, text: 'Bigger', by: 'person' }] }))

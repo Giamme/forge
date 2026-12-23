@@ -46,6 +46,7 @@ function forElements(studio, event) {
     one && entry('into', { title: one.node.children.length ? 'Go into it, or edit its words' : 'Edit it', icon: 'text-cursor' }),
     ...(picture ? studio.elsewhere.entries(picture) : []),
     under.length > 1 && { title: 'Pick', icon: 'square-mouse-pointer', items: under },
+    entry('alike', items.length > 1 ? { title: 'Pick all like them' } : {}),
     null,
     entry('cut'),
     entry('copy'),
@@ -71,7 +72,7 @@ function forElements(studio, event) {
             { title: 'Follow it no more', icon: 'unlink', disabled: readOnly, run: run(() => leave(studio, one, name)) },
           ],
         }
-      : one && entry('component'),
+      : entry('component', items.length > 1 ? { title: 'Make them one component' } : {}),
     one && { title: 'Leads to', icon: 'link', disabled: readOnly, items: leads(studio, one) },
     { title: 'Style', icon: 'paintbrush', items: [entry('wear'), entry('dress')] },
     entry('hide', items.every(isHidden) ? { title: 'Show', icon: 'eye' } : { title: 'Hide' }),

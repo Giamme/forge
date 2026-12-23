@@ -44,6 +44,9 @@ export async function keepFiles(studio, files, nameOf) {
   return paths
 }
 
+// bytesIn reads files of a board, by their path in its folder.
+export const bytesIn = (board) => async (path) => (await fetch(board.address(path))).arrayBuffer()
+
 const bytesOf = async (address) => {
   const answer = await fetch(address)
   return answer.ok ? new Uint8Array(await answer.arrayBuffer()) : null

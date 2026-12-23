@@ -87,6 +87,9 @@ const taken = (key, value) => (RANGES[key] ? Math.min(RANGES[key].most, Math.max
 const HERE = 'here'
 const LOST = 'lost'
 
+// nowhere is what fails when a board's folder is gone, or is no board any more.
+const nowhere = (name) => Object.assign(new Error(`${name} has no board.json`), { kind: 'unavailable' })
+
 // Draft is a change being made: what files will say, on top of the board as it is.
 export class Draft {
   constructor(board) {
@@ -314,11 +317,12 @@ export class Board {
   }
 
   // follow reads what changed in the folder since it was last read, and answers the paths that say something
-  // else now.
+  // else now. When the folder is gone it fails, and the board holds what it held.
   follow = () => this.queue(() => this.load())
 
   async load(wanted = () => true) {
     const { files, base, news } = await this.still(() => this.look(wanted))
+    if (!files.some((file) => file.path === 'board.json')) throw nowhere(this.name)
     if (base) this.base = base
     const changed = new Set()
     const assets = files.filter((file) => !TEXT.test(file.path)).map(({ path, size, modified }) => ({ path, size, modified }))
@@ -332,7 +336,6 @@ export class Board {
     }
     const there = new Set(files.map((file) => file.path))
     for (const path of [...this.disk.keys()]) if (!there.has(path) && this.meet(path, null).changed) changed.add(path)
-    if (!this.texts.has('board.json')) throw Object.assign(new Error(`${this.name} has no board.json`), { kind: 'unavailable' })
     return changed
   }
 
@@ -372,6 +375,27 @@ export class Board {
     this.texts.set(path, text)
     if (page?.text === text) this.turn(path, page)
   }
+
+  // here fails when the folder of the board is gone: part of a board is not to be written where there is none.
+  async here() {
+    if (this.disk.has('board.json') && (await this.fetch('board.json')) === null) throw nowhere(this.name)
+  }
+
+  // putBack writes the board's pages, sheets and notes again after its folder went, and answers the files that it cannot
+  // write, for it holds only where they were: its pictures and fonts.
+  putBack = () =>
+    this.queue(async () => {
+      if ((await this.fetch('board.json')) !== null) return []
+      this.disk.clear()
+      this.seen.clear()
+      for (const [path, text] of [...this.texts].sort(([a], [b]) => (a === 'board.json') - (b === 'board.json'))) {
+        await this.bridge.files.write({ ...at(this.name, path), text })
+        this.disk.set(path, text)
+      }
+      const lost = this.assets.map(({ path }) => path)
+      await this.load()
+      return lost.filter((path) => !this.assets.some((asset) => asset.path === path))
+    })
 
   // write puts files as the board has them.
   async write(paths) {
@@ -432,6 +456,7 @@ export class Board {
     this.last = { step, before }
     if (draft.gone.length) this.assets = this.assets.filter(({ path }) => !draft.gone.includes(path))
     const saved = this.queue(async () => {
+      await this.here()
       try {
         await this.write(written)
         for (const file of assets) if (file.gone) await this.toTrash(file)
@@ -516,6 +541,7 @@ export class Board {
     await this.still(() => this.loadSteps())
     const step = back ? this.undoes : this.redoes
     if (!step) return null
+    await this.here()
     const texts = new Map()
     for (const file of step.files) {
       if (file.asset) continue
@@ -564,13 +590,16 @@ function difference(path, old, now) {
   return { path, hunks: diff(old, now) }
 }
 
+// isTorn says that git left both versions of a place in a file, for somebody to settle.
+export const isTorn = (text) => /^<{7} .*\n[\s\S]*^={7}\r?$[\s\S]*^>{7} /m.test(text)
+
 // readBoard reads board.json for the canvas: the frames that can be drawn, and what is wrong with the rest.
 function readBoard(text) {
   let data
   try {
     data = JSON.parse(text)
   } catch (error) {
-    return { data: { name: '', frames: [] }, problem: `board.json does not read: ${error.message}` }
+    return { data: { name: '', frames: [] }, problem: isTorn(text) ? 'board.json has a merge conflict in it: once it is settled, the board shows again' : `board.json does not read: ${error.message}` }
   }
   if (!data || typeof data !== 'object' || !Array.isArray(data.frames)) return { data: { name: '', frames: [] }, problem: 'board.json has no list of frames' }
   const fine = (f) => typeof f?.id === 'string' && FRAME.test(f.file ?? '') && !f.file.split('/').some((part) => !part || part.startsWith('.')) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(f[k]))

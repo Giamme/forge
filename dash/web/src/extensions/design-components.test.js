@@ -172,6 +172,21 @@ describe('a component that changes', () => {
     expect(copy()).toContain('<path d="M8 8" /></svg> Pay</a>')
   })
 
+  it('leaves a copy its own icon and what it says of itself, and gives it a new one where it had the old', async () => {
+    const icon = (d) => `<svg viewBox="0 0 8 8"><path d="${d}" /></svg>`
+    await make()
+    await change(inComponent('<span>Buy</span>', `${icon('M1 1')}<span>Buy</span>`))
+    const home = (from, to) => (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace(from, to))
+    await change(home(icon('M1 1'), '<svg viewBox="0 0 8 8"><rect width="3" /></svg>'))
+    await change(home('data-component="buy-button"', 'data-component="buy-button" aria-current="true"'))
+    await change(inComponent('<b>now</b>', '<b>today</b>'))
+    expect(copy()).toContain('<svg viewBox="0 0 8 8"><rect width="3" /></svg><span>Buy</span><b>today</b>')
+    expect(copy()).toContain('aria-current="true"')
+    await change((draft) => reset(draft, 'frames/home.html', copiesOf(shop, 'buy-button')[0].key))
+    await change(inComponent(icon('M1 1'), icon('M2 2')))
+    expect(copy()).toContain('M2 2')
+  })
+
   it('leaves each copy its own lock, and gives it to no other', async () => {
     await make()
     await change((draft) => setLocked(draft, 'frames/home.html', copiesOf(shop, 'buy-button')[0].key, true))

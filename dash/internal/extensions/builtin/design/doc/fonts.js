@@ -3,6 +3,8 @@
 import * as css from './css.js'
 import { addressOf, within } from './edit.js'
 import { tokensFile } from './links.js'
+import { value, walk } from './markup.js'
+import { tokensOf } from './tokens.js'
 
 const facesIn = (items) => [...css.walk(items)].filter((item) => item.kind === 'at' && item.name === 'font-face' && item.items)
 const said = (face, name) => css.declOf(face, name)?.value.trim() ?? null
@@ -51,6 +53,37 @@ export const namesFont = (text, family) => new RegExp(`["',:;\\s]${family.replac
 
 // isFontUsed says whether a style or a token of the board names a typeface.
 export const isFontUsed = (board, family) => [...board.texts].some(([file, text]) => /\.(html|css)$/.test(file) && namesFont(text.replace(/@font-face\s*\{[^}]*\}/g, ''), family))
+
+// SYSTEMS are the typefaces that come with one system or another: a style lists some of them to take what a computer has.
+const SYSTEMS =
+  /^(system-ui|-apple-system|blinkmacsystemfont|ui-[\w-]+|(sans-)?serif|monospace|cursive|fantasy|math|emoji|inherit|initial|unset|revert(-layer)?|segoe .+|san francisco|sf .+|new york|helvetica.*|arial.*|roboto.*|noto .+|georgia|times.*|courier.*|verdana|tahoma|trebuchet ms|palatino.*|book antiqua|garamond|baskerville|didot|futura|gill sans.*|optima|avenir.*|menlo|monaco|consolas|cascadia .+|lucida .+|calibri|cambria|candara|constantia|corbel|impact|charter|ubuntu.*|cantarell|oxygen.*|dejavu .+|liberation .+|apple .+)$/i
+
+// stylesIn are the styles that a page says itself.
+const styles = new WeakMap() // page -> [text]
+function stylesIn(page) {
+  if (!styles.has(page)) {
+    const nodes = [...walk(page.root)].filter((node) => node.type === 'element')
+    styles.set(page, nodes.flatMap((node) => [node.tag === 'style' && page.text.slice(node.open, node.close), value(node, 'style')].filter(Boolean)))
+  }
+  return styles.get(page)
+}
+
+// askedFor are the typefaces that the board's styles and tokens ask for first, leaving out those that come with a system:
+// name -> what stands in for it, in its order.
+export function askedFor(board) {
+  const lists = tokensOf(board).list.filter(({ kind }) => kind === 'font').map((token) => token.value)
+  for (const [file, text] of board.texts) {
+    for (const said of file.endsWith('.css') ? [text] : file.endsWith('.html') ? stylesIn(board.page(file)) : []) {
+      for (const [, name, list] of said.replace(/@font-face\s*\{[^}]*\}/g, '').matchAll(/(?<![\w-])(font-family|font)\s*:\s*([^;}]+)/g)) lists.push(name === 'font' ? css.expand('font', list.trim())['font-family'] : list)
+    }
+  }
+  const found = new Map()
+  for (const list of lists) {
+    const [first, ...others] = (list ?? '').replace(/!important/, '').split(',').map(bare)
+    if (first && !/[()]/.test(list) && !SYSTEMS.test(first) && !found.has(first)) found.set(first, others)
+  }
+  return found
+}
 
 // facesSay tells the weights and styles of a typeface in a few words: "400, 700, italic".
 export function facesSay({ faces }) {
@@ -120,11 +153,17 @@ export function addFace(draft, { family, path, weight, style }) {
   draft.edit(sheet, css.addBlock(text, block, { after: facesIn(css.parse(text).items).at(-1) ?? null }))
 }
 
-// addFonts makes font files of the board typefaces of it, and answers their names.
+// addFonts makes font files of the board typefaces of it, and answers their names. A file that a stylesheet spoke of before
+// it was there is the typeface that it is there.
 export function addFonts(draft, paths) {
-  const faces = paths.map((path) => ({ path, ...faceOf(path.split('/').at(-1)) }))
-  for (const face of faces) addFace(draft, face)
-  return [...new Set(faces.map(({ family }) => family))]
+  const said = fontsOf(draft.board)
+  const families = paths.map((path) => {
+    const own = said.find(({ faces }) => faces.some((face) => face.path === path))
+    const face = faceOf(path.split('/').at(-1))
+    if (!own) addFace(draft, { path, ...face })
+    return (own ?? face).family
+  })
+  return [...new Set(families)]
 }
 
 // dropFont takes a typeface off the board, with its files.
