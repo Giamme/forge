@@ -122,6 +122,46 @@ describe('an extension’s frame', () => {
     expect(given).toHaveBeenCalledExactlyOnceWith(frame)
   })
 
+  it('has them again when they come to its window with nothing chosen there', async () => {
+    const api = Object.assign(fakeApi('ext.github.prs'), { isActive: true })
+    await renderFrame(api)
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const given = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    const own = document.body.appendChild(document.createElement('iframe'))
+    onTestFinished(() => own.remove())
+    const { document: there, setTimeout: after } = own.contentWindow! as Window & typeof globalThis
+    const toWindow = async () => {
+      given.mockClear()
+      own.contentWindow!.dispatchEvent(new Event('focus'))
+      expect(given).not.toHaveBeenCalled() // not while the window tells of it
+      await new Promise((done) => after(done, 5))
+    }
+    const place = frame.closest('body > *')!
+    there.body.append(place)
+    fireEvent.load(frame)
+    await toWindow()
+    expect(given).toHaveBeenCalledExactlyOnceWith(frame)
+
+    // Something in the window was chosen: a tab, a key of its head.
+    const key = there.body.appendChild(there.createElement('button'))
+    key.focus()
+    await toWindow()
+    expect(given).not.toHaveBeenCalled()
+    key.remove()
+
+    // Another panel is in front of it there.
+    Object.assign(api, { isActive: false })
+    await toWindow()
+    expect(given).not.toHaveBeenCalled()
+
+    // The panel came back to the app's window.
+    Object.assign(api, { isActive: true })
+    document.body.append(place)
+    fireEvent.load(frame)
+    await toWindow()
+    expect(given).not.toHaveBeenCalled()
+  })
+
   it('loads its page again when the extension’s files change', async () => {
     const h = await renderFrame()
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
