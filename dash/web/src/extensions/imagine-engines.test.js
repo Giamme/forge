@@ -95,7 +95,12 @@ describe('ComfyUI', () => {
 
   it('draws with a model that is there, and tells when it begins', async () => {
     const told = []
-    const { blob, model } = await engine.draw(WHAT, { tell: ({ stage }) => told.push(stage) })
+    stand.hold = true // it is at work until that was seen
+    const tell = ({ stage }) => {
+      told.push(stage)
+      stand.hold = stage !== 'draws'
+    }
+    const { blob, model } = await engine.draw(WHAT, { tell })
     expect(model).toBe('dreams-xl-lightning')
     expect(headOf(new Uint8Array(await blob.arrayBuffer()))).toMatchObject({ kind: 'png', width: 512, height: 256 })
     expect(told).toEqual(['waits', 'draws'])

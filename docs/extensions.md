@@ -361,6 +361,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Speak](../dash/extensions/speak/README.md) says things aloud, with ten voices that run on your computer: scripts
   with several people, sounds with captions for the project, documents read to you, and a word when a run ends or has
   a question for you.
+- [Imagine](../dash/extensions/imagine/README.md) draws pictures from words, with a model of its own on your graphics
+  card or with ComfyUI while you run it, puts them into the project in the right shape and weight, and makes the
+  project's heavy pictures light.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
