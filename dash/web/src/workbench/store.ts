@@ -62,7 +62,7 @@ import {
   type Resolved,
 } from './pages'
 import { showLanding } from './landing'
-import { build as buildTemplate, ensureDock } from './layouts'
+import { build as buildTemplate, DOCK_SIDES, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
 import type { PanelDef } from './panels'
 import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, registry, type ExtensionApp } from './registry'
@@ -367,6 +367,7 @@ export class WorkbenchStore {
       api.onDidMaximizedGroupChange(() => {
         this.quiet = true
         queueMicrotask(() => (this.quiet = false))
+        this.coverDocks()
         changed()
       }),
       api.onWillMutateLayout(() => this.beginStep()),
@@ -1059,15 +1060,34 @@ export class WorkbenchStore {
     if (!api?.getEdgeGroup('right') || !this.key) return
     const shown = api.isEdgeGroupVisible('right')
     if (narrowWindow.detailOver()) {
-      this.paneShown.set(this.key, shown)
+      this.paneShown.set(this.key, shown || this.covered.delete('right'))
       if (shown) this.closeDock(api, 'right')
       return
     }
     const wide = this.paneShown.get(this.key)
     this.paneShown.delete(this.key)
     if (!wide || shown) return
+    if (api.hasMaximizedGroup()) return void this.covered.add('right')
     this.showDock('right')
     this.hideEmptyDocks()
+  }
+
+  // coverDocks has a panel that fills the page fill all of it: the docks close under it, and those that it covered are
+  // back as it is restored. What is kept of the page has them open.
+  private readonly covered = new Set<DockSide>()
+
+  private coverDocks() {
+    const api = this.api
+    if (!api || this.loading) return
+    if (!api.hasMaximizedGroup()) {
+      for (const side of [...this.covered]) if (this.covered.delete(side)) this.showDock(side)
+      return
+    }
+    for (const side of DOCK_SIDES) {
+      if (!this.dockVisible(side)) continue
+      this.closeDock(api, side)
+      this.covered.add(side)
+    }
   }
 
   // ---- arrangements
@@ -1142,8 +1162,10 @@ export class WorkbenchStore {
       this.loading = false
     }
     this.key = key
+    this.covered.clear()
     this.hideEmptyDocks()
     this.fitPane()
+    this.coverDocks()
     this.applyLock()
     this.applyTabsHeader()
     this.syncScopedTabs(r)
@@ -1222,6 +1244,7 @@ export class WorkbenchStore {
       withWholeSizes(json.grid)
       this.docks.keep(this.api!, json)
     }
+    for (const side of this.covered) if (json?.edgeGroups?.[side]) json.edgeGroups[side].visible = true
     const pane = json?.edgeGroups?.right
     if (pane) pane.visible = this.paneShown.get(this.key) ?? pane.visible
     return json
@@ -2945,6 +2968,7 @@ export class WorkbenchStore {
   private showDock(side: DockSide) {
     const api = this.api
     if (!api) return
+    if (api.hasMaximizedGroup()) api.exitMaximizedGroup() // it would lie under the panel that fills the page
     this.noteKeys(document.activeElement) // an extension's frame tells no one that it has them
     api.setEdgeGroupVisible(side, true)
     const group = api.getEdgeGroup(side)

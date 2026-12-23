@@ -242,7 +242,9 @@ the last 20, newest first; going somewhere is no change, and an **Undo** pressed
 back to the page it is about. A panel's menu also opens it in a window of its own, to keep on another
 screen: that is no change to the page, and the panel is back in its place when the window closes. The
 app's keys work in that window too: those about a panel act on the one in it, and any other brings the
-app's window to the front with what it shows.
+app's window to the front with what it shows. **Maximise** (or a double click on its tab) gives a panel the
+whole page: the detail pane and the drawer close under it, and are back with **Restore**, or as soon as you
+ask for one of them.
 **Lock this page** (in the page's menu) stops a drag, a resize, a float or a close on that page; a key
 that would change it says that the page is locked, with **Unlock** beside it. An
 update that gives a page new panels shows them on a page you left as it came, and leaves one you
