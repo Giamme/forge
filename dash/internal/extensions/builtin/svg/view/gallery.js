@@ -222,5 +222,5 @@ export const WAYS = {
   picture: { title: 'From a picture', icon: 'image' },
   icons: { title: 'From the icon set', icon: 'shapes' },
   empty: { title: 'An empty one', icon: 'square-pen' },
-  paste: { title: 'From the clipboard', icon: 'clipboard-paste' },
+  paste: { title: 'From the clipboard', icon: 'clipboard-paste', paste: true },
 }

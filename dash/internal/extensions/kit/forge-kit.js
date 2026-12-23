@@ -648,7 +648,8 @@ forge.pieces.handle = (id, handler) => handle('piece', id, handler)
 
 // menu opens the app's own menu at an event, an element or a point, and runs the picked entry's run:
 //   forge.menu(event, [{ title: 'Rename', icon: 'pencil', keys: 'F2', run: rename }, null, { … }])
-// null is a line between entries. It answers the picked entry, or null.
+// null is a line between entries, and { paste: true, run } the app's own Paste (the capability clipboard): its run gets
+// the text of the clipboard, which no page may read by itself. It answers the picked entry, or null.
 async function menu(at, entries) {
   const byId = new Map()
   const plain = (list) =>
@@ -656,7 +657,8 @@ async function menu(at, entries) {
       if (entry === null) return { separator: true }
       const id = String(byId.size)
       byId.set(id, entry)
-      const { title, icon, keys, checked, disabled, danger, items } = entry
+      const { title, icon, keys, checked, disabled, danger, paste, items } = entry
+      if (paste) return { id, paste, disabled }
       return { id, title, icon, keys, checked, disabled, danger, ...(items ? { items: plain(items) } : {}) }
     })
   let { x, y } = at ?? {}
@@ -671,31 +673,44 @@ async function menu(at, entries) {
     x = box.left
     y = box.bottom + 4
   }
-  const { picked } = await call('ui.menu', { x: Math.round(x), y: Math.round(y), items: plain(entries) })
+  const { picked, text } = await call('ui.menu', { x: Math.round(x), y: Math.round(y), items: plain(entries) })
   const entry = picked === null || picked === undefined ? null : (byId.get(picked) ?? null)
-  if (entry?.run) await entry.run(entry)
+  if (entry?.run) await entry.run(entry.paste ? text : entry)
   return entry
 }
 
-// worker starts a Web Worker from a module of the extension (the capability workers): a frame's origin
-// is opaque, so the browser starts none from an address. A small worker made here imports the module,
-// and keeps what the page sends until the module listens.
+// A frame's origin is opaque, so the browser starts no worker from an address there, and Chrome none that is a module. So
+// a worker begins with this: it imports the module at url, and keeps what comes until the module listens. The workers that
+// the module starts itself begin the same way: a WebAssembly library has its threads so.
+function thread(url) {
+  const early = []
+  const keep = (event) => early.push(event)
+  self.addEventListener('message', keep)
+  self.Worker = class extends Worker {
+    constructor(address, { type, ...options } = {}) {
+      super(type === 'module' ? threadOf(address) : address, options)
+    }
+  }
+  import(url).then(
+    () => {
+      self.removeEventListener('message', keep)
+      for (const { data, ports } of early) self.dispatchEvent(new MessageEvent('message', { data, ports }))
+    },
+    (error) => setTimeout(() => { throw error }),
+  )
+}
+
+// threadOf is the address of the script that does so: the two functions as text, for a worker to have them too.
+function threadOf(url) {
+  const script = `${thread}\n${threadOf}\nthread(${JSON.stringify(url)})`
+  const address = URL.createObjectURL(new Blob([script], { type: 'text/javascript' }))
+  setTimeout(() => URL.revokeObjectURL(address), 10_000)
+  return address
+}
+
+// worker starts a Web Worker from a module of the extension (the capability workers).
 function worker(path, { name } = {}) {
-  const url = new URL(path, document.baseURI).href
-  const source = `const early = []
-const keep = (event) => early.push(event)
-self.addEventListener('message', keep)
-import(${JSON.stringify(url)}).then(
-  () => {
-    self.removeEventListener('message', keep)
-    for (const { data, ports } of early) self.dispatchEvent(new MessageEvent('message', { data, ports }))
-  },
-  (error) => setTimeout(() => { throw error }),
-)`
-  const blob = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
-  const started = new Worker(blob, { name })
-  setTimeout(() => URL.revokeObjectURL(blob), 10_000)
-  return started
+  return new Worker(threadOf(new URL(path, document.baseURI).href), { name })
 }
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
@@ -710,7 +725,9 @@ forge.models.open = async (id) => {
   return { ...model, url, file: (path) => new URL(path, url).href }
 }
 forge.models.device = async () => {
-  const none = { gpu: false, wasm: typeof WebAssembly === 'object' }
+  // Several threads need memory that they share, which only a page with the capability threads has, in Chrome and Edge.
+  const processor = { wasm: typeof WebAssembly === 'object', threads: window.crossOriginIsolated ? navigator.hardwareConcurrency : 1 }
+  const none = { gpu: false, ...processor }
   if (!navigator.gpu) return { ...none, reason: 'This window has no WebGPU. Chrome and Edge have it; on a Mac so have Safari and Forge’s own window, from macOS 26 on.' }
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
@@ -718,7 +735,7 @@ forge.models.device = async () => {
   const { memory } = await forge.models.list().catch(() => ({})) // the app may be away: the card is there all the same
   return {
     gpu: true,
-    wasm: true,
+    ...processor,
     software: !!adapter.info?.isFallbackAdapter,
     name: description || [vendor, architecture].filter(Boolean).join(' ') || 'a graphics card',
     half: adapter.features.has('shader-f16'),
@@ -751,9 +768,9 @@ function isAppKey(event) {
   if (at instanceof HTMLElement && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) {
     // On a Mac Option writes @ and [ on many keyboards and goes by words, and Control has the line's own keys.
     if (/^(Mac|iP)/.test(navigator.platform) && !metaKey) return false
-    // Its steps back are its own, and in a text with a format of its own so are all keys but the palette's.
+    // Its steps back are its own, and what makes words bold, italic or underlined where they can be.
     if (!altKey && (writes(event, 'z', 'KeyZ') || writes(event, 'y', 'KeyY'))) return false
-    if (at.isContentEditable && code !== 'KeyK') return false
+    if (at.isContentEditable && at.contentEditable !== 'plaintext-only' && !altKey && /^Key[BIU]$/.test(code)) return false
   }
   return appKeys.some(
     (chord) =>
@@ -776,11 +793,13 @@ window.addEventListener('keydown', (event) => {
   call('ui.key', { key, code, ctrl, alt, shift, meta, repeat }).catch(() => {})
 })
 
-// The app hears of each press in this page, and only by a message to the window: Chrome says with it whether there was
-// one, for what needs a click or a key (ui.copy). And Safari, for which it is a press in this page alone, hands it on
-// with the message, so that the app's own page may be heard, which plays what a background page says (sound.play).
-for (const name of ['click', 'keydown']) {
-  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true }), true)
+// The app hears of each press in this page, with any button and from its way down, and only by a message to the window:
+// Chrome says with it whether there was one, for what needs a click or a key (ui.copy) or opens where it was (ui.menu),
+// and while keys are typed here no question of an AI's comes up. And Safari, for which it is a press in this page alone,
+// hands a click on with the message, so that the app's own page may be heard, which plays what a background page says
+// (sound.play).
+for (const name of ['pointerdown', 'click', 'keydown']) {
+  window.addEventListener(name, (event) => event.isTrusted && window.parent.postMessage({ forge: 'pressed', key: name === 'keydown' }, { targetOrigin: '*', includeUserActivation: true }), true)
 }
 
 // ---- files
@@ -802,7 +821,10 @@ for (const name of ['dragover', 'drop']) {
 // first) goes back to the app, which moves on from there, and when Tab brings the focus in, it lands on
 // the first control (or the last, coming back with Shift+Tab).
 const TABBABLE =
-  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable=""], [contenteditable="true"], [tabindex]'
+  'a[href], button, input:not([type="hidden"]), select, textarea, iframe, summary, [contenteditable]:not([contenteditable="false"]), [tabindex]'
+
+// Where one writes is a stop too, though its tabIndex says -1.
+const isWriting = (el) => el.isContentEditable && !el.hasAttribute('tabindex') && !el.parentElement?.isContentEditable
 
 // modal is the dialog that has the page to itself, while one is open.
 const modal = () => [...document.querySelectorAll('dialog[open]')].findLast((dialog) => dialog.matches(':modal'))
@@ -812,7 +834,7 @@ const modal = () => [...document.querySelectorAll('dialog[open]')].findLast((dia
 function tabbables(from) {
   const stops = [...(modal() ?? document).querySelectorAll(TABBABLE)].filter((el) => {
     if (el === from) return true
-    if (el.tabIndex < 0 || el.disabled) return false
+    if ((el.tabIndex < 0 && !isWriting(el)) || el.disabled) return false
     if (el.closest('[inert], [aria-hidden="true"], [hidden]')) return false
     if (el.tagName === 'SUMMARY' && el.parentElement?.tagName !== 'DETAILS') return false
     return el.getClientRects().length > 0

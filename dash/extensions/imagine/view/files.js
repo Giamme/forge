@@ -21,7 +21,7 @@ export async function keep(studio, making, { names = [] } = {}) {
     taken.add(path.toLowerCase())
     return { item, path, file }
   })
-  await files.write(pieces, { ...BY, title: pieces.length > 1 ? `Keep ${pieces.length} pictures` : `Keep ${nameOf(pieces[0].path)}` })
+  await files.write(pieces, { ...BY, title: () => (pieces.length > 1 ? `Keep ${pieces.length} pictures` : `Keep ${nameOf(pieces[0].path)}`) })
   for (const { item, path } of pieces) await studio.background.ask('kept', { ref: item.key, project: project.id, path })
   await Promise.all([studio.reload(true), studio.reload(false)])
   studio.say(pieces.length > 1 ? `${many(pieces.length, 'picture')} are in ${project.name}` : `It is in ${project.name}`, pieces.length > 1 ? `${folder || 'The project’s own folder'}` : pieces[0].path)

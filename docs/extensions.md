@@ -46,10 +46,16 @@ These hold for every extension, built in or not:
 - **It never gets the app's token.** Its panels run in sandboxed frames, served from an address that
   opens only that extension's own files. They talk to the app through one message channel, and the
   app's server checks every call against the manifest and what you accepted.
+- **It reaches no host that its card does not name.** A page loads only its own files. What it asks of
+  the network goes through the app, which knows the hosts on the card. Chrome, Edge and their like hold
+  a page to that in all it does. Safari, Firefox and forge's own window on a Mac and on Linux do not
+  stop two things: a name that a page looks up, and a server that it only knocks at. An extension
+  written for it could give a few words away with those, so try one that you do not trust in Chrome.
 - **Anything that changes something asks first**, showing the exact command, in the same dialog as
-  the app's own commands. It lands in the command log with the extension's name. The one thing an
-  extension changes without a dialog is its own document: the folders the card names and its own
-  store.
+  the app's own commands. A letter in it that does not show stands there by its number, such as
+  U+202E, so what you read is what runs. It lands in the command log with the extension's name. The
+  one thing an extension changes without a dialog is its own document: the folders the card names and
+  its own store.
 - **None of its code runs in the app's page.** The app draws the keys, menu entries and marks it adds
   to forge's panels from their words and an icon's name.
 - **Read-only mode refuses every change.**
@@ -120,6 +126,24 @@ and exits with 5 when one met a problem.
 While `dev` loads a folder, an installed extension with the same id stands back, and the one being written runs in its
 place, with a card of its own; once `dev` ends, the installed one is there again.
 
+### With TypeScript or React
+
+Nothing has to be built: every extension of forge's is plain modules, the design board and the 3D modeller too, and the
+app brings no bundler. If you write TypeScript or React all the same, keep the sources and `node_modules` beside the
+extension's folder, and have your own bundler write into it:
+
+```bash
+forge dash ext new my-panel                                # what the app loads
+mkdir -p src/~kit
+forge dash ext schema --types > src/~kit/forge-kit.d.ts    # the kit's types, for your editor and for tsc
+npx esbuild src/main.tsx --bundle --format=esm --jsx=automatic '--external:./~kit/*' --outfile=my-panel/main.js --watch
+forge dash ext dev my-panel                                # in another terminal: each build is loaded
+```
+
+`import { forge } from './~kit/forge-kit.js'` stays in what is built as it is, since the app has the kit. React 19 gives the
+kit's elements their properties and hears their events: `<fd-list items={runs} onselect={pick} />`. A page can run no
+`eval`, which some bundlers write while one develops.
+
 ### Where a panel shows
 
 A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's
@@ -158,11 +182,21 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 |---|---|
 | `forge.panel.set({ title, dirty, badge })` | the open document's name in the header, with a dot while it is not saved |
 | `forge.panel.actions({ actions })` | up to 8 keys in the header, with a menu where one has it; a press comes back as `panel.action`. A press with the pointer leaves the keyboard with your page, and a field being typed in takes its value first |
-| `forge.menu(event, entries)` | the app's own menu at that point: titles, icons, keys, ticks, menus inside. Write keys as `Ctrl D`: a Mac shows ⌘D, in `data-keys` too |
+| `forge.menu(event, entries)` | the app's own menu at that point: titles, icons, keys, ticks, menus inside, and `{ paste: true, run }`, the app's own **Paste** ([`clipboard`](#what-a-frame-may-use)). Write keys as `Ctrl D`: a Mac shows ⌘D, in `data-keys` too |
 | `forge.ui.confirm(…)`, `forge.ui.prompt(…)` | the app's own dialogs |
 | `forge.commands.set({ commands })` | commands in Ctrl K while the page is open |
 | `forge.ui.save({ name, data })` | a file among your downloads |
 | `forge.jobs.start({ title })` | something long in the status bar, with how far it is and a Stop key |
+
+A page takes nobody away from what they do. `ui.open`, `ui.start_run` and `chat.open` go there at once, and answer
+`{opened}`, while the user's last click or key was in a page of your extension, or on something of its that the app
+draws, such as its menu or a command. For a page they left, for the background page and for a tool that answers an AI,
+the user gets a notice with a **Show** key, and the call answers `{offered}`. `ui.menu` and `selection.pick` answer
+`unavailable` then. What the user was writing where your goal or your words go comes back with **Undo**.
+
+A question of yours (`ui.confirm`, `ui.prompt`, a change to allow) waits until a user who is elsewhere stops typing.
+After three noes in a row your questions answer `busy` for a minute, or until the user presses something in a page of
+yours.
 
 What the manifest lists as `commands` is in Ctrl K at all times, also while no page of the extension is
 open:
@@ -220,7 +254,12 @@ with a page, four tools, a chat, and a mark on the runs that have a note.
 A chat is the app's own chat, with the model you pick, answered by one of the extension's agents. The
 agent's file says how it works, its skills load for that chat only, and it is given the extension's
 [tools](#tools-for-your-ai), or those the chat names. It reads the picked project and changes nothing
-there but through those tools, so each change shows on the page at once and can be taken back there.
+there but through those tools, so each change shows on the page at once and can be taken back there. It may
+run commands that only read (`git log`, a search); any other is refused by the harness, whatever the agent's
+file or a skill says. What you have allowed Claude Code to run without asking, in its own settings, runs here
+too. With Claude Code, OpenClaude and OpenCode it reads the project's files alone. Codex and Grok can also
+read other files on your computer, and Codex has no network. Grok on Windows knows no such limit yet. So a skill there needs no `allowed-tools` or `hooks` (Claude Code then leaves it out), and a
+command in its text (`` !`git diff` ``) does not run: `ext check` points at both.
 
 What goes with your next message stands over the text box as chips, each with a key to leave it out: what
 the page says it is about (`forge.chat.context`, such as the selected frame and its picture), pictures
@@ -302,13 +341,35 @@ const weights = await fetch(model.file('model.onnx'))  // with ranges
 ```
 
 `forge.models.device()` says what this window can run one on: whether there is a graphics card, its name and
-largest buffer, and how many GB of memory the computer has. No page can ask how much of it a graphics card has.
+largest buffer, how many threads WebAssembly can have, and how many GB of memory the computer has. No page can ask
+how much of it a graphics card has.
+
+| Where the app is open | Graphics card (WebGPU) | Several threads (`threads`) |
+|---|---|---|
+| Chrome and Edge, on Windows and macOS | yes, but for Windows on an ARM processor | yes |
+| Chrome on Linux | Intel from the 12th generation on, and NVIDIA with a driver from 535 on under Wayland; others with a flag of Chrome's | yes |
+| forge's own window on Windows | as Edge, whose engine it has | as Edge |
+| Safari, and forge's own window on macOS | from macOS 26 on | no |
+| forge's own window on Linux | no | no |
+| Firefox | on Windows, and on a Mac with Apple's chip | no |
+
+That is how it stood in December 2026 ([WebGPU](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status),
+[`Document-Isolation-Policy`](https://caniuse.com/wf-document-isolation-policy), which gives the threads). So a model runs
+on the processor where it can, or says what is missing.
+
+Work goes on while nobody looks. In a window behind others, or in another tab, a page's timers come once a second and no
+frame is drawn, so a loop on `requestAnimationFrame` stands still: a worker is not slowed, nor is a promise of the
+graphics card.
 
 macOS and Windows take a graphics card away from who keeps it for too long at once. Hand a slow card its work in
 portions of a few hundredths of a second, as Imagine does (`dash/extensions/imagine/engine/portions.js`): the
 screen stays quick meanwhile, and Stop works at once.
 
-The extension's page under Manage lists its models with the room they take, and deletes them.
+The extension's page under Manage lists its models with the room they take, and deletes them. `forge dash ext models`
+lists those of all extensions in a terminal.
+
+To start from one that works, take Speak's `engine/` for a model on the processor (`dash/extensions/speak`: the worker and
+the page's side of it are 170 lines), and Imagine's or SVG Studio's for one on the graphics card.
 
 ## Programs on your computer
 
@@ -365,14 +426,19 @@ screen has dots there: `canvas.width = Math.round(canvas.clientWidth * dots())`,
 not take `devicePixelRatio` for it: WebKit, which draws the app's own window on a Mac, leaves the interface size out of
 that one. Set it again on `theme.changed`, which comes with another interface size too.
 
+For 3D bring the library in the extension's folder, as Model does with three.js (`dash/extensions/model/vendor/`). The
+kit has none, so each extension keeps the version that it was written for. WebGL 2 is there in every window that the app
+opens in, WebGPU [not in all](#models-on-your-computer).
+
 `capabilities` lists what else a frame needs, and each is on the card:
 
 | Capability | What it allows |
 |---|---|
 | `wasm` | compiling WebAssembly |
-| `workers` | background threads from its own files, with `forge.worker(path)` |
+| `workers` | background threads from its own files, with `forge.worker(path)`. A library that starts workers itself runs in such a thread, and its own start there too |
+| `threads` | memory that a page and its workers share, for WebAssembly on several cores of the processor at once. Chrome and Edge give it, Safari and Firefox do not: ask `forge.models.device()` how many `threads` there are, and go on with one |
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
-| `clipboard` | reading and writing the clipboard on a click or a key |
+| `clipboard` | writing to the clipboard on a click or a key (`navigator.clipboard.write`), and the app's own **Paste** in its menus: `{ paste: true, run: (text) => … }`. No page can read the clipboard by itself: a browser that once let the app do so would let every page do it at any time. What the user pastes with the keys comes to a page as a `paste` event, with no capability |
 | `large-files` | files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
 | `own-files` | files that it keeps for itself on this computer, 2 GB in all: `files.*` takes them in the folder `~own` |
 | `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
@@ -382,8 +448,13 @@ wait: an `AudioContext` is `suspended` then. Safari, and forge's own window on L
 page, and an `<audio>` element that was loaded at the click. `~kit/sound.js` has such elements ready. Nobody can click in
 a background page, so there the app's own page plays the sound: `new AppPlayers(forge)` of the same module.
 
+Files that a user lets go of over your page come as in any page (`drop`, with `dataTransfer.files`). A whole folder does
+not: Chrome gives an entry there that cannot be read, and `getAsFileSystemHandle()` ends the page. Offer a field for it,
+`<input type="file" webkitdirectory>`, which works in every window.
+
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB of values for the extension,
-`forge.state` 64 KB with each panel, and `own-files` whole files.
+`forge.state` 64 KB with each panel, and `own-files` whole files. Nor does it have `RTCPeerConnection`: a call to another
+browser would reach hosts that no card names.
 
 ## Install and update
 
@@ -464,8 +535,10 @@ fields:
   `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
-- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `NO_COLOR=1`,
-  `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's.
+- The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,
+  `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's. A program answers in English, whatever
+  language the computer speaks, so a page may look for its words. What it prints still follows the user's settings
+  (`log.showSignature`, `diff.renames`): say each flag that counts in the command.
 
 **Network.** `net.fetch` reaches only the hosts in `permissions.hosts`, over https on the default
 port, never a loopback, private or link-local address, and follows a redirect only to a listed host.
@@ -641,7 +714,8 @@ forge.tools.handle('write', async ({ name, text }, call) => {
   2 MB a picture. `pictureOf(element)` of `~kit/picture.js` gives the canvas for what stands on the page. An
   error it throws is what the AI reads.
 - With `"changes": "document"` it changes the extension's own document, which is its declared folders and
-  its store. That needs no dialog; read-only mode refuses it. Without it, the tool can only read.
+  its store. That needs no dialog; read-only mode refuses it. Without it, the tool can only read: a file of the
+  project that its handler wants to write, move or remove is refused. What it worked out it may keep in the store.
 - It has 120 seconds, or as many as `timeout` says, up to 600. The app's header shows which AI is using
   which tool while it works.
 
@@ -1131,10 +1205,11 @@ again. The extension's page under Manage says how much that is, and deletes it.
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
 | `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set |
+| `forge dash ext models` | The models that the extensions that are on bring, and what of each is here; you get and delete them in the app |
 | `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
 | `forge dash mcp [--project DIR] [--tools A,B]` | The tools as an MCP server, for a harness |
-| `forge dash ext schema` | The schema, the slots, the bridge's methods, and the kit's elements and icons, as JSON |
+| `forge dash ext schema [--types]` | The schema, the slots, the bridge's methods, and the kit's elements and icons, as JSON; `--types`: the kit's types, for TypeScript |
 | `forge dash board new\|check\|shot\|schema` | Design boards |
 
 Every command takes `--json`.
@@ -1220,7 +1295,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
-| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 8 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
+| `capabilities` | list |  | each `wasm`, `workers`, `threads`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `own-files`, `sound`; at most 9 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); threads lets them share memory, which WebAssembly on several cores of the processor needs, in Chrome and Edge; fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard lets a page write to it on a click or key, and has the app's own Paste in its menus, which gives the text: no page reads the clipboard by itself; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
 | `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
@@ -1343,20 +1418,20 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |
-| `selection.pick` | runs | the page | Picks a run, and a task in it: {run, task} |
+| `selection.pick` | runs | the page | Picks a run, and a task in it, for the user who just did in the extension: {run, task} |
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
 | `runs.events` | runs | the app's server | The run events after a number, to catch up: {after, limit}; answers {events, last, gap}. Each event also comes unasked while the frame is open |
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
-| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it |
+| `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. Answers {opened}; or {offered}, with a notice whose key opens it, when the user’s last click or key was not in the extension: from the background page, a page they left, or a handler that answers an AI |
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
 | `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
-| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
+| `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it, and has an Undo for what they were writing there. Offered where ui.open is |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
-| `ui.menu` | none | the page | The app’s own menu, at a point of the frame: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it |
-| `ui.confirm` | none | the page | Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed} |
+| `ui.menu` | none | the page | The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds |
+| `ui.confirm` | none | the page | Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page |
 | `ui.prompt` | none | the page | Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled |
 | `ui.save` | none, after a click | the page | Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
 | `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
@@ -1395,7 +1470,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `jobs.end` | none | the page | It ended: {id} |
 | `sound.play` | none | the page | With the capability sound: the app’s own page plays a sound once, for a page nobody sees, which Safari never lets be heard. {data} is a WAV, Ogg or MP3 file as an ArrayBuffer, a typed array or a Blob, 32 MB at most. Answers {id, seconds} when it begins, or {refused: true} as long as nobody has pressed anything in the app |
 | `sound.stop` | none | the page | Stops one: {id} |
-| `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text} |
+| `chat.open` | none | the page | Opens one of the extension's chats beside the page, with words in its composer for the user to send, if given: {chat, text}. They have an Undo for what they were writing there. Offered where ui.open is, but only a panel may ask |
 | `chat.send` | none, after a click | the page | Sends the user's words, typed in the frame, to one of the extension's chats, and opens it: {chat, text}. The chat's context goes with them; while its agent still answers, they wait in its composer |
 | `chat.context` | none | the page | What one of its chats is about now, such as what is selected, as chips on the composer that go with each message: {chat, items: [{id, title, icon, text, image}]}, 8 at most, 8,000 characters in all, 4 with an image (a Blob); in place of the last ones. Answers {running}, and chat.changed tells when its agent starts and ends |
 | `pieces.changed` | none | the page | What the extension's marks, keys and menu entries in the app's own panels say has changed: the app asks piece.state again for the rows it shows. {piece} names one; without it, all of them |
@@ -1422,7 +1497,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them |
 | `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
-| `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
+| `panel.action` | none | A key of panel.actions was pressed: {id, item, text}; item is the picked entry of its menu, text what an entry with paste gives |
 | `action.ended` | none | An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. The page that asked hears it before its act answers. Show anew what it may have changed |
 | `command.run` | none | The user picked one of the frame’s commands in the palette: {id} |
 | `bus.message` | none | Another frame of the same extension sent something: {topic, data, from} |
@@ -1519,7 +1594,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
-| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). |
+| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |
@@ -1527,7 +1602,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; keysBack(view, panes) gives the keys back to a canvas once a control in the panes beside it has done what it is for, so that the next letter is a tool; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; keysBack(view, panes) gives the keys back to a canvas once a control in the panes beside it has done what it is for, so that the next letter is a tool; pressOnce(work) is a press that makes something new, of which a double click is one; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
 
 ### Errors and limits
 

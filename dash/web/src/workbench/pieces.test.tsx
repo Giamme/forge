@@ -11,6 +11,7 @@ import { piecesOf, type SlotContext } from '@/lib/extension-pieces'
 import { useExtensionPanels, type Extension, type ManifestPiece } from '@/lib/extensions'
 import { Carried } from '@/panels/chat-composer'
 import { FakeWebSocket } from '@/test/fakes'
+import { pressIn } from '@/test/frames'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { backgroundPage, harbor } from '@/test/pieces'
 import { AttachFrom } from './AttachFrom'
@@ -408,6 +409,7 @@ describe('sections', () => {
     const picked = vi.spyOn(store, 'pickProject')
     const { hello, call } = joins(screen.getByTitle('Deploys, Harbor'))
     expect(hello).toMatchObject({ context: { project: '/src/api' } })
+    pressIn(screen.getByTitle('Deploys, Harbor'))
     call(1, 'ui.open', { panel: 'deploys', context: { deploy: 7 } })
     await waitFor(() => expect(opened).toHaveBeenCalledWith('ext.harbor.deploys'))
     expect(picked).toHaveBeenCalledWith('api')
@@ -500,6 +502,10 @@ describe('what a composer attaches from an extension', () => {
     expect(chips).toHaveTextContent('Deploy 7')
     expect(deskAt('here').attached).toEqual([{ id: 'harbor/attach:d7', title: 'Deploy 7', text: 'failed at the smoke test', icon: 'ship' }])
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'From a deploy' })).toBeNull())
+    // A press on the chip shows what the model will read.
+    await userEvent.click(within(chips).getByRole('button', { name: 'Deploy 7' }))
+    expect(within(await screen.findByRole('dialog', { name: 'Deploy 7' })).getByRole('group', { name: 'What the model reads' })).toHaveTextContent('failed at the smoke test')
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(within(chips).getByRole('button', { name: 'Leave out Deploy 7' }))
     expect(deskAt('here').attached).toEqual([])
   })

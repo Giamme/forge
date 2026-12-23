@@ -21,12 +21,17 @@ Do not draw a title, a menu bar, a dialog or a notice in the page. Ask the app, 
 |---|---|
 | the open document's name, "not saved" | `forge.panel.set({ title, dirty, badge })` |
 | keys in the header (8 at most): make, undo, redo, a mode | `forge.panel.actions({ actions: [{ id, title, icon, on, disabled, primary, menu }] })`, and `forge.on('panel.action', ({ id, item }) => …)` |
-| a menu, on a right click or under a key | `forge.menu(event, [{ title, icon, keys, danger, run }, null, …])`; `null` is a line |
+| a menu, on a right click or under a key | `forge.menu(event, [{ title, icon, keys, danger, run }, null, …])`; `null` is a line. `{ paste: true, run: (text) => … }` is the app's own Paste, with the capability `clipboard`: no page can read the clipboard itself |
 | a question, a line of text | `forge.ui.confirm({ title, text, danger })`, `forge.ui.prompt({ title, label, value })` |
 | a notice | `forge.ui.toast({ title, lamp })` |
 | commands in Ctrl K while the page is open | `forge.commands.set({ commands })`, and `command.run` |
 | a file for the person | `forge.ui.save({ name, data })`, from a click |
 | something long at work | `forge.jobs.start({ title })`, `jobs.progress`, `jobs.end`; stop on `jobs.stop` |
+
+Take nobody away from what they do. `ui.open`, `ui.start_run` and `chat.open` go there only while the person's last
+click or key was in your extension, and answer `{ opened }`. Otherwise the person gets a notice with a key, and the
+answer is `{ offered }`: do not say in the page that they are there. Call `forge.menu` from the click or key itself.
+After three noes in a row your questions answer `busy` for a minute.
 
 Lay the surface out with the kit's classes: `<body class="fd-app">`, then `.fd-bar` for tools of the
 surface, `.fd-columns` with `.fd-pane` on a side and `<main>`, an `fd-handle` between them, `.fd-status` for

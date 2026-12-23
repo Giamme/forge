@@ -3,6 +3,7 @@
 import { inside } from '../~kit/desk.js'
 import { free } from '../library/names.js'
 import { Looks } from '../looks/looks.js'
+import { usual } from '../pictures/canvas.js'
 import { kindOf, Project, WRITTEN } from '../pictures/project.js'
 
 export class Bench {
@@ -19,8 +20,9 @@ export class Bench {
     files.bridge = call
     files.steps.bridge = call
     looks.bridge = call
-    const [{ found, value }] = await Promise.all([call.store.get({ key: 'picked', scope: 'global' }), files.load(), looks.load(), library.load()])
+    const [{ found, value }, kind] = await Promise.all([call.store.get({ key: 'picked', scope: 'global' }), usual(), files.load(), looks.load(), library.load()])
     this.picked = found ? value : null
+    this.usual = kind // of a file where nobody names one
     return this
   }
 
@@ -59,14 +61,14 @@ export class Bench {
   // old: whether it stands in the place of one that is there}.
   place(said, { name, format, replace = false }) {
     if (said === undefined) {
-      const kind = format ?? 'webp'
+      const kind = format ?? this.usual
       return { path: this.files.open(this.files.goes, name, kind), kind }
     }
     const path = this.inside(said)
     const ending = kindOf(path)
     if (ending && !WRITTEN.includes(ending)) throw new Error(`${said}: a picture is written as .webp, .png or .jpg.`)
     if (ending && format && ending !== format) throw new Error(`${said} ends in .${ending}, and format says ${format}. Say one of them.`)
-    const kind = ending || (format ?? 'webp')
+    const kind = ending || (format ?? this.usual)
     const whole = ending ? path : `${path}.${kind}`
     const there = this.files.has(whole)
     if (there && !replace) throw new Error(`${whole} is there already. Say replace: true to write over it, or another path: ${free(whole, this.files.has)} is free.`)

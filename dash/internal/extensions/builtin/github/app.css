@@ -184,6 +184,7 @@ button.repo > fd-icon {
   color: var(--fd-ink-2);
   font-size: 12px;
   cursor: default;
+  -webkit-user-select: none;
   user-select: none;
 }
 .group > b {
@@ -1415,6 +1416,7 @@ code[role="cell"] {
   color: var(--fd-muted);
   font-size: 11px;
   text-align: right;
+  -webkit-user-select: none;
   user-select: none;
 }
 .no:empty {
@@ -1452,6 +1454,7 @@ code[role="cell"] {
 .sign {
   color: var(--fd-muted);
   text-align: center;
+  -webkit-user-select: none;
   user-select: none;
 }
 .line[data-kind="add"],

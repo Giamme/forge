@@ -48,8 +48,9 @@ forge.tools.handle('write', async ({ name, text }, call) => {
 - An error you throw is what the AI reads. Say what to do next: `There is no note "x". The tool list gives
   the names.`
 - `"changes": "document"` is for a tool that changes the extension's own document: its declared folders and
-  its store. It needs no dialog, and read-only mode refuses it. Without it, the tool can only read. Tell the
-  page of each change, so that it is one step to undo (see [app.md](app.md)).
+  its store. It needs no dialog, and read-only mode refuses it. Without it, the tool can only read: the app
+  refuses what it writes in the project. Tell the page of each change, so that it is one step to undo (see
+  [app.md](app.md)).
 - 120 seconds, or `timeout` in the manifest, up to 600.
 
 **Tools an AI uses well:**

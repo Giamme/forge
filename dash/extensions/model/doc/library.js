@@ -125,12 +125,12 @@ export class Library {
     return this.files.filter((one) => !own.has(one.path))
   }
 
-  // freshPath is a folder for a new model that is not there yet.
-  freshPath(name) {
+  // freshPath is a folder for a new model that is not there yet, nor taken.
+  freshPath(name, taken = () => false) {
     const slug = slugOf(name) || 'model'
     const used = new Set(this.models.map((one) => one.name))
     let own = slug
-    for (let i = 2; used.has(own); i++) own = `${slug}-${i}`
+    for (let i = 2; used.has(own) || taken(`${FOLDER}/${own}`); i++) own = `${slug}-${i}`
     return `${FOLDER}/${own}`
   }
 

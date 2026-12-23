@@ -370,8 +370,13 @@ func TestNotifyIsToldOncePerKey(t *testing.T) {
 	if len(notes) != 1 || notes[0] != "github:pr-1:PR 1 merged" {
 		t.Fatalf("notes %v", notes)
 	}
-	if _, err := l.call(e.Key, "ui.notify", `{"key": "x"}`); err == nil || err.Kind != KindInvalid {
-		t.Fatalf("no title: %v", err)
+	for _, params := range []string{`{"key": "x"}`, `{"key": "x", "title": "\u202e "}`} {
+		if _, err := l.call(e.Key, "ui.notify", params); err == nil || err.Kind != KindInvalid {
+			t.Fatalf("no title: %v", err)
+		}
+	}
+	if _, err := l.call(e.Key, "ui.notify", `{"key": "turned", "title": "PR 2\u202e merged"}`); err != nil || notes[1] != "github:turned:PR 2 merged" {
+		t.Fatalf("a letter that turns the words around it: %v %q", err, notes)
 	}
 }
 

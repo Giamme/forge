@@ -7,7 +7,7 @@ import type { DockviewPanelApi } from 'dockview-react'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { BRIDGE_VERSION } from '@/lib/bridge'
 import { LIMITS } from '@/lib/bridge-api'
-import { BridgeError, cut, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { BridgeError, cut, flag, shownText, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
 import { extensionNotice } from '@/lib/extension-notices'
@@ -16,21 +16,23 @@ import { setStatus } from '@/lib/extension-status'
 import { listedExtensions, secretPlace, type Extension } from '@/lib/extensions'
 import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
+import { named, unseen } from '@/lib/hidden'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
 import { keysAgain } from '@/lib/pressed'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
+import type { CommandState } from '@/lib/commands'
 import { actResult, askAction, askControl } from '@/lib/extension-act'
 import { brokerCall } from '@/lib/extension-broker'
 import type { ContextItem } from '@/lib/chat-desk'
 import type { SlotContext } from '@/lib/extension-pieces'
 import { askFetch, askSecret } from '@/lib/extension-prompts'
-import { writeGoal } from '@/lib/plans'
 import type { PrefsStore } from '@/lib/prefs'
 import type { Shape } from '@/lib/shape'
 import type { Socket } from '@/lib/socket'
-import { appMethods, resultOf, rootOf } from './extension-app-methods'
+import { takeGoal } from '@/panels/take-goal'
+import { appMethods, askedOf, goTo, resultOf, rootOf } from './extension-app-methods'
 import { contextOf, openedWith } from './extension-frames'
 import { isPanelId } from './panels'
 import { keysFree } from './panel-focus'
@@ -203,17 +205,16 @@ function lamp(params: Params): LampState | undefined {
 const samePick = (a: Picked, b: Picked) => a.run === b.run && a.task === b.task
 
 // openFile opens a file of the project on the page of another extension that is for its kind: the one named by
-// with, or the first. From a page nobody sees it is an offer, as any other panel is.
-function openFile(env: FrameEnv, params: Params, unseen: boolean, from: string): unknown {
+// with, or the first.
+function openFile(env: FrameEnv, params: Params, call: CallContext): unknown {
   const file = text(params, 'file', 1024)
   const wanted = text(params, 'with', 64, false)
   const openers = openersOf(listedExtensions(), file, env.id)
   const opener = wanted ? openers.find((o) => o.extension === wanted) : openers[0]
   if (!opener) throw new BridgeError('unavailable', wanted ? `${wanted} is not on, or does not open such a file` : `no other extension that is on opens ${file}`)
-  const show = () => void openFileWith(env.store, opener, { file, project: env.piece ? env.project()?.root : undefined })
-  if (unseen) extensionNotice(env.id, { title: `${file.split('/').pop()} opens in ${opener.title}`, description: from, actionProps: { children: 'Show', onClick: show } })
-  else show()
-  return unseen ? { offered: opener.panel } : { opened: opener.panel }
+  return goTo(env, call, opener.panel, `${file.split('/').pop()} opens in ${opener.title}`, () => {
+    void openFileWith(env.store, opener, { file, project: env.piece ? env.project()?.root : undefined })
+  })
 }
 
 // pageOf is a page of another extension, when that is on and has it.
@@ -231,17 +232,24 @@ export const openersNow = () =>
 
 // openAcross opens a page of another extension, about the same project. The page hears whose words the context is:
 // <extension>/<page>.
-function openAcross(env: FrameEnv, params: Params, unseen: boolean, from: string): unknown {
+function openAcross(env: FrameEnv, params: Params, call: CallContext): unknown {
   const extension = text(params, 'extension', 64)
   const panel = text(params, 'panel', 128)
   const page = pageOf(extension, panel)
   if (!page) throw new BridgeError('unavailable', `${extension} is not on, or has no page ${panel}`)
   if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
   const at = { key: page.extensionKey!, page: panel, panel: page.id }
-  const show = () => void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, env.piece ? env.project()?.root : undefined)
-  if (unseen) extensionNotice(env.id, { title: `${page.extensionName ?? page.title} has something to show`, description: from, actionProps: { children: 'Show', onClick: show } })
-  else show()
-  return unseen ? { offered: page.id } : { opened: page.id }
+  return goTo(env, call, page.id, `${page.extensionName ?? page.title} has something to show`, () => {
+    void openPageWith(env.store, at, params.context, `${env.id}/${env.piece?.id ?? env.panel}`, env.piece ? env.project()?.root : undefined)
+  })
+}
+
+// ranOf is a change the user was asked for, as its call's answer: what it printed, or why it did not run to its end.
+function ranOf(state: CommandState | undefined) {
+  if (!state) throw new BridgeError('cancelled', 'the user did not run it')
+  if (state.state === 'error') throw new BridgeError('unavailable', state.detail ?? 'it could not start')
+  if (state.state === 'timeout') throw new BridgeError('timeout', state.detail ?? 'its time ran out')
+  return actResult(state)
 }
 
 export function frameMethods(env: FrameEnv): PageMethods {
@@ -343,9 +351,10 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return now()
     },
 
-    'selection.pick': (params) => {
+    'selection.pick': async (params, call) => {
       const run = runKey(params)
       const task = params.task === undefined || params.task === null ? null : text(params, 'task', 128)
+      if (!(await call.here())) throw new BridgeError('unavailable', 'the picked run is the user’s: a page picks one for them when they press something in it')
       if (task) env.store.selection.pickTask(task, run)
       else env.store.selection.pickRun(run)
       return env.store.selection.get()
@@ -361,51 +370,41 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'ui.open': (params, call) => {
-      if (params.file !== undefined) return openFile(env, params, !env.ask || !!call.scope, name())
-      if (params.extension !== undefined && params.extension !== env.id) return openAcross(env, params, !env.ask || !!call.scope, name())
+      if (params.file !== undefined) return openFile(env, params, call)
+      if (params.extension !== undefined && params.extension !== env.id) return openAcross(env, params, call)
       const panel = text(params, 'panel', 128)
       const own = extensionPanelId(env.id, panel)
       const def = registry.get(own) ?? (isPanelId(panel) ? registry.get(panel) : undefined)
       if (!def) throw new BridgeError('invalid', `no panel ${panel}: name one of the extension's own panels, or one of the app's`)
       if (sizeOf(params.context) > LIMITS.state) throw new BridgeError('too_large', 'a context is 64 KB at most')
-      const tell = () => def.id === own && params.context !== undefined && openedWith(env.key, panel, params.context, env.piece?.id ?? env.panel)
-      // A background page has no place on the user's page, and an AI at work must not take them off it:
-      // the user gets a notice with a key that opens the panel.
-      if (!env.ask || call.scope) {
-        const show = () => {
-          tell()
-          env.store.openPanel(def.id)
-        }
-        extensionNotice(env.id, { title: `${def.title} has something to show`, description: name(), actionProps: { children: 'Show', onClick: show } })
-        return { offered: def.id }
-      }
-      // Its own panel opens beside the one that asked, on the same page; an app panel, and what a piece in
-      // one of the app's own panels opens, where it belongs, in the project the piece is about.
-      const about = env.piece && env.project()
-      if (about) env.store.pickProject(about.id)
-      tell()
-      if (def.id === own && env.api) env.store.openHere(def.id)
-      else env.store.openPanel(def.id)
-      return { opened: def.id }
+      return goTo(env, call, def.id, `${def.title} has something to show`, (here) => {
+        // What a piece in one of the app's own panels opens is about the piece's project.
+        const about = env.piece && env.project()
+        if (about) env.store.pickProject(about.id)
+        if (def.id === own && params.context !== undefined) openedWith(env.key, panel, params.context, env.piece?.id ?? env.panel)
+        // Its own panel opens beside the one that asked, on the same page; any other where it belongs.
+        if (here && def.id === own && env.api) env.store.openHere(def.id)
+        else env.store.openPanel(def.id)
+      })
     },
 
     // A notice often says what went wrong, in words that nobody has measured. Refused, they would be seen by nobody.
     'ui.toast': (params) => {
-      const title = cut(params, 'title', 200)
-      const description = cut(params, 'description', 400, false)
+      const title = shownText(params, 'title', 200, true, cut)
+      const description = shownText(params, 'description', 400, false, cut)
       extensionNotice(env.id, { title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
       return {}
     },
 
     'ui.status': (params) => {
-      const words = text(params, 'text', 80, false).replace(/\s+/g, ' ').trim()
+      const words = shownText(params, 'text', 80, false).replace(/\s+/g, ' ').trim()
       setStatus({ extension: env.key, name: name(), text: words, lamp: lamp(params) })
       return {}
     },
 
     // act reaches the page only for an action that changes something (the broker ran a read itself):
     // the user is asked in the confirm dialog, which shows the exact line, and the call ends with it.
-    act: (params, call) => {
+    act: async (params, call) => {
       const name = text(params, 'name', 64)
       const e = env.extension()
       const action = e?.manifest?.actions?.[name]
@@ -414,46 +413,19 @@ export function frameMethods(env: FrameEnv): PageMethods {
       if (!ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a change is asked for from a panel')
       const fields = params.fields && typeof params.fields === 'object' && !Array.isArray(params.fields) ? (params.fields as Record<string, unknown>) : {}
       const project = rootOf(env, call)
-      return new Promise((resolve, reject) => {
-        askAction(ask, {
-          key: env.key,
-          extension: e.name,
-          name,
-          action,
-          project,
-          fields,
-          unasked: true,
-          onEnd: (state) => {
-            if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
-            else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))
-            else if (state.state === 'timeout') reject(new BridgeError('timeout', state.detail ?? 'its time ran out'))
-            else resolve(actResult(state))
-          },
-        })
-      })
+      return ranOf(
+        await askedOf(env, call, (pressed) => new Promise((onEnd) => askAction(ask, { key: env.key, extension: e.name, name, action, project, fields, unasked: true, pressed, onEnd }))),
+      )
     },
 
     // runs.control reaches the page once the broker found the kind on the extension's list.
-    'runs.control': (params) => {
+    'runs.control': async (params, call) => {
       const kind = text(params, 'kind', 64)
       const e = env.extension()
       const ask = env.ask
       if (!e) throw new BridgeError('unavailable', 'the extension is not on')
       if (!ask) throw new BridgeError('unavailable', 'a background page cannot ask the user: a run control is asked for from a panel')
-      return new Promise((resolve, reject) => {
-        askControl(ask, {
-          key: env.key,
-          extension: e.name,
-          kind,
-          params,
-          onEnd: (state) => {
-            if (!state) reject(new BridgeError('cancelled', 'the user did not run it'))
-            else if (state.state === 'error') reject(new BridgeError('unavailable', state.detail ?? 'it could not start'))
-            else if (state.state === 'timeout') reject(new BridgeError('timeout', state.detail ?? 'its time ran out'))
-            else resolve(actResult(state))
-          },
-        })
-      })
+      return ranOf(await askedOf(env, call, (pressed) => new Promise((onEnd) => askControl(ask, { key: env.key, extension: e.name, kind, params, pressed, onEnd }))))
     },
 
     // net.fetch reaches the page only for a request that changes something (the broker sent a read
@@ -467,7 +439,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const body = typeof params.body === 'string' ? params.body : undefined
       const secretName = typeof params.secret === 'string' ? params.secret : ''
       const secret = secretName ? (e.manifest?.secrets?.[secretName]?.title ?? secretName) : undefined
-      const sent = await askFetch({ extension: e.name, method, url, body, secret }, call.signal)
+      const sent = await askedOf(env, call, (pressed) => askFetch({ extension: e.name, method, url, body, secret, unasked: !pressed }, call.signal))
       if (!sent) throw new BridgeError('cancelled', 'the user did not send it')
       return resultOf(await brokerCall(env.key, rootOf(env, call), 'net.fetch', params, { signal: call.signal, confirmed: true }))
     },
@@ -500,7 +472,9 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const line = text(params, 'line', 1000)
       // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(line)) throw new BridgeError('invalid', 'line is one line, with no control character')
-      const title = text(params, 'title', 80, false) || line.split(' ')[0]
+      const hidden = unseen(line)
+      if (hidden.length) throw new BridgeError('invalid', `line has letters that do not show, so the user could not read what they run: ${named(hidden)}`)
+      const title = shownText(params, 'title', 80, false) || line.split(' ')[0]
       const free = keysFree()
       const info = await openTerminal({ typed: line, dir: env.projectRoot?.() || undefined, title: `${title} · ${name()}` })
       env.store.openPanel('terminals')
@@ -508,11 +482,13 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return { id: info.id }
     },
 
-    'ui.start_run': (params) => {
+    'ui.start_run': (params, call) => {
       // In the frame's project, the one its panels show: the user still sees both, and sends.
-      writeGoal(env.prefs, text(params, 'goal', 10_000), env.projectRoot?.() || undefined)
-      env.store.openPanel('start-run')
-      return {}
+      const next = { goal: text(params, 'goal', 10_000), repo: rootOf(env, call) }
+      return goTo(env, call, 'start-run', 'A goal for a new run is ready', () => {
+        takeGoal(env.prefs, next)
+        env.store.openPanel('start-run')
+      })
     },
 
     'ui.open_url': (params) => {

@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { holdBack, useOnceQuiet, watchTyping } from './unasked'
+import { holdBack, typedIn, useOnceQuiet, watchTyping } from './unasked'
 
 beforeEach(() => void vi.useFakeTimers())
 afterEach(() => {
@@ -16,6 +16,7 @@ describe('a dialog that comes up by itself', () => {
     return (
       <>
         <input aria-label="Goal" />
+        <iframe title="Canvas, Draw" />
         <button>Elsewhere</button>
         <p>{useOnceQuiet(item, true) ?? 'nothing'}</p>
       </>
@@ -42,6 +43,30 @@ describe('a dialog that comes up by itself', () => {
     rerender(<Quiet item="Close it?" />)
     wait(1)
     expect(screen.getByText('Close it?')).toBeInTheDocument()
+    stop()
+  })
+
+  it('waits for one who types in an extension’s page too, of which this window sees no key', () => {
+    render(<Quiet item="Merge it?" />)
+    const canvas = screen.getByTitle<HTMLIFrameElement>('Canvas, Draw')
+    canvas.focus()
+    for (let i = 0; i < 5; i++) {
+      typedIn(canvas)
+      wait(600)
+      expect(screen.queryByText('Merge it?')).toBeNull()
+    }
+    wait(1000)
+    expect(screen.getByText('Merge it?')).toBeInTheDocument()
+  })
+
+  it('takes a Space in its field, which is no answer there', () => {
+    render(<input aria-label="Name" />)
+    const stop = holdBack(window, vi.fn())
+    vi.advanceTimersByTime(600)
+    const name = screen.getByLabelText('Name')
+    expect(fireEvent.keyDown(name, { key: 'a' })).toBe(true)
+    expect(fireEvent.keyDown(name, { key: ' ' })).toBe(true)
+    expect(fireEvent.keyDown(document.body, { key: ' ' })).toBe(false)
     stop()
   })
 

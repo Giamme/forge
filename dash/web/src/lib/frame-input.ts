@@ -92,14 +92,29 @@ export function givenTo(frame: HTMLIFrameElement, back = false) {
   givenTime = performance.now()
 }
 
+type Told = MessageEvent & { userActivation?: UserActivation | null }
+
+// isPressed says whether what a page tells of a press in it may be so: the browser says it in Chrome, elsewhere nobody.
+export const isPressed = (event: Told): boolean => !inChrome() || !!event.userActivation?.isActive
+
 // pressedIn hears a page say that the user pressed something in it.
-export function pressedIn(frame: HTMLIFrameElement, event: MessageEvent & { userActivation?: UserActivation | null }) {
+export function pressedIn(frame: HTMLIFrameElement, event: Told) {
   if (!unpressed.has(frame) || frame.ownerDocument.activeElement !== frame) return
   if (inChrome() ? event.userActivation?.isActive : pressed.has(frame.dataset.extension ?? '')) pressNoted(frame)
 }
 
 // activated says whether the user just pressed something in the frame's window, or in a frame there.
 export const activated = (frame: HTMLIFrameElement) => !!frame.ownerDocument.defaultView?.navigator.userActivation?.isActive
+
+// isWith says whether the person is at the extension whose page frame is: their last click or key went to one of its
+// pages, or they picked something of one's on the app's page, however long ago, and did nothing elsewhere since.
+export function isWith(frame: HTMLIFrameElement): boolean {
+  const its = (other: HTMLIFrameElement) => other === frame || (!!frame.dataset.extension && other.dataset.extension === frame.dataset.extension)
+  if (picked && its(picked.frame) && picked.at > Math.max(pageInput, frameInput?.at ?? 0)) return true
+  const active = frame.ownerDocument.activeElement
+  const at = active instanceof HTMLIFrameElement ? active : frameInput?.frame
+  return !!at && its(at) && lastInputIn(at) !== false
+}
 
 // lastInputIn says whether the user's last click or key went to frame; 'soon': it is not known yet, and will be soon.
 export function lastInputIn(frame: HTMLIFrameElement): boolean | 'soon' {
