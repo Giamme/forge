@@ -31,7 +31,7 @@ export function move(canvas, event, { click }) {
     move: ({ x, y, shift, alt, free }) => {
       const still = !shift ? null : Math.abs(x) > Math.abs(y) ? 'y' : 'x'
       const by = { x: still === 'x' ? 0 : x, y: still === 'y' ? 0 : y }
-      const got = lined(canvas, { ...start, x: start.x + by.x, y: start.y + by.y }, alt ? [...places, start] : places, { free })
+      const got = lined(canvas, { ...start, x: start.x + by.x, y: start.y + by.y }, alt ? [...places, start] : places, { free, from: start })
       for (const axis of ['x', 'y']) by[axis] = axis === still ? 0 : by[axis] + got[axis]
       const draft = doc.draft()
       const made = alt ? duplicate(draft, keys) : keys

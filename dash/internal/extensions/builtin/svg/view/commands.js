@@ -262,7 +262,7 @@ export const command = (id) => COMMANDS.find((one) => one.id === id)
 export const TOOLS = [
   { id: 'select', title: 'Pick and move', icon: 'mouse-pointer', keys: 'V' },
   { id: 'points', title: 'Points', icon: 'spline-pointer', keys: 'A', about: 'Drag a point or a side; press a side for a new point; press a point twice to make it smooth or a corner.' },
-  { id: 'pen', title: 'Pen', icon: 'pen-tool', keys: 'P', about: 'Press for a corner, drag for a curve. The first point closes it, Enter ends it, Backspace takes the last point back.' },
+  { id: 'pen', title: 'Pen', icon: 'pen-tool', keys: 'P', about: 'Press for a corner, drag for a curve. The first point closes it, the last one or Enter ends it, Backspace takes the last point back.' },
   { id: 'pencil', title: 'Pencil', icon: 'pencil', keys: 'Shift P', about: 'Draw by hand: the line becomes a few smooth curves.' },
   { id: 'rect', title: 'Rectangle', icon: 'square', keys: 'R' },
   { id: 'ellipse', title: 'Ellipse', icon: 'circle', keys: 'O' },
