@@ -44,6 +44,7 @@ import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
 import { aboutPanel, heldByDialog, match } from '@/workbench/keys'
+import { markHere } from '@/workbench/mark-here'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
 import { TerminalAsks } from '@/panels/terminal-asks'
@@ -141,6 +142,7 @@ function LoadedDesk() {
       if (event.key === 'Tab') root.dataset.keyboard ??= 'tab'
       const command = match(event)
       if (!command) {
+        if (markHere(event)) return
         // An extension's key: never one of the app's (lib/extension-contributions.ts), never in a dialog.
         const own = extensionCommandFor(event)
         if (!own || heldByDialog(event.target)) return

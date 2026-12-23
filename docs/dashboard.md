@@ -302,6 +302,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
 | Alt Shift Page Up / Page Down | the tab before, the tab after |
 | Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
+| Ctrl A | mark the words of the panel you are in, to copy them |
 | Alt Shift N | start a run |
 | Alt Shift A | go to what waits for you, one after the other (on a Mac also Cmd Shift A, in the app's own window) |
 | Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
