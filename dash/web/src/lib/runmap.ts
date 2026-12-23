@@ -69,6 +69,11 @@ export function isSpeed(value: unknown): value is Speed {
   return SPEEDS.includes(value as Speed)
 }
 
+// speedFor is the speed of a replay until one is picked: the fastest that leaves the run some seconds to be watched.
+export function speedFor(seconds: number): Speed {
+  return SPEEDS.findLast((speed) => seconds / speed >= 12) ?? SPEEDS[0]
+}
+
 // changed counts what differs from forge-ui's starting view, for the View key's badge.
 export function changed(layers: StageLayers, overlay: StageOverlay): number {
   let n = 0

@@ -79,9 +79,11 @@ const ENDED: Record<string, { lamp: LampState; words: string }> = {
 // howItEnded is what a try came to that has no verdict: what forge wrote down, else the step of it that broke, else
 // nothing it left to review.
 function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): { lamp: LampState; words: string } {
-  if (last && task.stopped?.why === 'empty') return { lamp: 'red', words: 'changed nothing' }
   if (last && task.status === 'NEEDS_INPUT') return { ...ENDED.NEEDS_INPUT, lamp: 'hollow-red' }
-  const ended = ENDED[task.attempts?.findLast((one) => one.attempt === n)?.status ?? '']
+  const status = task.attempts?.findLast((one) => one.attempt === n)?.status ?? ''
+  // It failed and no reviewer read it: there was nothing new to read.
+  if (status === 'FAIL' || (last && task.stopped?.why === 'empty')) return { lamp: last ? 'red' : 'off', words: 'changed nothing' }
+  const ended = ENDED[status]
   if (ended) return ended
   if (steps.some(cutOff)) return ENDED.INTERRUPTED
   const broke = steps.find((step) => step.timed_out || step.infra_class || (step.exit_code !== null && step.exit_code !== 0 && step.role !== 'task'))
@@ -148,6 +150,7 @@ export type TaskWay = 'retry' | 'dwarf' | 'accept'
 const AGAIN = ['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'CONFLICT', 'INVALIDATED']
 
 export function waysOn(task: Pick<Task, 'status' | 'waiting' | 'stopped' | 'attempts_total' | 'attempt'>): TaskWay[] {
+  if (task.status === 'NEEDS_DECISION') return []
   if (task.waiting?.kind === 'escalation') return ['retry', 'dwarf']
   if (!AGAIN.includes(task.status)) return []
   if (task.status === 'CONFLICT') return ['retry']

@@ -94,7 +94,9 @@ export async function createStage(host, cb = {}) {
     }
     a.needsUpdate = true;
   }
+  let lampRev = 0;                                           // counts the states that changed: the name tags show them
   function setStatus(el, status, col) {
+    if (el.status !== (status || 'PENDING')) lampRev++;
     el.status = status || 'PENDING';
     el.col = col || E.statusColor(el.status);
     el.pulse = el.status === 'RUNNING';
@@ -701,9 +703,9 @@ export async function createStage(host, cb = {}) {
       t.mesh.visible = true; t.mesh.position.copy(roofTop(el));
     }
   }
-  // each frame: the tags follow the camera, at most every 120 ms, and once more when it settles
+  // each frame: the tags follow the camera and the states, at most every 120 ms, and once more when they settle
   function tagsTick(now) {
-    const c = E.camera, key = [c.position.x, c.position.y, c.position.z, c.zoom || 1, ...E.size].map(v => v.toFixed(4)).join() + st.view + st.mode + st.hover + JSON.stringify(st.sel) + st.layers.roof + st.rebuilds;
+    const c = E.camera, key = [c.position.x, c.position.y, c.position.z, c.zoom || 1, ...E.size].map(v => v.toFixed(4)).join() + st.view + st.mode + st.hover + JSON.stringify(st.sel) + st.layers.roof + st.rebuilds + '/' + lampRev;
     if (key === tagKey) return false;
     if (now - tagAt < 120) return true;
     tagAt = now; tagKey = key; updateTags(); return false;

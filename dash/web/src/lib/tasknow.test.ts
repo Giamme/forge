@@ -110,6 +110,9 @@ describe('nowText', () => {
       tone: 'wait',
     })
     expect(nowText(task({ id: 'cart', status: 'NEEDS_DECISION', attempts_total: 8, attempt_cap: 8, decision: { reasons: ['cap'], text: null } }), NOW).detail).toBe('used all of its 8 tries')
+    // The retry policy stopped it, and left it to the person.
+    const left = { ...waits({ kind: 'escalation', attempts: 2, model: 'opus:high' }), id: 'cart', status: 'NEEDS_DECISION', decision: { reasons: ['split'], text: null } }
+    expect(nowText(left, NOW)).toEqual({ text: 'Needs your decision', detail: 'keeps failing, and no stronger model is left to try', tone: 'wait' })
     expect(nowText(task({ status: 'EXTERNAL' }), NOW).text).toBe('Waits for you')
   })
 

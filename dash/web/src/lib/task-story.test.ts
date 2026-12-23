@@ -76,6 +76,7 @@ describe('the tries of a task', () => {
     expect(one({ status: 'RUNNING' }, step('dwarf', 1, 90), step('qa', 1, 20, { state: 'running', ended: null })).words).toBe('is in review')
     expect(one({ status: 'INFRA' }, step('dwarf', 1, 90, { infra_class: 'usage_limit', exit_code: 1 }))).toMatchObject({ lamp: 'hollow-amber', words: 'was stopped by the provider' })
     expect(one({ status: 'NEEDS_INPUT' }, step('dwarf', 1, 90))).toMatchObject({ lamp: 'hollow-red', words: 'asked a question' })
+    expect(one({ status: 'NEEDS_DECISION', attempts: [{ attempt: 1, status: 'FAIL', infra: null }] }, step('dwarf', 1, 90))).toMatchObject({ lamp: 'red', words: 'changed nothing' })
     expect(one({ status: 'INTERRUPTED' }, step('dwarf', 1, 90, { state: 'orphaned', ended: null, exit_code: null })).words).toBe('was cut off')
   })
 
@@ -108,6 +109,8 @@ describe('the ways on for a task that stopped', () => {
     expect(waysOn(task({ status: 'ERROR' }))).toEqual(['retry', 'dwarf'])
     expect(waysOn(task({ status: 'CONFLICT' }))).toEqual(['retry'])
     expect(waysOn(task({ status: 'PENDING', waiting: { kind: 'escalation' } }))).toEqual(['retry', 'dwarf'])
+    // What a person has to decide has its own keys.
+    expect(waysOn(task({ status: 'NEEDS_DECISION', waiting: { kind: 'escalation' } }))).toEqual([])
     for (const status of ['MERGED', 'RUNNING', 'PENDING', 'BLOCKED', 'NEEDS_INPUT', 'INFRA', 'INTERRUPTED']) expect(waysOn(task({ status, waiting: null }))).toEqual([])
   })
 })

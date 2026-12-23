@@ -51,6 +51,7 @@ import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-s
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital, tryName } from '@/lib/transcript'
+import { ended } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { usePlaced } from '@/workbench/use-pieces'
@@ -225,7 +226,7 @@ function Told({ run, task, story, now, children }: { run: RunDetail; task: Task;
     if (!above) return <TaskAsk run={run} task={task} onSent={() => setSent(true)} small={null} />
     return (
       <p className="m-0 text-body text-ink-2">
-        {askOf(task).title} <span className="text-muted-foreground">Answer it at the top of the page.</span>
+        {ended(askOf(task).title)} <span className="text-muted-foreground">Answer it at the top of the page.</span>
       </p>
     )
   }
