@@ -1,7 +1,7 @@
 // TerminalsHome is what a Terminals view with no tile shows: each harness on this machine and a shell to open, the
 // sessions that run without a tile here, and the runs at work to follow. A view that follows a run says what that run
 // is doing instead, since its tiles come by themselves.
-import { useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon } from '@/components/icons'
@@ -11,13 +11,13 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { repoName, repoOf } from '@/lib/forge'
 import { useHarnesses, type Found } from '@/lib/harnesses'
 import { SHELL, useLaunchHarness, useLaunchModels } from '@/lib/launch'
-import { useAppStatus, useRun, useRuns, useTopic } from '@/lib/live'
+import { useRun, useRuns, useTopic } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
 import { endingOf } from '@/lib/results'
 import { runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
-import { namesOf, useSaidTitles } from '@/lib/terminal-names'
-import { SHELL_KEY, terminalLamp, type TerminalList } from '@/lib/terminals'
+import { namesOf } from '@/lib/terminal-names'
+import { SHELL_KEY, terminalLamp, turnSeconds, type TerminalList } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { atWork } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
@@ -27,10 +27,12 @@ import { AddressLink, TextLink } from '@/panels/home-parts'
 import { LaunchFolder } from '@/panels/launch-folder'
 import { useLaunchFolder } from '@/panels/terminal-parts'
 import { useWorkbench } from './context'
+import { focusEmptyView } from './panel-focus'
 import { Cards, PageBlock, PageColumn } from './page-parts'
 import type { WorkbenchStore } from './store'
 import { didNotStart, launchFrom } from './terminal-for'
 import type { TerminalViewDef } from './terminal-views'
+import { useNoTerminal } from './use-tile'
 
 export function TerminalsHome() {
   const store = useWorkbench()
@@ -53,8 +55,6 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 // opened last has the page's main key.
 function OpenOne({ store }: { store: WorkbenchStore }) {
   const report = useHarnesses()
-  const list = useTopic<TerminalList>('terminals')
-  const status = useAppStatus()
   const { dir } = useLaunchFolder()
   const [, pick] = usePicked(report) // the harness the Library shows
   const [last, setLast] = useLaunchHarness()
@@ -63,7 +63,7 @@ function OpenOne({ store }: { store: WorkbenchStore }) {
   const [starting, setStarting] = useState<string | null>(null)
   const [shell] = usePref(SHELL_KEY, '', isText)
   const folder = useId()
-  const readOnly = list?.read_only ?? status?.read_only ?? false
+  const readOnly = useNoTerminal()
   const locked = store.locked()
   const installed = (report?.harnesses ?? []).filter((f) => f.state !== 'missing')
   const others = (report?.harnesses ?? []).filter((f) => f.state === 'missing').map((f) => f.id)
@@ -80,8 +80,13 @@ function OpenOne({ store }: { store: WorkbenchStore }) {
       .catch(didNotStart)
       .finally(() => setStarting(null))
   }
+  // Who comes here by a key goes on by one: the main key has the keys while nothing else has.
+  useEffect(() => {
+    const at = document.activeElement
+    if (at === document.body || at?.closest('[data-session]')) focusEmptyView()
+  }, [main])
   const key = (harness: string, words: string, model?: string) => (
-    <Button size="sm" variant={harness === main ? 'default' : 'outline'} disabled={readOnly || locked || starting !== null} aria-busy={starting === harness || undefined} onClick={() => open(harness, model)}>
+    <Button size="sm" variant={harness === main ? 'default' : 'outline'} data-main={harness === main || undefined} disabled={readOnly || locked || starting !== null} aria-busy={starting === harness || undefined} onClick={() => open(harness, model)}>
       {words}
     </Button>
   )
@@ -218,7 +223,6 @@ const FACT = 'hidden truncate mono-meta text-muted-foreground @[640px]:block'
 function StillRunning({ store }: { store: WorkbenchStore }) {
   const list = useTopic<TerminalList>('terminals')
   const now = useNow(30_000)
-  const titles = useSaidTitles()
   const running = (list?.sessions ?? []).filter((session) => session.running)
   if (!running.length) return null
   return (
@@ -226,9 +230,9 @@ function StillRunning({ store }: { store: WorkbenchStore }) {
       <Rows label="Sessions still running" className="grid-cols-[minmax(0,1fr)_auto_auto_auto]">
         {running.map((session) => {
           const view = store.viewHolding(session.id)
-          const started = Date.parse(session.started)
+          const turn = turnSeconds(session, now)
           const lamp = terminalLamp(session)
-          const { name, about, folder } = namesOf(session, titles.get(session.id))
+          const { name, about, folder } = namesOf(session)
           return (
             <Row
               key={session.id}
@@ -238,10 +242,10 @@ function StillRunning({ store }: { store: WorkbenchStore }) {
               verb={view ? `Go to ${view.name}` : 'Show here'}
               onClick={() => store.showSession(session)}
             >
-              <span title={session.dir} className={`${FACT} max-w-44`}>
+              <span title={session.folder ?? session.dir} className={`${FACT} max-w-44`}>
                 {folder}
               </span>{' '}
-              <span className={`${FACT} text-right`}>{Number.isFinite(started) ? span((now - started) / 1000) : ''}</span>
+              <span className={`${FACT} text-right`}>{turn === null ? '' : `${lamp.word} ${span(turn)}`}</span>
             </Row>
           )
         })}

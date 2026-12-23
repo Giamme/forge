@@ -223,6 +223,29 @@
   }
 }
 
+/* What the search in a terminal finds: each match has a light on it. The element lies over the text, so the light is thin
+   enough to read through. (A blend that spares the text is not for here: in WebKit, which draws the app's own window on a
+   Mac and on Linux, it covers the letters.) The one shown is also selected, in the colours a search gives the
+   selection (panels/terminal-parts.ts, readTheme). */
+.xterm-find-result-decoration {
+  background: color-mix(in srgb, var(--fd-term-yellow) 32%, transparent);
+}
+
+/* A terminal's scroll bar is drawn by xterm: as slim and round as the others here, and as wide to the pointer as it was. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  background: transparent !important;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider::after {
+  content: '';
+  position: absolute;
+  inset: 1px 3px 1px 5px;
+  border-radius: 3px;
+  background: var(--fd-rule-2);
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active)::after {
+  background: var(--fd-ink-2);
+}
+
 /* Light stands where work goes on: the lamp of what is running sends out a halo that grows and fades, and a light
    passes along the bar of the stage at work. Nothing else on a page moves by itself. Only transform and opacity change,
    so the browser draws neither again. */

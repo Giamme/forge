@@ -7,8 +7,10 @@
 // page's roles the first time) and shows the tab the address names; it never adds, moves or closes a
 // panel the user placed. The user rearranges freely: each change is kept per page, can be undone, marks
 // the page Customized, and Reset puts the default back.
-import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, SerializedDockview } from 'dockview-react'
-import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
+import { positionToDirection } from 'dockview-react'
+import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, Position, SerializedDockview } from 'dockview-react'
+import { sizeIn } from '@/panels/terminal-box'
+import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
 import { guardDroppedFiles } from '@/lib/dropped-files'
 import type { PrefsStore } from '@/lib/prefs'
@@ -16,7 +18,8 @@ import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hi
 import { isListed, manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, showSetting, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
-import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/lib/terminals'
+import { byKey } from '@/lib/keys-home'
+import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
 import { fromHere } from './from-here'
 import { narrowWindow } from './narrow'
@@ -71,17 +74,22 @@ import {
   uniqueName,
 } from './saved-layouts'
 import { FLOATING, homesOf, withPopoutsHome } from './popouts'
+import { withWholeSizes } from './whole-sizes'
 import { Selection } from './selection'
-import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
+import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
-import { focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, leaveGroup, takesFocus } from './panel-focus'
+import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, keysFree, leaveGroup, takesFocus } from './panel-focus'
+import { didNotStart, terminalFor } from './terminal-for'
 import {
   draggedSession,
   endSessionDrag,
   isSessionDrag,
+  isTile,
   launchOf,
+  nameOfPanel,
+  roomiest,
   splitOf,
   startTerminal,
   TASK_KIND,
@@ -89,10 +97,12 @@ import {
   taskTileId,
   TILE_KIND,
   tileId,
+  tileNow,
   tileOf,
   type TerminalLaunch,
   type Tile,
 } from './tiles'
+import { startToType } from './type-ahead'
 import {
   copyName,
   freeName,
@@ -130,7 +140,7 @@ function fnv(text: string): string {
 }
 const CHANGED = 'pages.changed' // the pages whose arrangement is not their default any more
 const LOCKED = 'layouts.locked' // page key → true: the page's panels stay put
-const PER_PROJECT = 'layouts.perProject'
+const PER_PROJECT = 'layouts.per-project'
 const PLACES = 'layouts.places' // page key → panel → where it was when it closed, so it comes back there
 const BAR_APPS = 'bar.apps' // the extensions' apps in the order the user gave their tiles
 const SIDEBAR_HIDDEN = 'sidebar.hidden'
@@ -145,6 +155,7 @@ export interface InstanceOptions {
   params?: Record<string, unknown>
   beside?: string // the panel it opens beside
   direction?: 'right' | 'below' | 'left' | 'above' | 'within'
+  edge?: 'right' | 'below' | 'left' | 'above' // or the edge of the page it opens along
 }
 
 // StartOptions are the size a new terminal starts at, and where its tile goes (startTile).
@@ -153,6 +164,7 @@ export interface StartOptions {
   beside?: string
   prefer?: 'right' | 'below'
   replace?: string // the tile whose place it takes
+  quiet?: boolean // it takes the tile's place, and no keys
 }
 const TILES_PLACED = 20 // the closed tiles whose places a page keeps: the last ones
 
@@ -204,11 +216,23 @@ interface Step {
   label: string
   kind: ChangeKind | 'reset' | 'tile'
   closed?: string[] // the panels a close took out
+  added?: string[] // the panels that came
   arrangement: SerializedDockview
   tabs: string | null
   wasChanged: boolean
   follow?: Followed // on a view that follows a run: which tasks had joined it then
 }
+
+// Redo is a change that was undone: the page as it was after it.
+interface Redo extends Pick<Step, 'arrangement' | 'tabs' | 'wasChanged' | 'follow'> {
+  step: Step
+}
+
+// The changes of a page share one notice, so its key is always about the last of them.
+const CHANGE_NOTICE = 'page-change'
+
+// shapeOf is an arrangement without its sizes.
+const shapeOf = (arrangement: object) => JSON.stringify(arrangement, (key, value: unknown) => (['size', 'width', 'height'].includes(key) ? undefined : value))
 
 // Followed is what a view that follows a run keeps of the run's tasks.
 type Followed = Pick<TerminalViewDef, 'seen' | 'hidden'>
@@ -240,12 +264,15 @@ export class WorkbenchStore {
   private listeners = new Set<() => void>()
   private disposables: { dispose(): void }[] = []
   private saveTimer: ReturnType<typeof setTimeout> | undefined
+  private arranged = false // the person arranged the page in this window since it was read or kept
+  // The page's arrangement as it was kept when this window read or wrote it last, and as it was here then, with its
+  // sizes and without (shapeOf).
+  private base = { kept: '', here: '', shape: '' }
   private wanted: string | null = null // a panel asked for before the dock was ready
   private loading = false
   private settling: object | null = null
   private quiet = false
   private windowing = false // a panel's own window is opening or closing
-  private windowNotice: string | null = null // the notice that said the last one opened
   private leftFrom = new Map<string, number>() // where among its tabs a panel in a window of its own was
   // silent: a panel taken out by the app itself (a tile whose terminal ended): no Undo, no place kept.
   private silent = false
@@ -253,6 +280,7 @@ export class WorkbenchStore {
   private projects = new Map<string, string>()
   private knownRuns: Set<string> | null = null
   private knownProjects: readonly string[] | null = null // the newest first
+  private folders: Record<string, string> = {} // of the projects that are there
   // The plans that are over: started, as the run list says, or started here, which the list calls planned until
   // their first task runs, or discarded here.
   private startedRuns = new Set<string>()
@@ -267,7 +295,10 @@ export class WorkbenchStore {
   private extensionNames = new Map<string, string>() // the extensions' workspaces seen, by id
   // One Undo history for arrangement changes, newest last, UNDO_DEPTH deep; the change under way.
   private steps: Step[] = []
-  private pending: (Pick<Step, 'key' | 'arrangement' | 'tabs' | 'wasChanged'> & { places: Map<string, Place>; told?: true }) | null = null
+  private redos: Redo[] = [] // what Undo took back, for Redo: the last undone last
+  private noticed: Step | null = null // the change that the notice of changes is about
+  private ended = new Set<string>() // the tiles whose terminals the user ended: no Undo brings one back
+  private pending: (Pick<Step, 'key' | 'arrangement' | 'tabs' | 'wasChanged'> & { places: Map<string, Place>; moved: Set<string>; told?: true }) | null = null
   private stepQueued = false
   private restoring = false
   private moving = false // the move from today's shell is under way (or done)
@@ -277,6 +308,7 @@ export class WorkbenchStore {
   private paneShown = new Map<string, boolean>()
   paletteOpen = false
   keysOpen = false
+  adding = false // the list of Add panel is open
   movedOpen = false // the "What moved" sheet, asked for again
   barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
 
@@ -328,13 +360,12 @@ export class WorkbenchStore {
         queueMicrotask(() => (this.quiet = false))
         changed()
       }),
-      api.onWillMutateLayout(() => {
-        if (!this.loading) this.before = this.places()
-        this.closing = {}
-        if (!this.pending && this.recording()) {
-          const arrangement = this.arrangement()
-          if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before }
-        }
+      api.onWillMutateLayout(() => this.beginStep()),
+      // For a drop on the page's edge dockview makes a place there before it says that it changes the page: an Undo
+      // brought that empty place back.
+      api.onWillDrop(() => {
+        this.beginStep()
+        this.queueStep()
       }),
       api.onDidRemovePanel((panel) => {
         const place = this.before.get(panel.id)
@@ -344,6 +375,7 @@ export class WorkbenchStore {
       }),
       api.onDidMovePanel(({ panel }) => {
         if (this.loading) return
+        this.pending?.moved.add(panel.id)
         if (panel.api.location.type === 'popout') this.unmarked()
         else this.windowClosed(panel)
         this.hideEmptyDocks()
@@ -369,11 +401,18 @@ export class WorkbenchStore {
         endTabDrag()
         this.dropFromHeader(panel, event.group, event.position)
       }),
+      listen(window, 'focusin', (event) => this.noteKeys(event.target)),
       listen(window, 'pointerdown', (event) => {
         if ((event.target as Element | null)?.closest?.('.dv-sash, [class*="dv-resize-handle-"]')) this.resizing = true
       }),
+      // dockview says nothing of a dock that got another size.
       listen(window, 'pointerup', () => {
-        if (this.resizing) setTimeout(() => (this.resizing = false), 150)
+        if (!this.resizing) return
+        setTimeout(() => {
+          this.resizing = false
+          this.arranged = true
+          this.scheduleSave()
+        }, 150)
       }),
     ]
     this.lockApplied = null
@@ -534,7 +573,9 @@ export class WorkbenchStore {
     this.applyParams(r, a)
     const key = this.arrangementKey(r)
     const other = key !== this.key
+    const first = !this.key
     if (other) {
+      this.adding = false
       this.saveNow()
       this.load(r, key)
     }
@@ -544,7 +585,12 @@ export class WorkbenchStore {
       else this.revealNamed(r)
     }
     this.remember(a, r)
-    if (other) this.openLate()
+    if (!other) return
+    this.openLate()
+    // Who goes to a view of terminals goes to type in one. Another page has the keys when what had them went with the
+    // last one: once it is drawn, since its tabs are in the page header.
+    if (r.page.tiles) this.focusActiveTab()
+    else if (!first) setTimeout(() => this.keepKeys())
   }
 
   // stay makes the address name what the user picked on the page, which stays as it is: the panel in use
@@ -929,16 +975,59 @@ export class WorkbenchStore {
     const api = this.api
     if (!api || !this.holdsPanels()) return
     const side = REGION_SIDE[region]
-    if (!api.getEdgeGroup(side)) {
+    if (api.getEdgeGroup(side) && api.isEdgeGroupVisible(side)) {
+      this.closeDock(api, side)
+    } else {
       ensureRegion(api, region)
       this.showDock(side)
-    } else if (api.isEdgeGroupVisible(side)) {
-      api.setEdgeGroupVisible(side, false)
-    } else {
-      this.showDock(side)
+      if (region === 'drawer') this.takeKeys(side)
     }
+    this.arranged = true
     this.changed()
     this.scheduleSave()
+  }
+
+  // The drawer is opened to type in its terminal: it takes the keys as it opens, an empty one on its key that makes a
+  // terminal. As a dock closes that has them, they go back to what had them last outside it: what is typed must never go
+  // to a terminal that is out of sight.
+  private readonly keysWere = new Map<DockSide, HTMLElement>()
+
+  private noteKeys(at: EventTarget | null) {
+    if (!(at instanceof HTMLElement) || at === document.body || at.closest('[data-base-ui-portal]')) return
+    for (const side of ['left', 'right', 'bottom'] as const) if (!this.dockGroup(side)?.element.contains(at)) this.keysWere.set(side, at)
+  }
+
+  private dockGroup(side: DockSide): DockviewGroupPanel | undefined {
+    const dock = this.api?.getEdgeGroup(side)
+    return dock && (this.api!.getGroup(dock.id) as DockviewGroupPanel | undefined)
+  }
+
+  private holdsKeys(side: DockSide): boolean {
+    return !!this.dockGroup(side)?.element.contains(document.activeElement)
+  }
+
+  private takeKeys(side: DockSide) {
+    const group = this.dockGroup(side)
+    if (!group) return
+    const panel = group.activePanel
+    if (!panel) return focusEmptyGroup(group.element)
+    panel.api.setActive()
+    if (!focusPanel(panel.id) && panel.id !== 'terminals') focusGroup(group.element, null)
+  }
+
+  private closeDock(api: DockviewApi, side: DockSide) {
+    const held = this.holdsKeys(side)
+    api.setEdgeGroupVisible(side, false)
+    if (held) this.giveKeysBack(side)
+  }
+
+  private giveKeysBack(side: DockSide) {
+    const was = this.keysWere.get(side)
+    if (was?.isConnected) was.focus()
+    if (was && document.activeElement === was) return
+    if (!this.gridGroups().length) return focusEmptyView()
+    this.centreGroup().activePanel?.api.setActive()
+    this.focusActiveTab()
   }
 
   // fitPane closes the detail pane of a page that a narrow window shows, which lays it over the page when
@@ -950,7 +1039,7 @@ export class WorkbenchStore {
     const shown = api.isEdgeGroupVisible('right')
     if (narrowWindow.detailOver()) {
       this.paneShown.set(this.key, shown)
-      if (shown) api.setEdgeGroupVisible('right', false)
+      if (shown) this.closeDock(api, 'right')
       return
     }
     const wide = this.paneShown.get(this.key)
@@ -975,6 +1064,7 @@ export class WorkbenchStore {
     if (!api) return
     this.loading = true
     let skipped: string[] = []
+    let asKept = false
     const workspace = r.page.id === 'workspaces' ? r.params.workspace : undefined
     try {
       const sources: [unknown, number][] = []
@@ -1004,6 +1094,7 @@ export class WorkbenchStore {
           this.tabsGroup = this.tabsGroupOf(r, tabs)
           this.madeFrom = typeof from === 'string' ? from : undefined
           restored = true
+          asKept = json === shape && version === PANELS_VERSION && !skipped.length
           break
         } catch (error) {
           console.warn(`The ${r.page.title} page did not load as it was kept.`, error)
@@ -1032,6 +1123,9 @@ export class WorkbenchStore {
     this.applyLock()
     this.applyTabsHeader()
     this.syncScopedTabs(r)
+    this.arranged = false
+    const now = asKept ? this.toKeep() : null
+    this.base = { kept: this.keptNow(), here: now ? JSON.stringify(now) : '', shape: now ? shapeOf(now) : '' }
     if (this.fill) this.keepFilled(this.fill)
     if (skipped.length) toast.add({ title: `This page lost a panel`, description: skippedWords(skipped), data: { lamp: 'amber' } })
   }
@@ -1095,6 +1189,7 @@ export class WorkbenchStore {
   // where they came from, and the detail pane as a wide window has it.
   arrangement(): SerializedDockview | null {
     const json = this.api && withPopoutsHome(this.api.toJSON(), this.tabsGroup)
+    if (json) withWholeSizes(json.grid)
     const pane = json?.edgeGroups?.right
     if (pane) pane.visible = this.paneShown.get(this.key) ?? pane.visible
     return json
@@ -1111,9 +1206,11 @@ export class WorkbenchStore {
   }
 
   // customized: the page differs from the one the app comes with, so its header says so and offers Reset. A Terminals
-  // view comes empty: its tiles are what the user put there, not a change to anything.
+  // view comes empty, and so does a workspace made blank: what is there the user put there, not a change to anything.
   customized(): boolean {
-    return this.isChanged() && !this.resolved?.page.tiles
+    if (!this.isChanged() || this.resolved?.page.tiles) return false
+    const kept = this.saved.get(this.workspaceShown() ?? '')?.arrangement as Partial<SerializedDockview> | undefined
+    return !kept || Object.keys(kept.panels ?? {}).length > 0
   }
 
   // resetWords are what Reset is called on the page shown, before and after. A Terminals view comes empty, or with a
@@ -1130,6 +1227,7 @@ export class WorkbenchStore {
   // even while the page settles).
   private markChanged(forced = false) {
     if ((!forced && (this.settling || this.quiet || this.windowing)) || this.loading || this.showing || !this.api || !this.key) return
+    this.arranged = true
     this.applyTabsHeader()
     const list = this.changedPages()
     if (list.includes(this.key)) return
@@ -1162,10 +1260,7 @@ export class WorkbenchStore {
     if (follow) this.setFollowed({}) // the run's tasks at work join anew
     this.saveNow()
     this.changed()
-    if (before) {
-      const step = this.pushStep({ key, label: this.resetWords().done, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged, follow })
-      toast.add({ title: step.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
-    }
+    if (before) this.tellStep(this.pushStep({ key, label: this.resetWords().done, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged, follow }))
   }
 
   // ---- Undo (Z26)
@@ -1173,6 +1268,15 @@ export class WorkbenchStore {
   // recording: a change of the dock now is the user's, to keep as an Undo step.
   private recording(): boolean {
     return !!this.api && !!this.key && !this.loading && !this.showing && !this.silent && !this.restoring && !this.settling && !this.quiet
+  }
+
+  // beginStep keeps the page as it is before a change.
+  private beginStep() {
+    if (!this.loading) this.before = this.places()
+    this.closing = {}
+    if (this.pending || !this.recording()) return
+    const arrangement = this.arrangement()
+    if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before, moved: new Set() }
   }
 
   private queueStep() {
@@ -1190,9 +1294,9 @@ export class WorkbenchStore {
     const p = this.pending
     this.pending = null
     if (!p || !this.api || p.key !== this.key || this.loading) return
-    const titleOf = (id: string) => this.api?.getPanel(id)?.title ?? p.arrangement.panels[id]?.title ?? registry.get(id)?.title ?? id
+    const titleOf = (id: string) => nameOfPanel(this.api?.getPanel(id) ?? { id, title: p.arrangement.panels[id]?.title ?? registry.get(id)?.title })
     const places = this.places()
-    const change = describeChange(p.places, places, titleOf)
+    const change = describeChange(p.places, places, titleOf, [...p.moved], rearranged(p.arrangement.grid, this.api.toJSON().grid))
     if (!change) {
       // With its window closed, a panel is back where Undo would have put it.
       const last = this.lastStep()
@@ -1202,15 +1306,33 @@ export class WorkbenchStore {
     for (const [id, place] of p.places) if ('index' in place && places.get(id)?.at === 'popout') this.leftFrom.set(id, place.index)
     const { closed } = change
     const step = this.pushStep({ key: p.key, ...change, arrangement: p.arrangement, tabs: p.tabs, wasChanged: p.wasChanged })
-    if (change.kind !== 'add' || p.told) {
-      const notice = toast.add({
-        title: change.label,
-        description: closed && closed.length > 1 ? closed.map(titleOf).join(', ') : undefined,
-        actionProps: { children: 'Undo', onClick: () => (closed ? this.undoClose(step, closed) : this.undoTo(step)) },
-      })
-      if (change.kind === 'popout') this.windowNotice = notice
-    }
+    if (change.kind !== 'add' || p.told) this.tellStep(step, closed && closed.length > 1 ? closed.map(titleOf).join(', ') : undefined)
+    // One the app opened by itself says nothing. The notice of a change before it would undo it too, so it goes;
+    // that of a close stays: its Undo brings back what was closed, and nothing else.
+    else if (this.noticed && !this.noticed.closed) this.dropNotice()
     this.changed()
+  }
+
+  // tellStep says a change of the page in its notice, with Undo.
+  private tellStep(step: Step, description?: string) {
+    this.tellChange(step, step.label, 'Undo', () => (step.closed ? this.undoClose(step, step.closed) : this.undoTo(step)), description)
+  }
+
+  private tellChange(step: Step, title: string, key: string, press: () => void, description?: string) {
+    this.noticed = step
+    toast.add({ id: CHANGE_NOTICE, title, description, actionProps: { children: key, onClick: press }, onRemove: () => this.noticed === step && (this.noticed = null) })
+  }
+
+  private dropNotice() {
+    this.noticed = null
+    toast.close(CHANGE_NOTICE)
+  }
+
+  // forgetSteps drops the steps of a page, with what was undone there and its notice.
+  private forgetSteps(key: string) {
+    this.steps = this.steps.filter((step) => step.key !== key)
+    this.redos = this.redos.filter((redo) => redo.step.key !== key)
+    if (this.noticed?.key === key) this.dropNotice()
   }
 
   // windowClosed is for a panel back from a window of its own that was closed. dockview tells that as a move
@@ -1229,7 +1351,7 @@ export class WorkbenchStore {
     const last = this.lastStep()
     if (last?.kind !== 'popout' || this.api.groups.some((group) => group.api.location.type === 'popout')) return
     this.steps = this.steps.filter((step) => step !== last)
-    if (this.windowNotice) toast.close(this.windowNotice)
+    if (this.noticed === last) this.dropNotice()
     this.changed()
   }
 
@@ -1255,6 +1377,7 @@ export class WorkbenchStore {
   private pushStep(made: Omit<Step, 'address'>): Step {
     const step = { follow: this.followed(), ...made, address: this.address() }
     this.steps = [...this.steps, step].slice(-UNDO_DEPTH)
+    this.redos = this.redos.filter((redo) => redo.step.key !== step.key)
     return step
   }
 
@@ -1285,18 +1408,63 @@ export class WorkbenchStore {
     return step.key === this.key
   }
 
-  // undoTo puts the page back as it was before step: that change and the page's later ones are undone.
+  // undoTo puts the page back as it was before step: that change and the page's later ones are undone. Redo does
+  // them again, one by one.
   undoTo(step: Step) {
     if (!this.returnTo(step)) return
-    const at = this.steps.indexOf(step)
-    this.steps = this.steps.filter((s, i) => i < at || s.key !== step.key)
-    this.undoReset(step.key, step.arrangement, step.tabs, step.wasChanged)
-    if (step.follow) {
+    const undone = this.steps.slice(this.steps.indexOf(step)).filter((s) => s.key === step.key)
+    const now = this.arrangement()
+    if (now) {
+      const last: Omit<Redo, 'step'> = { arrangement: now, tabs: this.tabsGroup, wasChanged: this.isChanged(), follow: this.followed() }
+      const redos = undone.map((s, i): Redo => ({ ...(undone[i + 1] ?? last), step: s }))
+      this.redos = [...this.redos, ...redos.reverse()].slice(-UNDO_DEPTH)
+    }
+    this.steps = this.steps.filter((s) => !undone.includes(s))
+    this.putBackAs(step.key, step)
+    // The notice whose key was pressed closes first.
+    queueMicrotask(() => this.tellChange(step, `Undone: ${undone.length > 1 ? `${undone.length} changes` : step.label}`, 'Redo', () => this.redoOf(step)))
+  }
+
+  private lastRedo(): Redo | null {
+    return this.redos.findLast((redo) => redo.step.key === this.key) ?? null
+  }
+
+  canRedo(): boolean {
+    return !!this.lastRedo()
+  }
+
+  // redoLabel is what Redo would do again on this page.
+  redoLabel(): string | null {
+    return this.lastRedo()?.step.label ?? null
+  }
+
+  redo() {
+    const redo = this.lastRedo()
+    if (redo) this.redoOf(redo.step)
+  }
+
+  // redoOf does a change again that was undone last on its page.
+  private redoOf(step: Step) {
+    const redo = this.redos.findLast((r) => r.step.key === step.key)
+    if (!this.api || redo?.step !== step) return
+    if (step.key !== this.key) this.go(step.address)
+    if (step.key !== this.key) return
+    this.redos = this.redos.filter((r) => r !== redo)
+    this.steps = [...this.steps, step].slice(-UNDO_DEPTH)
+    this.putBackAs(step.key, redo)
+    queueMicrotask(() => this.tellStep(step))
+  }
+
+  // putBackAs lays the page out as it was at a moment.
+  private putBackAs(key: string, { arrangement, tabs, wasChanged, follow }: Omit<Redo, 'step'>) {
+    this.undoReset(key, arrangement, tabs, wasChanged)
+    if (follow) {
       // The tasks that joined the view since have no tile in it now: they come back as hidden ones do.
-      const { seen = [], hidden = [] } = step.follow
+      const { seen = [], hidden = [] } = follow
       const joined = (this.followed()?.seen ?? []).filter((task) => !seen.includes(task))
       this.setFollowed({ seen: [...seen, ...joined], hidden: [...hidden, ...joined] })
     }
+    this.keepKeys()
   }
 
   // undoClose brings back what a close took out: the page as it was before it or, once the page has
@@ -1305,13 +1473,14 @@ export class WorkbenchStore {
     if (!this.returnTo(step)) return
     if (step === this.lastStep()) return this.undoTo(step)
     for (const id of closed) {
-      if (this.hasPanel(id)) continue
+      if (this.hasPanel(id) || this.ended.has(id)) continue
       this.addHere(id)
       const { title, params } = step.arrangement.panels[id] ?? {}
       const back = this.api?.getPanel(id)
       if (title) back?.api.setTitle(title)
       if (params) back?.api.updateParameters(params)
     }
+    this.keepKeys()
     this.changed()
   }
 
@@ -1322,6 +1491,7 @@ export class WorkbenchStore {
     try {
       putBack(api, arrangement)
       this.tabsGroup = this.resolved && this.tabsGroupOf(this.resolved, tabs)
+      for (const { id } of [...api.panels]) if (this.ended.has(id)) this.removeQuietly(id)
     } catch (error) {
       console.warn('The page did not come back as it was.', error)
     } finally {
@@ -1335,6 +1505,7 @@ export class WorkbenchStore {
       const list = this.changedPages()
       if (!list.includes(key)) void this.prefs.set(CHANGED, [...list, key])
     } else this.clearChanged(key)
+    this.arranged = true
     this.saveNow()
     this.changed()
   }
@@ -1358,14 +1529,32 @@ export class WorkbenchStore {
     this.saveTimer = setTimeout(() => this.saveNow(), 400)
   }
 
-  // saveNow keeps the page's arrangement, with what it carries (VERSION_KEY and the others). The page of an
-  // extension that is not here holds what an address named, and no arrangement to keep.
+  // toKeep is the page's arrangement with what it carries (VERSION_KEY and the others).
+  private toKeep() {
+    const json = this.arrangement()
+    return json && { ...json, [VERSION_KEY]: PANELS_VERSION, [TABS_KEY]: this.tabsGroup ?? undefined, [DEFAULT_KEY]: this.madeFrom }
+  }
+
+  private keptNow(): string {
+    return JSON.stringify(this.prefs.get(working(this.key))) ?? ''
+  }
+
+  // saveNow keeps the page's arrangement, once it is another one here. Only what the person did in this window writes
+  // over what another window kept of the same page since; and sizes that follow the window's are nothing to keep.
+  // The page of an extension that is not here holds what an address named, and no arrangement to keep.
   saveNow() {
     clearTimeout(this.saveTimer)
     this.saveTimer = undefined
     if (!this.api || this.loading || !this.key || this.waiting || this.absent) return
-    const json = this.arrangement()
-    if (json) void this.prefs.set(working(this.key), { ...json, [VERSION_KEY]: PANELS_VERSION, [TABS_KEY]: this.tabsGroup ?? undefined, [DEFAULT_KEY]: this.madeFrom })
+    const now = this.toKeep()
+    if (!now) return
+    const { arranged, base } = this
+    const here = JSON.stringify(now)
+    const shape = shapeOf(now)
+    this.arranged = false
+    if (arranged ? here === base.here : shape === base.shape || this.keptNow() !== base.kept) return
+    void this.prefs.set(working(this.key), now)
+    this.base = { kept: here, here, shape }
   }
 
   // ---- workspaces
@@ -1501,8 +1690,8 @@ export class WorkbenchStore {
     return this.resolved?.page.id === 'workspaces' ? this.resolved.params.workspace : undefined
   }
 
-  // deleteWorkspace deletes one of the user's workspaces, with Undo in its notice: Undo brings it back
-  // as it was, with all that forget drops.
+  // deleteWorkspace deletes one of the user's workspaces and its pins on the bar, with Undo in its notice: Undo brings
+  // it back as it was, with all that forget drops.
   async deleteWorkspace(id: string): Promise<void> {
     const own = this.saved.get(id)
     if (!own) return
@@ -1514,11 +1703,13 @@ export class WorkbenchStore {
     const locked = this.locked(key)
     const picks = this.workspacePicks()[id]
     const steps = this.steps.filter((step) => step.key === key)
+    const pins = this.barViews().filter((view) => parse(view.address)?.path.join('/') === `workspaces/${id}`)
     await this.saved.remove(id)
     this.forget(key)
+    const unpinned = pins.length > 0 && this.takeOffBar(pins)
     toast.add({
       title: `Deleted ${own.name}`,
-      description: 'Pins to it on the bar stay, and say it is gone.',
+      description: unpinned ? 'It is off the bar too.' : undefined,
       actionProps: {
         children: 'Undo',
         onClick: () => {
@@ -1528,6 +1719,7 @@ export class WorkbenchStore {
             if (changed && !this.isChanged(key)) void this.prefs.set(CHANGED, [...this.changedPages(), key])
             if (locked) void this.prefs.set(LOCKED, { ...this.lockedPages(), [key]: true })
             if (picks) this.keepPicks(id, picks)
+            if (unpinned) unpinned()
             this.steps = [...steps, ...this.steps].slice(-UNDO_DEPTH)
             this.go(`#/workspaces/${id}`)
           }
@@ -1593,7 +1785,7 @@ export class WorkbenchStore {
     this.clearChanged(key)
     this.unlock(key)
     if (key.startsWith('workspace:')) this.keepPicks(key.slice('workspace:'.length), {})
-    this.steps = this.steps.filter((step) => step.key !== key)
+    this.forgetSteps(key)
     this.late.delete(key)
   }
 
@@ -1674,7 +1866,10 @@ export class WorkbenchStore {
     if (!(key in all)) return
     delete all[key]
     void this.prefs.set(LOCKED, all)
-    if (key === this.key) this.applyLock()
+    if (key === this.key) {
+      this.applyLock()
+      this.catchUp()
+    }
     this.changed()
   }
 
@@ -1717,9 +1912,10 @@ export class WorkbenchStore {
     if (this.api && this.resolved && this.key && this.arrangementKey(this.resolved) !== this.key) this.show(this.address())
   }
 
-  // setProjects tells the store which projects there are, by id, the newest first.
-  setProjects(ids: readonly string[]) {
+  // setProjects tells the store which projects there are, by id, the newest first, and their folders.
+  setProjects(ids: readonly string[], folders: Record<string, string> = {}) {
     this.knownProjects = ids
+    this.folders = folders
     const r = this.resolved
     if (!this.api || r?.page.id !== 'projects/project') return
     // A page that names no project names the one it shows, and a project that is new to the list is picked.
@@ -1758,8 +1954,8 @@ export class WorkbenchStore {
     if (id === 'terminals' && r?.page.tiles) {
       const asked = wantedTerminal()
       if (asked) {
-        terminalShown(asked)
-        this.openTile(asked)
+        terminalShown(asked.id)
+        this.openTile(asked.id)
         return
       }
     }
@@ -1792,7 +1988,7 @@ export class WorkbenchStore {
   // openInstance shows a panel instance (Z19), <kind>:<key>: the one on the page, else a new one with
   // its title and parameters, beside the panel named (split that way, or as a tab of its group), else
   // where it was when it closed here, else in its kind's region. It answers the instance's id.
-  openInstance(kind: string, key: string, { title, params, beside, direction = 'right' }: InstanceOptions = {}): string {
+  openInstance(kind: string, key: string, { title, params, beside, direction = 'right', edge }: InstanceOptions = {}): string {
     const id = instanceId(kind, key)
     const api = this.api
     if (!api || !registry.get(id)) return id
@@ -1805,6 +2001,7 @@ export class WorkbenchStore {
     const extra = { ...(title ? { title } : {}), ...(params ? { params } : {}) }
     const next = beside && api.getPanel(beside)
     if (next) this.add(api, id, { referencePanel: beside, direction }, extra)
+    else if (edge) this.add(api, id, { direction: edge }, extra)
     else {
       this.addHere(id)
       const added = api.getPanel(id)
@@ -1843,7 +2040,7 @@ export class WorkbenchStore {
   // ---- terminal tiles (Z20)
 
   // openTile shows a terminal as a tile of the view: the tile there, else where it was when it closed
-  // here, else beside the tile named or the one in focus (splitOf), and gives it the keys.
+  // here, else beside the tile named, else in half of the largest (roomiest), and gives it the keys.
   // A terminal named by its id alone (showTerminal) takes its title and launch record from the list,
   // once its tile has it.
   openTile(
@@ -1859,16 +2056,54 @@ export class WorkbenchStore {
     } else {
       const options: InstanceOptions =
         typeof info === 'string' ? (launch ? { params: { launch } } : {}) : { title: info.title, params: { launch: launch ?? launchOf(info) } }
-      const next = beside ? api.getPanel(beside) : this.placeOf(id) ? undefined : this.focusedTile()
+      if (api.hasMaximizedGroup()) api.exitMaximizedGroup() // so that the tiles have their sizes
+      const next = beside ? api.getPanel(beside) : this.placeOf(id) ? undefined : this.tileToSplit()
       if (next && next.api.location.type === 'grid') {
-        const split = splitOf({ width: next.group.width, height: next.group.height }, prefer)
+        const split = splitOf(next.group, prefer)
         options.beside = next.id
         options.direction = split
+        if (prefer && split === 'within') toast.add({ title: 'No room to split here', description: 'The terminal opened as a tab.' })
       }
       this.openInstance(TILE_KIND, terminal, options)
     }
     if (focus) focusPanel(id)
     return id
+  }
+
+  // splitTile opens a shell beside a tile, in the folder its terminal is in now.
+  splitTile(panel: string, prefer: 'right' | 'below') {
+    if (this.locked()) return
+    const dir = tileNow(panel)?.dir
+    void this.startTile(dir ? { dir } : {}, { beside: panel, prefer }).catch(didNotStart)
+  }
+
+  // launchHere is a shell as a new terminal opens from this page: in the folder of the tile in use, or of the
+  // project that the page is about; else where a terminal opens by itself.
+  launchHere(): TerminalLaunch {
+    const { run, project } = this.resolved?.params ?? {}
+    const tile = this.api?.activePanel?.id
+    const dir = (tile && tileNow(tile)?.dir) || (project ? this.folders[project] : this.projectOf(run ?? this.runShown() ?? null))
+    return dir && /^(\/|[a-z]:[\\/])/i.test(dir) ? { dir } : {}
+  }
+
+  // newTerminal opens a shell: a tile on the Terminals page, else in the drawer, beside what the page shows.
+  newTerminal() {
+    if (!this.resolved?.page.tiles) return void terminalFor(this, this.launchHere())
+    if (!this.locked()) this.startTile(this.launchHere()).catch(didNotStart)
+  }
+
+  // tileEnded takes the tile of a terminal that the user ended off the view, for good: no Undo brings it back, and
+  // its coming is no change to undo any more. The one in front then has the keys, when that tile had them.
+  tileEnded(panel: string) {
+    this.ended.add(panel)
+    this.steps = this.steps.filter((step) => step.added?.length !== 1 || step.added[0] !== panel)
+    if (this.noticed?.added?.length === 1 && this.noticed.added[0] === panel) this.dropNotice()
+    const found = this.api?.getPanel(panel)
+    if (!found) return
+    const had = found.group.element.contains(document.activeElement)
+    this.removeQuietly(panel)
+    if (had) this.focusActiveTab()
+    this.changed()
   }
 
   // openInTerminals moves a terminal to the Terminals page (Z23): a tile of the view shown last there.
@@ -1879,17 +2114,54 @@ export class WorkbenchStore {
   }
 
   // startTile starts a terminal and shows it as a tile of this page: as openTile does, or in a tile's
-  // place (Start again). When the user went elsewhere while it started, it waits for this page.
-  async startTile(launch: TerminalLaunch, { size, replace, ...place }: StartOptions = {}) {
-    const page = this.key
-    const info = await startTerminal(launch, size)
-    const open = () => void (replace ? this.replaceTile(replace, info, launch) : this.openTile(info, { ...place, launch }))
+  // place (Start again). When the user went elsewhere while it started, it waits for this page. It answers the tile.
+  async startTile(launch: TerminalLaunch, { size, replace, quiet, ...place }: StartOptions = {}, page = this.key): Promise<string> {
+    const start = quiet ? startTerminal : startToType
+    const info = await start(launch, size ?? this.sizeOfNew(place))
+    const open = () => void (replace ? this.replaceTile(replace, info, launch, quiet) : this.openTile(info, { ...place, launch }))
     if (this.key === page) {
       noteOpened(info)
       open()
     } else {
       this.late.set(page, [...(this.late.get(page) ?? []), open])
     }
+    return tileId(info.id)
+  }
+
+  // goneTiles are the tiles here whose terminal the app no longer has, and can start again.
+  goneTiles(list: TerminalList): Tile[] {
+    return this.tilesHere().filter(({ terminal, launch }) => terminal && launch && !sessionOf(list, terminal))
+  }
+
+  // startAllAgain starts the terminals of these tiles again, each in its tile's place: they were lost together, as the
+  // app was closed. The tabs in front stay in front. The tile named has the keys once it has started, unless the person
+  // went to type somewhere else; no other one takes them.
+  async startAllAgain(tiles: readonly Tile[], keys: string) {
+    const page = this.key
+    const free = keysFree()
+    const failures: unknown[] = []
+    // One after another, so that they are numbered as they stand.
+    for (const { panel, launch } of tiles) {
+      if (!launch) continue
+      await this.startTile(launch, { replace: panel, quiet: true }, page).then(
+        (id) => {
+          if (panel === keys && this.key === page && free()) this.focusTile(id)
+        },
+        (error: unknown) => failures.push(error),
+      )
+    }
+    if (failures.length) didNotStart(failures[0])
+  }
+
+  // sizeOfNew is the size, in characters, of the terminal of a tile that is about to open.
+  private sizeOfNew({ beside, prefer }: { beside?: string; prefer?: 'right' | 'below' }) {
+    const api = this.api
+    if (!api || !this.resolved?.page.tiles) return undefined
+    const next = beside ? api.getPanel(beside) : this.tileToSplit()
+    const { width, height } = next?.group ?? api
+    const split = next ? splitOf(next.group, prefer) : 'within'
+    const zoom = zoomNow()
+    return sizeIn((split === 'right' ? width / 2 : width) * zoom, (split === 'below' ? height / 2 : height) * zoom)
   }
 
   // openLate opens the tiles that waited for the page shown now: once it has settled, since they are the
@@ -1905,28 +2177,40 @@ export class WorkbenchStore {
     })
   }
 
-  // focusedTile is the panel in focus in the main area, else the one in front of its first group.
-  private focusedTile(): IDockviewPanel | undefined {
-    const api = this.api
-    const active = api?.activePanel
-    if (active && active.api.location.type === 'grid') return active
-    return this.gridGroups()[0]?.activePanel ?? undefined
+  // tileToSplit is the panel in front of the group that a new tile takes half of: the roomiest of the main area,
+  // else the one in focus there, whose tab it becomes.
+  private tileToSplit(): IDockviewPanel | undefined {
+    const groups = this.gridGroups()
+    const active = this.api?.activeGroup
+    const focused = groups.find((group) => group === active) ?? groups[0]
+    return (roomiest(groups, focused) ?? focused)?.activePanel ?? undefined
   }
 
-  // replaceTile puts a new terminal in a tile's place, and takes the old tile out.
-  replaceTile(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
-    return this.quietly(() => this.replaceTileNow(panel, info, launch))
+  // replaceTile puts a new terminal in a tile's place, and takes the old tile out. It has the keys then, unless it is
+  // quiet.
+  replaceTile(panel: string, info: TerminalInfo, launch?: TerminalLaunch, quiet = false): string {
+    return this.quietly(() => this.replaceTileNow(panel, info, launch, quiet))
   }
 
-  private replaceTileNow(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
+  private replaceTileNow(panel: string, info: TerminalInfo, launch: TerminalLaunch | undefined, quiet: boolean): string {
     const api = this.api
     const old = api?.getPanel(panel)
-    if (!api || !old) return this.openTile(info, { launch })
-    const index = old.group.panels.indexOf(old)
-    const id = this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launch ?? launchOf(info) }, beside: panel, direction: 'within' })
+    if (!api || !old) return this.openTile(info, { launch, focus: !quiet })
+    const { group } = old
+    const index = group.panels.indexOf(old)
+    const front = group.activePanel === old
+    this.inactive = quiet
+    let id: string
+    try {
+      id = this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launch ?? launchOf(info) }, beside: panel, direction: 'within' })
+    } finally {
+      this.inactive = false
+    }
     const added = api.getPanel(id)
-    if (added && added.group.id === old.group.id) added.api.moveTo({ group: old.group, position: 'center', index })
+    if (added && added.group.id === group.id) added.api.moveTo({ group, position: 'center', index, skipSetActive: quiet })
+    if (quiet && front && added) group.model.openPanel(added, { skipSetGroupActive: true })
     this.removeQuietly(panel)
+    if (quiet) return id
     added?.api.setActive()
     focusPanel(id)
     return id
@@ -1950,7 +2234,7 @@ export class WorkbenchStore {
     const api = this.api
     if (!api) return []
     const grid = gridPanels(api)
-    return [...grid, ...api.panels.filter((p) => !grid.includes(p))].flatMap((p) => tileOf(p.id, p.title) ?? [])
+    return [...grid, ...api.panels.filter((p) => !grid.includes(p))].flatMap((p) => tileOf(p.id, p.title, p.params?.launch) ?? [])
   }
 
   // focusTile brings a tile to the front, by its panel, and gives it the keys.
@@ -1960,19 +2244,20 @@ export class WorkbenchStore {
     focusPanel(panel)
   }
 
-  // showSession shows a terminal on the Terminals page: its tile here, else the view that holds it,
-  // else a new tile here beside the one in focus.
+  // showSession shows a terminal on the Terminals page: its tile, else a new one here beside the one in focus.
   showSession(info: TerminalInfo) {
-    const r = this.resolved
-    if (!r?.page.tiles) return
-    const id = tileId(info.id)
-    if (this.api?.getPanel(id)) return this.focusTile(id)
-    const other = this.viewHolding(info.id)
-    if (other) {
-      this.go(pageAddress(r.page, { view: other.id }))
-      if (this.api?.getPanel(id)) return this.focusTile(id)
-    }
-    this.openTile(info)
+    if (this.resolved?.page.tiles && !this.showTile(info.id)) this.openTile(info)
+  }
+
+  // showTile brings up the tile of a terminal, here or on the view of the Terminals page that has it; false when none
+  // has.
+  showTile(terminal: string): boolean {
+    const id = tileId(terminal)
+    const view = this.api?.getPanel(id) ? null : this.viewHolding(terminal)
+    if (view) this.go(pageAddress(PAGE_BY_ID.terminals, { view: view.id }))
+    if (!this.api?.getPanel(id)) return false
+    this.focusTile(id)
+    return true
   }
 
   // viewHolding is another view whose tiles show a terminal, by its kept arrangement.
@@ -1988,18 +2273,21 @@ export class WorkbenchStore {
     return null
   }
 
-  // dropSession tiles a terminal dragged from the sidebar where it was dropped: beside a tile, or as a
-  // tab of it; a terminal the view shows already moves there.
-  dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
+  // dropSession tiles a terminal dragged from the sidebar where it was dropped: beside a tile, as a tab of it, or
+  // along an edge of the page; a terminal the view shows already moves there.
+  dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: Position) {
     const api = this.api
     if (!api || this.locked()) return
     const id = tileId(info.id)
     const shown = api.getPanel(id)
+    const direction = positionToDirection(position)
+    const made = { title: info.title, params: { launch: launchOf(info) } }
     if (shown) {
-      if (!(group && group.id === shown.group.id && position === 'center')) shown.api.moveTo({ group, position })
+      this.dropPanel(shown, group, position)
     } else if (group?.activePanel) {
-      const direction = position === 'center' ? 'within' : position === 'top' ? 'above' : position === 'bottom' ? 'below' : position
-      this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launchOf(info) }, beside: group.activePanel.id, direction })
+      this.openInstance(TILE_KIND, info.id, { ...made, beside: group.activePanel.id, direction })
+    } else if (!group && direction !== 'within' && gridPanels(api).length) {
+      this.openInstance(TILE_KIND, info.id, { ...made, edge: direction })
     } else {
       this.openTile(info, { focus: false })
     }
@@ -2036,6 +2324,15 @@ export class WorkbenchStore {
 
   renameTerminalView(id: string, name: string) {
     this.setViews(this.terminalViews().map((view) => (view.id === id ? { ...view, name: name.trim() } : view)))
+  }
+
+  // moveTerminalView puts a view one place further along the row (by 1), or back (-1).
+  moveTerminalView(id: string, by: 1 | -1) {
+    const views = [...this.terminalViews()]
+    const at = views.findIndex((view) => view.id === id)
+    if (at < 0 || !views[at + by]) return
+    views.splice(at + by, 0, ...views.splice(at, 1))
+    this.setViews(views)
   }
 
   // duplicateTerminalView makes a copy of a view, its tiles where they are, and shows it.
@@ -2149,24 +2446,26 @@ export class WorkbenchStore {
     this.catchUp()
   }
 
-  // openTaskTile tiles a task's session beside the largest tile, or as a tab behind it once a half would
-  // be too small.
+  // openTaskTile tiles a task's session in half of the largest tile, or as a tab once a half would be too small. It
+  // comes by itself, so a tile that fills the page goes on filling it.
   private openTaskTile(run: string, task: string) {
     const api = this.api
     if (!api) return
     if (api.getPanel(taskTileId(run, task))) return
-    const largest = this.gridGroups().reduce<DockviewGroupPanel | undefined>((best, g) => (!best || g.width * g.height > best.width * best.height ? g : best), undefined)
-    const beside = largest?.activePanel
     const options: InstanceOptions = { title: task, params: { run, task } }
+    const filling = api.groups.find((group) => group.api.isMaximized())
+    if (filling) api.exitMaximizedGroup()
+    const beside = this.tileToSplit()
     if (beside) {
       options.beside = beside.id
-      options.direction = splitOf({ width: largest.width, height: largest.height })
+      options.direction = splitOf(beside.group)
     }
     this.inactive = !!api.activePanel
     try {
       this.openInstance(TASK_KIND, `${run}.${task}`, options)
     } finally {
       this.inactive = false
+      filling?.activePanel?.api.maximize()
     }
   }
 
@@ -2186,13 +2485,7 @@ export class WorkbenchStore {
     this.markChanged(true)
     this.saveNow()
     this.changed()
-    if (before) {
-      const step = this.pushStep({ key, label: `Tiled: ${PRESET_BY_ID[preset].label.toLowerCase()}`, kind: 'tile', arrangement: before, tabs: null, wasChanged })
-      toast.add({
-        title: step.label,
-        actionProps: { children: 'Undo', onClick: () => this.undoTo(step) },
-      })
-    }
+    if (before) this.tellStep(this.pushStep({ key, label: `Tiled: ${PRESET_BY_ID[preset].label.toLowerCase()}`, kind: 'tile', arrangement: before, tabs: null, wasChanged }))
   }
 
   // add adds a panel; while inactive (openHere, a task that joins), the panel in use stays the active one.
@@ -2581,24 +2874,27 @@ export class WorkbenchStore {
     this.setBarViews(views)
   }
 
+  // takeOffBar takes views off the bar, and answers what puts each back where it was.
+  private takeOffBar(gone: BarView[]): () => void {
+    const views = this.barViews()
+    const isGone = (view: BarView) => gone.some(({ id }) => id === view.id)
+    this.setBarViews(views.filter((view) => !isGone(view)))
+    return () => {
+      const now = this.barViews().filter((view) => !isGone(view))
+      views.forEach((view, at) => isGone(view) && now.splice(Math.min(at, now.length), 0, view))
+      this.setBarViews(now)
+    }
+  }
+
   // removeBarView takes a view off the bar, with Undo; what it opens stays.
   removeBarView(id: string) {
-    const views = this.barViews()
-    const at = views.findIndex((v) => v.id === id)
-    if (at < 0) return
-    const view = views[at]
-    this.setBarViews(views.filter((v) => v.id !== id))
+    const view = this.barViews().find((v) => v.id === id)
+    if (!view) return
+    const putBack = this.takeOffBar([view])
     toast.add({
       title: `Took ${view.name} off the bar`,
       description: 'What it opened is still there.',
-      actionProps: {
-        children: 'Undo',
-        onClick: () => {
-          const now = this.barViews().filter((v) => v.id !== id)
-          now.splice(Math.min(at, now.length), 0, view)
-          this.setBarViews(now)
-        },
-      },
+      actionProps: { children: 'Undo', onClick: putBack },
     })
   }
 
@@ -2613,6 +2909,7 @@ export class WorkbenchStore {
   private showDock(side: DockSide) {
     const api = this.api
     if (!api) return
+    this.noteKeys(document.activeElement) // an extension's frame tells no one that it has them
     api.setEdgeGroupVisible(side, true)
     const group = api.getEdgeGroup(side)
     if (group?.isCollapsed()) group.expand()
@@ -2651,7 +2948,14 @@ export class WorkbenchStore {
   setPalette(open: boolean) {
     if (this.paletteOpen === open) return
     this.paletteOpen = open
-    if (open) this.keysOpen = false
+    if (open) this.keysOpen = this.adding = false
+    this.changed()
+  }
+
+  // setAdding opens the list of panels that can be added to this page, at its key in the page header (AddPanel.tsx).
+  setAdding(open: boolean) {
+    if (this.adding === open || (open && !this.canAddPanel())) return
+    this.adding = open
     this.changed()
   }
 
@@ -2669,6 +2973,12 @@ export class WorkbenchStore {
     return r.tab && r.tabs.length > 1 ? `${r.page.title} ${r.tab.title}` : r.page.title
   }
 
+  // goesToWaiting takes what goes to the next thing that waits for the person: the bell knows them (Bell.tsx).
+  private nextWaiting: (() => void) | null = null
+  goesToWaiting(next: (() => void) | null) {
+    this.nextWaiting = next
+  }
+
   setMoved(open: boolean) {
     if (this.movedOpen === open) return
     this.movedOpen = open
@@ -2683,9 +2993,48 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // lockRefuses: the command would open, move or close something in a page that is locked.
+  private lockRefuses(command: Command): boolean {
+    if (!this.locked()) return false
+    const panel = this.api?.activePanel
+    switch (command.kind) {
+      case 'terminal':
+        return this.resolved?.page.tiles === true
+      case 'split':
+        return !!panel && isTile(panel.id)
+      case 'move':
+      case 'float':
+      case 'popout':
+      case 'close':
+        return !!panel
+      default:
+        return false
+    }
+  }
+
+  // sayLocked answers a command that a locked page refuses, with the way out.
+  private sayLocked() {
+    const page = this.key
+    toast.add({
+      id: 'page-locked',
+      title: 'This page is locked',
+      description: 'Nothing opens, moves or closes in it.',
+      data: { lamp: 'off' },
+      actionProps: {
+        children: 'Unlock',
+        onClick: () => {
+          toast.close('page-locked')
+          this.unlock(page)
+          this.keepKeys()
+        },
+      },
+    })
+  }
+
   run(command: Command) {
     if (command.kind === 'palette') return this.setPalette(!this.paletteOpen)
     if (command.kind === 'keys') return this.setKeys(true)
+    if (this.lockRefuses(command)) return this.sayLocked()
     if (command.kind === 'zoom') {
       const now = this.prefs.get(UI_SCALE_KEY)
       void this.prefs.set(UI_SCALE_KEY, stepScale(isUIScale(now) ? now : DEFAULT_UI_SCALE, command.by))
@@ -2694,12 +3043,12 @@ export class WorkbenchStore {
     switch (command.kind) {
       case 'area': {
         const area = BAR_AREAS[command.index]
-        if (area) this.goArea(area.id)
+        if (area) byKey(() => this.goArea(area.id))
         return
       }
       case 'view': {
         const view = this.barViews()[command.index]
-        if (view) this.go(view.address)
+        if (view) byKey(() => this.go(view.address))
         return
       }
       case 'region':
@@ -2710,6 +3059,14 @@ export class WorkbenchStore {
         return this.back()
       case 'forward':
         return this.forward()
+      case 'terminal':
+        return this.newTerminal()
+      case 'waiting':
+        return this.nextWaiting?.()
+      case 'undo':
+        return this.undo()
+      case 'redo':
+        return this.redo()
     }
     const api = this.api
     if (!api) return
@@ -2719,7 +3076,6 @@ export class WorkbenchStore {
       case 'focus':
         return this.focusThatWay(panel.group, command.direction)
       case 'move': {
-        if (this.locked()) return
         // Out of the detail pane and the drawer an arrow moves a panel, into them its menu does: beside them it
         // splits the page.
         const at = panel.api.location.type
@@ -2730,6 +3086,9 @@ export class WorkbenchStore {
         }
         return this.keepKeys()
       }
+      case 'split':
+        if (isTile(panel.id)) this.splitTile(panel.id, command.to)
+        return
       case 'maximize':
         this.toggleMaximize(panel)
         return this.keepKeys()
@@ -2740,7 +3099,6 @@ export class WorkbenchStore {
         void this.popout(panel)
         return
       case 'close':
-        if (this.locked()) return
         panel.api.close()
         return this.keepKeys()
       case 'next-tab':
@@ -2773,21 +3131,34 @@ export class WorkbenchStore {
     if (next || !from.element.contains(document.activeElement)) this.focusActiveTab()
   }
 
-  // keepKeys gives the active panel the keys after a key moved it on the page, or closed the one that had
-  // them: an element that is moved loses the focus, and Tab would start over from the top of the window.
-  private keepKeys() {
-    if (document.activeElement === document.body) this.focusActiveTab()
+  // pageKey names what shows: the arrangement, and which of the page's tabs is in front.
+  pageKey(): string {
+    return `${this.key} ${this.frontPanel()?.id ?? ''}`
+  }
+
+  // giveKeys gives the keys to the panel in front (lib/keys-home.ts). A dock that a command of the palette closed is
+  // out of sight: from there they go back to where they were.
+  giveKeys() {
+    const at = this.api?.activeGroup?.api.location
+    if (at?.type === 'edge' && !this.dockVisible(at.position as DockSide)) this.giveKeysBack(at.position as DockSide)
+    else this.focusActiveTab()
+  }
+
+  // keepKeys does when nothing has them: after a key moved the panel on the page or closed the one that had them, or
+  // the page that had them is gone. An element that is moved loses the focus, and Tab would start over from the top
+  // of the window.
+  keepKeys() {
+    const at = document.activeElement
+    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.focusActiveTab()
   }
 
   private focusActiveTab() {
     const group = this.api?.activeGroup
-    if (!group) return
-    // A panel that takes the keys its own way (a terminal tile): there.
+    if (!group) return focusEmptyView()
+    // A panel that takes the keys its own way: there. Terminals that are only being drawn have them on their tab till
+    // then.
     const active = group.activePanel
-    if (active && takesFocus(active.id)) {
-      focusPanel(active.id)
-      return
-    }
+    if (active && (takesFocus(active.id) || isTile(active.id) || active.id === 'terminals') && focusPanel(active.id)) return
     focusGroup(group.element, group.id === this.tabsGroup ? document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]') : null)
   }
 
@@ -2812,6 +3183,12 @@ export class WorkbenchStore {
     api.addFloatingGroup(panel, FLOATING)
   }
 
+  // hearsKeys takes what has a window hear the app's keys (App.tsx): each panel's own window does, as it opens.
+  private hear: ((own: Window) => void) | null = null
+  hearsKeys(hear: ((own: Window) => void) | null) {
+    this.hear = hear
+  }
+
   // popout opens a panel in a window of its own. dockview takes out a panel that is alone in its group by
   // taking the group, and does nothing when that group is a dock. With empty groups kept for the moment of
   // the call it takes the panel and leaves the dock empty, as a drag out of it does.
@@ -2825,7 +3202,8 @@ export class WorkbenchStore {
     if (await opening) {
       const own = panel.api.getWindow()
       guardDroppedFiles(own)
-      own.document.title = `${panel.title ?? ''} · forge`
+      this.hear?.(own)
+      own.document.title = `${nameOfPanel(panel)} · forge` // then as its tab says (tab-name.ts)
     } else {
       toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
     }
@@ -2846,15 +3224,26 @@ export class WorkbenchStore {
     if (group) panel.api.moveTo({ group, position: 'center' })
   }
 
-  // dropFromHeader puts a page tab dragged out of the page header where it was dropped: beside a group
-  // (a split) or in it (a tab).
-  dropFromHeader(panelId: string, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
-    const api = this.api
-    const panel = api?.getPanel(panelId)
-    if (!api || !panel || this.locked()) return
-    if (group && group.id === panel.group.id && position === 'center') return
-    panel.api.moveTo({ group, position })
+  // dropFromHeader puts a page tab dragged out of the page header where it was dropped.
+  dropFromHeader(panelId: string, group: DockviewGroupPanel | undefined, position: Position) {
+    const panel = this.api?.getPanel(panelId)
+    if (!panel || this.locked()) return
+    this.dropPanel(panel, group, position)
     this.applyTabsHeader()
+  }
+
+  // dropPanel puts a panel where it was dropped: beside a group (a split), in it (a tab), or, with no group, along
+  // that edge of the page.
+  private dropPanel(panel: IDockviewPanel, group: DockviewGroupPanel | undefined, position: Position) {
+    const api = this.api!
+    if (group) {
+      if (group.id !== panel.group.id || position !== 'center') panel.api.moveTo({ group, position })
+      return
+    }
+    const main = gridPanels(api)
+    if (position !== 'center' && main.some((other) => other !== panel)) {
+      panel.api.moveTo({ group: api.addGroup({ direction: positionToDirection(position), skipSetActive: true }) })
+    } else if (!main.includes(panel)) this.moveTo(panel, 'main')
   }
 }
 

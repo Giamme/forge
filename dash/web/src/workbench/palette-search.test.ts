@@ -1,7 +1,7 @@
 // The palette's search: every word typed must match, a name that starts with the query comes first, and
 // each group shows a few results while total counts them all.
 import { describe, expect, it } from 'vitest'
-import { addressIn, clashes, distinct, isGoal, rank, search, SHOWN, type PaletteItem } from './palette-search'
+import { addressIn, clashes, distinct, isGoal, offered, rank, search, SHOWN, type PaletteItem } from './palette-search'
 
 const item = (group: PaletteItem['group'], title: string, meta?: string, words?: string): PaletteItem => ({
   id: `${group}:${title}`,
@@ -55,14 +55,19 @@ describe('the palette search', () => {
     expect(isGoal('#/runs/k2 and more')).toBe(false)
   })
 
-  it('puts the group with the best match first once something is typed, else places, commands, items', () => {
+  it('puts a setting after a command or a task that is found as well', () => {
+    const items = [item('Settings', 'Shell', 'Terminals'), item('Do', 'Open a shell'), item('Settings', 'Retro notes', 'forge configuration'), item('Tasks', 'retry-backoff')]
+    expect(search(items, 'shell').sections.map((s) => s.value)).toEqual(['Do', 'Settings'])
+    expect(search(items, 'retr').sections.map((s) => s.value)).toEqual(['Tasks', 'Settings'])
+  })
+
+  it('puts the group with the best match first', () => {
     const items = [
       item('Runs', 'Webhook retries with backoff'),
       item('Do', 'Retry a task'),
       item('Tasks', 'retry-backoff'),
       item('Go to', 'Worktrees'),
     ]
-    expect(search(items, '').sections.map((s) => s.value)).toEqual(['Go to', 'Do', 'Runs', 'Tasks'])
     const typed = search(items, 'retr')
     expect(typed.total).toBe(3)
     expect(typed.sections.map((s) => s.value)).toEqual(['Do', 'Tasks', 'Runs']) // a tie goes to the earlier group
@@ -72,11 +77,60 @@ describe('the palette search', () => {
   it('shows a few results a group, the best first, and counts them all', () => {
     const runs = Array.from({ length: 20 }, (_, n) => item('Runs', `Run ${n} of the payments work`))
     runs.push(item('Runs', 'payments: the last one'))
-    expect(search(runs, '').sections[0].items).toHaveLength(SHOWN.idle)
     const found = search(runs, 'payments')
     expect(found.total).toBe(21)
     expect(found.sections[0].items).toHaveLength(SHOWN.typed)
+    expect(found.sections[0].all).toBe(21) // its label says that there are more
     expect(found.sections[0].items[0].title).toBe('payments: the last one')
+    expect(search(runs, 'last one').sections[0].all).toBeUndefined()
+  })
+
+  it('forgives a slip or two in a word that nothing has', () => {
+    const items = [item('Go to', 'Verification'), item('Go to', 'Terminals'), item('Go to', 'Settings'), item('Do', 'Open a new terminal'), item('Tasks', 'text-search')]
+    const titles = (query: string) => search(items, query).sections.flatMap((s) => s.items.map((i) => i.title))
+    expect(titles('verfication')).toEqual(['Verification']) // a letter left out
+    expect(titles('verificatoin')).toEqual(['Verification']) // two in each other's place
+    expect(titles('teminal')).toEqual(['Terminals', 'Open a new terminal'])
+    expect(titles('setings')).toEqual(['Settings'])
+    expect(titles('new teminal')).toEqual(['Open a new terminal']) // the other words as they are
+    expect(titles('verfi')).toEqual(['Verification']) // before it is written to its end
+    expect(titles('test')).toEqual([]) // a short word with another letter is another word
+    expect(titles('xerification')).toEqual(['Verification'])
+    expect(titles('zzz')).toEqual([])
+    // What is written so is not guessed at.
+    expect(search([...items, item('Runs', 'Teminal colours')], 'teminal').total).toBe(1)
+  })
+})
+
+describe('before anything is typed', () => {
+  const place = (address: string, title: string, offer?: number): PaletteItem => ({ ...item('Go to', title), address, offer })
+  const command = (id: string, offer?: number): PaletteItem => ({ ...item('Do', id), id, offer })
+  const items = [
+    place('#/home', 'Home', 0),
+    place('#/runs', 'Runs', 1),
+    place('#/settings/terminals', 'Terminals'),
+    { ...item('Runs', 'Fix the login'), address: '#/runs/k1' },
+    command('close'),
+    command('waiting', 0),
+    command('new-run', 3),
+    command('undo', 2),
+    command('lock'),
+    { ...item('Terminals', 'zsh'), offer: 0 },
+    item('Terminals', 'one that ended'),
+  ]
+  const lines = (recent: string[], used: string[] = [], current?: string) => offered(items, { recent, used, current }).map((s) => `${s.value}: ${s.items.map((i) => i.title).join(', ')}`)
+
+  it('offers the places visited last, a few commands and the terminals, and nothing else', () => {
+    expect(lines(['#/runs/k1', '#/settings/terminals', '#/home', '#/gone'])).toEqual(['Recent: Fix the login, Terminals, Home', 'Do: waiting, undo, new-run', 'Terminals: zsh'])
+  })
+
+  it('offers the areas too while few places were visited', () => {
+    expect(lines(['#/runs'])).toEqual(['Recent: Runs', 'Go to: Home', 'Do: waiting, undo, new-run', 'Terminals: zsh'])
+    expect(lines(['#/runs', '#/settings/terminals'], [], '#/runs').slice(0, 2)).toEqual(['Recent: Terminals', 'Go to: Home']) // not the one shown
+  })
+
+  it('puts the commands used last after what waits, each once', () => {
+    expect(lines([], ['lock', 'new-run', 'was-there-before', 'close', 'undo'])[1]).toBe('Do: waiting, lock, new-run, close, undo')
   })
 })
 

@@ -4,12 +4,14 @@
 // extension: only one that is on adds anything.
 import { useSyncExternalStore } from 'react'
 import type { SerializedDockview } from 'dockview-react'
+import type { IconName } from '@/components/icons'
 import { describe, takenByApp, type Chord } from '@/workbench/keys'
 import { registry, extensionPanelId } from '@/workbench/registry'
 import { PANELS_VERSION, readLayoutFile } from '@/workbench/saved-layouts'
 import { again, NO_ANSWER } from './again'
 import { methodDef } from './bridge-api'
 import { isHidden, piece } from './extension-hidden'
+import { extensionIcon, iconOf } from './extension-icons'
 import type { Extension } from './extensions'
 
 export interface ExtensionCommand {
@@ -17,6 +19,7 @@ export interface ExtensionCommand {
   title: string
   extension: string // its name, shown beside the title
   extensionKey: string
+  icon: IconName // of the panel it opens, else the extension's
   open?: string // the panel's id in the workbench
   act?: { action: string; fields: Record<string, string> }
   chord?: Chord
@@ -38,7 +41,7 @@ export interface KeyProblem {
   problem: string
 }
 
-const MODIFIERS: Record<string, keyof Omit<Chord, 'code' | 'key'>> = {
+const MODIFIERS: Record<string, 'ctrl' | 'alt' | 'shift'> = {
   ctrl: 'ctrl',
   control: 'ctrl',
   cmd: 'ctrl',
@@ -90,7 +93,9 @@ export function commandsOf(e: Extension, taken: Map<string, string>): { commands
   const panels = new Set((e.manifest.panels ?? []).filter((p) => !isHidden(e.id, piece.panel(p.id))).map((p) => p.id))
   for (const c of e.manifest.commands ?? []) {
     if (isHidden(e.id, piece.command(c.id))) continue
-    const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key }
+    const opens = e.manifest.panels?.find((p) => p.id === c.open)
+    const icon = iconOf(opens?.icon, e.frame) ?? extensionIcon(e)
+    const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key, icon }
     if (c.open && panels.has(c.open)) command.open = extensionPanelId(e.id, c.open)
     else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
     else continue
