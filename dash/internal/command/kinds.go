@@ -30,7 +30,8 @@ import (
 //	control.unpin   task                        forge control unpin PLAN ID
 //	control.retry   task, dwarf?, go_on?        forge control retry PLAN ID [--dwarf SPEC]
 //	control.answer  task, text, go_on?          forge control retry PLAN ID --answer-file -   (the text on stdin)
-//	control.decide  task, reason, choice|dwarf, forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
+//	control.decide  task, reason,               forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
+//	                choice|files|dwarf,         (files: paths no task declares, --decide files+=PATH,PATH)
 //	                go_on?
 //	control.accept  task, reason, go_on?        forge control accept PLAN ID --reason=TEXT --approved
 //	control.steer   task, text, now?            forge control steer PLAN ID --file - [--now]  (the text on stdin)
@@ -63,6 +64,7 @@ const (
 	maxNote    = 2000 // a handoff note (NOTE_MAX)
 	maxProof   = 4000 // an external step's evidence (forge_external.EVIDENCE_MAX)
 	maxSkills  = 32
+	maxAdded   = 20       // files a decision adds to a task (files_paths in scripts/forge-control.py)
 	maxProfile = 32 << 10 // a profile's body: routing, policies, gates and budget
 )
 
@@ -101,6 +103,7 @@ type request struct {
 	Clear     bool            `json:"clear"`
 	Text      string          `json:"text"`
 	Choice    *string         `json:"choice"`
+	Files     []string        `json:"files"`
 	Reason    string          `json:"reason"`
 	Evidence  string          `json:"evidence"`
 	Now       bool            `json:"now"`
@@ -259,15 +262,21 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"control", "retry", run.Dir, task, "--answer-file", "-"}, actorUI...), input: text}, nil
 	}},
-	"control.decide": {fields: []string{"task", "choice", "dwarf", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.decide": {fields: []string{"task", "choice", "files", "dwarf", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
 		}
 		args := []string{"control", "retry", run.Dir, task}
 		switch {
-		case q.Choice != nil && q.Dwarf != nil:
-			return built{}, invalid("a decision is a choice or another dwarf, not both")
+		case q.Choice != nil && q.Dwarf != nil, len(q.Files) > 0 && (q.Choice != nil || q.Dwarf != nil):
+			return built{}, invalid("a decision is one of a choice, files or another dwarf")
+		case len(q.Files) > 0:
+			files, err := addedFiles(q.Files)
+			if err != nil {
+				return built{}, err
+			}
+			args = append(args, "--decide", "files+="+files)
 		case q.Choice != nil:
 			if !decision.MatchString(*q.Choice) {
 				return built{}, invalid("choice must be retry=N (1 to 20) or threshold=P0 to P3")
@@ -280,7 +289,7 @@ var kinds = map[string]kind{
 			}
 			args = append(args, "--dwarf", spec)
 		default:
-			return built{}, invalid("a decision needs a choice or a dwarf")
+			return built{}, invalid("a decision needs a choice, files or a dwarf")
 		}
 		reason, err := reasonOf(q.Reason)
 		if err != nil {
@@ -542,6 +551,21 @@ func reasonOf(text string) (string, error) {
 		return "", invalid("reason must not hold control characters")
 	}
 	return reason, nil
+}
+
+// addedFiles is the value of --decide files+=: paths inside the repository, joined by commas, as forge takes them.
+// forge refuses one that another task declares.
+func addedFiles(paths []string) (string, error) {
+	if len(paths) > maxAdded {
+		return "", invalid("files is a list of at most %d paths", maxAdded)
+	}
+	for i, path := range paths {
+		if path == "" || len(path) > maxPath || strings.ContainsAny(path, ", ") || !printable(path) || path[0] == '/' || path[0] == '-' ||
+			contains(strings.Split(path, "/"), "..") || contains(paths[:i], path) {
+			return "", invalid("files must hold paths inside the repository, each once, with no space or comma")
+		}
+	}
+	return strings.Join(paths, ","), nil
 }
 
 // printable: no control character (C0 and DEL), as control.py's _no_control_chars. A lone surrogate
