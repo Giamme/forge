@@ -101,7 +101,7 @@ h3 {
   border-radius: var(--fd-radius-small);
   background: none;
   color: var(--fd-ink-2);
-  font: 13px / 1 var(--fd-font-sans);
+  font: 13px / normal var(--fd-font-sans);
   text-align: left;
   cursor: pointer;
 }
@@ -115,7 +115,18 @@ h3 {
   white-space: nowrap;
 }
 .entry > b[data-path] {
+  display: flex;
   font: 12px / 1.4 var(--fd-font-mono);
+}
+.entry > b[data-path] > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry > b[data-path] > i {
+  flex: 0 9999 auto;
+  color: var(--fd-muted);
+  font-style: normal;
 }
 .entry > fd-icon,
 .entry > small {
@@ -213,7 +224,7 @@ h3 {
   border-radius: var(--fd-radius-small);
   background: none;
   color: var(--fd-ink-2);
-  font: 13px / 1 var(--fd-font-sans);
+  font: 13px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -663,7 +674,7 @@ h3 {
   gap: 1px;
   margin: 0;
   color: var(--fd-ink);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   pointer-events: none;
   translate: -50% 0;
 }
@@ -857,7 +868,7 @@ dd.path {
   place-items: center;
   background: var(--fd-module-2);
   color: var(--fd-muted);
-  font: 600 18px / 1 var(--fd-font-sans);
+  font: 600 18px / normal var(--fd-font-sans);
 }
 .look:hover,
 .shape:hover,

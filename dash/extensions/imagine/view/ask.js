@@ -64,13 +64,14 @@ export class Ask {
     if (this.shapes.opened) this.drawShapes()
   }
 
-  // by is what draws: a lamp and its name, which opens the choice.
+  // by is what draws: a lamp and its name, which opens the choice. Nothing has a name while none was picked or can draw.
   by() {
     const { studio } = this
     const { stands, engine, draft } = studio
     if (!stands) return nothing
-    const name = { bonsai: 'Bonsai', comfyui: 'ComfyUI' }[engine ?? draft.engine] ?? 'Drawn by'
-    return html`<button type="button" class="pill" aria-haspopup="dialog" data-tip="What draws it" @click=${({ currentTarget }) => this.on.by(currentTarget)}><fd-lamp state=${engine ? 'green' : 'off'} label=${engine ? 'Ready' : 'Not ready'}></fd-lamp>${name}</button>`
+    const name = { bonsai: 'Bonsai', comfyui: 'ComfyUI' }[engine ?? draft.engine]
+    const state = engine ? 'Ready' : 'Not ready'
+    return html`<button type="button" class="pill" aria-haspopup="dialog" data-tip="What draws it" @click=${({ currentTarget }) => this.on.by(currentTarget)}><fd-lamp ?decorative=${!name} state=${engine ? 'green' : 'off'} label=${state}></fd-lamp>${name ?? state}</button>`
   }
 
   // why says what is missing until something can draw.

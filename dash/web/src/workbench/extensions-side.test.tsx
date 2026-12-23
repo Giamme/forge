@@ -1,13 +1,14 @@
 // The Extensions sidebar (Z17): Views, a block per extension that is on with links to its panels and
 // what the app's own code adds for it; Manage, the extensions by state, their workspaces under them,
 // and Get more. Manage shows under Manage, Views elsewhere, until the user picks the other.
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Extension, ExtensionList } from '@/lib/extensions'
 import ExtensionOverviewPanel from '@/panels/extension-overview'
 import ExtensionsPanel from '@/panels/extensions'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import { runSummary, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from './context'
 import { PageHeader } from './PageHeader'
@@ -29,8 +30,8 @@ function ext(over: Partial<Extension>): Extension {
   return { key: `user:${over.id}`, id: 'x', name: 'X', source: 'user', trust: 'folder', state: 'on', hash: 'h', problems: [], ...over }
 }
 
-function sidebar(address: string, extensions: Extension[]) {
-  stubFetch({ '/app/prefs': {} })
+function sidebar(address: string, extensions: Extension[], projects: { id: string; name: string; root: string; exists: boolean; runs: number; live: number }[] = []) {
+  stubFetch({ '/app/prefs': {}, '/api/projects': { projects } })
   mounted = mountWorkbench({}, [], address)
   const m = mounted
   render(
@@ -116,6 +117,22 @@ describe('the Extensions sidebar', () => {
     // The user picks Manage here, and it stays while the page does.
     await userEvent.click(within(side).getByRole('button', { name: 'Manage' }))
     expect(within(side).getByRole('region', { name: 'Installed' })).toBeInTheDocument()
+  })
+
+  it('lists one about a run or a project as what it is, a tab of the picked one’s page', async () => {
+    registry.setExtension('github', [
+      { ...PANEL, panel: 'github', title: 'GitHub' },
+      { ...PANEL, panel: 'prs', title: 'Pull requests', scope: 'project' },
+      { ...PANEL, panel: 'checks', title: 'Its checks', scope: 'run' },
+    ])
+    const { m, side } = sidebar('#/extensions/github/github', EXTENSIONS, [{ id: 'shop', name: 'shop', root: '/src/shop', exists: true, runs: 1, live: 0 }])
+    const rows = () => within(within(side).getByRole('region', { name: 'GitHub' })).getAllByRole('link').map((a) => `${a.textContent?.trim()} ${a.getAttribute('href')}`)
+    await waitFor(() => expect(rows()).toEqual(['GitHub #/extensions/github/github', 'Pull requests this project #/projects/shop/github.prs']))
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [runSummary({ key: 'k1' })] }) }))
+    act(() => m.store.selection.pickRun('k1'))
+    expect(rows()[2]).toBe('Its checks this run #/runs/k1/github.checks')
+    await userEvent.click(within(side).getByRole('link', { name: /^Its checks/ }))
+    expect(window.location.hash).toBe('#/runs/k1/github.checks')
   })
 
   it('says so when no extension that is on shows a view, and how to get one', () => {

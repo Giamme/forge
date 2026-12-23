@@ -26,7 +26,7 @@ const SAID = 6000 // ms that the bar under a script says which file was made
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 export class Studio {
-  constructor(bridge, { readOnly = false, draw = () => {}, engine = null, audio } = {}) {
+  constructor(bridge, { readOnly = false, draw = () => {}, engine = null } = {}) {
     this.bridge = bridge
     this.locked = readOnly // whether the app lets nothing be changed
     this.paint = draw
@@ -36,8 +36,8 @@ export class Studio {
     this.engine = engine ?? new Engine(bridge)
     const fail = (error) => this.fail(error)
     this.sounds = new Sounds(this.engine, { words: () => this.library?.words ?? {}, tell: () => this.came() })
-    this.speaker = new Speaker(this.sounds, { tell: () => this.turned(), fail, audio })
-    this.tape = new Tape({ tell: () => this.draw(), fail, audio })
+    this.speaker = new Speaker(this.sounds, { tell: () => this.turned(), fail })
+    this.tape = new Tape({ tell: () => this.draw(), fail })
     this.draft = { text: '', voice: VOICES[0].id } // what is written on the first page
     this.saving = null // {path, share, stop}: files that are being made
     this.made = null // {name, size}: what was just made of the open script

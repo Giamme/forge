@@ -14,13 +14,13 @@ const STALE = 10 * 60_000 // ms after which nobody wants to hear it any more
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 export class Crier {
-  constructor(bridge, engine, { audio } = {}) {
+  constructor(bridge, engine, { players } = {}) {
     this.bridge = bridge
     this.lines = [] // what is to be said: {id, voice, text, pause, tell}
     this.last = 0
     this.waits = null // asks: Speak's page is being asked, or later: something is heard there
     this.sounds = new Sounds(engine, { tell: () => this.speaker.came() })
-    this.speaker = new Speaker(this.sounds, { tell: () => this.turned(), fail: (error) => this.end(/clicked/.test(error.message) ? 'still' : 'wrong'), audio })
+    this.speaker = new Speaker(this.sounds, { tell: () => this.turned(), fail: (error) => this.end(error.refused ? 'still' : 'wrong'), players })
     this.asks = new Map() // a question's number -> what takes the page's answer
     bridge.on('bus.message', ({ topic, data }) => topic === 'listens' && this.asks.get(data?.ask)?.(true))
   }

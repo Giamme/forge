@@ -11,6 +11,7 @@ import { useActivity } from '@/lib/extension-activity'
 import { cn } from '@/lib/utils'
 import { BAR_TILE } from './bar-tile'
 import { useWorkbench } from './context'
+import { intoFront } from './go-into'
 import { appAddress } from './pages'
 import { useApps, type ExtensionApp } from './registry'
 import type { WorkbenchStore } from './store'
@@ -77,6 +78,7 @@ function AppTile({ store, app, index, count, current, labels }: { store: Workben
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
             event.preventDefault()
             store.goApp(app.extension)
+            if (event.detail) intoFront(store) // pressed with the pointer; from the keyboard the focus stays on the bar
           }}
           onContextMenu={(event) => {
             event.preventDefault()

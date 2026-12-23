@@ -15,6 +15,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { endMenu, useOpenMenu, type MenuEntry, type MenuItem, type OpenMenu } from '@/lib/extension-menu'
+import { backInto } from '@/lib/frame-focus'
 import { written } from '@/workbench/keys'
 
 export function ExtensionMenu() {
@@ -27,8 +28,8 @@ export function ExtensionMenu() {
 // that takes the keyboard itself keeps it.
 function giveBack(frame: HTMLIFrameElement) {
   const page = frame.ownerDocument
-  frame.contentWindow?.focus()
-  setTimeout(() => page.activeElement === page.body && frame.contentWindow?.focus())
+  backInto(frame)
+  setTimeout(() => page.activeElement === page.body && backInto(frame))
 }
 
 function FrameMenu({ menu }: { menu: OpenMenu }) {
