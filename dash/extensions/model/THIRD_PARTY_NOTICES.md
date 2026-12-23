@@ -9,6 +9,9 @@ Model is forge's, under forge's MIT licence. It is built on the works below, whi
   ([elalish/manifold](https://github.com/elalish/manifold), Apache-2.0). It joins solid bodies and cuts them from one
   another. It has within it, both in the public domain and changed by its authors, linalg.h by Sterling Orsten and the
   quick hull of Antti Kuukka.
+- `vendor/draco.js` and `vendor/draco.wasm`: the decoder of **Draco**, as three.js 0.188.0 has it for glTF
+  ([google/draco](https://github.com/google/draco), Apache-2.0). The second is unchanged; the first got a note at its head
+  and two lines that make a module of it. It unpacks bodies that somebody packed to make a file small.
 - `vendor/earcut.js`: **earcut** 3.3.0, as one module without comments ([mapbox/earcut](https://github.com/mapbox/earcut),
   ISC). It cuts outlines into triangles.
 - `view/signs.js`: the icons marked there are **Lucide**'s ([lucide.dev](https://lucide.dev), ISC). The other icons of the
@@ -278,6 +281,10 @@ Copyright (c) 2020-2026 The Manifold Authors.
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+### Draco
+
+Copyright 2016 The Draco Authors. The Apache License, Version 2.0, whose text is above.
 
 ### earcut 3.3.0
 

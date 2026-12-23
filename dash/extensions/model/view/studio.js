@@ -6,13 +6,14 @@ import { placeIn, poseAt } from '../anim/clip.js'
 import { Doc } from '../doc/doc.js'
 import { change, outermost, setKey } from '../doc/edit.js'
 import { FILES, Library, baseOf } from '../doc/library.js'
-import { TRACKS, find, walk } from '../doc/scene.js'
+import { TRACKS, filesOf, find, walk } from '../doc/scene.js'
 import { Steps } from '../doc/steps.js'
 import { Bench } from '../geo/bench.js'
 import { Builder } from '../geo/build.js'
 import { clamp } from '../geo/vec.js'
 import { Shelf } from '../in/files.js'
 import { Stamps } from '../out/stamp.js'
+import { Pictures } from './pictures.js'
 import { soon } from './soon.js'
 
 export const YOU = 'You'
@@ -37,14 +38,16 @@ export class Studio {
     this.stage = null // the view, once the page has one
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.ready = null // { name, data }: a file that was made and waits for a press to be saved (files.js)
+    this.wanted = null // { why, went, choose }: what did not come in without the folder that it lies in (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
-    this.shelf = new Shelf((path) => this.library.bytes(path))
+    this.shelf = new Shelf((path) => this.library.bytes(path), () => bridge.worker('./in/worker.js', { name: 'files' }), () => (this.scene ? filesOf(this.scene) : []))
     this.stamps = new Stamps((file, many) => this.library.bytes(file.path, many), () => this.draw())
     this.builder = new Builder({
       join: (tree, scene) => this.bench.join(tree, scene.materials),
       load: (...of) => this.shelf.load(...of),
       changed: (name) => this.built(name),
     })
+    this.pictures = new Pictures((path) => this.library.bytes(path), () => this.built()) // those on materials
     // How a person likes the page; it is kept.
     this.tool = 'move'
     this.mode = 'material'
@@ -54,6 +57,7 @@ export class Studio {
     this.pane = 'objects' // or materials: what the left pane shows
     this.follows = true // whether the view goes along with an AI
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.coming = null // the path of a 3D file that takes a while to open
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()
   }
@@ -66,6 +70,7 @@ export class Studio {
     this.place = 'wall' // or edit
     this.find = ''
     this.marked = new Set() // the paths that are picked on the wall
+    this.markings = 0 // how often somebody marked some there
     this.close()
   }
 
@@ -114,24 +119,35 @@ export class Studio {
     this.draw()
     if (!project || project.missing) return
     const [library, steps] = [new Library(this.bridge), new Steps(this.bridge)]
+    library.heard = (paths) => this.forget(paths)
     await Promise.all([library.load(), steps.load()])
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })
     this.draw()
   }
 
-  // reload takes in what changed in the project's files.
-  async reload() {
+  // openLook has the pane of materials show one of the scene's.
+  openLook(name) {
+    this.pick([])
+    Object.assign(this, { pane: 'materials', look: name })
+    this.draw()
+  }
+
+  // forget lets go of what was read of files that are others now, and has the view show what they are.
+  forget(paths) {
+    const bodies = this.shelf.forget(paths)
+    if (bodies) this.builder.forget()
+    if (this.pictures.forget(paths) || bodies) this.stage?.update()
+  }
+
+  // reload takes in what changed in the project's files. paths are those that are known to have: a project may hold more
+  // files than the library lists.
+  async reload(paths = []) {
     const { library } = this
     if (!library) return
-    const before = new Map(library.files.map((one) => [one.path, one.modified]))
+    this.forget(paths)
     const changed = await library.load()
     if (library !== this.library) return
-    for (const { path, modified } of library.files) {
-      if (before.get(path) === modified) continue
-      this.shelf.forget(path)
-      this.builder.forget()
-    }
     if (this.doc) await this.follow()
     if (!changed) return
     this.marked = new Set([...this.marked].filter((path) => library.model(path) || library.file(path)))
@@ -139,6 +155,7 @@ export class Studio {
   }
 
   mark(paths) {
+    this.markings++
     this.marked = new Set(paths)
     this.draw()
     this.tellPicked()
@@ -170,6 +187,8 @@ export class Studio {
     this.place = 'edit'
     this.marks = doc.marks ?? []
     this.marked = new Set([doc.one?.path ?? doc.folder].filter((path) => this.library.model(path)))
+    this.pictures.clear()
+    this.builder.begin()
     this.stage?.begin(doc)
     this.draw()
     this.tellPicked()
@@ -221,7 +240,7 @@ export class Studio {
     return false
   }
 
-  // built is told that a body is ready that took a while.
+  // built is told that a body is ready that took a while, or a picture on a material.
   built() {
     this.stage?.update()
     this.draw()
@@ -447,13 +466,17 @@ export class Studio {
   // back takes the last step back, or does it again: that of the open model, or of any on the wall, where the models that
   // it was about are marked then. One that got another name has the one before again, and the other way round.
   async back(undo = true) {
-    const { doc } = this
+    const { doc, markings } = this
     this.gesture?.cancel()
     this.stepping = doc // the person knows where its file went, if this takes it away
     const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
     await this.reload()
     this.stepping = null
-    if (step && !doc) this.mark(step.files.flatMap(({ path, from }) => [path.replace(/\/scene\.json$/, ''), from]).filter((path) => path && this.library.model(path)))
+    // Who marked something else meanwhile keeps that, and of several steps the last one says what is marked.
+    if (step && !doc && this.markings === markings) {
+      this.mark(step.files.flatMap(({ path, from }) => [path.replace(/\/scene\.json$/, ''), from]).filter((path) => path && this.library.model(path)))
+      this.markings = markings
+    }
     this.draw()
     return step
   }
