@@ -66,9 +66,9 @@ less time and repaired about as much. For a long look, give the reviewer a highe
 A reviewer that may fix what it finds (`plan --review-fixes`) marks a finding `[DECISION]` when a retry
 could not settle it: the task leaves the choice open, the task or a test that has to pass asks for what
 causes it, or the problem was there before. Such a finding never blocks, whatever its severity; the run's
-report lists it for you to decide. What a hostile sender could do through the change is left to you only
-when a test that has to pass needs it open. Otherwise the reviewer closes it, also where the weak code was
-there before.
+report lists it for you to decide. Two things are not left to you, also where older code is to blame: what
+the task says must hold, and what a hostile sender could do through the change. The reviewer closes them,
+unless a test that has to pass needs them open.
 
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its

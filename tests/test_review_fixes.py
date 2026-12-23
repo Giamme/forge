@@ -73,10 +73,11 @@ class ContractTests(unittest.TestCase):
                        # that closed, failed the change for the tests that broke, and the task ended in FAIL.
                        'the task itself or a test that has to pass asks for what causes it', 'the problem was there before this change',
                        # Iteration 15: a reviewer proved a forged request got through, and left it "to decide".
-                       'What a hostile sender can do through the change is not open',
-                       # Iteration 28: a parser crashed on 2,000 nested brackets, "before this change too".
-                       'or the weak code was there before',
-                       'close it, in the way that keeps every use the feature needs and every test that has to pass'):
+                       # Iteration 28: a parser crashed on 2,000 nested brackets, "before this change too". Iteration 29: the
+                       # task said a resized PNG is 15 x 15, and one under 512 bytes never was: "there before the change".
+                       'Two things are never open, also where older code is what breaks them: what the task says must hold, '
+                       'and what a hostile sender can do through the change, even when the task is silent about it',
+                       'Close them, in the way that keeps every use the feature needs and every test that has to pass'):
             self.assertIn(phrase, fixing)
         self.assertNotIn('DECISION', contract.qa_text('tail', 'task', 'P2'))
         ask = '- [P1][DECISION] a.txt:3 — the task asks for `open`, so its code can read any file {reach=unusual origin=new evidence=ran}\n  CONFIRMED by running it.'
