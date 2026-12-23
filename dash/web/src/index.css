@@ -329,18 +329,37 @@ p[aria-busy='true']::before {
   background: var(--fd-ink-2);
 }
 
-/* Light stands where work goes on: the lamp of what is running sends out a halo that grows and fades, and a light
-   passes along the bar of the stage at work. Nothing else on a page that is there moves by itself. Only transform and
-   opacity change, so the browser draws neither again. */
+/* Light stands where work goes on. The lamp of what is running has a halo. It beats, growing and fading, in what a page
+   is about: its head and its own panels. In the sidebar, a dock, a tab or a key, which mostly say the same thing again, it
+   stands still, so that a page has one beat and not ten; and everywhere where less motion is asked for. A light passes
+   along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself.
+   A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
+   opacity, in as few steps as look smooth, and not at all between two beats. */
 @keyframes fd-halo {
   0% {
     opacity: 0.6;
-    transform: scale(1);
+    transform: scale(0.54);
+    animation-timing-function: steps(4);
+  }
+  7% {
+    opacity: 0.36;
+    transform: scale(0.88);
+    animation-timing-function: steps(5);
+  }
+  17.5% {
+    opacity: 0.14;
+    transform: scale(1.2);
+    animation-timing-function: steps(7);
+  }
+  35% {
+    opacity: 0.03;
+    transform: scale(1.35);
+    animation-timing-function: steps(8);
   }
   70%,
   100% {
     opacity: 0;
-    transform: scale(2.6);
+    transform: scale(1.4);
   }
 }
 
@@ -349,10 +368,14 @@ p[aria-busy='true']::before {
   &::after {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: -43%;
     border-radius: inherit;
     background: currentColor;
-    animation: fd-halo 2.2s var(--fd-ease-out) infinite;
+    opacity: 0.22;
+    animation: fd-halo 2.2s infinite;
+  }
+  :is([data-slot='sidebar'], .dv-edge-group, .dv-tab, button, [role='tab']) &::after {
+    animation: none;
   }
 }
 
@@ -360,6 +383,16 @@ p[aria-busy='true']::before {
   from {
     transform: translateX(-100%);
   }
+  to {
+    transform: translateX(400%);
+  }
+}
+
+@keyframes fd-pass-and-rest {
+  from {
+    transform: translateX(-100%);
+  }
+  45%,
   to {
     transform: translateX(400%);
   }
@@ -375,6 +408,15 @@ p[aria-busy='true']::before {
     width: 25%;
     background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
     opacity: 0.7;
+    animation: fd-pass-and-rest 4.4s var(--fd-ease-in-out) infinite;
+  }
+}
+
+/* A gauge without a value says only that something is under way, for as long as a person waits for it: its light does not
+   rest. */
+@utility bar-busy {
+  @apply bar-live;
+  &::after {
     animation: fd-pass 2.6s var(--fd-ease-in-out) infinite;
   }
 }

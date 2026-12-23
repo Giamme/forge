@@ -132,29 +132,50 @@ fd-lamp[state="amber"] {
   color: var(--fd-lamp-amber);
   box-shadow: var(--fd-lamp-glow);
 }
-/* What runs sends out a halo, as in the app. Its time comes from the app's own, which is none where less motion is
-   asked for: then it stands still. */
+/* What runs has a halo, as in the app: it beats in what the page is about, and stands still in its pane at the side, a list
+   of its layers, a tab or a key. Its time comes from the app's own, which is none where less motion is asked for: then it
+   stands still everywhere. At each step the screen is put together anew, so it takes as few as look smooth. */
 :where(fd-lamp[state="amber"]) {
   position: relative;
 }
 :where(fd-lamp[state="amber"])::after {
   position: absolute;
-  inset: 0;
+  inset: -43%;
   border-radius: 50%;
   background: currentColor;
+  opacity: 0.22;
   content: "";
   pointer-events: none;
-  animation: fd-halo calc(var(--fd-motion-slow) * 9) var(--fd-ease-out) infinite;
+  animation: fd-halo calc(var(--fd-motion-slow) * 9) infinite;
+}
+:where(.fd-pane, fd-tree, button, [role="tab"]) :where(fd-lamp[state="amber"])::after {
+  animation: none;
 }
 @keyframes fd-halo {
   0% {
     opacity: 0.6;
-    transform: scale(1);
+    transform: scale(0.54);
+    animation-timing-function: steps(4);
+  }
+  7% {
+    opacity: 0.36;
+    transform: scale(0.88);
+    animation-timing-function: steps(5);
+  }
+  17.5% {
+    opacity: 0.14;
+    transform: scale(1.2);
+    animation-timing-function: steps(7);
+  }
+  35% {
+    opacity: 0.03;
+    transform: scale(1.35);
+    animation-timing-function: steps(8);
   }
   70%,
   100% {
     opacity: 0;
-    transform: scale(2.6);
+    transform: scale(1.4);
   }
 }
 fd-lamp[state="red"] {
