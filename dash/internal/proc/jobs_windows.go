@@ -5,7 +5,6 @@ package proc
 import (
 	"os/exec"
 	"sync"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -25,19 +24,15 @@ var jobs sync.Map // *exec.Cmd -> *job
 
 // keep puts a command that has just started into a job of its own. Git Bash's launcher takes some 20 ms to start the real
 // one, so nothing is started before. Without a job, taskkill has to do.
+//
+// The job lets nothing out (JOB_OBJECT_LIMIT_BREAKAWAY_OK is not set): the programs of Git Bash leave every job that
+// allows it.
 func keep(cmd *exec.Cmd) {
 	handle, err := windows.CreateJobObject(nil, nil)
 	if err != nil {
 		return
 	}
-	// A program that starts another one outside of its job, as browsers do, may go on doing so.
-	var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
-	info.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_BREAKAWAY_OK
-	_, err = windows.SetInformationJobObject(handle, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
-	if err == nil {
-		err = assign(handle, uint32(cmd.Process.Pid))
-	}
-	if err != nil {
+	if assign(handle, uint32(cmd.Process.Pid)) != nil {
 		_ = windows.CloseHandle(handle)
 		return
 	}
