@@ -88,6 +88,17 @@ export function noRoom(columns: readonly { id: string; width: number; drop?: num
   return out
 }
 
+// narrowed is the widths of what gives way where even the columns that have to stay are wider than the panel: each goes
+// towards the narrowest it says it can be (least), all by the same part of what they can spare, before the grid scrolls
+// sideways.
+export function narrowed(columns: readonly { id: string; width: number; least?: number }[], width: number): ColumnSizingState {
+  const over = columns.reduce((sum, column) => sum + column.width, 0) - width
+  const spares = columns.flatMap(({ id, width, least = width }) => (least < width ? [{ id, width, spare: width - least }] : []))
+  if (width <= 0 || over <= 0 || !spares.length) return {}
+  const part = Math.min(1, over / spares.reduce((sum, { spare }) => sum + spare, 0))
+  return Object.fromEntries(spares.map(({ id, width, spare }) => [id, Math.floor(width - spare * part)]))
+}
+
 export const gridFeatures = tableFeatures({
   columnVisibilityFeature,
   columnOrderingFeature,

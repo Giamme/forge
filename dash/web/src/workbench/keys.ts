@@ -224,6 +224,14 @@ export const IN_PALETTE: [string, string][] = [
   ['Esc', 'Close the palette'],
 ]
 
+// IN_LIST are the keys of what is one stop of Tab (lib/one-stop.ts) and of the tables, for the keys sheet.
+export const IN_LIST: [string, string][] = [
+  ['↑ ↓', 'Go from row to row'],
+  ['Home End', 'Go to the first or the last'],
+  ['← →', 'Fold or open a group; in the heads of a table, go from column to column'],
+  ['Enter', 'Open what is picked'],
+]
+
 export function sameCommand(a: Command, b: Command): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }

@@ -58,7 +58,9 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   const def = usePanel(api.id)
   const complete = useComplete()
   const named = extensionOf(api.id)
-  if (!def && !complete) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
+  // Before the extensions are read, its name may be here from the last start, not its page (kept-extensions.ts).
+  const here = isExtensionPanel(def) && (def.src || def.chat)
+  if (!here && !complete) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
   if (!def) return <Missing id={named?.extension ?? api.id} />
   if (isExtensionPanel(def) && def.chat) {
     return (

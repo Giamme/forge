@@ -9,7 +9,7 @@ import { useExtensionHere } from './use-extension'
 export default function ExtensionPermissionsPanel() {
   const here = useExtensionHere()
   const e = here.extension
-  if (!e) return <NoExtension here={here} what="permissions" />
+  if (!e) return <NoExtension here={here} what="permissions" beside />
   return (
     <div data-slot="extension-permissions" data-scroll-key="extension-permissions" className="flex h-full flex-col gap-4 overflow-auto px-3 py-3">
       {e.state === 'on' || e.state === 'off' ? (

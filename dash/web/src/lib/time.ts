@@ -37,6 +37,12 @@ export function ago(ms: number): string {
   return `${Math.floor(seconds / 86400)} d ago`
 }
 
+// agoSaid is ago inside a sentence, where a bare "now" would read as a thing to do: read just now, read 3 min ago.
+export function agoSaid(ms: number): string {
+  const words = ago(ms)
+  return words === 'now' ? 'just now' : words
+}
+
 // hourOf is the local time of day of an epoch second, 10:17, or 10:17:05 where the seconds tell something.
 export function hourOf(epoch: number, seconds = false): string {
   const when = new Date(epoch * 1000)

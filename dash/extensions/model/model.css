@@ -112,7 +112,7 @@
   height: 100%;
   outline: 0;
 }
-#view:focus-visible::after {
+:root:not([data-fd-pressed]) #view:focus-visible::after {
   position: absolute;
   inset: 0;
   z-index: 3;

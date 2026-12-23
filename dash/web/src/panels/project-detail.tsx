@@ -1,6 +1,7 @@
 // Details, a project's detail pane: what the tab in front has picked, in full. Beside the runs, the run;
 // beside the findings, the finding; beside the worktrees, the worktree; beside the memory, who is told what.
 // Outside a project's page it goes by the first of those lists that is on the page.
+import { Say } from '@/components/say'
 import { useWorkbench } from '@/workbench/context'
 import { NoProject } from '@/workbench/PickInPlace'
 import { FindingPeek } from './finding-detail'
@@ -24,6 +25,6 @@ export default function ProjectDetailPanel() {
     case 'worktrees':
       return <WorktreePeek key={project.id} project={project} />
     default:
-      return runs.length ? <RunPeek run={shown} /> : <p className="m-0 px-3 py-3 text-body text-muted-foreground">No run in {project.name} yet. The one you pick shows here.</p>
+      return runs.length ? <RunPeek run={shown} /> : <Say>No run in {project.name} yet. The one you pick shows here.</Say>
   }
 }

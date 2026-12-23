@@ -58,6 +58,26 @@ describe('App', () => {
     expect(window.location.hash).toBe('#/home')
   })
 
+  it('comes in whole, at the place where it was left', async () => {
+    const states = new Set<string>()
+    const look = new MutationObserver(() => {
+      const bar = document.querySelector('[data-slot=area-bar]')
+      if (!bar) return
+      const parts = ['sidebar', 'page-header'].filter((slot) => document.querySelector(`[data-slot=${slot}]`))
+      states.add([bar.querySelector('[aria-current=page]')?.getAttribute('aria-label'), ...parts].join(', '))
+    })
+    look.observe(document.body, { subtree: true, childList: true, attributes: true })
+    await renderApp({ 'nav.last': { address: '#/library/skills' } })
+    await waitFor(() => expect(document.title).toBe('Skills · Library · Forge'))
+    look.disconnect()
+    expect([...states]).toEqual(['Library, sidebar, page-header'])
+  })
+
+  it('goes on without the layouts when their answer holds none', async () => {
+    await renderApp({}, '#/runs', { '/app/layouts': { nothing: 'of use' } })
+    expect(areaOn('Runs')).toHaveAttribute('aria-current', 'page')
+  })
+
   it('opens Projects at the newest one while none is picked', async () => {
     const project = (id: string, last: number) => ({ id, name: id, root: `/src/${id}`, exists: true, runs: 1, live: 0, last })
     await renderApp({}, '#/projects', { '/api/projects': { projects: [project('aaaaaaaa', 1797000000), project('bbbbbbbb', 1797500000)] } })
@@ -118,18 +138,18 @@ describe('App', () => {
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).not.toHaveTextContent('ago')
     expect(areaOn('Home, 1 waiting')).toBeInTheDocument()
-    expect(bar).not.toHaveTextContent('mismatch')
+    expect(bar).not.toHaveTextContent('differ')
     // A field forge retyped is named in the status bar; the page goes on.
     act(() =>
       ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/runs/0/task_count', value: 'two' }] } }),
     )
-    expect(bar).toHaveTextContent('forge API mismatch')
+    expect(bar).toHaveTextContent('forge and the app differ')
     expect(bar).toHaveTextContent('1 run working')
     // Once forge's data is a while old, the bar says so.
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: { seq: 2, at: Date.now() - 125_000 } }))
     act(() => ws.deliver({ type: 'event', topic: 'status', data: { ...STATUS, data_server: { ...STATUS.data_server, state: 'starting' } } }))
     expect(bar).toHaveTextContent('forge data starting')
-    expect(bar).toHaveTextContent('read 2 min ago')
+    expect(bar).toHaveTextContent('Read 2 min ago')
   })
 
   it('answers the workbench keys', async () => {
@@ -210,7 +230,7 @@ describe('App', () => {
     fireEvent.click(areaOn('Settings'))
     // The page's code is read when it is first opened, which takes a busy computer more than a second.
     const about = await screen.findByRole('region', { name: 'About' }, { timeout: 4000 })
-    expect(about).toHaveTextContent('forge 0.24/opt/forgefound on PATH')
+    expect(about).toHaveTextContent('forge 0.24/opt/forgeFound on PATH')
   })
 
   it('shows a banner over the workbench while the data server is down', async () => {

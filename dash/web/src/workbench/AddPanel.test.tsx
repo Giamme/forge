@@ -57,4 +57,20 @@ describe('Add panel', () => {
     await waitFor(() => expect(within(list).queryByRole('option', { name: /^Chats/ })).toBeNull())
     expect(list).toHaveTextContent('No panel matches “chats”.')
   })
+
+  it('gives its place to Locked on a locked page, which unlocks it, and is not there on a page of no panels', async () => {
+    await renderAt('#/library/models/registry')
+    const header = within(document.querySelector<HTMLElement>('[data-slot=page-header]')!)
+    fireEvent.click(header.getByRole('button', { name: 'More for this page' }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Lock this page' }))
+    const locked = await header.findByRole('button', { name: 'Locked: unlock this page' })
+    expect(header.queryByRole('button', { name: 'Add panel' })).toBeNull()
+    fireEvent.click(locked)
+    expect(await header.findByRole('button', { name: 'Add panel' })).toBeInTheDocument()
+    act(() => {
+      window.location.hash = '#/workspaces'
+    })
+    await waitFor(() => expect(header.queryByRole('button', { name: 'Add panel' })).toBeNull())
+    expect(header.queryByRole('button', { name: /^Locked/ })).toBeNull()
+  })
 })

@@ -8,6 +8,7 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { Severity } from '@/components/forge/severity'
 import { AgainKey } from '@/components/again-key'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -40,7 +41,7 @@ import { useRowSlot } from '@/workbench/use-pieces'
 import { useRowMenu } from '@/workbench/use-row-menu'
 import { FindingActions } from './finding-actions'
 import { FindingState } from './finding-parts'
-import { Bar, Choices, Foot, Model, Say } from './library-parts'
+import { Bar, Choices, Foot, Model } from './library-parts'
 import { useFindingsPick, useProjectHere } from './use-project'
 
 const GRID = 'findings' // the settings key of its columns
@@ -112,7 +113,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
         <label className="flex items-center gap-1.5">
           <span className="label-small text-muted-foreground">Severity</span>
           <NativeSelect size="sm" value={filter.severity} onChange={(e) => setFilter({ ...filter, severity: e.target.value as FindingFilter['severity'] })}>
-            <NativeSelectOption value="all">all</NativeSelectOption>
+            <NativeSelectOption value="all">All</NativeSelectOption>
             {SEVERITIES.map((s) => (
               <NativeSelectOption key={s} value={s}>
                 {s}
@@ -172,9 +173,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
       )}
       <div className="min-h-0 flex-1">
         {!findings.value ? (
-          <Say busy={findings.loading} alert={!!findings.error}>
-            {findings.error ? `forge could not read the findings: ${findings.error}.` : 'Reading the findings.'}
-          </Say>
+          <Reading what="the findings" error={findings.error} />
         ) : (
           <DataGrid
             table={table}

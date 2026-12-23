@@ -15,14 +15,6 @@ export function Foot({ children, className }: { children: ReactNode; className?:
   return <div className={cn('flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-1.5 mono-meta text-muted-foreground', className)}>{children}</div>
 }
 
-export function Say({ children, busy, alert }: { children: ReactNode; busy?: boolean; alert?: boolean }) {
-  return (
-    <p role={alert ? 'alert' : undefined} className={cn('m-0 px-3 py-3 text-body', alert ? 'text-alert-ink' : 'text-muted-foreground')} aria-busy={busy || undefined}>
-      {children}
-    </p>
-  )
-}
-
 // Model is a model as forge names it ("opus:xhigh", "sol:high:codex"): its plate.
 export function Model({ spec, harness }: { spec: string | null | undefined; harness?: boolean }) {
   if (!spec) return <span className="mono-meta text-muted-foreground">—</span>

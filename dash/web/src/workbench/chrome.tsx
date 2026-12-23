@@ -18,17 +18,22 @@ import { useFrontTabInSight } from './tab-in-sight'
 import { useTabName } from './tab-name'
 import { terminalFor } from './terminal-for'
 import { TerminalsHome } from './TerminalsHome'
-import { SplitKey, TileFolder, TileTitle } from './tile-chrome'
-import { isTile } from './tiles'
+import { SplitKey, TaskTileTitle, TileFolder, TileTitle } from './tile-chrome'
+import { isTile, taskOf } from './tiles'
 import { useNoTerminal, useTileName } from './use-tile'
 import { WorkspacesHome } from './WorkspacesHome'
 
 const TITLE = 'relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number; launch?: unknown }>) {
+  const store = useWorkbench()
   const face = usePanelFace(api.id)
-  const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
-  const tile = isTile(api.id)
+  useRerender([api.onDidLocationChange])
+  const title = face?.title ?? store.tabWord(api.id) ?? api.title ?? registry.get(api.id)?.title ?? api.id
+  const terminal = isTile(api.id)
+  const task = taskOf(api.id)
+  // A tile's tab shows more than the panel's title, and names itself.
+  const tile = terminal || task !== null
   const shown = useTabName<HTMLSpanElement>(tile ? null : title, api)
   useFrontTabInSight(shown, api)
   return (
@@ -45,7 +50,9 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number;
       >
         <Icon name="grip" size={10} />
       </span>
-      {tile ? <TileTitle api={api} title={title} launch={params?.launch} className={TITLE} /> : <span className={TITLE}>{title}</span>}
+      {terminal && <TileTitle api={api} title={title} launch={params?.launch} className={TITLE} />}
+      {task && <TaskTileTitle api={api} {...task} className={TITLE} />}
+      {!tile && <span className={TITLE}>{title}</span>}
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
       <PanelMarks panel={api.id} />
     </span>
@@ -72,7 +79,7 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
 // close). A group's head shows them for its active panel; the page header for the panel of the page's tab in front
 // (whose extension's keys an extension's page has in its first row).
 export function PanelActions({ panel, tabsHere = true, keys = true }: { panel: IDockviewPanel; tabsHere?: boolean; keys?: boolean }) {
-  const name = panel.title ?? panel.id
+  const name = useWorkbench().nameOf(panel.id)
   return (
     <div data-slot="panel-actions" className="flex h-full min-w-0 items-center gap-1 pr-1.5 pl-1">
       {keys && <HeaderKeys panel={panel.id} quiet />}

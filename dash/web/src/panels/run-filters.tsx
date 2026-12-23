@@ -4,12 +4,14 @@
 import { useId, useMemo } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { repoName, repoOf } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { filtering, matches, NO_FILTER, type Age, type Kind, type Review, type RunFilter } from '@/lib/runfilter'
 import { RUN_STATES, runState, type RunState } from '@/lib/status'
 import { useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
 import { useRunFilter } from './use-run-filter'
 
 const STATE_ORDER: RunState[] = ['running', 'needs-you', 'planned', 'stopped', 'finished', 'failed']
@@ -121,22 +123,17 @@ export default function RunFiltersPanel() {
             <label htmlFor={`${base}-model`} className="label-small text-muted-foreground">
               Model
             </label>
-            <select
-              id={`${base}-model`}
-              value={filter.model ?? ''}
-              onChange={(event) => set({ model: event.target.value || null })}
-              className="h-[28px] rounded-key border border-rule-2 bg-field px-2 font-mono text-[12px] text-ink"
-            >
-              <option value="">any model</option>
+            <NativeSelect wide size="sm" id={`${base}-model`} value={filter.model ?? ''} onChange={(event) => set({ model: event.target.value || null })} className={cn(filter.model && 'font-mono')}>
+              <NativeSelectOption value="">Any</NativeSelectOption>
               {filter.model !== null && !counts.models.includes(filter.model) && (
-                <option value={filter.model}>{filter.model.includes(':') ? filter.model : `${filter.model}, any effort`}</option>
+                <NativeSelectOption value={filter.model}>{filter.model.includes(':') ? filter.model : `${filter.model}, any effort`}</NativeSelectOption>
               )}
               {counts.models.map((model) => (
-                <option key={model} value={model}>
+                <NativeSelectOption key={model} value={model}>
                   {model}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
           </div>
           <Choice<Review>
             label="Final review"

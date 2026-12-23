@@ -53,6 +53,13 @@ export interface ExtensionApp {
   tile: boolean // on the bar: not one the user took off it
 }
 
+// ExtensionParts is all that one extension has in the registry of panels: its panels, and its app when it is one.
+export interface ExtensionParts {
+  id: string
+  panels: Omit<ExtensionPanelDef, 'extension' | 'id'>[]
+  app: ExtensionApp | null
+}
+
 // rendererOf is how dockview keeps a panel's body. An extension's frame would reload whenever its element
 // moves in the page (a drag to another group, a float, a tab behind another), so its panels stay drawn
 // in one place, over their group; the app's own panels are drawn only while visible.
@@ -96,10 +103,10 @@ export function instanceId(kind: string, key: string): string {
   return `${kind}:${key}`
 }
 
-// PanelName is what a panel is called, and its icon.
+// PanelName is what a panel is called, and its icon once it is known.
 export interface PanelName {
   title: string
-  icon: IconName
+  icon?: IconName
 }
 
 const NONE: readonly Piece[] = []
@@ -184,10 +191,16 @@ class PanelRegistry {
     this.changed()
   }
 
-  // nameOf is what a panel is called, whether it is here or not: a page keeps the place of one that is away.
-  nameOf(id: string): PanelName {
-    const { title, icon } = this.get(id) ?? this.away.get(id) ?? { title: inWords(id), icon: 'blocks' as const }
+  // nameOf is what a panel is called, whether it is here or not: a page keeps the place of one that is away. What nothing
+  // here knows has the name it was kept with, and no icon while the extensions are still being read.
+  nameOf(id: string, kept = inWords(id)): PanelName {
+    const { title, icon } = this.get(id) ?? this.away.get(id) ?? { title: kept, icon: this.complete ? ('blocks' as const) : undefined }
     return { title, icon }
+  }
+
+  // parts is what each extension has here, for the next start of the app (kept-extensions.ts).
+  parts(): ExtensionParts[] {
+    return [...this.extensions].map(([id, panels]) => ({ id, panels, app: this.app(id) ?? null }))
   }
 
   // clear takes out everything the extensions added.

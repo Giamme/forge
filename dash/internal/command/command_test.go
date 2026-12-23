@@ -326,14 +326,14 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a,b"]}`:                                 "tasks must hold task ids, each once",
 		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a"],"retry":["a"]}`:                     "retry goes with go_on",
 		`{"kind":"profile.use","name":"--none"}`:                                                         "not a profile's name",
+		`{"kind":"profile.use"}`:                                                                         "not a profile's name",
+		`{"kind":"profile.use","name":"lite","none":true}`:                                               "a name or none, not both",
 		`{"kind":"profile.use","name":"lite","run":"p1"}`:                                                `unknown field "run"`,
-		`{"kind":"profile.use"}`:                               "not a profile's name",
-		`{"kind":"profile.use","name":"lite","none":true}`:     "a name or none, not both",
-		`{"kind":"profile.edit","name":"mine"}`:                "body must be a JSON object",
-		`{"kind":"profile.rm","name":"--repo"}`:                "not a profile's name",
-		`{"kind":"profile.rm","name":"mine","body":{}}`:        `unknown field "body"`,
-		`{"kind":"profile.create","name":"mine","body":["a"]}`: "body must be a JSON object",
-		`{"kind":"profile.create","name":"-x","body":{}}`:      "not a profile's name",
+		`{"kind":"profile.edit","name":"mine"}`:                                                          "body must be a JSON object",
+		`{"kind":"profile.rm","name":"--repo"}`:                                                          "not a profile's name",
+		`{"kind":"profile.rm","name":"mine","body":{}}`:                                                  `unknown field "body"`,
+		`{"kind":"profile.create","name":"mine","body":["a"]}`:                                           "body must be a JSON object",
+		`{"kind":"profile.create","name":"-x","body":{}}`:                                                "not a profile's name",
 	}
 	for request, want := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(request))

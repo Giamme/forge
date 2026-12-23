@@ -8,6 +8,7 @@ import type { DockviewApi, SerializedDockview } from 'dockview-react'
 import type { IconName } from '@/components/icons'
 import { address, format, match, type Address } from './address'
 import { wellFormed } from './address-items'
+import { LEAST_DRAWER } from './layouts'
 import { extensionOf, extensionPanelId, isExtensionPanel, registry, rendererOf, type ExtensionApp } from './registry'
 import type { Role, Scope } from './panels'
 
@@ -477,7 +478,7 @@ export function ensureRegion(api: DockviewApi, region: Region, size: number = RE
   const existing = api.getEdgeGroup(side)
   if (existing) return existing
   const room = region === 'drawer' ? Math.max(REGION_SIZE.drawer, Math.round(api.height * (1 - OVER_DRAWER))) : size
-  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: Math.min(size, room), minimumSize: region === 'drawer' ? 120 : 220 })
+  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: Math.min(size, room), minimumSize: region === 'drawer' ? LEAST_DRAWER : 220 })
   dock.setHeaderPosition('top')
   return dock
 }
@@ -547,6 +548,14 @@ export function areaOf(a: Address): AreaId | null {
   return first && isAreaId(first) ? first : null
 }
 
+// placeWords names a page inside a sentence, without its item: "All runs", "another project".
+export function placeWords(r: Resolved): string {
+  if (r.params.run) return 'another run'
+  if (r.params.project) return 'another project'
+  if (r.params.workspace) return 'another workspace'
+  return r.app?.title ?? r.page.title
+}
+
 // breadcrumb is what the page header says the user is looking at: the area, the item, the tab, each
 // with its address (null: not a link). An app's page starts at the app: it is a place of its own.
 export function crumbs(r: Resolved, itemName: string | null): { label: string; href: string | null }[] {
@@ -560,6 +569,7 @@ export function crumbs(r: Resolved, itemName: string | null): { label: string; h
   // An extension's name leads to its first panel.
   const first = r.page.id === 'extensions/panel' ? r.tabs[0]?.id : null
   if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params, first)) })
-  if (r.tab && r.tabs.length > 1) out.push({ label: r.tab.title, href: null })
+  // A page and its first tab can have one name (Models, Agents): it is said once.
+  if (r.tab && r.tabs.length > 1 && r.tab.title !== out.at(-1)?.label) out.push({ label: r.tab.title, href: null })
   return out
 }

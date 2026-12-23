@@ -34,6 +34,7 @@ import { sessionOf, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { waitingNow } from '@/lib/waiting'
+import { titleUnread } from '@/lib/window-title'
 import { BAR_TILE } from './bar-tile'
 import { useWorkbench } from './context'
 import { goToNeed } from './go-to-need'
@@ -72,7 +73,7 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const more = all ? 0 : Math.max(0, waiting.length - SHOWN)
 
   useAnnounce(store, ask)
-  useTitleCount(unread)
+  useEffect(() => titleUnread(unread), [unread])
   useNextWaiting(store, waiting, ask)
 
   const readAll = () => void markRead('all').catch(() => {}) // the next list says it again
@@ -381,12 +382,4 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
       }),
     [socket, prefs, store, ask],
   )
-}
-
-// useTitleCount puts the unread count before the tab's title: (3) forge.
-function useTitleCount(unread: number) {
-  useEffect(() => {
-    const base = document.title.replace(/^\(\d+\+?\) /, '')
-    document.title = unread > 0 ? `(${unread > 99 ? '99+' : unread}) ${base}` : base
-  }, [unread])
 }

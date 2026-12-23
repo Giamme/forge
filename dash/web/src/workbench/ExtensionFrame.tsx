@@ -11,6 +11,7 @@ import { intoFrame } from '@/lib/frame-focus'
 import { usePageAddress } from '@/lib/frame-names'
 import { cn } from '@/lib/utils'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
+import { frameThatFills } from './frame-size'
 import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
 import { NotStarted } from './NotStarted'
 import { onPanelFocus } from './panel-focus'
@@ -118,7 +119,7 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
         allow={allowOf(def.capabilities)}
         referrerPolicy="no-referrer"
         onLoad={listen}
-        className={cn('block h-full w-full border-0 bg-transparent', UNDRESSED, stopped && 'invisible')}
+        className={cn('block border-0 bg-transparent', frameThatFills(), UNDRESSED, stopped && 'invisible')}
       />
       {stopped && <NotStarted extension={key} name={def.title} stopped={stopped} again={again} />}
     </div>

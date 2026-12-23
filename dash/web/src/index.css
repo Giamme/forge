@@ -16,6 +16,14 @@
   }
 }
 
+/* The ring of the keyboard. After a press it stays away also where a browser would draw it (lib/pressed.ts), but for a
+   field to write in, which shows where the words go. */
+@custom-variant focus-visible {
+  &:focus-visible:where(:root:not([data-pressed]) *, input, textarea) {
+    @slot;
+  }
+}
+
 @layer base {
   html,
   body,
@@ -33,7 +41,7 @@
     margin: 0;
     background: var(--fd-desk);
     color: var(--fd-ink-2);
-    font: 13px/1.45 var(--fd-font-sans);
+    font: 13px/calc(1.45 - var(--fd-line-less)) var(--fd-font-sans);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -43,10 +51,22 @@
     border-color: var(--fd-rule);
   }
 
-  /* The bars a mouse brings, where the system does not lay them over the page: thin, in the app's own colour, and
-     with no ground of their own. */
+  /* The bars a mouse brings, where the system does not lay them over the page: thin, with no ground of their own, and
+     quiet until the pointer is over what they scroll. Glass, which is dark in both themes, has its own two shades. */
   :root {
-    scrollbar-color: var(--fd-rule-2) transparent;
+    --bar: var(--fd-rule);
+    --bar-over: color-mix(in oklab, var(--fd-ink-2) 45%, transparent);
+  }
+  [data-glass] {
+    --bar: var(--fd-glass-off);
+    --bar-over: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent);
+  }
+  :root,
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    scrollbar-color: var(--bar) transparent;
+  }
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto):hover {
+    scrollbar-color: var(--bar-over) transparent;
   }
   * {
     scrollbar-width: thin;
@@ -78,6 +98,28 @@
     outline: var(--ring-line);
     outline-offset: 2px;
   }
+  :root[data-pressed] :focus-visible:not(input, textarea) {
+    outline: none;
+  }
+  /* The ring of a table lies over the box it is seen through. One of its own went under the headings, which stay on top, and
+     out of sight where the table is wider or longer than its box. */
+  [data-slot='data-grid']:has(table:focus-visible) {
+    table {
+      outline: none;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      z-index: 20;
+      border-radius: var(--fd-radius-small);
+      outline: var(--ring-line);
+      pointer-events: none;
+    }
+  }
+  :root[data-pressed] [data-slot='data-grid']::after {
+    outline: none;
+  }
   /* Bare words that open something, such as a link in a line, have round corners then too. */
   :where(a, button, summary):focus-visible {
     border-radius: var(--fd-radius-small);
@@ -86,6 +128,17 @@
   ::selection {
     background: var(--fd-route);
     color: var(--fd-route-ink);
+  }
+
+  /* A number is typed, or stepped with the arrow keys. WebKit always drew two small arrows over the end of its field, and
+     Chrome did as the pointer came. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
   }
 
   /* What folds away has the app's own chevron before its words, pointing down while it is open: the
@@ -143,6 +196,7 @@
   [data-slot='tooltip-content'],
   [data-slot='dialog-content'],
   [data-slot='alert-dialog-content'],
+  [data-slot='app-gone-box'],
   [data-slot='toast-viewport'] {
     zoom: var(--fd-zoom, 0.9);
   }
@@ -212,14 +266,74 @@
 }
 
 /* Words that say something is being read show only when that takes a moment: most answers come sooner, and words
-   that come and go at once are a flicker. */
-:is(p, [data-slot='run-strip'], [data-slot='tiles-empty'])[aria-busy='true'] {
+   that come and go at once are a flicker. Three blocks before them light in turn for as long as it takes. */
+:is(p, [data-slot='tiles-empty'])[aria-busy='true'] {
   animation: fd-late 120ms linear 250ms backwards;
+}
+p[aria-busy='true']::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  margin-right: 8px;
+  vertical-align: 0.16em;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / 4px 4px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in oklab, currentColor 32%, transparent) 0 4px, transparent 4px 7px);
+  animation: fd-read 1050ms steps(1) infinite;
+}
+
+@keyframes fd-read {
+  33.3% {
+    background-position:
+      7px 0,
+      0 0;
+  }
+  66.6% {
+    background-position:
+      14px 0,
+      0 0;
+  }
 }
 
 @keyframes fd-late {
   from {
     opacity: 0;
+  }
+}
+
+/* The page of an extension in a browser that does not hand the interface size on to a frame (workbench/frame-size.ts): the
+   frame stands outside the zoom, as large as the page's own pixels make it, and is drawn in the interface size. One with a
+   size of its own, which nobody sees, only stands outside. */
+@utility frame-scaled {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+  width: calc(100% / var(--fd-zoom, 0.9));
+  height: calc(100% / var(--fd-zoom, 0.9));
+  transform: scale(var(--fd-zoom, 0.9));
+  transform-origin: 0 0;
+}
+@utility frame-unzoomed {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+
+/* What has its place after something still on its way waits out of sight until that is there, a second at most: shown at
+   once, it would jump a moment later. */
+@utility stands-by {
+  animation: fd-stand-by 1s;
+}
+
+@keyframes fd-stand-by {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+
+/* The tabs under the strip of a run or a project that is still being read, when nothing says how high it will be
+   (StripToCome.tsx). */
+@layer components {
+  [data-to-come] ~ [data-slot='page-tabs-row'] {
+    animation: fd-stand-by 1s;
   }
 }
 
@@ -246,18 +360,37 @@
   background: var(--fd-ink-2);
 }
 
-/* Light stands where work goes on: the lamp of what is running sends out a halo that grows and fades, and a light
-   passes along the bar of the stage at work. Nothing else on a page moves by itself. Only transform and opacity change,
-   so the browser draws neither again. */
+/* Light stands where work goes on. The lamp of what is running has a halo. It beats, growing and fading, in what a page
+   is about: its head and its own panels. In the sidebar, a dock, a tab or a key, which mostly say the same thing again, it
+   stands still, so that a page has one beat and not ten; and everywhere where less motion is asked for. A light passes
+   along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself.
+   A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
+   opacity, in as few steps as look smooth, and not at all between two beats. */
 @keyframes fd-halo {
   0% {
     opacity: 0.6;
-    transform: scale(1);
+    transform: scale(0.54);
+    animation-timing-function: steps(4);
+  }
+  7% {
+    opacity: 0.36;
+    transform: scale(0.88);
+    animation-timing-function: steps(5);
+  }
+  17.5% {
+    opacity: 0.14;
+    transform: scale(1.2);
+    animation-timing-function: steps(7);
+  }
+  35% {
+    opacity: 0.03;
+    transform: scale(1.35);
+    animation-timing-function: steps(8);
   }
   70%,
   100% {
     opacity: 0;
-    transform: scale(2.6);
+    transform: scale(1.4);
   }
 }
 
@@ -266,10 +399,14 @@
   &::after {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: -43%;
     border-radius: inherit;
     background: currentColor;
-    animation: fd-halo 2.2s var(--fd-ease-out) infinite;
+    opacity: 0.22;
+    animation: fd-halo 2.2s infinite;
+  }
+  :is([data-slot='sidebar'], .dv-edge-group, .dv-tab, button, [role='tab']) &::after {
+    animation: none;
   }
 }
 
@@ -277,6 +414,16 @@
   from {
     transform: translateX(-100%);
   }
+  to {
+    transform: translateX(400%);
+  }
+}
+
+@keyframes fd-pass-and-rest {
+  from {
+    transform: translateX(-100%);
+  }
+  45%,
   to {
     transform: translateX(400%);
   }
@@ -292,6 +439,15 @@
     width: 25%;
     background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
     opacity: 0.7;
+    animation: fd-pass-and-rest 4.4s var(--fd-ease-in-out) infinite;
+  }
+}
+
+/* A gauge without a value says only that something is under way, for as long as a person waits for it: its light does not
+   rest. */
+@utility bar-busy {
+  @apply bar-live;
+  &::after {
     animation: fd-pass 2.6s var(--fd-ease-in-out) infinite;
   }
 }
@@ -325,6 +481,34 @@
   }
 }
 
+/* The words of a menu stand in one column: where one entry has an icon or a tick in front, the others keep its place free.
+   An entry that draws its tick by hand has its place already (data-slot=menu-tick). */
+@utility one-column {
+  &:has([data-slot='dropdown-menu-item'] > :is(svg, [data-slot='menu-tick']), [data-slot='dropdown-menu-checkbox-item'], [data-slot='dropdown-menu-radio-item']) {
+    [data-slot='dropdown-menu-item']:not(:has(> :is(svg, [data-slot='menu-tick'], [data-slot='lamp']))),
+    [data-slot='dropdown-menu-sub-trigger']:not(:has(> svg ~ svg, > [data-slot='menu-tick'])) {
+      padding-left: 30px;
+    }
+  }
+}
+
+/* High contrast (a setting of Windows) draws no fill, no ring and no shadow of a page's own. What is on has an outline
+   there, and what has the keys a wider one around it (the base layer's, which wins as an important rule). */
+@utility on-in-contrast {
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
+}
+@layer base {
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 3px solid Highlight !important;
+      outline-offset: 1px !important;
+    }
+  }
+}
+
 /* What is on has one look everywhere: a filled tile with a 1px ring. On a sheet the tile is a shade off it; on the
    app's ground, and in the groove of a bank, it stands up. The line and the shadow go through Tailwind's own variables,
    so that the ring of the keyboard (ring-2) still shows on a tile that is on. */
@@ -333,6 +517,7 @@
   color: var(--fd-ink-strong);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
 }
 
 @utility tile-raised {
@@ -341,6 +526,23 @@
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
   --tw-shadow: var(--fd-shadow-key);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
+}
+
+/* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.
+   WebKit draws the mark over those too, and leaves it there when nothing is marked any more. */
+@utility bullet-apart {
+  &::selection {
+    background: transparent;
+  }
+}
+
+/* The heading of a group in a list. Room above it sets the group apart, and a line under it holds it to its rows: a grey
+   strip would say more than the rows do. It has the sheet's colour, for one that stays in view while its rows go by. */
+@utility group-head {
+  padding: 14px 12px 5px;
+  border-bottom: 1px solid var(--fd-rule);
+  background-color: var(--fd-module);
 }
 
 /* The page's tab that shows: the same tile, or what the theme chose instead (emphasis: Shown tab). */
@@ -348,4 +550,17 @@
   background: var(--fd-tab-active-fill);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tab-active-line), inset 0 calc(-1 * var(--fd-tab-mark)) 0 var(--fd-route);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
+}
+
+/* In high contrast too, what speaks by its colour alone keeps it: the lamps, the bars and columns of states, a gauge, a
+   lever, a theme's picture. The row the keys are on in a menu has the outline of what is on. */
+@media (forced-colors: active) {
+  :is([data-slot='lamp'], [class^='bg-lamp-'], [class*=' bg-lamp-'], [data-slot='progress'], [data-slot='slider'], [data-slot='switch'], [data-slot='theme-preview']) {
+    forced-color-adjust: none;
+  }
+  [data-highlighted] {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
 }

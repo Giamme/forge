@@ -1,7 +1,7 @@
 // The data grid (D4): columns that sort, hide, move and resize and are kept in the settings, one
 // selected row and the keyboard to move it, subrows, the filter row, the empty states, and long lists
 // drawn only where they show.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,7 @@ import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { GridColumnsMenu } from './columns-menu'
 import { DataGrid, type GridGroups } from './data-grid'
-import { noRoom, useDataGrid, type GridColumn } from './grid'
+import { narrowed, noRoom, useDataGrid, type GridColumn } from './grid'
 
 interface Item {
   id: string
@@ -259,7 +259,7 @@ describe('DataGrid', () => {
       await userEvent.click(key)
       const kind = await screen.findByRole('menuitemcheckbox', { name: /Kind/ })
       expect(kind).toHaveAttribute('aria-checked', 'false')
-      expect(kind).toHaveTextContent('no room now')
+      expect(kind).toHaveTextContent('No room now')
       // Asked for, it stays, and the one that matters less than it goes.
       await userEvent.click(kind)
       expect(heads()).toEqual(['Name', 'Kind'])
@@ -302,6 +302,38 @@ describe('DataGrid', () => {
     expect(noRoom(some, 400)).toEqual(['b', 'c', 'd']) // what matters most comes first, though more would fit without it
   })
 
+  it('narrows what can be narrower where what stays is too wide, and never what says nothing of it', () => {
+    const some = [
+      { id: 'name', width: 180 },
+      { id: 'state', width: 240, least: 120 },
+      { id: 'about', width: 160, least: 100 },
+      { id: 'time', width: 76 },
+    ]
+    expect(narrowed(some, 0)).toEqual({}) // its width is not known yet
+    expect(narrowed(some, 656)).toEqual({})
+    expect(narrowed(some, 566)).toEqual({ state: 180, about: 130 }) // half of what each can spare
+    expect(narrowed(some, 300)).toEqual({ state: 120, about: 100 }) // then the grid scrolls sideways
+  })
+
+  it('shows its last column whole in a narrow panel, but for a width that was set', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(420)
+    const own: GridColumn<Item>[] = [
+      { id: 'name', header: 'Name', accessorFn: (row) => row.name, minSize: 180, meta: { grow: true } },
+      { id: 'kind', header: 'Kind', accessorFn: (row) => row.kind, size: 236, minSize: 120 },
+      { id: 'size', header: 'Size', accessorFn: (row) => row.size, size: 76 },
+    ]
+    const cols = () => [...grid().querySelectorAll('col')].map((col) => col.style.width)
+    try {
+      await renderPanel(<Grid own={own} />)
+      expect(cols()).toEqual(['', '152px', '76px'])
+      cleanup()
+      await renderPanel(<Grid own={own} />, { values: { 'grid.things': { sizes: { kind: 236 } } } })
+      expect(cols()).toEqual(['', '236px', '76px'])
+    } finally {
+      width.mockRestore()
+    }
+  })
+
   it('puts the rows in groups that fold, and the keyboard passes a folded one by', async () => {
     const flat = ITEMS.map(({ children: _, ...row }) => row)
     function Grouped() {
@@ -336,6 +368,74 @@ describe('DataGrid', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Size' }))
     await userEvent.click(screen.getByRole('button', { name: 'Size' }))
     expect(all()).toEqual(['dir', 'file', 'c', 'b'])
+  })
+
+  it('has one head’s keys as stops at a time, and Left and Right go from head to head', async () => {
+    await renderPanel(<Grid />)
+    grid().focus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Name' })).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(screen.getByRole('button', { name: 'Size' })).toHaveFocus()
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Size column' })).toHaveFocus()
+    await userEvent.tab()
+    const edge = screen.getByRole('separator', { name: 'Width of Size' })
+    expect(edge).toHaveFocus()
+    const width = Number(edge.getAttribute('aria-valuenow'))
+    await userEvent.keyboard('{ArrowRight}') // on an edge the arrows are its own
+    expect(edge).toHaveAttribute('aria-valuenow', String(width + 16))
+    await userEvent.tab()
+    expect(screen.getByRole('searchbox', { name: 'Filter Name' })).toHaveFocus()
+    await userEvent.tab({ shift: true })
+    expect(edge).toHaveFocus()
+  })
+
+  it('keeps the arrow keys of a head’s menu in the menu', async () => {
+    await renderPanel(<Grid />)
+    screen.getByRole('button', { name: 'Size column' }).focus()
+    await userEvent.keyboard('{Enter}')
+    await screen.findByRole('menuitem', { name: 'Sort ascending' })
+    await userEvent.keyboard('{End}')
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Hide column' })).toHaveFocus())
+  })
+
+  it('has one stop for the keys that fold its groups, and the arrow keys go through them', async () => {
+    const flat = ITEMS.map(({ children: _, ...row }) => row)
+    function Grouped() {
+      const [closed, setClosed] = useState<string[]>([])
+      return <Grid data={flat} groups={{ of: (row) => row.kind, head: (kind) => kind, order: ['dir'], closed, onFold: (kind, to) => setClosed(to ? [kind] : []) }} />
+    }
+    await renderPanel(<Grouped />)
+    const [dir, file] = ['dir 1', 'file 2'].map((name) => screen.getByRole('button', { name }))
+    expect([dir, file].map((key) => key.tabIndex)).toEqual([0, -1])
+    dir.focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(file).toHaveFocus()
+    expect([dir, file].map((key) => key.tabIndex)).toEqual([-1, 0])
+    await userEvent.keyboard('{ArrowDown}')
+    expect(file).toHaveFocus() // the last
+    await userEvent.keyboard('{ArrowRight}')
+    expect(file).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(file).toHaveAttribute('aria-expanded', 'false')
+    expect(file).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}')
+    expect(file).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{Home}')
+    expect(dir).toHaveFocus()
+  })
+
+  it('leaves the room of its heads over the row the keyboard goes to', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'THEAD' ? 68 : 36
+    })
+    try {
+      await renderPanel(<Grid />)
+      expect(grid().parentElement).toHaveStyle({ scrollPaddingTop: '68px' })
+    } finally {
+      height.mockRestore()
+    }
   })
 
   it('ticks the row in focus with Space, and draws a column of boxes as narrow as it says', async () => {

@@ -186,6 +186,9 @@
   margin: 0 -6px;
   padding: 0;
 }
+.shelf > .fd-caption {
+  margin-inline: 6px; /* words stand under the heading, not at the edge of the rows' tiles */
+}
 .entry {
   display: flex;
   align-items: center;
@@ -475,7 +478,7 @@ h3 > .more {
 #canvas {
   background: var(--ground-2);
 }
-#canvas:focus-visible {
+:root:not([data-fd-pressed]) #canvas:focus-visible {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pick) 45%, transparent);
 }
 .world,

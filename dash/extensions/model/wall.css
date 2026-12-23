@@ -1,9 +1,11 @@
-/* The wall of models: what makes a new one, and a card for every one there is. */
+/* The wall of models: what makes a new one, and a card for every one there is. A page to pick from, so it has the ground of
+   every other page; the darker one is for the view of an open model, and here for the pictures of them. */
 #wall {
   position: absolute;
   inset: 0;
   overflow: auto;
   scrollbar-gutter: stable;
+  background: var(--fd-module);
 }
 .wall {
   display: grid;
@@ -14,11 +16,17 @@
   margin: 0 auto;
   padding: 20px 24px 40px;
 }
+/* With one row of models or less it is as wide as the starters: a page with little on it has that in its middle. More take
+   the whole width, and what makes a new one stands in the middle above them. */
+.wall:not(:has(.card:nth-child(4))) {
+  max-width: 824px;
+}
 
 /* ---- what makes a new one: the line for the AI is as wide as the starters below it */
 .begin {
   display: grid;
   gap: 14px;
+  justify-self: center;
   width: fit-content;
   max-width: 100%;
   margin-bottom: 12px;
@@ -26,7 +34,9 @@
 .begin[data-first] {
   padding-top: 5vh;
   justify-items: center;
-  justify-self: center;
+}
+.begin[data-first] > .ask {
+  justify-self: stretch; /* a field is else only as wide as the words in it */
 }
 .begin > h1 {
   margin: 0;
@@ -40,7 +50,7 @@
   min-width: 0;
   padding: 6px 6px 6px 14px;
   border-radius: var(--fd-radius-panel);
-  background: var(--fd-module);
+  background: var(--fd-field);
   box-shadow: 0 0 0 1px var(--fd-rule-2);
   transition: box-shadow 90ms;
 }
@@ -280,5 +290,5 @@ button > :is(img, i),
 .cards.waiting > i {
   aspect-ratio: 16 / 11;
   border-radius: var(--fd-radius-panel);
-  background: var(--fd-module);
+  background: var(--fd-stage-bg);
 }

@@ -167,7 +167,7 @@ describe('an extension’s palette commands', () => {
 
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Areas' })).getByRole('link', { name: 'Workspaces' }))
     const side = await screen.findByRole('complementary', { name: 'Workspaces sidebar' })
-    const group = within(side).getByRole('region', { name: 'From extensions' })
+    const group = within(side).getByRole('group', { name: 'From extensions' })
     expect(within(group).getByRole('link', { name: /GitHub review/ })).toBeInTheDocument()
 
     // An action's command: the broker runs a read at once, with the picked project (none here).

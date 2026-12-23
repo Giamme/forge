@@ -5,6 +5,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -14,7 +15,6 @@ import { useKept } from '@/lib/kept'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
 import { GetPage } from './extension-get'
-import { Failure } from './extension-parts'
 import { message } from './use-extension'
 
 const ANY_FOLDER = { title: 'Pick the extension’s folder', about: 'The folder that holds its forge-extension.json. It is copied: what you change there later is not in the app until you add it again.' }
@@ -109,7 +109,7 @@ export function FromRepository({ readOnly, onClose, onInstalled }: { readOnly: b
             whole path of its folder.
           </FieldDescription>
         </Field>
-        <Failure>{state.error}</Failure>
+        <Problem text={state.error} />
         {state.found && (
           <section aria-label="Which one" className="flex flex-col gap-1.5">
             <h3 className="m-0 text-item text-ink-strong">Which one?</h3>
@@ -142,7 +142,7 @@ export function FromRepository({ readOnly, onClose, onInstalled }: { readOnly: b
             <Button type="submit" disabled={!typed || busy || !!off} title={off}>
               {busy ? 'Getting it…' : 'Get it'}
             </Button>
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
           </div>

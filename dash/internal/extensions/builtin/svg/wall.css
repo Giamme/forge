@@ -67,7 +67,7 @@ svg-look > img,
   display: none;
 }
 /* The keys go to the tile that is marked last. Where none is, the wall itself says that they go to it. */
-.wall:has(> .rows:focus-visible:not([aria-activedescendant])) {
+:root:not([data-fd-pressed]) .wall:has(> .rows:focus-visible:not([aria-activedescendant])) {
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pick) 40%, transparent);
 }
 .wall .row,

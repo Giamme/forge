@@ -2,6 +2,7 @@
 // choices, a field that sets one value, a spec as its plate, and the reason a control is off.
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -12,29 +13,15 @@ import type { Controls, RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { cn } from '@/lib/utils'
 
-export function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
-  return (
-    <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={busy || undefined}>
-      {children}
-    </p>
-  )
-}
-
 // ControlsGate draws its children once the run and its controls are read, and says why when they cannot
 // be: a solo run has none, and a plan of a kind forge removed cannot change.
 export function ControlsGate({ data, children }: { data: ControlsData; children: (controls: Controls, run: RunDetail) => ReactNode }) {
   const run = data.run.value
-  if (!run) return <Note busy={data.run.loading}>{data.run.error ? `forge could not read this run: ${data.run.error}.` : 'Reading the run.'}</Note>
-  if (run.kind !== 'plan') return <Note>A solo run has no controls: forge changes only a plan while it runs.</Note>
+  if (!run) return <Reading what="the run" error={data.run.error} />
+  if (run.kind !== 'plan') return <Say>A solo run has no controls: forge changes only a plan while it runs.</Say>
   const controls = data.controls.value
-  if (!controls) {
-    return (
-      <Note busy={data.controls.loading}>
-        {data.controls.error ? `forge could not read the controls: ${data.controls.error}.` : 'Reading the controls.'}
-      </Note>
-    )
-  }
-  if (controls.removed) return <Note>This plan was made by {controls.removed}, which forge no longer runs: its controls cannot change.</Note>
+  if (!controls) return <Reading what="the controls" error={data.controls.error} />
+  if (controls.removed) return <Say>This plan was made by {controls.removed}, which forge no longer runs: its controls cannot change.</Say>
   return children(controls, run)
 }
 

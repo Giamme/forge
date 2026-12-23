@@ -15,6 +15,7 @@ import { PageHeader } from './PageHeader'
 import { PANEL_BY_ID } from './panels'
 import { Sidebar } from './Sidebar'
 import { gridOrder, VIEWS_KEY } from './terminal-views'
+import { TaskTileTitle } from './tile-chrome'
 import { taskOf, taskTileId, TILE_MIN } from './tiles'
 
 let mounted: Mounted | undefined
@@ -233,7 +234,7 @@ describe('a view that follows a run', () => {
     const ws = FakeWebSocket.last()
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'terminals', data: { sessions: [], read_only: false } }))
-    const here = () => screen.getByRole('region', { name: 'In this view' })
+    const here = () => screen.getByRole('group', { name: 'In this view' })
     expect(here()).toHaveTextContent('No tile yet')
     expect(screen.getByRole('button', { name: 'Two columns' })).toBeDisabled()
     const run = (...tasks: [string, string][]) => ({ type: 'event', topic: 'run:k1', data: whole(runDetail({ key: 'k1', kind: 'plan', tasks: tasks.map(([id, status]) => task({ id, title: id, status, executions: [] })) })) })
@@ -262,6 +263,26 @@ describe('a task tile', () => {
     expect(document.querySelector('[data-slot="task-tile"]')).not.toHaveAttribute('data-ended')
     h.send('run:k1', runDetail({ kind: 'plan', tasks: [{ ...working, status: 'MERGED', executions: [execution({ id: 'tests-dwarf-1', attempt: 1 })] }] }))
     expect(document.querySelector('[data-slot="task-tile"]')).toHaveAttribute('data-ended')
+  })
+
+  it('is named once, with its state and its title, in its tab', async () => {
+    const working = task({ id: 'tests', title: 'End-to-end auth tests', status: 'RUNNING', executions: [execution({ id: 'tests-dwarf-1', attempt: 1, state: 'running', ended: null, duration_s: null })] })
+    const api = { ...tileApi(taskTileId('k1', 'tests')), title: 'tests', onDidGroupChange: () => ({ dispose() {} }) } as unknown as DockviewPanelApi
+    const h = await renderPanel(
+      <>
+        <div className="dv-tab" role="tab">
+          <TaskTileTitle api={api} run="k1" task="tests" />
+        </div>
+        <TaskSessionTile def={PANEL_BY_ID['task-session']} api={api} />
+      </>,
+      { routes: { '/api/runs/k1/executions/tests-dwarf-1/transcript': { execution: 'tests-dwarf-1', role: 'dwarf', state: 'running', attempt: 1, spec: null, harness: null, source: 'log', events: [], truncated: false, warnings: [] } } },
+    )
+    h.send('run:k1', runDetail({ kind: 'plan', tasks: [working] }))
+    const tab = await screen.findByRole('tab', { name: 'tests End-to-end auth tests' })
+    expect(within(tab).getByRole('img', { name: 'running' })).toHaveAttribute('data-state', 'amber')
+    // The bar over the session keeps the name for a screen reader alone, and the state is in the step's words.
+    expect(screen.getByRole('heading', { name: 'tests' })).toHaveClass('sr-only')
+    expect(screen.getAllByRole('img')).toHaveLength(1)
   })
 
   it('says so when its task is not in the run', async () => {

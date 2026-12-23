@@ -39,7 +39,7 @@ const options = (list: HTMLElement) => within(list).getAllByRole('option').map((
 describe('Runs', () => {
   it('lists the runs at work first, then those that wait on you, then the rest; All adds the older ones', async () => {
     const m = await renderPanel(<RunsPanel />)
-    expect(screen.getByText("Reading forge's runs.")).toBeInTheDocument()
+    expect(screen.getByText('Reading the runs.')).toBeInTheDocument()
     m.send('runs', { runs: RUNS() })
     const list = screen.getByRole('listbox', { name: 'Runs' })
     expect(options(list)).toEqual(['work', 'ask', 'web'])
@@ -193,11 +193,11 @@ describe('the table of All runs', () => {
     expect(openRun).toHaveBeenCalledWith('old')
   })
 
-  it('says that there is no run, and what forge said when it could not list them', async () => {
+  it('says that there is no run, and what forge said when it could not read them', async () => {
     const m = await renderPanel(<EveryRunPanel />)
-    expect(screen.getByText("Reading forge's runs.")).toBeInTheDocument()
+    expect(screen.getByText('Reading the runs.')).toBeInTheDocument()
     m.event('runs', { seq: 1, at: Date.now(), error: 'forge-ui stopped' })
-    expect(screen.getByText('forge could not list the runs: forge-ui stopped.')).toBeInTheDocument()
+    expect(screen.getByText('forge could not read the runs: forge-ui stopped.')).toBeInTheDocument()
     m.send('runs', { runs: [] })
     expect(screen.getByText('No runs yet')).toBeInTheDocument()
   })
@@ -248,7 +248,7 @@ describe('the blocks of All runs and the filters', () => {
     expect(row('Failed')).toHaveTextContent('1')
     expect(row('Finished')).toHaveTextContent('1')
     expect(row('payments-api')).toHaveTextContent('3')
-    expect(within(screen.getByRole('combobox', { name: 'Model' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['any model', 'sonnet:high'])
+    expect(within(screen.getByRole('combobox', { name: 'Model' })).getAllByRole('option').map((o) => o.textContent)).toEqual(['Any', 'sonnet:high'])
   })
 
   it('opens with the filters the layout kept', async () => {
@@ -303,6 +303,10 @@ describe('Selected run', () => {
     // Its tasks, each with what it does now, open it at that task.
     const tasks = within(screen.getByRole('region', { name: 'Tasks of this run' })).getAllByRole('button')
     expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*Merged/), expect.stringMatching(/^tests.*Thinks/)])
+    expect(tasks.map((b) => b.tabIndex)).toEqual([0, -1]) // one stop, and the arrow keys go through them
+    tasks[0].focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(tasks[1]).toHaveFocus()
     await userEvent.click(tasks[1])
     expect(openRun).toHaveBeenLastCalledWith('k1', 'tasks', 'tests')
     await userEvent.click(screen.getByRole('button', { name: 'Open' }))

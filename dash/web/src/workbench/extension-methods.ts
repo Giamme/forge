@@ -18,6 +18,7 @@ import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
+import { keysAgain } from '@/lib/pressed'
 import { openTerminal, showTerminal } from '@/lib/terminals'
 import type { AskFunction } from '@/lib/ask'
 import { actResult, askAction, askControl } from '@/lib/extension-act'
@@ -533,6 +534,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
       // A Tab at either end of the page goes on through the app's page, from where the frame shows.
       if (key === 'Tab' && !ctrl && !alt && !meta) {
         const dock = env.store.api
+        keysAgain(frame.ownerDocument)
         return { handled: env.piece ? leaveInline(frame, shift) : !!dock && leaveFrame(dock, frame, shift) }
       }
       const event = new KeyboardEvent('keydown', {

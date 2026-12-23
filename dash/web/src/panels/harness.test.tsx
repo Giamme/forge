@@ -39,7 +39,7 @@ describe('This harness', () => {
     const m = await render('codex')
     expect(screen.getByText('Update ready')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'codex 0.180.0' })).toBeInTheDocument()
-    expect(screen.getByText('installed 0.178.0 · npm under nvm')).toBeInTheDocument()
+    expect(screen.getByText('Installed 0.178.0 · npm under nvm')).toBeInTheDocument()
     expect(willRun()).toEqual(['npm install -g @openai/codex@latest', 'codex --version', 'forge doctor'])
     expect(screen.getByText('Through npm under nvm, the way it was installed, into ~/.nvm/…/v24.18.0')).toBeInTheDocument()
     expect(await screen.findByText('In use by 1 session.')).toBeInTheDocument()

@@ -45,6 +45,25 @@ describe('Undo (Z26)', () => {
     expect(m.store.canUndo()).toBe(false)
   })
 
+  it('undoes a tab dropped at the edge of the page, in one step', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const tasks = m.api.getPanel('tasks')!
+    m.store.dropFromHeader('run-map', tasks.group, 'right')
+    await settled()
+    m.store.dropFromHeader('conversation', undefined, 'bottom')
+    await settled()
+    const conversation = m.api.getPanel('conversation')!
+    expect(conversation.group.panels).toHaveLength(1)
+    expect(conversation.group.width).toBeGreaterThanOrEqual(tasks.group.width + m.api.getPanel('run-map')!.group.width)
+    m.store.undo()
+    expect(m.api.getPanel('conversation')!.group.id).toBe(m.api.getPanel('tasks')!.group.id)
+    expect(m.api.getPanel('run-map')!.group.id).not.toBe(m.api.getPanel('tasks')!.group.id)
+    m.store.undo()
+    expect(m.store.isChanged()).toBe(false)
+  })
+
   it('undoes a close, an Add panel and a Reset, newest first', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')
@@ -253,7 +272,7 @@ describe('Undo (Z26)', () => {
     await settled()
     expect(where(m.api, 'agent-check')).toBe('popout')
     expect(m.store.undoLabel()).toBe('Opened Agent in its own window')
-    expect(windows[0].document.title).toBe('Agent · forge')
+    expect(windows[0].document.title).toBe('Agent · Forge')
     // The pane it left goes, and the page is as it was but for the window: not Customized.
     expect(m.api.isEdgeGroupVisible('right')).toBe(false)
     expect(m.store.isChanged()).toBe(false)
@@ -462,6 +481,10 @@ describe('Undo (Z26)', () => {
     ])
     const beside = new Map<string, Place>([...before, ['changes', { at: 'grid' as const, group: 'g3', index: 0, beside: { panel: 'tasks', direction: 'right' as const } }]])
     expect(describeChange(before, beside, title)?.label).toBe('Moved Changes beside Tasks')
+    const by = (direction: 'left' | 'above' | 'below') => new Map<string, Place>([...before, ['changes', { at: 'grid', group: 'g3', index: 0, beside: { panel: 'tasks', direction } }]])
+    expect(describeChange(before, by('left'), title)?.label).toBe('Moved Changes beside Tasks')
+    expect(describeChange(before, by('above'), title)?.label).toBe('Moved Changes above Tasks')
+    expect(describeChange(before, by('below'), title)?.label).toBe('Moved Changes below Tasks')
     const tabs = new Map<string, Place>([...before, ['changes', { at: 'grid' as const, group: 'g2', index: 1 }]])
     expect(describeChange(before, tabs, title)?.label).toBe('Moved Changes into the tabs of Map')
     expect(describeChange(before, before, title)).toBeNull()
@@ -477,7 +500,21 @@ describe('Undo (Z26)', () => {
     m.api.getPanel('run-map')!.api.moveTo({ group, index: tabs.length - 1 })
     await settled()
     expect(group.panels.map(({ id }) => id)).toEqual([...tabs.filter((id) => id !== 'run-map'), 'run-map'])
-    expect(m.store.undoLabel()).toBe('Moved Run map')
+    expect(m.store.undoLabel()).toBe('Moved Map')
+  })
+
+  it("calls a tab of the page by the page's word for it, wherever it stands on that page", async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.dropFromHeader('run-map', undefined, 'bottom')
+    await settled()
+    expect(m.store.undoLabel()).toBe('Moved Map below Tasks')
+    expect(m.store.nameOf('run-map')).toBe('Map')
+    expect(m.api.getPanel('run-map')!.title).toBe('Run map') // what it is called on any other page
+    m.store.go('#/home')
+    await settled()
+    expect(m.store.nameOf('run-map')).toBe('Run map')
   })
 
   it('takes a tab of the page dropped on an edge of the page along that edge, and back', async () => {
@@ -490,7 +527,7 @@ describe('Undo (Z26)', () => {
     m.store.dropFromHeader('run-changes', undefined, 'bottom')
     await settled()
     expect(main()).toEqual([before[0].replace(' run-changes', ''), 'run-changes'])
-    expect(m.store.undoLabel()).toBe('Moved Changes beside Tasks')
+    expect(m.store.undoLabel()).toBe('Moved Changes below Tasks')
     m.store.undo()
     expect(main()).toEqual(before)
   })

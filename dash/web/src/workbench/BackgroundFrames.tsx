@@ -6,8 +6,10 @@ import { allowUnseen, brokenOf, sandboxOf } from '@/lib/bridge'
 import { useExtensions, type Extension } from '@/lib/extensions'
 import { usePageAddress } from '@/lib/frame-names'
 import { useSocket, useTopic } from '@/lib/live'
+import { cn } from '@/lib/utils'
 import { BACKGROUND } from './extension-frames'
 import { reportStopped, useFrameBridge } from './frame-bridge'
+import { frameOfItsSize } from './frame-size'
 import { Renewed } from './Renewed'
 
 function Unseen({ entry, ...frame }: { entry: Extension } & ComponentProps<'iframe'>) {
@@ -18,7 +20,7 @@ function Unseen({ entry, ...frame }: { entry: Extension } & ComponentProps<'ifra
       allow={allowUnseen(entry.manifest?.capabilities)}
       referrerPolicy="no-referrer"
       tabIndex={-1}
-      className="absolute top-0 left-0 block h-[900px] w-[1440px] border-0"
+      className={cn('absolute top-0 left-0 block h-[900px] w-[1440px] border-0', frameOfItsSize())}
       {...frame}
     />
   )

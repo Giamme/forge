@@ -5,6 +5,8 @@
 // looks at the machine again. Every key that changes something asks first, with the exact lines.
 import { useCallback, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
+import { Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -65,9 +67,7 @@ export default function HarnessesPanel(_props: PanelProps) {
       {report ? (
         <Body report={report} narrow={narrow} usage={usage} />
       ) : (
-        <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
-          Looking for the harnesses.
-        </p>
+        <Say aria-busy="true">Looking for the harnesses.</Say>
       )}
     </div>
   )
@@ -149,11 +149,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
   return (
     <>
       {toolbar}
-      {error && (
-        <p role="alert" className="m-0 border-b border-rule px-3 py-1.5 text-body text-alert-ink">
-          {error}
-        </p>
-      )}
+      <Problem text={error} className="border-b border-rule px-3 py-1.5" />
       <div className="min-h-0 flex-1 overflow-auto">
         {installed.length === 0 && !report.scanning ? (
           <Empty className="min-h-full">
@@ -259,7 +255,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 }
 
 function Version({ found, report, skipped }: { found: Found; report: Report; skipped?: string }) {
-  if (found.state === 'missing') return <span className="text-muted-foreground">not installed</span>
+  if (found.state === 'missing') return <span className="text-muted-foreground">Not installed</span>
   const newest = newestOf(report, found.id, skipped)
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink">
@@ -315,7 +311,7 @@ function Footer({ report, usageDetail, onMarket }: { report: Report; usageDetail
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-2 mono-meta text-muted-foreground">
       <span title={looked.length ? looked.join('\n') : undefined}>
-        looked in PATH{looked.length ? ` and ${looked.length} known ${looked.length === 1 ? 'folder' : 'folders'}` : ''}
+        Looked in PATH{looked.length ? ` and ${looked.length} known ${looked.length === 1 ? 'folder' : 'folders'}` : ''}
       </span>
       {report.doctor && <span className="text-warn-ink">{report.doctor}</span>}
       {usageDetail && <span className="text-warn-ink">{usageDetail}</span>}

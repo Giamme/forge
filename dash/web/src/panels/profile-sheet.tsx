@@ -227,12 +227,12 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
         </fieldset>
       </div>
       <DialogFooter>
-        <span className={cn('min-w-0 flex-1 text-[12px]', problem ? 'text-muted-foreground' : 'text-ink-2')} aria-live="polite">
-          {problem ?? 'The command shows before it runs.'}
-        </span>
+        <Button size="sm" disabled={!!problem} onClick={save}>
+          {of.edit ? 'Save' : 'Create profile'}
+        </Button>
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           onClick={() => {
             setOwn(null)
             onClose()
@@ -240,9 +240,9 @@ function Sheet({ of, profiles, scan, onClose, onSaved }: { of: SheetOf; profiles
         >
           Cancel
         </Button>
-        <Button size="sm" disabled={!!problem} onClick={save}>
-          {of.edit ? 'Save' : 'Create profile'}
-        </Button>
+        <span className={cn('min-w-0 flex-1 px-1.5 text-[12px]', problem ? 'text-muted-foreground' : 'text-ink-2')} aria-live="polite">
+          {problem ?? 'The command shows before it runs.'}
+        </span>
       </DialogFooter>
     </>
   )
@@ -269,10 +269,10 @@ function Named({ label, children }: { label: string; children: (id: string) => R
   )
 }
 
-const BLOCKS: Record<string, string> = { P0: 'P0 only', P1: 'P1 and worse', P2: 'P2 and worse', P3: 'every finding', none: 'every finding' }
+const BLOCKS: Record<string, string> = { P0: 'P0 only', P1: 'P1 and worse', P2: 'P2 and worse', P3: 'Every finding', none: 'Every finding' }
 const times = (n: number, word: string, words = `${word}s`) => `${n} ${n === 1 ? word : words}`
-const RETRIES: Record<string, string> = Object.fromEntries([0, 1, 2, 3, 4, 5].map((n) => [n, n === 0 ? 'never' : n === 1 ? 'once' : n === 2 ? 'twice' : times(n, 'time')]))
-const STRONGER: Record<string, string> = Object.fromEntries([1, 2, 3, 4, 5, 0].map((n) => [n, n === 0 ? 'never' : times(n, 'failed try', 'failed tries')]))
+const RETRIES: Record<string, string> = Object.fromEntries([0, 1, 2, 3, 4, 5].map((n) => [n, n === 0 ? 'Never' : n === 1 ? 'Once' : n === 2 ? 'Twice' : times(n, 'time')]))
+const STRONGER: Record<string, string> = Object.fromEntries([1, 2, 3, 4, 5, 0].map((n) => [n, n === 0 ? 'Never' : times(n, 'failed try', 'failed tries')]))
 
 // Pick is one rule of a profile. own is what forge does when the profile says nothing.
 function Pick({ label, value, own, options, onChange }: { label: string; value: string; own: string; options: Record<string, string>; onChange: (value: string) => void }) {

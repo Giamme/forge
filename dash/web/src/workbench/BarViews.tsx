@@ -278,12 +278,12 @@ function ViewForm({ store }: { store: WorkbenchStore }) {
       </div>
       {problem && <FieldError id="bar-view-problem">{problem}</FieldError>}
       <p className="m-0 text-body text-muted-foreground">Drag a view on the bar to move it; a right click renames it or takes it off.</p>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={() => store.setBarDialog(null)}>
-          Cancel
-        </Button>
+      <div className="flex flex-wrap gap-1.5">
         <Button type="submit" disabled={busy}>
           {editing ? 'Save' : 'Add to the bar'}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => store.setBarDialog(null)}>
+          Cancel
         </Button>
       </div>
     </form>

@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import { toast } from '@/components/ui/toast'
 import { namesOf } from './terminal-names'
 import { busyWith, closeTerminal, renameTerminal, type TerminalInfo } from './terminals'
+import { whyOf } from './words'
 
 export interface TerminalAsk {
   about: 'end' | 'name'
@@ -47,12 +48,10 @@ export function askName(session: TerminalInfo, from?: Element | null) {
   set({ about: 'name', session, home: homeOf(from) })
 }
 
-const reason = (error: unknown) => (error instanceof Error ? error.message : String(error))
-
 export function endTerminal(session: TerminalInfo) {
-  closeTerminal(session.id).catch((error: unknown) => toast.add({ title: `${namesOf(session).name} did not end`, description: reason(error), data: { lamp: 'red' } }))
+  closeTerminal(session.id).catch((error: unknown) => toast.add({ title: `${namesOf(session).name} did not end`, description: whyOf(error), data: { lamp: 'red' } }))
 }
 
 export function nameTerminal(session: TerminalInfo, name: string) {
-  renameTerminal(session.id, name).catch((error: unknown) => toast.add({ title: `${namesOf(session).name} keeps its name`, description: reason(error), data: { lamp: 'red' } }))
+  renameTerminal(session.id, name).catch((error: unknown) => toast.add({ title: `${namesOf(session).name} keeps its name`, description: whyOf(error), data: { lamp: 'red' } }))
 }

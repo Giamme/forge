@@ -1,4 +1,5 @@
-// shadcn's Native Select: the platform's own select, as a Forge field with Forge's chevron.
+// shadcn's Native Select: the platform's own select, as a Forge field with Forge's chevron. It opens a list as a key does,
+// so it answers the pointer as one.
 import type * as React from 'react'
 import { type VariantProps } from 'class-variance-authority'
 import { Icon } from '@/components/icons'
@@ -16,7 +17,7 @@ function NativeSelect({
     <div data-slot="native-select-wrapper" className={cn('relative inline-flex min-w-0', wide ? 'w-full' : 'w-fit')}>
       <select
         data-slot="native-select"
-        className={cn(fieldVariants({ size }), 'w-full cursor-pointer appearance-none pr-7', className)}
+        className={cn(fieldVariants({ size }), 'w-full cursor-pointer appearance-none pr-7 transition-[border-color,box-shadow,background-color] not-disabled:hover:bg-key-hover', className)}
         {...props}
       />
       <Icon

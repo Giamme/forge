@@ -7,7 +7,9 @@
 import { useRef } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { KeyValue } from '@/components/key-value'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -31,7 +33,7 @@ import {
 } from '@/lib/harnesses'
 import { usePrefsStore } from '@/lib/prefs'
 import { shortPath } from '@/lib/short-path'
-import { ago, useNow } from '@/lib/time'
+import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
 import { harnessLamp, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
@@ -80,7 +82,7 @@ function Keys({ children }: { children: React.ReactNode }) {
 // newestText says what the channel offers, and when it was asked.
 function newestText(newest: Newest | undefined, now: number): string {
   if (!newest) return 'not checked yet'
-  const when = newest.checked ? `, checked ${ago(now - newest.checked)}` : ''
+  const when = newest.checked ? `, checked ${agoSaid(now - newest.checked)}` : ''
   switch (newest.state) {
     case 'ready':
       return `${newest.version} is out${when}`
@@ -120,13 +122,9 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           label={label[0].toUpperCase() + label.slice(1)}
           tone={ready ? 'warn' : undefined}
           title={`${found.id} ${ready && newest?.version ? newest.version : (found.version ?? '')}`.trim()}
-          meta={ready ? `installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'installed another way' : `installed with ${found.channel.name}`}
+          meta={ready ? `Installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'Installed another way' : `Installed with ${found.channel.name}`}
         />
-        {found.broken && !found.version && (
-          <p role="alert" className="m-0 text-body text-alert-ink">
-            {found.broken}
-          </p>
-        )}
+        <Problem text={!found.version && found.broken} />
         {found.state === 'off-path' && (
           <Banner tone="warn" lamp={<Lamp state="hollow-amber" decorative />} title="Not on PATH.">
             forge does not find it at {shortPath(found.path)}: add its folder to PATH, then Scan.
@@ -165,12 +163,12 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           )}
           <KeyValue name="Found at">
             <span className="mono-code [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
-              {shortPath(found.path)}
+              <PathWords text={shortPath(found.path)} />
             </span>
           </KeyValue>
           <KeyValue name="Installed">
             <span className="text-body">
-              {found.channel.name}
+              {found.channel.id === 'other' ? 'Another way' : found.channel.name}
               {found.channel.package ? ` · ${found.channel.package}` : ''}
               {found.channel.moved_to ? ` (now ${found.channel.moved_to})` : ''}
             </span>
@@ -238,7 +236,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
           <p className="m-0 text-body text-ink">
             {entry.pitch.text} <span className="text-ink-2">By </span>
             <Source href={entry.maker.source}>{entry.maker.text}</Source>
-            <span className="text-ink-2"> · </span>
+            <span className="text-ink-2">{'\u00a0· '}</span>
             <Source href={entry.licence.source}>{entry.licence.text}</Source>
           </p>
         )}
@@ -276,7 +274,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
           </>
         )}
         {(action?.source || entry) && (
-          <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-body">
+          <p className="m-0 flex flex-wrap gap-x-4 gap-y-2 text-body">
             {action?.source && <Source href={action.source}>Where this command comes from</Source>}
             {entry && <Source href={entry.docs.url}>{entry.docs.title}</Source>}
           </p>

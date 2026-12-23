@@ -15,6 +15,8 @@
 import { LIMITS, METHODS } from './api.js'
 import './elements.js'
 import './controls.js'
+import { comeIn } from './come-in.js'
+import { mendDrags } from './drags.js'
 import { unfit } from './fit.js'
 import { toBlob } from './picture.js'
 
@@ -81,7 +83,24 @@ export function applyTheme(theme) {
   }
   if (theme.mode === 'dark' || theme.mode === 'light') root.dataset.theme = theme.mode
   if (typeof theme.palette === 'string') root.dataset.palette = theme.palette
+  if (theme.scale > 0) scale = theme.scale
 }
+
+// What the app itself draws this page smaller by: 1 where the browser hands the interface size on.
+let scale = 1
+
+// dots says how many dots of the screen a px of this page is. A canvas is sharp with that many for each of its px:
+// canvas.width = Math.round(canvas.clientWidth * dots()). Look again on theme.changed: the interface size may be another.
+export const dots = () => (window.devicePixelRatio || 1) * scale
+
+// countDots says how many dots of the screen a px of this page is: less than one at the app's usual interface size. Words
+// stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this.
+function countDots() {
+  const dots = window.devicePixelRatio || 1
+  document.documentElement.style.setProperty('--fd-zoom', String(+dots.toFixed(4)))
+  window.matchMedia?.(`(resolution: ${dots}dppx)`)?.addEventListener?.('change', countDots, { once: true })
+}
+countDots()
 
 // ---- the bridge
 
@@ -338,6 +357,11 @@ const ready = connect().then(({ hello, port: given }) => {
   return hello
 })
 
+// What a page opens with, where the app has it at hand. A program, the network, a model or the person takes a while: the
+// page shows meanwhile, and says what it waits for.
+const AT_HAND = /^(runs\.(list|get)|(project|selection|scope|state|settings)\.get|store\.(get|keys)|files\.(list|read))$/
+comeIn(() => !port || [...pending.values()].some(({ method }) => AT_HAND.test(method)))
+
 // fitSection keeps a section of one of the app's panels as high as its page: the app follows the height
 // told, up to a section's most, and past it the page scrolls.
 function fitSection() {
@@ -364,7 +388,7 @@ function call(method, params = {}, { signal, within, transfer, parts } = {}) {
     if (why === 'deep') return reject(new ForgeError('invalid', `the parameters of a ${method} call nest over ${LIMITS.depth} levels deep`))
     if (why) return reject(new ForgeError('too_large', `a ${method} call over 1 MB`))
     const id = ++next
-    pending.set(id, { resolve, reject, from: new Error() })
+    pending.set(id, { resolve, reject, method, from: new Error() })
     if (parts) heard.set(id, parts)
     queue.push({ id, method, params, within, transfer })
     signal?.addEventListener('abort', () => {
@@ -658,6 +682,14 @@ forge.models.device = async () => {
 
 // ---- keys
 
+// WebKit on Linux, which draws the app's own window there, does not know the name of Tab when Shift is held with it. It
+// has it before anything hears of the key.
+window.addEventListener(
+  'keydown',
+  (event) => event.key === 'Unidentified' && event.code === 'Tab' && Object.defineProperty(event, 'key', { value: 'Tab' }),
+  { capture: true },
+)
+
 // A chord with Ctrl, Alt or Meta that the page let through goes to the app when that has a use for it (Ctrl K, the layout
 // keys). Every other stays with the browser: it copies, reloads and finds with them and, on a Mac, quits.
 let appKeys = [{ code: 'KeyK', ctrl: true }] // until the hello says which
@@ -748,6 +780,7 @@ function tabbables(from) {
 function enterFocus(from) {
   const stops = tabbables()
   const target = from === 'end' ? stops[stops.length - 1] : stops[0]
+  delete document.documentElement.dataset.fdPressed // it came with a key, in the app's page
   target?.focus()
 }
 
@@ -836,12 +869,19 @@ window.addEventListener('keydown', (event) => {
   call('ui.key', { key: 'Tab', code: event.code, ctrl: false, alt: false, shift: event.shiftKey, meta: false }).catch(() => {})
 })
 
+mendDrags(window)
+
 // A menu or a question of the app takes the keyboard out of the page, and the browser forgets which element had it.
 // That one has it again once the page does, unless the person let go of it: with Tab, or with a press beside it, which
 // puts the keyboard where it lands.
 let had = null
 document.addEventListener('focusin', ({ target }) => (had = { el: target, ring: target.matches(':focus-visible') }))
 window.addEventListener('pointerdown', ({ target }) => (had = had?.el.contains(target) ? had : null), { capture: true })
+// From a press until the next key the ring of the keyboard stays away (forge-kit.css), and from the start on too: the app
+// gives a page the keys as somebody goes to it, mostly with a press.
+document.documentElement.dataset.fdPressed = ''
+window.addEventListener('pointerdown', () => (document.documentElement.dataset.fdPressed = ''), { capture: true })
+window.addEventListener('keydown', () => delete document.documentElement.dataset.fdPressed, { capture: true })
 document.addEventListener('focusout', () =>
   setTimeout(() => {
     if (document.hasFocus() && document.activeElement === document.body) had = null

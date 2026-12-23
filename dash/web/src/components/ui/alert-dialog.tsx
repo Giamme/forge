@@ -1,5 +1,5 @@
 // shadcn's Alert Dialog (Base UI build), as Forge's dialog that asks first: the raised module ground and
-// the pop shadow over a scrim, the question as its title, the keys under it. Escape and
+// the pop shadow over a scrim, the question as its title, the keys under it, the main one first. Escape and
 // Cancel close it; focus stays inside while it is open and returns to what opened it. One that comes up by
 // itself (guarded) takes nothing the person meant for something else (lib/unasked.ts).
 import * as React from 'react'
@@ -31,7 +31,7 @@ interface AlertDialogContentProps extends Omit<AlertDialogPrimitive.Popup.Props,
 function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ref, ...props }: AlertDialogContentProps) {
   const own = React.useRef<HTMLDivElement>(null)
   const popup = ref ?? own // who opens it may want the box too
-  const keys = useDialogKeys(popup, guarded ? popup : initialFocus, finalFocus)
+  const keys = useDialogKeys(popup, guarded ? popup : (initialFocus ?? ((how: string) => firstKeys(popup.current, how))), finalFocus)
   const held = useHeld(guarded, () => popup.current?.ownerDocument.defaultView)
   return (
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" container={usePopupHome()}>
@@ -62,6 +62,14 @@ function AlertDialogContent({ className, children, initialFocus, finalFocus, gua
   )
 }
 
+// firstKeys is what has the keyboard as the question opens: its first control, but Cancel where the main key takes
+// something away, so that an Enter too many does not press it. A finger has the box, so that no keyboard comes up.
+function firstKeys(box: HTMLElement | null, how: string) {
+  if (how === 'touch') return box
+  const takes = box?.querySelector('[data-slot=alert-dialog-footer] [data-variant=destructive]')
+  return (takes && box?.querySelector<HTMLElement>('[data-slot=alert-dialog-cancel]')) || true
+}
+
 function AlertDialogBody({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
@@ -72,11 +80,15 @@ function AlertDialogBody({ className, ...props }: React.ComponentProps<'div'>) {
   )
 }
 
+// notHeld: an Enter that is held down since it opened the question is no answer to it.
+const notHeld = (event: React.KeyboardEvent) => event.key === 'Enter' && event.repeat && event.preventDefault()
+
 function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('flex flex-wrap items-center gap-1.5 px-4 pt-1 pb-4', className)}
+      className={cn('flex flex-wrap items-center gap-1.5 px-5 pt-1 pb-[18px]', className)}
+      onKeyDown={notHeld}
       {...props}
     />
   )

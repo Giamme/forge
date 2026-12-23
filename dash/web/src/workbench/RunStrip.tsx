@@ -2,7 +2,7 @@
 // Plan, Approval, Work, Review, Shipped. It stands over the page's tabs, so it stays on screen whichever tab
 // shows. A light passes along the bar of the stage that is at work, and the clock stands on a tile while the run works.
 // Follow in Terminals shows the Terminals view that follows the run (Z22).
-import { useEffect } from 'react'
+import { useEffect, type CSSProperties } from 'react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -21,6 +21,7 @@ import { GoesOnFrom } from '@/panels/chain-parts'
 import { NextToCome, RunNext } from '@/panels/run-next'
 import { WorkClock } from '@/panels/run-parts'
 import { useCommands } from './context'
+import { useKeptHeight } from './kept-height'
 import { PieceKeys, PieceMarks } from './Pieces'
 import { StripToCome } from './StripToCome'
 import { usePlaced } from './use-pieces'
@@ -44,10 +45,11 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
   const { before } = useChain(summary)
   const now = useNow(30_000)
   const placed = usePlaced('run.header', summary ? aboutRun(summary) : null)
+  const [kept, keep] = useKeptHeight(runKey)
   if (!summary) {
     const reading = runs.loading || live.loading
     return (
-      <StripToCome slot="run-strip" reading={reading} words={reading ? 'Reading the run.' : 'forge does not list this run.'}>
+      <StripToCome slot="run-strip" reading={reading} words={reading ? 'Reading the run.' : 'forge does not list this run.'} height={reading ? kept : undefined}>
         <Stages />
         {reading && <NextToCome />}
       </StripToCome>
@@ -64,7 +66,14 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
   const paused = !!asked?.drained && !summary.counts.RUNNING
   const word = asked?.stopping ? 'Stopping' : paused ? 'Paused' : look.word
   return (
-    <section data-slot="run-strip" aria-label="This run" className="flex flex-col gap-3 px-4 pt-1 pb-3">
+    <section
+      ref={keep}
+      data-slot="run-strip"
+      aria-label="This run"
+      // The name is there before what comes next has been read: the strip keeps its height for that moment too.
+      style={kept ? ({ '--kept': `${kept}px` } as CSSProperties) : undefined}
+      className={cn('flex flex-col gap-3 px-4 pt-1 pb-3', kept && 'has-[[data-slot=next-to-come]]:h-(--kept) has-[[data-slot=next-to-come]]:overflow-hidden')}
+    >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2.5">

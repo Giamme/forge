@@ -5,6 +5,9 @@
 // run said what it frees.
 import { useMemo, useState, type ReactNode } from 'react'
 import { CopyKey } from '@/components/copy-key'
+import { PathWords } from '@/components/forge/path-words'
+import { Problem } from '@/components/problem'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useAsk } from '@/lib/ask'
@@ -14,12 +17,13 @@ import { useRuns } from '@/lib/live'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
 import { useScrollFocus } from '@/lib/scroll-focus'
-import { ago, useNow } from '@/lib/time'
+import { ago, agoSaid, useNow } from '@/lib/time'
+import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { projectHref, runHref } from '@/workbench/pages'
 import { KeptModels } from './extension-models'
 import { KeptOwnFiles } from './extension-own-files'
 import { AddressLink } from './home-parts'
-import { Say } from './library-parts'
 import { SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 
 const MOST = 8 // the projects and the runs listed: the largest
@@ -38,12 +42,7 @@ export default function DiskPanel() {
   const data = answer?.data ?? null
   const byRoot = useMemo(() => new Map((projects.value?.projects ?? []).map((p) => [p.root, p])), [projects.value])
 
-  if (!view) {
-    if (failure) return <Say alert>Could not load forge-ui's disk report: {failure}</Say>
-    return <Say busy>Reading the disk report.</Say>
-  }
-  if (live.error && !answer) return <Say alert>Could not read the disk report: {live.error}</Say>
-  if (!answer) return <Say busy>Asking forge-ui…</Say>
+  if (!view || !answer) return <Reading what="the disk report" error={live.error} failure={failure} />
 
   const measuring = answer.state === 'measuring'
   const again = async () => {
@@ -71,7 +70,7 @@ export default function DiskPanel() {
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-0.5">
             <p className="m-0 flex items-baseline gap-2 text-ink-strong">
-              <span className="text-[26px] leading-8 font-semibold tracking-[-0.02em] tabular-nums">{data ? view.humanBytes(view.summary(data).total) : 'Not measured'}</span>
+              <span className="text-[26px] leading-8 font-semibold tracking-[-0.02em] tabular-nums">{data ? view.humanBytes(view.summary(data).total) : measuring ? 'Measuring' : 'Not measured'}</span>
               {data && <span className="text-[13px] text-ink-2">on disk</span>}
             </p>
             <p role="status" className="m-0 text-body text-muted-foreground">
@@ -79,19 +78,21 @@ export default function DiskPanel() {
                 <Measuring progress={answer.progress} again={!!data} />
               ) : data ? (
                 <>
-                  Every repository forge ran in, measured {ago(now - data.computed * 1000)}.{!data.complete && ' It stopped at its time limit: some sizes are lower bounds.'}
+                  Every repository forge ran in, measured {agoSaid(now - data.computed * 1000)}.{!data.complete && ' It stopped at its time limit: some sizes are lower bounds.'}
                 </>
               ) : null}
             </p>
           </div>
-          <Button variant="outline" size="sm" disabled={measuring || asking} onClick={() => void again()}>
-            Measure again
-          </Button>
+          {(data || !measuring) && (
+            <Button variant="outline" size="sm" disabled={measuring || asking} onClick={() => void again()}>
+              {data ? 'Measure again' : 'Measure'}
+            </Button>
+          )}
         </div>
         {measuring && !!answer.progress?.of && <Progress value={answer.progress.done / answer.progress.of} aria-label="Measured" />}
         {data && <CanGo {...view.summary(data)} view={view} onCompact={() => compact({ all: true })} />}
       </section>
-      {(answer.state === 'error' || answer.state === 'unavailable') && <Say alert>Could not measure: {answer.error || 'unknown error'}.</Say>}
+      {(answer.state === 'error' || answer.state === 'unavailable') && <Problem text={`The disk could not be measured: ${answer.error || 'forge does not say why'}`} className="px-3 py-3" />}
       {!data && !measuring && answer.state === 'ready' && <Say>forge has nothing on disk to measure.</Say>}
       {data && (
         <>
@@ -112,10 +113,10 @@ function Measuring({ progress, again }: { progress?: { done: number; of: number 
   if (progress?.of)
     return (
       <>
-        Measuring run {progress.done + 1} of {progress.of}: every file is visited, so a large one takes a while.
+        Run {progress.done + 1} of {progress.of}. Every file is visited, so a large one takes a while.
       </>
     )
-  return <>Measuring: every file is visited, so this takes a while.</>
+  return <>Every file is visited, so this takes a while.</>
 }
 
 // CanGo is what compacting takes back now, with the key that does it, and what it leaves for later.
@@ -134,7 +135,8 @@ function CanGo({ reclaimable, later, view, onCompact }: { reclaimable: number; l
 }
 
 // Line is one row of a list by size: what it is, a bar as long as its share of the largest, its size, and a word or
-// a key at the end. The bar says the size again, so it is for the eye only.
+// a key at the end. The bar says the size again, so it is for the eye only. The place of the word is kept where there is
+// none, so that the bars and the sizes of all the lists stand under one another.
 function Line({ name, note, title, of, size, end }: { name: ReactNode; note?: ReactNode; title?: string; of: number; size: string; end?: ReactNode }) {
   return (
     <li title={title} className="flex min-h-11 items-center gap-4 border-b border-rule py-1.5 last:border-b-0">
@@ -146,7 +148,7 @@ function Line({ name, note, title, of, size, end }: { name: ReactNode; note?: Re
         <span className="block h-full min-w-1 rounded-full bg-muted-foreground" style={{ width: `${100 * of}%` }} />
       </span>
       <span className="w-[62px] flex-none text-right text-[13px] text-ink-strong tabular-nums">{size}</span>
-      {end !== undefined && <span className="flex w-[68px] flex-none justify-end text-right text-[12px] text-muted-foreground tabular-nums">{end}</span>}
+      <span className={cn('flex w-[68px] flex-none justify-end text-right text-[12px] text-muted-foreground tabular-nums', !end && '@max-[560px]:hidden')}>{end}</span>
     </li>
   )
 }
@@ -185,7 +187,6 @@ function Projects({ data, view, byRoot, onCompact }: { data: StorageData; view: 
   for (const run of data.runs) if (run.repo && !run.held) canGo.set(run.repo, (canGo.get(run.repo) ?? 0) + run.reclaimable)
   const runs = new Map<string, number>()
   for (const run of data.runs) if (run.repo) runs.set(run.repo, (runs.get(run.repo) ?? 0) + 1)
-  const keys = top.some((g) => g.repo && byRoot.has(g.repo) && (canGo.get(g.repo) ?? 0) > 0)
   return (
     <SettingsGroup id="disk-repos" title="By project" about={repos.length > top.length ? `The ${top.length} largest of ${repos.length}.` : undefined}>
       <ul aria-labelledby="disk-repos-title" className="m-0 list-none p-0">
@@ -202,7 +203,7 @@ function Projects({ data, view, byRoot, onCompact }: { data: StorageData; view: 
               of={g.total / top[0].total}
               size={view.humanBytes(g.total)}
               end={
-                !keys ? undefined : project && free > 0 ? (
+                project && free > 0 ? (
                   <Button variant="ghost" size="sm" aria-label={`Compact ${g.name}`} onClick={() => onCompact({ project })}>
                     Compact
                   </Button>
@@ -256,7 +257,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
       about={
         home && (
           <span className="flex items-center gap-1">
-            <span className="min-w-0 mono-code wrap-anywhere">{home.path}</span>
+            <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={home.path} /></span>
             <CopyKey text={home.path} what="the path of forge’s data" />
           </span>
         )
@@ -266,7 +267,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
         <ul aria-labelledby="disk-home-title" className="m-0 list-none p-0">
           {view.homeParts(home).map((part) => (
             <li key={part.key} className="flex min-h-9 items-center gap-3 border-b border-rule py-1 last:border-b-0">
-              <span className="min-w-0 flex-1 text-[13px] text-ink">{sentence(part.label)}</span>
+              <span className="min-w-0 flex-1 text-[13px] text-ink">{upper(part.label)}</span>
               <span className="text-[13px] text-ink-strong tabular-nums">{view.humanBytes(part.bytes)}</span>
             </li>
           ))}
@@ -281,8 +282,6 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
     </SettingsGroup>
   )
 }
-
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // CompactSummary is what `forge runs compact --json` reported, in forge-ui's words.
 function CompactSummary({ state, view }: { state: CommandState; view: StorageView }) {

@@ -7,7 +7,7 @@ import { RunLanding, type RunDetail, type Task } from './forge'
 import { useFollow } from './live'
 import { driverOf, type Act } from './next'
 import { allDone } from './status'
-import { ago } from './time'
+import { agoSaid } from './time'
 import { listed, quoted } from './words'
 
 const HARD = ['high', 'medium', 'low']
@@ -123,7 +123,7 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
 // takingOver is what going on says and adds when another session drives the run.
 function takingOver(run: RunDetail): [string, Pick<GoOn, 'take_over'>] {
   const driver = driverOf(run)
-  return driver ? [` ${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true }] : ['', {}]
+  return driver ? [` ${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true }] : ['', {}]
 }
 
 const ALL = '' // every task of a group, where one is picked
@@ -169,7 +169,7 @@ export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn;
     go: {},
     choice: {
       label: 'Go on with the run from here',
-      hint: `${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
+      hint: `${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
       apply: (request, on) => (on ? ({ ...request, go_on: true, take_over: true } as CommandRequest) : request),
     },
   }

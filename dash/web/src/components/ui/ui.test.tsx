@@ -1,7 +1,8 @@
 // The shadcn parts in the Forge look (D2): their variants, and what each says to a screen reader.
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { AlertDialog, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogTitle } from './alert-dialog'
 import { Badge } from './badge'
 import { Button } from './button'
 import {
@@ -281,6 +282,37 @@ describe('DropdownMenu', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Theme' }))
     expect(await screen.findByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
+  })
+})
+
+describe('AlertDialog', () => {
+  const question = (variant: 'default' | 'destructive') => (
+    <AlertDialog open>
+      <AlertDialogContent>
+        <AlertDialogBody>
+          <AlertDialogTitle>Go on?</AlertDialogTitle>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <Button variant={variant}>Go on</Button>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+
+  it('gives the keyboard to its main key, but to Cancel where that takes something away', async () => {
+    const { unmount } = render(question('default'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Go on' })).toHaveFocus())
+    unmount()
+    render(question('destructive'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus())
+  })
+
+  it('takes no Enter that is held down since it opened', () => {
+    render(question('default'))
+    const main = screen.getByRole('button', { name: 'Go on' })
+    expect(fireEvent.keyDown(main, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(main, { key: 'Enter' })).toBe(true)
   })
 })
 

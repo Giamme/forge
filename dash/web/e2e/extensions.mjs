@@ -436,7 +436,7 @@ try {
   await page.getByRole('textbox', { name: 'E2E token' }).fill('e2e-s3cr3t')
   if (shots) await page.screenshot({ path: join(shots, 'extension-secret.png') })
   await page.getByRole('button', { name: 'Keep it' }).click()
-  await secrets.getByText(/^kept · sent in Authorization/).waitFor({ timeout: 10_000 })
+  await secrets.getByText(/^Kept · sent in Authorization/).waitFor({ timeout: 10_000 })
   const secretsFile = join(dirs.state, 'forge', 'dash', 'extensions', 'starter', 'secrets.json')
   const listedSecret = JSON.stringify((await app('GET', '/app/extensions')).body)
   if (!existsSync(secretsFile) || !readFileSync(secretsFile, 'utf8').includes('e2e-s3cr3t')) fail(`the secret is not in ${secretsFile}`)
@@ -1135,7 +1135,7 @@ try {
   // beside the app's.
   const before = await page.evaluate(() => window.location.hash)
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Workspaces' }).click()
-  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('region', { name: 'From extensions' })
+  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('group', { name: 'From extensions' })
   await fromExtensions.getByRole('link', { name: /Starter side by side/ }).click({ timeout: 10_000 })
   const laidOut = await page
     .waitForFunction(() => document.querySelector('iframe[title="Starter runs, Starter"]') && document.querySelector('[data-slot=runs-panel]'), null, { timeout: 10_000 })
@@ -1495,6 +1495,24 @@ async function appStarter(page, axeIn, shots) {
   const redone = await holds('How it ships', '# How it ships')
   if (code !== 0 || !listed || !undone || !redone) fail(`the app starter's tool: exit ${code}, listed ${listed} (${await rows()}), undone ${undone}, redone ${redone}: ${answer}`)
   else step('a note an AI writes with its tool shows on the page, which takes it back and writes it again')
+
+  // Without the room for all its words the header stays one row: the words give way, and each key keeps its name.
+  const size = page.viewportSize()
+  const heads = []
+  for (const width of [900, 640, 480]) {
+    await page.setViewportSize({ width, height: size.height })
+    await page.waitForTimeout(300)
+    heads.push(
+      await page.evaluate(() => {
+        const row = document.querySelector('[data-slot=page-header] > [data-window-drag]')
+        return row.scrollWidth <= row.clientWidth + 1 && row.clientHeight < 60
+      }),
+    )
+  }
+  const keyed = await page.getByRole('button', { name: 'New note', exact: true }).isVisible()
+  await page.setViewportSize(size)
+  if (heads.includes(false) || !keyed) fail(`the header of an extension's page in a narrow window: one row ${heads}, its key ${keyed}`)
+  else step('in a window of 900, 640 and 480 pixels the header of an extension stays one row, with its keys')
 
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)

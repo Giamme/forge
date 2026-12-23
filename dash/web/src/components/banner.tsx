@@ -17,7 +17,7 @@ export function Banner({ lamp, title, action, tone = 'plain', className, childre
       data-slot="banner"
       data-tone={tone}
       className={cn(
-        'flex items-center gap-2 rounded-md border px-3 py-[9px] text-body text-ink',
+        'flex items-center gap-2 rounded-md border px-3 py-[9px] text-body text-ink select-text',
         tone === 'warn' ? 'border-warn-rule bg-warn-wash' : 'border-rule-2 bg-module-2',
         className,
       )}

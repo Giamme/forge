@@ -4,23 +4,40 @@
 import { useMemo, useRef, useState, type RefObject } from 'react'
 import { Autocomplete } from '@base-ui/react/autocomplete'
 import { Icon } from '@/components/icons'
+import { Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { lands, panelGroups, partShown, type PanelGroup } from './add-panel'
+import { SHORT, WORDS } from './head-room'
 import { describe } from './keys'
 import type { PanelDef } from './panels'
 import { isExtensionPanel } from './registry'
 import type { WorkbenchStore } from './store'
 
-export function AddPanel({ store }: { store: WorkbenchStore }) {
+// PanelKey is the page header's key for panels: Add panel, or on a locked page the word that it is locked, which unlocks
+// it. A page that holds no panels has no such key.
+export function PanelKey({ store }: { store: WorkbenchStore }) {
+  if (!store.holdsPanels()) return null
+  if (!store.locked()) return <AddPanel store={store} />
+  return (
+    <Tip label="Nothing on this page moves. Unlock it">
+      <Button variant="ghost" size="sm" className={SHORT} aria-label="Locked: unlock this page" onClick={() => store.setLocked(false)}>
+        <Icon name="lock" size={13} />
+        <span className={WORDS}>Locked</span>
+      </Button>
+    </Tip>
+  )
+}
+
+function AddPanel({ store }: { store: WorkbenchStore }) {
   return (
     <Popover open={store.adding} onOpenChange={(open) => store.setAdding(open)}>
       <Tip label="Add a panel to this page">
-        <PopoverTrigger render={<Button variant="ghost" size="sm" disabled={!store.canAddPanel()} />}>
+        <PopoverTrigger render={<Button variant="ghost" size="sm" className={SHORT} />}>
           <Icon name="plus" size={13} />
-          Add panel
+          <span className={WORDS}>Add panel</span>
         </PopoverTrigger>
       </Tip>
       <PanelPicker store={store} onDone={() => store.setAdding(false)} />
@@ -87,7 +104,7 @@ function Panels({ store, onDone }: { store: WorkbenchStore; onDone: () => void }
       </div>
       <div className="min-h-0 flex-[0_1_auto] overflow-y-auto overscroll-contain">
         <Autocomplete.Empty>
-          <p className="m-0 px-3 py-4 text-body text-muted-foreground">{addable.length ? `No panel matches “${query.trim()}”.` : 'Every panel is on this page.'}</p>
+          <Say>{addable.length ? `No panel matches “${query.trim()}”.` : 'Every panel is on this page.'}</Say>
         </Autocomplete.Empty>
         <Autocomplete.List className="pb-1.5">
           {(group: PanelGroup) => (
@@ -101,7 +118,7 @@ function Panels({ store, onDone }: { store: WorkbenchStore; onDone: () => void }
                       key={def.id}
                       value={def}
                       onClick={(event) => add(def, event.ctrlKey || event.metaKey)}
-                      className="flex cursor-pointer items-start gap-2.5 px-3 py-1.5 outline-none select-none data-highlighted:tile-on"
+                      className="mx-1.5 flex cursor-pointer items-start gap-2.5 rounded-key px-1.5 py-1.5 outline-none select-none data-highlighted:bg-key-hover"
                     >
                       <Icon name={def.icon} size={15} className="mt-0.5 flex-none text-muted-foreground" />
                       <span className="flex min-w-0 flex-1 flex-col">
