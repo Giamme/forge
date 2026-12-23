@@ -128,8 +128,8 @@ function actions() {
   return [
     { id: 'undo', title: undo ? `Undo: ${undo.title}` : 'Undo', icon: 'undo', disabled: !undo },
     { id: 'redo', title: redo ? `Redo: ${redo.title}` : 'Redo', icon: 'redo', disabled: !redo },
-    ...(reading ? [{ id: 'keep', title: 'Keep it as a script', icon: 'file-plus', label: 'Keep as a script', primary: true, disabled: locked }] : []),
-    { id: 'new', title: 'New script', icon: 'plus', label: 'New script', primary: !doc && !reading, disabled: locked },
+    ...(reading ? [{ id: 'keep', title: 'Keep it as a script', icon: 'file-plus', label: 'Keep as a script', disabled: locked }] : []),
+    { id: 'new', title: 'New script', icon: 'plus', label: 'New script', disabled: locked },
   ]
 }
 
