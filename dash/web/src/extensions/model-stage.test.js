@@ -23,11 +23,11 @@ afterEach(() => vi.unstubAllGlobals())
 
 // opened is a model in the view of a machine: frame(ms) has the browser come round after so long, still(ms) lets it come
 // round until the view asks for no more, and drew() is what was drawn since it was asked last.
-async function opened({ soft = false, webgl = true } = {}) {
+async function opened({ soft = false, webgl = true, files = {} } = {}) {
   let [now, asked, log] = [0, [], []]
   vi.stubGlobal('requestAnimationFrame', (run) => asked.push(run))
   vi.stubGlobal('cancelAnimationFrame', () => {})
-  const lab = project({ 'models/lamp/scene.json': JSON.stringify(LAMP) })
+  const lab = project({ 'models/lamp/scene.json': JSON.stringify(LAMP), ...files })
   serve(lab)
   Object.assign(lab.bridge, { worker })
   const studio = new Studio(lab.bridge)
@@ -76,7 +76,7 @@ async function opened({ soft = false, webgl = true } = {}) {
     log = []
     return was
   }
-  return { studio, stage, painter, frame, still, drew }
+  return { studio, stage, painter, lab, frame, still, drew }
 }
 const finer = (list) => list.filter((one) => one === 'finer').length
 
@@ -303,4 +303,59 @@ it('stands still while the painter has other pictures to take, and is as the mod
   stage.rest(false)
   still()
   expect(drew().slice(0, 2)).toEqual(['whole', 'finer'])
+})
+
+it('shows a picture on all that is made of its material once it has come, and another once its file has changed', async () => {
+  vi.stubGlobal('createImageBitmap', async ({ size }) => ({ width: size }))
+  const crate = { forge_model: 1, materials: { Oak: { map: 'art/oak.png' } }, objects: [{ name: 'Lid', shape: 'box', material: 'Oak' }, { name: 'Side', shape: 'box', material: 'Oak' }] }
+  const { studio, stage, lab, still } = await opened({ files: { 'models/crate/scene.json': JSON.stringify(crate), 'art/oak.png': 'one', 'art/ash.png': 'one' } })
+  await studio.open('models/crate')
+  await studio.builder.ready(studio.scene)
+  const look = (name) => stage.world.nodes.get(name)[0].mesh.material
+  const shows = () => (still(), ['Lid', 'Side'].map((name) => look(name).map?.image.width ?? null))
+  // comes waits until the view has something new to draw, by itself.
+  const comes = () => vi.waitFor(() => expect(stage.frame).toBeTruthy())
+  expect(shows()).toEqual([null, null])
+  const { version } = look('Lid')
+  await comes()
+  expect(shows()).toEqual([3, 3])
+  expect(look('Lid').version).toBeGreaterThan(version) // it is drawn by another program now
+  lab.put('art/ash.png', 'of nothing here')
+  await studio.reload()
+  expect(stage.dirty).toBe(false)
+  // The one before stands until the new one is there, so that nothing goes white for a moment.
+  lab.put('art/oak.png', 'another')
+  await studio.reload()
+  expect(shows()).toEqual([3, 3])
+  await comes()
+  expect(shows()).toEqual([7, 7])
+  await lab.bridge.files.remove({ folder: '.', path: 'art/oak.png' })
+  await studio.reload()
+  still()
+  await comes()
+  expect(shows()).toEqual([null, null])
+  lab.put('art/oak.png', 'it is back')
+  await studio.reload()
+  still()
+  await comes()
+  expect(shows()).toEqual([10, 10])
+})
+
+it('shows a picture as it was saved last, though it was saved again while it was read', async () => {
+  vi.stubGlobal('createImageBitmap', async ({ size }) => ({ width: size }))
+  const crate = { forge_model: 1, materials: { Oak: { map: 'art/oak.png' } }, objects: [{ name: 'Lid', shape: 'box', material: 'Oak' }] }
+  const { studio, stage, lab, still } = await opened({ files: { 'models/crate/scene.json': JSON.stringify(crate), 'art/oak.png': 'one' } })
+  const { pictures } = studio
+  const { bytesOf } = pictures
+  let late = null
+  pictures.bytesOf = async (path) => {
+    const bytes = await bytesOf(path)
+    if (!late) await (late = (lab.put('art/oak.png', 'another'), studio.reload()))
+    return bytes
+  }
+  await studio.open('models/crate')
+  await vi.waitFor(() => {
+    still()
+    expect(stage.world.nodes.get('Lid')[0].mesh.material.map?.image.width).toBe(7)
+  })
 })

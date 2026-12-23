@@ -39,12 +39,15 @@ the timeline, or record: move the time, move the part. A model can have many cli
 it plays them while the pointer rests on its picture.
 
 **Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
-A 3D file comes in one piece. Take it apart, and each of its parts is an object that you can move, recolour or leave
-out; its paint is a material of the model, and a change of it is on all that has it; and the movements it has are clips
-in your timeline, mostly in the few keys that somebody drew them with.
+Many downloads are several files, a `.gltf` with its `.bin` or an `.obj` with its `.mtl`, and pictures beside them: open
+the folder that they lie in, or drop them all together. A 3D file comes in one piece. Take it apart, and each of its
+parts is an object that you can move, recolour or leave out; its paint is a material of the model, and a change of it is
+on all that has it; and the movements it has are clips in your timeline, mostly in the few keys that somebody drew them
+with.
 
 **Look at any 3D file of the project.** The first page shows them all. A press opens one as it is, with its parts, its
 materials and its movements, and writes nothing. "Make a model of it" makes one of its parts, for you to go on with.
+Save a file or a picture again in another program, and Model shows it as it is now. What of it is missing, it says.
 
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
 millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
@@ -150,7 +153,7 @@ not read, the page shows the line where it stops, and goes back to the last text
 - Its films are short and silent: one turn of a movement, or once round the model. For a longer one, with cuts and sound,
   open the `.glb` in Blender.
 - Of a 3D file it takes the bodies, their materials, the lights and cameras, and how the parts move. Bones, bodies that
-  change their form, points and lines stay behind, and it says so. A file packed with Draco it does not read.
+  change their form, points and lines stay behind, and it says so. So do pictures in the form of a graphics card (KTX2).
 - It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
 - It needs WebGL 2, which every browser of today has. Without it, it says so, and the files stay as they are.
 
@@ -164,11 +167,11 @@ below:
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
 | `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
 | `anim/` | Where everything is at a moment of a clip, and the ready movements |
-| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, the parts of a file (`apart.js`) and its movements (`moves.js`) |
+| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |
-| `vendor/` | three.js, Manifold and earcut |
+| `vendor/` | three.js, Manifold, earcut and the decoder of Draco |
 
 `index.html` is the page and `background.html` runs unseen: it answers the tools, and says on which runs and projects a
 piece shows (`pieces.html`).
@@ -191,8 +194,12 @@ What holds it together:
 - **It is there at once.** The small pictures of the first page are kept (`album.js`), those of the starters for all
   projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`). The
   programs that it made for one picture stay for the next (`programs.js`), and it makes them beside the page where it can.
-- **Joining runs beside the page** (`worker.js`), so that a hand is never held up. Of several orders for one object only
-  the last counts.
+- **Joining runs beside the page** (`geo/worker.js`), so that a hand is never held up. Of several orders for one object
+  only the last counts. What takes long with a file that comes in is done beside the page as well (`in/worker.js`): the
+  text of a large `.obj`, and bodies that are packed with Draco.
+- **What was read is let go of again.** Files that others made can be large, and a project can have hundreds: those that
+  nobody asked for the longest go once they take more than some 200 MB (`Shelf` in `files.js`), and are read again when
+  somebody does. What the open model is made of stays.
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were
   (`studio.went`).
 

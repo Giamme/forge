@@ -1,5 +1,6 @@
 // album.js: small pictures that are kept in the extension's store, so that a page of them is there at once and nothing
 // is drawn that was drawn before. They can all be drawn again: what does not fit goes.
+import { filesOf } from '../doc/scene.js'
 import { soon } from './soon.js'
 
 // keyFor says what a kept picture is of: a file as it was changed last, on the ground of a theme.
@@ -15,7 +16,23 @@ function written(canvas) {
 }
 
 // leftOf goes with a picture of which not all is seen: what of its file does not read.
-export const leftOf = ([first, ...more]) => (first ? { left: `${first.where}: ${first.message}${more.length ? `, and ${more.length} more` : ''}` } : {})
+const leftOf = ([first, ...more]) => (first ? { left: `${first.where}: ${first.message}${more.length ? `, and ${more.length} more` : ''}` } : {})
+
+// drawn takes a picture for an album: read gives { scene, problems }, and small draws the scene as an image. With it goes
+// of which files it is, as they were before they were read (Library.which), and so whether it still shows what is there:
+// shelf gives the Shelf that small reads from, which knows what they name beside them. wrong is why there is none.
+export async function drawn(key, { read, small, library, shelf }) {
+  const { now } = library
+  const made = { key, of: {} }
+  try {
+    const { partsOf } = await shelf()
+    const { scene, problems } = await read()
+    const { problems: more = [], ...image } = await small(scene).catch((error) => ({ wrong: error.message }))
+    return { ...made, ...image, ...leftOf([...problems, ...more]), of: library.which(filesOf(scene).flatMap(partsOf), now) }
+  } catch (error) {
+    return { ...made, wrong: error.message }
+  }
+}
 
 const ROOM = 900_000 // letters that the pictures of one album take
 

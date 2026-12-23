@@ -100,11 +100,11 @@ const ALSO = {
 // a lamp may stand in its own bulb.
 export const isBright = (look) => look.transmission > 0.5 || look.opacity < 0.5 || (!!look.emissive && look.emissive !== '#000000' && look.emissiveIntensity !== 0)
 
-// linear is a colour as three numbers of light, as a graphics card reckons with them.
+// lit is one of a colour's three numbers, from 0 to 1, as a part of light, as a graphics card reckons with it.
+export const lit = (n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+
+// linear is a colour as three such numbers.
 export function linear(colour) {
   const n = parseInt(colour.slice(1), 16)
-  return [n >> 16, (n >> 8) & 255, n & 255].map((c) => {
-    const s = c / 255
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  })
+  return [n >> 16, (n >> 8) & 255, n & 255].map((c) => lit(c / 255))
 }
