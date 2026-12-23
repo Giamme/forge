@@ -895,6 +895,10 @@ One run of each setup per task.
 - **Where points are left.** Plain leaves 5 points on the large changes and 16 on the web projects, and no setup scores
   above it on either. On the security tasks it leaves 50. So iteration 29 goes for the holes below, and two kinds of task
   join the loop that no setup has been measured on: [short requests and small servers](#how-it-is-measured).
+- **On the web projects there is next to nothing to win either.** The 12 of the first held-out set are open, so their runs
+  can be compared. Plain scores 82.1 there. The best run that any setup ever made of each project, out of 5 to 12, averages
+  85.8. A setup that always had its best day would lead by 3.7 points, and these comparisons have had errors of 1 to 5. So a
+  lead can only show on the security tasks. On the other two parts the aim is to be level for less.
 
 **Conditions.** As written down, with two exceptions. From 00:27:28 to 00:29:41 UTC on 23 December a trial of one of the
 harness's tools ran beside the large changes by mistake, one session with a few small tests. At 01:17 the machine restarted
