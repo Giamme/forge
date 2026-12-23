@@ -167,11 +167,14 @@ func Run(ctx context.Context, cfg Config) error {
 		models = filepath.Join(dir, "models")
 	}
 	var listens atomic.Int64 // the app's own port, known further down
+	var names atomic.Value   // and the word for the names of extensions' pages (internal/server/names.go)
+	names.Store("")
 	installed, note := extensions.Open(extensions.Options{
 		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
 		BuiltIn: extensions.BuiltInFS(),
 		Drafts:  extensions.DraftsDir(settings.Path()), Skill: skills.Extension(),
 		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+		Names:   func() string { return names.Load().(string) },
 		Models:  models,
 		ModelsChanged: func(states []extensions.ModelState) {
 			hub.Publish(server.ModelsTopic, map[string]any{"models": states})
@@ -286,6 +289,8 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	listens.Store(int64(port))
+	named, word := server.ListenNames(port)
+	names.Store(word)
 	srv := server.New(server.Options{
 		Token:       cfg.Token,
 		Port:        port,
@@ -343,6 +348,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Clipboard:  copyToClipboard,
 		ThemesDir:  themes.Dir(settings.Path()),
 		Extensions: installed,
+		Names:      word,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -378,6 +384,13 @@ func Run(ctx context.Context, cfg Config) error {
 	}()
 	served := make(chan error, 1)
 	go func() { served <- httpServer.Serve(listener) }()
+	if named != nil {
+		go func() {
+			if err := httpServer.Serve(named); !errors.Is(err, http.ErrServerClosed) {
+				logger.Printf("the pages of extensions lost their names: %v", err)
+			}
+		}()
+	}
 
 	address := "http://" + server.Host + ":" + strconv.Itoa(port) + "/"
 	// The launcher waits for this line; it never carries the token.

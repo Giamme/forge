@@ -229,6 +229,88 @@ describe('following the folder', () => {
   })
 })
 
+describe('a change that the files do not get', () => {
+  const FULL = Object.assign(new Error('it could not be written: the disk is full'), { kind: 'unavailable' })
+  const cart = (draft) => {
+    draft.write('frames/cart.html', HOME.replace('Home', 'Cart'))
+    draft.addFrame({ id: 'cart', title: 'Cart', file: 'frames/cart.html', x: 0, y: 900, width: 1280, height: 800 })
+  }
+  const move = (draft) => draft.set('home', { x: 40 })
+  const ids = () => board.frames.map(({ id }) => id)
+  let write
+  // refuse has the disk refuse the files whose path fits.
+  const refuse = (which) => {
+    ;({ write } = project.bridge.files)
+    project.bridge.files.write = async (what) => {
+      if (which.test(what.path)) throw FULL
+      return write(what)
+    }
+  }
+  const room = () => (project.bridge.files.write = write)
+
+  it('is taken back: the board says what its files say, and the same change can be made again', async () => {
+    refuse(/./)
+    await expect(board.change('Say it', 'Claude', say('Bags'))).rejects.toThrow('the disk is full')
+    expect([title(), board.steps.list]).toEqual(['Home', []])
+    await expect(board.change('New frame', 'Claude', cart)).rejects.toThrow('the disk is full')
+    expect([ids(), board.text('frames/cart.html')]).toEqual([['home', 'phone'], null])
+    room()
+    await board.change('Move it', 'You', move)
+    expect(project.text('shop/board.json')).not.toContain('cart')
+    await board.change('Say it', 'Claude', say('Bags'))
+    expect(project.text('shop/frames/home.html')).toContain('<h1>Bags</h1>')
+    await board.change('New frame', 'Claude', cart)
+    expect(ids()).toEqual(['home', 'phone', 'cart'])
+    expect(board.steps.list.map((step) => step.title)).toEqual(['Move it', 'Say it', 'New frame'])
+  })
+
+  it('keeps what did get there, as a step that can be taken back', async () => {
+    refuse(/board\.json/)
+    await expect(board.change('New frame', 'You', cart)).rejects.toThrow('the disk is full')
+    room()
+    expect([ids(), project.text('shop/frames/cart.html')]).toEqual([['home', 'phone'], HOME.replace('Home', 'Cart')])
+    await board.undo()
+    expect(project.text('shop/frames/cart.html')).toBeNull()
+  })
+
+  it('takes along only what was made at the same place on top of it', async () => {
+    refuse(/./)
+    const all = [['Say it', say('Bags')], ['Say more', say('Bags and more')], ['Move it', move]].map(([name, work]) => {
+      const draft = board.draft()
+      work(draft)
+      return board.commit(draft, { title: name, by: 'You' }).saved
+    })
+    const first = all[0].catch((error) => {
+      room()
+      throw error
+    })
+    expect((await Promise.allSettled([first, ...all.slice(1)])).map(({ status, reason }) => reason?.message ?? status)).toEqual([FULL.message, FULL.message, 'fulfilled'])
+    expect([title(), board.frames[0].x]).toEqual(['Home', 40])
+    expect(project.text('shop/frames/home.html')).toBe(HOME)
+  })
+
+  it('stays undone, or done, as it was', async () => {
+    await board.change('Say it', 'You', say('Bags'))
+    refuse(/./)
+    await expect(board.undo()).rejects.toThrow('the disk is full')
+    expect([title(), board.undoes?.title]).toEqual(['Bags', 'Say it'])
+    room()
+    await board.undo()
+    expect([title(), project.text('shop/frames/home.html')]).toEqual(['Home', HOME])
+  })
+
+  it('brings a picture back that was to leave with it', async () => {
+    refuse(/./)
+    const leaves = (draft) => {
+      say('No logo')(draft)
+      draft.gone.push('assets/logo.png')
+    }
+    await expect(board.change('Take the logo away', 'You', leaves)).rejects.toThrow('the disk is full')
+    expect([board.assets.map(({ path }) => path), board.steps.list]).toEqual([['assets/logo.png'], []])
+    expect(project.paths()).toContain('shop/assets/logo.png')
+  })
+})
+
 describe('a hand on the board', () => {
   const lead = HOME.replace('Hello', 'Hello there')
   const both = lead.replace('>Home<', '>Welcome<')

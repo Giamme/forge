@@ -67,6 +67,18 @@ describe('Socket', () => {
     expect(socket.lastEvent('status')).toEqual({ n: 1 })
   })
 
+  it('keeps which app the page came from, beside the one that answers now', () => {
+    const socket = start()
+    last().open()
+    last().deliver({ type: 'hello', data: { build: 'one' } })
+    last().drop()
+    vi.advanceTimersByTime(10)
+    last().open()
+    last().deliver({ type: 'hello', data: { build: 'two' } })
+    expect(socket.came).toEqual({ build: 'one' })
+    expect(socket.hello).toEqual({ build: 'two' })
+  })
+
   it('gives a new handler the last event at once', () => {
     const socket = start()
     socket.subscribe('status', () => {})

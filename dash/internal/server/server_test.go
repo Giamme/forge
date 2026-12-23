@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -550,6 +551,38 @@ func TestListenFallsBackToAFreePortAndStaysOnLoopback(t *testing.T) {
 	addr := listener.Addr().(*net.TCPAddr)
 	if addr.Port == busy || !addr.IP.IsLoopback() || addr.IP.String() != "127.0.0.1" {
 		t.Fatalf("listening on %s", addr)
+	}
+}
+
+// A page's browser may write all of a request before it listens. Cut off meanwhile, it would hear of a broken connection.
+func TestASenderOfTooMuchHearsSo(t *testing.T) {
+	f := newFixture(t, nil)
+	conn, err := net.Dial("tcp", "127.0.0.1:"+strconv.Itoa(f.port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	head := "PUT /app/prefs/theme HTTP/1.1\r\nHost: 127.0.0.1:" + strconv.Itoa(f.port) + "\r\n" + TokenHeader + ": " + token +
+		"\r\nContent-Type: application/json\r\nContent-Length: "
+	much := `"` + strings.Repeat("x", 24<<20) + `"`
+	if _, err := io.WriteString(conn, head+strconv.Itoa(len(much))+"\r\n\r\n"+much); err != nil {
+		t.Fatalf("cut off while it wrote: %v", err)
+	}
+	reader := bufio.NewReader(conn)
+	response, err := http.ReadResponse(reader, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	said, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(string(said), "too large") {
+		t.Fatalf("%d %s", response.StatusCode, said)
+	}
+	// The same connection takes the next request, with time of its own.
+	if _, err := io.WriteString(conn, head+"6\r\n\r\n\"dark\""); err != nil {
+		t.Fatal(err)
+	}
+	if response, err = http.ReadResponse(reader, nil); err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("the next request: %+v %v", response, err)
 	}
 }
 

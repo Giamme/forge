@@ -127,6 +127,9 @@ type Extension struct {
 	// Frame is the address its panels' pages are under while it is on: /ext/<id>/<key>/, where the key
 	// is 32 random bytes, new at each start of the app, that open this extension's files and nothing else.
 	Frame string `json:"frame,omitempty"`
+	// Host is the name its pages may have for themselves, http://<host>.localhost with the app's port, while it is on:
+	// two extensions never share one (internal/server/names.go).
+	Host string `json:"host,omitempty"`
 	// Settings are its settings in effect, while it is on; Runtime what went wrong since its files last changed or the
 	// app started: the calls the broker refused, and its pages' script errors, newest first.
 	Settings map[string]any `json:"settings,omitempty"`
@@ -156,6 +159,8 @@ type List struct {
 	Dir        string      `json:"dir"`
 	Project    string      `json:"project,omitempty"`
 	Extensions []Extension `json:"extensions"`
+	// Names is what the app's page checks before the pages of extensions go by their Host; "" when they may not.
+	Names string `json:"names,omitempty"`
 }
 
 // Options configure a Manager.
@@ -165,6 +170,8 @@ type Options struct {
 	BuiltIn fs.FS  // the built-in extensions, one folder each; nil for none
 	// Publish, when set, is told the list (without a project) whenever it changes.
 	Publish func(List)
+	// Names, when set, gives the list its Names.
+	Names func() string
 	// FilesChanged, when set, is told what came, changed or went in a folder an extension watches
 	// (files.watch); nil: files.watch is unavailable.
 	FilesChanged func(FilesChange)
@@ -361,7 +368,11 @@ func (m *Manager) Folder() string { return m.opts.Dir }
 func (m *Manager) List(project string) List {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return List{Dir: m.opts.Dir, Project: project, Extensions: m.scan(project)}
+	list := List{Dir: m.opts.Dir, Project: project, Extensions: m.scan(project)}
+	if m.opts.Names != nil {
+		list.Names = m.opts.Names()
+	}
+	return list
 }
 
 // Find is the extension with key, among those List(project) finds.
@@ -682,6 +693,7 @@ func (m *Manager) track(found []Extension, project string) {
 			m.keys[e.Key] = key
 		}
 		e.Frame = "/ext/" + e.ID + "/" + key + "/"
+		e.Host = "x-" + e.ID + "-" + keyMark(e.Key) // x-: an id may begin as names in another script do, with xn--
 		m.live[key] = *e
 	}
 	for key, e := range m.live {

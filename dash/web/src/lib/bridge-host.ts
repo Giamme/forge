@@ -8,6 +8,8 @@
 // The other way round, ask sends the frame a request of the app's (REQUESTS: a live tool's call, a
 // slot's marks), which the page's kit answers over the same port. What the frame calls while it answers
 // one, naming it (for), works in that request's scope: the project the AI works in.
+// @ts-expect-error -- plain JavaScript, the kit's own: a page asks the same before it sends
+import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
 import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 
@@ -60,6 +62,9 @@ export interface HostOptions {
 }
 
 const encoder = new TextEncoder()
+
+// unfit is why a value a page sent is not to be written as JSON, kept or handed on; '' when it is fit for that.
+const unfit = (value: unknown) => (unfitFor as (value: unknown, limits: typeof LIMITS) => 'large' | 'deep' | '')(value, LIMITS)
 
 // sizeOf is a message's size in bytes, as JSON; Infinity when it does not turn into JSON.
 export function sizeOf(value: unknown): number {
@@ -227,7 +232,13 @@ export class BridgeHost {
       return
     }
     const carried = carriedBy(method, params as Params)
-    if (sizeOf(carried ? { ...message, params: { ...params, [carried]: null } } : message) > LIMITS.message) {
+    const told = carried ? { ...params, [carried]: null } : params
+    const why = unfit(told)
+    if (why === 'deep') {
+      this.refuse(id, method, 'invalid', `the parameters of a ${method.slice(0, 64)} call nest over ${LIMITS.depth} levels deep`)
+      return
+    }
+    if (why || sizeOf({ id, method, params: told }) > LIMITS.message) {
       this.refuse(id, method, 'too_large', `a ${method.slice(0, 64)} call over 1 MB`)
       return
     }
@@ -274,7 +285,9 @@ export class BridgeHost {
     const asked = this.asked.get(id)
     if (!asked) return
     if (!('error' in message)) {
-      asked.resolve(message.result)
+      const why = unfit(message.result)
+      if (why) asked.reject(new BridgeError('invalid', why === 'deep' ? `the page's answer nests over ${LIMITS.depth} levels deep` : "the page's answer holds too much"))
+      else asked.resolve(message.result)
       return
     }
     const error = (message.error && typeof message.error === 'object' ? message.error : {}) as { message?: unknown; data?: { kind?: unknown } }

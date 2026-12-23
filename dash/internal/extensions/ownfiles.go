@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 const (
@@ -41,7 +43,7 @@ func (m *Manager) ownRoot(e Extension, write bool) (string, *CallError) {
 	dir := filepath.Join(m.dataDir(e), ownFolder)
 	if write {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
-			return "", callError(KindUnavailable, "the folder of its own files could not be made: %v", err)
+			return "", callError(KindUnavailable, "the folder of its own files could not be made: %s", paths.Reason(err))
 		}
 	}
 	real, err := filepath.EvalSymlinks(dir)
@@ -51,7 +53,7 @@ func (m *Manager) ownRoot(e Extension, write bool) (string, *CallError) {
 		return "", cerr
 	}
 	if err != nil {
-		return "", callError(KindUnavailable, "the folder of its own files could not be opened: %v", err)
+		return "", callError(KindUnavailable, "the folder of its own files could not be opened: %s", paths.Reason(err))
 	}
 	return real, nil
 }

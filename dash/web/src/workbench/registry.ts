@@ -19,6 +19,7 @@ export interface ExtensionPanelDef extends PanelDef {
   extension: string // the extension's id
   panel: string // the panel's id inside the extension
   src?: string // its page's address under the extension's frame key (/ext/<id>/<key>/<page>), while it is on
+  host?: string // the name that page may come from (lib/frame-names.ts)
   extensionName?: string // the extension's name, for the frame's title
   extensionKey?: string // the extension's key (where it was found): whose frame a bridge serves
   rail?: boolean // the manifest's panels[].rail: listed under its extension in the Extensions sidebar

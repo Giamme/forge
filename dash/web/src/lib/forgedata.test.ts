@@ -447,6 +447,51 @@ describe('ForgeData reads', () => {
     expect(pending).toHaveLength(5)
   })
 
+  // Each answer that is waited for holds one of the browser's six connections.
+  describe('of pages that one has left', () => {
+    function pages() {
+      const { pending, get } = answers()
+      const data = store({ get })
+      const show = (id: string) => {
+        const leave = data.watchRead(`/x/${id}`, () => {})
+        const read = data.read(`/x/${id}`, Detail)
+        return { leave, read }
+      }
+      const waited = () => pending.filter(({ signal }) => !signal.aborted).map(({ path }) => path.slice(3))
+      return { data, pending, show, waited }
+    }
+
+    it('are waited for no more, but for the two newest', async () => {
+      const { data, pending, show, waited } = pages()
+      const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(show)
+      show('e')
+      const other = data.read('/x/other', Detail) // no panel shows it, but somebody waits for it
+      for (const one of [b, a, c, d]) one.leave()
+      await vi.advanceTimersByTimeAsync(300)
+      expect(waited()).toEqual(['c', 'd', 'e', 'other'])
+      pending.forEach(({ signal, reject }) => signal.aborted && reject(signal.reason))
+      await Promise.all([a.read, b.read]) // who asked hears that it is over
+
+      show('c') // comes back to one that is on its way still, and to one that is not
+      show('a')
+      expect(waited()).toEqual(['c', 'd', 'e', 'other', 'a'])
+      pending.forEach(({ path, resolve }) => resolve({ id: path }))
+      await other
+      expect(['a', 'c', 'd', 'e', 'other'].map((id) => data.readState(`/x/${id}`).value)).toEqual(['a', 'c', 'd', 'e', 'other'].map((id) => ({ id: `/x/${id}` })))
+      expect(data.readState('/x/b').loading).toBe(true)
+    })
+
+    it('go on for the next page that shows them too', async () => {
+      const { pending, show, waited } = pages()
+      const before = ['a', 'b', 'c', 'd'].map(show)
+      before.forEach(({ leave }) => leave())
+      show('a')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(waited()).toEqual(['a', 'c', 'd'])
+      expect(pending).toHaveLength(4)
+    })
+  })
+
   it('drops the oldest answers nobody watches past those it keeps', async () => {
     const { pending, get } = answers()
     const data = store({ get, keep: 2 })

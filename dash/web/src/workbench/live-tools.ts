@@ -31,8 +31,13 @@ export function toolCallOf(message: unknown): ToolCallMessage | null {
   return m as ToolCallMessage
 }
 
+export interface ToolReply {
+  content?: unknown
+  error?: { kind: string; message: string }
+}
+
 // answerCall is the background page's answer to a call, or why there is none.
-export async function answerCall(call: ToolCallMessage): Promise<{ content?: unknown; error?: { kind: string; message: string } }> {
+export async function answerCall(call: ToolCallMessage): Promise<ToolReply> {
   const name = listedExtension(call.key)?.name ?? 'the extension'
   const done = atWork({ extension: call.key, by: call.by || 'An AI', title: call.title, changes: !!call.changes })
   const until = Date.now() + call.seconds * 1000

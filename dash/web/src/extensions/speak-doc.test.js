@@ -165,6 +165,43 @@ describe('what a project has to say', () => {
     expect(paths()).not.toContain('voice/words.json')
   })
 
+  it('keeps both words where two are given at the same moment', async () => {
+    const { bridge, steps, put, text } = await start({ 'voice/words.json': '{\n  "nginx": "engine x"\n}\n' })
+    const library = new Library(bridge)
+    // Somebody writes in the list right after it was read, once.
+    const { read } = bridge.files
+    bridge.files.read = async (what) => {
+      const said = await read(what)
+      bridge.files.read = read
+      put('voice/words.json', '{\n  "kubectl": "cube control",\n  "nginx": "engine x"\n}\n')
+      return said
+    }
+    await library.say(steps, 'API', 'A P I', 'You')
+    expect(library.words).toEqual({ API: 'A P I', kubectl: 'cube control', nginx: 'engine x' })
+    expect(JSON.parse(text('voice/words.json'))).toEqual(library.words)
+    await steps.undo()
+    expect(JSON.parse(text('voice/words.json'))).toEqual({ kubectl: 'cube control', nginx: 'engine x' })
+  })
+
+  it('leaves a list alone that does not read as one, and says so', async () => {
+    const { bridge, steps, put, text } = await start({ 'voice/a.md': '# One\n', 'voice/words.json': '' })
+    const library = new Library(bridge)
+    for (const other of ['null', '["hello"]', '3', '{"nginx": "engine x",}']) {
+      put('voice/words.json', other)
+      await library.load()
+      expect(library.scripts).toHaveLength(1)
+      expect([library.words, library.unread]).toEqual([{}, 'voice/words.json does not read as a list of words and how they are said. Put the file right, or delete it.'])
+      await expect(library.say(steps, 'API', 'A P I', 'You')).rejects.toThrow(library.unread)
+      expect(text('voice/words.json')).toBe(other)
+    }
+    put('voice/words.json', '{"nginx": "engine x", "x": 3}')
+    await library.load()
+    expect([library.words, library.unread]).toEqual([{ nginx: 'engine x' }, null])
+    await library.say(steps, 'API', 'A P I', 'You')
+    expect(library.words).toEqual({ API: 'A P I', nginx: 'engine x' })
+    expect(JSON.parse(text('voice/words.json'))).toEqual({ API: 'A P I', nginx: 'engine x', x: 3 })
+  })
+
   it('names files as files are named', () => {
     expect(fileName('  Ünder the hood: part 2 ')).toBe('under-the-hood-part-2')
     expect(fileName('你好')).toBe('script')

@@ -96,6 +96,28 @@ export async function onScreen(element) {
   })
 }
 
+// astray presses something in an extension's page as Chrome does it for a moment while another one comes or goes: the
+// press goes to the app, all of it or, split, its way down alone, and the way up comes to the page.
+export async function astray(page, element, selector, split) {
+  await onScreen(element)
+  const frame = await (await element.elementHandle()).contentFrame()
+  const at = await frame.evaluate((selector) => {
+    const target = document.querySelector(selector)
+    target.scrollIntoView({ block: 'center' })
+    const { x, y, width, height } = target.getBoundingClientRect()
+    return [(x + width / 2) / innerWidth, (y + height / 2) / innerHeight]
+  }, selector)
+  await element.evaluate((frame, { at, types }) => {
+    const { x, y, width, height } = frame.getBoundingClientRect()
+    const place = { clientX: x + at[0] * width, clientY: y + at[1] * height }
+    for (const type of types) frame.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail: 1, ...place }))
+  }, { at, types: split ? ['mousedown'] : ['mousedown', 'mouseup', 'click'] })
+  if (!split) return
+  const { x, y, width, height } = await element.boundingBox()
+  await page.mouse.move(x + at[0] * width, y + at[1] * height)
+  await page.mouse.up()
+}
+
 // drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
 export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
 

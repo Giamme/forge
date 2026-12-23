@@ -40,7 +40,7 @@ export class FakeWebSocket {
   }
 }
 
-// The websocket of an extension's long call (lib/extension-broker.ts longCall): the app answers on it what the
+// The websocket of an extension's long call (lib/extension-broker.ts onSocket): the app answers on it what the
 // request would have answered, so a test gives the one answer, 'POST /app/extensions/call', and finds the call
 // among those of its fetch. Closing it ends the call, as it does in the app.
 class CallSocket {

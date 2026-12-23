@@ -165,6 +165,22 @@ describe('changes that a file does not have yet', () => {
     expect(changes.last).toBeNull()
   })
 
+  it('go on without one that the file does not get', () => {
+    const changes = new Changes()
+    const first = changes.add({ from: TEXT, now: TEXT.replace('one', '1') })
+    const second = changes.add({ from: first.now, now: first.now.replace('two', '2') })
+    const third = changes.add({ from: second.now, now: second.now.replace('1', '1 and a half') })
+    // What the third made of the first is nothing without it. The second is.
+    expect(changes.dropped(first, third.now)).toBe('one\n2\nthree\nfour\n')
+    expect([second, third].map((one) => [did(one), one.lost])).toEqual([[[['two', '2']], false], [[], true]])
+    expect(changes.dropped(second, second.now)).toBe(TEXT)
+    // A file that was to come does not, nor does one go.
+    const made = new Changes()
+    expect(made.dropped(made.add({ from: null, now: TEXT }), TEXT)).toBeNull()
+    expect(made.dropped(made.add({ from: TEXT, now: null }), null)).toBe(TEXT)
+    expect([made.list, made.last]).toEqual([[], null])
+  })
+
   it('may be of a file that comes, or goes', () => {
     const changes = new Changes()
     const made = changes.add({ from: null, now: TEXT })
