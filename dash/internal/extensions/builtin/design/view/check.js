@@ -11,6 +11,12 @@ const TARGET = 24 // px a thing to press is at least, each way (WCAG 2.2, 2.5.8)
 const TINY = 11 // px under which type is hard to read
 
 const round = (n) => Math.round(n * 10) / 10
+// once has some work done one time for each thing it is asked about: in a long list every row asks about all before it.
+const once = (work, done = new Map()) => (of) => {
+  if (!done.has(of)) done.set(of, work(of))
+  return done.get(of)
+}
+const colour = once(rgba)
 const mix = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]))
 const light = (rgb) => {
   const [r, g, b] = rgb.map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4))
@@ -25,26 +31,26 @@ export function contrast(a, b) {
 const holds = (a, b) => a.x <= b.x + 1 && a.y <= b.y + 1 && a.x + a.width >= b.x + b.width - 1 && a.y + a.height >= b.y + b.height - 1
 
 // groundOf is the colour behind the words of an element; null when a picture is there, or something that lies
-// under it without holding it.
-function groundOf(view, key) {
+// under it without holding it. boxOf(el) is the box of an element of the page.
+function groundOf(view, key, boxOf) {
   const layers = []
   const box = view.box(key)
   for (let el = view.el(key); el && el !== view.view; el = el.parentElement) {
     const style = getComputedStyle(el)
     if (style.backgroundImage !== 'none') return null
-    const color = rgba(style.backgroundColor)
+    const color = colour(style.backgroundColor)
     if (color?.[3]) layers.push(color)
     if (color?.[3] === 1) break
     if (/^(absolute|fixed)$/.test(style.position)) return null
     for (let other = el.previousElementSibling; other; other = other.previousElementSibling) {
-      const under = view.keyOf(other) && view.box(view.keyOf(other))
+      const under = boxOf(other)
       if (under && holds(under, box)) return null
     }
   }
   if (layers.at(-1)?.[3] !== 1) {
     const paint = getComputedStyle(view.paint)
     if (paint.backgroundImage !== 'none') return null
-    layers.push(rgba(paint.backgroundColor), rgba(getComputedStyle(view.ground).backgroundColor))
+    layers.push(colour(paint.backgroundColor), colour(getComputedStyle(view.ground).backgroundColor))
   }
   return layers.reduceRight((under, layer) => mix(layer, under), [255, 255, 255])
 }
@@ -61,13 +67,14 @@ const isOff = (node) => value(node, 'disabled') !== null || value(node, 'aria-di
 const CHECKS = {
   words({ view, page, nodes }) {
     const found = []
+    const boxOf = once((el) => (view.keyOf(el) ? view.box(view.keyOf(el)) : null))
     for (const node of nodes) {
       if (!says(page, node) || !isShown(view, node.key) || isOff(node) || (node.parent && isOff(node.parent))) continue
       const style = view.style(node.key)
       const size = parseFloat(style.fontSize)
       if (size < TINY) found.push({ key: node.key, title: `Type of ${round(size)} px`, text: `Under ${TINY} px it is hard to read.`, same: `size ${size}` })
-      const ink = rgba(style.color)
-      const ground = ink?.[3] && groundOf(view, node.key)
+      const ink = colour(style.color)
+      const ground = ink?.[3] && groundOf(view, node.key, boxOf)
       if (!ground) continue
       const got = contrast(mix(ink, ground), ground)
       const least = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700) ? 3 : 4.5

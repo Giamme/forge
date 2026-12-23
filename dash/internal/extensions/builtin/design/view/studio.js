@@ -4,7 +4,7 @@ import { Board, boardsOf, FOLDER, slug } from '../doc/board.js'
 import { hold } from '../doc/box.js'
 import { refreshAll } from '../doc/components.js'
 import { inOrder, nameOf, refOf } from '../doc/edit.js'
-import { inside, isText } from '../doc/markup.js'
+import { elements, inside, isText, texts, wordsOf } from '../doc/markup.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
 import { Elsewhere } from './elsewhere.js'
@@ -356,8 +356,8 @@ export class Studio {
 const clip = (words) => (words.length > 36 ? `${words.slice(0, 35).trimEnd()}…` : words)
 const isSame = (entry, target) => !entry.inline && entry.selector === target.selector && (entry.sheet.path ?? null) === (target.path ?? null)
 
-// editable says that a double click on an element edits its words.
-export const editable = ({ page, node }) => isText(page.text, node)
+// editable says that an element has words to edit: it is a text, or has them beside a drawing, as a button does.
+export const editable = ({ page, node }) => isText(page.text, node) || (wordsOf(page.text, node).length > 0 && !elements(node).some((kid) => texts(page.text, kid)))
 
 // tops are the elements picked in one frame, in their order, without those inside another of them.
 export function tops(items) {

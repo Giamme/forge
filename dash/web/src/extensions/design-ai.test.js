@@ -97,7 +97,7 @@ describe('reading', () => {
   it('calls each element by a selector that finds it, and folds rows of like things', async () => {
     await use('copy', { frame: 'home', element: '.card:nth-of-type(2)', times: 2 })
     const said = await use('read', { frame: 'home' })
-    expect(said).toContain('.bar header "Bag" · not shown')
+    expect(said).toContain('  .bar header · not shown\n    a "Bag" · not shown, type 16/400, leads to cart')
     expect(said).toContain('    .card:nth-of-type(2) div · not shown\n      > .title b "Two" · not shown')
     expect(said).toContain('    .card:nth-of-type(4) "Two" · not shown, like those before it')
     expect(await use('read', { frame: 'home', element: '.go', as: 'html' })).toBe('<button class="go" type="button"><svg viewBox="0 0 1 1"></svg> Go</button>')
@@ -237,7 +237,7 @@ describe('what the person locked', () => {
 
   it('is told to an AI, and kept from its hands', async () => {
     await lock('<header class="bar">', '<header class="bar" data-locked>')
-    expect(await use('read', { frame: 'home' })).toMatch(/\.bar header "Bag" .*, locked,/)
+    expect(await use('read', { frame: 'home' })).toMatch(/\.bar header .*, locked\n/)
     const before = text('frames/home.html')
     const tries = [
       ['change', { changes: [{ element: '.bar', style: { color: 'red' } }] }],

@@ -38,8 +38,8 @@ describe('the words of a file', () => {
 describe('words written on the canvas', () => {
   afterEach(() => document.body.replaceChildren())
 
-  // write opens the words of the element with this id, and gives what a test does with them.
-  async function write(id, body = '<p id="lead">Hello</p>\n    <p id="bag">Your <b>bag</b> today</p>') {
+  // write opens the words of the element with this id, as a press at does, and gives what a test does with them.
+  async function write(id, body = '<p id="lead">Hello</p>\n    <p id="bag">Your <b>bag</b> today</p>', at = null) {
     const made = await studioOf({ home: [body, 'p { color: red; }\n'] })
     const { studio, board, project } = made
     const { view } = drawnFrame(board, 'home')
@@ -48,7 +48,7 @@ describe('words written on the canvas', () => {
     const canvas = { studio, el: document.createElement('div'), world: document.createElement('div'), hostOf: () => view.host }
     const page = board.page(frame.file)
     const key = made.key(id)
-    editWords(canvas, { frame, key, view, page, node: page.node(key), file: frame.file })
+    editWords(canvas, { frame, key, view, page, node: page.node(key), file: frame.file }, at)
     const el = view.el(key)
     // theirs is what an AI writes in the page meanwhile.
     const theirs = async (change) => {
@@ -96,6 +96,50 @@ describe('words written on the canvas', () => {
     await theirs((page) => page.replace('Your <b>bag</b> today', 'All in one'))
     studio.editing.end(true)
     expect(await text()).toContain('<p id="bag">All in one</p>')
+  })
+
+  const BUTTON = '<button id="buy">\n      <svg viewBox="0 0 9 9"><path d="M0 0h9" /></svg>\n      Add to\n      bag\n    </button>'
+
+  it('are those beside the icon of a button', async () => {
+    const { studio, el, text } = await write('buy', BUTTON)
+    const words = el.querySelector('design-words')
+    expect([words.textContent, el.querySelectorAll('svg').length]).toEqual(['Add to bag', 1])
+    words.firstChild.data = 'Add to my bag'
+    studio.editing.end(true)
+    expect(await text()).toContain(BUTTON.replace('Add to\n      bag', 'Add to\n      my bag'))
+    expect(studio.canvas.viewOf('home').root.querySelector('#buy').innerHTML).not.toContain('design-words')
+  })
+
+  it('leave the icon alone when they are deleted, or written in bold', async () => {
+    const one = await write('buy', BUTTON)
+    one.el.querySelector('design-words').textContent = ''
+    one.studio.editing.end(true)
+    expect(await one.text()).toMatch(/<button id="buy">\s*<svg viewBox="0 0 9 9"><path d="M0 0h9" \/><\/svg>\s*<\/button>/)
+    const two = await write('buy', BUTTON)
+    two.el.querySelector('design-words').innerHTML = 'Add <b>now</b>'
+    two.studio.editing.end(true)
+    expect(await two.text()).toContain('</svg>\n      Add <b>now</b>\n    </button>')
+  })
+
+  it('are those a press is on, where a box has some before and after another', async () => {
+    const lines = { 'Loose before ': 10, ' and after': 90 }
+    Range.prototype.getClientRects = function () {
+      const top = lines[this.startContainer.data] ?? lines[this.toString()]
+      return top === undefined ? [] : [{ left: 10, right: 90, top, bottom: top + 20 }]
+    }
+    try {
+      const box = '<div id="box">Loose before <p>In it</p> and after</div>'
+      const { studio, el, text } = await write('box', box, { clientX: 40, clientY: 95 })
+      const words = el.querySelector('design-words')
+      expect(words.textContent).toBe('and after')
+      words.textContent = 'and later'
+      studio.editing.end(true)
+      expect(await text()).toContain('<div id="box">Loose before <p>In it</p> and later</div>')
+      // Beside its words there are none to write.
+      expect((await write('box', box, { clientX: 40, clientY: 55 })).studio.editing).toBeNull()
+    } finally {
+      delete Range.prototype.getClientRects
+    }
   })
 
   it('go with an element that an AI takes away', async () => {

@@ -137,7 +137,6 @@ export class Layers {
     return {
       title: nameOf(page, node),
       icon: iconOf(view, page, node),
-      tone: value(node, 'data-component') ? 'made' : undefined,
       dim: hidden,
       actions: this.studio.readOnly
         ? []
@@ -236,6 +235,7 @@ export class Layers {
     const index = !place.node || where === 'into' || first ? (first ? 0 : Infinity) : elements(holder).indexOf(place.node) + (where === 'after' ? 1 : 0)
     if (place.file === items[0].file && items.some((item) => inside(holder, item.node))) return undefined
     const names = items.length === 1 ? studio.called(items[0]) : `${items.length} things`
+    this.told = '' // what they went into opens, though the same things stay picked
     const picks = (keys) => keys.map((key) => ({ frame: place.frame.id, key }))
     if (place.file !== items[0].file) return carry(studio.canvas, items, { frame: place.frame, parent: holder.key, index }, `Move ${names} to ${place.frame.title || place.frame.id}`)
     return studio.act(`Move ${names}`, (draft) => moveTo(draft, place.file, items.map((item) => item.key), holder.key, index), { pick: () => picks(items.map((item) => item.key)) })

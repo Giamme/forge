@@ -1,21 +1,51 @@
 // words.js: editing the words of an element where they stand on the canvas. While it goes on, the element
 // takes the pointer and the keys itself; what it says then goes into its page as a change of those words.
 import { removeAll, setHtml } from '../doc/edit.js'
-import { outer } from '../doc/markup.js'
+import { isText, outer, wordsOf } from '../doc/markup.js'
 import { retext, squeeze, typed } from '../doc/text.js'
+import { editable } from './studio.js'
 
 const KEPT = /^(b|i|u|em|strong|s|sub|sup|code|mark|small)$/
 const CHORDS = new Set('acvxyzbiu'.split('').concat('backspace', 'delete', 'home', 'end', 'arrowleft', 'arrowright', 'arrowup', 'arrowdown'))
 
+const textsOf = ({ children }) => children.filter((kid) => kid.type === 'text')
+
+// isAt says that a press is on a text, or between its lines.
+function isAt(text, { clientX: x, clientY: y }) {
+  const range = document.createRange()
+  range.selectNodeContents(text)
+  return [...range.getClientRects()].some((r) => x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6)
+}
+
+// looseOf is which text of an element is to be written when it holds other things too: the one the press is on, or the
+// one there is, such as beside the icon of a button. -1 is none.
+function looseOf(item, texts, at) {
+  const all = textsOf(item.node)
+  const own = wordsOf(item.page.text, item.node)
+  return all.indexOf((at && own.find((kid) => isAt(texts[all.indexOf(kid)], at))) ?? (editable(item) ? own[0] : null))
+}
+
+// apart has the words of such a text stand in an element of their own while they are written.
+function apart(text) {
+  const [, before, words, after] = /^( ?)([^]*?)( ?)$/.exec(text.data)
+  const el = document.createElement('design-words')
+  text.replaceWith(before, el, after)
+  el.append(words)
+  return el
+}
+
 // editWords starts it. at is the event of the press that asks for it, to put the caret there; all picks all
 // the words instead.
-export function editWords(canvas, { frame, key, view, page, node, file }, at = null, { all = !at } = {}) {
+export function editWords(canvas, item, at = null, { all = !at } = {}) {
   const { studio } = canvas
   if (studio.readOnly || studio.editing) return
-  const el = view.el(key)
+  const { frame, key, view, page, node, file } = item
   const host = canvas.hostOf(frame.id)
-  const texts = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)
-  for (const kid of node.children) if (kid.type === 'text') texts.shift().data = squeeze(page.text.slice(kid.start, kid.end), edges(node, kid)).said
+  const texts = [...view.el(key).childNodes].filter((n) => n.nodeType === Node.TEXT_NODE)
+  const loose = isText(page.text, node) ? null : looseOf(item, texts, at)
+  if (loose === -1) return
+  for (const [i, kid] of textsOf(node).entries()) texts[i].data = squeeze(page.text.slice(kid.start, kid.end), edges(node, kid)).said
+  const el = loose === null ? view.el(key) : apart(texts[loose])
   const before = say(el, { view, page })
   const listening = new AbortController()
   const { signal } = listening
@@ -35,18 +65,19 @@ export function editWords(canvas, { frame, key, view, page, node, file }, at = n
     view.written = null
     host.setAttribute('aria-hidden', 'true')
     const after = say(el, { view, page })
-    const edits = keep && after !== before ? changes(el, { view, page, node }) : null
     const html = whole(el, { view, page })
+    const edits = keep && after !== before ? (loose === null ? changes(el, { view, page, node }) : html) : null
     view.forget(key)
-    if (!edits) return studio.draw()
+    if (edits === null) return studio.draw()
     const empty = !after.replace(/&nbsp;|\s/g, '')
     studio.attempt(() =>
-      studio.act(empty ? 'Delete an empty text' : `Write "${clip(el.textContent)}"`, (draft) => {
+      studio.act(empty ? (loose === null ? 'Delete an empty text' : 'Delete words') : `Write "${clip(el.textContent)}"`, (draft) => {
         const now = draft.page(file)
         const there = now?.node(key)
         if (!there) return
         const by = there.open - node.open
-        if (empty) removeAll(draft, file, [key])
+        if (loose !== null) draft.edit(file, reword(now.text, textsOf(there)[loose], el, html))
+        else if (empty) removeAll(draft, file, [key])
         else if (Array.isArray(edits) && now.text.slice(there.open, there.close) === page.text.slice(node.open, node.close)) draft.edit(file, edits.map((edit) => ({ ...edit, start: edit.start + by, end: edit.end + by })))
         else setHtml(draft, file, key, html)
       }),
@@ -148,6 +179,17 @@ function changes(el, { view, page, node }) {
     if (!kid.alone && now !== was) edits.push({ start: kid.open, end: kid.close, text: now })
   }
   return edits
+}
+
+// reword is the edit that has one text of an element say what el does, html being that as HTML.
+function reword(source, kid, el, html) {
+  if (!kid) return []
+  const text = source.slice(kid.start, kid.end)
+  const plain = [...el.childNodes].every((n) => n.nodeType === Node.TEXT_NODE)
+  const { start, end, text: to } = plain
+    ? (retext(text, el.textContent.trim(), { first: true, last: true }) ?? { start: 0, end: 0, text: '' })
+    : { start: /^\s*/.exec(text)[0].length, end: text.trimEnd().length, text: html }
+  return [{ start: kid.start + start, end: kid.start + end, text: to }]
 }
 
 // The browser keeps a break of its own at the end, for the line after it to be written in.

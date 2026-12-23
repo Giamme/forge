@@ -11,7 +11,7 @@ import { hug } from './commands.js'
 import { FrameView, leadsTo } from './frame.js'
 import { draw, link, marquee, move, moveFrames, pinNote, resize, resizeFrame } from './gestures.js'
 import { guides, point, rulers } from './rulers.js'
-import { editable, sameItem } from './studio.js'
+import { sameItem } from './studio.js'
 import { editWords } from './words.js'
 
 const FAR = 4 // px a press moves before it is a drag
@@ -267,8 +267,8 @@ export class Canvas {
     if (pressed?.label) return this.rename(pressed.label)
     if (pressed?.side) return studio.attempt(() => hug(studio, pressed.side))
     const { one } = studio
-    if (one && editable(one)) return this.words(one, event)
-    return one?.node.tag === 'img' ? this.onpicture?.(one) : undefined
+    if (one?.node.tag === 'img') return this.onpicture?.(one)
+    return one && this.words(one, event)
   }
 
   words(item, event = null, options) {
@@ -401,13 +401,13 @@ export class Canvas {
     )
   }
 
-  // hint says over an empty frame how to begin.
+  // hint says over an empty frame how to begin, and over one without its page which that is.
   hint(frame) {
-    const { studio } = this
-    const page = studio.board.page(frame.file)
+    const page = this.studio.board.page(frame.file)
     const spot = this.screen(frame)
-    if (!page || elements(page.body).length || spot.width < 150 || spot.height < 120) return nothing
-    return html`<div class="hint" style=${css(spot)}><p>Nothing here yet. Draw with <kbd>R</kbd> or <kbd>T</kbd>, bring in a part from Assets, or ask the Designer.</p></div>`
+    if (page ? elements(page.body).length || spot.width < 150 || spot.height < 120 : spot.width < 110 || spot.height < 40) return nothing
+    const words = page ? html`Nothing here yet. Draw with <kbd>R</kbd> or <kbd>T</kbd>, bring in a part from Assets, or ask the Designer.` : `${frame.file} is not there`
+    return html`<div class="hint" style=${css(spot)}><p>${words}</p></div>`
   }
 
   // label is a frame's name over it. Far out, where the next frame is close above, it gets smaller and then
@@ -455,7 +455,6 @@ export class Canvas {
         ${on ? html`<small>${frame.width} × ${frame.height}</small>` : nothing}
       </button>
       ${mark ? keyed(mark.id, html`<b class="by">${mark.by}</b>`) : nothing}
-      ${this.shown.get(frame.id)?.view.missing ? html`<small>${frame.file} is not there</small>` : nothing}
     </div>`
   }
 
