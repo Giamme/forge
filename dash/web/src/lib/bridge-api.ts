@@ -78,7 +78,7 @@ export const METHODS: MethodDef[] = [
       'Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it',
   },
   { name: 'ui.openers', permission: '', answers: 'page', about: 'The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with' },
-  { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them' },
+  { name: 'ui.toast', permission: '', answers: 'page', about: 'A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them' },
   { name: 'ui.status', permission: '', answers: 'page', about: "The extension's status bar item: {text, lamp}; an empty text takes it away" },
   {
     name: 'ui.notify',
@@ -302,6 +302,12 @@ export const METHODS: MethodDef[] = [
 export const EVENTS: EventDef[] = [
   { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
+  {
+    name: 'page.left',
+    permission: '',
+    about:
+      "Nobody sees the page any more: its panel was closed, or another page of the app came in its place. It lives on until it has written what the person did last, a few seconds at most, and can only call files.*, store.* and ui.toast. The kit does what that takes: it leaves the field in use, and waits for what was typed. So this is for what has to stop, such as a sound",
+  },
   { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
   { name: 'press.passed', permission: '', about: 'The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there' },
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
@@ -408,6 +414,8 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
     '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | null | false | undefined)[]): Promise<MenuEntry | null>',
     '  /** A canvas, a Blob or a data: address as a picture a tool may answer with. */',
     '  picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>',
+    '  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */',
+    "  for(project: Project | null): Omit<Forge, 'hello' | 'call' | 'on' | 'for' | 'menu' | 'picture' | 'worker' | 'tools'>",
     '  /** Starts a Web Worker from a module of the extension (the capability workers). */',
     '  worker(path: string, options?: { name?: string }): Worker',
     '  /** On the background page: answers the live tools (handler page), by name. An error thrown is what the AI reads. */',

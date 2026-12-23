@@ -113,7 +113,8 @@ export class Studio {
     this.project = project
     this.draw()
     if (!project || project.missing) return
-    const [library, steps] = [new Library(this.bridge), new Steps(this.bridge)]
+    const own = this.bridge.for(project) // what is still on its way when another one is picked goes to this one
+    const [library, steps] = [new Library(own), new Steps(own)]
     await Promise.all([library.load(), steps.load()])
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })

@@ -94,7 +94,8 @@ export class Studio {
     if (this.place === 'files') Object.assign(this, { place: 'made', folder: null, heavy: false })
     this.picked.clear()
     this.draw()
-    const files = project && !project.missing ? new Project(this.bridge) : null
+    // What is still on its way when another project is picked goes to this one.
+    const files = project && !project.missing ? new Project(this.bridge.for(project)) : null
     await Promise.all([files?.load(), this.looks.load({ project: !!project })])
     if (this.project !== project) return
     this.files = files

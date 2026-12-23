@@ -431,6 +431,24 @@ describe('the placement contract', () => {
     expect(m.store.hasPanel('ext.github.detail')).toBe(true)
   })
 
+  it('keeps what the page of an extension says once another page is on, with the one that it was on', () => {
+    registry.setExtension('github', [{ panel: 'prs', title: 'Pull requests', role: 'main', icon: 'branch', closable: true, needsRun: false, summary: 'A panel.' }])
+    const m = mount({}, [], '#/extensions/github/prs')
+    const draft = () => m.api.getPanel('ext.github.prs')!.params?.state
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red' })
+    m.store.go('#/home')
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat')
+    m.store.keepState('ext:github', 'ext.github.gone', 'of a panel that is not there')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat')
+    // Now the page that is on says what is kept, and one that was left before it does not.
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red boat at dawn' })
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat on')
+    m.store.go('#/home')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat at dawn')
+  })
+
   it('updates never move things: a kept page comes back as the user left it', async () => {
     let m = mount()
     m.store.go('#/runs/k1/tasks')

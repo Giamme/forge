@@ -96,6 +96,13 @@ Either may also have these. Read the page before you use one:
      write what you made from an older read: `forge.store.update({key, scope}, (value) => next)` and
      `forge.files.update({folder, path}, (text) => next)` ask your function again when somebody else was
      faster. It gets `undefined` where there is nothing yet, and answering `undefined` changes nothing.
+   - Another project may be picked at any moment, also in another window, while a change is still on its way:
+     the rest of it would go to a file of the same name there. Give `forge.for(project)`, the bridge for one
+     project, to what changes a project's files or keeps something with it (`scope: 'project'`), and write what
+     is still unsaved when `project.changed` comes.
+   - A page may be left right after the last key. It lives on out of sight until what you began to write within a
+     second is written, longer while it says `forge.panel.set({ dirty: true })`. Then only `files.*`, `store.*` and
+     `ui.toast` answer. Stop a sound at `page.left`.
    - A refusal throws an error with a `kind`: permission, invalid, unavailable, timeout, busy,
      too_large, changed or cancelled. `cancelled` means the person said no, and `changed` that another
      version is there by now. Show the error. Never leave a promise uncaught: the app lists that as a

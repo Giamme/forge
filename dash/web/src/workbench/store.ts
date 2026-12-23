@@ -1601,6 +1601,15 @@ export class WorkbenchStore {
     this.base = { kept: here, here, shape }
   }
 
+  // keepState is for what the page of an extension wants kept with its panel once another page of the app is on: it goes
+  // into what is kept of the one it was on.
+  keepState(page: string, panel: string, state: unknown) {
+    const kept = this.prefs.get(working(page)) as SerializedDockview | undefined
+    const was = kept?.panels?.[panel]
+    if (!kept || !was || page === this.key) return
+    void this.prefs.set(working(page), { ...kept, panels: { ...kept.panels, [panel]: { ...was, params: { ...was.params, state } } } })
+  }
+
   // ---- workspaces
 
   // workspaces are the user's workspaces, then the extensions'.

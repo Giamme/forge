@@ -119,6 +119,7 @@ function receive(message) {
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'press.passed') passPress(message.params)
+    if (message.method === 'page.left') return void leave()
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
@@ -177,10 +178,10 @@ function focused() {
 // at once waits instead of being refused.
 function pump() {
   while (port && running < LIMITS.calls && queue.length) {
-    const { id, method, params, within, transfer } = queue.shift()
+    const { id, method, params, within, project, transfer } = queue.shift()
     running++
     try {
-      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }) }, transfer ?? [])
+      port.postMessage({ jsonrpc: '2.0', id, method, params, ...(within === undefined ? {} : { for: within }), ...(project ? { project } : {}) }, transfer ?? [])
     } catch (error) {
       // What cannot be sent, such as a function, ends its own call and holds no place of another.
       const { reject, from } = over(id)
@@ -195,7 +196,42 @@ function over(id) {
   pending.delete(id)
   heard.delete(id)
   running--
+  answered = performance.now()
   return call
+}
+
+// ---- the page is left
+//
+// Its panel was closed, or another page of the app came in its place. Nobody sees it any more, and it lives on until it
+// has written what there is to write, a few seconds at most. The field is left, as if the person had gone to another one,
+// and what waits for the hands to rest does so. A page need not know of it, but for what has no use now, such as a sound:
+// forge.on('page.left', ...).
+const RESTS = 1000 // ms after the last key or press by which a page has begun to write what came of it
+const BETWEEN = 100 // ms between two calls of one change, at most
+let touched = -Infinity // when the person last typed or pressed something in the page
+let answered = -Infinity // when the app last answered a call
+let unsaved = false // the page says so of its panel (panel.set)
+
+// A key with Ctrl, Alt or Cmd is a command, such as the one that brings another page.
+const touch = ({ ctrlKey, altKey, metaKey }) => {
+  if (!ctrlKey && !altKey && !metaKey) touched = performance.now()
+}
+for (const type of ['input', 'keydown', 'pointerup']) window.addEventListener(type, touch, { capture: true })
+
+const hasMore = () => unsaved || running + queue.length + asked.size > 0 || performance.now() < Math.max(touched + RESTS, answered + BETWEEN)
+
+async function leave() {
+  // What the page asks for from now on, but for what it writes, is refused as cancelled. Nobody has to catch that.
+  window.addEventListener('unhandledrejection', (event) => event.reason?.kind === 'cancelled' && event.preventDefault())
+  leaveField()
+  emit('page.left', {})
+  const told = {}
+  for (;;) {
+    const more = hasMore()
+    if (more !== told.more || unsaved !== told.unsaved) port.postMessage({ jsonrpc: '2.0', method: 'left', params: Object.assign(told, { more, unsaved }) })
+    if (!more) return
+    await new Promise((done) => setTimeout(done, 50))
+  }
 }
 
 // ---- what the app asks of the page: a live tool's call, the marks of a slot
@@ -354,17 +390,18 @@ function fitSection() {
 
 // call asks one method of the app. signal ends it, transfer is what of params the app takes over, and parts hears
 // the events that come before its answer (local.stream).
-function call(method, params = {}, { signal, within, transfer, parts } = {}) {
+function call(method, params = {}, { signal, within, project, transfer, parts } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new ForgeError('cancelled', 'the call was cancelled'))
     // Bytes go beside the words: the app knows which methods take them.
     const why = unfit(Object.values(params ?? {}).filter((one) => !ArrayBuffer.isView(one)), LIMITS)
     if (why === 'deep') return reject(new ForgeError('invalid', `the parameters of a ${method} call nest over ${LIMITS.depth} levels deep`))
     if (why) return reject(new ForgeError('too_large', `a ${method} call over 1 MB`))
+    if (method === 'panel.set' && 'dirty' in Object(params)) unsaved = params.dirty === true
     const id = ++next
     pending.set(id, { resolve, reject, from: new Error() })
     if (parts) heard.set(id, parts)
-    queue.push({ id, method, params, within, transfer })
+    queue.push({ id, method, params, within, project, transfer })
     signal?.addEventListener('abort', () => {
       const queued = queue.findIndex((q) => q.id === id)
       if (queued >= 0) {
@@ -559,6 +596,12 @@ function* localPart({ text, bytes, event, id }, type) {
 
 // forge is the bridge, and what the kit adds to it.
 export const forge = { hello: ready, call, on, ...bridge(call), picture, worker, menu }
+
+// forge.for(project) is the bridge for one project, as project.get answers it. A change of a file takes a moment, and should
+// another project be picked meanwhile, the rest of it still goes to this one, for ten minutes:
+//   const own = forge.for(await forge.project.get())
+//   await own.files.update({ folder: 'notes', path: 'today.md' }, add)
+forge.for = (project) => bridge((name, params, options) => call(name, params, { ...options, project: project?.id }))
 
 // forge.tools.handle(name, async (input, call) => answer), on the background page, answers a live tool
 // (handler page). The answer is a text, an object, or {content: [text or a picture (forge.picture)]};

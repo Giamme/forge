@@ -90,7 +90,7 @@
       "name": "ui.toast",
       "permission": "",
       "answers": "page",
-      "about": "A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them"
+      "about": "A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them"
     },
     {
       "name": "ui.status",
@@ -459,6 +459,11 @@
       "name": "visible.changed",
       "permission": "",
       "about": "The panel was shown or hidden: {visible}"
+    },
+    {
+      "name": "page.left",
+      "permission": "",
+      "about": "Nobody sees the page any more: its panel was closed, or another page of the app came in its place. It lives on until it has written what the person did last, a few seconds at most, and can only call files.*, store.* and ui.toast. The kit does what that takes: it leaves the field in use, and waits for what was typed. So this is for what has to stop, such as a sound"
     },
     {
       "name": "focus.entered",

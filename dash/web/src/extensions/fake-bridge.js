@@ -134,6 +134,10 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
     project: { get: async () => ({ id: 'shop', name: 'Shop', root: '/home/ada/shop' }) },
     bus: { send: async (message) => void told.push(message) },
     ui: { open: async (what) => (opened.push(what), { offered: true }), openers: async () => ({ openers: [] }) },
+    // There is one project. A test may have made this bridge another one.
+    for() {
+      return this
+    },
     on: (event, listener) => {
       if (!listeners.has(event)) listeners.set(event, new Set())
       listeners.get(event).add(listener)

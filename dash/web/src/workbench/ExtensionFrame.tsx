@@ -38,7 +38,7 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
   // Read from the dock: a panel that came back with its layout has them there, and its own api says it has none
   // until the first change of them (dockview's getParameters).
   const params = useCallback(() => dock.getPanel(api.id)?.params, [dock, api])
-  const { frame, connection, listen, stopped, again } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
+  const { frame, connection, listen, stopped, again, leave } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
 
   useEffect(() => {
     openFrames.set(key, (openFrames.get(key) ?? 0) + 1)
@@ -51,6 +51,12 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
       }
     }
   }, [key])
+
+  // The dock says so while the panel's element is still in the app's page: when it closes, and when another page comes.
+  useEffect(() => {
+    const removed = dock.onDidRemovePanel((panel) => panel.id === api.id && leave())
+    return () => removed.dispose()
+  }, [dock, api, leave])
 
   // The frame must not move in the page once it has loaded: see rendererOf.
   useEffect(() => {
