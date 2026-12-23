@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
-import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, type Extension } from '@/lib/extensions'
+import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, usePickedRoot, type Extension } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useKeysHome } from '@/lib/keys-home'
@@ -32,11 +32,12 @@ import { TerminalEntries } from '@/panels/terminal-entries'
 import { zoomNow } from '@/theme/theme'
 import { format } from './address'
 import { AreaEmpty } from './AreaEmpty'
-import { useWorkbench } from './context'
+import { useSelection, useWorkbench } from './context'
 import { intoFront } from './go-into'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
-import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
+import { AREA_BY_ID, PAGE_BY_ID, pageAddress, projectHref, runHref, type AreaId } from './pages'
+import type { Scope } from './panels'
 import { PointMenu } from './PieceMenu'
 import { isExtensionPanel, useApps, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
@@ -715,14 +716,22 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
   const blocks = useSideBlocks()
   const r = store.resolved
   const apps = useApps()
-  const byExtension = new Map<string, { name: string; panels: { id: string; panel: string; title: string; icon: IconName }[] }>()
+  const [picked] = useSelection()
+  const run = useRuns().value?.runs.find((r) => r.key === picked.run && runState(r) !== 'planned')?.key
+  const root = usePickedRoot()
+  const project = useProjects()[0].value?.projects.find((p) => p.root === root)?.id
+  const byExtension = new Map<string, { name: string; panels: { id: string; href: string; title: string; icon: IconName; scope?: Scope }[] }>()
   for (const e of list?.extensions ?? []) if (e.state === 'on' && e.id && !byExtension.has(e.id)) byExtension.set(e.id, { name: e.name, panels: [] })
   for (const def of panels) {
     if (!isExtensionPanel(def)) continue
     const entry = byExtension.get(def.extension) ?? { name: def.extensionName ?? def.extension, panels: [] }
+    // One about a run or a project is a tab of its page: that of the picked one.
+    const tab = `${def.extension}.${def.panel}`
+    const href = def.scope === 'run' ? run && runHref(run, null, tab) : def.scope === 'project' ? project && projectHref(project, tab) : `#/extensions/${def.extension}/${def.panel}`
+    if (!href) continue
     // An app's first panel is the app: its name and its icon.
     const app = apps.find((a) => a.open === def.id)
-    entry.panels.push({ id: def.id, panel: def.panel, title: app?.title ?? def.title, icon: app?.icon ?? def.icon })
+    entry.panels.push({ id: def.id, href, title: app?.title ?? def.title, icon: app?.icon ?? def.icon, scope: def.scope })
     byExtension.set(def.extension, entry)
   }
   const shown = [...byExtension.entries()].filter(([id, e]) => (e.panels.length || blocks.some((b) => b.extension === id)) && matches(filter, e.name, ...e.panels.map((p) => p.title)))
@@ -739,7 +748,15 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
               </div>
             ))}
           {e.panels.map((p) => (
-            <SideRow key={p.id} href={`#/extensions/${id}/${p.panel}`} label={p.title} icon={p.icon} current={r?.page.id === 'extensions/panel' && r.tab?.panel === p.id} onOpen={() => store.openPanel(p.id)} />
+            <SideRow
+              key={p.id}
+              href={p.href}
+              label={p.title}
+              icon={p.icon}
+              meta={p.scope && `this ${p.scope}`}
+              current={r?.page.id === 'extensions/panel' && r.tab?.panel === p.id}
+              onOpen={p.scope ? undefined : () => store.openPanel(p.id)}
+            />
           ))}
         </SideGroup>
       ))}

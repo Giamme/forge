@@ -294,8 +294,9 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   }
   const extensionPanels = new Map<string, { id: string; panel: string; title: string; icon: IconName }[]>()
   for (const def of panels) {
-    // An extension's main panel has a page of its own; its others open here, in their region (Do).
-    if (!isExtensionPanel(def) || regionOf(def.role) !== 'main') continue
+    // An extension's main panel has a page of its own, or is a tab of the run's or project's page it is about
+    // (this run, this project); its others open here, in their region (Do).
+    if (!isExtensionPanel(def) || regionOf(def.role) !== 'main' || def.scope) continue
     extensionPanels.set(def.extension, [...(extensionPanels.get(def.extension) ?? []), { id: def.id, panel: def.panel, title: def.title, icon: def.icon }])
   }
   const data: PaletteData = {

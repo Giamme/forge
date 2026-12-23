@@ -115,7 +115,18 @@ h3 {
   white-space: nowrap;
 }
 .entry > b[data-path] {
+  display: flex;
   font: 12px / 1.4 var(--fd-font-mono);
+}
+.entry > b[data-path] > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry > b[data-path] > i {
+  flex: 0 9999 auto;
+  color: var(--fd-muted);
+  font-style: normal;
 }
 .entry > fd-icon,
 .entry > small {
