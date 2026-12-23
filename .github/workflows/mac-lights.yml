@@ -13,7 +13,7 @@ jobs:
   probe:
     name: The title bar of the app's window on a Mac
     runs-on: macos-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

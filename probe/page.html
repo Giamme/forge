@@ -22,5 +22,7 @@
     window._wails.invoke('wails:drag')
   }, true)
   addEventListener('dblclick', (e) => { if (e.target.id === 'head') window._wails.invoke('wails:drag:doubleclick') }, true)
+  let later = 0
+  addEventListener('resize', () => { clearTimeout(later); later = setTimeout(() => say(`the page is ${innerWidth}x${innerHeight}`), 300) })
   say(`loaded ${innerWidth}x${innerHeight} at ${devicePixelRatio}`)
 </script></body></html>

@@ -102,6 +102,9 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 	case "compact0":
 		bar, strip = application.MacTitleBarHiddenInset, 0
 		bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
+	case "compact28":
+		bar = application.MacTitleBarHiddenInset
+		bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
 	case "unified0":
 		bar, strip = application.MacTitleBarHiddenInsetUnified, 0
 	}
