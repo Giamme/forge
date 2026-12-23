@@ -41,7 +41,7 @@ FAKE_GH = textwrap.dedent('''\
         n = len(state['issues']) + 1
         url = 'https://github.com/%s/issues/%d' % (val('--repo'), n)
         state['issues'].append({'number': n, 'url': url, 'state': 'OPEN', 'title': val('--title'),
-                                'body': open(val('--body-file')).read()})
+                                'body': open(val('--body-file'), encoding='utf-8').read()})
         out = url
     elif args[:2] == ['label', 'list']:
         out = '[]'
@@ -82,12 +82,16 @@ class IdentityCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop('FORGE_RUN_REGISTRY', None)
-        forge_identity._identity_cache.clear()
-        forge_identity._checkouts_cache.clear()
-        forge_locations._IDENTITY.clear()
+        self.forget()
         self.repo = self.make_repo('work/app', origin='git@github.com:o/r.git')
         self.ident = forge_identity.identity(self.repo)
         self.count = 0
+
+    def forget(self):
+        """Drop what this process remembers of repositories, as a new one would know nothing of them."""
+        forge_identity._identity_cache.clear()
+        forge_identity._checkouts_cache.clear()
+        forge_locations._IDENTITY.clear()
 
     def make_repo(self, name, origin=None):
         path = self.tmp / name
@@ -344,6 +348,21 @@ class RecordTests(IdentityCase):
 class NameTests(IdentityCase):
     """A repository that is pushed to GitHub, or renamed there, has other fingerprints for the same findings."""
 
+    def filing(self):
+        """`--apply` in this process, with Python starting the fake `gh`: Windows does not start it from PATH."""
+        self.forget()
+        issues = load_issues()
+        started = issues.run
+
+        def run(cmd, *args, **kwargs):
+            if cmd[0] == 'gh':
+                cmd = [sys.executable, str(self.tmp / 'bin' / 'gh'), *cmd[1:]]
+            return started(cmd, *args, **kwargs)
+
+        argv = [str(self.repo), '--all-runs', '--include-plausible', '--apply', '--json']
+        with patch.object(issues, 'run', run):
+            return issues.file_findings(issues.build_parser().parse_args(argv))
+
     def test_what_was_dismissed_stays_dismissed_when_the_repository_gets_a_name(self):
         self.repo = self.make_repo('work/new')
         self.ident = forge_identity.identity(self.repo)
@@ -362,14 +381,14 @@ class NameTests(IdentityCase):
 
     def test_issues_filed_before_the_repository_was_renamed_are_not_filed_again(self):
         self.plan('run', self.repo, 'First one.', 'Second one.')
-        self.cli(str(self.repo), '--all-runs', '--include-plausible', '--apply')
+        self.assertEqual(len(self.filing()['created']), 2)
         # what the markers in the issues say, without the record's own word for it
         data = json.loads(self.record_file().read_text())
         self.assertEqual(data['names'], ['o/r'])
         self.record_file().write_text(json.dumps(dict(data, findings={})))
         git(self.repo, 'remote', 'set-url', 'origin', 'git@github.com:acme/r.git')
-        again = self.cli(str(self.repo), '--all-runs', '--include-plausible', '--apply')
-        self.assertEqual(again['created'], [])
+        again = self.filing()
+        self.assertEqual((again['repo'], again['created']), ('acme/r', []))
         self.assertEqual({(f['status'], bool(f['filed'])) for f in again['findings']}, {('filed', True)})
 
     def test_a_name_given_for_one_listing_moves_nothing_and_says_nothing_of_another_repository(self):
