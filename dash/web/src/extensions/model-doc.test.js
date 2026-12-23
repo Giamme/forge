@@ -72,6 +72,17 @@ describe('a model that is open', () => {
     expect(steps.list.map((one) => one.title)).toEqual(['Foot: Radius', 'Head: Radius'])
   })
 
+  it('keeps what two pages change in it at the same moment', async () => {
+    const { bridge, open, scene } = await lab()
+    const [doc, other] = [await open(), await Doc.open(await Steps.open(bridge), 'models/lamp')]
+    for (let i = 1; i <= 6; i++) {
+      await Promise.all([doc.change('Foot: Radius', null, set('Foot', { radius: i / 20 })), other.change('Head: Radius', 'Codex', set('Head', { radius: i / 100 }))])
+      expect([scene('lamp').objects[0].radius, scene('lamp').objects[1].children[1].radius]).toEqual([i / 20, i / 100])
+    }
+    await Promise.all([doc.follow(), other.follow()])
+    for (const one of [doc, other]) expect([radius(one), radius(one, 'Head')]).toEqual([0.3, 0.06])
+  })
+
   it('what is changed again and again at the same place is one step, and nothing is none', async () => {
     const { open, steps } = await lab()
     const doc = await open()

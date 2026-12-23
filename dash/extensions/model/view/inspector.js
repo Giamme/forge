@@ -34,7 +34,7 @@ export class Inspector {
       return html`${this.head('palette', look, (to) => this.looks.rename(look, to), look)}<div class="fd-scroll">${this.looks.page(look)}</div>`
     }
     if (!objects.length && studio.doc.fixed) {
-      const { icon, title, body } = studio.doc.pane(studio, this.scene.facts(studio.stage), (one, size) => this.looks.ball(one, size))
+      const { icon, title, body } = studio.doc.pane(studio, html`${this.scene.wrong()}${this.scene.facts(studio.stage)}`, (one, size) => this.looks.ball(one, size))
       return html`<div class="fd-pane-head"><fd-icon name=${icon} size="15"></fd-icon><h2>${title}</h2>${this.more()}</div><div class="fd-scroll">${body}</div>`
     }
     if (!objects.length) return html`${this.head('box', wordsOf(studio.doc.name), (name) => this.on.rename(name), studio.doc.folder)}<div class="fd-scroll">${this.scene.page()}</div>`
