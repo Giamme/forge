@@ -447,13 +447,13 @@ changed.
 What you pick in the Library is in the address (`?skill=`, `?model=`, `?agent=`, `?harness=`), so a link or
 Back shows it again.
 
-forge keeps its settings, profiles and agents in files, which you can also change with its commands or in an editor. The
-app shows such a change when you come back to it, and a command typed in one of its own terminals a moment later. When
-the file of an agent changed while you edit it here, what you did not touch follows the file, and the app says so where
-both changed the same field. An agent or a profile that was deleted meanwhile keeps what you wrote, and Save makes it
-again. A project's findings, memory and branch follow what you do in a terminal the same way, and what its runs add while
-they go on. A file that forge cannot read, or a part of one, is named with what is wrong with it and
-where it is, and the rest goes on working.
+forge keeps its settings, profiles and agents in files, and finds your skills in the harnesses' folders. You can also
+change all of these with its commands, in an editor or by hand. The app shows such a change when you come back to it,
+and a moment after a command typed in one of its own terminals. When the file of an agent changed while you edit it
+here, what you did not touch follows the file, and the app says so where both changed the same field. An agent or a
+profile that was deleted meanwhile keeps what you wrote, and Save makes it again. A project's findings, memory and
+branch follow what you do in a terminal the same way, and what its runs add while they go on. A file that forge cannot
+read, or a part of one, is named with what is wrong with it and where it is, and the rest goes on working.
 
 ## Extensions
 

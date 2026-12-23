@@ -17,7 +17,7 @@ import { useKept } from '@/lib/kept'
 import { useOptionKeys } from '@/lib/option-keys'
 import { useProjects } from '@/lib/projects'
 import { harnessesHere } from '@/lib/skill-groups'
-import { useCatalogue, useSkillsVersion, useSkillsView, type Catalogue } from '@/lib/skills'
+import { useCatalogue, useSkillsVersion, useSkillsView, withoutRepo, type Catalogue } from '@/lib/skills'
 import { cn } from '@/lib/utils'
 import { listed } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
@@ -32,7 +32,7 @@ export default function AgentEditorPanel() {
   const [shown, made] = useAgentShown(picked, listing.value)
   const [written] = useChanged(project, picked)
   const [skillsVersion] = useSkillsVersion()
-  const [catalogue] = useCatalogue(skillsVersion)
+  const [catalogue] = useCatalogue(skillsVersion, project)
   const skills = useSkillsView()
   const [projects] = useProjects()
 
@@ -154,9 +154,14 @@ function Editor({
   const unsaved = own !== null && !own.saved && JSON.stringify(draft) !== JSON.stringify(kept)
   const set = (change: Partial<Draft>) => setChanged({ draft: { ...draft, ...change }, of: agent, over })
   const check = view.validate(draft, project || null)
-  // The catalogue's skills to add: the ones the words match, or the first few while the field has the focus.
+  // The catalogue's skills to add: the ones the words match, or the first few while the field has the focus. Those that
+  // only the repository has are for its own agents.
   const [choosing, setChoosing] = useState(false)
-  const offered = useMemo(() => (adding.trim() || choosing ? view.pickable(catalogue, { text: adding }, draft.skills).slice(0, 8) : []), [view, catalogue, adding, choosing, draft.skills])
+  const open = adding.trim() !== '' || choosing
+  const offered = useMemo(
+    () => (open && catalogue ? view.pickable(draft.level === 'repo' ? catalogue : withoutRepo(catalogue), { text: adding }, draft.skills).slice(0, 8) : []),
+    [view, catalogue, adding, open, draft.level, draft.skills],
+  )
   // Enter in the field adds the skill that is ready: the first that matches what is typed, or the one the arrow keys are
   // on. It never saves the agent.
   const keys = useOptionKeys({
@@ -264,10 +269,10 @@ function Editor({
                     const entry = catalogue?.skills.find((e) => e.id === view.resolve(ref, catalogue)?.id)
                     const known = !catalogue || view.resolve(ref, catalogue) !== null
                     return (
-                      <li key={ref} title={known ? undefined : 'not in the catalogue: rescan on the Skills screen, or remove it'} className="flex items-center gap-3 border-b border-rule/60 py-1.5 pr-1.5 pl-3">
+                      <li key={ref} className="flex items-center gap-3 border-b border-rule/60 py-1.5 pr-1.5 pl-3">
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className={cn('truncate font-mono text-[12px]', known ? 'text-ink-strong' : 'text-warn-ink')}>{ref}</span>
-                          <span className="truncate text-[12px] text-muted-foreground">{known ? (entry?.description ?? '') : 'Not in the catalogue: rescan the skills, or remove it.'}</span>
+                          <span className="truncate text-[12px] text-muted-foreground">{known ? (entry?.description ?? '') : 'Not found here: install it, or remove it.'}</span>
                         </span>
                         <span className="hidden flex-none gap-3 @min-[620px]:flex">
                           {entry && here.map((h) => {

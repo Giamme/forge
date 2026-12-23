@@ -3,6 +3,7 @@ name-clash rule, and the forge agents CLI."""
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,40 @@ class ValidationTests(AgentHome):
         with mock.patch.dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.config)):
             checked = forge_agents.check(forge_agents.new('ui', skills=['fresh']), forge_skills.load())
         self.assertEqual(checked['errors'], [])
+
+
+class NowTests(AgentHome):
+    """What a person is told of an agent is about the skills that are here now, not those of the last scan."""
+
+    def test_the_list_and_the_check_miss_a_skill_that_was_deleted_since_the_scan(self):
+        name = forge_skills.scan(env=self.env, home=self.home)['skills'][0]['name']
+        done = self.cli('create', 'keeper', '--skill', name)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+        def errors():
+            listed = json.loads(self.cli('list', '--json', '--check').stdout)['agents'][0]['check']['errors']
+            return listed, self.cli('check', 'keeper').returncode, self.cli('show', 'keeper').returncode
+
+        self.assertEqual(errors(), ([], 0, 0))
+        for path in forge_skills.load(self.config / 'forge' / 'skills.json')['skills'][0]['paths']:
+            shutil.rmtree(path)
+        listed, checked, shown = errors()
+        self.assertIn(f'unknown skill {name}', listed[0])
+        self.assertEqual((checked, shown), (1, 1))
+
+    def test_a_repositorys_agent_may_use_a_skill_of_the_repository_which_the_saved_scan_does_not_cover(self):
+        skill(self.repo / '.claude' / 'skills' / 'tokens', 'tokens')
+        catalogue = str(ROOT / 'scripts' / 'forge-skills.py')
+        subprocess.run([sys.executable, catalogue, 'scan', '--no-project', '--quiet'], env=self.env, check=True, capture_output=True)
+        saved = self.config / 'forge' / 'skills.json'
+        before = saved.read_text()
+        self.assertEqual(self.cli('create', 'painter', '--level', 'repo', '--skill', 'tokens').returncode, 0)
+        agent = json.loads(self.cli('list', '--json', '--check').stdout)['agents'][0]
+        self.assertEqual((agent['check']['errors'], [s['name'] for s in agent['check']['skills']]), ([], ['tokens']))
+        self.assertEqual(self.cli('check', 'painter').returncode, 0)
+        shown = json.loads(self.cli('show', 'painter', '--json').stdout)
+        self.assertEqual(shown['check']['errors'], [])
+        self.assertEqual(saved.read_text(), before, 'what the saved catalogue covers is as it was')
 
 
 class LevelTests(AgentHome):

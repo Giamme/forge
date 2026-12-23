@@ -28,7 +28,7 @@ export default function AgentPanel() {
   const [agent] = useAgentShown(picked, listing.value)
   const [written] = useChanged(project, picked)
   const [skillsVersion] = useSkillsVersion()
-  const [catalogue] = useCatalogue(skillsVersion)
+  const [catalogue] = useCatalogue(skillsVersion, project)
 
   if (failure) return <Say alert>{`forge-ui's agents helpers did not load: ${failure}.`}</Say>
   if (!view || !listing.value) return <Say busy={listing.loading}>Reading the agents.</Say>
@@ -139,7 +139,7 @@ function Saved({
                         {ref}
                       </AddressLink>
                     ) : (
-                      <span className={cn('font-mono text-[12px]', catalogue ? 'text-warn-ink' : 'text-ink')}>{catalogue ? `${ref}, not in the catalogue` : ref}</span>
+                      <span className={cn('font-mono text-[12px]', catalogue ? 'text-warn-ink' : 'text-ink')}>{catalogue ? `${ref}, not found here` : ref}</span>
                     )}
                     {about && <span className="line-clamp-2 text-[12px] text-muted-foreground">{about}</span>}
                   </li>
