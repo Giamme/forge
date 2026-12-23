@@ -348,7 +348,7 @@ its last 20,000 behind a leading `…`. Their `truncated` lists the field names 
 | `POST /api/config` | set or unset one allowed key (`repo.verify`, `repo.setup`, `repo.verify-subset`, `decide.gate.<gate>`, `decide.gate.<gate>.provider`, `decide.gate.<gate>.model`); `jev.enabled` is gone; authenticated |
 | `GET /api/config/profiles?run=<key>` | `200` every profile of that run's repository, each with its level, shadowed levels, default flag and body (see Profiles) |
 | `POST /api/config/profiles` | create, edit, set, unset, remove or select a profile through `forge config profile`; authenticated |
-| `GET /api/skills` | `200` the saved skills catalogue (`forge skills list --json --as-saved`, built by a scan first when there is none) plus `home`; see Skills and agents |
+| `GET /api/skills` | `200` the skills catalogue (`forge skills list --json --as-saved`: the saved one, scanned first when there is none, or again when a skill or a harness came, went or was written to since) plus `home`; with `?project=<id>` the skills of its repository too; see Skills and agents |
 | `POST /api/skills/scan` | rescan every skills folder (`forge skills scan --json --as-saved`); authenticated, 180 s timeout |
 | `GET /api/skills/market[?refresh=1]` | `200` the marketplace index with what is installed here (`forge skills search --json`), plus `home` |
 | `POST /api/skills/install`, `/update`, `/remove` | install (or with `dry_run` plan), update or remove marketplace skills; authenticated, 300 s timeout for install and update |
@@ -1970,7 +1970,11 @@ lock. Timeout 60 s. Refused under `--read-only` and without the token.
 `GET /api/projects/<id>/triage[?n=N]` runs `findings triage-status <repo> [N] --json` and `findings
 proposals <repo> [N] --json` on every request, with no cache. `N` is 1 to 9 digits. No triage yet
 (the status command exits 3 with that message) is `200 {"state": null, "proposals": null}`. A triage
-with no proposals yet leaves `proposals` null and still returns the state. Any other query parameter
+with no proposals yet, one that runs or that failed, still returns its state, with the `proposals` of
+the last of the five triages before it that has some, so what is still to decide does not go away:
+`proposals.triage` says which triage they are of, and that is the `<n>` to decide them with. With `n`
+it is that triage alone, and `proposals` is null when it has none. An approved `plan` proposal carries
+`run`, the key its `plan_dir` has in the list of runs. Any other query parameter
 is `400`. Read-only servers answer this GET. Timeout 60 s per CLI call.
 
 `POST …/triage/<n>/<pid>/apply` body: `{"hash": string, "plan_dir": string}`. `<n>` is 1 to 9 digits,
@@ -2051,7 +2055,8 @@ ProjectRow = {id, name, root, exists, runs, live, last, path_only (runs tied by 
               open_findings (rows the record and the review rules call open or to-file; this list does not
               ask GitHub, so a filed or swept finding can still be counted)}
 Project = {id, name, root, exists, live, last, path_only, memory_off_runs,
-           checkouts: [{path, exists, branch, runs, root}], runs: [RunSummary + identity_source, dataset_uid, no_memory]}
+           checkouts: [{path, exists, branch (the one it is on now, null on a detached HEAD; that of its runs when the
+                        checkout is gone), runs, root}], runs: [RunSummary + identity_source, dataset_uid, no_memory]}
 ProjectFindings = {id, rows: [Finding], notes: [text], runs, dataset_runs, computed, available,
                    issues_online (true when that listing was the online one and asked GitHub: false for a repository with no GitHub remote), issues_read_at (unix time the listing was read, or null)}
 Finding = {source: run|dataset, run (key or null), run_id, task, final_review (its dir name, 'final' from the
@@ -2250,7 +2255,7 @@ dry run, which writes nothing and needs no turn. Reads are answered in read-only
 
 | Request | CLI call (after `forge`) |
 |---|---|
-| `GET /api/skills` | `skills list --json --as-saved` (180 s) |
+| `GET /api/skills[?project=<id>]` | `skills list --json --as-saved`, with `--repo <root>` of the project (180 s) |
 | `POST /api/skills/scan` `{}` | `skills scan --json --as-saved` (180 s) |
 | `GET /api/skills/market[?refresh=1]` | `skills search --json [--refresh]` |
 | `POST /api/skills/install` `{name, harnesses?, force?, dry_run?}` | `skills install NAME [--harness H]... --json --as-saved --dry-run` or `--yes [--force]` (300 s) |
@@ -2260,7 +2265,9 @@ dry run, which writes nothing and needs no turn. Reads are answered in read-only
 | `POST /api/agents` `{action: "save", name, level, create?, description?, skills?, mode?, fallback?, roles?, instructions?, run?\|project?}` | `agents create NAME --level L [--force] [--description=D] [--skill=S]... --mode M --fallback F [--role R]... --instructions-file - --json` plus `--repo` or `--no-project`; the instructions go on stdin |
 | `POST /api/agents` `{action: "remove", name, level, run?\|project?}` | `agents remove NAME --level L --json` plus `--repo` or `--no-project` |
 
-`--as-saved` keeps the project folders the saved catalogue already covers (the server runs in no repository).
+`--as-saved` keeps the project folders the saved catalogue already covers (the server runs in no repository), and scans
+again when a skill or a harness changed since. A repository that `--repo` names and the saved one does not cover is
+scanned for that answer only.
 `GET /api/skills`, the scan and the market add `home` (the server's home folder) so the page can show paths as
 `~/...`, as the CLI's tables do. A market name matches `[a-z0-9][a-z0-9-]{0,63}`, an agent name
 `[a-z0-9][a-z0-9_-]{0,63}`, a skill reference (an agent's skills) `[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}`, optionally

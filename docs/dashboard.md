@@ -441,8 +441,8 @@ changed.
 |---|---|
 | **A finished run** | its page as for any run: the finish line under Controls, the diff with its files under Changes, the checks under Verification |
 | **A project: Runs** | the last four weeks as a chart, with how a run ended there day by day (a press keeps one day), beside its open findings, its memory, how long a run takes and the models it uses; then its runs in a table |
-| **A project: Findings** | the open findings by severity and by file, each a way to list only those; the picked one in full with every round that found it, and the diff its reviewer read; file it as an issue, or dismiss it. **Triage** has a model propose what to do with each, and you decide |
-| **A project: Memory** | what forge learned there, by kind, with who is told and what forge does with it |
+| **A project: Findings** | the open findings by severity and by file, each a way to list only those; the picked one in full with every round that found it, and the diff its reviewer read; file it as an issue, or dismiss it. **Triage** has a model read what is open and propose what to do: which repeat another, which are fixed already, tags, an issue to file, a plan of runs. You approve or reject each. An approved plan is ready to start, as one of **New run**, and nothing starts by itself |
+| **A project: Memory** | what forge learned there, by kind, with who is told and what forge does with it. A line that somebody wrote into `.forge/memory.md` is told only until forge writes that file again: **Keep it** makes it a learning of yours |
 | **A project: Worktrees** | the folders its runs left, each with the safe next step, and why one cannot go yet |
 | **Library: Models** | how each model does on your runs, with a column for each difficulty; the picked one in full: which version it stands for here, its first tries, what came after its misses, its time and tokens. **On this machine** has the models this machine can run, **Profiles** the ones forge routes tasks by, with how each model of one does here, and **Reviewers** how much each reviewer finds and how its verdicts held up |
 | **Library: Skills** | the skills on this machine by folder, with a column for each harness: it loads it, or skips it and why; the skill marketplace, installing, updating and removing one |
@@ -452,11 +452,13 @@ changed.
 What you pick in the Library is in the address (`?skill=`, `?model=`, `?agent=`, `?harness=`), so a link or
 Back shows it again.
 
-forge keeps its settings, profiles and agents in files, which you can also change with its commands or in an editor. The
-app shows such a change when you come back to it, and a command typed in one of its own terminals a moment later. When
-the file of an agent changed while you edit it here, what you did not touch follows the file, and the app says so where
-both changed the same field. A file that forge cannot read, or a part of one, is named with what is wrong with it and
-where it is, and the rest goes on working.
+forge keeps its settings, profiles and agents in files, and finds your skills in the harnesses' folders. You can also
+change all of these with its commands, in an editor or by hand. The app shows such a change when you come back to it,
+and a moment after a command typed in one of its own terminals. When the file of an agent changed while you edit it
+here, what you did not touch follows the file, and the app says so where both changed the same field. An agent or a
+profile that was deleted meanwhile keeps what you wrote, and Save makes it again. A project's findings, memory and
+branch follow what you do in a terminal the same way, and what its runs add while they go on. A file that forge cannot
+read, or a part of one, is named with what is wrong with it and where it is, and the rest goes on working.
 
 ## Extensions
 

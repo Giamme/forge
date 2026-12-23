@@ -26,7 +26,7 @@ import (
 //	findings.to-file  project, fps, title?               forge findings to-file ROOT FP… [--title T]
 //	                                                     (each: --actor ui --json)
 //	triage.start      project, spec, max_findings?       forge findings triage ROOT --spec S [--max-findings N] --detach
-//	triage.apply      project, triage, proposal, hash    forge findings apply ROOT N PID --approve HASH
+//	triage.apply      project, triage, proposal, hash    forge findings apply ROOT N PID --approve HASH --prepare
 //	triage.reject     project, triage, proposal, reason? forge findings reject ROOT N PID [--reason T]
 //	memory.add        project, checkout?, category,      forge memory add CHECKOUT --category C --text T [--path P]…
 //	                  text, paths?
@@ -389,7 +389,9 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 			if !proposalSum.MatchString(q.Hash) {
 				return libraryPlan{}, invalid("hash is not a proposal's hash")
 			}
-			plan.steps = [][]string{append([]string{"findings", "apply", root, q.Triage, q.Proposal, "--approve", q.Hash}, tail...)}
+			// --prepare: an approved plan comes out waiting to be started, as one of New run does, and
+			// Plans.Ended says which one it is. It means nothing for the other kinds of proposal.
+			plan.steps = [][]string{append([]string{"findings", "apply", root, q.Triage, q.Proposal, "--approve", q.Hash, "--prepare"}, tail...)}
 			break
 		}
 		args := []string{"findings", "reject", root, q.Triage, q.Proposal}

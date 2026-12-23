@@ -182,6 +182,8 @@ def build_parser():
     approve.add_argument("pid", metavar="PID", help="the proposal id, e.g. p3")
     approve.add_argument("--approve", required=True, metavar="HASH", help="the hash `proposals` shows for it")
     approve.add_argument("--plan-dir", metavar="DIR", help="for a plan proposal: where to write the plan dir")
+    approve.add_argument("--prepare", action="store_true",
+                         help="for a plan proposal: run forge's plan step too, so the plan only waits to be started")
 
     refuse = sub.add_parser("reject", parents=[common], help="reject one proposal of a triage")
     refuse.add_argument("repo")
@@ -582,6 +584,8 @@ def cmd_triage_status(args):
         print(json.dumps({"triage": n, "dir": str(dest), **state}, indent=2, ensure_ascii=False))
     else:
         extra = state.get("reason") or (f"{state['proposals']} proposals" if "proposals" in state else "")
+        if state.get("detail"):
+            extra += f": {state['detail']}"
         print(f"triage {n}: {state.get('state')}" + (f" ({extra})" if extra else "")
               + f"  {state.get('findings', 0)} findings  {state.get('spec', '-')}")
     return 0
@@ -639,7 +643,7 @@ def cmd_apply(args):
     ident = require_ident(args.repo)
     result = _approval_call(lambda: approval.apply(
         ident, args.n, args.pid, args.approve, lambda: collect(args.repo, ident)[1],
-        actor=args.actor, plan_dir=args.plan_dir))
+        actor=args.actor, plan_dir=args.plan_dir, prepare=args.prepare))
     return _decision(args, result, "applied")
 
 

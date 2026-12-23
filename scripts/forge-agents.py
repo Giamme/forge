@@ -86,7 +86,7 @@ def cmd_list(args) -> int:
                   if n in agents and agents[n].get('level') == 'repo']
         out = {'repo': repo, 'agents': list(agents.values()), 'shadowed': hidden}
         if args.check:
-            cat = forge_agents.catalogue(repo=repo)
+            cat = forge_agents.catalogue_now(repo=repo)
             for agent in out['agents'] + out['shadowed']:
                 if not agent.get('error'):
                     agent['check'] = forge_agents.check(agent, cat, rescan=False, repo=repo)
@@ -153,12 +153,12 @@ def cmd_show(args) -> int:
         near = difflib.get_close_matches(args.name, names, 3, 0.6)
         say_err(f'no agent named {args.name}' + (f' (did you mean {", ".join(near)}?)' if near else ''))
         return 1
-    cat = forge_agents.catalogue(repo=repo)
-    checked = forge_agents.check(agent, cat, repo=repo)
+    cat = forge_agents.catalogue_now(repo=repo)
+    checked = forge_agents.check(agent, cat, rescan=False, repo=repo)
     if args.json:
         print(json.dumps(dict(agent, check=checked), indent=1, sort_keys=True))
         return 0
-    print('\n'.join(describe(agent, checked, forge_agents.catalogue(repo=repo))))
+    print('\n'.join(describe(agent, checked, cat)))
     if checked['errors'] or checked['warnings']:
         print()
         report(checked, out=sys.stdout)
@@ -169,7 +169,7 @@ def save_checked(agent: dict, level: str, repo, verb: str, args=None) -> int:
     if level == 'repo' and not repo:
         say_err('a repository agent needs a repository: run this inside one, or pass --repo')
         return 2
-    checked = forge_agents.check(agent, repo=repo)
+    checked = forge_agents.check(agent, forge_agents.catalogue_now(repo=repo), rescan=False, repo=repo)
     if checked['errors']:
         say_err(f'{agent["name"]} not saved:')
         report(checked)
@@ -274,14 +274,14 @@ def cmd_check(args) -> int:
     repo = repo_of(args)
     agents = forge_agents.load_all(repo)
     names = args.names or list(agents)
-    cat = forge_agents.catalogue(repo=repo) if agents else None
+    cat = forge_agents.catalogue_now(repo=repo) if agents else None
     results, rc = {}, 0
     for name in names:
         agent = agents.get(name)
         if agent is None:
             results[name] = {'errors': [f'no agent named {name}'], 'warnings': [], 'skills': []}
         else:
-            results[name] = forge_agents.check(agent, cat, repo=repo)
+            results[name] = forge_agents.check(agent, cat, rescan=False, repo=repo)
         rc = rc or (1 if results[name]['errors'] else 0)
     if args.json:
         print(json.dumps(results, indent=1, sort_keys=True))

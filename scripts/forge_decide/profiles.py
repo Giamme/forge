@@ -243,7 +243,7 @@ def _validate_routing(routing, out: list, check) -> None:
             out.append(f'{path}: not true or false')
 
 
-def _validate_policy(policy, out: list, check) -> None:
+def _validate_policy(policy, out: list, check=check_spec) -> None:
     if not isinstance(policy, dict):
         out.append('policy: not an object')
         return
