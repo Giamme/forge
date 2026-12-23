@@ -22,25 +22,25 @@ const profiles = (over: Partial<Profile> = {}): Profile[] => [
   { name: 'balanced', level: 'builtin', default: false, body: { source: '#86', routing: { dwarf: { any: ['opus:high'] }, planner: 'opus:high' } } },
   { name: 'mine', level: 'user', default: true, body: OWN, ...over },
 ]
-const setup = (list: Profile[]) => ({
+const setup = (list: Profile[], more: { default?: { name: string; level: string }; errors?: string[] } = {}) => ({
   setup: { answers: {}, done: true },
-  profiles: { default: { name: list.find((p) => p.default)?.name ?? null, level: 'user' }, profiles: list },
+  profiles: { default: { name: list.find((p) => p.default)?.name ?? null, level: 'user' }, profiles: list, ...more },
   models: SCAN,
 })
 
 const command = (n: number, kind: string, state: string) => ({ id: `c${n}`, kind, state, exit: state === 'done' ? 0 : undefined, line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 })
-async function render(list = profiles()) {
+async function render(list = profiles(), more?: Parameters<typeof setup>[1]) {
   let n = 0
   const m = await renderPanel(<ProfilesPanel />, {
     routes: {
-      '/app/setup': setup(list),
+      '/app/setup': setup(list, more),
       '/app/models': SCAN,
       'POST /app/commands': (body: { kind: string }) => command(++n, body.kind, 'prepared'),
       'POST /app/commands/c1/run': command(1, 'x', 'running'),
       'POST /app/commands/c2/run': command(2, 'x', 'running'),
     },
   })
-  await screen.findByRole('row', { name: /^mine/ })
+  await screen.findByRole('row', { name: /^balanced/ })
   return m
 }
 const posted = (m: PanelHarness): unknown[] => m.fetch.mock.calls.filter(([p, init]) => p === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
@@ -201,5 +201,72 @@ describe('profiles', () => {
     await menu('mine')
     choose('Delete')
     expect(await screen.findByRole('alertdialog')).toHaveTextContent("forge's own mine takes its place.")
+  })
+
+  // A profile written by hand, as its file holds it.
+  const ODD = {
+    name: 'odd',
+    level: 'user',
+    default: false,
+    problems: ['routing.dwarf: not an object', 'routing.qa.low: not a non-empty list of specs', 'routing.planner: 7 is not a spec (a non-empty string)'],
+    body: { routing: { dwarf: 'opus', qa: { low: 'x', high: ['opus:high'] }, planner: 7 } },
+  } as unknown as Profile
+
+  it('shows one that forge cannot use beside the others, with why, and a key to mend it', async () => {
+    const m = await render([...profiles(), ODD])
+    const row = screen.getByRole('row', { name: /^odd/ })
+    expect(within(row).queryByRole('button', { name: 'Use odd' })).toBeNull()
+    expect(within(row).getByRole('button', { name: 'opus:high' })).toBeInTheDocument() // what can be read of it
+    const why = row.nextElementSibling as HTMLElement
+    expect(why).toHaveTextContent('forge cannot use this one, and a run that takes it stops:')
+    for (const problem of ODD.problems!) expect(within(why).getByText(problem)).toBeInTheDocument()
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Mend odd' }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit odd' }))
+    expect(sheet.getByText(/What forge could not take of this one is left out here/)).toBeInTheDocument()
+    expect(sheet.getByText('Pick at least one implementer.')).toBeInTheDocument()
+    fireEvent.click(sheet.getByRole('button', { name: 'Pick a model for Implementer, high tasks' }))
+    fireEvent.click((await screen.findAllByRole('option', { name: /^opus/ }))[0])
+    fireEvent.click(sheet.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(posted(m)).toHaveLength(1))
+    expect(posted(m)[0]).toMatchObject({ kind: 'profile.edit', name: 'odd', body: { routing: { dwarf: { high: [expect.stringMatching(/^opus/)] }, qa: { high: ['opus:high'] } } } })
+  })
+
+  it('can save what is left of one with nothing more to pick', async () => {
+    await render([...profiles(), { ...ODD, problems: ['policy.fast: not a list of roles from dwarf, qa'], body: { ...OWN, policy: { fast: 'x' } } }])
+    fireEvent.click(screen.getByRole('button', { name: 'Mend odd' }))
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit odd' }))
+    expect(sheet.getByRole('button', { name: 'Save' })).toBeEnabled()
+  })
+
+  it('offers no way back for one that forge would not take', async () => {
+    mount(<Toaster>{null}</Toaster>)
+    const m = await render([...profiles(), ODD])
+    await menu('odd')
+    choose('Delete')
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent('There is no way back for this one.')
+    await confirm(m, 'Delete the profile odd?', 'Delete', 1)
+    expect(await screen.findByText('The profile odd is deleted')).toBeInTheDocument()
+    expect(screen.queryByText('Undo')).toBeNull()
+  })
+
+  it('says that runs stop while the default is not here, and lets them go without one', async () => {
+    const m = await render(profiles({ default: false }), { default: { name: 'gone', level: 'user' } })
+    expect(screen.getByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go without a default' }))
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.use', none: true }]))
+  })
+
+  it('says why your profiles do not show when forge cannot read their file, and reads it again', async () => {
+    const file = '/home/u/.config/forge/decide.json'
+    const m = await render(profiles().slice(0, 1), { errors: [`${file}: not valid JSON (Expecting ',' delimiter: line 3 column 5 (char 40))`] })
+    const note = within(screen.getByRole('note', { name: 'What forge could not read' }))
+    expect(note.getByText('forge cannot read a file of its settings.')).toBeInTheDocument()
+    expect(note.getByText("Not valid JSON at line 3, column 5: Expecting ',' delimiter.")).toBeInTheDocument()
+    expect(note.getByText(file)).toBeInTheDocument()
+    const reads = () => m.fetch.mock.calls.filter(([p]) => p === '/app/setup').length
+    const before = reads()
+    fireEvent.click(note.getByRole('button', { name: 'Read again' }))
+    await waitFor(() => expect(reads()).toBe(before + 1))
   })
 })

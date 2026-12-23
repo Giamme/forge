@@ -447,6 +447,12 @@ changed.
 What you pick in the Library is in the address (`?skill=`, `?model=`, `?agent=`, `?harness=`), so a link or
 Back shows it again.
 
+forge keeps its settings, profiles and agents in files, which you can also change with its commands or in an editor. The
+app shows such a change when you come back to it, and a command typed in one of its own terminals a moment later. When
+the file of an agent changed while you edit it here, what you did not touch follows the file, and the app says so where
+both changed the same field. A file that forge cannot read, or a part of one, is named with what is wrong with it and
+where it is, and the rest goes on working.
+
 ## Extensions
 
 Panels and apps of your own beside the app's: GitHub, CI, Design and Architecture come built in, and

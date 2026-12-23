@@ -6,16 +6,17 @@ import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/icons'
 import { useModels, useSharedScan } from '@/lib/model-scan'
 import { choicesOf } from '@/lib/profile-draft'
-import { lackOf, profileWords, type Lack } from '@/lib/profile-words'
+import { lackOf, profileWords, standingOf, type Lack } from '@/lib/profile-words'
 import { type Profile, type Setup } from '@/lib/setup'
-import { listed } from '@/lib/words'
+import { listed, upper } from '@/lib/words'
 import { AvailableModels } from '@/panels/available-models'
+import { Problems } from '@/panels/profile-parts'
 import { ProfileSheet } from '@/panels/profile-sheet'
+import { UnreadConfig } from '@/panels/unread-config'
 import { useProfiles } from '@/panels/use-profiles'
 import { Part, Rows, SetupRow, StepHead } from './setup-parts'
 
 const NO_PROFILE: Profile[] = []
-const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 export function ModelStep({ setup, onHarnesses }: { setup: { value?: Setup; error?: string; again: () => void }; onHarnesses: () => void }) {
   const current = setup.value?.profiles.default?.name ?? null
@@ -24,9 +25,10 @@ export function ModelStep({ setup, onHarnesses }: { setup: { value?: Setup; erro
   const models = useModels()
   const scan = useSharedScan(setup.value?.models)
   const choices = choicesOf(scan)
+  const standing = standingOf(current, profiles)
   // When none of them runs here: the first whose models another harness here has, to start a new one from.
   const lacks = profiles.map((profile) => lackOf(profile, scan))
-  const none = profiles.length > 0 && lacks.every(Boolean)
+  const none = profiles.length > 0 && profiles.every((profile, n) => lacks[n] || profile.problems?.length)
   const like = profiles[lacks.findIndex((lack) => lack?.elsewhere)] ?? null
   // A first profile is made to be used: saving it goes on to the question whether runs go by it.
   const saved = (name: string) => {
@@ -60,7 +62,19 @@ export function ModelStep({ setup, onHarnesses }: { setup: { value?: Setup; erro
               </Button>
             }
           >
+            <UnreadConfig errors={setup.value.profiles.errors} onAgain={setup.again} className="mb-2" />
             <Rows label="Model profiles">
+              {standing.stops && (
+                <SetupRow
+                  name="The default profile cannot be used"
+                  detail={standing.text}
+                  action={
+                    <Button size="sm" variant="outline" onClick={() => actions.use(null)}>
+                      Go without a default
+                    </Button>
+                  }
+                />
+              )}
               {none && (
                 <SetupRow
                   name={choices.length ? 'None of these runs with what is here' : 'No model runs here yet'}
@@ -79,7 +93,7 @@ export function ModelStep({ setup, onHarnesses }: { setup: { value?: Setup; erro
                 />
               )}
               {profiles.map((profile) => (
-                <ProfileRow key={profile.name} profile={profile} lack={lackOf(profile, scan)} current={profile.name === current} onUse={() => actions.use(profile)} />
+                <ProfileRow key={profile.name} profile={profile} lack={lackOf(profile, scan)} current={profile.name === current} onUse={() => actions.use(profile)} onMend={() => actions.edit(profile)} />
               ))}
             </Rows>
           </Part>
@@ -98,8 +112,9 @@ export function ModelStep({ setup, onHarnesses }: { setup: { value?: Setup; erro
   )
 }
 
-function ProfileRow({ profile, lack, current, onUse }: { profile: Profile; lack: Lack | null; current: boolean; onUse: () => void }) {
+function ProfileRow({ profile, lack, current, onUse, onMend }: { profile: Profile; lack: Lack | null; current: boolean; onUse: () => void; onMend: () => void }) {
   const { writes, rest } = profileWords(profile)
+  const problems = profile.problems ?? []
   return (
     <SetupRow
       data-profile={profile.name}
@@ -108,9 +123,9 @@ function ProfileRow({ profile, lack, current, onUse }: { profile: Profile; lack:
       beside={current ? <Badge variant="label">default</Badge> : profile.level === 'user' ? <span className="text-body text-muted-foreground">yours</span> : undefined}
       detail={
         <>
-          <span className="block text-ink">{writes ? `${upper(writes)}.` : 'It names no model.'}</span>
-          {rest && <span className="block">{`${upper(rest)}.`}</span>}
-          {lack && (
+          {problems.length > 0 ? <Problems of={problems} /> : <span className="block text-ink">{writes ? `${upper(writes)}.` : 'It names no model.'}</span>}
+          {rest && !problems.length && <span className="block">{`${upper(rest)}.`}</span>}
+          {lack && !problems.length && (
             <span className="mt-0.5 block text-warn-ink">
               {lack.harnesses.length
                 ? `It needs ${listed(lack.harnesses)}, which ${lack.harnesses.length === 1 ? 'is' : 'are'} not on this machine.`
@@ -120,10 +135,16 @@ function ProfileRow({ profile, lack, current, onUse }: { profile: Profile; lack:
         </>
       }
       action={
-        !current && (
-          <Button size="sm" variant="outline" aria-label={`Use ${profile.name}`} onClick={onUse}>
-            Use
+        problems.length > 0 ? (
+          <Button size="sm" variant="outline" aria-label={`Mend ${profile.name}`} onClick={onMend}>
+            Mend
           </Button>
+        ) : (
+          !current && (
+            <Button size="sm" variant="outline" aria-label={`Use ${profile.name}`} onClick={onUse}>
+              Use
+            </Button>
+          )
         )
       }
     />

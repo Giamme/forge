@@ -46,23 +46,29 @@ export function useProfiles(profiles: Profile[], current: string | null, again: 
         ),
       }),
     edit: (profile) => write({ edit: true, from: profile, name: profile.name }),
-    remove: (profile) =>
+    remove: (profile) => {
+      // forge would not take one back that it cannot use.
+      const forGood = !!profile.problems?.length
       ask({
         title: `Delete the profile ${profile.name}?`,
-        text: profile.shadowed?.includes('builtin')
-          ? `forge's own ${profile.name} takes its place. Runs at work keep the models they have.`
-          : profile.name === current
-            ? 'It is the default: until another is, each run names its models. Runs at work keep theirs.'
-            : 'Runs at work keep the models they have.',
+        text: `${
+          profile.shadowed?.includes('builtin')
+            ? `forge's own ${profile.name} takes its place. Runs at work keep the models they have.`
+            : profile.name === current
+              ? 'It is the default: until another is, each run names its models. Runs at work keep theirs.'
+              : 'Runs at work keep the models they have.'
+        }${forGood ? ' There is no way back for this one.' : ''}`,
         action: 'Delete',
         destructive: true,
         request: { kind: 'profile.rm', name: profile.name },
         closeOnDone: true,
         onDone: () => {
           again()
-          toast.add({ title: `The profile ${profile.name} is deleted`, actionProps: { children: 'Undo', onClick: () => restore(profile, profile.name === current && !profile.shadowed?.length) } })
+          const undo = { children: 'Undo', onClick: () => restore(profile, profile.name === current && !profile.shadowed?.length) }
+          toast.add({ title: `The profile ${profile.name} is deleted`, actionProps: forGood ? undefined : undo })
         },
-      }),
+      })
+    },
   }
   return {
     actions,

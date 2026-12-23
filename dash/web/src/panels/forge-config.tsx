@@ -17,11 +17,14 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import { isModelKey, isProviderKey, isSet, knownOf, problemOf, REPO_SETTINGS, rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit, type Group, type Known } from '@/lib/config'
 import { useKept } from '@/lib/kept'
+import { standingOf } from '@/lib/profile-words'
 import { useProjects, type ProjectRow } from '@/lib/projects'
+import { useProfileUse } from '@/lib/setup'
 import { cn, shellWord } from '@/lib/utils'
 import { TextLink } from './home-parts'
 import { Choices, Say } from './library-parts'
 import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
+import { UnreadConfig } from './unread-config'
 
 type Which = 'all' | 'set'
 
@@ -86,6 +89,7 @@ export default function ForgeConfigPanel() {
           </Button>
         </Tip>
       </div>
+      <UnreadConfig errors={[...(show.value.decide?.errors ?? []), ...(show.value.profiles?.errors ?? [])]} onAgain={changed} />
       <SettingsGroup
         id="config-repo"
         title="A repository’s own"
@@ -324,17 +328,10 @@ function useChange({ project, onChanged }: Change) {
 
 // DefaultProfile is the profile of every run that names none: which models do what, and what is asked of a review.
 function DefaultProfile({ profiles, onChanged }: { profiles: NonNullable<ConfigShow['profiles']>; onChanged: () => void }) {
-  const ask = useAsk()
+  const makeDefault = useProfileUse(onChanged)
   const current = profiles.default?.name ?? ''
   const level = profiles.default?.level
-  const use = (name: string) =>
-    ask({
-      title: `Use ${name} by default?`,
-      text: 'Every run that names no profile takes its models and policies.',
-      action: 'Use',
-      request: { kind: 'profile.use', name },
-      onDone: onChanged,
-    })
+  const standing = standingOf(current, profiles.profiles)
   return (
     <SettingRow
       id="config-profile"
@@ -342,17 +339,21 @@ function DefaultProfile({ profiles, onChanged }: { profiles: NonNullable<ConfigS
       about={
         <>
           Which models plan, work and review, unless the run names another. <TextLink href="#/library/models/profiles">What each profile picks</TextLink>
+          {standing.stops && <span className="block text-warn-ink">{standing.text}</span>}
         </>
       }
       code="profile"
       from={current && level ? setBy(level) : undefined}
+      state={level === 'user' ? { changed: true, reset: () => makeDefault(null) } : undefined}
+      was="no default: each run names its models"
     >
-      <NativeSelect size="sm" aria-labelledby="config-profile" value={current} onChange={(e) => e.target.value && use(e.target.value)}>
+      <NativeSelect size="sm" aria-labelledby="config-profile" value={current} onChange={(e) => e.target.value && makeDefault({ name: e.target.value })}>
         {!current && <NativeSelectOption value="">None: each run asks</NativeSelectOption>}
+        {current && !profiles.profiles.some((p) => p.name === current) && <NativeSelectOption value={current}>{current} (not here)</NativeSelectOption>}
         {profiles.profiles.map((p) => (
-          <NativeSelectOption key={`${p.level}:${p.name}`} value={p.name}>
+          <NativeSelectOption key={`${p.level}:${p.name}`} value={p.name} disabled={!!p.problems?.length}>
             {p.name}
-            {p.level === 'builtin' ? ' (built in)' : p.level === 'repo' ? ' (the repository’s)' : ''}
+            {p.problems?.length ? ' (cannot be used)' : p.level === 'builtin' ? ' (built in)' : p.level === 'repo' ? ' (the repository’s)' : ''}
           </NativeSelectOption>
         ))}
       </NativeSelect>

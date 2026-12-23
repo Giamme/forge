@@ -271,8 +271,41 @@ describe('forge configuration', () => {
     const profile = group('Every run').getByRole('combobox', { name: 'Profile' })
     expect(within(profile).getAllByRole('option').map((o) => o.textContent)).toEqual(['None: each run asks', 'balanced (built in)', 'lite (built in)'])
     fireEvent.change(profile, { target: { value: 'balanced' } })
-    expect(await screen.findByText('Use balanced by default?')).toBeInTheDocument()
+    expect(await screen.findByText("Route forge's runs by balanced?")).toBeInTheDocument()
     await waitFor(() => expect(bodies).toEqual([{ kind: 'profile.use', name: 'balanced' }]))
+  })
+
+  it('unsets the default profile when it is one of yours', async () => {
+    const by = (level: string) => ({ ...SHOW, profiles: { ...SHOW.profiles, default: { name: 'lite', level } } })
+    await show(undefined, by('repo')) // the repository's own is not changed from here
+    expect(screen.queryByRole('button', { name: 'Unset Profile' })).toBeNull()
+    cleanup()
+    const { bodies } = await show(undefined, by('user'))
+    fireEvent.click(screen.getByRole('button', { name: 'Unset Profile' }))
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'profile.use', none: true }]))
+  })
+
+  it('says that the default profile is not here, and offers no profile that forge cannot use', async () => {
+    const rows = [...SHOW.profiles.profiles, { name: 'odd', level: 'user', shadowed: [], default: false, problems: ['routing: not an object'] }]
+    await show(undefined, { ...SHOW, profiles: { default: { name: 'gone', level: 'user' }, profiles: rows, errors: [] } })
+    const profile = group('Every run').getByRole('combobox', { name: 'Profile' })
+    expect(profile).toHaveValue('gone')
+    expect(within(profile).getAllByRole('option').map((o) => o.textContent)).toEqual(['gone (not here)', 'balanced (built in)', 'lite (built in)', 'odd (cannot be used)'])
+    expect(within(profile).getByRole('option', { name: 'odd (cannot be used)' })).toBeDisabled()
+    expect(group('Every run').getByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
+  })
+
+  it('says what forge could not read of its files, each thing once', async () => {
+    const drift = "/cfg/forge/decide.json: gates.drift.mode 'maybe' is not one of off, shadow, on"
+    const { h } = await show(undefined, { ...SHOW, decide: { ...SHOW.decide, errors: [drift] }, profiles: { ...SHOW.profiles, errors: [drift, "user profile 'word' is not an object; skipped"] } })
+    const note = within(screen.getByRole('note', { name: 'What forge could not read' }))
+    expect(note.getByText('forge leaves out a part of its settings.')).toBeInTheDocument()
+    expect(note.getAllByText("gates.drift.mode 'maybe' is not one of off, shadow, on")).toHaveLength(1)
+    expect(note.getByText("User profile 'word' is not an object; skipped")).toBeInTheDocument()
+    const reads = () => h.fetch.mock.calls.filter(([p]) => p === '/app/config?project=p1').length
+    const before = reads()
+    fireEvent.click(note.getByRole('button', { name: 'Read again' }))
+    await waitFor(() => expect(reads()).toBeGreaterThan(before))
   })
 
   it('counts the default profile among what is set, and says whose it is', async () => {

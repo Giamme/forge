@@ -44,6 +44,16 @@ export function profileWords(profile: Profile): { writes: string; rest: string }
   return { writes: byHardness(writes, 'writes'), rest: [...others, last].filter(Boolean).join('; ') }
 }
 
+// standingOf says what a run goes by when it names no profile: the default, nothing, or a default that forge cannot take.
+// Such a one stops the run.
+export function standingOf(name: string | null | undefined, profiles: Pick<Profile, 'name' | 'problems'>[]): { text: string; stops: boolean } {
+  if (!name) return { text: 'No default profile: each run names its models.', stops: false }
+  const profile = profiles.find((p) => p.name === name)
+  if (!profile) return { text: `The default profile, ${name}, is not here. Until another is, a run that names none stops.`, stops: true }
+  if (profile.problems?.length) return { text: `forge cannot use the default profile, ${name}. Until it is mended, a run that names none stops.`, stops: true }
+  return { text: `Every run uses ${name} unless it names another.`, stops: false }
+}
+
 function specsOf(profile: Profile): string[] {
   const routing = profile.body?.routing
   const pools = [poolOf(routing?.dwarf), poolOf(routing?.qa)].flatMap((pool) => TIERS.flatMap((tier) => pool[tier]))
