@@ -512,18 +512,59 @@ def _predecessor(reader):
 
 
 def _note_followers(runs):
-    """Set `followed_by` on each listed run: `{key, run_id}` of the runs whose `after` names it.
+    """Set `followed_by` on each listed run: `{key, run_id}` of the runs whose `after` names it. A plan whose
+    planning failed goes on from nothing.
 
     Paths are the resolved ones `_predecessor` stored, so a symlink in an `after` file still matches.
     """
     by_predecessor = {}
     for run in runs:
         after = run.get('after')
-        if not after or not after.get('path'):
+        if not after or not after.get('path') or run.get('approval') == 'failed':
             continue
         by_predecessor.setdefault(after['path'], []).append(dict(key=run['key'], run_id=run['run_id']))
     for run in runs:
         run['followed_by'] = by_predecessor.get(run['path'], [])
+    _land_before(runs)
+
+
+def _land_before(runs):
+    """A branch that took in a run has the work of the runs before it too: set their `landed`, along each chain."""
+    by_path = {run['path']: run for run in runs}
+    for run in runs:
+        while run.get('landed') and run.get('after'):
+            before = by_path.get(run['after']['path'])
+            if before is None or before.get('landed') or not _starts_where(run['path'], before['path']):
+                break
+            before['landed'] = dict(run['landed'])
+            run = before
+
+
+def _starts_where(path, before):
+    """Whether the plan `path` started from the commit the run `before` ended with, and that one did no more since."""
+    base = _first_line(path, 'integration.base')
+    return base is not None and base == _first_line(before, 'accepted.integration')
+
+
+def _landed_after(listed, path):
+    """`landed` of a run that goes on from `path`, or from one that does, once that one was taken in; or None."""
+    links = {}
+    for follower, _source, _entry in listed:
+        named = _first_line(follower, 'after')
+        if named is not None:
+            links.setdefault(_real_path(named), []).append(_real_path(follower))
+    todo, seen = [path], {path}
+    while todo:
+        before = todo.pop()
+        for follower in links.get(before, ()):
+            if follower in seen or not _starts_where(follower, before):
+                continue
+            landed = _landed(_Read(follower))
+            if landed is not None:
+                return landed
+            seen.add(follower)
+            todo.append(follower)
+    return None
 
 
 def _followers(listed, target):
@@ -540,6 +581,9 @@ def _followers(listed, target):
             continue
         named = _first_line(path, 'after')
         if named is None or _real_path(named) != want:
+            continue
+        reader = _Read(path)
+        if _approval(reader, _tasks(reader)) == 'failed':
             continue
         found.append(dict(key=run_key(path), run_id=_first_line(path, 'run_id')))
     return found
@@ -4252,6 +4296,10 @@ class Catalog:
             if run_key(path) == key:
                 result = _with_repo(detail(path, source=source), identities[entry[0]])
                 result['followed_by'] = _followers(listed, result['path'])
+                if result['followed_by'] and 'landed' not in result:
+                    landed = _landed_after(listed, result['path'])
+                    if landed is not None:
+                        result['landed'] = landed
                 return result
         return None
 

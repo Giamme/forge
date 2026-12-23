@@ -458,9 +458,13 @@ nothing when there is none. Every other response keeps
   Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
   an answer) has it and no task `RUNNING`; a run that stopped has not.
 - `landed`: `{branch, at}` once `forge integrate` took all of the run's work into `branch` (`integrated`), `at` its
-  epoch or `null`. Absent before that, and again once the run accepted more work since. A merge made any other way
-  (by hand, through a pull request) is known here, with `at` `null`, once `GET /api/runs/<key>/landing` found the work
-  in the branch: this list asks git nothing itself.
+  epoch or `null`. Absent before that, and again once the run accepted more work since. A run that another went on
+  from (`followed_by`) lands with that one, which has its work: taking in the last of a chain brings all of it. A
+  merge made any other way (by hand, through a pull request) is known here, with `at` `null`, once `GET
+  /api/runs/<key>/landing` found the work in the branch: this list asks git nothing itself.
+- `after`: `{key, run_id, path}` of the plan this one goes on from (its `after` file, `plan --after`), else `null`;
+  `run_id` is `null` once that one is gone. `followed_by`: `[{key, run_id}]`, the listed runs that go on from this one,
+  without a plan whose planning failed. Both on RunDetail too.
 - `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
   exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
   run it again: the page shows `note` and offers no control that would.
