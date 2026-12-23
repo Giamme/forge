@@ -151,10 +151,12 @@ plans_repo_root() { # plans_repo_root <checkout> <plan dir>
 
 # The pid of a plan's live scheduler (scheduler.live names it), else nothing.
 plans_live_pid() { # plans_live_pid <plan dir>
-  local pid
   [ -f "$1/scheduler.live" ] || return 0
-  pid="$(python3 -I -c 'import json, sys; print(int(json.load(open(sys.argv[1]))["pid"]))' "$1/scheduler.live" 2>/dev/null)" || return 0
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && printf '%s\n' "$pid"
+  python3 -I -c 'import json, sys
+sys.path.insert(0, sys.argv[1])
+import forge_proc
+live = json.load(open(sys.argv[2]))
+if forge_proc.still_running(live["pid"], live.get("id")): print(live["pid"])' "$SKILL_DIR/scripts" "$1/scheduler.live" 2>/dev/null
   return 0
 }
 

@@ -282,6 +282,10 @@ class ControlTests(unittest.TestCase):
         self.put('scheduler.live', 'not json')
         self.code(3, 'set', self.plan, 'retry-budget', '2')
         self.assertFalse(self.show()['live'])
+        # Another program has the number the scheduler had before the computer restarted.
+        self.put('scheduler.live', json.dumps({'pid': os.getpid(), 'started': 1, 'id': 'an-earlier-boot:1'}))
+        self.code(3, 'set', self.plan, 'retry-budget', '2')
+        self.assertFalse(self.show()['live'])
 
     def test_retry_budget_is_written_while_live_at_plan_and_task_level(self):
         self.live()

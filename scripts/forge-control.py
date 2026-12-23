@@ -407,12 +407,12 @@ def require_task(rows, task):
 
 
 def is_live(plan):
-    """scheduler.live names a live pid. Nothing probes schedule.lock: a probe could fail a starting run."""
+    """scheduler.live names a live process. Nothing probes schedule.lock: a probe could fail a starting run."""
     try:
-        pid = json.loads(read_file(plan, 'scheduler.live') or '')['pid']
-    except (ValueError, KeyError, TypeError):
+        live = json.loads(read_file(plan, 'scheduler.live') or '')
+        return forge_proc.still_running(live['pid'], live.get('id'))
+    except (ValueError, KeyError, TypeError, AttributeError):
         return False
-    return forge_proc.pid_alive(pid)
 
 
 def task_status(plan, task, strict=False):
