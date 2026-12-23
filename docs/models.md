@@ -53,14 +53,17 @@ What it says:
 - **`sonnet:low` is the bargain**: −1.8 ± 1.5 points against `opus:low` on the projects and the same result on the
   security tasks, for 34 to 46% of plain's cost.
 - **More effort did not help sonnet.** `sonnet:medium` cost more than `sonnet:low` and scored −5.9 ± 3.4 against `opus:low`.
+- **On tasks that nobody had looked at, the lead is a tie.** The 20 tasks above are ones that forge's rules were made on.
+  On [64 others](bench-loop.md#the-verdict) (web projects, security tasks and large changes) `balanced` scored level with
+  plain for 0.70× the cost and 0.86× the time, and `lite` for 0.35× and 0.72×. What holds is the saving.
 
 The recommendation:
 
 - Dwarfs: low `haiku:xhigh`, medium `sonnet:low`, high `opus:low` (`sonnet:low` for a cheaper run).
 - Reviewer: `sonnet:low` for every task, with `--review-fixes`, so that a small finding is repaired in the review
   instead of buying another attempt.
-- A task that failed twice gets its third attempt one effort higher (`--escalate-after 2 --escalate-effort`). Only 3 of
-  the loop's 222 runs failed twice, all before iteration 5, so this step is a precaution, not a measurement.
+- A task that failed twice gets its third attempt one effort higher (`--escalate-after 2 --escalate-effort`). Since
+  iteration 5 of the loop two of more than 1,500 runs failed twice, so this step is a precaution, not a measurement.
 - Planner: `sonnet:high`. In an earlier round (#86, SWE-bench Pro, 2026-10-28) `sonnet:xhigh` cost about what
   `opus:xhigh` did per plan and was slower, and most of a planner's cost is exploring the repository. The low tier comes
   from there too: `haiku:xhigh` passed 4 of 4 low tasks at the first attempt, for $0.02 and 1.9 minutes each.
