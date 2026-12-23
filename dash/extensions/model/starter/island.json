@@ -2,7 +2,7 @@
   "forge_model": 1,
   "title": "Low-poly island",
   "about": "An island with three palms. The palms sway and the boat bobs in the movement breeze.",
-  "world": { "light": "day", "strength": 0.9, "ground": "none" },
+  "world": { "light": "day", "strength": 0.9, "ground": "none", "background": "sky" },
   "materials": {
     "sand": { "color": "#e9cf9b", "roughness": 0.95 },
     "grass": { "color": "#6fa544", "roughness": 0.95 },

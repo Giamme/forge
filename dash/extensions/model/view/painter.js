@@ -300,13 +300,13 @@ export class Painter {
   sky(kind) {
     if (!this.skies.has(kind)) {
       const sky = SKIES[kind]
-      const map = new DataTexture(pictureOf(sky), WIDE, HIGH, RGBAFormat, FloatType)
-      Object.assign(map, { mapping: EquirectangularReflectionMapping, minFilter: LinearFilter, magFilter: LinearFilter, needsUpdate: true })
+      const picture = (at) => Object.assign(new DataTexture(pictureOf(at), WIDE, HIGH, RGBAFormat, FloatType), { mapping: EquirectangularReflectionMapping, minFilter: LinearFilter, magFilter: LinearFilter, needsUpdate: true })
+      const map = picture(sky.at)
       this.pmrem ??= new PMREMGenerator(this.renderer)
       const lamps = lampsOf(sky, LAMPS)
       // What a flat ground gets from it, beside the key.
       const level = lamps.reduce((sum, { from, colour }) => sum + Math.max(from[1], 0) * Math.max(...colour), 0) / (lamps.length || 1)
-      this.skies.set(kind, { sky, map, env: kind === 'none' ? null : this.pmrem.fromEquirectangular(map).texture, lamps, level })
+      this.skies.set(kind, { sky, map, behind: sky.behind ? picture(sky.behind) : map, env: kind === 'none' ? null : this.pmrem.fromEquirectangular(map).texture, lamps, level })
     }
     return this.skies.get(kind)
   }
@@ -464,7 +464,7 @@ export class Painter {
       mask: outline ? film.get('mask').texture : null,
       near: bright ? film.get('nearA').texture : null,
       wide: bright ? film.get('wideA').texture : null,
-      sky: sky ? this.sky(w.light).map : null,
+      sky: sky ? this.sky(w.light).behind : null,
       behind: sky && !clear ? 1 : 0,
       unproject: new Matrix4().multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse),
       eye: camera.position,
@@ -612,7 +612,8 @@ export class Painter {
   dispose() {
     this.film?.dispose()
     this.shots?.dispose()
-    for (const { map, env } of this.skies.values()) {
+    for (const { map, behind, env } of this.skies.values()) {
+      behind.dispose()
       map.dispose()
       env?.dispose()
     }
