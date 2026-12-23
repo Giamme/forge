@@ -585,6 +585,17 @@ def waiting_line(plan: object, name: str, state: str) -> str | None:
     return None
 
 
+def subtask_lines(plan: object, name: str) -> list:
+    """The same lines for the subtasks a task waits for (#153): the run of a sub-plan prints its own into the task's
+    folder, where nobody reads them. A subtask goes by its place in the tree, as `cart/cart-code`."""
+    sub, lines = forge_decompose.sub_dir(plan, name), []
+    for part, _was in forge_decompose.waited_for(plan, name):
+        state = forge_decompose.status_of(sub, part)
+        found = subtask_lines(sub, part) if state == 'BLOCKED' else [waiting_line(sub, part, state)]
+        lines += [re.sub(r'^(forge: [a-z ]+: )', lambda head: head.group(1) + name + '/', line) for line in found if line]
+    return lines
+
+
 def read_request(plan: object, name: str) -> dict | None:
     try:
         fd = forge_posix.open_nofollow(
@@ -825,6 +836,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if (plan / 'tasks' / name / 'retry.prepared').exists():
             retried.add(name)
             human.add(name)
+    split_seen = {}    # a task that waited for its subtasks -> what had moved among them when it was last put back
+    split_held = [float('-inf')]  # a command is at work in such a sub-plan: until when that is taken as read
     drain_told = False # the drained message was printed for this drain
     sweep_asked = False  # this invocation already asked for the finding sweep
     sweep_checked = {}   # the answer of this invocation's one `plan --check`
@@ -1932,6 +1945,34 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if not reaped:
                 return
 
+    def splits_went_on() -> bool:
+        """Put back each task that waits for its subtasks once one of them moved in the sub-plan: a person answered it,
+        tried it again or accepted it there (#153), and the run need not end and start again for it. True as well while
+        a command is at work in such a sub-plan: the run does not end on what is about to go on."""
+        if interrupted or graceful:
+            return False
+        if time.monotonic() < split_held[0]:
+            return True
+        found = False
+        for name in tasks:
+            if name in pending or name in active or status(name) != 'BLOCKED':
+                continue
+            try:
+                moved = forge_decompose.went_on(plan, name)
+            except Exception:
+                continue
+            if moved is None:
+                # Looked at again only at the next sweep: telling a live process from a dead one is dear on some systems.
+                split_held[0] = time.monotonic() + SWEEP_EVERY
+                found = True
+            elif moved and moved != split_seen.get(name):
+                split_seen[name] = moved
+                pending.insert(0, name)
+                found = True
+                print('forge: ' + name + ' goes on: ' + ', '.join(name + '/' + part for part, _ in moved)
+                      + ' went on in its sub-plan', file=sys.stderr, flush=True)
+        return found
+
     def waits_on_person() -> set:
         """The pending tasks that wait, through their deps, on an external step that is EXTERNAL now (#227)."""
         held_by = {name for name in external if status(name) == forge_external.STATUS}
@@ -1957,6 +1998,9 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         line = waiting_line(plan, name, state)
         if line:
             print(line, file=sys.stderr, flush=True)
+        if state == 'BLOCKED':
+            for line in subtask_lines(plan, name):
+                print(line, file=sys.stderr, flush=True)
 
     summary_seen = {}      # task -> what the scheduler last saw of it (status, attempt trail, verdict, retries)
     summary_due = set()    # tasks that changed and wait for a summarize
@@ -2129,7 +2173,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if not rereview(gid):
                     group_line(gid)
         swept = time.monotonic()
-        while pending or active or waiting_scopes() or sweep_due() or ready_groups():
+        while pending or active or waiting_scopes() or sweep_due() or ready_groups() or splits_went_on():
             # Reap before honouring the stop. A signal during the sleep, and a task
             # that exits while another merge is still running, have already written
             # a result; breaking first used to skip them and mark them INTERRUPTED.
@@ -2156,6 +2200,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     if not interrupted and not graceful and status(name) in AUTO_RETRY \
                             and retryable(name) and refused.get(name) != budget(name):
                         requeue(name)
+                splits_went_on()
             if paused and not active and infra_seen and not graceful and infra_cycles < infra_budget():
                 # Everything running has drained. Wait out the outage once for all the
                 # tasks it stopped, then dispatch them again.
@@ -2274,7 +2319,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     drain_told = True
                     print('forge: drained — ' + str(len(pending)) + ' task(s) waiting; forge control resume '
                           + str(plan) + ' continues', file=sys.stderr, flush=True)
-            elif not active and not waiting_scopes() and not brief_waiting:
+            elif not active and not waiting_scopes() and not brief_waiting and not splits_went_on():
                 if paused or held or any(live_pause(pause) for pause in pauses.values()):
                     # Infrastructure stop: leave everything not yet run PENDING. Marking it
                     # BLOCKED would turn "the provider was down" into a recorded failure.

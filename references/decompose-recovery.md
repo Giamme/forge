@@ -433,7 +433,7 @@ seconds) and records `verification.status` `INTERRUPTED`; that verification is n
 sub-plan (`<plan>/tasks/<id>/sub`) where it stands: merged subtasks are skipped, and no subtask
 is made twice. A task `BLOCKED` with `sub.waiting` is waiting for subtasks that failed or need a
 person; deal with each in the sub-plan (`retry <plan>/tasks/<id>/sub <subtask> …`), then `run
-<plan>`. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
+<plan>` unless that run is still live: it goes on by itself. `forge handoff resume` recovers stale `RUNNING` subtasks in each sub-plan the same way
 it recovers tasks. A plan made with Fractal (removed in 0.23) is never resumed: `run`, `retry`
 and `forge handoff resume` refuse it, exit 3.
 

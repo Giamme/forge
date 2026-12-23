@@ -7,8 +7,10 @@ borrowed, not inherited.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import test_control_requests as control_fixtures
@@ -156,6 +158,103 @@ class LiveSplitTests(control_fixtures.Base):
         self.assertNotIn('x prepared', ' '.join(self.events()))
 
 
+class WaitingRunTests(control_fixtures.Base):
+    """A task that waits for its subtasks, while the rest of the plan is at work or as the run would end."""
+
+    def split_task(self, parts, outcomes, name='x', plan=None):
+        """`name` has a sub-plan with `parts` ({id: status}), and waits for those that have not merged."""
+        if plan is None:
+            self.task(name, outcomes=outcomes)
+        root = (plan or self.plan) / 'tasks' / name
+        sub = root / 'sub'
+        for part, status in parts.items():
+            (sub / 'tasks' / part).mkdir(parents=True)
+            self.part(sub, part, status)
+        (sub / 'tasks.tsv').write_text(''.join(f'{part}\t-\tlow\t{part}.txt\tsol\topus\tPart {part}\n' for part in parts))
+        (sub / 'parent.json').write_text(json.dumps({'task': name}))
+        waiting = ''.join(f'{part} {status}\n' for part, status in parts.items() if status != 'MERGED')
+        (root / 'sub.waiting').write_text(waiting)
+        return sub
+
+    def part(self, sub, part, status):
+        """What `forge control answer|retry|accept` in the sub-plan leaves: PENDING and prepared, or merged."""
+        root = sub / 'tasks' / part
+        if status == 'PENDING':
+            (root / 'status').unlink(missing_ok=True)
+            (root / 'retry.prepared').write_text('')
+        else:
+            (root / 'status').write_text(('PASS' if status == 'MERGED' else status) + '\n')
+        if status == 'MERGED':
+            (root / 'merged').write_text('')
+
+    def calls_of(self, name='x'):
+        path = self.plan / 'tasks' / name / 'calls'
+        return int(path.read_text() or 0) if path.exists() else 0
+
+    def held(self):
+        self.task('held')
+        (self.plan / 'hooks/held.1').write_text('waitfor "$plan/release"\n')
+
+    def ended(self, proc, code):
+        out = proc.communicate(timeout=60)[1]
+        self.assertEqual(proc.returncode, code, out)
+        return out
+
+    def test_a_subtask_that_was_answered_goes_on_while_the_run_is_at_work(self):
+        sub = self.split_task({'a': 'NEEDS_INPUT', 'b': 'MERGED'}, ('BLOCKED', 'PASS'))
+        self.task('y', deps='x')
+        self.held()
+        proc = self.start()
+        self.wait_for(lambda: self.calls_of() == 1 and self.status('x') == 'BLOCKED' and self.calls_of('held'), 'x to wait')
+        time.sleep(1.3)                                      # a look round, with nothing answered
+        self.assertEqual(self.calls_of(), 1)
+        self.part(sub, 'a', 'PENDING')
+        self.wait_for(lambda: self.status('y') == 'MERGED', 'the task behind x, with held still at work')
+        self.assertEqual(self.calls_of(), 2)
+        (self.plan / 'release').write_text('')
+        out = self.ended(proc, 0)
+        self.assertIn(f'forge: needs you: x/a NEEDS_INPUT (a question to answer) -> {sub}/tasks/a/needs_input.md\n', out)
+        self.assertIn('forge: x goes on: x/a went on in its sub-plan\n', out)
+
+    def test_two_levels_down_too(self):
+        sub = self.split_task({'a': 'BLOCKED'}, ('BLOCKED', 'PASS'))
+        deeper = self.split_task({'deep': 'FAIL', 'late': 'BLOCKED'}, (), name='a', plan=sub)
+        self.held()
+        proc = self.start()
+        self.wait_for(lambda: self.calls_of() == 1 and self.status('x') == 'BLOCKED', 'x to wait')
+        self.part(deeper, 'deep', 'MERGED')                  # a person took it as it is
+        self.wait_for(lambda: self.status('x') == 'MERGED', 'x to go on')
+        (self.plan / 'release').write_text('')
+        self.assertIn('forge: x goes on: x/a/deep went on in its sub-plan\n', self.ended(proc, 0))
+
+    def test_a_run_ends_when_nothing_moved_and_enters_a_task_once_for_each_move(self):
+        sub = self.split_task({'a': 'FAIL', 'b': 'PENDING'}, ('BLOCKED', 'BLOCKED'))
+        self.held()
+        proc = self.start()
+        self.wait_for(lambda: self.calls_of() == 1 and self.status('x') == 'BLOCKED', 'x to wait')
+        self.part(sub, 'a', 'PENDING')
+        self.wait_for(lambda: self.calls_of() == 2 and self.status('x') == 'BLOCKED', 'x to be entered again')
+        time.sleep(1.3)                                      # it came to nothing: the same move is not tried for ever
+        (self.plan / 'release').write_text('')
+        self.ended(proc, 5)
+        self.assertEqual(self.calls_of(), 2)
+
+    def test_a_run_does_not_end_while_a_subtask_is_being_tried_again(self):
+        sub = self.split_task({'a': 'FAIL'}, ('BLOCKED', 'PASS'))
+        holder = subprocess.Popen([sys.executable, '-c', 'import sys; sys.stdin.read()'], stdin=subprocess.PIPE)
+        self.addCleanup(lambda: holder.poll() is None and holder.kill())
+        (sub / 'schedule.holder').write_text(json.dumps({'command': 'retry', 'pid': holder.pid, 'at': 0}))
+        proc = self.start()                                  # nothing else is in the plan
+        self.wait_for(lambda: self.calls_of() == 1 and self.status('x') == 'BLOCKED', 'x to wait')
+        time.sleep(1.3)
+        self.assertIsNone(proc.poll(), 'the run ended while a command was at work in the sub-plan')
+        self.assertEqual(self.calls_of(), 1)
+        self.part(sub, 'a', 'MERGED')
+        holder.communicate()
+        self.ended(proc, 0)
+        self.assertEqual(self.status('x'), 'MERGED')
+
+
 class NoRunTests(split_fixtures.SplitCase):
     def control(self, *args):
         return subprocess.run([sys.executable, str(CONTROL), *map(str, args)], capture_output=True, text=True,
@@ -195,6 +294,21 @@ class NoRunTests(split_fixtures.SplitCase):
         self.assertEqual(sorted(sub['tasks']), ['a', 'b'])
         result = self.control('pin', p / 'tasks/d/sub', 'a', 'opus')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_a_subtask_prepared_with_no_run_going_names_the_run_it_is_part_of(self):
+        p, _ = self.stopped(more={'a.qa.1': {'verdict': 'FAIL', 'findings': '- [P1][CONFIRMED] a.txt:1 — wrong'}})
+        self.split(p)
+        sub, root = p / 'tasks/d/sub', p.resolve()
+        self.assertEqual(self.status(sub, 'a'), 'FAIL')
+        said = self.control('retry', sub, 'a')
+        self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
+        self.assertIn(f'forge handoff resume {root} goes on with the run it is part of', said.stdout)
+        (sub / 'tasks/a/needs_input.md').write_text('Which one?\n')
+        (sub / 'tasks/a/status').write_text('NEEDS_INPUT\n')
+        (p / 'scheduler.live').write_text(json.dumps({'pid': os.getpid(), 'started': 0}))
+        said = self.control('retry', sub, 'a', '--answer', 'The first.')
+        self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
+        self.assertIn(f'the run of {root} goes on with it by itself', said.stdout)
 
     def test_a_plan_with_no_split_shows_only_its_limits(self):
         p = self.planned()

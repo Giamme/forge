@@ -440,6 +440,17 @@ def holder_of(plan):
     return None
 
 
+def goes_on_by(plan, otherwise):
+    """What takes up a task that was prepared with no run live, in words: `otherwise` for a plan of its own. A subtask's
+    plan is run by the plan it is part of (#153), at once while that one's run is live."""
+    root = str(forge_decompose.root_of(plan))
+    if forge_decompose.parent_link(plan) is None:
+        return otherwise
+    if is_live(root):
+        return f'the run of {root} goes on with it by itself'
+    return f'forge handoff resume {shlex.quote(root)} goes on with the run it is part of'
+
+
 def held_by(holder):
     return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
 
@@ -1590,7 +1601,8 @@ def retry_split(args, plan, decision):
             json.dump(dict(queued=False, prepared=True, split=True), sys.stdout)
             sys.stdout.write('\n')
         elif rc == 0:
-            print(f'no run is live: task {args.task} is split; the next `forge-parallel.sh run {plan}` runs its subtasks')
+            print(f'no run is live: task {args.task} is split; '
+                  + goes_on_by(plan, f'the next `forge-parallel.sh run {plan}` runs its subtasks'))
         return rc
     name = f'split.request.{time.time_ns()}-{os.getpid()}.json'
     stored = os.path.join(plan, 'tasks', args.task, name)
@@ -2015,8 +2027,8 @@ def retry_prepared(args, plan, answer):
         json.dump(dict(queued=False, prepared=True), sys.stdout)
         sys.stdout.write('\n')
     elif rc == 0:
-        print(f'no run is live: task {args.task} is prepared with your answer; the next `forge-parallel.sh run {plan}` '
-              'dispatches it')
+        print(f'no run is live: task {args.task} is prepared with your answer; '
+              + goes_on_by(plan, f'the next `forge-parallel.sh run {plan}` dispatches it'))
     return rc
 
 
@@ -2040,7 +2052,8 @@ def retry_ready(args, plan, dwarf, decision):
         json.dump(dict(queued=False, prepared=True), sys.stdout)
         sys.stdout.write('\n')
     elif rc == 0:
-        print(f'no run is live: task {args.task} is prepared; forge handoff resume {shlex.quote(plan)} goes on with the run')
+        print(f'no run is live: task {args.task} is prepared; '
+              + goes_on_by(plan, f'forge handoff resume {shlex.quote(plan)} goes on with the run'))
     return rc
 
 

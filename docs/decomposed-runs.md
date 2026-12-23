@@ -288,7 +288,7 @@ interrupted, and `forge control resume` continues the same run.
 A split task resumes the same way. Its subtasks are a plan of their own
 (`<plan-dir>/tasks/<id>/sub`): `run <plan-dir>` enters the task again, runs the subtasks that
 have not merged, and never makes a subtask twice. A failed subtask is retried in that plan
-(`retry <plan-dir>/tasks/<id>/sub <subtask>`).
+(`retry <plan-dir>/tasks/<id>/sub <subtask>`); while the run goes on, that alone is enough.
 
 A plan made with Fractal, the backend forge 0.23 removed, can still be read (`forge runs`,
 forge-ui) but `run`, `retry` and `forge handoff resume` refuse it (exit 3). Start a new run for
@@ -688,14 +688,18 @@ refused.
 A split that would pass a limit is not made. The task is recorded as `bounded`, with the limit
 it met, and runs as one task.
 
-**When a subtask fails.** The task waits (`BLOCKED`, with the subtasks it waits for in
-`tasks/<id>/sub.waiting`); no attempt of the task is spent. Retry the subtask in its own plan,
-then run the plan again:
+**When a subtask fails or asks.** The task waits (`BLOCKED`, with the subtasks it waits for in
+`tasks/<id>/sub.waiting`); no attempt of the task is spent. The run says which subtask needs you
+and goes on with its other tasks. Answer the subtask, retry it or accept it in its own plan:
 
 ```bash
-bash scripts/forge-parallel.sh retry "$PLAN/tasks/config/sub" docs
-bash scripts/forge-parallel.sh run "$PLAN"
+forge control retry "$PLAN/tasks/config/sub" docs --answer "The short names."
+forge control retry "$PLAN/tasks/config/sub" docs
+forge control accept "$PLAN/tasks/config/sub" docs --reason "…" --approved
 ```
+
+A run that is still going enters the task again by itself, within a second or so. One that has
+ended goes on with `forge handoff resume "$PLAN"`, or `forge-parallel.sh run "$PLAN"`.
 
 `run --retry-failed N` and `--infra-retries M` apply to the subtasks too. Retrying the task
 itself continues its subtasks: accepted decisions are kept and no subtask is made twice.
