@@ -472,9 +472,9 @@ first), and **Edit the goal** puts it in the box of New run to change. **Plan it
 skips the talk and plans what you wrote straight away.
 
 Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
-chats in its data folder, and an answer on its way survives closing the app. A message is a model
-call, so read-only mode sends none, and a repository whose `.forge/decide.json` says never-send
-sends nothing.
+chats in its data folder, and an answer on its way survives closing the app. You can work on elsewhere
+meanwhile: [the bell](#notifications) tells you once it is there. A message is a model call, so read-only
+mode sends none, and a repository whose `.forge/decide.json` says never-send sends nothing.
 
 ## Terminals
 
@@ -617,15 +617,16 @@ plan to approve, a harness in a terminal that asks you something or has finished
 leaves it by itself, wherever you settled it. **Next** there, and Alt Shift A anywhere, goes to what waits, one
 after the other: to the task, the plan or the very terminal. **What happened** has the rest: how a run ended, in one
 line that has its checks and its final review too; what came of the checks, the review or the way into your branch
-that you started on a run later; a planning that failed; a long command that is done or a program that ended in a
-terminal you were not looking at; a newer harness; and forge's data going down. **Clear** empties that list alone,
-and looking at a terminal, a run or a plan reads what the bell has about it.
+that you started on a run later; a planning that failed; an answer that came in a chat, or did not, while you were
+elsewhere; a long command that is done or a program that ended in a terminal you were not looking at; a newer harness;
+and forge's data going down. **Clear** empties that list alone, and looking at a terminal, a run, a plan or a chat
+reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
 also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
-as a system notification when you allow them. What is about the run or the plan in front of you shows there alone.
-The app tells each thing once. With system notifications on, your system also tells you that an AI waits for you to
-confirm a change, while no window of the app is in front.
+as a system notification when you allow them. What is about the run, the plan or the chat in front of you shows there
+alone. The app tells each thing once. With system notifications on, your system also tells you that an AI waits for
+you to confirm a change, while no window of the app is in front.
 
 ## Read-only mode
 

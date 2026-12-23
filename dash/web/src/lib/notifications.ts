@@ -23,6 +23,7 @@ export const Note = obj('notification', {
   run: optional(str),
   task: optional(str),
   harness: optional(str),
+  chat: optional(str), // the key of the planning chat whose note it is
   extension: optional(str), // the id of the extension whose note it is
   terminal: optional(str), // the id of the terminal whose note it is
   // The page of that extension the note leads to (ui.notify), what it is told, and the project it is about.
@@ -58,6 +59,7 @@ export const KIND_LABELS: Record<string, string> = {
   review: 'A final review asks for changes, or one you started ends',
   verification: 'The checks fail, or the ones you started end',
   'plan-ready': 'A plan is ready for your approval, or its planning fails',
+  chat: 'A chat about a plan has its answer, or gets none, while you are elsewhere',
   'task-failed': 'A task fails (forge often retries it by itself)',
   'harness-update': 'A harness update is ready',
   'data-down': 'The data server stops',

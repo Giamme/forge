@@ -1,6 +1,7 @@
 // Package notify keeps the app's notifications (C6, #310; board 21): a task that needs the user, how a run
 // ended, how its checks, its final review or its way into the user's branch went when they asked for it later, a
-// plan ready for its approval or one that did not come, a harness update, the data server down. It notices what
+// plan ready for its approval or one that did not come, a planning chat's answer, a harness update, the data server
+// down. It notices what
 // happens to a run as forge's run list changes (runs.go) and says it as the run's page does (words.go), once:
 // what it last saw of each run is kept in notifications.json in the app's state folder with
 // the notes, so neither a reload nor a restart tells the same thing twice, and what changed while the
@@ -67,6 +68,7 @@ const (
 	Review        = "review"         // a final review asks for changes, or ended after the user asked for it
 	Verification  = "verification"   // a run's checks fail, or ended after the user asked for them
 	PlanReady     = "plan-ready"     // a plan waits for its approval, or did not come
+	Chat          = "chat"           // a planning chat has its answer, or none comes, and nobody looks at it
 	TaskFailed    = "task-failed"    // a task failed: off until the user turns it on, forge often retries
 	HarnessUpdate = "harness-update" // a newer version of a harness is out
 	DataDown      = "data-down"      // the data server stopped and did not come back at once
@@ -79,7 +81,7 @@ var Kinds = []struct {
 	ID      string
 	Default bool
 }{
-	{NeedsYou, true}, {RunEnded, true}, {Review, true}, {Verification, true}, {PlanReady, true},
+	{NeedsYou, true}, {RunEnded, true}, {Review, true}, {Verification, true}, {PlanReady, true}, {Chat, true},
 	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true}, {Extension, true}, {Terminal, true},
 }
 
@@ -124,6 +126,8 @@ type Note struct {
 	Run     string `json:"run,omitempty"`
 	Task    string `json:"task,omitempty"`
 	Harness string `json:"harness,omitempty"`
+	// Chat: the key of the planning chat whose note it is (kind chat).
+	Chat string `json:"chat,omitempty"`
 	// Extension: the id of the extension whose note it is (kind extension).
 	Extension string `json:"extension,omitempty"`
 	// Opens: the page of the extension that its own note leads to; without it, the extension's first one.

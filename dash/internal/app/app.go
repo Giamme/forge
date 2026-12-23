@@ -271,7 +271,7 @@ func Run(ctx context.Context, cfg Config) error {
 	planned := planManager(found, stateDir, hub, fetch, center, logger)
 
 	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
-	talks := chatManager(found, hub)
+	talks := chatManager(found, hub, center)
 
 	// Every change the app makes is a command the user saw first.
 	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
@@ -348,7 +348,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(7)
+	running.Add(8)
 	go func() {
 		defer running.Done()
 		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
@@ -364,6 +364,10 @@ func Run(ctx context.Context, cfg Config) error {
 	go func() {
 		defer running.Done()
 		planned.Follow(ctx) // until each planning ended
+	}()
+	go func() {
+		defer running.Done()
+		talks.Follow(ctx) // until each answer came
 	}()
 	go func() {
 		defer running.Done()

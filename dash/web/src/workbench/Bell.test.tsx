@@ -323,7 +323,7 @@ describe('the bell', () => {
     ])
   })
 
-  it('shows no toast for the run or the plan on the page, which says it itself, and reads its notes', async () => {
+  it('shows no toast for the run, the plan or the chat on the page, which says it itself, and reads its notes', async () => {
     const looks = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
     const h = await renderBell()
     const titles = () => [...document.querySelectorAll('[data-slot=toast]:not([data-ending-style])')].map((toast) => toast.textContent)
@@ -339,6 +339,18 @@ describe('the bell', () => {
     h.event('notifications', listOf([plan], ['n42']))
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n42'] }))
     expect(titles().join()).not.toContain('Refunds')
+
+    // Nor for the answer in the chat it shows.
+    act(() => h.store.openChat('c1'))
+    const answer = (id: string, chat: string) => note(id, { kind: 'chat', title: `Answer ready: ${chat}`, at: NOW, run: undefined, chat })
+    h.event('notifications', listOf([answer('n44', 'c1'), answer('n45', 'c2')], ['n44', 'n45']))
+    await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n44'] }))
+    expect(titles().join()).not.toContain('Answer ready: c1')
+    // That of another chat leads to it.
+    const toast = (await screen.findByText('Answer ready: c2')).closest<HTMLElement>('[data-slot=toast]')!
+    fireEvent.click(within(toast).getByRole('button', { name: 'Show' }))
+    expect(window.location.hash).toBe('#/new/chat?chat=c2')
+    act(() => h.store.go('#/new/plan?plan=k3'))
 
     // In another window's shade the page tells it as any other does, and reads it once the person is back.
     looks.mockReturnValue(false)

@@ -180,7 +180,7 @@ func TestKindsTheUserTurnedOffAreNotTold(t *testing.T) {
 		t.Fatalf("%+v", notes)
 	}
 	kinds := f.c.List().Kinds
-	if len(kinds) != len(Kinds) || kinds[0] != (KindState{NeedsYou, true}) || kinds[5] != (KindState{TaskFailed, true}) {
+	if len(kinds) != len(Kinds) || kinds[0] != (KindState{NeedsYou, true}) || kinds[6] != (KindState{TaskFailed, true}) {
 		t.Fatalf("the switches as the user has them: %+v", kinds)
 	}
 }

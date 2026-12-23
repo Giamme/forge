@@ -283,6 +283,9 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
     case 'plan-ready':
       if (run) store.openPlan(run)
       return
+    case 'chat':
+      if (note.chat) store.openChat(note.chat)
+      return
     case 'harness-update':
       store.openPanel('harnesses')
       return
@@ -342,13 +345,14 @@ function useNextWaiting(store: WorkbenchStore, waiting: readonly Note[], ask: As
   }, [store, waiting, ask])
 }
 
-// saidHere: the page at this address is about the very run or plan of a note, and shows how it stands on every tab.
+// saidHere: the page at this address is about the very run, plan or chat of a note, and shows how it stands on every tab.
 function saidHere({ path, query }: Address, note: Note): boolean {
+  if (note.chat) return path[0] === 'new' && query.chat === note.chat
   if (!note.run || note.kind === 'extension') return false
   return path[0] === 'runs' ? path[1] === note.run : path[0] === 'new' && query.plan === note.run
 }
 
-// useReadHere reads the notes about the run on the page as the person has it in front of them.
+// useReadHere reads the notes about what the page shows as the person has it in front of them.
 function useReadHere(notes: readonly Note[]) {
   const address = useAddress()
   const sent = useRef(new Set<string>()) // on their way
