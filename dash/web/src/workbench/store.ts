@@ -357,13 +357,12 @@ export class WorkbenchStore {
         queueMicrotask(() => (this.quiet = false))
         changed()
       }),
-      api.onWillMutateLayout(() => {
-        if (!this.loading) this.before = this.places()
-        this.closing = {}
-        if (!this.pending && this.recording()) {
-          const arrangement = this.arrangement()
-          if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before, moved: new Set() }
-        }
+      api.onWillMutateLayout(() => this.beginStep()),
+      // For a drop on the page's edge dockview makes a place there before it says that it changes the page: an Undo
+      // brought that empty place back.
+      api.onWillDrop(() => {
+        this.beginStep()
+        this.queueStep()
       }),
       api.onDidRemovePanel((panel) => {
         const place = this.before.get(panel.id)
@@ -1263,6 +1262,15 @@ export class WorkbenchStore {
   // recording: a change of the dock now is the user's, to keep as an Undo step.
   private recording(): boolean {
     return !!this.api && !!this.key && !this.loading && !this.showing && !this.silent && !this.restoring && !this.settling && !this.quiet
+  }
+
+  // beginStep keeps the page as it is before a change.
+  private beginStep() {
+    if (!this.loading) this.before = this.places()
+    this.closing = {}
+    if (this.pending || !this.recording()) return
+    const arrangement = this.arrangement()
+    if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before, moved: new Set() }
   }
 
   private queueStep() {

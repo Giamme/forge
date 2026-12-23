@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { desk as deskPart } from './desk.mjs'
 import { still } from './hands.mjs'
 
 const windows = process.platform === 'win32'
@@ -576,6 +577,9 @@ try {
   await page.evaluate(async (ids) => {
     for (const id of ids) await fetch(`/app/terminals/${id}`, { method: 'DELETE', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
   }, opened.ids ?? [])
+
+  // --- The desk and its keys: tiles, the palette's dialogs, a locked page, the drawer, an empty workspace. ---
+  await deskPart(page, { step, fail, go, drawn, run: picked.key })
 
   // --- A ready workspace, made from its picture, renamed, pinned to the bar, opened from it (Z24, Z25). ---
   step('a ready workspace, renamed and pinned to the bar')
