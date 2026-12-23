@@ -39,7 +39,9 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
   return (
     <section data-slot="project-strip" aria-label="This project" className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-rule px-3.5 py-2">
       <Lamp state={now.lamp} label={now.word} />
-      <h1 className="m-0 text-[15px] font-semibold text-ink-strong">{row.name}</h1>
+      <h1 className="m-0 max-w-full min-w-0 truncate text-[15px] font-semibold text-ink-strong" title={row.name}>
+        {row.name}
+      </h1>
       <span className="min-w-0 flex-[1_1_240px] truncate mono-meta text-muted-foreground" title={row.root}>
         {shortPath(row.root)}
         {branch ? ` · ${branch}` : ''}
@@ -47,24 +49,30 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
         {row.live > 0 ? `, ${row.live} at work` : ''}
         {now.waits > 0 ? `, ${now.waits} ${now.waits === 1 ? 'needs' : 'need'} you` : ''}
       </span>
-      <TerminalHere store={store} dir={row.root} disabled={!row.exists} />
-      <Button size="sm" variant="outline" onClick={here} disabled={!row.exists}>
-        <Icon name="plus" size={13} />
-        New run here
-      </Button>
+      {row.exists ? (
+        <>
+          <TerminalHere store={store} dir={row.root} />
+          <Button size="sm" variant="outline" onClick={here}>
+            <Icon name="plus" size={13} />
+            New run here
+          </Button>
+        </>
+      ) : (
+        <p className="m-0 text-body text-alert-ink">This folder is gone. What ran in it can still be read.</p>
+      )}
     </section>
   )
 }
 
 // TerminalHere opens a terminal in the project's folder, in the drawer: a plain shell, or a harness as you
 // would start it yourself.
-function TerminalHere({ store, dir, disabled }: { store: WorkbenchStore; dir: string; disabled: boolean }) {
+function TerminalHere({ store, dir }: { store: WorkbenchStore; dir: string }) {
   const readOnly = useAppStatus()?.read_only ?? false
   const installed = (useHarnesses()?.harnesses ?? []).filter((harness) => harness.state !== 'missing')
   return (
     <DropdownMenu>
       <Tip label={readOnly ? 'Read-only: no terminal opens' : 'Open a terminal in this folder'}>
-        <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={disabled || readOnly} />}>
+        <DropdownMenuTrigger render={<Button size="sm" variant="outline" disabled={readOnly} />}>
           <Icon name="term" size={13} />
           Terminal
           <Icon name="chev-d" size={11} />

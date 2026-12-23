@@ -15,7 +15,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
-import { isSet, rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit, type Group } from '@/lib/config'
+import { isModelKey, isProviderKey, isSet, knownOf, problemOf, rowsOf, useConfig, useConfigProject, type ConfigRow, type ConfigShow, type Edit, type Group, type Known } from '@/lib/config'
 import { useKept } from '@/lib/kept'
 import { useProjects, type ProjectRow } from '@/lib/projects'
 import { cn, shellWord } from '@/lib/utils'
@@ -31,7 +31,7 @@ const GROUPS: { id: Exclude<Group, 'repo'>; title: string; about: string }[] = [
   {
     id: 'gate',
     title: 'Checks by a small model',
-    about: 'A small hosted model answers narrow questions while a run is planned and worked on. Shadow asks and only records, On acts on the answer. None ever changes a verdict or makes work pass.',
+    about: 'A small hosted model answers narrow questions while a run is planned and worked on. Shadow asks and only records. On acts on the answer, once a replay of recorded questions has passed. None ever changes a verdict or makes work pass.',
   },
   { id: 'storage', title: 'Disk', about: 'What forge keeps of its runs. How much that is stands under Storage.' },
   { id: 'env', title: 'From the environment', about: 'Set where the app was started. They win over the settings above, and change only there.' },
@@ -63,7 +63,7 @@ export default function ForgeConfigPanel() {
     if (show.error) return <Say alert>Could not read forge's configuration: {show.error}</Say>
     return <Say busy>Reading forge's configuration.</Say>
   }
-  const change = { project: root, aliases: aliasesOf(show.value), onChanged: changed }
+  const change = { project: root, known: knownOf(show.value), onChanged: changed }
   const own = shown.filter((row) => row.group === 'repo')
   return (
     <SettingsColumn slot="forge-config" data-scroll-key="forge-config">
@@ -126,15 +126,9 @@ export default function ForgeConfigPanel() {
   )
 }
 
-// aliasesOf are the models forge's registry names, to pick from while a model is typed.
-function aliasesOf(show: ConfigShow): string[] {
-  const named = (show.registry?.rows ?? []).map((row) => (row as { alias?: unknown } | null)?.alias)
-  return [...new Set(named.filter((alias): alias is string => typeof alias === 'string'))]
-}
-
 interface Change {
   project: ProjectRow | undefined
-  aliases: string[]
+  known: Known
   onChanged(): void
 }
 
@@ -206,45 +200,86 @@ function setBy(from: string): string {
   return `set by ${from}`
 }
 
-// TextEdit is a value written out, with the command it will run under it. named says what it is over the field, for
-// the values that the row's own name does not say.
-function TextEdit({ edit, named, project, aliases, onSet }: { edit: Edit; named: boolean; onSet(value: string): void } & Change) {
+// TextEdit is a value written out, with the command it will run under it, or what forge would not take of it. named says
+// what it is over the field, for the values that the row's own name does not say.
+function TextEdit({ edit, named, project, known, onSet }: { edit: Edit; named: boolean; onSet(value: string): void } & Change) {
   const id = useId()
-  const [value, setValue] = useKept(`config:${project?.id ?? ''}:${edit.key}`, edit.current)
-  const blank = !value.trim()
-  const model = edit.key === 'brief.model' || edit.key === 'summaries.model'
-  const field = { id, 'aria-label': named ? undefined : edit.label, value, onChange: (e: { target: { value: string } }) => setValue(e.target.value) }
+  const [typed, setTyped] = useKept(`config:${project?.id ?? ''}:${edit.key}`, edit.current)
+  const value = typed.trim() // forge takes no space around it
+  const changed = !!value && value !== edit.current
+  const problem = changed ? problemOf(edit.key, value, known) : null
+  const provider = isProviderKey(edit.key)
+  const model = isModelKey(edit.key)
+  const field = {
+    id,
+    'aria-label': named ? undefined : edit.label,
+    'aria-invalid': problem ? true : undefined,
+    'aria-describedby': problem || edit.hint ? `${id}-says` : undefined,
+    value: typed,
+    onChange: (e: { target: { value: string } }) => setTyped(e.target.value),
+  }
+  if (provider && known.providers.length === 0) return <NoProvider />
   return (
     <form
       aria-label={`Edit ${edit.label}`}
       className="flex min-w-0 flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!blank && value !== edit.current) onSet(value)
+        if (!changed || problem) return
+        setTyped(value)
+        onSet(value)
       }}
     >
       {named && <Label htmlFor={id}>{edit.label}</Label>}
-      {edit.multiline ? <Textarea {...field} rows={2} className="font-mono text-[12px]" /> : <Input size="sm" {...field} list={model ? 'config-models' : undefined} className="font-mono" />}
+      {provider ? (
+        <NativeSelect size="sm" {...field}>
+          {!edit.current && <NativeSelectOption value="">Pick one</NativeSelectOption>}
+          {[...new Set([edit.current, ...known.providers].filter(Boolean))].map((name) => (
+            <NativeSelectOption key={name} value={name}>
+              {name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      ) : edit.multiline ? (
+        <Textarea {...field} rows={2} className="font-mono text-[12px]" />
+      ) : (
+        <Input size="sm" {...field} list={model ? 'config-models' : undefined} className="font-mono" />
+      )}
       {model && (
         <datalist id="config-models">
-          {aliases.map((alias) => (
+          {known.aliases.map((alias) => (
             <option key={alias} value={alias} />
           ))}
         </datalist>
       )}
-      {edit.hint && <span className="text-[12px] text-muted-foreground">{edit.hint}</span>}
-      {!blank && value !== edit.current && <CommandLine command={setLine(edit.key, value, project)} />}
+      {(problem || edit.hint) && (
+        <span id={`${id}-says`} className={cn('text-[12px]', problem ? 'text-alert-ink' : 'text-muted-foreground')}>
+          {problem ?? edit.hint}
+        </span>
+      )}
+      {changed && !problem && <CommandLine command={setLine(edit.key, value, project)} />}
       <span className="flex gap-1.5">
-        <Button type="submit" size="sm" disabled={blank || value === edit.current}>
+        <Button type="submit" size="sm" disabled={!changed || !!problem}>
           Set
         </Button>
-        {value !== edit.current && (
-          <Button variant="ghost" size="sm" onClick={() => setValue(edit.current)}>
+        {typed !== edit.current && (
+          <Button variant="ghost" size="sm" onClick={() => setTyped(edit.current)}>
             Undo
           </Button>
         )}
       </span>
     </form>
+  )
+}
+
+// NoProvider says how to add one: it takes a key, which goes straight from you to forge.
+function NoProvider() {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <span className="label-small text-muted-foreground">Provider</span>
+      <span className="text-[12px] text-muted-foreground">None is set up. In a terminal, this adds one and asks for its key:</span>
+      <CommandLine command="forge decide provider add jev --name typesafe --key-stdin" />
+    </div>
   )
 }
 

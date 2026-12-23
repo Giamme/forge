@@ -13,13 +13,14 @@ const Gate = obj('gate', {
   model: optional(nullable(str)),
   skip: optional(nullable(str)),
   forced: optional(bool),
+  ready: optional(bool), // on or in shadow, with a provider that can be asked
 })
 
 const RepoFile = obj('repo file', { exists: bool, content: nullable(str), note: optional(str) })
 
 export const ConfigShow = obj('forge config', {
   registry: optional(obj('registry', { path: str, overridden: optional(bool), rows: arr(unknown) })),
-  decide: optional(obj('decide', { gates: rec(Gate), user_path: optional(nullable(str)), repo_path: optional(nullable(str)) })),
+  decide: optional(obj('decide', { gates: rec(Gate), providers: optional(rec(unknown)), user_path: optional(nullable(str)), repo_path: optional(nullable(str)) })),
   features: optional(rec(nullable(str))),
   profiles: optional(
     obj('profiles', {
@@ -252,10 +253,17 @@ export function rowsOf(show: ConfigShow, withRepo: boolean): ConfigRow[] {
       group: 'gate',
       edits: [
         { key, label: 'Mode', options: MODES, current: g.mode, unset: false },
-        { key: `${key}.provider`, label: 'Provider', current: g.provider ?? '', unset: false, hint: 'One forge decide knows: forge decide provider list' },
+        { key: `${key}.provider`, label: 'Provider', current: g.provider ?? '', unset: false },
         { key: `${key}.model`, label: 'Model', current: g.model ?? '', unset: false, hint: 'The provider’s own name for it' },
       ],
-      note: [g.skip ? `Skipped: ${g.skip}` : null, g.forced && g.mode === 'on' ? 'On without a passing replay (forced)' : null].filter(Boolean).join('. ') || undefined,
+      note:
+        [
+          g.skip ? `Skipped: ${g.skip}` : null,
+          g.ready === false && g.mode !== 'off' && !g.skip ? 'It does nothing yet: it has no provider to ask' : null,
+          g.forced && g.mode === 'on' ? 'On without a passing replay (forced)' : null,
+        ]
+          .filter(Boolean)
+          .join('. ') || undefined,
     })
   }
   if (show.registry) {
@@ -293,6 +301,40 @@ function missingModel(key: string, features: Record<string, string | null>): str
   const of = key === 'brief.model' ? 'brief' : key === 'summaries.model' ? 'summaries' : null
   if (!of || features[key] || (features[of] ?? 'off') === 'off') return undefined
   return of === 'brief' ? 'The brief is on and has no model: forge will not plan with it.' : 'Summaries are on and have no model: forge will not plan with them.'
+}
+
+// What a value may name: the models of forge's registry, and the providers a check can ask.
+export interface Known {
+  aliases: string[]
+  providers: string[]
+}
+
+export function knownOf(show: ConfigShow): Known {
+  const named = (show.registry?.rows ?? []).map((row) => (row as { alias?: unknown } | null)?.alias)
+  return {
+    aliases: [...new Set(named.filter((alias): alias is string => typeof alias === 'string'))],
+    providers: Object.keys(show.decide?.providers ?? {}),
+  }
+}
+
+export const isModelKey = (key: string) => key === 'brief.model' || key === 'summaries.model'
+export const isProviderKey = (key: string) => key.startsWith('decide.gate.') && key.endsWith('.provider')
+
+// problemOf says in a sentence why forge would not take a value, before it is asked; null when nothing is known
+// against it. forge itself has the last word.
+export function problemOf(key: string, value: string, { aliases }: Known): string | null {
+  if (value.startsWith('-')) return key === 'storage.warn-gb' ? 'Write a number of gigabytes over 0, or off.' : 'It cannot start with a dash.'
+  if (key === 'storage.warn-gb') {
+    const size = Number(value)
+    return value === 'off' || (size > 0 && Number.isFinite(size)) ? null : 'Write a number of gigabytes over 0, or off.'
+  }
+  if (key === 'repo.verify-subset') return /\{(files|changed)\}/.test(value) ? null : 'It has to hold {files} or {changed}.'
+  if (isModelKey(key)) {
+    const [alias] = value.split(':')
+    if (/\s/.test(value)) return 'A model is written without a space: opus:high.'
+    return aliases.length === 0 || aliases.includes(alias) ? null : `forge has no model called ${alias}.`
+  }
+  return null
 }
 
 // isSet: a row that is not as forge comes. What is only read (the registry, the dataset) never is.
