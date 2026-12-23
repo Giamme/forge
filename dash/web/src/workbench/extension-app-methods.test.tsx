@@ -279,6 +279,18 @@ describe('the app’s menus and dialogs, for a frame', () => {
     p.close()
   })
 
+  it('have the keyboard back from their menu, also once a press beside it has taken it to the page', async () => {
+    const p = page(canvas(), 'm3')
+    const focused = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
+    const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] })
+    await screen.findByRole('menuitem', { name: 'A' })
+    expect(focused).not.toHaveBeenCalled()
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body)
+    expect((await answer()).result).toEqual({ picked: null })
+    await waitFor(() => expect(focused).toHaveBeenCalledTimes(2))
+    p.close()
+  })
+
   it('ask a question and for a line of text, and say which extension asks', async () => {
     const p = page(canvas(), 'm2')
     const sure = p.send('ui.confirm', { title: 'Delete 3 frames?', confirm: 'Delete', danger: true })

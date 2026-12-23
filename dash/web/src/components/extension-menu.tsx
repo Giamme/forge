@@ -21,6 +21,15 @@ export function ExtensionMenu() {
   return menu ? <FrameMenu key={menu.id} menu={menu} /> : null
 }
 
+// giveBack returns the keyboard to the frame that asked for the menu. A press beside the menu closes it, and once that
+// press is over the browser takes the keyboard to the page's body: the frame then gets it again. A press on something
+// that takes the keyboard itself keeps it.
+function giveBack(frame: HTMLIFrameElement) {
+  const page = frame.ownerDocument
+  frame.contentWindow?.focus()
+  setTimeout(() => page.activeElement === page.body && frame.contentWindow?.focus())
+}
+
 function FrameMenu({ menu }: { menu: OpenMenu }) {
   // The point in the window: the frame's own pixels are the window's times the interface's size, which
   // the frame's box tells (its layout width against the width it is drawn with).
@@ -45,7 +54,7 @@ function FrameMenu({ menu }: { menu: OpenMenu }) {
         container={menu.frame.ownerDocument.body}
         className="min-w-44"
         finalFocus={() => {
-          menu.frame.contentWindow?.focus()
+          giveBack(menu.frame)
           return false
         }}
       >
