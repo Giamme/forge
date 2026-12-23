@@ -194,11 +194,18 @@ func TestAHiddenPageIsSentNoMoreThanItDraws(t *testing.T) {
 	}
 	// Once it has drawn that, it starts again.
 	hidden.Ack(end)
-	if event, more := next(wait); !more || event.Kind != Reset || event.Offset <= end {
-		t.Fatalf("after it drew what ends at %d comes %+v (%v)", end, event, more)
+	start, more := next(wait)
+	if !more || start.Kind != Reset || start.Offset <= end {
+		t.Fatalf("after it drew what ends at %d comes %+v (%v)", end, start, more)
 	}
-	if event, more := next(wait); !more || event.Kind != Output {
-		t.Fatalf("after the start comes %+v (%v)", event, more)
+	// The program prints on: what it was to start from can be gone when it asks for more, and it starts once more.
+	event, more := next(wait)
+	for deadline := time.Now().Add(wait); more && event.Kind == Reset && event.Offset > start.Offset && time.Now().Before(deadline); {
+		start = event
+		event, more = next(wait)
+	}
+	if !more || event.Kind != Output || event.Offset != start.Offset {
+		t.Fatalf("after the start at %d comes %+v (%v)", start.Offset, event, more)
 	}
 }
 
