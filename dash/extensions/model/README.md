@@ -189,7 +189,8 @@ What holds it together:
   it has drawn the last ones (`pace.js`), so a hand never waits for a heap of them. A slow one, or a computer that has
   none, gets the same view: `stage.js` sees that it is slow and draws what moves at half the size.
 - **It is there at once.** The small pictures of the first page are kept (`album.js`), those of the starters for all
-  projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`).
+  projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`). The
+  programs that it made for one picture stay for the next (`programs.js`), and it makes them beside the page where it can.
 - **Joining runs beside the page** (`worker.js`), so that a hand is never held up. Of several orders for one object only
   the last counts.
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were

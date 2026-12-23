@@ -3,6 +3,7 @@
 // that is opened again, which takes many a card longer than to draw it. So they stay for the next one, until there are
 // many more than a model needs.
 const MOST = 48
+const PATIENT = 4000 // ms
 
 export class Programs {
   // info is the renderer's own list of what it has on the card.
@@ -11,6 +12,13 @@ export class Programs {
     this.list = null
     this.made = 0 // how many were made so far, also those that are gone again
     this.kept = new Set() // the ones that were needed last stand at its end
+  }
+
+  // ready waits until the browser has made all that it was asked for. A card that was taken away may never say so: then a
+  // picture goes on without.
+  async ready(most = PATIENT) {
+    const from = performance.now()
+    while (this.info.programs.some((one) => !one.isReady()) && performance.now() - from < most) await new Promise((done) => setTimeout(done, 10))
   }
 
   // keep is told that a picture was drawn, while its materials are still there.

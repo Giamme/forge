@@ -32,6 +32,7 @@ function opened(scenes, { soft = false, takes = 1, tools = true } = {}) {
   const painter = {
     soft,
     patch() {},
+    prepared: async () => {},
     many: 0,
     shoot(world, _eye, size) {
       worlds.add(world)

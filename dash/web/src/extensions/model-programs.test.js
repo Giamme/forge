@@ -1,7 +1,9 @@
 // The programs that a graphics card has for Model's pictures: they stay for the next picture, and not for ever. The card is
 // a stand-in that takes and lets go of them as three.js does.
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Programs } from '../../../extensions/model/view/programs.js'
+
+afterEach(() => vi.useRealTimers())
 
 // card has take(key), as a material does before its first picture, and free(key), as it does when it goes. made is what was
 // made on it, one word for each.
@@ -58,6 +60,27 @@ it('lets go of what was not needed for longest once there are many, and never of
   for (const free of model) free()
   picture(programs, ['light 7', 'light 8', 'light 9'], 4)
   expect(info.programs).toHaveLength(4)
+})
+
+it('waits for what the browser makes beside the page, and not for ever', async () => {
+  vi.useFakeTimers()
+  const { info } = card()
+  const programs = new Programs(info)
+  await programs.ready() // there is nothing to wait for
+  let made = false
+  info.programs.push({ isReady: () => true }, { isReady: () => made })
+  const waited = vi.fn()
+  const waiting = programs.ready().then(waited)
+  await vi.advanceTimersByTimeAsync(300)
+  expect(waited).not.toHaveBeenCalled()
+  made = true
+  await vi.advanceTimersByTimeAsync(20)
+  expect(waited).toHaveBeenCalledOnce()
+  made = false
+  const lost = programs.ready().then(waited)
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(waited).toHaveBeenCalledTimes(2)
+  await Promise.all([waiting, lost])
 })
 
 it('begins anew when the card was taken away and is back', () => {

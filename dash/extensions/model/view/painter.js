@@ -662,11 +662,22 @@ export class Painter {
     this.draw(this.mean, this.meanOf(film, n), { past: this.meanOf(film, n + 1).texture, now: film.get('one').texture, share: 1 / (n + 1) })
   }
 
-  // warming is all that a card has to make before its first picture, in steps, so that the page can answer between them. A
-  // browser that can makes the programs beside the page.
+  // prepared has the programs of a world's looks made before its first picture. A browser that can makes them beside the
+  // page, which answers meanwhile.
+  async prepared(world, eye, options) {
+    this.ready(world, options)
+    // three.js makes them for what does not show, too.
+    const unseen = [this.ground, this.floor, this.grid].filter((one) => !one.visible)
+    for (const one of unseen) this.rig.remove(one)
+    this.renderer.compile(world.three, eye.frame(1.5, world.boxOf()))
+    for (const one of unseen) this.rig.add(one)
+    await this.card.ready()
+  }
+
+  // warming is all that a card has to make before its first picture, in steps, so that the page can answer between them.
   warming = (world, eye) => [
     () => this.ready(world),
-    () => this.renderer.compileAsync(world.three, eye.frame(1.5, world.boxOf())),
+    () => this.prepared(world, eye, { grid: true, eye: eye.state }),
     () => this.picture(world, eye, { width: 48, height: 32, samples: 1 }),
   ]
 

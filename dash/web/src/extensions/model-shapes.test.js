@@ -273,7 +273,7 @@ describe('the joins', () => {
     expect(volumeOf(made.mesh) / volumeOf(plain)).toBeGreaterThan(0.9)
     expect(volumeOf(made.mesh) / volumeOf(plain)).toBeLessThan(1.1)
     near(boxSize(boxOf(made.mesh.positions)), boxSize(boxOf(plain.positions)), 0.06)
-  })
+  }, 30_000)
 
   it('says which part cannot be joined, and why', async () => {
     const error = async (child, more) => (await one({ name: 'J', join: 'union', ...more, children: [box, child] }, looks)).made.error

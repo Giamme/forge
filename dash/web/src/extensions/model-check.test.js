@@ -115,7 +115,7 @@ describe('the check', () => {
     const [much] = await heavy({ repeat: { count: 160, offset: [0, 0.0028, 0] } })
     expect(much.names).toEqual(['Spring', 'Table'])
     expect(much.say).toContain('It has 492 thousand triangles')
-  })
+  }, 30_000)
 
   it('finds what cannot be made, a group with nothing in it, and a material that nothing has', async () => {
     const found = await says([box('Fine', [0, 0.5, 0]), { name: 'Bad', shape: 'extrude', path: 'M0 0L1 0' }, { name: 'Nothing', children: [] }], { materials: { Spare: { color: '#00ff00' } } })

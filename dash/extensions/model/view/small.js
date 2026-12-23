@@ -21,6 +21,7 @@ export async function staged({ painter, pictures, join, load }, scene, shape = W
   world.show(scene, { mode: 'material' })
   const eye = new Eye()
   eye.state = fitting({ ...START }, world.pointsOf(), shape, 0.12)
+  await painter.prepared(world, eye)
   return { world, eye, builder }
 }
 
