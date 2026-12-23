@@ -51,6 +51,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import forge_legacy  # noqa: E402
+import forge_proc  # noqa: E402
 
 FILE = 'decomposition.json'
 SUB = 'sub'                 # <plan>/tasks/<id>/sub: the task's sub-plan
@@ -675,6 +676,49 @@ def waiting(plan, task: str) -> list:
         if state != 'MERGED':
             lines.append('%s %s' % (row['id'], state))
     return lines
+
+
+def waited_for(plan, task: str) -> list:
+    """[(subtask, the status the wait found it in), ...] of a task that waits for its subtasks: sub.waiting, read back."""
+    try:
+        text = (Path(plan) / 'tasks' / task / WAITING).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return []
+    known = {row['id'] for row in read_rows(sub_dir(plan, task))}
+    words = [line.split() for line in text.splitlines()]
+    return [(line[0], line[1]) for line in words if len(line) == 2 and line[0] in known]
+
+
+def went_on(plan, task: str):
+    """What moved among the subtasks a task waits for: a tuple with one entry for each that a person answered, tried
+    again or accepted in the sub-plan since, here or further down, so that a run of it has something to do. An entry
+    says when, so the same move is not taken for a new one. Empty while nothing moved. None while a forge command is at
+    work in the sub-plan: it holds that plan's lock, and what it leaves decides."""
+    found = []
+    waited = waited_for(plan, task) if is_open(plan, task) else []
+    if not waited:
+        return ()
+    sub = sub_dir(plan, task)
+    holder = _read_json(sub / 'schedule.holder')
+    if isinstance(holder, dict) and forge_proc.still_running(holder.get('pid'), holder.get('id')):
+        return None
+    for part, was in waited:
+        now, here = status_of(sub, part), sub / 'tasks' / part
+        if now == 'BLOCKED':
+            deeper = went_on(sub, part)
+            if deeper is None:
+                return None
+            found.extend((part + '/' + name, when) for name, when in deeper)
+        elif now in ('PENDING', 'PASS', 'MERGED') and (now != was or (here / 'retry.prepared').exists()):
+            found.append((part, tuple(_stamp(here / name) for name in ('status', 'merged', 'retry.prepared', 'decisions.tsv'))))
+    return tuple(found)
+
+
+def _stamp(path: Path):
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:
+        return None
 
 
 def subs(plan) -> list:

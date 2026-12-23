@@ -19,6 +19,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { appLog } from './app-log.mjs'
 import { desk as deskPart } from './desk.mjs'
 import { closing, oneStepBehind, soonOver, still, until } from './hands.mjs'
 
@@ -1084,6 +1085,7 @@ try {
   }
 } finally {
   await closing(browser)
+  if (failures.length) console.error(appLog(bin, env))
   spawnSync(bin, ['stop', '--force'], { env, cwd: root, timeout: 30_000 })
 }
 

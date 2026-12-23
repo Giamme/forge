@@ -6,9 +6,10 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { PlanGroup, PlanStage, repoOf, TranscriptEvent, type RunSummary } from './forge'
+import { PlanGroup, PlanStage, repoOf, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
+import { findTask, partsOf } from './parts'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { standingOf } from './profile-words'
 import { useSetup, type Routing, type Setup } from './setup'
@@ -245,10 +246,16 @@ export function specWords(spec: string): string {
   return [parts.model, parts.effort, parts.more > 0 && `+${parts.more}`].filter(Boolean).join(' ')
 }
 
-// dwarvesOf is how many dwarves the run starts at most at once: its first wave, no more than max_parallel.
-export function dwarvesOf(tasks: readonly PlannedTask[], maxParallel: number): number {
+// dwarvesOf is how many dwarves the run starts at most at once: one for each task of its first wave, or for one that its
+// planner split (which run tells) one for each part of it that waits for no other, and no more than max_parallel.
+export function dwarvesOf(tasks: readonly PlannedTask[], maxParallel: number, run?: Pick<RunDetail, 'tasks'>): number {
   const first = Math.min(...tasks.map((t) => t.wave ?? 1))
-  const wave = tasks.filter((t) => (t.wave ?? 1) === first).length
+  const sum = (of: readonly (Task | undefined)[]): number => of.reduce((n, task) => n + starting(task), 0)
+  const starting = (task: Task | undefined): number => {
+    const parts = task ? partsOf(task) : []
+    return parts.length ? sum(parts.filter((part) => !part.deps.length)) : 1
+  }
+  const wave = sum(tasks.filter((t) => (t.wave ?? 1) === first).map((t) => run && findTask(run, t.id)))
   return Math.max(0, Math.min(wave, maxParallel))
 }
 

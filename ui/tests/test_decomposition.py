@@ -92,8 +92,9 @@ class SummaryTests(Case):
         self.status(sub / 'tasks/a/sub', 'one', 'RUNNING')
         tree = summarize(plan)['decomposition']
         self.assertEqual((tree['split'], tree['subtasks'], tree['limits']['frozen']), (1, 4, True))
-        self.assertEqual(tree['statuses'], [{'id': 'd/a', 'status': 'PENDING'}, {'id': 'd/a/one', 'status': 'RUNNING'},
-                                            {'id': 'd/a/two', 'status': 'PENDING'}, {'id': 'd/b', 'status': 'FAIL'}])
+        self.assertEqual([(node['id'], node['status'], node['title']) for node in tree['statuses']],
+                         [('d/a', 'PENDING', 'Part a'), ('d/a/one', 'RUNNING', 'Part one'),
+                          ('d/a/two', 'PENDING', 'Part two'), ('d/b', 'FAIL', 'Part b')])
 
     def test_work_in_a_sub_plan_moves_the_runs_updated_time(self):
         plan = self.plan()
@@ -141,6 +142,55 @@ class DetailTests(Case):
         self.assertEqual((b['has_diff'], a['has_diff'], b['tokens'], b['attempts']), (True, False, None, 0))
         self.assertEqual(c['decomposition']['decision'], 'atomic')
         self.assertEqual(c['decomposition']['nodes'], [])
+
+    def test_a_split_task_has_its_subtasks_as_the_tasks_of_a_run(self):
+        plan = self.plan()
+        sub = self.split(plan)
+        self.status(sub, 'b', 'NEEDS_INPUT')
+        (sub / 'tasks/b/needs_input.md').write_text('Which names?\n')
+        (sub / 'tasks/b/attempts.tsv').write_text('1\tNEEDS_INPUT\t-\t-\t0\t100\t160\n')
+        (sub / 'scheduler.live').write_text(json.dumps({'pid': os.getpid(), 'started': 1}))
+        (sub / 'drain').write_text('')
+        split = detail(plan)['tasks'][0]['decomposition']
+        a, b = split['tasks']
+        self.assertEqual((a['id'], b['id'], b['status'], b['needs_input']), ('a', 'b', 'NEEDS_INPUT', 'Which names?\n'))
+        self.assertEqual((split['scheduler']['live'], split['scheduler']['drained']), (True, True))
+        self.assertEqual(a['waiting'], {'kind': 'drained'})
+        # All of it is what the sub-plan's own answer says, and so a level further down.
+        own = detail(sub)
+        self.assertEqual(split['tasks'], own['tasks'])
+        self.assertEqual(split['scheduler'], own['scheduler'])
+        inner = a['decomposition']
+        self.assertEqual([task['id'] for task in inner['tasks']], ['one', 'two'])
+        self.assertEqual(inner['tasks'], detail(sub / 'tasks/a/sub')['tasks'])
+        self.assertNotIn('tasks', b['decomposition'])
+
+    def test_a_run_that_is_held_or_stopping_holds_its_subtasks_too(self):
+        plan = self.plan()
+        sub = self.split(plan)
+        inner = sub / 'tasks/a/sub'
+        for path in (plan, sub, inner):
+            (path / 'scheduler.live').write_text(json.dumps({'pid': os.getpid(), 'started': 1}))
+        for name, text, kind in (('drain', '', {'kind': 'drained'}), ('stop', 'graceful\n', {'kind': 'stopping', 'mode': 'graceful'})):
+            with self.subTest(name):
+                (plan / name).write_text(text)
+                _a, b = detail(plan)['tasks'][0]['decomposition']['tasks']
+                self.assertEqual(b['waiting'], kind)
+                self.assertEqual(detail(inner)['tasks'][0]['waiting'], kind)
+        self.assertEqual((detail(sub)['scheduler']['drained'], detail(sub)['scheduler']['stopping']), (True, 'graceful'))
+        # A scheduler that was killed could not take its files away: nothing reads them.
+        (plan / 'scheduler.live').write_text(json.dumps({'pid': 0, 'started': 1}))
+        _a, b = detail(plan)['tasks'][0]['decomposition']['tasks']
+        self.assertEqual(b['waiting'], {'kind': 'next'})
+
+    def test_a_file_of_a_subtask_moves_the_runs_updated_time(self):
+        plan = self.plan()
+        sub = self.split(plan)
+        note = sub / 'tasks/a/sub/tasks/one/needs_input.md'
+        note.write_text('Which names?\n')
+        later = detail(plan)['updated'] + 500
+        os.utime(note, (later, later))
+        self.assertEqual(detail(plan)['updated'], later)
 
     def test_merged_waiting_and_a_fresh_start_are_read_from_the_task(self):
         plan = self.plan()

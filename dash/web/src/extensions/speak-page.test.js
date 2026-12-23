@@ -71,3 +71,12 @@ it('says for as long as it lasts that the file did not get it, on every page, an
   await until(() => expect(app).toMatchObject({ title: 'Pronunciations', dirty: false }))
   expect([words($('#owed')), $('#owed').children.length, text(), world.toasts]).toEqual(['', 0, TEXT.replace('Hello there.', 'Good evening.'), []])
 })
+
+it('makes one new script of a double click, and has its name written over at once', async () => {
+  const button = $('#left button[aria-label="New script"]')
+  press(button)
+  press(button)
+  await until(() => expect(studio.doc.path).toBe('new-script.md'))
+  await new Promise((done) => setTimeout(done, 50))
+  expect(world.paths().filter((path) => path.includes('new-script'))).toEqual(['voice/new-script.md'])
+})

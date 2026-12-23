@@ -2,7 +2,7 @@
 // that is read aloud, the voices, and what is heard. home.js, page.js, player.js and the others draw it.
 import { Steps } from '../~kit/steps.js'
 import { Doc } from '../doc/doc.js'
-import { fileName, FOLDER, free, Library, nameOf } from '../doc/library.js'
+import { fileName, FOLDER, Library, nameOf } from '../doc/library.js'
 import { empty, line, lines, pauseAfter, seconds, spoken } from '../doc/script.js'
 import { listen } from '../doc/text.js'
 import { Engine } from '../engine/engine.js'
@@ -221,9 +221,7 @@ export class Studio {
     const { doc, library } = this
     const to = fileName(doc.script.title)
     if (this.locked || !doc.script.title.trim() || nameOf(doc.path) === to || nameOf(doc.path).replace(/-\d+$/, '') !== fileName(was)) return
-    const taken = new Set(library.scripts.map(({ path }) => path.toLowerCase()))
-    const folder = doc.path.slice(0, doc.path.lastIndexOf('/') + 1)
-    await doc.rename(free(`${folder}${to}.md`, (path) => taken.has(path.toLowerCase())), YOU)
+    await doc.rename(library.open(`${doc.path.slice(0, doc.path.lastIndexOf('/') + 1)}${to}.md`), YOU)
     await library.load()
     this.draw()
   }

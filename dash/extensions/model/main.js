@@ -1,7 +1,7 @@
 // Model's page: the project's 3D models on a wall, and one of them open: the view with its handles, the objects and
 // materials beside it, what is picked on the other side, and how it moves below. A model itself is doc/, its forms
 // geo/, its movement anim/; what shows and changes them here is view/; the AI's tools are in background.js.
-import { chord, isTyping } from './~kit/controls.js'
+import { chord, isTyping, pressOnce } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
 import { rename as renameModel } from './doc/acts.js'
@@ -119,13 +119,13 @@ const wall = new Wall(studio, $('wall'), thumbs, {
 const plays = new Plays($('wall'), { find: (el) => wall.moving(el), tools: () => (stage.problem || stage.lost ? null : thumbs.tools), ratio: () => stage.ratio })
 
 // fresh makes a new model: an empty one, a starter, or one of a file.
-async function fresh(id) {
+const fresh = pressOnce(async (id) => {
   const { went } = studio
   if (id === 'file' || id === 'folder') return choose(alone, id === 'folder')
   if (id === 'empty') return files.fresh(studio, 'Untitled')
   const { title } = STARTERS.find((one) => one.id === id)
   return files.fresh(studio, title, await starterOf(id), went)
-}
+})
 
 // What a person hands over comes into the open model, or each file becomes a model of its own.
 const into = (list, spot) => files.bring(studio, list, spot)

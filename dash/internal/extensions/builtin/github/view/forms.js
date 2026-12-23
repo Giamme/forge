@@ -85,7 +85,9 @@ function pullForm(page) {
   const reading = !!branch && (known.busy || page.seek(branch))
   const between = own && !reading ? page.between.get(`pull ${base} ${branch} ${own.state}`) ?? compare(page, base, own, known.local) : null
   const has = !own && !reading && branch && pulls.find(({ head }) => head === branch)
+  // take puts in what the form still lacks. While the branches stand open, more may be typed, or written by an AI.
   const take = (name) => {
+    const { title = '', body = '' } = desk.drafts.get('pull')
     const one = every().find((other) => other.name === name)
     const form = desk.choices?.pullForms[0]?.body ?? ''
     set({ branch: name, title: title || one?.title || words(name), body: body || form })
@@ -112,7 +114,7 @@ function pullForm(page) {
     ${known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${known.trouble}</span>${key('Try again', () => page.branches(true))}</p>` : nothing}
     ${has ? html`<p class="notice">${icon('git-pull-request', 14)} <span><b>${branch}</b> has a pull request already.</span>${key(`Open #${has.number}`, () => page.open(has))}</p>` : nothing}
     ${branch && !own && !has && !reading && !known.trouble ? html`<p class="notice">${icon('alert', 14)} <span>${branch === base ? 'A branch cannot go into itself: pick another one.' : html`Neither GitHub nor this computer has a branch <b>${branch}</b>.`}</span></p>` : nothing}
-    ${own && !reading && (own.state === 'here' || own.state === 'behind') ? html`<p class="notice">${icon('cloud-upload', 14)} <span><b>${branch}</b> ${own.state === 'here' ? 'is only on this computer. Put it on GitHub first.' : 'has commits that GitHub does not have yet.'}</span>${key('Push', push, { icon: 'upload' })}</p>` : nothing}
+    ${own && !reading && (own.state === 'here' || own.state === 'behind') ? html`<p class="notice">${icon('cloud-upload', 14)} <span><b>${branch}</b> ${own.state === 'here' ? `is only on this computer.${desk.locked ? '' : ' Put it on GitHub first.'}` : 'has commits that GitHub does not have yet.'}</span>${desk.locked ? nothing : key('Push', push, { icon: 'upload' })}</p>` : nothing}
     ${reading ? wait([50, 38], 'Reading the branches') : between ? preview(page, between, base) : nothing}
     <input class="title" id="title" aria-label="Title" placeholder="What does it do?" maxlength="256" .value=${live(title)} @input=${(event) => set({ title: event.target.value })} />
     ${writer(page, { id: 'body', value: body, label: 'Description', placeholder: 'What does it do, and why? "Closes #12" closes an issue with it.', typed: (next) => set({ body: next, by: null }), send })}`,

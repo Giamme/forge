@@ -679,8 +679,8 @@ of `hosts`.
 
 - **Events.** With `"runs": true`, a page hears forge's run events as they happen
   (`forge.on('run.ended', fn)`): a plan to approve, a task's status, a task that needs you, a failed
-  verification, a review's verdict, a run that ended, with the `branch` its work lands on. `runs.events`
-  catches up on what it missed.
+  verification, a review's verdict, a run that ended, with the `branch` its work lands on. A part of a task that
+  was split is told of like a task, by its path: `cart/cart-code`. `runs.events` catches up on what it missed.
 - **Notifications.** With `"notify": true`, `forge.ui.notify({ key, title, meta, panel, context })` puts a note
   in the bell, once per key, also from the background page. It leads to `panel`, a page of the extension, in the
   project the call was about; the page hears `opened` with that `context`. The bell keeps the newest 50 of
@@ -1416,7 +1416,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 
 Where a piece may show, the kinds each place takes, and the context it gives: what `when` tests, what `{context.<name>}` fills in an action's field, and what the extension's pages are given. Every value is a text, empty when the place has none. 
 
-- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them.
+- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them, or the path of a part of one that was split: `cart/cart-code`.
 - `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`; of an item in Needs you, `NEEDS_INPUT`, `NEEDS_DECISION`, `EXTERNAL` or `APPROVAL` (a plan, which has no task); of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.
 - `branch`: the branch a run's work lands on (`forge/<run id>-integration`). `base`: the branch the repository was on when the run started.
 - `finding`: a finding's fingerprint. `file`: where a finding is, as `path:line`, or the file a diff shows.
@@ -1444,7 +1444,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 |---|---|---|---|
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
-| `runs.get` | runs | the page | One run with its tasks: {run} |
+| `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |
@@ -1539,9 +1539,9 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `sound.over` | none | A sound of sound.play has ended, or was stopped: {id} |
 | `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
-| `task.status` | runs | A task's status changed: data {run, project, task, status, before} |
-| `task.needs_you` | runs | A task asks a question, needs a decision or waits on a person: data {run, project, task, which} |
-| `task.failed` | runs | A task failed; forge may still retry it: data {run, project, task, status} |
+| `task.status` | runs | The status of a task changed, or of a part of one: data {run, project, task, status, before} |
+| `task.needs_you` | runs | A task, or a part of one, asks a question, needs a decision or waits on a person: data {run, project, task, which} |
+| `task.failed` | runs | A task failed, or a part of one; forge may still retry it: data {run, project, task, status} |
 | `run.verification` | runs | A run's verification failed: data {run, project, goal} |
 | `run.review` | runs | A final review gave its verdict: data {run, project, verdict} |
 | `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started |
@@ -1624,7 +1624,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
-| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). |
+| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |
@@ -1632,7 +1632,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; keysBack(view, panes) gives the keys back to a canvas once a control in the panes beside it has done what it is for, so that the next letter is a tool; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G', where Cmd counts as Ctrl) on every keyboard, caps(keys) is that as this computer's keyboard has it, a list for &lt;kbd> (⌘ ⇧ G on a Mac), onMac says whether it is one (a press with Ctrl has button 2 there, the right one), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; keysBack(view, panes) gives the keys back to a canvas once a control in the panes beside it has done what it is for, so that the next letter is a tool; pressOnce(work) is a press that makes something new, of which a double click is one; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go. |
 
 ### Errors and limits
 

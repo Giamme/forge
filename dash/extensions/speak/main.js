@@ -1,7 +1,7 @@
 // Speak's page: say something and hear it, write a script line after line, make sounds for the project of it, and have a
 // document read aloud. The voices are engine/, what is written doc/, files sound/; what shows and changes them here is
 // view/, and the AI's tools are in background.js.
-import { chord, isTyping, steady } from './~kit/controls.js'
+import { chord, isTyping, pressOnce, steady } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { isAloud } from './aloud/settings.js'
@@ -55,23 +55,25 @@ const listen = (path) =>
   })
 const home = new Home(studio, $('home'), {
   save: (anchor) => save.open(anchor, { lines: [studio.draftLine], title: titleOf(studio.draft.text) }),
-  script: () =>
+  script: pressOnce(() =>
     studio.attempt(async () => {
       const { lines, cast } = spokenLines(studio.draft.text, { who: voiceById(studio.draft.voice).name })
       await studio.make({ ...empty(titleOf(studio.draft.text)), items: lines, cast })
       studio.draft.text = ''
       keepSoon()
     }),
+  ),
   sound: (at, sound) => menu(at, soundMenu(studio, sound, { hear: (one) => home.hear(one) })),
   listen: (path) => listen(path),
   doc: (at, doc) => menu(at, docMenu(studio, doc, { listen })),
 })
-const fresh = () =>
+const fresh = pressOnce(() =>
   studio.attempt(async () => {
     if (!(await studio.make())) return
     studio.hands = { id: 'title', at: 0 }
     studio.draw()
-  })
+  }),
+)
 const shelf = new Shelf(studio, $('left'), {
   fresh,
   home: () => {

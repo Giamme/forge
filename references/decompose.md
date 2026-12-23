@@ -398,11 +398,13 @@ again; its subtasks are kept and `run` continues them.
 
 **While it runs.** The task is `RUNNING` while its subtasks run. If one fails, stops or waits
 for a person, the task becomes `BLOCKED` with `tasks/<id>/sub.waiting` listing them, no attempt
-of the task is spent, and the summary prints `waiting for their subtasks:` with the sub-plan's
-path. Work on the subtask in its own plan (`retry <plan>/tasks/<id>/sub <subtask>`, and every
-`--answer`, `--decide`, `accept` and `forge control` form), then `run <plan>` again. `run
---retry-failed N` and `--infra-retries M` reach the subtasks. Resume and retry keep accepted
-decisions and never make a subtask twice.
+of the task is spent, the run says at once `needs you: <id>/<subtask> …`, and the summary prints
+`waiting for their subtasks:` with the sub-plan's path. Work on the subtask in its own plan
+(`retry <plan>/tasks/<id>/sub <subtask>`, and every `--answer`, `--decide`, `accept` and `forge
+control` form). A run that is still live enters the task again by itself; after one that ended,
+`run <plan>` again. `run --retry-failed N` and `--infra-retries M` reach the subtasks, and so does
+what `forge control set`, `models` and `agents` change for the whole run. Resume and retry keep
+accepted decisions and never make a subtask twice.
 
 **Records.** `decomposition.json` in each plan of the tree: per task `decision` (`atomic`,
 `split`, `bounded`), `reason`, `by` (`planner`, `user`, `auto`, `default`), `at` and the limits

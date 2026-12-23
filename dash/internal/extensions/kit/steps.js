@@ -95,12 +95,32 @@ class Work {
     if (now !== was && !this.notes.some((note) => note.made && note.path === path)) this.notes.push({ path, hunks: diff(was, now) })
   }
 
-  // create makes a file: a text, or bytes. One that is there already is refused.
-  async create(path, content) {
-    const taken = typeof content === 'string' ? !(await this.put(path, content, '')) : await this.has(path)
-    if (taken) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
-    if (typeof content !== 'string') await this.files.put({ ...this.at(path), data: content })
+  // placed has put(path) put something at a path, and answers which one: named, or what it says when it is a function,
+  // (taken) => a path for which taken(path) is false. put answers false where something is there already: then it is asked
+  // for another. A page knows the names in its project from its last look, and the second of two quick presses of a key is
+  // before the next one.
+  async placed(named, put) {
+    const met = new Set()
+    for (;;) {
+      const path = typeof named === 'function' ? named((one) => met.has(one)) : named
+      if (await put(path)) return path
+      if (path === named || met.has(path)) throw Object.assign(new Error(`${path} is there already`), { kind: 'invalid' })
+      met.add(path)
+    }
+  }
+
+  // create makes a file and answers its path: a text, bytes, or what a function makes of the path that it got. One that
+  // is there already is refused, unless the path is a function that has another name for it (placed).
+  async create(named, content) {
+    const path = await this.placed(named, async (path) => {
+      const own = typeof content === 'function' ? content(path) : content
+      if (typeof own === 'string') return this.put(path, own, '')
+      if (await this.has(path)) return false
+      await this.files.put({ ...this.at(path), data: own })
+      return true
+    })
     this.notes.push({ path, made: true, trash: null })
+    return path
   }
 
   async remove(path) {
@@ -108,9 +128,19 @@ class Work {
     this.notes.push({ path, made: false, trash })
   }
 
-  async move(path, to) {
-    await this.files.move({ ...this.at(path), to: this.at(to).path })
+  // move gives a file or a folder another name and answers it. For a file the name can be a function (placed).
+  async move(path, named) {
+    const to = await this.placed(named, async (to) => {
+      try {
+        await this.files.move({ ...this.at(path), to: this.at(to).path })
+        return true
+      } catch (error) {
+        if (to === named || !(await this.has(to))) throw error
+        return false
+      }
+    })
     this.notes.push({ path: to, from: path })
+    return to
   }
 }
 

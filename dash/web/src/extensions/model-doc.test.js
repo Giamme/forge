@@ -246,6 +246,15 @@ describe('whole models', () => {
     expect(paths()).toEqual(['models/a-chair/scene.json'])
   })
 
+  it('get the next name on the second of two quick presses, before the library has looked at the project again', async () => {
+    const { on, scene, paths } = await lab({ [FILE]: model([...LAMP, { name: 'Chair', shape: 'file', file: 'models/lamp/chair.glb' }]), 'models/lamp/chair.glb': new Uint8Array([1]) })
+    const twice = (press) => Promise.all([press(), press()])
+    expect(await twice(() => acts.create(on, 'Boat', EMPTY, null))).toEqual(['models/boat', 'models/boat-2'])
+    expect(await twice(() => acts.duplicate(on, 'models/lamp', null))).toEqual(['models/lamp-copy', 'models/lamp-copy-2'])
+    expect(scene('lamp-copy-2').objects.at(-1).file).toBe('models/lamp-copy-2/chair.glb')
+    expect(paths()).toContain('models/lamp-copy-2/chair.glb')
+  })
+
   it('one that another program laid out is as it was again, to the byte, once what changed it is taken back', async () => {
     const crane = [
       { name: 'Foot', shape: 'box', size: [0.6, 0.12, 0.6], bevel: 0.02, position: [0, 0.06, 0], material: 'steel' },
