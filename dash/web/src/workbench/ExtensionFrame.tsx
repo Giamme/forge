@@ -1,19 +1,19 @@
 // An extension's panel: its page in a sandboxed frame, served by frame-bridge.ts, which hears when the
-// panel shows or hides and takes the focus when Tab comes to it. A page that cannot be had says so in its place.
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+// panel shows or hides and takes the focus when Tab comes to it. A page that is not there says why in its place
+// (NotStarted.tsx).
+import { useCallback, useEffect, useSyncExternalStore, type RefObject } from 'react'
 import type { DockviewApi, DockviewPanelApi } from 'dockview-react'
-import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
+import { useCommands } from './context'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { frameThatFills } from './frame-size'
 import { FOCUS_ENTER } from './frame-tab'
+import { NotStarted } from './NotStarted'
 import type { ExtensionPanelDef } from './registry'
-import type { PageLoss } from './whole-page'
 
 // The frames open now, per extension: its status item goes when the last one closes.
 const openFrames = new Map<string, number>()
@@ -28,6 +28,31 @@ function useLocation(api: DockviewPanelApi): string {
   )
 }
 
+// useKeysOnItsPage gives the page of an extension that is an app the keys once it shows, as any program has them that one
+// opens: R draws a box right after one went to Design. Who went elsewhere meanwhile, or writes in a field, keeps them.
+function useKeysOnItsPage(frame: RefObject<HTMLIFrameElement | null>, panel: string) {
+  const store = useCommands()
+  useEffect(() => {
+    const element = frame.current
+    if (!element || !store.appShown()?.tabs.includes(panel)) return
+    const from = document.activeElement
+    const take = () => {
+      const at = document.activeElement
+      if (at === document.body || (at === from && !at?.matches('input, textarea, select, [contenteditable]'))) element.focus({ preventScroll: true })
+    }
+    if (element.hasAttribute('data-dressed')) {
+      take()
+      return
+    }
+    const watch = new MutationObserver(() => {
+      watch.disconnect()
+      take()
+    })
+    watch.observe(element, { attributeFilter: ['data-dressed'] })
+    return () => watch.disconnect()
+  }, [frame, panel, store])
+}
+
 export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
   const where = useLocation(api)
@@ -36,7 +61,7 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
   // Read from the dock: a panel that came back with its layout has them there, and its own api says it has none
   // until the first change of them (dockview's getParameters).
   const params = useCallback(() => dock.getPanel(api.id)?.params, [dock, api])
-  const { frame, connection, listen, lost, again } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
+  const { frame, connection, listen, stopped, again } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
 
   useEffect(() => {
     openFrames.set(key, (openFrames.get(key) ?? 0) + 1)
@@ -69,9 +94,11 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
     return () => element.removeEventListener(FOCUS_ENTER, entered)
   }, [frame, connection])
 
+  useKeysOnItsPage(frame, def.id)
+
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (
-    <>
+    <div className="relative h-full">
       <iframe
         ref={frame}
         data-slot="extension-frame"
@@ -82,26 +109,9 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
         allow={allowOf(def.capabilities)}
         referrerPolicy="no-referrer"
         onLoad={listen}
-        className={cn('block border-0 bg-transparent', frameThatFills(), UNDRESSED, lost && 'invisible')}
+        className={cn('block border-0 bg-transparent', frameThatFills(), UNDRESSED, stopped && 'invisible')}
       />
-      {lost && (
-        <div data-slot="panel-error" className="absolute inset-0 overflow-auto">
-          <Empty className="min-h-full">
-            <EmptyIcon name="refresh" />
-            <EmptyTitle>{def.title} did not load</EmptyTitle>
-            <EmptyDescription>{whyNot(lost)}</EmptyDescription>
-            <Button variant="outline" size="sm" onClick={again}>
-              Try again
-            </Button>
-          </Empty>
-        </div>
-      )}
-    </>
+      {stopped && <NotStarted extension={key} name={def.title} stopped={stopped} again={again} />}
+    </div>
   )
-}
-
-function whyNot({ file, gone }: PageLoss) {
-  if (!file) return gone ? 'The extension no longer has this page.' : 'Its page did not come.'
-  const name = <span className="mono-code wrap-anywhere">{file}</span>
-  return gone ? <>Its page asks for {name}, which is not in the extension’s folder.</> : <>{name} did not come, or a script that it imports.</>
 }

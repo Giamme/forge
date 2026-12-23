@@ -533,7 +533,7 @@ function useItemName(store: WorkbenchStore): string | null {
     case 'terminals':
       return store.terminalView()?.name ?? null
     case 'extensions':
-      return a.query.get === 'index' ? 'From the index' : a.query.get === 'new' ? 'New extension' : null
+      return a.query.get === 'index' ? 'From the index' : a.query.get === 'from' ? 'From a repository' : a.query.get === 'new' ? 'New extension' : null
     case 'extensions/extension':
       return extensions ? (extensionBySlug(extensions.extensions, r.params.extension)?.name ?? r.params.extension) : null
     case 'extensions/panel': {

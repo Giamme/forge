@@ -2,11 +2,13 @@ package extensions
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +21,14 @@ func TestARepositoryIsNamedPlainly(t *testing.T) {
 		"acme/board@feat/x":                {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "feat/x"},
 		"https://git.example.com/a/b":      {Repo: "https://git.example.com/a/b", URL: "https://git.example.com/a/b"},
 		"https://git.example.com/a/b@main": {Repo: "https://git.example.com/a/b", URL: "https://git.example.com/a/b", Ref: "main"},
+		// GitHub's own spellings: a repository's page, what its clone key copies, a link to a folder in it.
+		"https://github.com/acme/board":                                          {Repo: "acme/board", URL: "https://github.com/acme/board.git"},
+		"https://github.com/acme/board.git@v1":                                   {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "v1"},
+		"github.com/acme/board/":                                                 {Repo: "acme/board", URL: "https://github.com/acme/board.git"},
+		"git@github.com:acme/board.git":                                          {Repo: "acme/board", URL: "https://github.com/acme/board.git"},
+		"https://github.com/acme/board/tree/dev":                                 {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "dev"},
+		"https://github.com/acme/board/tree/main/ext/tides/":                     {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "main", Path: "ext/tides"},
+		"https://github.com/acme/board/blob/main/ext/tides/forge-extension.json": {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "main", Path: "ext/tides"},
 	} {
 		got, err := ParseRepo(spec)
 		if err != nil || got != want {
@@ -26,8 +36,9 @@ func TestARepositoryIsNamedPlainly(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{
-		"-acme/board", "acme/board@--upload-pack=touch", "acme/board@a..b", "acme/board@", "ssh://host/a/b", "git@github.com:a/b",
+		"-acme/board", "acme/board@--upload-pack=touch", "acme/board@a..b", "acme/board@", "ssh://host/a/b", "git@host:a/b",
 		"file:///tmp/repo", "/tmp/repo", "http://host/a/b", "https://user@host/a/b", "https://host/a/../b", "https://host",
+		"https://github.com/acme/board/tree/main/../x", "https://github.com/acme/board/tree/--x", "https://github.com/acme/board/tree/main/.git", "https://github.com/acme",
 	} {
 		if _, err := ParseRepo(bad); err == nil {
 			t.Errorf("%q was taken", bad)
@@ -212,6 +223,74 @@ func TestAnExtensionComesFromARepositoryPinnedToACommit(t *testing.T) {
 	pinned.Ref = first
 	if latest, err := Latest(context.Background(), pinned); err != nil || latest != first {
 		t.Errorf("pinned: %s %v", latest, err)
+	}
+}
+
+func TestAnExtensionInAFolderOfARepositoryIsFound(t *testing.T) {
+	r := newRepo(t)
+	githubURL = func(string) string { return r.dir }
+	t.Cleanup(func() { githubURL = func(repo string) string { return "https://github.com/" + repo + ".git" } })
+	r.commit("ext/tides", fromRepo)
+	l := newLab(t, nil)
+	ctx := context.Background()
+	// It has one, so that is the one meant; its folder is kept, and an update follows it when it moves.
+	e, _, err := l.m.InstallFrom(ctx, " https://github.com/acme/tides ", "", false)
+	if err != nil || e.ID != "shared" || e.State != StateConsent || e.Origin.Path != "ext/tides" || e.Origin.Repo != "acme/tides" {
+		t.Fatalf("the one in a folder: %+v %v", e, err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, "acme/tides", "", false); !errors.Is(err, ErrInstalled) {
+		t.Errorf("twice: %v", err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, "acme/tides", "", true); err != nil {
+		t.Errorf("in its place: %v", err)
+	}
+	r.git("mv", "ext", "extensions")
+	r.commit("extensions/other", strings.Replace(fromRepo, `"shared"`, `"other"`, 1))
+	if u, _, err := Update(ctx, e.Dir, "", false, time.Now()); err != nil || !u.Updated || l.one(e.Key, "").Origin.Path != "extensions/tides" {
+		t.Errorf("after its folder moved: %+v %v", u, err)
+	}
+	// Of two, neither is taken by itself: both are named.
+	var elsewhere *ElsewhereError
+	_, _, err = l.m.InstallFrom(ctx, "acme/tides", "", true)
+	if want := []Found{{Path: "extensions/other", ID: "other", Name: "Shared"}, {Path: "extensions/tides", ID: "shared", Name: "Shared"}}; !errors.As(err, &elsewhere) || !reflect.DeepEqual(elsewhere.Found, want) {
+		t.Errorf("of two: %v", err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, "acme/tides", "extensions/none", false); !errors.As(err, &elsewhere) || err.Error() != "acme/tides has no extension in extensions/none; it has 2: extensions/other, extensions/tides" {
+		t.Errorf("a folder that is not there: %v", err)
+	}
+	if e, _, err := l.m.InstallFrom(ctx, "acme/tides/tree/main/extensions/other", "", false); err == nil {
+		t.Errorf("a link without its host was taken: %+v", e)
+	}
+	if e, _, err := l.m.InstallFrom(ctx, "github.com/acme/tides/tree/main/extensions/other", "", false); err != nil || e.ID != "other" || e.Origin.Ref != "main" {
+		t.Errorf("a link to the folder: %+v %v", e.Origin, err)
+	}
+	// A folder of this computer, by its whole path; and what is neither.
+	writeExtension(t, filepath.Join(r.dir, "local"), strings.Replace(fromRepo, `"shared"`, `"local"`, 1), "index.html")
+	if e, _, err := l.m.InstallFrom(ctx, filepath.Join(r.dir, "local"), "", false); err != nil || e.ID != "local" || e.Origin != nil {
+		t.Errorf("a folder: %+v %v", e, err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, filepath.Join(r.dir, "gone"), "", false); err == nil || !strings.Contains(err.Error(), "there is no folder") {
+		t.Errorf("a folder that is not there: %v", err)
+	}
+	for _, neither := range []string{"tides", "./local", "", "ssh://host/a/b"} {
+		if _, _, err := l.m.InstallFrom(ctx, neither, "", false); !errors.Is(err, ErrNoPlace) {
+			t.Errorf("%q: %v", neither, err)
+		}
+	}
+	// What git says of a repository or a ref that is not there is said of them.
+	for ref, want := range map[string]string{"none": "acme/tides has no branch, tag or commit named none", "44d331d": "a commit is given in full"} {
+		if _, _, err := l.m.InstallFrom(ctx, "acme/tides@"+ref, "", false); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", ref, err)
+		}
+	}
+	for said, want := range map[string]string{
+		"fatal: could not read Username for 'https://github.com': terminal prompts disabled": "there is no public repository acme/tides",
+		"remote: Repository not found.\nfatal: repository 'https://github.com/x/' not found": "there is no public repository acme/tides",
+		"fatal: unable to access 'https://x/': Could not resolve host: github.com":           "acme/tides could not be reached",
+	} {
+		if err := notFetched(Origin{Repo: "acme/tides"}, errors.New(said)); !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", said, err)
+		}
 	}
 }
 

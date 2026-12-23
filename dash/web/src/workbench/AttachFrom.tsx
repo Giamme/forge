@@ -1,20 +1,46 @@
 // The keys of a composer that attach something from an extension to the next message (Contract 10): one for
 // each provider, which opens the extension's panel over the composer to pick in. What the user picks there
-// (pieces.pick) is on the composer as chips.
+// (pieces.pick) is on the composer as chips. In a narrow composer, as in an extension's detail pane, they are one key
+// with a menu: the model's chip and the send key come first.
 import { useId, useRef, useState } from 'react'
-import { Icon } from '@/components/icons'
+import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle } from '@/components/ui/popover'
 import type { ContextItem } from '@/lib/chat-desk'
 import type { Piece } from '@/lib/extension-pieces'
+import { cn } from '@/lib/utils'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { PieceFrame } from './PieceFrame'
 import { PieceEntries } from './PieceMenu'
 import { PieceKey } from './Pieces'
 import { useOwnMenu } from './use-own-menu'
-import { usePlaced } from './use-pieces'
+import { usePlaced, type Shown } from './use-pieces'
+
+interface AttachMenuProps {
+  label: string
+  icon: IconName
+  shown: readonly Shown[]
+  disabled: boolean
+  press: (piece: Piece) => void
+  className?: string
+}
+
+function AttachMenu({ label, icon, shown, disabled, press, className }: AttachMenuProps) {
+  return (
+    <DropdownMenu>
+      <Tip label={label}>
+        <DropdownMenuTrigger disabled={disabled} render={<Button variant="ghost" size="icon-sm" aria-label={label} className={className} />}>
+          <Icon name={icon} size={15} />
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent align="start" side="top" className="max-w-80 min-w-52">
+        <PieceEntries shown={shown} press={press} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 export function AttachFrom({ project, disabled = false, onPick }: { project: string; disabled?: boolean; onPick: (items: ContextItem[]) => void }) {
   const placed = usePlaced('composer', { project })
@@ -22,37 +48,31 @@ export function AttachFrom({ project, disabled = false, onPick }: { project: str
   const [own, menu] = useOwnMenu()
   const keys = useRef<HTMLSpanElement>(null)
   const face = `attach:${useId()}`
-  if (!placed.keys.length && !placed.more.length) return null
+  const all = [...placed.keys, ...placed.more]
+  if (!all.length) return null
+  const folds = all.length > 1
   const picked = (piece: Piece) => (items: ContextItem[]) => {
     setOpen(null)
     if (items.length) onPick(items.map((item) => ({ ...item, id: `${piece.id}:${item.id}`, icon: item.icon ?? nameOf(piece) })))
   }
   return (
     <span ref={keys} data-slot="attach-from" className="inline-flex flex-none items-center">
-      {placed.keys.map((shown) => (
-        <PieceKey
-          key={shown.piece.id}
-          shown={shown}
-          disabled={disabled}
-          aria-haspopup="dialog"
-          aria-expanded={open?.id === shown.piece.id}
-          onPress={() => setOpen(open?.id === shown.piece.id ? null : shown.piece)}
-          onMenu={own(shown.piece)}
-        />
-      ))}
+      <span className={cn('inline-flex items-center', folds && '@max-[380px]/composer:hidden')}>
+        {placed.keys.map((shown) => (
+          <PieceKey
+            key={shown.piece.id}
+            shown={shown}
+            disabled={disabled}
+            aria-haspopup="dialog"
+            aria-expanded={open?.id === shown.piece.id}
+            onPress={() => setOpen(open?.id === shown.piece.id ? null : shown.piece)}
+            onMenu={own(shown.piece)}
+          />
+        ))}
+        {placed.more.length > 0 && <AttachMenu label="Attach from more extensions" icon="more" shown={placed.more} disabled={disabled} press={setOpen} />}
+      </span>
+      {folds && <AttachMenu label="Attach from an extension" icon="blocks" shown={all} disabled={disabled} press={setOpen} className="hidden @max-[380px]/composer:inline-flex" />}
       {menu}
-      {placed.more.length > 0 && (
-        <DropdownMenu>
-          <Tip label="Attach from more extensions">
-            <DropdownMenuTrigger disabled={disabled} render={<Button variant="ghost" size="icon-sm" aria-label="Attach from more extensions" />}>
-              <Icon name="more" size={15} />
-            </DropdownMenuTrigger>
-          </Tip>
-          <DropdownMenuContent align="start" side="top" className="max-w-80 min-w-52">
-            <PieceEntries shown={placed.more} press={setOpen} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
       <Popover open={!!open} onOpenChange={(now) => !now && setOpen(null)}>
         <PopoverContent anchor={keys} align="start" side="top" className="h-[460px] w-[440px] max-w-[92vw] overflow-hidden">
           {open && (

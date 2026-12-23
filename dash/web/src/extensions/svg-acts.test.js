@@ -86,6 +86,18 @@ describe('what is done to the project’s drawings', () => {
     await at.steps.undo()
     expect(await text('art/bell.svg')).toBe(page(''))
   })
+
+  it('makes one of a drawing for the ground that it is lost on, and calls it so', async () => {
+    const logo = (word, leaf = '#f2b33d') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><path fill="${leaf}" d="M0 0h30v30H0z"/><path fill="${word}" d="M40 5h40v20H40z"/></svg>\n`
+    const { at, text } = await desk({ 'brand/logo.svg': logo('#1d2b26'), 'brand/bell-ring.svg': page(''), 'marks/SignLight.svg': logo('#f6f2ea', '#8a2432'), 'marks/BellRing.svg': page('') })
+    expect(await acts.copyAll(at, ['brand/logo.svg', 'marks/SignLight.svg'], 'You', { ground: 'dark' })).toEqual(['brand/logo-on-dark.svg', 'marks/SignOnDark.svg'])
+    const made = await text('brand/logo-on-dark.svg')
+    expect(made).toMatch(/fill="#f2b33d"/)
+    expect(made).not.toMatch(/#1d2b26/)
+    // A light word is seen there as it is.
+    expect(await text('marks/SignOnDark.svg')).toBe(logo('#f6f2ea', '#8a2432'))
+    expect((await at.steps.undo()).step.title).toBe('Make 2 drawings for a dark ground')
+  })
 })
 
 describe('a new shape', () => {

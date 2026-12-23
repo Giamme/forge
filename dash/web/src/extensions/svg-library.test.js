@@ -47,6 +47,33 @@ describe('a project’s drawings', () => {
     expect(library.set('')).toBeNull()
   })
 
+  it('are not told twice of one thing, nor of what their set does too', async () => {
+    const small = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 8h8v8"/></svg>'
+    const dark = icon().replace('currentColor', '#111')
+    const { bridge } = fakeBridge({ ...files, 'web/icons/small.svg': small, 'web/icons/dark.svg': dark, 'alone/small.svg': small })
+    const library = new Library(bridge)
+    await library.load()
+    await Promise.all(library.entries.map((entry) => library.facts(entry)))
+    const ids = async (path) => library.problems(library.entry(path), await library.facts(library.entry(path))).map(({ id }) => id)
+    // It has the size of its set, where a cross is smaller than a house; alone it looks small.
+    expect(await ids('web/icons/small.svg')).not.toContain('room')
+    expect(await ids('alone/small.svg')).toContain('room')
+    // It cannot be seen on a dark ground: that says it all.
+    expect(await ids('web/icons/dark.svg')).toEqual(['ground'])
+  })
+
+  it('are told what is lost on one ground, while no other version of it is there', async () => {
+    const logo = (word, leaf = '#1f7a5c') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 30"><path fill="${leaf}" d="M0 0h30v30H0z"/><path fill="${word}" d="M36 0h54v30H36z"/></svg>`
+    const { bridge } = fakeBridge({ 'brand/logo.svg': logo('#1d2b26'), 'brand/night.svg': logo('#111', '#1d2b26'), 'brand/pale.svg': logo('#f7f3ea'), 'web/logo.svg': logo('#1d2b26'), 'web/logo-on-dark.svg': logo('#f7f3ea'), 'web/markLight.svg': logo('#f7f3ea') })
+    const library = new Library(bridge)
+    await library.load()
+    const told = async (path) => library.problems(library.entry(path), await library.facts(library.entry(path))).filter((one) => /ground/.test(one.id))
+    expect(await told('brand/logo.svg')).toEqual([{ id: 'other-ground', lamp: 'info', say: 'On a dark ground part of it can hardly be seen.', nodes: [], ground: 'dark' }])
+    expect(await told('brand/pale.svg')).toMatchObject([{ say: 'On a light ground part of it can hardly be seen.', ground: 'light' }])
+    expect(await told('brand/night.svg')).toMatchObject([{ id: 'ground', ground: 'dark' }])
+    for (const path of ['web/logo.svg', 'web/logo-on-dark.svg', 'web/markLight.svg']) expect(await told(path)).toEqual([])
+  })
+
   it('have a home for the next one', async () => {
     const { bridge } = fakeBridge(files)
     const library = new Library(bridge)
@@ -97,7 +124,63 @@ describe('takes', () => {
     for (let i = 0; i < 4; i++) await here.add(...Array.from({ length: 20 }, (_, n) => ({ text: '<svg/>', title: `${i}.${n}` })))
     expect(here.list.length).toBe(60)
     expect(here.get(one.id)).toBeNull()
-    await here.add({ text: 'x'.repeat(2_999_990), title: 'Large' })
-    expect(here.list.length).toBe(2)
+  })
+
+  it('have a value of the store each, so that large ones find room, and take it along when they go', async () => {
+    const { bridge } = fakeBridge()
+    const [here, there] = [new Takes(bridge), new Takes(bridge)]
+    const large = 'x'.repeat(900_000)
+    const picture = `data:image/webp;base64,${'A'.repeat(200_000)}`
+    const made = []
+    for (const title of ['One', 'Two', 'Three']) made.push(...(await here.add({ text: large, title, picture, from: `${title}.png` })))
+    // The list itself stays small, and another page has the texts from it.
+    expect(JSON.stringify((await bridge.store.get({ key: 'takes', scope: 'project' })).value).length).toBeLessThan(1000)
+    expect((await there.load()).map((take) => [take.title, take.text.length, take.copied])).toEqual([['Three', 900_000, true], ['Two', 900_000, true]])
+    // Three of them are more than there is room for: the oldest went, with all that was kept of it.
+    expect(here.list.map((take) => take.title)).toEqual(['Three', 'Two'])
+    expect((await bridge.store.keys({ scope: 'project', prefix: 'takes/' })).keys.sort()).toEqual([made[1], made[2]].flatMap(({ id }) => [`takes/${id}`, `takes/${id}/picture`]).sort())
+    expect(await there.picture(there.get(made[2].id))).toBe(picture)
+    await expect(here.add({ text: 'x'.repeat(1_000_001), title: 'Huge' })).rejects.toThrow('too large to wait among the results')
+    expect(here.list).toHaveLength(2)
+  })
+
+  it('make room themselves where the store of all projects is full', async () => {
+    const { bridge } = fakeBridge()
+    const { set } = bridge.store
+    // The app counts what every value holds, but for the one that is written anew.
+    const others = async (key) => {
+      const { keys } = await bridge.store.keys({ scope: 'project' })
+      const all = await Promise.all(keys.filter((one) => one !== key).map((one) => bridge.store.get({ key: one, scope: 'project' })))
+      return JSON.stringify(all.map(({ value }) => value)).length
+    }
+    bridge.store.set = async (what) => {
+      if ((await others(what.key)) + JSON.stringify(what.value).length > 5000) throw Object.assign(new Error('the extension’s storage is 5 MB at most'), { kind: 'too_large' })
+      return set(what)
+    }
+    const takes = new Takes(bridge)
+    const [first] = await takes.add({ text: 'a'.repeat(1500), title: 'First' })
+    await takes.add({ text: 'b'.repeat(1500), title: 'Second' })
+    await takes.remove(takes.list[0].id)
+    // The one that was thrown away goes before the oldest.
+    await takes.add({ text: 'c'.repeat(2400), title: 'Third' })
+    expect(takes.list.map((take) => take.title)).toEqual(['Third', 'First'])
+    expect(takes.thrown).toBe(0)
+    await takes.add({ text: 'd'.repeat(2600), title: 'Fourth' })
+    expect(takes.list.map((take) => take.title)).toEqual(['Fourth'])
+    expect(takes.get(first.id)).toBeNull()
+    await expect(takes.add({ text: 'e'.repeat(6000), title: 'Fifth' })).rejects.toThrow('no room for more results')
+  })
+
+  it('that were kept in the list itself, as at first, go on as they were', async () => {
+    const { bridge } = fakeBridge()
+    await bridge.store.set({ key: 'takes', scope: 'project', value: [{ id: 'old1', when: 1, title: 'Old', text: icon(), picture: 'data:image/png;base64,AA' }] })
+    const takes = new Takes(bridge)
+    expect((await takes.load()).map((take) => take.text)).toEqual([icon()])
+    await takes.add({ text: '<svg/>', title: 'New' })
+    await takes.set('old1', { title: 'Older' })
+    expect(takes.list.map((take) => [take.title, take.text])).toEqual([['New', '<svg/>'], ['Older', icon()]])
+    expect(await takes.picture(takes.get('old1'))).toBe('data:image/png;base64,AA')
+    const again = new Takes(bridge)
+    expect((await again.load()).map((take) => [take.title, take.text])).toEqual([['New', '<svg/>'], ['Older', icon()]])
   })
 })

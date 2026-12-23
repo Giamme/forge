@@ -804,6 +804,53 @@ fd-color > .fd-chip[data-mixed]::before {
   outline: 2.5px solid var(--fd-route);
   outline-offset: 0;
 }
+.fd-swatches[data-named] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 176px;
+  margin: 10px -4px -4px;
+}
+.fd-picker > fd-search {
+  margin-top: 10px;
+}
+.fd-picker > fd-search + .fd-swatches {
+  margin-top: 4px;
+  padding-top: 0;
+  border-top: 0;
+}
+.fd-swatches[data-named] > button {
+  display: flex;
+  justify-content: flex-start;
+  gap: var(--fd-space-2);
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  color: var(--fd-ink);
+  font: 12px / 1.2 var(--fd-font-sans);
+  text-align: left;
+}
+.fd-swatches[data-named] > button[hidden] {
+  display: none;
+}
+.fd-swatches[data-named] > button:hover {
+  background: var(--fd-module-2);
+}
+.fd-swatches[data-named] > button[aria-current="true"] {
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+  color: var(--fd-ink-strong);
+}
+.fd-swatches[data-named] > button::before {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  outline: 0;
+}
+.fd-swatches[data-named] > button > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* ---- the bar between two panes */
 fd-handle {
@@ -929,8 +976,15 @@ fd-tree > .fd-tree-space {
   background: var(--fd-module-2);
   color: var(--fd-ink-strong);
 }
+/* The picked row shows the focus; with none in view the list does, inside its pane. */
 fd-tree:focus-visible .fd-row[aria-selected="true"] {
   border-color: var(--fd-route);
+}
+fd-tree:focus-visible {
+  outline-offset: -2px;
+}
+fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
+  outline: 0;
 }
 .fd-row[data-dim] {
   color: var(--fd-muted);

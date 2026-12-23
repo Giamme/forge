@@ -125,16 +125,12 @@ function hash(text) {
 
 // remembered says how the icons of a project's drawings were made last: [{path (of the drawing), said (of the plan, and
 // part), on (the targets), folders (that somebody chose), key (keyOf what was made), when}].
-export async function remembered(bridge) {
-  const { found, value } = await bridge.store.get(KEPT)
-  return found && Array.isArray(value) ? value : []
-}
+export const remembered = async (bridge) => plansIn((await bridge.store.get(KEPT)).value)
+const plansIn = (value) => (Array.isArray(value) ? value : [])
+
 // remember keeps that of one drawing, and answers all of it.
-export async function remember(bridge, one) {
-  const value = [{ ...one, when: Date.now() }, ...(await remembered(bridge)).filter(({ path }) => path !== one.path)].slice(0, MOST)
-  await bridge.store.set({ ...KEPT, value })
-  return value
-}
+export const remember = (bridge, one) =>
+  bridge.store.update(KEPT, (value) => [{ ...one, when: Date.now() }, ...plansIn(value).filter(({ path }) => path !== one.path)].slice(0, MOST))
 
 // ---- the words that name them
 

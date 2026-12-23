@@ -63,6 +63,24 @@ describe('a script that is open', () => {
     expect(text('voice/welcome.md')).toContain('Amy: Un.')
   })
 
+  it('has a step hold only what was typed here, whatever others wrote in between', async () => {
+    const { steps, text, put } = await start()
+    const doc = await Doc.open(steps, 'welcome.md')
+    doc.type('Edit the line', 'line 1', say('Uno.'))
+    await doc.flush()
+    doc.type('Edit the line', 'line 1', say('Uno, due.'))
+    put('voice/welcome.md', text('voice/welcome.md').replace('Three.', 'Tre.'))
+    await doc.follow()
+    doc.type('Edit the line', 'line 1', say('Uno, due, tre.'))
+    await doc.flush()
+    expect(text('voice/welcome.md')).toBe(TEXT.replace('One.', 'Uno, due, tre.').replace('Three.', 'Tre.'))
+    expect(steps.list).toHaveLength(1)
+    await doc.undo()
+    expect(text('voice/welcome.md')).toBe(TEXT.replace('Three.', 'Tre.'))
+    await doc.redo()
+    expect(text('voice/welcome.md')).toBe(TEXT.replace('One.', 'Uno, due, tre.').replace('Three.', 'Tre.'))
+  })
+
   it('stays as somebody wrote it until it is changed here', async () => {
     const byHand = '#   Welcome\n\nAmy:   One.\n\n\n\n[pause 400ms]\n\nTwo.\n'
     const { steps, text, log } = await start({ 'voice/welcome.md': byHand })

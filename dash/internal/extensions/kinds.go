@@ -135,7 +135,7 @@ func (m *Manager) kindFiles(e Extension, method string, c Call, p fileParams) (a
 		if cerr := bringsCode(target, p.Path, written64(p)); cerr != nil {
 			return nil, cerr
 		}
-		return writeProjectFile(root, p, nil)
+		return m.writeProjectFile(root, p, nil)
 	case "files.move":
 		// Another kind would let a file in that this one does not look into.
 		if fileKind(p.Path) != fileKind(p.To) {

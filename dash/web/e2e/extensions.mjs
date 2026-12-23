@@ -26,6 +26,7 @@ import { architecture, architectureAgain } from './architecture.mjs'
 import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
+import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
 import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
@@ -675,6 +676,8 @@ try {
   // ---- Design (design.mjs): a board of 32 frames on its canvas, worked on by hand and by an AI, played, and
   // shown in the app's own pages.
   await design({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[0], openFromPalette, axe, proxied, own })
+  // ---- Design by hand (design-hands.mjs): what a designer does all day, on a small board of its own.
+  await designHands({ page, app, step, fail, shots, bin, env, projectDir, openFromPalette })
   // ---- Architecture (architecture.mjs): the map of a project of 250 files, read by hand, with the keys alone and
   // by an AI, and what a run does to it.
   await architecture({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs.at(-1), openFromPalette, axe })
@@ -713,15 +716,15 @@ try {
   // Started, the app is on the page of the draft, with the terminal beside it.
   await extensionPage.getByText(/Being built in/).waitFor({ timeout: 10_000 })
   await extensionPage.getByRole('button', { name: 'Allow and turn on' }).click()
-  await extensionPage.getByRole('button', { name: 'Open Build board' }).click()
+  await extensionPage.getByRole('button', { name: 'Open Build board' }).first().click() // the page's own key, and its row's
   const boardElement = page.locator('iframe[title="Build board"]')
   await boardElement.waitFor({ timeout: 10_000 })
   const boardFrame = await (await boardElement.elementHandle()).contentFrame()
   const boardRuns = await boardFrame
-    .waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 15_000, polling: 100 })
+    .waitForFunction((n) => document.querySelectorAll('#runs li').length === n && (document.querySelector('#commits li') || document.getElementById('said').textContent === 'No commit yet.'), runDirs.length, { timeout: 15_000, polling: 100 })
     .then(() => true, () => false)
-  if (!boardRuns) fail('the new extension\'s panel did not list the runs')
-  else step('from the description to its panel, listing the runs, without leaving the app')
+  if (!boardRuns) fail(`the new extension's panel did not list the runs and the last commits: ${await boardFrame.evaluate(() => document.body.innerText)}`)
+  else step('from the description to its panel, listing the runs and the last commits, without leaving the app')
   const draftMain = join(draftDir, 'main.js')
   writeFileSync(draftMain, `${readFileSync(draftMain, 'utf8')}\nsetTimeout(() => { throw new Error('e2e: send this to the AI') })\n`)
   await manageExtension('Build board')
@@ -1104,12 +1107,12 @@ try {
     if ((await app('POST', '/app/extensions/allow', { key: drafted.key, digest: drafted.digest })).status !== 200) throw new Error('the draft was not allowed')
     await openFromPalette('Open the Dev board panel', page.locator('iframe[title="Dev board"]'))
     const draftFrame = await (await page.waitForSelector('iframe[title="Dev board"]')).contentFrame()
-    await draftFrame.waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 30_000 })
+    await draftFrame.waitForFunction((n) => document.querySelectorAll('#runs li').length === n, runDirs.length, { timeout: 30_000 })
     step(`ext new, then ext dev: the new extension lists the ${runDirs.length} runs`)
     const index = join(draft, 'index.html')
-    writeFileSync(index, readFileSync(index, 'utf8').replace('<fd-plate>Runs</fd-plate>', '<fd-plate>Saved runs</fd-plate>'))
+    writeFileSync(index, readFileSync(index, 'utf8').replace('>Runs</h2>', '>Saved runs</h2>'))
     const reloaded = await draftFrame
-      .waitForFunction(() => [...document.querySelectorAll('fd-plate')].some((p) => p.textContent === 'Saved runs'), null, { timeout: 15_000 })
+      .waitForFunction(() => [...document.querySelectorAll('h2')].some((h) => h.textContent === 'Saved runs'), null, { timeout: 15_000 })
       .then(() => true, () => false)
     if (!reloaded || !(await devSaid(2))) fail(`a save did not reload the panel (ext dev said: ${devOut})`)
     else step('a save reloads its panel')

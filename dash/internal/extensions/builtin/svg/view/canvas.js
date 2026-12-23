@@ -9,6 +9,7 @@ import { draw, freehand, marquee, move } from './gestures.js'
 import { Over } from './over.js'
 import { Pen } from './pen.js'
 import { Points } from './points.js'
+import { Ramp } from './ramp.js'
 import { Scene } from './scene.js'
 import { editWords, placeWords } from './text.js'
 
@@ -37,6 +38,7 @@ export class Canvas {
     this.stage = stage(el, this.world, { least: 0.02, most: 640, padding: 72, changed: () => studio.draw('canvas') })
     this.points = new Points(this)
     this.pen = new Pen(this)
+    this.ramp = new Ramp(this)
     this.over = new Over(this, this.layer)
     this.alt = false // whether how far things are apart shows
     this.surface.addEventListener('pointerdown', (event) => this.down(event))
@@ -70,9 +72,9 @@ export class Canvas {
     const { zoom } = this.stage.at
     const { x, y } = this.stage.view(view.x, view.y)
     this.paper.style.cssText = `left: ${x}px; top: ${y}px; width: ${view.width * zoom}px; height: ${view.height * zoom}px`
-    this.el.dataset.ground = studio.ground
+    this.el.dataset.ground = studio.under.now
     this.el.toggleAttribute('data-checker', studio.checker)
-    this.scene.show(shown, { scheme: studio.ground, path, moves: studio.moves, hidden: studio.editing ? [studio.editing.key] : [] })
+    this.scene.show(shown, { scheme: studio.under.now, path, moves: studio.moves, hidden: studio.editing ? [studio.editing.key] : [] })
     studio.editing?.lay()
     this.over.draw()
   }
@@ -159,7 +161,7 @@ export class Canvas {
     this.looking ||= requestAnimationFrame(() => {
       this.looking = 0
       if (!this.pointer || studio.gesture || !studio.doc) return
-      if (this.pen.follow(this.pointer) || this.points.follow(this.pointer)) return
+      if (this.pen.follow(this.pointer) || this.points.follow(this.pointer) || this.ramp.follow(this.pointer)) return
       this.look(PICKS.includes(studio.tool) ? this.item(this.pointer, { deep: this.pointer.ctrlKey || this.pointer.metaKey }) : null)
     })
   }
@@ -188,6 +190,7 @@ export class Canvas {
     if (studio.readOnly && !PICKS.includes(tool)) return undefined
     if (tool === 'pen') return this.pen.down(event)
     if (tool === 'points') return this.points.down(event)
+    if (tool === 'gradient') return this.ramp.down(event)
     if (tool === 'pencil') return freehand(this, event)
     if (tool === 'text') return placeWords(this, event)
     if (!PICKS.includes(tool)) return draw(this, event, tool)
@@ -222,7 +225,7 @@ export class Canvas {
       return chain.length && studio.pick([(chain.find((one) => !isWrapper(one)) ?? chain.at(-1)).key])
     }
     if (studio.readOnly) return undefined
-    if (kindOf(node) === 'text') return editWords(this, node.key)
+    if (kindOf(node) === 'text') return editWords(this, node.key, { at: this.hits(event)[0] })
     if (isShape(node)) return studio.use('points')
     return undefined
   }
@@ -283,8 +286,14 @@ export class Canvas {
         return studio.attempt(() => click?.(e))
       }
       last = e
-      if (frame) step()
-      end()
+      // The frame it still waits for would go on after the end.
+      const waits = frame
+      cancelAnimationFrame(frame)
+      try {
+        if (waits) step()
+      } finally {
+        end()
+      }
       return studio.attempt(() => drop?.())
     }, { signal })
     this.el.addEventListener('pointercancel', stop, { signal })
