@@ -158,7 +158,7 @@ describe("the kit's client", () => {
     }
     const [writing, over] = [{ more: true, unsaved: false }, { more: false, unsaved: false }]
     try {
-      field.dispatchEvent(new KeyboardEvent('keydown', { key: '1', ctrlKey: true, bubbles: true })) // the app's own key
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: '1', code: 'Digit1', ctrlKey: true, bubbles: true })) // the app's own key
       await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('ui.key'))
       answer(calls.at(-1)!.id, {})
       const next = kit.forge.state.get() // answered after it
