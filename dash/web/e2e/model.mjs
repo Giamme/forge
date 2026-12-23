@@ -456,6 +456,69 @@ async function fromTerminal({ step, fail, picture, bin, env, dir, read, frame, s
   if (!(await until(() => read(crane) === was))) fail(`the AI's lantern taken back: ${read(crane)}`)
 }
 
+// The ferry crosses in 0.4 seconds, so that its film is short.
+const FERRY = scene(
+  'Ferry',
+  [{ name: 'Water', shape: 'box', size: [2, 0.04, 0.6], position: [0, 0.02, 0] }, { name: 'Ferry', shape: 'box', size: [0.4, 0.2, 0.24], position: [-0.7, 0.14, 0], material: 'red' }],
+  { materials: { red: { color: '#d0201c', roughness: 0.6 } }, clips: { cross: { length: 0.4, tracks: { Ferry: { position: [[0, [-0.7, 0.14, 0], 'linear'], [0.4, [0.7, 0.14, 0]]] } } } } },
+)
+
+// plays is how the browser's own decoder plays a picture that moves: its size, for how many ms each picture is seen, how
+// far to the right the red is in each, of 100, and how solid a corner is.
+const plays = (page, bytes, type) =>
+  page.evaluate(
+    async ([data, type]) => {
+      const decoder = new window.ImageDecoder({ data: Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), type })
+      await decoder.tracks.ready
+      const { frameCount, repetitionCount } = decoder.tracks.selectedTrack
+      const [longs, reds] = [[], []]
+      let [size, corner] = ['', 0]
+      for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+        const { image } = await decoder.decode({ frameIndex })
+        const { displayWidth: width, displayHeight: height } = image
+        const context = new OffscreenCanvas(width, height).getContext('2d')
+        context.drawImage(image, 0, 0)
+        const { data: pixels } = context.getImageData(0, 0, width, height)
+        let [sum, count] = [0, 0]
+        for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 200 && pixels[i] > 90 && pixels[i] > 2 * pixels[i + 1]) (sum += (i / 4) % width, count++)
+        longs.push(image.duration / 1000)
+        reds.push(Math.round((100 * sum) / count / width))
+        ;[size, corner] = [`${width} x ${height}`, pixels[3]]
+        image.close()
+      }
+      return { size, longs, reds, corner, forever: repetitionCount === Infinity }
+    },
+    [bytes.toString('base64'), type],
+  )
+
+// thatMoves has a movement as a picture for a README: by hand, who sees it made and played before it is saved, and by an
+// AI, with nothing behind the model.
+async function thatMoves({ page, step, fail, picture, bin, env, dir, at, write, frame, studio, axe }) {
+  write('models/ferry/scene.json', FERRY)
+  await until(() => studio(() => window.model.studio.library?.models.some((one) => one.path === 'models/ferry')))
+  await studio(() => window.model.studio.open('models/ferry'))
+  await page.getByRole('button', { name: 'Export the model', exact: true }).click()
+  await pressOn(page, page.getByRole('menuitem', { name: 'Picture that moves', exact: true }))
+  const dialog = frame.getByRole('dialog', { name: 'A picture that moves', exact: true })
+  await dialog.getByRole('img', { name: 'cross, as the file plays it', exact: true }).waitFor({ timeout: 60_000 })
+  const says = await dialog.getByRole('status').innerText()
+  await picture('model-film')
+  const axed = await serious(frame, axe)
+  await pressOn(page, dialog.getByRole('button', { name: 'Into the project', exact: true }))
+  const [mine, theirs] = ['models/ferry/ferry-cross.gif', 'models/ferry/small.png']
+  const made = await until(() => existsSync(at(mine)) && readFileSync(at(mine)))
+  const closed = await until(async () => !(await dialog.count()) && studio(() => document.activeElement.id === 'view' && !window.model.stage.rests))
+  if (!made || !closed || axed.length) return fail(`a movement as a picture: ${JSON.stringify({ says, made: !!made, closed: !!closed, axed })}`)
+  const call = caller({ bin, env, projectDir: dir, extension: 'model' })
+  const told = await call('export', { model: 'ferry', as: 'gif', clip: 'cross', clear: true, width: 160, height: 120, file: 'small' })
+  if (told.code || !existsSync(at(theirs))) return fail(`an AI's picture that moves: ${told.code} ${told.text}`)
+  const [hand, ai] = [await plays(page, made, 'image/gif'), await plays(page, readFileSync(at(theirs)), 'image/png')]
+  const right = ({ longs, reds, forever }) => longs.join() === Array(10).fill(40).join() && reds.every((at, i) => !i || at > reds[i - 1]) && reds[9] - reds[0] > 25 && forever
+  if (!right(hand) || !right(ai) || hand.corner !== 255 || ai.corner || ai.size !== '160 x 120' || !told.text.includes('![Ferry](models/ferry/small.png)')) fail(`a picture that moves, as the browser plays it: ${JSON.stringify({ hand, ai })}; the AI is told ${told.text}`)
+  else step(`a ferry's crossing goes into the project as a .gif of ${hand.size} pixels, which the browser plays; an AI has it with nothing behind it, for the README`)
+  return undefined
+}
+
 // aFile looks at a 3D file of the project as it is, which writes nothing, and makes a model of its parts. In another model
 // it comes in one piece, and is taken apart there; its movement comes with it.
 async function aFile({ page, step, fail, picture, at, read, frame, studio, wall, view, keys }) {
@@ -696,7 +759,7 @@ async function inTheApp({ page, step, fail, app, picture, goTo, runDir, project,
   await goes.getByRole('button', { name: /^Leave out Crane/ }).first().click()
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
+const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, looks, inTheApp }
 
 // ---- at the end of the pass, when the app was started anew
 

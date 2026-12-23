@@ -44,6 +44,9 @@ materials and its movements, and writes nothing. "Make a model of it" makes one 
 millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
 `.glb` was written, the page says so.
 
+**Show it.** "Picture that moves" writes one turn of a movement, or once round the model, as a `.gif` for a README, a chat
+or a mail, or as a `.png` that moves with nothing behind the model. You see it play before you save it.
+
 **In the rest of the app** a project's page shows its models, a run's page the models that it changed, before and
 after, and a message can take a picture of one along. From a run you open the change itself: what is new, what is gone,
 what is another, in the view and line by line.
@@ -134,7 +137,8 @@ not read, the page shows the line where it stops, and goes back to the last text
 - It has no brush to sculpt with, and it does not move single corners of a mesh. Those are for Blender, which opens the
   `.glb`.
 - No bones and no skin that bends with them: groups turn about their joints, as a toy's do.
-- It makes no films. The `.glb` plays in a browser, in a game engine or in Blender, and that is where to film it.
+- Its films are short and silent: one turn of a movement, or once round the model. For a longer one, with cuts and sound,
+  open the `.glb` in Blender.
 - Of a 3D file it takes the bodies, their materials, the lights and cameras, and how the parts move. Bones, bodies that
   change their form, points and lines stay behind, and it says so. A file packed with Draco it does not read.
 - It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
@@ -150,7 +154,7 @@ below:
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
 | `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
 | `anim/` | Where everything is at a moment of a clip, and the ready movements |
-| `out/`, `in/` | `.glb` and `.stl`; files and drawings of others, the parts of a file (`apart.js`) and its movements (`moves.js`) |
+| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |

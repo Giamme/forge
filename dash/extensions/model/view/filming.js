@@ -100,7 +100,7 @@ export function openFilming(studio) {
             ${row('Size', html`<fd-segmented label="Size" .options=${SIZES} .value=${live(want.size)} @change=${({ detail }) => choose('size', detail.value)}></fd-segmented>`)}
             ${row('Behind it', html`<fd-segmented label="Behind it" .options=${BEHIND} .value=${live(want.behind)} @change=${({ detail }) => choose('behind', detail.value)}></fd-segmented>`)}
             <p class="quiet">${KINDS[kind()].about}</p>
-            <dl class="facts"><dt>Pixels</dt><dd>${width} × ${height}</dd><dt>Plays</dt><dd>${secondsOf(momentsOf(said && scene.clips[said])).toLocaleString('en', { maximumFractionDigits: 1 })} s</dd><dt>File</dt><dd role="status">${made ? sized(made.data.length) : wrong ? 'None' : count ? `Picture ${done} of ${count}` : 'Beginning'}</dd></dl>
+            <dl class="facts"><dt>Pixels</dt><dd>${width} × ${height}</dd><dt>Plays</dt><dd>${secondsOf(momentsOf(said && scene.clips[said])).toLocaleString('en', { maximumFractionDigits: 1 })} s</dd><dt>File</dt><dd><span role="status">${made ? sized(made.data.length) : wrong ? 'None' : count ? `Picture ${done} of ${count}` : 'Beginning'}</span></dd></dl>
           </div>
         </div>
         <footer>
