@@ -185,6 +185,35 @@ func TestAnApprovedPlanIsNamedInTheEndOfItsApproval(t *testing.T) {
 	}
 }
 
+// slowPlans takes its time to find the plan a command made, as the real one can: it reads files.
+type slowPlans struct {
+	*fakePlans
+	asked, goOn chan struct{}
+}
+
+func (s slowPlans) Ended(kind, key string, state State) string {
+	close(s.asked)
+	<-s.goOn
+	return s.fakePlans.Ended(kind, key, state)
+}
+
+func TestACommandHasEndedOnlyOnceItsPlanIsKnown(t *testing.T) {
+	slow := slowPlans{&fakePlans{made: "f00dfeedbeef"}, make(chan struct{}), make(chan struct{})}
+	h := newHarness(t, "echo", func(o *Options) { o.Plans = slow })
+	state := h.prepare(`{"kind":"run.plan","repo":` + quoteJSON(t.TempDir()) + `,"goal":"x"}`)
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	<-slow.asked
+	if now, _ := h.runner.Get(state.ID); now.State != Running {
+		t.Errorf("it is %s with plan %q while its plan is looked for", now.State, now.Plan)
+	}
+	close(slow.goOn)
+	if end := h.finished(state.ID); end.State != Done || end.Plan != "f00dfeedbeef" {
+		t.Errorf("end %s, plan %q: want done, and the plan it made", end.State, end.Plan)
+	}
+}
+
 func TestAFailedPlanCommandMadeNoPlan(t *testing.T) {
 	repo := t.TempDir()
 	fake := &fakePlans{made: "f00dfeedbeef"}
