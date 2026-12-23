@@ -67,6 +67,7 @@ case "$*" in
   "config profile show balanced --json") echo '{"name":"balanced","body":{"routing":{"planner":"sonnet:high"}}}' ;;
   "config profile show lite --json") echo 'not json'; echo 'lite: no such profile' >&2; exit 2 ;;
   "models --json") echo '{"version":1,"models":[{"alias":"opus","usable":true}],"opencode":[]}' ;;
+  leaves) sleep 30 & echo 'said' ;;
   doctor) echo 'HARNESS STATUS DETAIL'; echo 'claude found /usr/bin/claude'; exit 1 ;;
   *) sleep 30 ;;
 esac
@@ -75,6 +76,15 @@ esac
 		t.Fatal(err)
 	}
 	return forgeReader{program: []string{script}, env: os.Environ()}
+}
+
+func TestAProgramThatACommandLeavesBehindHoldsNobodyUp(t *testing.T) {
+	forge := fakeForge(t)
+	began := time.Now()
+	out, _, err := forge.output(context.Background(), time.Minute, "leaves")
+	if took := time.Since(began); err != nil || strings.TrimSpace(out) != "said" || took > 15*time.Second {
+		t.Errorf("a command that is over, while a program of its own keeps the output open: %q, %v, after %v", out, err, took)
+	}
 }
 
 func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {

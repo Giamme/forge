@@ -5,6 +5,8 @@ import { connect } from './~kit/forge-kit.js'
 
 // Set once per load of the page: the pass checks that moving the panel does not reload it.
 window.loadedAt = Math.random()
+window.heard = [] // the keys pressed in this page
+window.addEventListener('keydown', ({ key }) => window.heard.push(key))
 const results = {}
 window.probe = results
 const origin = `http://127.0.0.1:${location.port}` // the app's address: this page may come under a name of its own
@@ -45,9 +47,13 @@ const connected = connect().then(async ({ hello, port }) => {
   await refused('a notification without the permission', 'ui.notify', { key: 'k', title: 'x' })
   // Its page loads a second time in a window of its own, and its status item says so.
   const again = (await rpc('store.get', { key: 'seen' })).result?.found
-  // It was opened from the palette, so it has the keyboard. That is no press in it, whatever it says itself.
-  for (let i = 0; i < 100 && !document.hasFocus(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
-  record('bridge: the keyboard, as it opens', document.hasFocus() ? 'open' : 'wrong: it does not have it')
+  // It was opened from the palette, so it has the keyboard. That is no press in it, whatever it says itself. In a window
+  // of its own the pass types into it instead: one that the browser does not put in front says that it has no focus,
+  // whoever has its keys.
+  if (!again) {
+    for (let i = 0; i < 100 && !document.hasFocus(); i++) await new Promise((resolve) => setTimeout(resolve, 50))
+    record('bridge: the keyboard, as it opens', document.hasFocus() ? 'open' : 'wrong: it does not have it')
+  }
   window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true })
   await refused('a link with no click', 'ui.open_url', { url: 'https://example.com/' })
   await refused('a copy with no click', 'ui.copy', { text: 'from the probe' })

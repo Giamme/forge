@@ -662,6 +662,9 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	errs := &tailBuffer{max: 4 << 10}
 	cmd.Stdout = &out
 	cmd.Stderr = errs
+	// A program that keeps the output open after the command is over does not hold the app up. On Windows Git Bash runs
+	// forge, and leaves one behind now and then when it is ended while it starts.
+	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
 	if err := cmd.Start(); err != nil {
@@ -670,7 +673,9 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	done := make(chan struct{})
 	var err error
 	go func() {
-		err = cmd.Wait()
+		if err = cmd.Wait(); errors.Is(err, exec.ErrWaitDelay) {
+			err = nil // it ended well, and all it said is there
+		}
 		close(done)
 	}()
 	timer := time.NewTimer(timeout)

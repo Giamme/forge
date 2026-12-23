@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf } from './asks.mjs'
+import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -301,6 +301,12 @@ try {
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
+    const heard = await until(async () => {
+      await window2.keyboard.press('j')
+      return innerFrame.evaluate(() => window.heard.includes('j'))
+    })
+    if (!heard) fail(`popped out, the panel does not get what is typed: ${await window2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
+    else step('what is typed in a window of its own goes into the panel, with no click in it first')
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
@@ -1423,9 +1429,12 @@ async function appStarter(page, axeIn, shots) {
   await page.keyboard.press('Enter')
   const field = frame.getByRole('textbox', { name: 'The text of Release plan' })
   await field.waitFor({ timeout: 10_000 })
-  await field.fill('# Release plan\n\nOn Friday.\n')
-  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}`)
-  else step('ext new --template app: a note typed on its page is a file in the project')
+  await pressOn(page, field)
+  await field.fill('# Release plan\n\nOn Monday')
+  await page.keyboard.press(process.platform === 'darwin' ? 'Alt+Backspace' : 'Control+Backspace') // the word before
+  await page.keyboard.type('Friday.\n')
+  if (!(await holds('Release plan', '# Release plan\n\nOn Friday.\n'))) fail(`the app starter: what was typed is not in ${file('Release plan')}, which holds ${JSON.stringify(existsSync(file('Release plan')) && readFileSync(file('Release plan'), 'utf8'))}`)
+  else step('ext new --template app: a note typed on its page, a word of it taken back with the keys for that, is a file in the project')
 
   // Written by an AI: its tool answers in the background page, the page shows it, and it is one step to undo.
   const caller = spawn(bin, ['ext', 'call', 'team-notes__write', 'name=How it ships', 'text=# How it ships', '--by', 'Claude Code', '--project', projectDir, '--json'], { env, stdio: ['ignore', 'pipe', 'pipe'] })

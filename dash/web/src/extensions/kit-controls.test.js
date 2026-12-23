@@ -254,6 +254,31 @@ describe('a key press', () => {
     expect(chord(event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift ]')
     expect(chord(event('?', { shiftKey: true }))).toBe('?')
     expect(chord(event('Escape'))).toBe('Escape')
+    expect(chord(event('End', { code: 'Numpad1' })), 'the number pad without its numbers').toBe('End')
+  })
+  it('is the same wherever the keyboard has its letters and signs', () => {
+    // a sign that needs Shift, or a digit that does not
+    expect(chord(event('/', { code: 'Digit7', shiftKey: true })), 'German').toBe('/')
+    expect(chord(event('&', { code: 'Digit1' })), 'French').toBe('1')
+    expect(chord(event('-', { code: 'Digit6' })), 'French').toBe('-')
+    expect(chord(event('+', { code: 'BracketRight', ctrlKey: true })), 'German').toBe('Ctrl +')
+    expect(chord(event('+', { code: 'Digit1', shiftKey: true })), 'Swiss').toBe('Shift 1')
+    expect(chord(event('a', { code: 'KeyQ', altKey: true })), 'French').toBe('Alt A')
+    // another alphabet, or a letter that is still to come
+    expect(chord(event('\u044f', { code: 'KeyZ', ctrlKey: true })), 'Russian').toBe('Ctrl Z')
+    expect(chord(event('\u0445', { code: 'BracketLeft', ctrlKey: true })), 'Russian').toBe('Ctrl [')
+    expect(chord(event('\u0644\u0627', { code: 'KeyB' })), 'Arabic').toBe('B')
+    expect(chord(event('Dead', { code: 'Semicolon' })), 'Greek').toBe(';')
+    // AltGr, which the browser says apart from Ctrl and Alt, and Option on a Mac
+    expect(chord(event('[', { code: 'Digit8' })), 'German').toBe('[')
+    expect(chord(event('{', { code: 'Digit7', ctrlKey: true })), 'German').toBe('Ctrl Shift [')
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    expect(chord(event('[', { code: 'Digit5', altKey: true })), 'German').toBe('[')
+    expect(chord(event('[', { code: 'Digit5', altKey: true, shiftKey: true, metaKey: true })), 'French').toBe('Ctrl [')
+    expect(chord(event('\u201c', { code: 'BracketLeft', altKey: true })), 'English').toBe('Alt [')
+    expect(chord(event('@', { code: 'KeyL', altKey: true })), 'German').toBe('Alt L')
+    expect(chord(event('Dead', { code: 'KeyE', altKey: true })), 'English').toBe('Alt E')
+    platform.mockRestore()
   })
   it('is text in a field, and in what is written over', () => {
     const area = Object.assign(document.createElement('textarea'), {})
