@@ -153,6 +153,7 @@ export interface InstanceOptions {
   params?: Record<string, unknown>
   beside?: string // the panel it opens beside
   direction?: 'right' | 'below' | 'left' | 'above' | 'within'
+  edge?: 'right' | 'below' | 'left' | 'above' // or the edge of the page it opens along
 }
 
 // StartOptions are the size a new terminal starts at, and where its tile goes (startTile).
@@ -1982,7 +1983,7 @@ export class WorkbenchStore {
   // openInstance shows a panel instance (Z19), <kind>:<key>: the one on the page, else a new one with
   // its title and parameters, beside the panel named (split that way, or as a tab of its group), else
   // where it was when it closed here, else in its kind's region. It answers the instance's id.
-  openInstance(kind: string, key: string, { title, params, beside, direction = 'right' }: InstanceOptions = {}): string {
+  openInstance(kind: string, key: string, { title, params, beside, direction = 'right', edge }: InstanceOptions = {}): string {
     const id = instanceId(kind, key)
     const api = this.api
     if (!api || !registry.get(id)) return id
@@ -1995,6 +1996,7 @@ export class WorkbenchStore {
     const extra = { ...(title ? { title } : {}), ...(params ? { params } : {}) }
     const next = beside && api.getPanel(beside)
     if (next) this.add(api, id, { referencePanel: beside, direction }, extra)
+    else if (edge) this.add(api, id, { direction: edge }, extra)
     else {
       this.addHere(id)
       const added = api.getPanel(id)
@@ -2265,18 +2267,21 @@ export class WorkbenchStore {
     return null
   }
 
-  // dropSession tiles a terminal dragged from the sidebar where it was dropped: beside a tile, or as a
-  // tab of it; a terminal the view shows already moves there.
+  // dropSession tiles a terminal dragged from the sidebar where it was dropped: beside a tile, as a tab of it, or
+  // along an edge of the page; a terminal the view shows already moves there.
   dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
     const api = this.api
     if (!api || this.locked()) return
     const id = tileId(info.id)
     const shown = api.getPanel(id)
+    const direction = position === 'center' ? 'within' : position === 'top' ? 'above' : position === 'bottom' ? 'below' : position
+    const made = { title: info.title, params: { launch: launchOf(info) } }
     if (shown) {
       if (!(group && group.id === shown.group.id && position === 'center')) shown.api.moveTo({ group, position })
     } else if (group?.activePanel) {
-      const direction = position === 'center' ? 'within' : position === 'top' ? 'above' : position === 'bottom' ? 'below' : position
-      this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launchOf(info) }, beside: group.activePanel.id, direction })
+      this.openInstance(TILE_KIND, info.id, { ...made, beside: group.activePanel.id, direction })
+    } else if (!group && direction !== 'within' && gridPanels(api).length) {
+      this.openInstance(TILE_KIND, info.id, { ...made, edge: direction })
     } else {
       this.openTile(info, { focus: false })
     }
