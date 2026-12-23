@@ -349,6 +349,15 @@ describe('a failure, for those it is handed to', () => {
     expect(goal.split('\n\n').filter((part) => !part.includes('```'))).toEqual(['Mend the job "unit (ubuntu)" of the workflow Tests.', 'It failed on the branch feat/search, at the commit 8888888 (Search as the person types), in the step "Run npm test":', '…\n FAIL  b.test.ts > two\n\'\'\'\nthe end\n```'.slice(0, 0) || 'What was found out: The list is not there yet.', 'Wait for it.', 'Places it names: src/a.ts:7, src/b.ts', 'It last passed before this commit:\n- 9999999 Rank them', 'The step runs this, which should pass in the end:', 'The run: https://x/1'])
   })
 
+  it('leaves the letters behind that nobody sees', () => {
+    const odd = { ...failed, title: 'Search as the person types\u200b\u202e', said: '' }
+    const secret = linesOf(many(3, (i) => `line ${i}\u2066\u{e0041}`).join('\n'))
+    const all = { ...why_, finds: [], from: 0, to: 3, says: '' }
+    const texts = [goalOf(odd, jobs, all, secret), questionOf(odd, jobs, all, secret), carried(odd, [{ jobs, title: null, why: all, log: { lines: secret } }]), aboutLines(odd, jobs[0], { from: 0, to: 2 }, secret), goalOfFile(odd, []), questionOfFile(odd, [{ line: 1, says: 'a\u200bb' }])]
+    for (const text of texts) expect(text).not.toMatch(/[\u200b\u202e\u2066]|\u{e0041}/u)
+    for (const text of texts.slice(0, 4)) expect(text).toContain('line 2\n')
+  })
+
   it('goes with a message, as much of it as there is room for', () => {
     const long = linesOf(Array.from({ length: 80 }, (_, i) => `line ${i} ${'x'.repeat(80)}`).join('\n'))
     const groups = [{ jobs, title: 'It broke', why: { ...why_, finds: [], from: 0, to: 80 }, log: { lines: long } }, { jobs: jobs.slice(1), title: null, why: null, log: null }]

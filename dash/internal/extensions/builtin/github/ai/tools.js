@@ -5,6 +5,7 @@ import { linesOn } from '../hub/diff.js'
 import { Drafts, empty, told } from '../hub/draft.js'
 import { awayOf, fits, parseQuery, toSearch } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
+import { spelled } from '../hub/hidden.js'
 import { allKnown, NO_WAITS, STAGES, stageOf, waitsForMe, withWaits } from '../hub/next.js'
 import { saysOf } from '../hub/places.js'
 import { branchesFor } from '../hub/ties.js'
@@ -31,7 +32,7 @@ const wrong = (error) => {
 export function toolsOf(readers, screen) {
   const on = (work) => async (input, call) => {
     try {
-      return await work(await readers.of(call), input, call)
+      return spelled(await work(await readers.of(call), input, call))
     } catch (error) {
       throw wrong(error)
     }

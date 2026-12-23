@@ -5,12 +5,13 @@ import { Drafts, empty } from './draft.js'
 import { arrange, awayOf, begun, fits, parseQuery, toSearch } from './filter.js'
 import { Gh, nowhere, Trouble, troubleIn } from './gh.js'
 import { keep, keptOf } from './kept.js'
-import { NO_WAITS, stageOf, STAGES, withWaits } from './next.js'
-import { findChoices, findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo, readWaits } from './read.js'
+import { NO_WAITS, stageOf, STAGES, unsettled, withWaits } from './next.js'
+import { findChoices, findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readKind, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo, readWaits } from './read.js'
 import { runsHere } from './ties.js'
 import { clip } from './words.js'
 
 const YOUNG = 20_000 // ms: what was read of one thing is shown as it is, and not read again
+const PACES = [2000, 3000, 5000, 10_000, 20_000] // ms until GitHub is asked again for what it is still working out
 const LONG = 5 * 60_000 // the same for labels, people and milestones
 const REMEMBERED = 40 // rows of a list that show at once the next time
 const ROOM = 30 // things that stay read
@@ -50,7 +51,7 @@ class List {
 
 export class Desk {
   constructor(forge, { readOnly = false, draw = () => {}, remember = true } = {}) {
-    Object.assign(this, { forge, readOnly, draw, remember, turn: 0 })
+    Object.assign(this, { forge, readOnly, draw, remember, turn: 0, paces: PACES })
     this.drafts = new Drafts(forge.store, { changed: () => this.draw() })
     this.clear(null)
   }
@@ -322,7 +323,10 @@ export class Desk {
 
   // open shows a pull request, an issue or a milestone, a form ({form: 'issue' | 'pull' | 'milestone'}), or with null
   // the overview. The way back leads to what showed until now, unless back is false.
-  async open(one, { tab = 'talk', back = true, list = true } = {}) {
+  async open(asked, { tab = 'talk', back = true, list = true } = {}) {
+    // GitHub counts pull requests and issues together, and whoever leads here may take one for the other.
+    const known = /^(pr|issue)$/.test(asked?.kind) && (this.whole.get(idOf(asked))?.item ?? this.known.get(idOf(asked)))
+    const one = known ? { kind: known.kind, number: known.number } : asked
     if (back && !this.isShown(one)) this.trail = [...this.trail, this.shown && { ...this.shown, tab: this.tab }].slice(-20)
     this.shown = one
     this.tab = tab
@@ -366,13 +370,14 @@ export class Desk {
     this.whole.delete(id) // the last one read stays longest
     this.whole.set(id, entry)
     if (this.whole.size > ROOM) this.whole.delete(this.whole.keys().next().value)
-    // The list may have learned of something later than what was read of it.
-    const young = entry.item && Date.now() - entry.at < YOUNG && !(this.row(one)?.at > entry.item.at)
+    // The list may have learned of something later than what was read of it, and GitHub knows what it was working on.
+    const young = entry.item && !unsettled(entry.item) && !entry.item.moving && Date.now() - entry.at < YOUNG && !(this.row(one)?.at > entry.item.at)
     if (!again && !entry.old && (entry.busy || young)) return entry.work
     Object.assign(entry, { old: false, trouble: null })
     return this.fill(entry, async (on) => {
       await (one.kind === 'milestone' ? this.loadMilestone(one, entry, on) : this.loadItem(one, entry, on))
       entry.at = Date.now()
+      if (entry.item.kind === 'pr') this.settle(one, entry)
     })
   }
 
@@ -393,19 +398,48 @@ export class Desk {
     entry.item = await on(() => readMilestone(this.gh, this.repo, number, { soon: true }))
   }
 
-  // loadItem reads the thing itself first and shows it, then what belongs to it, each part as it comes.
+  // loadItem reads the thing itself first and shows it, then what belongs to it, each part as it comes. What is not
+  // there as an issue may be there as a pull request, or the other way round.
   async loadItem({ kind, number }, entry, on) {
     const { gh, repo } = this
     const itself = (kind === 'pr' ? readPull : readIssue)(gh, repo, number, { soon: 2 })
     const parts = readParts(gh, repo, kind, number, { soon: true })
-    const item = await on(() => itself)
-    entry.item = { ...(entry.item ? renewed(entry.item, item) : item), wanted: !!this.row({ kind, number })?.wanted }
+    const [item, wrong] = await on(() => itself.then((got) => [got, null], (error) => [null, error]))
+    if (wrong) {
+      const is = wrong.kind === 'gone' ? await on(() => readKind(gh, repo, number, { soon: 2 })) : kind
+      if (is === kind) throw wrong
+      if (this.isShown({ kind, number })) Object.assign(this, { shown: { kind: is, number }, section: this.section === kind ? is : this.section })
+      return this.loadItem({ kind: is, number }, entry, on)
+    }
+    entry.item = { ...(entry.item ? renewed(entry.item, item) : item), wanted: !!this.row({ kind, number })?.wanted, moving: item.sha === entry.leaves }
     this.draw()
     await Promise.all(Object.entries(parts).map(async ([name, part]) => {
       const [got, wrong] = await on(() => part.then((answer) => [answer, null], (error) => [null, troubleIn(error)]))
       entry.item = laid(entry.item, name, got, wrong)
       this.draw()
     }))
+  }
+
+  // settle asks again, at first soon and then less often, for what GitHub says a moment later: whether a pull request
+  // conflicts, and whether its branch is up to date by now.
+  settle(one, entry, tries = 0) {
+    clearTimeout(entry.timer)
+    if (!unsettled(entry.item) && !entry.item.moving) return
+    if (tries >= this.paces.length) {
+      entry.leaves = null
+      entry.item = { ...entry.item, moving: false }
+      return this.draw()
+    }
+    const { turn, gh, repo } = this
+    const here = () => turn === this.turn && !!this.shown?.kind && idOf(this.shown) === idOf(one)
+    entry.timer = setTimeout(async () => {
+      const item = here() && !entry.busy && (await readPull(gh, repo, one.number, { soon: 2 }).catch(() => null))
+      if (!here() || entry.busy) return
+      if (item && item.sha !== entry.item.sha) return this.load(one, { again: true })
+      if (item) entry.item = { ...entry.item, ...renewed(entry.item, item) }
+      this.draw()
+      this.settle(one, entry, tries + 1)
+    }, this.paces[tries])
   }
 
   // earlier reads the part of a conversation before the one that shows.
@@ -509,6 +543,15 @@ export class Desk {
     if (read?.kind) this.load(read)
     this.look()
     return wrote
+  }
+
+  // update brings a pull request's branch up to date. GitHub says yes to it at once, and does it a moment later.
+  async update(pull) {
+    const { host, slug: repo } = this.repo
+    const entry = this.whole.get(idOf(pull))
+    if (entry) entry.leaves = pull.sha
+    const wrote = await this.act('pr-update', { host, repo, number: String(pull.number), sha: pull.sha }, { say: `GitHub brings #${pull.number} up to date` })
+    if (wrote === null && entry) entry.leaves = null
   }
 
   fail(error, title = 'It did not work') {

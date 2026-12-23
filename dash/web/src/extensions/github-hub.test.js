@@ -5,7 +5,7 @@ import { Drafts, empty, reviewOf, told } from '../../../internal/extensions/buil
 import { begun, facets, fits, parseQuery, termAt, textOf, toSearch, withTerm, withTerms } from '../../../internal/extensions/builtin/github/hub/filter.js'
 import { Gh, Trouble, troubleIn, troubleOf } from '../../../internal/extensions/builtin/github/hub/gh.js'
 import { Looked } from '../../../internal/extensions/builtin/github/hub/looked.js'
-import { stageOf, whyOf } from '../../../internal/extensions/builtin/github/hub/next.js'
+import { held, silent, stageOf, wayInto, waysInto, whyOf } from '../../../internal/extensions/builtin/github/hub/next.js'
 import { placed, placeOf, rangeOf, saysOf, spanOf } from '../../../internal/extensions/builtin/github/hub/places.js'
 import { checkOf, eventsOf, issueOf, localBranches, moreOf, pullOf, repoOf, wholePull } from '../../../internal/extensions/builtin/github/hub/shapes.js'
 import { aboutOf, changeOf, partsOf, spotOf, suggestionOf } from '../../../internal/extensions/builtin/github/hub/suggest.js'
@@ -14,6 +14,7 @@ import { Ticks } from '../../../internal/extensions/builtin/github/hub/ticks.js'
 import { branchesFor, branchesOfRun, findingLine, goalOf, issueFrom, issuesNamed, loneRuns, pullOfRun, runsHere, runsOfPull, runState } from '../../../internal/extensions/builtin/github/hub/ties.js'
 import { ago, due, inBytes, initials, lasted, listed, plural } from '../../../internal/extensions/builtin/github/hub/words.js'
 import { fakeBridge } from './fake-bridge.js'
+import { manifestOf } from './github-world.js'
 
 describe('times and counts', () => {
   const now = Date.parse('2026-12-22T12:00:00Z')
@@ -98,6 +99,13 @@ describe('gh', () => {
     })
     expect(await gh.read('repo')).toEqual({ ok: true })
     expect(await gh.change('no')).toBeNull()
+  })
+
+  it('gives the address of what was changed, not all that GitHub answers: the app shows it to the person', () => {
+    const { actions } = manifestOf('github')
+    const sends = Object.entries(actions).filter(([, { changes, run }]) => changes && run[1] === 'api' && !run.includes('graphql') && !run.includes('DELETE'))
+    expect(sends.length).toBeGreaterThan(8)
+    expect(sends.filter(([, { run }]) => run.at(-2) !== '--jq').map(([name]) => name)).toEqual([])
   })
 
   it('says what is wrong in words, from what gh really writes', () => {
@@ -205,6 +213,40 @@ describe('a pull request', () => {
     expect(standOf(verdicts(['bob', 'approved'], ['cleo', 'approved']))).toEqual({ lamp: 'green', title: 'bob and cleo approved' })
     expect(standOf(verdicts())).toEqual({ lamp: 'off', title: 'No review yet' })
     expect(standOf(pullOf(listed12))).toEqual({ lamp: 'hollow-amber', title: 'Waits for cleo, web' })
+  })
+
+  const rule = (type, parameters = null) => ({ type, parameters })
+  const into = (refUpdateRule, ...rules) => wholePull({ ...listed12, reviewDecision: null, reviewRequests: { nodes: [] }, mergeStateStatus: 'BLOCKED', baseRef: { refUpdateRule, rules: { nodes: rules } } })
+  it('knows what its base branch wants, from its rules and from its older protection', () => {
+    const asks = (count, methods, threads = false) => rule('PULL_REQUEST', { allowedMergeMethods: methods, requiredApprovingReviewCount: count, requiredReviewThreadResolution: threads })
+    const old = { requiredApprovingReviewCount: 1, requiredStatusCheckContexts: ['lint', null], requiresConversationResolution: false, requiresLinearHistory: false }
+    expect(into(null, rule('DELETION'), asks(0, ['MERGE']), rule('REQUIRED_STATUS_CHECKS', { requiredStatusChecks: [{ context: 'Tests passed' }] })).rules).toEqual({ ways: ['merge'], checks: ['Tests passed'], approvals: 0, threads: false })
+    expect(into(old, asks(2, null, true), rule('REQUIRED_STATUS_CHECKS', { requiredStatusChecks: [{ context: 'lint' }, { context: 'unit' }] })).rules).toEqual({ ways: ['merge', 'squash', 'rebase'], checks: ['lint', 'unit'], approvals: 2, threads: true })
+    expect([into({ ...old, requiresLinearHistory: true }), into(null, rule('REQUIRED_LINEAR_HISTORY'))].map(({ rules }) => rules.ways)).toEqual([['squash', 'rebase'], ['squash', 'rebase']])
+    // The branch is gone, or the person may not see its rules.
+    for (const baseRef of [null, { refUpdateRule: null, rules: null }, undefined]) expect(wholePull({ ...listed12, baseRef }).rules).toEqual({ ways: ['merge', 'squash', 'rebase'], checks: [], approvals: 0, threads: false })
+  })
+
+  it('is merged in a way of the repository that its base branch takes', () => {
+    const repo = { methods: ['merge', 'squash'], method: 'squash' }
+    const only = (...ways) => into(null, rule('PULL_REQUEST', { allowedMergeMethods: ways }))
+    expect([waysInto(only('MERGE', 'REBASE'), repo), wayInto(only('MERGE', 'REBASE'), repo, 'squash')]).toEqual([['merge'], 'merge'])
+    expect([wayInto(only('MERGE', 'SQUASH'), repo), wayInto(only('MERGE', 'SQUASH'), repo, 'merge')]).toEqual(['squash', 'merge'])
+    expect(waysInto(only('REBASE'), repo)).toEqual(['merge', 'squash']) // they rule each other out: GitHub says so
+  })
+
+  it('says what else holds it back once it was read by itself', () => {
+    const lint = rule('REQUIRED_STATUS_CHECKS', { requiredStatusChecks: [{ context: 'lint' }, { context: 'unit' }] })
+    const talks = rule('PULL_REQUEST', { requiredReviewThreadResolution: true })
+    const passed = [{ name: 'lint', lamp: 'green' }]
+    expect(whyOf({ ...into(null, lint, talks), checks: passed, threads: [{ done: false }, { done: true }] }, 'ada')).toEqual(['unit has not reported yet', '1 conversation on its lines has to be resolved'])
+    expect(whyOf({ ...into(null), merge: { able: 'MERGEABLE', state: 'BEHIND' } }, 'ada')).toEqual(['it has to be brought up to date with main'])
+    expect(whyOf({ ...into(null), merge: { able: 'UNKNOWN', state: 'UNKNOWN' } }, 'ada')).toEqual(['GitHub is still looking for conflicts'])
+    expect(whyOf(into(null), 'ada')).toEqual(['a rule of main holds it back'])
+    expect(whyOf({ ...into(null), queue: 'has' }, 'ada')).toEqual(['nothing holds it back'])
+    expect([held(into(null)), held({ ...into(null), queue: 'has' }), held(pullOf(listed12))]).toEqual([true, false, false])
+    // What was not read is not missing.
+    expect([silent(into(null, lint)), silent({ ...into(null, lint), checks: [], lacks: { checks: {} } }), silent(pullOf(listed12))]).toEqual([[], [], []])
   })
 })
 

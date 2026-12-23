@@ -1,7 +1,9 @@
 // code.js: the words of a line of code in a few tones, for the changes: remarks, texts, numbers and the words of
-// the language. It looks at one line at a time, by the kind of the file, and marks nothing it is not sure of.
+// the language. It looks at one line at a time, by the kind of the file, and marks nothing it is not sure of. A letter
+// that does not show stands there by its number.
 import { html, nothing } from '../~kit/html.js'
 import { marksOf } from '../hub/diff.js'
+import { oddIn } from '../hub/hidden.js'
 
 const SLASH = { line: '//', block: true }
 const HASH = { line: '#' }
@@ -52,12 +54,16 @@ function toned(text, lang) {
 // lineOf is a line with its tones, and with the words that changed marked: changed is [[from, to], …].
 export function lineOf(text, lang, changed = []) {
   if (!text) return nothing
-  if (text.length > LONGEST) return html`${text.slice(0, LONGEST)}<em>and ${(text.length - LONGEST).toLocaleString('en')} more letters</em>`
+  if (text.length > LONGEST) return html`${lineOf(text.slice(0, LONGEST), null)}<em>and ${(text.length - LONGEST).toLocaleString('en')} more letters</em>`
   const spans = toned(text, lang)
-  if (!spans.length && !changed.length) return text
-  const cuts = [...new Set([0, text.length, ...spans.flatMap(([from, to]) => [from, to]), ...changed.flat()])].sort((a, b) => a - b)
+  const odd = oddIn(text)
+  if (!spans.length && !changed.length && !odd.length) return text
+  const cuts = [...new Set([0, text.length, ...spans.flatMap(([from, to]) => [from, to]), ...changed.flat(), ...odd.flatMap(({ from, to }) => [from, to])])]
+    .filter((at) => !odd.some(({ from, to }) => from < at && at < to))
+    .sort((a, b) => a - b)
   return cuts.slice(0, -1).map((from, i) => {
-    const part = text.slice(from, cuts[i + 1])
+    const own = odd.find((one) => one.from === from)
+    const part = own ? (own.alike ? html`<u class="odd" title=${own.about}>${own.name}</u>` : html`<b class="odd" title=${own.about}>${own.name}</b>`) : text.slice(from, cuts[i + 1])
     const tone = spans.find(([start, end]) => start <= from && from < end)?.[2]
     const isNew = changed.some(([start, end]) => start <= from && from < end)
     const shown = tone ? html`<i data-tone=${tone}>${part}</i>` : part

@@ -3,25 +3,40 @@
 import { html, nothing } from '../~kit/html.js'
 import { runsOfIssue, runsOfPull, runState } from '../hub/ties.js'
 import { troubleIn } from '../hub/gh.js'
-import { due } from '../hub/words.js'
+import { due, inOne } from '../hub/words.js'
 import { icon, key, label, mark, tool, who } from './bits.js'
 
 const VERDICT = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'], comment: ['off', 'commented'], dismissed: ['off', 'was set aside'], pending: ['amber', 'is writing'] }
 
 // PENS are what can be changed of it, each with its key and the picker for it.
 const PENS = {
-  reviewers: { title: 'Ask for a review', keys: 'Q', pick: (page, item, at) => pickPeople(page, at, { title: 'Ask for a review', picked: item.asked, without: item.author, done: ({ added, removed }) => page.act('pr-reviewers', { number: String(item.number), add: added.join(','), remove: removed.join(',') }, 'The reviewers are changed') }) },
+  reviewers: { title: 'Ask for a review', keys: 'Q', pick: (page, item, at) => pickPeople(page, at, { title: 'Ask for a review', picked: item.asked, without: item.author, done: (picked) => askThem(page, item, picked) }) },
   people: { title: 'Assign to somebody', keys: 'A', pick: (page, item, at) => pickPeople(page, at, { title: 'Assigned to', picked: item.people, done: changed(page, item, 'assignees', 'The assignees are changed') }) },
   labels: { title: 'Change the labels', keys: 'L', pick: (page, item, at) => pickLabels(page, at, { picked: item.labels.map(({ name }) => name), done: changed(page, item, 'labels', 'The labels are changed') }) },
-  milestone: { title: 'Change the milestone', keys: 'M', pick: (page, item, at) => pickMilestone(page, at, { picked: item.milestone?.title, done: (title) => (title ? page.act('milestone-set', { noun: item.kind, number: String(item.number), milestone: title }, `It is in ${title}`) : page.act('milestone-none', { noun: item.kind, number: String(item.number) }, 'It is in no milestone')) }) },
+  milestone: { title: 'Change the milestone', keys: 'M', pick: (page, item, at) => pickMilestone(page, at, { picked: item.milestone?.title, done: (title) => (title ? page.act('milestone-set', { number: String(item.number), milestone: title }, `It is in ${title}`) : page.act('milestone-none', { number: String(item.number) }, 'It is in no milestone')) }) },
 }
-const changed = (page, { kind: noun, number }, action, title) => ({ added, removed }) => page.act(action, { noun, number: String(number), add: added.join(','), remove: removed.join(',') }, title)
+const changed = (page, { number }, action, title) => ({ added, removed }) => page.act(action, { number: String(number), add: inOne(added), remove: inOne(removed) }, title)
+
+// askThem asks some for a review, and others no longer, which are two calls. GitHub wants the teams among them apart.
+async function askThem(page, { number, teams = [] }, { added, removed }) {
+  const { host, slug: repo } = page.desk.repo
+  for (const [method, names] of [['POST', added], ['DELETE', removed]].filter(([, those]) => those.length)) {
+    const those = names.filter((name) => teams.includes(name))
+    const people = JSON.stringify({ reviewers: names.filter((name) => !those.includes(name)), ...(those.length && { team_reviewers: those }) })
+    if ((await page.act('pr-reviewers', { host, repo, number: String(number), method, people }, 'The reviewers are changed')) === null) return
+  }
+}
 
 const mayChange = ({ desk }) => desk.repo.helps && !desk.readOnly
 
-// change opens the picker for one of them beside an element, where the person may change it.
-export function change(page, item, what, at) {
-  if (mayChange(page) && (what !== 'reviewers' || item.kind === 'pr')) PENS[what].pick(page, item, at)
+// change opens the picker for one of them, where the person may change it: beside its pen, or beside another element
+// while that pen is out of sight.
+export function change(page, item, what, other) {
+  if (!mayChange(page) || (what === 'reviewers' && item.kind !== 'pr')) return
+  const pen = document.querySelector(`.facts [data-keys="${PENS[what].keys}"]`)
+  const [own, room] = [pen, pen?.closest('.reading')].map((el) => el?.getBoundingClientRect())
+  const seen = own?.height > 0 && own.top >= room.top && own.bottom <= room.bottom
+  PENS[what].pick(page, item, seen ? pen : other)
 }
 
 export function factsPane(page, item) {
@@ -31,7 +46,7 @@ export function factsPane(page, item) {
   const own = (what, title, body) => part(title, body, may ? tool('pencil', PENS[what].title, (event) => PENS[what].pick(page, item, event.currentTarget), { keys: PENS[what].keys, size: 13 }) : nothing)
   return html`<aside class="facts" aria-label="What is known of it">
     ${noun === 'pr' ? own('reviewers', 'Reviewers', reviewers(page, item)) : nothing}
-    ${own('people', 'Assigned to', item.people.length ? few(page, item, 'people', item.people, FEW, (login) => html`<div class="fact">${who(login, { name: true, small: true })}</div>`) : html`<p class="fd-caption">Nobody${may ? html` ${key('Assign to me', () => page.act('assignees', { noun, number, add: '@me', remove: '' }, `#${number} is yours`), { variant: 'ghost' })}` : nothing}</p>`)}
+    ${own('people', 'Assigned to', item.people.length ? few(page, item, 'people', item.people, FEW, (login) => html`<div class="fact">${who(login, { name: true, small: true })}</div>`) : html`<p class="fd-caption">Nobody${may ? html` ${key('Assign to me', () => page.act('assignees', { number, add: '@me', remove: '' }, `#${number} is yours`), { variant: 'ghost' })}` : nothing}</p>`)}
     ${own('labels', 'Labels', item.labels.length ? html`<div class="labels">${few(page, item, 'labels', item.labels, 2 * FEW, label)}</div>` : html`<p class="fd-caption">None</p>`)}
     ${own('milestone', 'Milestone', item.milestone ? html`<button type="button" class="fact" @click=${() => page.open({ kind: 'milestone', number: item.milestone.number })}>${icon('milestone', 14)}<span>${item.milestone.title}</span></button>` : html`<p class="fd-caption">None</p>`)}
     ${noun === 'pr' ? closes(page, item) : pulls(page, item)}

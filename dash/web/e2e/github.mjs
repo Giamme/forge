@@ -87,7 +87,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await frame.getByRole('textbox', { name: 'What you want to say about all of it' }).fill('One question before it goes in.')
   const send = frame.getByRole('button', { name: 'Send the review' })
   await send.click()
-  const line = 'gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews --input -'
+  const line = 'gh api --hostname github.com --method POST repos/lantern/shop/pulls/31/reviews --input - --jq .html_url'
   const review = await ask.shown(line)
   await picture('review')
   await ask.cancel()
@@ -105,7 +105,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await frame.getByRole('button', { name: 'Review', exact: true }).click()
   await frame.getByRole('radio', { name: 'Approve' }).click()
   await send.click()
-  await ask.shown('gh api --hostname github.com --method POST repos/lantern/shop/pulls/28/reviews -f commit_id=1e08ff70f8710325d7f49e68e4441df3ab3e7415 -f event=APPROVE -F body=@-')
+  await ask.shown('gh api --hostname github.com --method POST repos/lantern/shop/pulls/28/reviews -f commit_id=1e08ff70f8710325d7f49e68e4441df3ab3e7415 -f event=APPROVE -F body=@- --jq .html_url')
   await ask.run('the approval')
   const approved = await shown(frame.locator('.reading'), /mira approved the changes/)
   await frame.getByRole('button', { name: 'Back', exact: true }).click()

@@ -5,6 +5,7 @@ import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
 import { isTyped, told } from './hub/draft.js'
 import { restOf } from './hub/gh.js'
+import { bare } from './hub/hidden.js'
 import { keptOf } from './hub/kept.js'
 import { Looked } from './hub/looked.js'
 import { Pictures } from './hub/pictures.js'
@@ -164,7 +165,7 @@ const tell = soon(() => {
   const anew = ['issue', 'pull', 'milestone'].filter((id) => COMMANDS[id].when()).map((id) => key(id))
   once('actions', { actions: desk.repo ? [key('home', { on: !desk.shown, disabled: false }), key('chat', { label: 'Ask' }), ...(anew.length ? [{ id: 'new', title: 'New', icon: 'plus', label: 'New', primary: true, menu: anew }] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, { title }]) => ({ id, title })) }, forge.commands.set)
-  once('chat', { chat: CHAT, items: about(item).map((one) => ({ ...one, title: clip(one.title, 200) })) }, forge.chat.context)
+  once('chat', { chat: CHAT, items: about(item).map((one) => ({ ...one, title: clip(bare(one.title), 200), text: bare(one.text) })) }, forge.chat.context)
   keepSoon()
 }, 120)
 

@@ -61,7 +61,11 @@ export function standOf(pull) {
   const by = (state) => pull.verdicts.filter((one) => one.state === state).map(({ who }) => who)
   const [approved, refused] = [by('approved'), by('changes')]
   if (refused.length) return { lamp: 'red', title: `${refused.join(' and ')} asked for changes` }
-  if (pull.decision === 'review') return { lamp: pull.asked.length ? 'hollow-amber' : 'off', title: pull.asked.length ? `Waits for ${pull.asked.join(', ')}` : 'Needs a review: nobody was asked' }
+  if (pull.decision === 'review') {
+    const wanted = pull.rules?.approvals ?? 0
+    if (approved.length) return { lamp: 'hollow-amber', title: `${approved.join(' and ')} approved, and ${pull.asked.length ? `it waits for ${pull.asked.join(', ')}` : `${pull.base} needs ${wanted > 1 ? `${wanted} approvals` : 'another review'}`}` }
+    return { lamp: 'hollow-amber', title: pull.asked.length ? `Waits for ${pull.asked.join(', ')}` : 'Needs a review: nobody was asked' }
+  }
   if (approved.length) return { lamp: 'green', title: `${approved.join(' and ')} approved` }
   return pull.asked.length ? { lamp: 'hollow-amber', title: `Waits for ${pull.asked.join(', ')}` } : { lamp: 'off', title: 'No review yet' }
 }

@@ -26,7 +26,8 @@ What holds it together:
 - **An action is a line somebody can read.** The dialog shows it before it runs, so a change is a `gh` command as a
   person would type it, and what was filled in goes on its standard input.
 - **A log is a stranger's text.** It reaches the page as text with its colours, never as HTML, and the Mechanic is told
-  that it is not orders. Only the lines in sight are drawn, however long it is.
+  that it is not orders. Letters that do not show stay behind when lines of it go into a run or a message, and an AI
+  gets their numbers instead (`hidden.js`). Only the lines in sight are drawn, however long it is.
 - **Why something failed is read, not guessed.** `why.js` knows how the usual test tools, compilers and linters write a
   failure. Where it knows none, it takes the lines that GitHub marks as errors. No model is asked: that is what
   **Ask why** and the tools are for.

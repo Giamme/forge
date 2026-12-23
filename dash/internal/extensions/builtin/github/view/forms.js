@@ -3,7 +3,7 @@ import { html, live, nothing } from '../~kit/html.js'
 import { empty } from '../hub/draft.js'
 import { between as readBetween } from '../hub/read.js'
 import { branchesFor } from '../hub/ties.js'
-import { ago, clip, plural } from '../hub/words.js'
+import { ago, clip, inOne, plural } from '../hub/words.js'
 import { commit, delta, headRow, icon, key, label, mark, wait, who } from './bits.js'
 import { pickLabels, pickMilestone, pickPeople } from './facts.js'
 import { writer } from './write.js'
@@ -45,7 +45,7 @@ function issueForm(page) {
     if (!title.trim()) return
     const mark = draft.mark ? `${body.trim()}\n\n${draft.mark}` : body
     const plain = !labels.length && !people.length && !milestone
-    const wrote = await page.act(plain ? 'issue-create' : 'issue-open', { title: title.trim(), body: mark, ...(!plain && { labels: labels.join(','), assignees: people.join(','), milestone: milestone ?? '' }) }, null)
+    const wrote = await page.act(plain ? 'issue-create' : 'issue-open', { title: title.trim(), body: mark, ...(!plain && { labels: inOne(labels), assignees: people.join(','), milestone: milestone ?? '' }) }, null)
     if (wrote !== null) await page.made('issue', wrote, draft)
   }
   return frame(page, 'New issue', html`
@@ -165,12 +165,7 @@ function milestoneForm(page, shown) {
     const wrote = await page.act(stone ? 'milestone-edit' : 'milestone-new', { host, repo: slug, ...(stone && { number: String(stone.number) }), milestone: own }, stone ? 'The milestone is changed' : 'The milestone is there')
     if (wrote === null) return
     await desk.drafts.drop(id)
-    let number = stone?.number
-    try {
-      number ??= JSON.parse(wrote).number
-    } catch {
-      // The list has it.
-    }
+    const number = stone?.number ?? Number(/\/milestone\/(\d+)\s*$/.exec(wrote)?.[1])
     if (number) page.instead({ kind: 'milestone', number })
     else page.back()
   }

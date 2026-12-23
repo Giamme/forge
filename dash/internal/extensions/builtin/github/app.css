@@ -1331,13 +1331,19 @@ input[type="checkbox"] {
   width: 14px;
   height: 14px;
   margin: 0;
-  accent-color: var(--fd-route);
+  accent-color: var(--fd-ink);
 }
 .loose {
   display: grid;
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--fd-rule);
+}
+.loose:last-child {
+  border-bottom: 0;
+}
+.loose > .fd-caption {
+  margin: 0;
 }
 .far {
   background: var(--fd-module);
@@ -1484,6 +1490,22 @@ code[role="cell"] em {
 }
 code[role="cell"] i {
   font-style: normal;
+}
+/* A letter that does not show, by its number, and one that only looks like another. */
+b.odd {
+  margin: 0 1px;
+  padding: 1px 4px;
+  border: 1px solid var(--fd-warn-rule);
+  border-radius: 3px;
+  background: var(--fd-warn-wash);
+  color: var(--fd-warn-ink);
+  font-size: 10px;
+  font-weight: 600;
+  unicode-bidi: isolate;
+}
+u.odd {
+  text-decoration: underline wavy var(--fd-lamp-amber);
+  text-underline-offset: 3px;
 }
 code[role="cell"] i[data-tone="remark"] {
   color: color-mix(in oklab, var(--fd-muted) 70%, var(--fd-ink));

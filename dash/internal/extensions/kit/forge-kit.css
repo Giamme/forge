@@ -725,7 +725,7 @@ fd-markdown .fd-task > input {
   margin: 0;
   margin-inline: -20px 6px;
   vertical-align: -2px;
-  accent-color: var(--fd-ink-2);
+  accent-color: var(--fd-ink); /* WebKit on Linux fills an empty box white in the dark for a darker one */
 }
 fd-markdown .fd-task > input:enabled {
   cursor: pointer;

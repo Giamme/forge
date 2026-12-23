@@ -674,7 +674,9 @@ It asks GitHub through the `gh` you signed in to, so it sees what you may see th
   not have everything, GitHub's own search looks through the rest.
 - **A conversation** reads as it does on GitHub, with its tables, boxes and pictures, and the reviews with the lines
   they are about. What came since you last looked is marked in the list and in the conversation. At its end stands
-  what is between a pull request and its merge, and the key that merges it.
+  what is between a pull request and its merge, also what the branch it goes into wants first, and the key that merges
+  it. Where GitHub holds it back, **Merge when ready** has GitHub merge it once nothing does any more, if the repository
+  allows that.
 - **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask,
   of all commits together or of one that you pick. Pick a line, or several, and write, or suggest other lines in their
   place: your comments wait in the page until you send them as one review. They stay with their lines when the author

@@ -2,6 +2,7 @@
 // forge-extension.json under its name, with what it takes. What runs, cancels or starts something on GitHub is not here:
 // those tools are actions of the manifest, and the app asks the person about each.
 import { troubleIn } from '../hub/gh.js'
+import { spelled } from '../hub/hidden.js'
 import { addCause } from '../hub/kept.js'
 import { find, finderOf, mainPart } from '../hub/log.js'
 import { branchesOf, merged, passed, standing, waitingOf, waitsForYes } from '../hub/past.js'
@@ -73,7 +74,7 @@ async function runBy(reader, { run, branch, attempt }) {
 export function toolsOf(readers, screen) {
   const on = (work) => async (input, call) => {
     try {
-      return await work(await readers.of(call), input, call)
+      return spelled(await work(await readers.of(call), input, call))
     } catch (error) {
       throw wrong(error)
     }

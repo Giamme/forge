@@ -8,7 +8,7 @@ import { carried } from '../hub/carry.js'
 import { awayOf, fits, only, parseQuery, toSearch } from '../hub/filter.js'
 import { Gh, troubleIn } from '../hub/gh.js'
 import { pullsOfRuns } from '../hub/marks.js'
-import { stageOf, whyOf } from '../hub/next.js'
+import { held, stageOf, unsettled, wayInto, whyOf } from '../hub/next.js'
 import { clip, listed, plural } from '../hub/words.js'
 import { checksLamp, icon, key, label, mark, pill, tool, trouble, wait, when, who } from './bits.js'
 
@@ -59,7 +59,7 @@ async function readRun() {
 
 async function merge() {
   try {
-    await new Gh(forge).change('pr-merge', { number: String(pull.number), how: repo.method, sha: pull.sha })
+    await new Gh(forge).change('pr-merge', { number: String(pull.number), how: wayInto(pull, repo), sha: pull.sha })
   } catch (error) {
     notice(troubleIn(error).told('It was not merged'))
   }
@@ -79,7 +79,7 @@ function ofRun() {
   const passed = checks.filter(({ lamp }) => lamp === 'green').length
   const asked = pull.asked.filter((login) => !pull.verdicts.some((one) => one.who === login))
   const said = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'] }
-  const ready = live && pull.state === 'open' && stageOf(pull, me) === 'ready' && repo.writes && !hello.read_only
+  const ready = live && pull.state === 'open' && stageOf(pull, me) === 'ready' && !held(pull) && repo.writes && !hello.read_only
   return html`<article class="pull">
     <header>${mark(pull)}<button type="button" class="words" @click=${() => open({ pr: pull.number })}>${pull.title}</button><span>#${pull.number}</span></header>
     <p>${pill(pull)}${live ? html`<span>${listed(whyOf(pull, me))}</span>` : html`<span>${pull.mergedBy ?? pull.author} ${when(pull.merged ?? pull.closed)}</span>`}</p>
@@ -222,6 +222,6 @@ forge.on('context.changed', (now) => {
 })
 forge.on('project.changed', () => onRun || read())
 forge.on('action.ended', again) // here, in GitHub's own page, or an AI's
-if (onRun) setInterval(() => document.hidden || Date.now() - at < EVERY || read(), 15_000)
+if (onRun) setInterval(() => document.hidden || Date.now() - at < (pull && unsettled(pull) ? 0 : EVERY) || read(), 15_000)
 draw()
 await read()

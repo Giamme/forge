@@ -236,9 +236,10 @@ function begin(w, run, more) {
 
 // approve lets the jobs of a run into the environments they wait for, or keeps them out.
 function approve(w, run, { state, environment_ids: ids, comment = '' }) {
-  for (const [i, gate] of Object.values(run.gates ?? {}).entries()) if (ids.includes(i + 1)) Object.assign(gate, { [state === 'approved' ? 'let' : 'no']: w.now(), by: w.data.me, says: comment })
+  const answered = Object.entries(run.gates ?? {}).filter((_one, i) => ids.includes(i + 1))
+  for (const [, gate] of answered) Object.assign(gate, { [state === 'approved' ? 'let' : 'no']: w.now(), by: w.data.me, says: comment })
   w.change()
-  return '[]'
+  return JSON.stringify(answered.map(([environment]) => ({ sha: run.sha, ref: run.branch, task: 'deploy', environment, creator: personRest(w.data.me) })))
 }
 
 function cancel(w, id) {

@@ -3,6 +3,7 @@
 import { html } from '../~kit/html.js'
 import { jobIn, linesOfJob } from '../hub/flows.js'
 import { aboutLines, goalOf, goalOfFile, questionOf, questionOfFile } from '../hub/goals.js'
+import { bare as plain } from '../hub/hidden.js'
 import { dropCause } from '../hub/kept.js'
 import { groupsOf } from '../hub/log.js'
 import { branchOf, calledOf, passed, waitingOf, whereOf } from '../hub/past.js'
@@ -78,7 +79,7 @@ export class Page {
     this.forge.ui.copy({ text }).then(() => this.forge.ui.toast({ title: 'Copied', lamp: 'green' })).catch((error) => this.desk.fail(error, 'It was not copied'))
   }
   ask(text) {
-    this.forge.chat.open({ chat: CHAT, ...(text && { text }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
+    this.forge.chat.open({ chat: CHAT, ...(text && { text: plain(text) }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
   }
   showRun({ key }) {
     this.forge.selection.pick({ run: key }).then(() => this.forge.ui.open({ panel: 'selected-run' })).catch((error) => this.desk.fail(error))

@@ -5,6 +5,7 @@ import { isFor, isTyped, reviewOf } from '../hub/draft.js'
 import { readFailed } from '../hub/failed.js'
 import { only } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
+import { bare } from '../hub/hidden.js'
 import { keep, keptOf } from '../hub/kept.js'
 import { placed, rangeOf, saysOf } from '../hub/places.js'
 import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
@@ -94,7 +95,7 @@ export class Page {
     this.forge.ui.copy({ text }).then(() => this.forge.ui.toast({ title: 'Copied', lamp: 'green' })).catch((error) => this.desk.fail(error, 'It was not copied'))
   }
   ask(text) {
-    this.forge.chat.open({ chat: CHAT, ...(text && { text }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
+    this.forge.chat.open({ chat: CHAT, ...(text && { text: bare(text) }) }).catch((error) => this.desk.fail(error, 'The chat did not open'))
   }
   startRun(issue) {
     this.desk.all(issue).then((whole) => this.forge.ui.startRun({ goal: goalOf(whole) })).catch((error) => this.desk.fail(error))
@@ -304,6 +305,12 @@ export class Page {
     })
     return undefined
   }
+  // toThread leads to a conversation on the lines, where it stands in the talk.
+  toThread({ id }) {
+    const fold = document.getElementById(`thread-${id}`)?.querySelector('.fold')
+    fold?.scrollIntoView({ block: 'center' })
+    fold?.focus({ preventScroll: true })
+  }
   choose(part) {
     Object.assign(this, part)
     this.draw()
@@ -506,7 +513,7 @@ export class Page {
     const anchor = document.getElementById('go-file')
     if (!anchor || !files?.length) return
     const options = files.map((file) => ({ id: file.path, words: file.path, shows: html`<span class="path">${named(file.path)}</span>${delta(file.plus, file.minus)}` }))
-    this.picker.open(anchor, { title: 'Go to a file', options, picked: this.file ? [this.file] : [], align: 'start', wide: true, done: (path) => this.toFile(path ?? this.file) })
+    this.picker.open(anchor, { title: 'Go to a file', options, picked: this.file ? [this.file] : [], wide: true, done: (path) => this.toFile(path ?? this.file) })
   }
 
   // toLine shows the line of a conversation among the changes.
@@ -586,7 +593,7 @@ export class Page {
 
   mend(pull, check, log) {
     const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}.${this.alike(pull, check, log)} It failed${log.step ? ` in "${log.step}"` : ''}:`, asBlock(log.told), `The pull request: ${pull.url}`].join('\n\n')
-    this.forge.ui.startRun({ goal }).catch((error) => this.desk.fail(error))
+    this.forge.ui.startRun({ goal: bare(goal) }).catch((error) => this.desk.fail(error))
   }
 
   // ---- forms
@@ -755,13 +762,14 @@ export class Page {
   // rebase asks for another branch a pull request goes into.
   rebase(pull) {
     this.branches()
+    const { host, slug: repo } = this.desk.repo
     const anchor = document.querySelector('.top .branch') ?? document.body
     const option = ({ name }) => ({ id: name, words: name, shows: html`<b>${name}</b>` })
     const offer = () => {
       const { remote = [], busy, trouble } = this.known
       return { options: remote.filter(({ name }) => name !== pull.head).map(option), empty: busy ? 'Reading the branches' : trouble ?? 'There is no other branch', find: this.finds(option) }
     }
-    this.picker.open(anchor, { title: 'The branch it goes into', offer, picked: [pull.base], done: (base) => base && this.act('pr-base', { number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
+    this.picker.open(anchor, { title: 'The branch it goes into', offer, picked: [pull.base], done: (base) => base && this.act('pr-base', { host, repo, number: String(pull.number), base }, `#${pull.number} goes into ${base}`) })
   }
 
   // ---- what a text names

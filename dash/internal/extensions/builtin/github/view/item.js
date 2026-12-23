@@ -1,6 +1,6 @@
 // item.js: the reading pane: a pull request, an issue or a milestone, with its head and what is under it.
 import { html, live, nothing } from '../~kit/html.js'
-import { asks } from '../hub/next.js'
+import { asks, held, silent } from '../hub/next.js'
 import { due, plural } from '../hub/words.js'
 import { checksLamp, counted, delta, headRow, icon, key, label, mark, people, pill, tool, trouble, unread, wait, when } from './bits.js'
 import { changesPane } from './changes.js'
@@ -9,6 +9,7 @@ import { factsPane } from './facts.js'
 import { formPane } from './forms.js'
 import { homePane } from './home.js'
 import { prose } from './prose.js'
+import { missing } from './state.js'
 import { talkPane } from './talk.js'
 
 export function readingPane(page) {
@@ -18,6 +19,10 @@ export function readingPane(page) {
   if (shown.form) return formPane(page, shown)
   const item = desk.item(shown)
   const state = desk.stateOf(shown)
+  if (state.trouble?.kind === 'gone' && !state.whole) {
+    const [name, title, away] = shown.kind === 'milestone' ? ['A milestone', 'There is no such milestone here', ''] : [`#${shown.number}`, `There is no #${shown.number} here`, 'moved to another repository, ']
+    return html`${headRow(page, name)}${missing(page, title, `It was deleted, ${away}or its number is not quite right.`, () => desk.load(shown, { again: true }))}`
+  }
   if (!item) {
     return html`${headRow(page, shown.kind === 'milestone' ? 'A milestone' : `#${shown.number}`)}<div class="alone">${state.trouble ? unread(page, state.trouble, { title: shown.kind === 'milestone' ? 'The milestone could not be read' : `#${shown.number} could not be read`, again: () => desk.load(shown, { again: true }) }) : wait([56, 34, 90, 82, 60])}</div>`
   }
@@ -51,7 +56,7 @@ function named(event, page, item) {
   if (event.key !== 'Enter' || event.isComposing) return
   const title = page.naming.text.trim()
   page.name(null)
-  if (title && title !== item.title) page.act('title', { noun: item.kind, number: String(item.number), title }, 'The title is changed')
+  if (title && title !== item.title) page.act('title', { number: String(item.number), title }, 'The title is changed')
 }
 
 const branch = (page, name) => html`<button type="button" class="branch" title=${`Copy ${name}`} @click=${() => page.copy(name)}>${name}</button>`
@@ -70,7 +75,7 @@ function pullKeys(page, pull) {
   if (desk.locked || (ended && !n)) return nothing
   const asked = !ended && asks(pull, desk.me)
   return html`${key(html`Review${counted(n)}`, (event) => page.openReview(event.currentTarget), { id: 'review-key', icon: 'eye', variant: asked || n ? 'primary' : undefined })}
-    ${desk.repo.writes && pull.state === 'open' ? key('Merge', () => page.toMerge(pull), { icon: 'git-merge', variant: !asked && !n && pull.lamp !== 'red' && pull.lamp !== 'amber' && !pull.conflict && pull.decision !== 'changes' && pull.decision !== 'review' ? 'primary' : undefined }) : nothing}`
+    ${desk.repo.writes && pull.state === 'open' ? key('Merge', () => page.toMerge(pull), { icon: 'git-merge', variant: !asked && !n && !held(pull) && pull.lamp !== 'red' && pull.lamp !== 'amber' && !pull.conflict && pull.decision !== 'changes' && pull.decision !== 'review' ? 'primary' : undefined }) : nothing}`
 }
 
 function issueKeys(page, issue) {
@@ -82,10 +87,11 @@ function issueKeys(page, issue) {
 // ---- the tabs
 
 function tabsOf(page, pull) {
+  const quiet = silent(pull).length
   return [
     { id: 'talk', title: 'Conversation', n: pull.talks },
     { id: 'changes', title: 'Changes', n: pull.files, extra: pull.plus + pull.minus ? delta(pull.plus, pull.minus) : nothing },
-    { id: 'checks', title: 'Checks', n: pull.checks?.length, extra: checksLamp(pull.lamp) },
+    { id: 'checks', title: 'Checks', n: pull.checks && pull.checks.length + quiet, extra: checksLamp(quiet && pull.lamp !== 'red' ? 'amber' : pull.lamp) },
     { id: 'commits', title: 'Commits', n: pull.sum },
   ]
 }

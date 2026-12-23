@@ -1,5 +1,6 @@
 // goals.js: a failure in words, for those it is handed to: a question to the Mechanic, the goal of a run of forge that
-// mends it, a thing that goes along with a message.
+// mends it, a thing that goes along with a message. A letter that does not show in the log stays behind.
+import { bare } from './hidden.js'
 import { whereOf } from './past.js'
 import { nameOf } from './shapes.js'
 import { stepIn } from './why.js'
@@ -30,7 +31,7 @@ const jobsIn = (jobs) => `${jobs.length > 1 ? 'The jobs' : 'The job'} ${named(jo
 export const placesOf = (why) => [...new Set((why?.finds ?? []).filter(({ path }) => path).map(({ path, line }) => (line ? `${path}:${line}` : path)))]
 
 // fitted is what make writes with as many lines of the log as there is room for. Without any it still says the rest.
-const fitted = (make, room) => [60, 40, 30, 20, 14, 6, 2].map(make).find(({ length }) => length <= room) ?? make(0).slice(0, room)
+const fitted = (make, room) => bare([60, 40, 30, 20, 14, 6, 2].map(make).find(({ length }) => length <= room) ?? make(0).slice(0, room))
 
 // questionOf asks why jobs of a run failed. The numbers are for the tools of whoever reads it.
 export function questionOf(run, jobs, why, lines) {
@@ -53,7 +54,7 @@ export function pickedOf(lines, { from, to }, room) {
     left -= lines[i].text.length + 1
   }
   const rest = [left < 0 && `Of a long line only the first ${plural(room, 'letter')} are here.`, i <= to && `These are the first ${(i - from).toLocaleString('en')} of them: the rest begins at line ${(i + 1).toLocaleString('en')}.`]
-  return { text: words.join('\n'), rest: rest.filter(Boolean).join(' ') }
+  return { text: bare(words.join('\n')), rest: rest.filter(Boolean).join(' ') }
 }
 
 // aboutLines asks about lines of a log that somebody picked.
@@ -99,9 +100,9 @@ export function goalOf(run, jobs, why, lines, { cause = null, since = null, url 
 const FAULTS = 20 // mistakes that are named, where a file is full of them
 const wrongIn = (faults) => [...faults.slice(0, FAULTS).map(({ line, says }) => `- ${line ? `line ${line}: ` : ''}${clip(says, 300)}`), ...(faults.length > FAULTS ? [`- and ${(faults.length - FAULTS).toLocaleString('en')} more`] : [])].join('\n')
 export const goalOfFile = (run, faults) =>
-  [
+  bare([
     `Mend the workflow file ${run.path}: GitHub could not begin ${nameOf(run)} on ${whereOf(run)}, at the commit ${short(run.sha)} (${run.said || run.title}).`,
     faults.length ? `What is wrong in it, as far as the file shows:\n${wrongIn(faults)}` : 'GitHub names the mistake on the page of the run.',
     `The run: ${run.url}`,
-  ].join('\n\n')
-export const questionOfFile = (run, faults) => `GitHub could not begin ${nameOf(run)} on ${whereOf(run)} (run ${run.id}): there is a mistake in ${run.path}. What is it, and what would mend it?${faults.length ? `\n\nWhat the file shows:\n${wrongIn(faults)}` : ''}`
+  ].join('\n\n'))
+export const questionOfFile = (run, faults) => bare(`GitHub could not begin ${nameOf(run)} on ${whereOf(run)} (run ${run.id}): there is a mistake in ${run.path}. What is it, and what would mend it?${faults.length ? `\n\nWhat the file shows:\n${wrongIn(faults)}` : ''}`)

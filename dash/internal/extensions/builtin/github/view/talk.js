@@ -1,6 +1,7 @@
 // talk.js: a pull request's or an issue's conversation: its description, what was said and done since, and the
 // field to answer in.
 import { html, nothing, repeat } from '../~kit/html.js'
+import { asShown } from '../hub/shown.js'
 import { aboutOf } from '../hub/suggest.js'
 import { quoted, talkOf } from '../hub/talk.js'
 import { cutTo, firstLine, plural } from '../hub/words.js'
@@ -49,7 +50,7 @@ function earlier(page, item) {
 function said(page, item, entry) {
   const { desk } = page
   const editing = page.editing[entry.id]
-  const ticks = entry.opening && entry.mine && !desk.locked && ((event) => page.act('body', { noun: item.kind, number: String(item.number), body: event.detail.text }))
+  const ticks = entry.opening && entry.mine && !desk.locked && ((event) => page.act('body', { number: String(item.number), body: event.detail.text }))
   if (entry.hidden && !page.on(`hidden ${entry.id}`)) return html`<div class="event"><span>${icon('eye-off', 14)}</span><p>A comment of <b>${entry.who}</b> is hidden: ${entry.hidden}. <button type="button" class="words" @click=${() => page.flag(`hidden ${entry.id}`, true)}>Show it</button></p></div>`
   const more = tool('ellipsis', 'More', (event) => sayMenu(page, item, entry, event.currentTarget), { size: 15 })
   const words = html`${editing ? editor(page, item, entry, editing) : entry.body.trim() ? prose(page, entry.body, { task: ticks || null }) : html`<p class="fd-caption">${entry.opening ? 'No description.' : 'No words.'}</p>`}
@@ -74,7 +75,7 @@ function sayMenu(page, item, entry, at) {
     words && { title: 'Copy its words', icon: 'copy', run: () => page.copy(entry.body) },
     { title: 'Copy the link', icon: 'link', run: () => page.copy(entry.url || item.url) },
     { title: 'Open on GitHub', icon: 'external-link', run: () => page.visit(entry.url || item.url) },
-    { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`About what ${entry.who} wrote on #${item.number}:\n\n${quoted(cutTo(entry.body, 4000))}`) },
+    { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`About what ${entry.who} wrote on #${item.number}:\n\n${quoted(cutTo(asShown(entry.body).trim(), 4000))}`) },
     mine && null,
     mine && { title: entry.opening ? 'Edit the description' : 'Edit', icon: 'pencil', run: () => page.edit(entry.id, { text: entry.body, was: entry.body }) },
     mine && !entry.opening && { title: 'Delete', icon: 'trash', danger: true, run: () => page.act('comment-delete', { host: desk.repo.host, repo: desk.repo.slug, where: entry.thread ? 'pulls' : 'issues', comment: String(entry.number) }, 'The comment is gone') },
@@ -87,7 +88,7 @@ function editor(page, item, entry, { text, was }) {
   const { id } = entry
   const save = async () => {
     const where = { host: desk.repo.host, repo: desk.repo.slug, where: entry.thread ? 'pulls' : 'issues', comment: String(entry.number) }
-    const done = entry.opening ? await page.act('body', { noun: item.kind, number: String(item.number), body: text }, 'The description is changed') : await page.act('comment-edit', { ...where, body: text }, 'The comment is changed')
+    const done = entry.opening ? await page.act('body', { number: String(item.number), body: text }, 'The description is changed') : await page.act('comment-edit', { ...where, body: text }, 'The comment is changed')
     if (done !== null) page.edit(id, null, item)
   }
   return writer(page, {

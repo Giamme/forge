@@ -1,9 +1,10 @@
 // words.js: pull requests, issues and their changes as an AI reads them: plain lines, each with what to call the
 // thing by in the next tool call.
-import { WRITTEN } from '../hub/diff.js'
+import { toldOf, WRITTEN } from '../hub/diff.js'
 import { wrongAt } from '../hub/failed.js'
-import { whyOf } from '../hub/next.js'
+import { wayInto, waysInto, whyOf } from '../hub/next.js'
 import { stateWord } from '../hub/shapes.js'
+import { asShown } from '../hub/shown.js'
 import { openThreads, talkOf } from '../hub/talk.js'
 import { runState } from '../hub/ties.js'
 import { ago, clip, due, lasted, listed, plural, short } from '../hub/words.js'
@@ -46,13 +47,25 @@ export const runOf = (run) => {
 
 // ---- one of them, whole
 
+// takes is what the base branch wants before it takes a pull request in, and the ways to merge it.
+function takes(pull, repo) {
+  const { base, rules } = pull
+  const wants = [
+    rules.approvals && `with ${plural(rules.approvals, 'approval')}`,
+    rules.checks.length && `once ${listed(rules.checks)} ${rules.checks.length === 1 ? 'has' : 'have'} passed`,
+    rules.threads && 'once every conversation on its lines is resolved',
+  ].filter(Boolean)
+  const ways = waysInto(pull, repo)
+  return said([wants.length && `${base} takes it ${listed(wants)}.`, ways.length > 1 ? `Ways to merge it: ${listed(ways)}, usually ${wayInto(pull, repo)}.` : `The only way to merge it is ${ways[0]}.`])
+}
+
 function headOf(item, me, repo) {
   const pull = item.kind === 'pr'
   return [
     `# #${item.number} ${item.title}`,
     said([`${pull ? 'A pull request' : 'An issue'} by ${item.author}, ${stateWord(item)}, opened ${ago(item.created)}.`, item.mergedBy && `Merged by ${item.mergedBy} ${ago(item.merged)}.`, item.url]),
     pull && `Branch ${item.head} into ${item.base}, last commit ${item.sha}. +${item.plus} −${item.minus} in ${plural(item.files, 'file')}, ${plural(item.sum, 'commit')}.`,
-    pull && (item.state === 'open' || item.state === 'draft') && `Where it stands: ${why(item, me)}.`,
+    pull && (item.state === 'open' || item.state === 'draft') && `Where it stands: ${why(item, me)}. ${takes(item, repo)}`,
     said([
       `Assigned to ${item.people.length ? listed(item.people) : 'nobody'}.`,
       `Labels: ${item.labels.length ? names(item.labels) : 'none'}.`,
@@ -76,6 +89,9 @@ const hint = (hunk) => {
   return lines.slice(-3).map((line) => `    ${line}`).join('\n')
 }
 
+// read is what somebody wrote. Where a part of it does not show on the page, that is said: the person does not know it.
+const read = (text) => asShown(text, (words) => `[this does not show on the page: ${words.trim()}]\n`).trim()
+
 function threadOf(one) {
   const where = one.whole ? 'the whole file' : one.old ? `line ${one.was} of an older version` : `line ${one.from && one.from !== one.line ? `${one.from} to ${one.line}` : one.line}${one.side === 'old' ? ' as it was before' : ''}`
   return [
@@ -84,7 +100,7 @@ function threadOf(one) {
     ...one.comments.map((comment) => `  [comment ${comment.number}] ${comment.who}, ${ago(comment.at)}:\n${inset(comment.body, 4)}`),
   ].filter(Boolean).join('\n')
 }
-const inset = (text, by) => text.trim().split('\n').map((line) => (line ? ' '.repeat(by) + line : '')).join('\n')
+const inset = (text, by) => read(text).split('\n').map((line) => (line ? ' '.repeat(by) + line : '')).join('\n')
 
 const ENTRY = {
   comment: (one) => `[comment ${one.number}] ${one.who}, ${ago(one.at)}${one.hidden ? ` (hidden: ${one.hidden})` : ''}:\n${inset(one.body, 2)}`,
@@ -99,7 +115,7 @@ const ENTRY = {
 // the beginning, since the end says how things stand.
 export function conversation(item, me, repo, { from = null } = {}) {
   const head = headOf(item, me, repo)
-  const body = `## Its description\n\n${item.body.trim() || '(none)'}`
+  const body = `## Its description\n\n${read(item.body) || '(none)'}`
   const entries = talkOf(item).map((entry, i) => `${i + 1}. ${ENTRY[entry.what](entry)}`)
   const open = openThreads(item).length
   const tail = open ? `\n\n${plural(open, 'conversation')} on its lines ${open === 1 ? 'is' : 'are'} still open.` : ''
@@ -124,7 +140,7 @@ export function milestoneText(stone, me) {
   return cut([
     `# Milestone ${stone.number}: ${stone.title}`,
     `${stone.done} of ${stone.open + stone.done} done, ${stone.state}${stone.due ? `, ${due(stone.due)}` : ', no day set'}. ${stone.url}`,
-    stone.about.trim(),
+    read(stone.about),
     stone.issues.length && `## Its issues\n\n${rows(stone.issues)}`,
     stone.pulls.length && `## Its pull requests\n\n${stone.pulls.map((pull) => `- #${pull.number} "${pull.title}" by ${pull.author}, ${stateWord(pull)}`).join('\n')}`,
     stone.more > 0 && `And ${stone.more} more that did not fit.`,
@@ -163,18 +179,19 @@ export function logText({ name }, { step, lines }, most) {
 
 // ---- changes
 
-export const fileLine = (file) => `- ${file.from ? `${file.from} → ` : ''}${file.path}${file.kind === 'changed' ? '' : `, ${file.kind}`}, +${file.plus} −${file.minus}${file.binary ? ', not a text' : ''}`
+export const fileLine = (file) => `- ${file.from ? `${file.from} → ` : ''}${file.path}${file.kind === 'changed' ? '' : `, ${file.kind}`}, +${file.plus} −${file.minus}${file.binary ? ', not a text' : ''}${toldOf(file).warns.length ? ', with letters that are not what they look like' : ''}`
 
 // linesText is a file's change with the numbers of its lines, as a comment on a line takes them: the ones before
 // the change on the left, those after it on the right.
 function linesText(file) {
   if (file.binary) return `${file.path}: not a text, there are no lines to show.`
   if (file.cut) return `${file.path}: GitHub does not give the lines of a change this large.`
-  if (!file.hunks.length) return `${file.path}: only its name or its rights changed.`
+  const { facts, warns } = toldOf(file)
+  if (!file.hunks.length) return `${file.path}: ${facts.join(' ')}`
   const wide = Math.max(3, ...file.hunks.map((hunk) => String(Math.max(hunk.old, hunk.new) + hunk.lines.length).length))
   const at = (n) => (n === null ? '' : String(n)).padStart(wide)
   const hunks = file.hunks.map((hunk) => `@@ ${hunk.about || 'lines'}\n${hunk.lines.map((line) => `${at(line.old)} ${at(line.new)} ${line.kind}${line.text}`).join('\n')}`)
-  return `### ${fileLine(file).slice(2)}\n${hunks.join('\n')}`
+  return `### ${fileLine(file).slice(2)}\n${[...facts, ...warns, ...hunks].join('\n')}`
 }
 
 const FILES = 300 // files of a change that are named one by one
