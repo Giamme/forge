@@ -108,8 +108,8 @@ class PlanTests(FrontDoorCase):
         before = self.git('worktree', 'list')
         # The path counts from where the person is, not from where forge works.
         plan, shown = self.planned(task('b'), args=('--after', os.path.relpath(first, self.repo)))
-        self.assertEqual(shown['follows'], dict(plan_dir=str(first), goal='Add a limits section to the config.', stage=None))
-        self.assertEqual((plan / 'after').read_text().strip(), str(first))
+        self.assertEqual(shown['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=None))
+        self.assertEqual((plan / 'after').read_text().strip(), str(first.resolve()))
         # Its planner read that work, which the person's own checkout does not have, and nothing of that is left.
         self.assertEqual((self.root / 'sees').read_text().split(), ['qa', 'a.txt', 'base.txt'])
         self.assertFalse((self.repo / 'a.txt').exists())
@@ -129,7 +129,7 @@ class PlanTests(FrontDoorCase):
         shown = self.state(result)
         self.assertEqual((shown['state'], shown['failure']['text']), ('failed', 'forge could not start the planning.'))
         self.assertIn('not finished: not merged yet: a (PENDING)', shown['failure']['words'])
-        self.assertEqual(shown['follows']['plan_dir'], str(first))
+        self.assertEqual(shown['follows']['plan_dir'], str(first.resolve()))
         self.assertEqual(len(self.calls()), called)
 
     def test_next_plans_the_stage_that_follows(self):
@@ -152,7 +152,7 @@ class PlanTests(FrontDoorCase):
         self.assertEqual(result.returncode, 4, result.stderr)
         failed = self.state(result)
         self.assertEqual((failed['state'], failed['failure']['cause'], failed['goal']), ('failed', 'no_plan', 'The second stage'))
-        self.assertEqual(failed['follows'], dict(plan_dir=str(first), goal='Add a limits section to the config.', stage=2))
+        self.assertEqual(failed['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=2))
         self.planner_says(reply(task('b')))
         result = self.front('next', first, '--replace', failed['plan_dir'], '--detach', '--', '--timeout', '900')
         self.assertEqual(result.returncode, 0, result.stderr)
