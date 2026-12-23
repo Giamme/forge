@@ -35,7 +35,7 @@ export function AppTiles({ labels }: { labels: boolean }) {
   }
   return (
     <>
-      <span aria-hidden="true" className="mt-1.5 mb-1 h-px w-6 flex-none bg-rule-2" />
+      <span aria-hidden="true" className="mt-1.5 mb-1 w-6 flex-none border-t border-rule-2" />
       {apps.map((app, index) => (
         <div
           key={app.extension}

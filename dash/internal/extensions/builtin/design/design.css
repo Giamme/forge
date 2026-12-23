@@ -534,10 +534,9 @@
   font: 12px / 1 var(--fd-font-mono);
 }
 #float .split {
-  width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: var(--fd-rule);
+  border-left: 1px solid var(--fd-rule);
 }
 .tag {
   padding: 4px 7px;
@@ -591,10 +590,9 @@ kbd {
   pointer-events: auto;
 }
 .wording > .split {
-  width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: var(--fd-rule);
+  border-left: 1px solid var(--fd-rule);
 }
 /* Of the colour only its key: the words show it. */
 .wording > fd-color {

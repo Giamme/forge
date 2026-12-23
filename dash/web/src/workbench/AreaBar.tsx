@@ -114,7 +114,7 @@ export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; workin
         {BAR_AREAS.map((def, index) => tile(def, index))}
         <AppTiles labels={labels} />
         <div className={cn('flex flex-none flex-col items-center gap-0.5', !listed && 'stands-by')}>
-          <span aria-hidden="true" className="my-1.5 h-px w-5 flex-none bg-rule-2" />
+          <span aria-hidden="true" className="my-1.5 w-5 flex-none border-t border-rule-2" />
           <BarViewTiles labels={labels} />
         </div>
       </div>
