@@ -331,6 +331,13 @@ describe('what can draw', () => {
     }
     await stands('missing', 'The model is not on this computer.')
     expect(words($('.getting p'))).toBe('Pictures are drawn on this computer, by a model that takes 3.9 GB of the graphics card’s memory. Nothing you write is sent anywhere.')
+    // On a computer with little memory its two halves take turns on the card.
+    world.memory = 8
+    await studio.model.load()
+    await drawn()
+    expect(words($('.getting p'))).toContain('by a model that takes 2.4 GB of the graphics card’s memory.')
+    world.memory = 16
+    await studio.model.load()
     expect([drawKey(), button('Bonsai')]).toEqual([undefined, undefined])
     expect(button('Not ready').dataset.tip).toBe('What draws it')
     press('Get the model, 3.9 GB')

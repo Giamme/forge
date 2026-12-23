@@ -137,7 +137,7 @@ beforeEach(async () => {
     </>,
     {
       routes: {
-        '/app/extensions/models': { models: [MODEL], unused: { files: 0, bytes: 0 }, read_only: false },
+        '/app/extensions/models': { models: [MODEL], unused: { files: 0, bytes: 0 }, memory: 16, read_only: false },
         'POST /app/extensions/models': { models: [{ ...MODEL, state: 'waiting' }], unused: { files: 0, bytes: 0 }, read_only: false },
         'POST /app/extensions/call': ({ method }: { method: string }) => (method.startsWith('local.') ? { page: true } : { result: { text: 'body {}' } }),
         'POST /app/extensions/local': { programs: [program()], read_only: false },
@@ -580,7 +580,7 @@ describe('the models and jobs of an extension', () => {
   it('ask the user before the app fetches one, and tell what is here', async () => {
     const p = page(canvas(), 'j1')
     const { extension: _, ...mine } = MODEL
-    expect((await p.call('models.list')).result).toEqual({ models: [mine] })
+    expect((await p.call('models.list')).result).toEqual({ models: [mine], memory: 16 })
     const got = p.send('models.get', { model: 'svg' })
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('2.6 GB')

@@ -290,8 +290,14 @@ const model = await forge.models.open('tracer')        // once it is ready
 const weights = await fetch(model.file('model.onnx'))  // with ranges
 ```
 
-`forge.models.device()` says what this window can run one on. The extension's page under Manage lists its
-models with the room they take, and deletes them.
+`forge.models.device()` says what this window can run one on: whether there is a graphics card, its name and
+largest buffer, and how many GB of memory the computer has. No page can ask how much of it a graphics card has.
+
+macOS and Windows take a graphics card away from who keeps it for too long at once. Hand a slow card its work in
+portions of a few hundredths of a second, as Imagine does (`dash/extensions/imagine/engine/portions.js`): the
+screen stays quick meanwhile, and Stop works at once.
+
+The extension's page under Manage lists its models with the room they take, and deletes them.
 
 ## Programs on your computer
 
