@@ -874,6 +874,15 @@ def _parent_plan(path):
     return path.parents[2], path.parent.name
 
 
+def _plans_above(path):
+    """The plans a sub-plan is a part of, the nearest first; none for a run's own plan."""
+    found, parent = [], _parent_plan(path)
+    while parent is not None and len(found) < _MAX_TREE_DEPTH:
+        found.append(parent[0])
+        parent = _parent_plan(parent[0])
+    return found
+
+
 def _parent(reader):
     """RunSummary `parent`: `{key, task, run_id, path}` of the split task a sub-plan holds the subtasks of, else None."""
     found = _parent_plan(reader.path)
@@ -1417,14 +1426,17 @@ def _now(reader, owner_dir, execs):
 
 def _scheduler(reader):
     """RunDetail.scheduler: whether a scheduler runs this plan now, and, while one does, what holds it: a drain, a
-    stop, infrastructure pauses (scheduler-written infra.paused) and the capacity it dispatches up to."""
+    stop, infrastructure pauses (scheduler-written infra.paused) and the capacity it dispatches up to. A drain or a
+    stop of the run whose task these subtasks are holds them too (forge-schedule.py reads both plans)."""
     live = _process(reader, 'scheduler.live') is not None
     result = dict(live=live, drained=False, stopping=None, pauses=[], max_parallel=None)
     if not live:
         return result
-    stop = reader.line('stop')
+    above = [other for other in map(_Read, _plans_above(reader.path)) if _process(other, 'scheduler.live') is not None]
+    stops = [plan.line('stop') for plan in (reader, *above)]
     capacity = reader.number('max_parallel', int)
-    result.update(drained=reader.exists('drain'), stopping=stop if stop in ('graceful', 'now') else None,
+    result.update(drained=any(plan.exists('drain') for plan in (reader, *above)),
+                  stopping=next((mode for mode in ('now', 'graceful') if mode in stops), None),
                   max_parallel=capacity if capacity is not None and 1 <= capacity <= 64 else None)
     paused = reader.object('infra.paused') if reader.exists('infra.paused') else None
     for scope in (paused or {}).get('scopes') or []:

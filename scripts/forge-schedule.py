@@ -385,14 +385,29 @@ def _read_small(plan: object, name: str) -> str | None:
         return None
 
 
-def stop_mode(plan: object) -> str | None:
-    """`forge control stop` wrote `graceful` or `now`; anything else is no stop."""
-    text = _read_small(plan, 'stop')
-    return text if text in ('graceful', 'now') else None
+def _asked(plan: object, above: object, name: str) -> list:
+    """(plan, text) for each of these plans that holds the control file `name`. `above` are the plans whose task these
+    subtasks are (#153): what holds or stops a run holds or stops the parts of its tasks. A file up there counts while
+    a scheduler works there, which removes it as it ends: one that was killed left it behind."""
+    found = [(plan, _read_small(plan, name))]
+    for other in above:
+        text = _read_small(other, name)
+        if text is not None:
+            live = _json_object(Path(other) / 'scheduler.live') or {}
+            if forge_proc.still_running(live.get('pid'), live.get('id')):
+                found.append((other, text))
+    return [(asked, text) for asked, text in found if text is not None]
 
 
-def drained(plan: object) -> bool:
-    return _read_small(plan, 'drain') is not None
+def stop_mode(plan: object, above: object = ()) -> str | None:
+    """`forge control stop` wrote `graceful` or `now`, for this plan or one above it; anything else is no stop."""
+    modes = [text for _, text in _asked(plan, above, 'stop')]
+    return next((mode for mode in ('now', 'graceful') if mode in modes), None)
+
+
+def drained(plan: object, above: object = ()) -> object | None:
+    """The plan `forge control drain` holds: this one, or one above it. None when nothing is held."""
+    return next((held for held, _ in _asked(plan, above, 'drain')), None)
 
 
 def live_capacity(plan: object, default: int) -> int:
@@ -823,6 +838,11 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         tree_root = plan
     tree_slots = forge_decompose.Slots(tree_root)
     slot_of = {}       # task -> the slot it holds
+    # The plans whose task these subtasks are, the nearest first: a drain or a stop of one is this plan's too.
+    try:
+        above = [other for other, _ in forge_decompose.ancestors(plan)]
+    except Exception:
+        above = []
 
     def split_open(name: str) -> bool:
         try:
@@ -1659,7 +1679,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         (a fix task of an earlier round may have stopped), the last round's queued fix tasks are
         merged or stopped, and `plan --check` finds a finding no round tried. At most one round
         per invocation."""
-        if (not sweep or sweep_asked or interrupted or graceful or paused or drained(plan)
+        if (not sweep or sweep_asked or interrupted or graceful or paused or drained(plan, above)
                 or not all(status(name) == 'MERGED' for name in tasks if not is_fix(name))):
             return False
         rounds = sweep_rounds()
@@ -1812,7 +1832,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         """Start the review of every ready group a free slot allows, on the same terms as a task: nothing
         new while stopping, draining or paused for infrastructure. A group takes one slot, and has no file
         overlap with a task: it touches only its own candidate worktree."""
-        if not rgroups or interrupted or graceful or paused or drained(plan):
+        if not rgroups or interrupted or graceful or paused or drained(plan, above):
             return
         cap = live_capacity(plan, capacity)
         for gid in rgroups:
@@ -2179,7 +2199,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             # a result; breaking first used to skip them and mark them INTERRUPTED.
             ended = set()
             # `stop --now` is SIGTERM by another route; a graceful stop lets the running finish.
-            mode = stop_mode(plan)
+            mode = stop_mode(plan, above)
             if mode == 'now':
                 interrupted = True
             graceful = graceful or mode == 'graceful'
@@ -2187,8 +2207,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             summaries_on_change()
             if interrupted:
                 break
-            draining = drained(plan)
-            drain_told = drain_told and draining
+            draining = drained(plan, above)
+            drain_told = drain_told and bool(draining)
             if time.monotonic() - swept >= SWEEP_EVERY:
                 # A human can raise a budget after a task already ended FAIL while others
                 # still run. The initial pass's predicate, for tasks nothing else will look
@@ -2215,7 +2235,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 write_paused(resume_at)
                 while time.time() < resume_at and not interrupted:
                     # A stop of either kind ends the wait: nothing is active, so it ends the run.
-                    mode = stop_mode(plan)
+                    mode = stop_mode(plan, above)
                     if mode:
                         interrupted = interrupted or mode == 'now'
                         graceful = graceful or mode == 'graceful'
@@ -2245,7 +2265,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if name in active and split_open(name):
                     give_slot(name)
             cap = live_capacity(plan, capacity)
-            draining = drained(plan)   # again: the infrastructure wait above can last minutes
+            draining = drained(plan, above)   # again: the infrastructure wait above can last minutes
             brief_waiting.clear()
             start_ready_groups()
             for name in pending[:]:
@@ -2318,7 +2338,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if not drain_told:
                     drain_told = True
                     print('forge: drained — ' + str(len(pending)) + ' task(s) waiting; forge control resume '
-                          + str(plan) + ' continues', file=sys.stderr, flush=True)
+                          + str(draining) + ' continues', file=sys.stderr, flush=True)
             elif not active and not waiting_scopes() and not brief_waiting and not splits_went_on():
                 if paused or held or any(live_pause(pause) for pause in pauses.values()):
                     # Infrastructure stop: leave everything not yet run PENDING. Marking it

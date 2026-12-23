@@ -276,7 +276,9 @@ except Exception:
   FORGE_INTERRUPT_GRACE="$grace" FORGE_PLAN_LOCK="" FORGE_DATASET_TRIGGER="" \
     /bin/bash "$SELF" run "$sub" "${args[@]}" > "$tdir/sub.out" 2>&1 </dev/null || rc=$?
   left="$(forge_decompose_py waiting "$PLAN" "$id" 2>/dev/null)"
-  if [ "$rc" = 130 ] || [ "$rc" -gt 128 ]; then
+  # Cut off with a subtask at work. A run told to finish what it had begun (`forge control stop`) ends with the same
+  # 130 and cut none off: what of the subtasks had not started is waited for below, like any that is left.
+  if [ "$rc" -gt 128 ] && { [ "$rc" != 130 ] || [ -z "$left" ] || printf '%s\n' "$left" | grep -Eq ' (INTERRUPTED|RUNNING)$'; }; then
     echo INTERRUPTED > "$tdir/status"
     [ "$attempt" -gt 0 ] && echo $((attempt - 1)) > "$tdir/attempt"
     note "$id: interrupted while its subtasks ran"; return 1

@@ -11,7 +11,10 @@ side is in test_planner.py. Fixtures are borrowed, not inherited.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import json
+import subprocess
 import sys
+import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -514,6 +517,32 @@ class PlannedSplitTests(SplitCase):
         first = order[0][0]
         self.assertEqual(order[:2], [(first, 'dwarf'), (first, 'qa')])
         self.assertLessEqual(len(list((p / 'tree.slots').glob('*'))), 1)
+
+    def test_a_stop_finishes_the_subtask_at_work_and_the_next_run_starts_the_one_left(self):
+        p, _ = self.proposed()
+        self.scenario({'a.dwarf.*': {'sleep': 4}, 'b.dwarf.*': {'sleep': 4}})
+        out = {}
+        runner = threading.Thread(target=lambda: out.update(r=self.forge('run', p, '--max-parallel', 1)))
+        runner.start()
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and 'dwarf' not in self.calls():
+            time.sleep(0.05)
+        r = subprocess.run([sys.executable, str(ROOT / 'scripts/forge-control.py'), 'stop', str(p)],
+                           capture_output=True, text=True, env=self.env, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        runner.join(120)
+        self.assertEqual(out['r'].returncode, 130, out['r'].stdout)
+        sub = p / 'tasks/d/sub'
+        self.assertEqual(sorted((self.status(sub, 'a'), self.status(sub, 'b'))), ['MERGED', 'PENDING'])
+        # Nothing of d was cut off: it waits for the subtask that is left, with no attempt spent.
+        self.assertEqual(self.status(p, 'd'), 'BLOCKED')
+        self.assertIn(' PENDING', (p / 'tasks/d/sub.waiting').read_text())
+        self.assertEqual((p / 'tasks/d/attempt').read_text().strip(), '0')
+        self.scenario({})
+        r = self.forge('run', p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual((self.status(p, 'd'), self.status(p, 'c')), ('MERGED', 'MERGED'))
+        self.assertEqual(self.calls().count('dwarf'), 3)       # a, b and c: none was made twice
 
     def test_integrate_refuses_a_sub_plan(self):
         p, _ = self.proposed()

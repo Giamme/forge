@@ -436,6 +436,8 @@ first steered attempt on unless given `--include-steered`. forge-ui's leaderboar
 
 A stop skips verification and exits 130, unless every task had merged by then, and a drain
 with nothing left to start lets the run end as usual: both act on work still to do.
+Both hold for the subtasks of a split task as well: the ones at work finish, no other starts, and the
+task waits for those that are left.
 Once the tasks are over, or before the first one starts, no scheduler is live and `stop --now` ends what is at
 work on the plan itself: a run that gets ready or is at its checks (checks that hang, say), `verify`, `review`,
 `attribute`, a standalone `retry`, or `integrate` for as long as it has not begun to merge into your branch.

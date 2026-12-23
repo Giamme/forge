@@ -255,6 +255,66 @@ class WaitingRunTests(control_fixtures.Base):
         self.assertEqual(self.status('x'), 'MERGED')
 
 
+class HeldAboveTests(control_fixtures.Base):
+    """The scheduler of a sub-plan, two splits down, while a person holds or stops the run that it is a part of: the
+    control files are written in the run's own plan, and the run's scheduler waits for this one."""
+
+    def setUp(self):
+        super().setUp()
+        self.run_dir = self.plan
+        middle = self.run_dir / 'tasks/x/sub'
+        self.plan = middle / 'tasks/a/sub'
+        for name in ('outcomes', 'hooks', 'hold-merge', 'tasks'):
+            (self.plan / name).mkdir(parents=True)
+        for sub, task in ((middle, 'x'), (self.plan, 'a')):
+            (sub / 'parent.json').write_text(json.dumps({'task': task}))
+        (self.plan / 'wt_root').write_text(str(self.root))
+        self.task('one')
+        self.task('two')
+        (self.plan / 'hooks/one.1').write_text('waitfor "$plan/release"\n')
+
+    def above(self, pid):
+        (self.run_dir / 'scheduler.live').write_text(json.dumps({'pid': pid, 'started': time.time()}))
+
+    def begun(self, name, text=''):
+        """`one` is at work and `two` waits for its place when the run is told to hold, or to stop."""
+        self.above(os.getpid())
+        proc = self.start(capacity=1)
+        self.wait_for(lambda: any(line.startswith('one start') for line in self.events()), 'one to start')
+        (self.run_dir / name).write_text(text)
+        (self.plan / 'release').write_text('')
+        return proc
+
+    def test_a_drain_of_the_run_holds_its_subtasks_until_the_run_goes_on(self):
+        proc = self.begun('drain')
+        self.wait_for(lambda: self.status('one') == 'MERGED', 'one to finish')
+        time.sleep(0.5)
+        self.assertIsNone(proc.poll(), 'a drained scheduler must wait, not exit')
+        self.assertEqual(self.status('two'), 'PENDING')
+        (self.run_dir / 'drain').unlink()
+        out = proc.communicate(timeout=60)[1]
+        self.assertEqual((proc.returncode, self.status('two')), (0, 'MERGED'), out)
+        self.assertIn(f'forge: drained — 1 task(s) waiting; forge control resume {self.run_dir} continues\n', out)
+
+    def test_a_stop_of_the_run_lets_the_subtask_at_work_finish_and_starts_no_other(self):
+        proc = self.begun('stop', 'graceful\n')
+        out = proc.communicate(timeout=60)[1]
+        self.assertEqual((proc.returncode, self.status('one'), self.status('two')), (130, 'MERGED', 'PENDING'), out)
+        self.assertIn('stopped by forge control stop; 1 task(s) not started', out)
+        self.assertTrue((self.run_dir / 'stop').exists(), 'it is the file of the scheduler above, which still reads it')
+
+    def test_what_a_scheduler_that_was_killed_left_there_holds_nothing(self):
+        gone = subprocess.Popen([sys.executable, '-c', 'pass'])
+        gone.wait()
+        self.above(gone.pid)
+        for name, text in (('drain', ''), ('stop', 'now\n')):
+            (self.run_dir / name).write_text(text)
+        (self.plan / 'release').write_text('')
+        proc = self.start(capacity=1)
+        out = proc.communicate(timeout=60)[1]
+        self.assertEqual((proc.returncode, self.status('one'), self.status('two')), (0, 'MERGED', 'MERGED'), out)
+
+
 class NoRunTests(split_fixtures.SplitCase):
     def control(self, *args):
         return subprocess.run([sys.executable, str(CONTROL), *map(str, args)], capture_output=True, text=True,

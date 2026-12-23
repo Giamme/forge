@@ -165,6 +165,24 @@ class DetailTests(Case):
         self.assertEqual(inner['tasks'], detail(sub / 'tasks/a/sub')['tasks'])
         self.assertNotIn('tasks', b['decomposition'])
 
+    def test_a_run_that_is_held_or_stopping_holds_its_subtasks_too(self):
+        plan = self.plan()
+        sub = self.split(plan)
+        inner = sub / 'tasks/a/sub'
+        for path in (plan, sub, inner):
+            (path / 'scheduler.live').write_text(json.dumps({'pid': os.getpid(), 'started': 1}))
+        for name, text, kind in (('drain', '', {'kind': 'drained'}), ('stop', 'graceful\n', {'kind': 'stopping', 'mode': 'graceful'})):
+            with self.subTest(name):
+                (plan / name).write_text(text)
+                _a, b = detail(plan)['tasks'][0]['decomposition']['tasks']
+                self.assertEqual(b['waiting'], kind)
+                self.assertEqual(detail(inner)['tasks'][0]['waiting'], kind)
+        self.assertEqual((detail(sub)['scheduler']['drained'], detail(sub)['scheduler']['stopping']), (True, 'graceful'))
+        # A scheduler that was killed could not take its files away: nothing reads them.
+        (plan / 'scheduler.live').write_text(json.dumps({'pid': 0, 'started': 1}))
+        _a, b = detail(plan)['tasks'][0]['decomposition']['tasks']
+        self.assertEqual(b['waiting'], {'kind': 'next'})
+
     def test_a_file_of_a_subtask_moves_the_runs_updated_time(self):
         plan = self.plan()
         sub = self.split(plan)

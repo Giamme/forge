@@ -654,7 +654,8 @@ Every RunSummary field, plus:
   most 12 lines without colour codes or a harness's JSON, when it ended with another code than 0, or has no `.done`
   while nothing works on the run (it was killed); else `null`. A solo run has no `launch`.
 - `scheduler`: `live` is whether the process in `scheduler.live` runs. Only then are the
-  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`),
+  rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`; in a sub-plan
+  these two files of the live run above it count as well),
   `max_parallel` (the `max_parallel` file when it holds 1 to 64, else `null`) and `pauses` (the scopes of
   `infra.paused`, `[]` without it; each with `needs_you` (`true` only for a bool `true`), `hint` (a string or
   `null`) and `reset_at` (an epoch or `null`), which an older scope lacks, so they read as `false`, `null`, `null`);
