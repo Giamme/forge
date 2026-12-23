@@ -117,6 +117,55 @@ describe('a long call', () => {
     expect(AppSocket.all).toHaveLength(1)
   })
 
+  // Chrome lets each of many new websockets of a page wait for seconds.
+  it('is not opened while four others are', async () => {
+    stub()
+    const answer = '{"status": 200, "body": {"result": 1}}'
+    const ended = new AbortController()
+    const calls = Array.from({ length: 9 }, (_, i) => longCall(`call ${i}`, i === 5 ? ended.signal : undefined))
+    const all = AppSocket.all
+    expect(all).toHaveLength(4)
+    all[0].onopen?.()
+    expect(all).toHaveLength(5)
+    all[0].onmessage?.({ data: answer }) // its place is taken already
+    expect(all).toHaveLength(5)
+
+    ended.abort() // while it waits: it is never opened
+    await expect(calls[5]).rejects.toMatchObject({ kind: 'cancelled' })
+    expect(all).toHaveLength(5)
+    for (let i = 1; i < all.length; i++) all[i].onopen?.()
+    expect(all).toHaveLength(8)
+    expect(all.map((socket) => socket.sent[0])).toEqual(['call 0', 'call 1', 'call 2', 'call 3', 'call 4', 'call 6', 'call 7', 'call 8'])
+    for (const socket of all) socket.onmessage?.({ data: answer })
+    calls.splice(5, 1)
+    expect(await Promise.all(calls)).toEqual(Array(8).fill({ result: 1 }))
+  })
+
+  it('that is ended or lost before it is open makes room for the next', async () => {
+    vi.useFakeTimers()
+    try {
+      stub()
+      const ended = new AbortController()
+      const calls = ['a', 'b', 'c', 'd', 'e', 'f'].map((call) => longCall(call, call === 'a' ? ended.signal : undefined))
+      const all = AppSocket.all
+      ended.abort()
+      await expect(calls[0]).rejects.toMatchObject({ kind: 'cancelled' })
+      expect(all).toHaveLength(5)
+      all[1].onclose?.()
+      expect(all).toHaveLength(6)
+      await vi.advanceTimersByTimeAsync(WAITS[0])
+      expect(all).toHaveLength(6) // the lost one asks again, and waits for its turn
+      all[2].onopen?.()
+      all[6].onopen?.()
+      expect(all[6].sent).toEqual(['b'])
+      for (const socket of all.slice(3, 6)) socket.onopen?.()
+      for (const socket of all.slice(2)) socket.onmessage?.({ data: '{"status": 200, "body": {}}' })
+      await Promise.all(calls.slice(1))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('that never reached the app is made again', async () => {
     vi.useFakeTimers()
     try {
