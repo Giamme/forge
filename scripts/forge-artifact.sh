@@ -255,7 +255,7 @@ forge_take_fixes() { # snapshot, worktree, base, reviewed commit or tree, task d
   fi
   if [ -n "$why" ]; then printf 'refused %s\n' "$why" > "$dir/review.fixes"; return 1; fi
   if [ "$(git -C "$wt" write-tree)" != "$new" ] \
-      || ! git -C "$wt" -c user.name=forge -c user.email=forge@local commit -q -m "$msg" >/dev/null 2>&1; then
+      || ! forge_git -C "$wt" -c user.name=forge -c user.email=forge@local commit -q -m "$msg" >/dev/null 2>&1; then
     git -C "$wt" apply --index -R --whitespace=nowarn "$dir/review.fixes.diff" 2>/dev/null
     return 2
   fi

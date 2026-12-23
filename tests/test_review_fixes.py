@@ -245,6 +245,19 @@ class TakeFixesTests(unittest.TestCase):
         self.assertFalse((self.wt / 'scratch.txt').exists())       # never added, so never part of the change
         self.assertEqual(self.git('status', '--porcelain'), '')
 
+    def test_the_hooks_and_the_signature_of_a_person_stay_out_of_that_commit(self):
+        hook = self.wt / '.git/hooks/pre-commit'
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text('#!/bin/sh\necho formatted >> a.txt\ngit add a.txt\nexit 1\n')
+        hook.chmod(0o755)
+        for key, value in (('commit.gpgsign', 'true'), ('gpg.format', 'openpgp'), ('gpg.program', 'no-such-program')):
+            self.git('config', key, value)
+        self.write(self.snap, {'a.txt': 'fixed\n'})
+        result = self.take()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.state(), f"taken {self.git('rev-parse', 'HEAD')} 1 2")
+        self.assertEqual((self.wt / 'a.txt').read_text(), 'fixed\n')
+
     def test_nothing_repaired_leaves_no_record(self):
         self.write(self.snap, {'scratch.txt': 'x\n'})
         self.assertEqual(self.take().returncode, 0)
