@@ -92,6 +92,24 @@ export function useRun(key: string | null | undefined): Live<RunDetail> {
   return key && !topic ? NOT_A_RUN : live
 }
 
+// useRunsRead is whether forge has answered for each of these runs, well or not. It follows them, so what draws one next
+// has it at once.
+export function useRunsRead(keys: readonly string[]): boolean {
+  const data = useForgeData()
+  const topics = keys
+    .filter((key) => RUN_KEY.test(key))
+    .map((key) => `run:${key}`)
+    .join(' ')
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const stops = topics ? topics.split(' ').map((topic) => data.watch(topic, RunDetail as Shape<unknown>, changed)) : []
+      return () => stops.forEach((stop) => stop())
+    },
+    [data, topics],
+  )
+  return useSyncExternalStore(subscribe, () => !topics || topics.split(' ').every((topic) => !data.stream(topic).loading))
+}
+
 // HOLD is how long the run before stays on screen while the next one is read, in ms.
 export const HOLD = 400
 

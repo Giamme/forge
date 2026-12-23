@@ -14,7 +14,7 @@ import { useCommands } from '@/workbench/context'
 import { runHref } from '@/workbench/pages'
 import { AddressLink, More, ROW, Section } from './home-parts'
 
-const DETAILED = 3 // how many runs say what their agents do: each is read live
+export const DETAILED = 3 // how many runs say what their agents do: each is read live
 const AGENTS = 4 // how many agents of a run show
 
 export function AtWork({ runs, plans, loading, now }: { runs: RunSummary[]; plans: Plan[]; loading: boolean; now: number }) {

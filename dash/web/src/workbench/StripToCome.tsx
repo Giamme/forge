@@ -13,7 +13,11 @@ export function StripToCome({ slot, reading, words, children }: { slot: string; 
           {words}
         </p>
       </div>
-      {children && <div aria-hidden="true">{children}</div>}
+      {children && (
+        <div aria-hidden="true" className="flex flex-col gap-3">
+          {children}
+        </div>
+      )}
     </div>
   )
 }

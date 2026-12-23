@@ -126,9 +126,12 @@ export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn;
 
 const LANDING_EVERY = 10_000 // ms: the user's own branch changes under a finished run, with a commit or a checkout
 
+// lands: the run is done, so its work has somewhere to go.
+export const lands = (run: RunDetail) => run.kind === 'plan' && !run.parent && !run.at_work && allDone(run)
+
 // useLanding is where the work of a run that is done would go; undefined until git was asked, and for any other run.
 export function useLanding(run: RunDetail | undefined): RunLanding | null | undefined {
-  const done = !!run && run.kind === 'plan' && !run.parent && !run.at_work && allDone(run)
+  const done = !!run && lands(run)
   const live = useFollow(done ? `/api/runs/${encodeURIComponent(run.key)}/landing` : null, RunLanding, LANDING_EVERY, run?.updated)
   return done ? (live.value ?? (live.error ? null : undefined)) : undefined
 }

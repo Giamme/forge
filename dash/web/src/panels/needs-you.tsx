@@ -10,13 +10,14 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import type { SlotContext } from '@/lib/extension-pieces'
-import { repoName, repoOf, waitsForApproval, type RunSummary, type Task } from '@/lib/forge'
-import { useRun, useRuns } from '@/lib/live'
-import { needsOf, NEEDS, stoppedOnYou, useAside, useFailedPlans, waitsOnYou, type Need } from '@/lib/needs'
+import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
+import { useRun } from '@/lib/live'
+import { itemsOf, NEEDS, useAside, waitsOnYou, type Need } from '@/lib/needs'
 import { nextOf } from '@/lib/next'
 import { noPlan } from '@/lib/no-plan'
 import { planHref, planTitle, usePlans, type Plan } from '@/lib/plans'
 import { runTitle } from '@/lib/runview'
+import { useSettled } from '@/lib/settled'
 import { RUN_STATES, runState } from '@/lib/status'
 import { span, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
@@ -27,10 +28,9 @@ import { AddressLink, More } from './home-parts'
 import { ActKeys } from './run-acts'
 import { NextWords } from './run-next'
 import { TaskAsk } from './task-asks'
+import { STOPPED, useNeeds, type Needs } from './use-needs'
 import { useDiscardPlan, usePlanAgain } from './use-next-run'
 
-// How many runs that stopped the list has: each is read whole. All runs has the others.
-const STOPPED = 3
 const ITEM = 'flex flex-col gap-2 border-b border-rule px-3 py-3'
 const SMALL = 'min-w-0 truncate mono-meta text-muted-foreground'
 
@@ -51,47 +51,42 @@ export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, nu
 }
 
 export default function NeedsYouPanel() {
-  const runs = useRuns()
-  const now = useNow(60_000)
-  const [aside] = useAside()
+  const needs = useNeeds()
+  const settled = useSettled(needs.ready)
   const [only, setOnly] = useState<Need | null>(null)
-  const counts = needsOf(runs.value?.runs ?? [], now / 1000, aside, useFailedPlans(now / 1000))
-  const several = Object.values(counts).filter(Boolean).length > 1
+  const several = Object.values(needs.counts).filter(Boolean).length > 1
+  if (!settled) return <Reading />
   return (
     <div className="flex h-full min-h-0 flex-col">
       {several && (
         <div className="flex flex-none flex-wrap border-b border-rule px-2.5 py-1.5">
-          <NeedKinds counts={counts} value={only} onChange={setOnly} />
+          <NeedKinds counts={needs.counts} value={only} onChange={setOnly} />
         </div>
       )}
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <NeedsYouList only={only} />
+        <NeedsYouList needs={needs} only={only} />
       </div>
     </div>
   )
 }
 
+function Reading({ error }: { error?: string }) {
+  return (
+    <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={!error}>
+      {error ? `forge could not list the runs: ${error}.` : 'Reading the runs.'}
+    </p>
+  )
+}
+
 // NeedsYouList is what waits for you: all of it, or one kind while there is any of it.
-export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
-  const runs = useRuns()
-  const now = useNow(60_000)
+export function NeedsYouList({ needs, only: asked = null }: { needs: Needs; only?: Need | null }) {
+  const now = useNow(60_000) / 1000
   const [aside, putAside] = useAside()
-  const failed = useFailedPlans(now / 1000)
-  const list = runs.value?.runs
-  if (!list) {
-    return (
-      <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy={runs.loading}>
-        {runs.error ? `forge could not list the runs: ${runs.error}.` : 'Reading the runs.'}
-      </p>
-    )
-  }
-  const only = asked && needsOf(list, now / 1000, aside, failed)[asked] > 0 ? asked : null
-  const waiting = only === 'stopped' || only === 'plan' ? [] : list.filter((run) => run.task_statuses.some((t) => waitsOnYou(t.status, only)))
-  const isPlan = new Set(failed.map((plan) => plan.key))
-  const stopped = only && only !== 'stopped' ? [] : list.filter((run) => stoppedOnYou(run, now / 1000, aside) && !isPlan.has(run.key)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
-  const plans = only && only !== 'plan' ? [] : list.filter((run) => waitsForApproval(run, now / 1000))
-  const none = only && only !== 'plan' ? [] : failed
-  if (waiting.length + stopped.length + plans.length + none.length === 0) {
+  const list = needs.runs
+  if (!list) return <Reading error={needs.error} />
+  const only = asked && needs.counts[asked] > 0 ? asked : null
+  const { waiting, stopped, failed, plans } = itemsOf(list, now, aside, needs.failed, only)
+  if (waiting.length + stopped.length + failed.length + plans.length === 0) {
     return (
       <Empty>
         <EmptyIcon name="inbox" />
@@ -113,7 +108,7 @@ export function NeedsYouList({ only: asked = null }: { only?: Need | null }) {
           {stopped.length - STOPPED} more {stopped.length - STOPPED === 1 ? 'run' : 'runs'} stopped. <More href="#/runs/all">All runs</More>
         </li>
       )}
-      {none.map((plan) => (
+      {failed.map((plan) => (
         <NoPlanItem key={plan.key} plan={plan} />
       ))}
       {plans.length > 0 && <Approvals runs={plans} />}

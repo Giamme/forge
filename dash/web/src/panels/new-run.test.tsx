@@ -1,7 +1,7 @@
 // New run (E12, E13): the goal and its settings (Start a run, Plan settings), the plan as forge plans it
 // and waits for approval (Approval), and what the planner does (Planner). Every action goes through the
 // confirm dialog, which shows the forge command first.
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -309,6 +309,26 @@ describe('Plan settings', () => {
     const rest = SETUP.profiles.profiles.map((p) => ({ ...p, default: false }))
     await panel(<PlanSettingsPanel />, { routes: { '/app/setup': { profiles: { default: { name: 'gone' }, profiles: rest }, setup: { answers: { routing: { planner: 'opus' } } } } } })
     expect(await screen.findByText('The default profile, gone, is not here. Until another is, a run that names none stops.')).toBeInTheDocument()
+  })
+
+  it('stands from its first frame: with the profiles as they were the last time, and room for them the first time', async () => {
+    let say = (_: unknown) => {}
+    const slow = { 'GET /app/setup': () => new Promise((resolve) => (say = resolve)) }
+    await panel(<PlanSettingsPanel />, { routes: slow })
+    const who = screen.getByRole('region', { name: 'Who does what' })
+    expect(who).toHaveAttribute('aria-busy', 'true')
+    for (const level of ['Low', 'Medium', 'High']) expect(within(who).getByText(level)).toBeInTheDocument()
+    await act(async () => say(new Response(JSON.stringify(SETUP))))
+    await waitFor(() => expect(who).not.toHaveAttribute('aria-busy'))
+    cleanup()
+
+    await panel(<PlanSettingsPanel />, { routes: slow })
+    expect(screen.getByRole('option', { name: 'Default (balanced)' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Who does what' })).toHaveTextContent(/sol/)
+    // What forge says now stands in its place.
+    await act(async () => say(new Response(JSON.stringify({ profiles: { default: { name: 'cheap' }, profiles: [{ name: 'cheap', default: true, body: { routing: { planner: 'sol' } } }] } }))))
+    expect(await screen.findByRole('option', { name: 'Default (cheap)' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'balanced' })).toBeNull()
   })
 
   it('shows who does what in the chosen profile', async () => {

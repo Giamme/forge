@@ -11,19 +11,21 @@ import { Clock } from '@/components/forge/readout'
 import { useLanding } from '@/lib/acts'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
-import { useRun, useRuns } from '@/lib/live'
+import { useRun, useRuns, useSteady } from '@/lib/live'
 import { runAge, runTitle } from '@/lib/runview'
 import { STAGE_TITLES, STAGES, stageOf, type StageOf } from '@/lib/stage'
 import { RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { RunNext } from '@/panels/run-next'
+import { NextToCome, RunNext } from '@/panels/run-next'
 import { useCommands } from './context'
 import { PieceKeys, PieceMarks } from './Pieces'
 import { StripToCome } from './StripToCome'
 import { usePlaced } from './use-pieces'
 
-export function RunStrip({ runKey }: { runKey: string }) {
+export function RunStrip({ runKey: asked }: { runKey: string }) {
+  // From one run to the next the strip changes when the panels under it do, all at once.
+  const runKey = useSteady(asked, asked)
   const commands = useCommands()
   const runs = useRuns()
   const live = useRun(runKey)
@@ -44,6 +46,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
     return (
       <StripToCome slot="run-strip" reading={reading} words={reading ? 'Reading the run.' : 'forge does not list this run.'}>
         <Stages />
+        {reading && <NextToCome />}
       </StripToCome>
     )
   }
@@ -85,7 +88,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
         )}
       </div>
       <Stages at={at} atWork={atWork} />
-      <RunNext runKey={runKey} />
+      <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
     </section>
   )
 }

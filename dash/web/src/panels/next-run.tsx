@@ -18,7 +18,7 @@ const ALT_ENTER = describe({ ctrl: true, code: 'Enter' })
 
 export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: { label: string; placeholder: string; autoFocus?: boolean; minRows?: number }) {
   const { draft, change, desk, talk, plan, read, ready } = useNextRun()
-  const { models, model, choose } = useChatModels()
+  const { models, model, reading, choose } = useChatModels()
   const readOnly = useAppStatus()?.read_only ?? false
   const off = readOnly || !!desk.sending
   return (
@@ -40,7 +40,7 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
           <>
             <RepoChip repo={draft.repo} onPick={(repo) => change({ repo })} />
             <ProfileChip profile={draft.profile} onPick={(profile) => change({ profile })} disabled={off} />
-            <ModelChip model={model} models={models} onPick={choose} disabled={off} />
+            <ModelChip model={model} models={models} reading={reading} onPick={choose} disabled={off} />
           </>
         }
         keys={
@@ -49,7 +49,7 @@ export function NextRunComposer({ label, placeholder, autoFocus, minRows = 2 }: 
               variant="outline"
               disabled={off || !ready || !model}
               onClick={() => void talk()}
-              title={model ? `Talk it over with ${model} first (Enter): it reads the repository and drafts the goal with you` : 'Pick a model to talk with first'}
+              title={model || reading ? `Talk it over with ${model || 'a model'} first (Enter): it reads the repository and drafts the goal with you` : 'Pick a model to talk with first'}
             >
               <Icon name="chat" size={13} />
               {desk.sending ? 'Starting the talk' : 'Talk it over'}

@@ -77,10 +77,20 @@ describe('Needs you', () => {
     expect(screen.getByText('Nothing waits for you')).toBeInTheDocument()
   })
 
+  it('waits for what each run says, and shows the whole list at once', async () => {
+    const { h } = await panel()
+    h.send('runs', { runs: [waitingRun] })
+    expect(screen.getByText('Reading the runs.')).toHaveAttribute('aria-busy', 'true')
+    h.send('run:k1', waitingDetail())
+    expect(screen.queryByText('Reading the runs.')).toBeNull()
+    expect(screen.getAllByRole('listitem')).toHaveLength(3)
+  })
+
   it('says first what is asked, and small under it where it comes from', async () => {
     const { h } = await panel()
+    h.send('runs', { runs: [] })
     h.send('runs', { runs: [waitingRun, runSummary({ key: 'k2' })] })
-    // Until the run's details arrive, its waiting tasks show from the run list.
+    // One that comes while the list shows: until its details arrive, its waiting tasks show from the run list.
     expect(screen.getByText('Reconcile payouts').closest('li')).toHaveAttribute('aria-busy', 'true')
     h.send('run:k1', waitingDetail())
     const q = item('payout-day')
@@ -223,6 +233,7 @@ describe('Needs you', () => {
 
   it('says why a run stopped, and tries its task again from here', async () => {
     const { h, bodies } = await panel()
+    h.send('runs', { runs: [] })
     h.send('runs', { runs: [failedRun()] })
     expect(stopped('f1')).toHaveAttribute('aria-busy', 'true')
     h.send('run:f1', failedDetail())
@@ -249,6 +260,7 @@ describe('Needs you', () => {
 
   it('has the three newest that stopped, and says how many more there are', async () => {
     const { h } = await panel()
+    h.send('runs', { runs: [] })
     h.send('runs', { runs: ['a', 'b', 'c', 'd', 'e'].map((key, i) => failedRun(key, { updated: hour() + i })) })
     expect([...document.querySelectorAll('[data-stopped]')].map((row) => row.getAttribute('data-stopped'))).toEqual(['e', 'd', 'c'])
     expect(screen.getByText(/2 more runs stopped/)).toBeInTheDocument()

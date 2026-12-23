@@ -2,10 +2,11 @@
 // from there. A task that asks something is answered right here. While the run simply works there is nothing to say.
 import { useState, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
-import { useLanding } from '@/lib/acts'
+import { lands, useLanding } from '@/lib/acts'
 import type { Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
+import { useSettled } from '@/lib/settled'
 import { ago, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { ActKeys } from './run-acts'
@@ -13,14 +14,18 @@ import { TaskAsk } from './task-asks'
 
 const askKey = (task: Task) => `${task.id}:${task.status}:${task.attempts_total}`
 
-export function RunNext({ runKey }: { runKey: string }) {
+// expected: the run list says that there is something to say, so it has its place while the run is read.
+export function RunNext({ runKey, expected = false }: { runKey: string; expected?: boolean }) {
   const run = useRun(runKey).value
   const landing = useLanding(run)
+  // Where the work of a run that is done goes, git says: the sentence waits for it.
+  const settled = useSettled(run ? !lands(run) || landing !== undefined : !expected)
   // What just started is there a moment later, and a command at work has its time.
   const coming = run?.launch && run.launch.ended === null && !run.at_work
   const now = useNow(run?.at_work || coming ? 1000 : 30_000) / 1000
   // The task answered here, until the run's data says that forge has the answer.
   const [sent, setSent] = useState<string | null>(null)
+  if (!settled) return <NextToCome />
   if (!run) return null
   const next = nextOf(run, now, landing)
   if (!next) return null
@@ -56,6 +61,15 @@ function Place({ children }: { children: ReactNode }) {
     <section data-slot="run-next" aria-label="What comes next" className="pt-1">
       {children}
     </section>
+  )
+}
+
+// NextToCome is the room of a sentence and the line under it, while they are on their way.
+export function NextToCome() {
+  return (
+    <div data-slot="next-to-come" aria-hidden="true" className="invisible pt-1">
+      <NextWords next={{ lamp: 'off', text: '\u00a0', why: '\u00a0', also: [] }} now={0} />
+    </div>
   )
 }
 

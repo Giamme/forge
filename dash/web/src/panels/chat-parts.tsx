@@ -327,8 +327,9 @@ function SpecChoices({ picked, models, none, onPick }: { picked: string; models:
   )
 }
 
-// ModelChip shows the model the chat talks with, and picks another: one forge's profiles route, or any spec.
-export function ModelChip({ model, models, onPick, disabled }: { model: string; models: string[]; onPick: (spec: string) => void; disabled?: boolean }) {
+// ModelChip shows the model the chat talks with, and picks another: one forge's profiles route, or any spec. reading: the
+// profiles, and with them the model that stands in, are on their way.
+export function ModelChip({ model, models, reading, onPick, disabled }: { model: string; models: string[]; reading?: boolean; onPick: (spec: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false)
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -340,7 +341,7 @@ export function ModelChip({ model, models, onPick, disabled }: { model: string; 
             <Spec spec={model} />
           </>
         ) : (
-          <span>Pick a model</span>
+          <span>{reading ? 'Model' : 'Pick a model'}</span>
         )}
         <Icon name="chev-d" size={11} />
       </PopoverTrigger>
