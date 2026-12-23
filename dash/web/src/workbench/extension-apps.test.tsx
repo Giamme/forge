@@ -118,6 +118,19 @@ describe('an extension that is an app of its own', () => {
     expect(m.saved.has('page.ext.design')).toBe(false) // a page that was only a placeholder is not kept
   })
 
+  it('keeps its page’s name and icon while it is off, and one that nothing knows is named in words', () => {
+    registry.setLayouts([]) // the list has been read
+    const m = renderShell('#/extensions/design/canvas')
+    const tab = () => within(screen.getByRole('tablist')).getByRole('tab')
+    act(() => syncPanels([extension({ state: 'off' }, { ...MANIFEST, panels: [{ ...MANIFEST.panels![0], icon: 'palette' }] })]))
+    expect(tab().textContent).toBe('Canvas')
+    expect(tab().querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('kit:palette')
+    expect(m.api.getPanel('ext.design.canvas')?.title).toBe('Canvas')
+    act(() => m.store.go('#/extensions/other/kit-gallery'))
+    expect(tab().textContent).toBe('Kit gallery')
+    expect(m.api.getPanel('ext.other.kit-gallery')?.title).toBe('Kit gallery')
+  })
+
   it('opens at its bare address, also one that came before the extensions’ list', () => {
     mounted = mountWorkbench({}, [], '#/extensions/design')
     const m = mounted

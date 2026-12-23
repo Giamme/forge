@@ -61,7 +61,7 @@ import { RunStrip } from './RunStrip'
 import { useWorkbench } from './context'
 import { available, historyKeys, shortcut } from './keys'
 import { crumbs, panelsOf, type PageTab } from './pages'
-import { extensionPanelId, isExtensionPanel, registry, type ExtensionApp } from './registry'
+import { extensionPanelId, registry, type ExtensionApp } from './registry'
 import { NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
@@ -404,11 +404,9 @@ function openTab(store: WorkbenchStore, panelId: string, def: PageTab | undefine
 }
 
 function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; panelId: string; def: PageTab | undefined; current: boolean }) {
-  const title = def?.title ?? registry.get(panelId)?.title ?? panelId
+  const { title, icon } = { ...registry.nameOf(panelId), ...(def && { title: def.title }) }
   const to = def ? store.tabAddress(def.id) : null
   const ext = !!def?.extension || panelId.startsWith('ext.')
-  const found = registry.get(panelId)
-  const own = isExtensionPanel(found) ? found : undefined
   const count = useTabCount(panelId)
   // While it has the keys another one came to the front, by the address or a key: that one has them now.
   const tab = useRef<HTMLAnchorElement>(null)
@@ -460,7 +458,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
         current && 'font-(--fd-tab-active-weight) text-ink-strong',
       )}
     >
-      {ext && <Icon name={own?.icon ?? 'blocks'} size={12} />}
+      {ext && <Icon name={icon} size={12} />}
       {title}
       {!!count && (
         <>

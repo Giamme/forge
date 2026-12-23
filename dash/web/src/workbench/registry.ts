@@ -95,7 +95,16 @@ export function instanceId(kind: string, key: string): string {
   return `${kind}:${key}`
 }
 
+// PanelName is what a panel is called, and its icon.
+export interface PanelName {
+  title: string
+  icon: IconName
+}
+
 const NONE: readonly Piece[] = []
+
+// inWords names an extension's panel after its id, when nothing here knows its title: kit-gallery is Kit gallery.
+const inWords = (id: string) => extensionOf(id)?.panel.replace(/-+/g, ' ').trim().replace(/^./, (first) => first.toUpperCase()) ?? id
 
 class PanelRegistry {
   private extensions = new Map<string, ExtensionPanelDef[]>()
@@ -107,6 +116,7 @@ class PanelRegistry {
   private extensionLayouts: readonly ExtensionLayout[] = []
   private extensionApps: readonly ExtensionApp[] = []
   private extensionPieces: ReadonlyMap<string, readonly Piece[]> = new Map()
+  private away: ReadonlyMap<string, PanelName> = new Map()
   // complete: what the extensions add is all in, the picked project's own among them. Until then, one
   // that is not here may still come: the app shows its first page before it has read the extensions.
   complete = false
@@ -166,6 +176,19 @@ class PanelRegistry {
     this.changed()
   }
 
+  // setAway says what the panels are called of the extensions that are here and show none now: off, or waiting for an OK.
+  setAway(away: ReadonlyMap<string, PanelName>) {
+    if (JSON.stringify([...away]) === JSON.stringify([...this.away])) return
+    this.away = away
+    this.changed()
+  }
+
+  // nameOf is what a panel is called, whether it is here or not: a page keeps the place of one that is away.
+  nameOf(id: string): PanelName {
+    const { title, icon } = this.get(id) ?? this.away.get(id) ?? { title: inWords(id), icon: 'blocks' as const }
+    return { title, icon }
+  }
+
   // clear takes out everything the extensions added.
   clear() {
     if (!this.extensions.size && !this.extensionCommands.length && !this.extensionLayouts.length && !this.extensionPieces.size && !this.complete) return
@@ -174,6 +197,7 @@ class PanelRegistry {
     this.extensionPieces = new Map()
     this.extensionCommands = []
     this.extensionLayouts = []
+    this.away = new Map()
     this.complete = false
     this.changed()
   }

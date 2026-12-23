@@ -12,7 +12,7 @@ import { extensionsOff } from './extensions-off'
 import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
-import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef } from '@/workbench/registry'
+import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef, type PanelName } from '@/workbench/registry'
 import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
 
 export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems' | 'replaced' // replaced: a copy of it is being written, and runs in its place
@@ -471,6 +471,10 @@ export function appOf(e: Extension): ExtensionApp | null {
   }
 }
 
+// namesOf is what an extension's panels and chats are called, by their ids in the workbench.
+const namesOf = (e: Extension): [string, PanelName][] =>
+  [...(e.manifest?.panels ?? []), ...(e.manifest?.chats ?? [])].map(({ id, title, icon }) => [extensionPanelId(e.id, id), { title, icon: iconOf(icon, e.frame) ?? 'blocks' }])
+
 // shown are the extensions whose panels syncPanels put in the registry; synced, the list it followed.
 const shown = new Set<string>()
 let synced: readonly Extension[] = []
@@ -489,6 +493,7 @@ export function syncPanels(list: readonly Extension[]) {
       takeIn(e, 'its app', () => appOf(e), null),
     )
   }
+  registry.setAway(new Map(list.filter((e) => !now.has(e.id)).flatMap((e) => takeIn(e, 'what its panels are called', () => namesOf(e), []))))
   for (const id of shown) if (!now.has(id)) registry.setExtension(id, [])
   shown.clear()
   for (const id of now) shown.add(id)

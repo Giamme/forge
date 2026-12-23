@@ -341,7 +341,7 @@ export function tabsOf(page: PageDef, params: Record<string, string>): PageTab[]
     }
     const mine = registry.panels().filter((p) => isExtensionPanel(p) && p.extension === params.extension && (p.id === named || regionOf(p.role) === 'main'))
     const tabs = mine.map((p): PageTab => ({ id: isExtensionPanel(p) ? p.panel : p.id, title: p.title, panel: p.id, extension: true }))
-    return tabs.length || !named ? tabs : [{ id: params.panel, title: params.panel, panel: named, extension: true }]
+    return tabs.length || !named ? tabs : [{ id: params.panel, title: registry.nameOf(named).title, panel: named, extension: true }]
   }
   return page.tabs
 }
@@ -457,7 +457,7 @@ type Position = Parameters<DockviewApi['addPanel']>[0]['position']
 // addPanel adds a panel by id, the app's own or an extension's.
 export function addPanel(api: DockviewApi, id: string, position?: Position, extra: object = {}) {
   const component = registry.component(id)
-  return api.addPanel({ id, component, title: registry.get(id)?.title ?? id, renderer: rendererOf(component), position, ...extra })
+  return api.addPanel({ id, component, title: registry.nameOf(id).title, renderer: rendererOf(component), position, ...extra })
 }
 
 // regionOf is the region a role lands in.
