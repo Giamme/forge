@@ -118,30 +118,6 @@ describe('an extension that is an app of its own', () => {
     expect(m.saved.has('page.ext.design')).toBe(false) // a page that was only a placeholder is not kept
   })
 
-  it('opens where the user was in it, and not in something its name is of every object', () => {
-    mounted = mountWorkbench({}, [], '#/home')
-    const m = mounted
-    const named = extension({ key: 'user:constructor', id: 'constructor' }, { ...MANIFEST, id: 'constructor' })
-    act(() => syncPanels([named]))
-    act(() => m.store.goApp('constructor'))
-    expect(m.store.address().path).toEqual(['extensions', 'constructor', 'canvas'])
-  })
-
-  it('that the app stumbles over is left out, and says so on its page; the others are there', () => {
-    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const odd = extension({ key: 'user:odd', id: 'odd', name: 'Odd' }, { ...MANIFEST, id: 'odd', panels: [null as never] })
-    mounted = mountWorkbench({}, [], '#/home')
-    act(() => syncAll([odd, extension()], true))
-    expect(registry.apps().map((a) => a.extension)).toEqual(['design'])
-    expect(problemsOf('user:odd').takenIn[0]).toContain('The app could not take in its panels')
-    expect(problemsOf(extension().key).takenIn).toEqual([])
-    expect(said).toHaveBeenCalled()
-    // Once its files are other ones, it is taken in like any other.
-    act(() => syncAll([extension({ key: 'user:odd', id: 'odd', name: 'Odd' }, { ...MANIFEST, id: 'odd' })], true))
-    expect(registry.apps().map((a) => a.extension)).toEqual(['odd'])
-    expect(problemsOf('user:odd').takenIn).toEqual([])
-  })
-
   it('opens at its bare address, also one that came before the extensions’ list', () => {
     mounted = mountWorkbench({}, [], '#/extensions/design')
     const m = mounted
@@ -179,6 +155,30 @@ describe('an extension that is an app of its own', () => {
     expect(window.location.hash).toBe('#/extensions/design') // more may still come
     act(() => registry.setLayouts([]))
     expect(window.location.hash).toBe('#/extensions/manage/design')
+  })
+
+  it('opens where the user was in it, and not in something its name is of every object', () => {
+    mounted = mountWorkbench({}, [], '#/home')
+    const m = mounted
+    const named = extension({ key: 'user:constructor', id: 'constructor' }, { ...MANIFEST, id: 'constructor' })
+    act(() => syncPanels([named]))
+    act(() => m.store.goApp('constructor'))
+    expect(m.store.address().path).toEqual(['extensions', 'constructor', 'canvas'])
+  })
+
+  it('that the app stumbles over is left out, and says so on its page; the others are there', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const odd = extension({ key: 'user:odd', id: 'odd', name: 'Odd' }, { ...MANIFEST, id: 'odd', panels: [null as never] })
+    mounted = mountWorkbench({}, [], '#/home')
+    act(() => syncAll([odd, extension()], true))
+    expect(registry.apps().map((a) => a.extension)).toEqual(['design'])
+    expect(problemsOf('user:odd').takenIn[0]).toContain('The app could not take in its panels')
+    expect(problemsOf(extension().key).takenIn).toEqual([])
+    expect(said).toHaveBeenCalled()
+    // Once its files are other ones, it is taken in like any other.
+    act(() => syncAll([extension({ key: 'user:odd', id: 'odd', name: 'Odd' }, { ...MANIFEST, id: 'odd' })], true))
+    expect(registry.apps().map((a) => a.extension)).toEqual(['odd'])
+    expect(problemsOf('user:odd').takenIn).toEqual([])
   })
 
   it('is laid out anew when the extension changed its panels, unless the user arranged it', async () => {

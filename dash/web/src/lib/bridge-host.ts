@@ -22,7 +22,7 @@ export class BridgeError extends Error {
 export interface BrokerAnswer {
   page?: boolean
   result?: unknown
-  error?: { kind: ErrorKind; message: string }
+  error?: { kind: ErrorKind; message: string; off?: boolean } // off: the extension is not on any more
 }
 
 // CallScope is the request of the app's a call is made to answer: its project, which need not be the
@@ -293,6 +293,9 @@ export class BridgeHost {
       const carried = carriedBy(method, params)
       const told = carried ? { ...params, [carried]: undefined } : params
       const answer = await this.options.broker(method, told, signal, scope)
+      // It was turned off meanwhile, and its page goes with it: an answer would only be an error in that. Should the
+      // page stay, the call ends with its time.
+      if (answer.error?.off) return new Promise<never>(() => {})
       if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? answer.error.kind : 'unavailable', answer.error.message)
       if (!answer.page) return answer.result
     }
