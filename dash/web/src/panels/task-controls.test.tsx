@@ -83,10 +83,15 @@ describe('Task', () => {
         trail: Array.from({ length: attempts }, (_, i) => ({ attempt: i + 1, dwarf: 'sonnet:high', verdict: null, findings: null, worst: null, reason: i ? 'retry' : 'first', executions: [] })),
       })
     const { h } = await panel('tests', controlsAnswer({ live: false }), with_(empty(1)))
-    expect(await screen.findByText('It ended without changing anything.')).toBeInTheDocument()
+    expect(await screen.findByText('It ended without changing anything. Its work may be in the code already.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
     h.send('run:k1', with_(empty(2)))
     expect(await screen.findByRole('button', { name: 'See its changes' })).toBeInTheDocument()
+    // Taken as done, it has none either.
+    h.send('run:k1', with_(task({ id: 'tests', status: 'MERGED', accepted: true, unchanged: true })))
+    expect(await screen.findByText('It had nothing to change, and was taken as done.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'no changes needed' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
   })
 
   it('shows what the last review found, the worst first, each in the diff that review read', async () => {
@@ -144,6 +149,20 @@ describe('Task', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Take it' }))
       expect(await dialogTitle('Take tests as it is?')).toBeInTheDocument()
       expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', task: 'tests', reason: 'They are fine', go_on: true }])
+    })
+
+    it('take one that had nothing to change as done, or ask it the same once more', async () => {
+      const { bodies } = await panel('tests', controlsAnswer({ live: false }), with_(task({ id: 'tests', status: 'FAIL', stopped: { why: 'empty', said: 'The tests are there already.' } }), { at_work: undefined, scheduler: null }))
+      const ways = await screen.findByRole('group', { name: 'What to do with tests' })
+      expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Try again', 'Another way', 'Take it as done'])
+      expect(screen.getByText('It ended without changing anything. Its model said: “The tests are there already.”')).toBeInTheDocument()
+      await userEvent.click(within(ways).getByRole('button', { name: 'Take it as done' }))
+      expect(await dialogTitle('Take tests as done?')).toBeInTheDocument()
+      expect(await dialogTitle('You say that its work is in the code already. forge merges it with no change of its own, and the run goes on.')).toBeInTheDocument()
+      expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', task: 'tests', reason: 'The work is in the code already', go_on: true }])
+      await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+      await userEvent.click(within(ways).getByRole('button', { name: 'Try again' }))
+      expect(await dialogTitle('It is asked the same once more, and the run goes on.')).toBeInTheDocument()
     })
 
     it('are not there for one that works or waits', async () => {

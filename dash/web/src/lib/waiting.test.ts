@@ -52,7 +52,7 @@ describe('what waits now', () => {
     expect(lines(waiting)).toEqual([
       'Which date decides the payout day? | shop · Reconcile payouts',
       'Plan ready: Goal of k3 | 6 tasks · shop',
-      'Do T2 needs your decision | shop',
+      'T2 waits for your decision | shop · Do T2',
       'Rotate the key waits on a person | shop · Goal of k2',
     ])
     expect(waiting).toHaveLength(runs.reduce((sum, r) => sum + waitingOnYou(r) + (waitsForApproval(r, NOW / 1000) ? 1 : 0), 0))
@@ -76,7 +76,12 @@ describe('what waits now', () => {
   })
 
   it('goes by the notes while forge’s list of runs is not there', () => {
-    const notes = [note('n2', { run: 'k1', task: 'T1' }), note('n1', { run: 'k1', task: 'T2', waiting: false }), note('n0', { kind: 'terminal', terminal: 'gone' })]
-    expect(waitingNow({ notes, runs: undefined, terminals: [], now: NOW }).map((n) => n.id)).toEqual(['n2'])
+    const notes = [
+      note('n3', { kind: 'plan-ready', run: 'k2' }),
+      note('n2', { run: 'k1', task: 'T1' }),
+      note('n1', { run: 'k1', task: 'T2', waiting: false }),
+      note('n0', { kind: 'terminal', terminal: 'gone' }),
+    ]
+    expect(waitingNow({ notes, runs: undefined, terminals: [], now: NOW }).map((n) => n.id)).toEqual(['n3', 'n2'])
   })
 })

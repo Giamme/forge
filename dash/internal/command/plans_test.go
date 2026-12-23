@@ -76,9 +76,13 @@ func TestNewRunRequestsBuildTheirForgeCommands(t *testing.T) {
 		{`{"kind":"run.discard","plan":"0a1b2c3d4e5f"}`, `forge run discard /data/plans/shop-20261217-101500`},
 		{`{"kind":"run.resume","plan":"0a1b2c3d4e5f"}`, `forge handoff resume /data/plans/shop-20261217-101500 --harness forge-dash`},
 		{`{"kind":"run.resume","plan":"0a1b2c3d4e5f","retry":["cart","api.v2"],"take_over":true}`,
-			"forge control retry /data/plans/shop-20261217-101500 cart --actor ui\n" +
-				"forge control retry /data/plans/shop-20261217-101500 api.v2 --actor ui\n" +
+			"forge control retry /data/plans/shop-20261217-101500 cart --wait --actor ui\n" +
+				"forge control retry /data/plans/shop-20261217-101500 api.v2 --wait --actor ui\n" +
 				"forge handoff resume /data/plans/shop-20261217-101500 --harness forge-dash --take-over"},
+		{`{"kind":"run.resume","plan":"0a1b2c3d4e5f","retry":["cart"],"stop_checks":true}`,
+			"forge control stop /data/plans/shop-20261217-101500 --now --actor ui\n" +
+				"forge control retry /data/plans/shop-20261217-101500 cart --wait --actor ui\n" +
+				"forge handoff resume /data/plans/shop-20261217-101500 --harness forge-dash"},
 		{`{"kind":"run.verify","plan":"0a1b2c3d4e5f"}`, `forge run verify /data/plans/shop-20261217-101500`},
 		{`{"kind":"run.review","plan":"0a1b2c3d4e5f"}`, `forge run review /data/plans/shop-20261217-101500`},
 		{`{"kind":"run.review","plan":"0a1b2c3d4e5f","qa":"opus:high"}`, `forge run review /data/plans/shop-20261217-101500 --qa opus:high`},

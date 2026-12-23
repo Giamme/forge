@@ -9,6 +9,7 @@ import (
 
 	"github.com/Giamme/forge/dash/internal/chats"
 	"github.com/Giamme/forge/dash/internal/forgefind"
+	"github.com/Giamme/forge/dash/internal/notify"
 	"github.com/Giamme/forge/dash/internal/server"
 )
 
@@ -34,9 +35,14 @@ func programEnv() map[string]string {
 }
 
 // chatManager is Start a run's planning chat and the extensions' chats (internal/chats): `forge run
-// chat` does the work.
-func chatManager(found forgefind.Result, hub *server.Hub) *chats.Manager {
-	opts := chats.Options{Publish: hub.Publish}
+// chat` does the work. The bell tells of an answer, unless the user has the chat in front of them.
+func chatManager(found forgefind.Result, hub *server.Hub, center *notify.Center) *chats.Manager {
+	opts := chats.Options{Publish: hub.Publish, Gone: center.ChatGone,
+		Answered: func(answer chats.Answer) {
+			if hub.Subscribed()[chats.Looked+answer.Key] == 0 {
+				center.ChatAnswered(notify.Answer(answer))
+			}
+		}}
 	if reader, ok := newForgeReader(found); ok {
 		opts.Forge = func(ctx context.Context, timeout time.Duration, stdin string, args ...string) (string, string, int, error) {
 			out, errs, err := reader.outputIn(ctx, timeout, stdin, args...)

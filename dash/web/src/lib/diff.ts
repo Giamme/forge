@@ -124,11 +124,12 @@ export function whereOf(url: string, run: Pick<RunDetail, 'tasks'>): DiffWhere |
 }
 
 const VERDICT: Record<string, string> = { PASS: 'passed', FAIL: 'asks for changes' }
+const NO_VERDICT: Record<string, string> = { running: 'at work', infra: 'stopped by the provider', orphaned: 'cut off' }
 
 // reviewLabel names a final review by what it read, and when: "Final review, 14:02 · asks for changes".
 export function reviewLabel(review: Pick<FinalReviewSummary, 'source' | 'name' | 'verdict' | 'state' | 'at'>, now: number): string {
   const what = review.source === 'integrate' || isIntegration(review.name) ? 'Review on the way in' : 'Final review'
-  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : review.state === 'running' ? 'at work' : 'no verdict'
+  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : (NO_VERDICT[review.state] ?? 'no verdict')
   return `${what}, ${clock(review.at, now)} · ${how}`
 }
 
@@ -156,8 +157,11 @@ export function defaultDiff(run: Pick<RunDetail, 'key' | 'kind' | 'tasks'>, pick
 }
 
 // noDiff says in plain words why a diff is not there: forge-ui's own reason is a short note, often the name of
-// the file that is missing. task is the one whose diff it would be; merged says that some work of the run is in.
-export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'>, task: Task | undefined, merged = false): { title: string; text: string } {
+// the file that is missing. One that is there and empty changed nothing. task is the one whose diff it would be; merged
+// says that some work of the run is in.
+export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'> & { available?: boolean }, task: Task | undefined, merged = false): { title: string; text: string } {
+  const working = detail.source.kind === 'task' && !!task && taskGroup(task) === 'work'
+  if (detail.available && !working) return { title: 'No file changed', text: task ? `${task.id} left every file as it was.` : 'Every file is as it was.' }
   const reason = detail.reason ?? ''
   if (reason.startsWith('not inlined')) {
     return { title: 'Too large to keep', text: 'forge keeps no copy of a diff over 400 KB. Its reviewer read it in the worktree.' }
@@ -169,9 +173,8 @@ export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'
   }
   if (detail.source.kind === 'run') return wholeMissing(reason, merged)
   if (!task || detail.source.kind !== 'task') return { title: 'No diff to show', text: reason ? `forge-ui says: ${reason}.` : 'forge-ui found none.' }
-  const works = taskGroup(task) === 'work'
-  if (works || !task.executions.length) {
-    return { title: 'No changes yet', text: `${task.id} ${works ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
+  if (working || !task.executions.length) {
+    return { title: 'No changes yet', text: `${task.id} ${working ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
   }
   return { title: 'No changes kept', text: `${task.id} stopped before its changes went to review.` }
 }
@@ -193,7 +196,7 @@ export function lastMerged(run: Pick<RunDetail, 'tasks'>, other: string | null):
 
 // reviewWords names the review a finding comes from: "review, try 2 · opus:xhigh".
 export function reviewWords(review: { kind: string; attempt: number | null; spec: string | null }): string {
-  const kind = review.kind === 'final' ? 'final review' : review.kind === 'shadow' ? 'shadow review' : 'review'
+  const kind = review.kind === 'final' ? 'final review' : review.kind === 'shadow' ? 'second review' : 'review'
   return [kind + (review.attempt !== null ? `, try ${review.attempt}` : ''), review.spec].filter(Boolean).join(' · ')
 }
 

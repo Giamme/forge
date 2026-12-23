@@ -7,10 +7,12 @@ import { api } from './api'
 import { useSocket } from './live'
 
 // GoOn is on a change to a task of a run that nothing works on: go_on starts the run again after it, and take_over
-// does so though another session drives the run.
+// does so though another session drives the run. stop_checks is for a run at its checks, which takes no change: they are
+// stopped first.
 export interface GoOn {
   go_on?: boolean
   take_over?: boolean
+  stop_checks?: boolean
 }
 
 // A request names a kind and that kind's fields (internal/command/kinds.go lists them).
@@ -37,10 +39,11 @@ export type CommandRequest =
   | ({ kind: 'control.retry'; run: string; task: string; dwarf?: string; text?: string } & GoOn)
   | ({ kind: 'control.answer'; run: string; task: string; text: string } & GoOn)
   | ({ kind: 'control.decide'; run: string; task: string; reason: string; choice?: string; files?: string[]; dwarf?: string } & GoOn)
-  | ({ kind: 'control.accept'; run: string; task: string; reason: string } & GoOn)
+  | ({ kind: 'control.accept'; run: string; reason: string } & ({ task: string } | { tasks: string[] }) & GoOn)
   | { kind: 'control.steer'; run: string; task: string; text: string; now?: boolean }
   | ({ kind: 'control.done'; run: string; task: string; evidence: string } & GoOn)
   | ({ kind: 'group.retry'; run: string; group: string; tasks?: string[]; retry?: string[] } & GoOn)
+  | ({ kind: 'group.alone'; run: string; group: string } & GoOn)
   | { kind: 'runs.rm'; run: string; dry_run?: boolean; archive?: boolean; worktrees?: boolean; branches?: boolean }
   | { kind: 'handoff.note'; run: string; text: string }
   // No run: the models every run uses, and the agent harnesses on this machine.
@@ -73,7 +76,7 @@ export type CommandRequest =
   // What goes on with a run that stopped (each task of retry made ready for another try first), and what ends one:
   // its checks again, a final review by one model (qa: a model spec, else the run's own), and its work taken into the
   // branch checked out in its repository.
-  | { kind: 'run.resume'; plan: string; retry?: string[]; take_over?: boolean }
+  | { kind: 'run.resume'; plan: string; retry?: string[]; take_over?: boolean; stop_checks?: boolean }
   | { kind: 'run.verify'; plan: string }
   | { kind: 'run.review'; plan: string; qa?: string }
   | { kind: 'run.integrate'; plan: string; final_review?: string }

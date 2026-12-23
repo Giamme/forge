@@ -29,7 +29,7 @@ export function reviewOf(run: Pick<RunSummary, 'final_review_outdated'> & { fina
   if (!verdict) return null
   if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
   if (verdict.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
-  return { text: 'Review asks for changes', word: 'Asks changes', lamp: 'red', alert: true }
+  return { text: 'Review asks for changes', word: 'Failed', lamp: 'red', alert: true }
 }
 
 // verificationOf is what the checks after the last merge said. While tasks are left it is about a part of the run, and
@@ -43,6 +43,8 @@ export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'co
       return { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
     case 'RUNNING':
       return { text: 'Checks run', word: 'Running', lamp: 'amber', alert: false }
+    case 'INTERRUPTED':
+      return { text: 'Checks stopped', word: 'Stopped', lamp: 'hollow-amber', alert: false }
     default:
       return null
   }
@@ -53,6 +55,16 @@ export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'co
 export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary | null {
   const last = task.trail.findLast((entry) => entry.findings || entry.verdict === 'PASS')
   return last ? last.findings : task.findings
+}
+
+// foundWords tells how much a review found, after its subject: "confirmed 2 findings, the worst P1, and suspects 1
+// more". Only what it confirmed can hold a run back, but the lists of findings show what it suspects as well.
+export function foundWords(found: Pick<FindingsSummary, 'confirmed' | 'plausible' | 'worst'> | null | undefined): string | undefined {
+  if (!found) return undefined
+  const { confirmed, plausible, worst } = found
+  if (!confirmed) return plausible ? `is not sure of ${plausible === 1 ? 'its one finding' : `any of its ${plausible} findings`}` : undefined
+  const sure = confirmed === 1 ? `confirmed 1 finding${worst ? `, a ${worst}` : ''}` : `confirmed ${confirmed} findings${worst ? `, the worst ${worst}` : ''}`
+  return plausible ? `${sure}, and suspects ${plausible} more` : sure
 }
 
 // said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).

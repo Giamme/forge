@@ -42,6 +42,12 @@ const LANE: Record<string, { lamp: LampState; word: string }> = {
   interrupted: { lamp: 'hollow-red', word: 'Interrupted' },
 }
 
+// How the checks ended other than with a pass or a fail.
+const OTHER: Record<string, { lamp: LampState; word: string }> = {
+  INTERRUPTED: { lamp: 'hollow-amber', word: 'Stopped' },
+  UNVERIFIED: { lamp: 'off', word: 'No checks to run' },
+}
+
 export default function VerificationPanel() {
   const [picked] = usePickToDraw()
   const live = useRun(picked.run)
@@ -76,7 +82,7 @@ function RunVerification({ run, view }: { run: RunDetail; view: VerifyView }) {
       ? { lamp: 'red' as const, word: 'Failed' }
       : model.passed
         ? { lamp: 'green' as const, word: 'Passed' }
-        : { lamp: 'off' as const, word: v.status ?? 'Not run' }
+        : (OTHER[v.status ?? ''] ?? { lamp: 'off' as const, word: 'Not run' })
   const fresh = model.groups.reduce((n, g) => n + g.fresh, 0)
   const known = model.groups.reduce((n, g) => n + g.known, 0)
   return (

@@ -38,6 +38,9 @@ function kindOf(step: Pick<Execution, 'state' | 'role' | 'verdict' | 'exit_code'
   return step.timed_out || step.infra_class || step.exit_code ? 'failed' : 'work'
 }
 
+// A final review with no verdict, by its state.
+const NO_VERDICT: Record<string, BarKind> = { running: 'now', infra: 'failed', orphaned: 'stopped' }
+
 // barOf is a step cut at `at`: a replay shows what had happened by then, and what ran then as at work.
 function barOf(step: Pick<Execution, 'id' | 'started' | 'ended' | 'duration_s'>, kind: BarKind, words: string, now: number, at: number | null): Bar[] {
   if (step.started === null) return []
@@ -80,7 +83,7 @@ export function lanesOf(run: RunDetail, now: number, at: number | null = null): 
   })
   if (checks.length) lanes.push({ id: ' verification', name: 'Verification', task: null, bars: checks, ready: null })
   const reviews = run.final_reviews.flatMap((review) => {
-    const kind: BarKind = review.state === 'running' ? 'now' : review.verdict ? (review.verdict === 'PASS' ? 'passed' : 'failed') : 'work'
+    const kind = review.verdict ? (review.verdict === 'PASS' ? 'passed' : 'failed') : (NO_VERDICT[review.state] ?? 'work')
     return barOf({ id: review.name, started: review.started, ended: review.ended, duration_s: review.duration_s }, kind, `final review${review.spec ? ` by ${review.spec}` : ''}`, now, at)
   })
   if (reviews.length) lanes.push({ id: ' review', name: 'Final review', task: null, bars: reviews, ready: null })

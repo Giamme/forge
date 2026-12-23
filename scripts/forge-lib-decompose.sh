@@ -255,9 +255,9 @@ except Exception:
       fi
       rm -f "$tdir/changes.diff" "$tdir/changes.prev.diff" "$tdir/reviewed.commit"
     elif [ -n "$(git -C "$wt" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ]; then
-      (cd "$wt" && git add -A -- . ':(exclude).forge' && git -c user.name=forge -c user.email=forge@local \
-          commit -q -m "forge($id): work in progress, kept for its subtasks") >/dev/null 2>&1 \
-        || { echo ERROR > "$tdir/status"; note "$id: could not commit the work its subtasks build on"; return 1; }
+      (cd "$wt" && git add -A -- . ':(exclude).forge' && forge_git -c user.name=forge -c user.email=forge@local \
+          commit -q -m "forge($id): work in progress, kept for its subtasks") >"$tdir/commit.out" 2>&1 \
+        || { echo ERROR > "$tdir/status"; note "$id: git did not commit the work its subtasks build on — see $tdir/commit.out"; return 1; }
     fi
     tip="$(git -C "$wt" rev-parse HEAD)" || { echo ERROR > "$tdir/status"; return 1; }
     git -C "$REPO" branch "$sub_br" "$tip" >/dev/null 2>&1 \
@@ -297,7 +297,7 @@ except Exception:
     return 1
   fi
   # Every subtask merged. Usually a fast-forward: the sub-plan's branch started at this task's tip.
-  if ! git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-edit -q "$sub_br" >"$tdir/sub.merge.out" 2>&1; then
+  if ! forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-edit -q "$sub_br" >"$tdir/sub.merge.out" 2>&1; then
     git -C "$wt" merge --abort >/dev/null 2>&1 || true
     echo ERROR > "$tdir/status"
     note "$id: its subtasks' work ($sub_br) did not merge into its branch — see $tdir/sub.merge.out"; return 1

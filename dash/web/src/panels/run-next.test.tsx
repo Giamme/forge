@@ -50,9 +50,18 @@ describe('what comes next, on the run page', () => {
     expect(place()).toBeNull()
   })
 
+  it('says that a pre-commit hook of the repository does not run on it', async () => {
+    for (const [hooks, said] of [[['pre-commit', 'commit-msg'], true], [['commit-msg'], false], [undefined, false]] as const) {
+      await next(done(), { ...LANDING, hooks })
+      await userEvent.click(await key('Take it into main'))
+      expect(!!within(await screen.findByRole('alertdialog')).queryByText(/The repository's pre-commit hook does not run on it\.$/)).toBe(said)
+      cleanup()
+    }
+  })
+
   it('takes a finished run into the branch that is checked out', async () => {
     const { bodies } = await next(done())
-    expect(await screen.findByText('All 2 tasks are in and the checks pass.')).toBeInTheDocument()
+    expect(await screen.findByText('Both tasks are in and the checks pass.')).toBeInTheDocument()
     await userEvent.click(await key('Take it into main'))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Take this run into main?')).toBeInTheDocument()
@@ -81,7 +90,7 @@ describe('what comes next, on the run page', () => {
 
   it('says that a run is in its branch, and offers no way in then', async () => {
     await next(done(), { ...LANDING, has: true })
-    expect(await screen.findByText('All 2 tasks are in main.')).toBeInTheDocument()
+    expect(await screen.findByText('Both tasks are in main.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Take it/ })).toBeNull()
   })
 
@@ -142,6 +151,57 @@ describe('what comes next, on the run page', () => {
     h.send('run:k1', { ...run, at_work: { command: 'run', at: 1 }, scheduler: { live: true, drained: false, stopping: null, max_parallel: 4, pauses: [] } })
     await userEvent.click(await key('Say who fixes it'))
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.retry', run: 'k1', group: 'w1', tasks: ['prices'] }))
+  })
+
+  it('gives each task a review of its own where one cannot read them together', async () => {
+    const waits = (id: string) => task({ id, status: 'IMPLEMENTED', merged_at: null })
+    const group = { id: 'w1', title: 'The cart', goal: null, members: ['prices', 'cart'], review: 'group', status: 'CONFLICT', merged: false }
+    const { bodies } = await next(runDetail({ tasks: [waits('prices'), waits('cart')], counts: { IMPLEMENTED: 2 }, task_count: 2, groups: [group] }))
+    await userEvent.click(await key('Review each alone'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Review each task of “The cart” alone?' })
+    expect(dialog).toHaveTextContent('The run goes on with a review for each, and each goes in once its own passes. Where two changed the same lines, the second waits')
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.alone', run: 'k1', group: 'w1', go_on: true }))
+  })
+
+  it('stops the checks of a run for what goes on from there, or by themselves', async () => {
+    const failed = task({ id: 'cart', status: 'FAIL', merged_at: null, trail: [{ attempt: 1, dwarf: null, verdict: 'FAIL', findings: null, worst: null, reason: '', executions: [] }] })
+    const run = done({
+      tasks: [merged('prices'), failed],
+      counts: { MERGED: 1, FAIL: 1 },
+      at_work: { command: 'run', at: 1 },
+      verification_status: null,
+      verification: { ...runDetail().verification!, state: 'running' },
+    })
+    const { bodies } = await next(run)
+    await userEvent.click(await key('Try again'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Then the run goes on\. The checks that run now stop, and run again at the end\.$/)).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'run.resume', plan: 'k1', retry: ['cart'], stop_checks: true })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(await key('Stop the checks'))
+    expect(await screen.findByText('Stop the checks?')).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'control.stop', run: 'k1', now: true })
+  })
+
+  it('takes tasks that had nothing to change as done, all at once', async () => {
+    const empty = (id: string) => task({ id, status: 'FAIL', merged_at: null, attempts_total: 1, attempt: 1, stopped: { why: 'empty', said: 'It is there already.' } })
+    const run = runDetail({ tasks: [empty('prices'), empty('cart'), empty('coupons')], counts: { FAIL: 3 }, task_count: 3 })
+    const { h, bodies } = await next(run)
+    expect(await screen.findByText('prices, cart and coupons ended without changing anything.')).toBeInTheDocument()
+    await userEvent.click(await key('Take them as done'))
+    const dialog = await screen.findByRole('alertdialog', { name: 'Take prices, cart and coupons as done?' })
+    expect(dialog).toHaveTextContent('You say that their work is in the code already. forge merges them with no change of their own, and the run goes on.')
+    expect(bodies).toEqual([{ kind: 'control.accept', run: 'k1', tasks: ['prices', 'cart', 'coupons'], reason: 'The work is in the code already', go_on: true }])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    // Another session drives the run: going on from here is yours to say.
+    const now = Date.now() / 1000
+    h.send('run:k1', { ...run, handoff: { driver: { harness: 'claude', session: null, since: now - 900, last_seen: now - 120, stale: false }, notes: [], notes_total: 0 } })
+    await userEvent.click(await key('Take them as done'))
+    const other = await screen.findByRole('alertdialog')
+    expect(other).toHaveTextContent('forge merges them with no change of their own.')
+    expect(bodies.at(-1)).not.toHaveProperty('go_on')
+    await userEvent.click(within(other).getByRole('checkbox', { name: /Go on with the run from here/ }))
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ kind: 'control.accept', tasks: ['prices', 'cart', 'coupons'], go_on: true, take_over: true }))
   })
 
   it('shows what failed, and the task that did', async () => {

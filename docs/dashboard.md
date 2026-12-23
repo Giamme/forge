@@ -324,8 +324,11 @@ words of theirs, also with a letter or two wrong: every place (the areas, the ta
 project you are on, each sidebar's items, your views on the bar), the commands under **Do**, then
 settings, terminals, runs, tasks, projects, skills, agents, models and harnesses. **Do** has every key's
 command, what the menus of the page, its view and its terminals do (rename, duplicate, pin, add a panel,
-open a harness in the folder you are in), what the extensions offer for the run, the task or the project
-you picked, and **Undo** with what it undoes. The line at the bottom has the address of the marked place,
+open a harness in the folder you are in), and **Undo** with what it undoes. For the run you picked it has
+what that run's page offers: take it into your branch, try again, go on, have it reviewed, plan a fix or a
+follow-up, and, while it works, pause it or stop it. On the run's own page the first of these is there
+before you type. Each asks first, as its key does. What the extensions offer for the run, the task or the
+project you picked is there too. The line at the bottom has the address of the marked place,
 and what Enter does; when Ctrl Enter does something else, such as opening a panel beside the active one,
 it says so. A setting opens on its page, in sight and marked. A name always leads to one place. An address
 or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a few words
@@ -367,6 +370,7 @@ now** puts a run aside there until something changes in it.
 | was stopped, or its process went away | how much is left | **Go on** |
 | met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
 | has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
+| has several tasks that one review cannot read together | that they changed the same lines, or are too much for one | **Review each alone** |
 | has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
 | is done | the size of the change, and whether checks and review pass | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
 | is the first part of a larger goal | which part comes next | **Plan the next stage** |
@@ -473,9 +477,9 @@ first), and **Edit the goal** puts it in the box of New run to change. **Plan it
 skips the talk and plans what you wrote straight away.
 
 Each message runs `forge run chat say` ([forge run chat](commands.md#forge-run-chat)): forge keeps the
-chats in its data folder, and an answer on its way survives closing the app. A message is a model
-call, so read-only mode sends none, and a repository whose `.forge/decide.json` says never-send
-sends nothing.
+chats in its data folder, and an answer on its way survives closing the app. You can work on elsewhere
+meanwhile: [the bell](#notifications) tells you once it is there. A message is a model call, so read-only
+mode sends none, and a repository whose `.forge/decide.json` says never-send sends nothing.
 
 ## Terminals
 
@@ -616,15 +620,18 @@ against your layers and rules.
 The bell has two lists. **Needs you** is what waits for you now: a task that needs an answer or a decision, a
 plan to approve, a harness in a terminal that asks you something or has finished its turn. What is settled
 leaves it by itself, wherever you settled it. **Next** there, and Alt Shift A anywhere, goes to what waits, one
-after the other: to the task, the plan or the very terminal. **What happened** has the rest: a run that ended, a
-final review's verdict, a failed verification, a long command that is done or a program that ended in a terminal
-you were not looking at, a newer harness, and forge's data going down. **Clear** empties that list alone, and
-looking at a terminal reads its note.
+after the other: to the task, the plan or the very terminal. **What happened** has the rest: how a run ended, in one
+line that has its checks and its final review too; what came of the checks, the review or the way into your branch
+that you started on a run later; a planning that failed; an answer that came in a chat, or did not, while you were
+elsewhere; a long command that is done or a program that ended in a terminal you were not looking at; a newer harness;
+and forge's data going down. **Clear** empties that list alone, and looking at a terminal, a run, a plan or a chat
+reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
 also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
-as a system notification when you allow them. The app tells each thing once. With system notifications on, your
-system also tells you that an AI waits for you to confirm a change, while no window of the app is in front.
+as a system notification when you allow them. What is about the run, the plan or the chat in front of you shows there
+alone. The app tells each thing once. With system notifications on, your system also tells you that an AI waits for
+you to confirm a change, while no window of the app is in front.
 
 ## Read-only mode
 

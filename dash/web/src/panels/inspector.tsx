@@ -42,7 +42,7 @@ import { said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
-import { isDone, look, taskLook } from '@/lib/status'
+import { isDone, look, reviewLook, taskLook } from '@/lib/status'
 import { providerOf, stopText } from '@/lib/stops'
 import { taskTime } from '@/lib/tasknow'
 import { capital, tryName } from '@/lib/transcript'
@@ -618,12 +618,12 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
   const openConversation = useOpenConversation(run.key)
   const review = detail.value
   if (!review) return <Reading small what="the review" error={detail.error} />
-  const state = review.verdict ? look(review.verdict) : look(review.state === 'running' ? 'RUNNING' : null)
+  const state = reviewLook(review)
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
-        <span className="text-[13px] text-ink-strong">{begun(review.verdict ? state.word : review.state)}</span>
+        <span className="text-[13px] text-ink-strong">{begun(state.word)}</span>
         <Model spec={review.spec} />
         {review.threshold && <span className="mono-meta text-muted-foreground">{review.threshold} blocks</span>}
         {review.duration_s !== null && <span className="mono-meta text-muted-foreground">{duration(review.duration_s)}</span>}

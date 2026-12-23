@@ -272,9 +272,10 @@ export const Task = obj('Task', {
     }),
   ),
   infra: optional(nullable(TaskInfra)),
-  // What only the run's folder tells of why it stopped: the files in conflict, a last attempt that changed nothing
-  // new, the last words of one that broke.
-  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
+  // What only the run's folder tells of why it stopped: the files in conflict, a last try that changed nothing at all
+  // (empty) or nothing new (same) and what its model said of it, the last words of one that broke.
+  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
+  unchanged: optional(bool), // accepted, with nothing to change
   steer_waiting: optional(arr(SteerMessage)),
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
@@ -419,10 +420,11 @@ const Integration = obj('integration', {
       name: str,
       at: num,
       ended: nullable(num),
-      state: nullable(str), // trying, conflict, checks, review, moved, merged; null from an older forge
+      state: nullable(str), // trying, conflict, refused, checks, review, moved, merged; null from an older forge
       branch: nullable(str),
       commit: nullable(str),
       conflicts: arr(str),
+      said: optional(nullable(str)), // of one that git refused: git's reason
     }),
   ),
 })
@@ -487,6 +489,7 @@ export const RunLanding = obj('RunLanding', {
   has: nullable(bool), // whether it holds the run's work already, however it got there
   dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })), // forge takes nothing in over these
   change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),
+  hooks: optional(nullable(arr(str))), // the commit hooks it has, which forge's own commits leave out; absent from an older forge
 })
 export type RunLanding = Infer<typeof RunLanding>
 

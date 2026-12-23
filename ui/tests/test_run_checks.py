@@ -240,24 +240,90 @@ class AtWork(Rows):
         with patch.object(reader.time, 'time', lambda: now + 3):
             self.assertNotIn('at_work', reader.summarize(plan))
 
+    def review_state(self):
+        review = reader.detail(self.base / 'plan')['final_review']
+        return review['state'], reader.execution_detail(self.base / 'plan', review['execution'])['state']
+
+    def test_a_final_review_nothing_works_on_any_more_is_cut_off(self):
+        name, qa = 'final-review-1760603000-4343', 'qa-' + F.uid(51)
+        self.detail(**{f'{name}__qa.input': 'Review it.\n', f'{name}__review.meta': 'spec=opus\n'})
+        plan = self.base / 'plan'
+        F.execution(plan / name, qa, 3010.0)                                                   # it has no end
+        self.assertEqual(self.review_state(), ('running', 'running'))                           # the dir names no process: left as it reads
+        F.write(plan / 'schedule.holder', {'pid': os.getpid(), 'command': 'review', 'at': F.T0 + 3000.4})
+        self.assertEqual(self.review_state(), ('running', 'running'))                           # the second its dir is named after
+        F.write(plan / 'schedule.holder', {'pid': self.GONE, 'command': 'review', 'at': F.T0 + 2999.0})
+        self.assertEqual(self.review_state(), ('orphaned', 'orphaned'))
+        F.write(plan / 'schedule.holder', {'pid': os.getpid(), 'command': 'verify', 'at': F.T0 + 3500.0})
+        self.assertEqual(self.review_state(), ('orphaned', 'orphaned'))                         # another command came after it
+
+    def test_checks_that_were_stopped_say_so(self):
+        plan, name = self.base / 'plan', 'verification-' + F.uid(2)
+        held = {'pid': os.getpid(), 'command': 'verify', 'at': F.T0 + 1000}
+        said = lambda data: (data['verification']['state'], data['verification']['status'], data['verification_status'])
+        self.detail(verification_dot_log='test 1 ok\n', schedule_dot_holder=held)
+        F.execution(plan, name, 1250.0)
+        self.assertEqual(said(reader.detail(plan))[:2], ('running', 'RUNNING'))
+        F.write(plan / 'schedule.holder', dict(held, pid=self.GONE))                            # killed: it wrote no word and no end
+        data = reader.detail(plan)
+        self.assertEqual(said(data), ('done', 'INTERRUPTED', 'INTERRUPTED'))
+        self.assertEqual([item['state'] for item in data['timeline']['verifications']], ['orphaned'])
+        F.execution(plan, name, 1250.0, 1290.0)                                                 # a TERM in bash's hand: it ended, with no word
+        self.assertEqual(said(reader.detail(plan)), ('done', 'INTERRUPTED', 'INTERRUPTED'))
+        F.write(plan / 'verification.status', 'PASS\n')
+        self.assertEqual(said(reader.detail(plan)), ('done', 'PASS', 'PASS'))
+        # One that ends while the run is read has its word by the time it is looked for.
+        (plan / 'verification.status').unlink()
+        ends = lambda real: lambda *args: (F.write(plan / 'verification.status', 'PASS\n'), real(*args))[1]
+        with patch.object(reader, '_run_execs', ends(reader._run_execs)):
+            self.assertEqual(reader.detail(plan)['verification']['status'], 'PASS')
+
     def test_why_a_task_stopped(self):
         plan = self.base / 'plan'
         rows = [('t1', '-', 'a.py', 'CONFLICT'), ('t2', '-', 'b.py', 'FAIL'), ('t3', '-', 'c.py', 'ERROR'), ('t4', '-', 'd.py', 'FAIL')]
         here = str(plan / 'tasks/t3')
         data = self.detail(rows, **{
-            'tasks__t1__conflict_dot_files': 'src/a.py\nsrc/b.py\n', 'tasks__t2__noretry': '',
+            'tasks__t1__conflict_dot_files': 'src/a.py\nsrc/b.py\n', 'tasks__t2__noretry': '', 'tasks__t2__changes_dot_diff': '',
+            'tasks__t2__qa_dot_last': 'The dwarf produced no changes at all.\n',
+            'tasks__t2__dwarf_dot_last': '## Result\n\n`b.py` has it already.\n',
             'tasks__t3__task_dot_out': f'forge: t3: dwarf dispatch failed \u2014 see {here}/dwarf.out\n',
             'tasks__t3__dwarf_dot_out': f'role=dwarf\nforge: claude exited 134 \u2014 see {here}/dwarf.log\n',
             'tasks__t3__dwarf_dot_log': '{"type": "system"}\nError: out of memory\n'})
         stopped = {t['id']: t.get('stopped') for t in data['tasks']}
-        self.assertEqual(stopped, {'t1': {'why': 'conflict', 'files': ['src/a.py', 'src/b.py'], 'tried': False}, 't2': {'why': 'empty'},
+        self.assertEqual(stopped, {'t1': {'why': 'conflict', 'files': ['src/a.py', 'src/b.py'], 'tried': False}, 't2': {'why': 'empty', 'said': 'b.py has it already.'},
                                    't3': {'why': 'error', 'said': 'Error: out of memory'}, 't4': None})
         self.assertNotIn('stopped', data['tasks'][3])
+        F.write(plan / 'tasks/t2/changes.diff', 'diff --git a/b.py b/b.py\n')                   # its work is as it was before
+        F.write(plan / 'tasks/t2/qa.last', 'The retry changed nothing: the diff is byte-identical to the previous attempt.\n')
+        self.assertEqual(reader.detail(plan)['tasks'][1]['stopped'], {'why': 'same', 'said': 'b.py has it already.'})
+        F.write(plan / 'tasks/t2/qa.last', 'The script produced no changes.\n')                 # no model worked on it
+        self.assertIsNone(reader.detail(plan)['tasks'][1]['stopped']['said'])
         F.write(plan / 'tasks/t1/remerge.d/dwarf.cmd', 'claude\n')                             # its retry conflicted too
         self.assertIs(reader.detail(plan)['tasks'][0]['stopped']['tried'], True)
         (plan / 'tasks/t3/dwarf.log').unlink()                                               # the last word that is left
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')
+
+    def test_a_task_taken_as_done_with_no_change_says_so(self):
+        rows = [('t1', '-', 'a.py', 'MERGED'), ('t2', '-', 'b.py', 'MERGED')]
+        tasks = self.detail(rows, tasks__t1__accepted_dot_by='task=t1\nstatus=FAIL\nreason=it is there\nchange=none\n',
+                            tasks__t2__accepted_dot_by='task=t2\nstatus=FAIL\nreason=fine\n')['tasks']
+        self.assertEqual([(t['accepted'], t.get('unchanged')) for t in tasks], [(True, True), (True, None)])
+
+    def test_a_merge_that_came_later_is_no_try_of_its_own(self):
+        rows = [('t1', '-', 'a.py', 'MERGED'), ('t2', '-', 'b.py', 'MERGED')]
+        accepted = F.tsv([(10, 1, 'FAIL', '', 'opus'), (20, 2, 'INFRA', 'network', 'opus'), (30, 2, 'FAIL', '', 'opus'), (40, 2, 'MERGED', '', 'opus')])
+        tasks = self.detail(rows, tasks__t1__attempts_dot_tsv=accepted,
+                            tasks__t2__attempts_dot_tsv=F.tsv([(10, 1, 'FAIL', '', 'opus'), (20, 2, 'MERGED', '', 'opus')]))['tasks']
+        self.assertEqual([(t['attempts_total'], len(t['attempts'])) for t in tasks], [(2, 4), (2, 2)])
+
+    def test_a_merge_that_git_did_not_make_says_why(self):
+        rows = [('t1', '-', 'a.py', 'CONFLICT')]
+        said = 'error: gpg failed to sign the data\nfatal: failed to write commit object\n'
+        stopped = self.detail(rows, tasks__t1__conflict_dot_files='', tasks__t1__merge_dot_out=said)['tasks'][0]['stopped']
+        self.assertEqual(stopped, {'why': 'conflict', 'files': [], 'tried': False, 'said': 'error: gpg failed to sign the data'})
+        F.write(self.base / 'plan/tasks/t1/conflict.files', 'a.py\n')                         # one that collides tells its files
+        self.assertNotIn('said', reader.detail(self.base / 'plan')['tasks'][0]['stopped'])
 
     def test_the_sessions_of_a_merges_retry_are_the_tasks_own(self):
         rows = [('t1', '-', 'a.py', 'MERGED')]

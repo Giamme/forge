@@ -149,7 +149,8 @@ function TaskPage({ run, task, controls, again }: Props) {
   const time = taskTime(task, now)
   const found = lastReview(detail)
   const done = isDone(task.status)
-  const changed = tries.length > (task.stopped?.why === 'empty' ? 1 : 0) // the last try of an empty one left nothing to see
+  // The last try of one that ended empty left nothing to see, and so did one with nothing to change.
+  const changed = done ? task.status !== 'NOCHANGES' && !task.unchanged : tries.length > (task.stopped?.why === 'empty' ? 1 : 0)
   const removed = controls?.removed
   const see = (finding: string | null = null, url = diffURL.task(run.key, task.id)) => {
     selection.pickDiff({ run: run.key, url, finding })
@@ -177,7 +178,7 @@ function TaskPage({ run, task, controls, again }: Props) {
         </Told>
         <TaskWays run={run} task={task} onDone={again} />
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          {done && (
+          {done && changed && (
             <Button size="sm" variant="outline" onClick={() => see()}>
               See its changes
             </Button>

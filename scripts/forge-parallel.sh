@@ -1088,6 +1088,10 @@ PY
     note "         so those edits will NOT be visible to any dwarf. Commit or stash first"
     note "         if the tasks depend on them."
   fi
+  # What a commit hook checks goes unchecked, so it is said while there is still time to add it to the checks.
+  local hooks=""
+  [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || hooks="$(forge_commit_hooks "$REPO" | awk '{ printf "%s%s", sep, $0; sep = ", " }')"
+  [ -z "$hooks" ] || note "'$REPO' has commit hooks ($hooks). forge's own commits do not run them: what they check belongs in the check command (--verify)"
 
   # --- jev: plan-time gates ------------------------------------------------------
   # Prompt adequacy and drift: warnings about the task text and its declared files. Drift
@@ -1875,9 +1879,9 @@ run_worktree_setup() { # run_worktree_setup <plan> <repo> <wt> <tdir> <id>
 
 add_task_worktree() { # add_task_worktree <repo> <wt> <br> <base>: on <br> when it exists, else a new <br> at <base>
   if (cd "$1" && git rev-parse --verify --quiet "$3" >/dev/null 2>&1); then
-    (cd "$1" && git worktree add "$2" "$3")
+    forge_worktree_add "$1" "$2" "$3"
   else
-    (cd "$1" && git worktree add -b "$3" "$2" "$4")
+    forge_worktree_add "$1" "$2" -b "$3" "$4"
   fi
 }
 
@@ -2595,10 +2599,11 @@ do_task_body() (
       [ -z "$owned" ] || note "$id: another task of this run declares some of them, so its merge may conflict: $owned"
     fi
 
-    (cd "$wt" && git -c user.name=forge -c user.email=forge@local \
-        commit --allow-empty -q -m "forge($id) attempt $attempt: $(field "$T" "$id" title)$([ "$is_script" != 1 ] || echo ' (script)')$([ "$is_split" != 1 ] || echo ' (subtasks)')") >/dev/null 2>&1 || {
-      echo ERROR > "$tdir/status"; return 1;
+    (cd "$wt" && forge_git -c user.name=forge -c user.email=forge@local \
+        commit --allow-empty -q -m "forge($id) attempt $attempt: $(field "$T" "$id" title)$([ "$is_script" != 1 ] || echo ' (script)')$([ "$is_split" != 1 ] || echo ' (subtasks)')") >"$tdir/commit.out" 2>&1 || {
+      echo ERROR > "$tdir/status"; note "$id: git did not commit its work — see $tdir/commit.out"; return 1;
     }
+    rm -f "$tdir/commit.out"
     reviewed="$(git -C "$wt" rev-parse HEAD)" || return 1
     git -C "$wt" diff --binary "$base" "$reviewed" -- . ':(exclude).forge' > "$tdir/committed.diff" || return 1
     if ! cmp -s "$tdir/changes.diff" "$tdir/committed.diff" ||
@@ -2987,7 +2992,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
     forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=INVALIDATED --set reason=task-moved
     return 1
   fi
-  if (cd "$int_wt" && git merge --no-ff -m "forge: merge $id" "$reviewed" >/dev/null 2>&1); then
+  if forge_merge "$int_wt" --no-ff -m "forge: merge $id" "$reviewed" >"$tdir/merge.out" 2>&1; then
     local integration
     integration="$(git -C "$int_wt" rev-parse HEAD)"
     printf '%s\n' "$integration" > "$PLAN/accepted.integration"
@@ -3007,6 +3012,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
   # below erases it, so it is kept first.
   (cd "$int_wt" && git diff --name-only --diff-filter=U) > "$tdir/conflict.files" 2>/dev/null
   (cd "$int_wt" && git merge --abort >/dev/null 2>&1)
+  [ -s "$tdir/conflict.files" ] || note "$id: git did not merge it, and no file conflicts — see $tdir/merge.out"
   echo CONFLICT > "$PLAN/tasks/$id/status"
   forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=CONFLICT --set commit="$reviewed" \
     --set conflicts="$(tr '\n' ' ' 2>/dev/null < "$tdir/conflict.files")"
@@ -4108,7 +4114,7 @@ do_run() {
     git -C "$REPO" rev-parse "$int_start" > "$PLAN/integration.base"
   fi
   if [ ! -d "$int_wt" ]; then
-    (cd "$REPO" && git worktree add "$int_wt" "$int_br" >/dev/null 2>&1) \
+    forge_worktree_add "$REPO" "$int_wt" "$int_br" >/dev/null 2>&1 \
       || die "could not create integration worktree" 3
     forge_worktree_event created "$PLAN" "$REPO" "$int_wt" "$int_br" integration
     # The integration worktree is where a merged result gets validated, so it needs
@@ -4397,8 +4403,21 @@ do_verify() {
     case "$(task_status "$PLAN" "$lid")" in PENDING|BLOCKED|RUNNING) left="${left:+$left }$lid" ;; esac
   done
   [ -z "$left" ] || note "tasks still to run ($left): this verifies the integration branch as it is now, without them"
-  local rc=0
-  verify_result "$PLAN" "$int_wt" "$PLAN" || rc=$?
+  # As the checks of a run: a stop (Ctrl-C, `forge control stop --now`) ends the command with all it started, and the
+  # result says INTERRUPTED. Without a word there the plan reads as one whose checks never ran.
+  local rc=0 run_rc=0 verify_job="" verify_stop=0
+  FORGE_RUN_STOPPABLE=1
+  trap 'verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' TERM INT
+  ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
+  verify_job=$!
+  [ "$verify_stop" = 1 ] && kill -TERM "$verify_job" 2>/dev/null
+  run_wait "$verify_job"; rc=$run_rc
+  trap - TERM INT
+  if [ "$verify_stop" = 1 ] && [ "$rc" != 0 ]; then
+    rc=130
+    # A stop that killed the job before its own handler was set left no word.
+    [ -s "$PLAN/verification.status" ] || verify_mark_interrupted "$PLAN"
+  fi
   write_results "$PLAN"
   report_verify_notes "$PLAN"
   echo "verification of $(git -C "$int_wt" rev-parse --short HEAD 2>/dev/null): $(cat "$PLAN/verification.status" 2>/dev/null || echo UNVERIFIED)"
@@ -4407,9 +4426,10 @@ do_verify() {
 
 # --- integrate ----------------------------------------------------------------
 # How an integrate stands, for whoever looks at the run later (forge-ui, the dashboard app): integrate.result
-# in its folder, key=value lines. state: trying, then one of conflict (conflict.files lists where), checks (the
-# combined work failed its verification), review (the final review stopped it), moved (your branch or working
-# tree changed meanwhile) or merged, with the commit your branch is at. target is the run's own commit it takes in.
+# in its folder, key=value lines. state: trying, then one of conflict (conflict.files lists where), refused (git did
+# not make the merge for another reason, such as a signature it could not make: merge.log), checks (the combined
+# work failed its verification), review (the final review stopped it), moved (your branch or working tree changed
+# meanwhile) or merged, with the commit your branch is at. target is the run's own commit it takes in.
 # The one that merged is kept as `integrated` in the plan too: while its target is the commit the run accepted, all
 # of the run's work is in that branch.
 integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent> <target> [<commit>]
@@ -4418,6 +4438,23 @@ integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent
     note "could not record how the integrate stands in $1"
   [ "$2" != merged ] || { cp "$1/integrate.result" "$PLAN/.integrated.tmp" 2>/dev/null &&
     mv -f "$PLAN/.integrated.tmp" "$PLAN/integrated" 2>/dev/null; } || note "could not record in $PLAN that the run is integrated"
+}
+
+# The last step: the user's branch goes forward to the merged work. A git that holds the repository's index (an editor
+# that looks at it, another run that is taken in) is waited for, up to 5 s; what git says of a failure is added to the log.
+integrate_forward() { # integrate_forward <repo> <commit it is at> <commit it goes to> <log>
+  local lock said n=0
+  lock="$(git -C "$1" rev-parse --git-path index.lock)"
+  case "$lock" in /*|[A-Za-z]:*) ;; *) lock="$1/$lock" ;; esac
+  until said="$(git -C "$1" merge --ff-only "$3" 2>&1)"; do
+    if [ ! -e "$lock" ] || [ "$n" -ge 20 ] || [ "$(git -C "$1" rev-parse HEAD)" != "$2" ]; then
+      printf '%s\n' "$said" | tee -a "$4" >&2
+      [ ! -e "$lock" ] || echo "another git program is at work in $1, or one broke off there: when none runs, remove $lock" | tee -a "$4" >&2
+      return 1
+    fi
+    n=$((n + 1)); sleep 0.25
+  done
+  printf '%s\n' "$said"
 }
 
 do_integrate() {
@@ -4449,11 +4486,17 @@ $(printf '%s\n' "$dirty" | head -10)"
   [ ! -s "$PLAN/after" ] || echo "this brings plans $(plans_chain_names "$PLAN")"
   out="$PLAN/integrate-$(date +%s)-$$"; mkdir -p "$out"
   candidate="$(cat "$PLAN/wt_root")/_candidate-$$"
-  git -C "$REPO" worktree add --detach "$candidate" "$parent" > "$out/setup.log" 2>&1 || return 3
+  forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 || return 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
   integrate_record "$out" trying "$cur" "$parent" "$target"
-  if ! git -C "$candidate" merge --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+  # This merge is the user's, on their own branch: signed when they sign their commits.
+  local sign=(); [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || sign=(-S)
+  if ! forge_merge "$candidate" ${sign[@]+"${sign[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
     git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
+    if [ ! -s "$out/conflict.files" ]; then
+      integrate_record "$out" refused "$cur" "$parent" "$target"
+      note "git did not make the merge, though no file conflicts; your branch is as it was. Inspect $candidate and $out/merge.log"; return 6
+    fi
     integrate_record "$out" conflict "$cur" "$parent" "$target"
     forge_dataset_event integrate_conflict --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
       --set target="$target" --set conflicts="$(git -C "$candidate" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')" \
@@ -4490,7 +4533,14 @@ $(printf '%s\n' "$dirty" | head -10)"
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
     [ -z "$(user_tree_changes "$REPO")" ] || {
       integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
-  git -C "$REPO" merge --ff-only "$candidate_sha" || { integrate_record "$out" moved "$cur" "$parent" "$target"; return 6; }
+  : > "$out/merging"   # from here on `forge control stop --now` leaves it alone
+  if ! integrate_forward "$REPO" "$parent" "$candidate_sha" "$out/merge.log"; then
+    if [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ]; then
+      integrate_record "$out" refused "$cur" "$parent" "$target"
+      note "git did not move $cur to the merged work; your branch is as it was. Inspect $candidate and $out/merge.log"
+    else integrate_record "$out" moved "$cur" "$parent" "$target"; fi
+    return 6
+  fi
   integrate_record "$out" merged "$cur" "$parent" "$target" "$candidate_sha"
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
