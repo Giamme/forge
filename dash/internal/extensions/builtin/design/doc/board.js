@@ -332,12 +332,14 @@ export class Board {
   // look reads the folder: its files, where they load from, and what is new in those wanted.
   async look(wanted) {
     const { entries } = await this.bridge.files.list({ ...at(this.name), deep: true })
-    const known = entries.find((entry) => entry.href?.endsWith(`/${entry.path}`))
+    const known = entries.find((entry) => entry.href)
     const files = entries.filter((entry) => !entry.dir).map((entry) => ({ ...entry, path: entry.path.slice(this.name.length + 1) }))
     const reads = files.filter((file) => TEXT.test(file.path) && wanted(file.path) && this.seen.get(file.path) !== stamp(file))
     const news = []
     for (let i = 0; i < reads.length; i += AT_ONCE) news.push(...(await Promise.all(reads.slice(i, i + AT_ONCE).map(async (file) => ({ file, text: await this.fetch(file.path) })))))
-    return { files, base: known?.href.slice(0, -known.path.length), news }
+    // Where they load from is what stands before the parts of a path: an address says each part in its own way.
+    const base = known?.href.split('/').slice(0, -known.path.split('/').length).map((part) => `${part}/`).join('')
+    return { files, base, news }
   }
 
   // meet brings into the board what somebody else wrote in a file. What the board changed there meanwhile
