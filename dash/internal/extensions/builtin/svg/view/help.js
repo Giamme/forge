@@ -1,4 +1,5 @@
 // help.js: every key of the canvas, in a dialog.
+import { caps } from '../~kit/controls.js'
 import { html, render } from '../~kit/html.js'
 import { COMMANDS, TOOLS } from './commands.js'
 
@@ -24,7 +25,7 @@ export function openHelp() {
   const dialog = document.createElement('dialog')
   dialog.className = 'help'
   dialog.setAttribute('aria-label', 'The keys')
-  const row = (keys, title) => html`<div><dt>${keys.split(' ').map((key) => html`<kbd>${SHORT[key] ?? key}</kbd>`)}</dt><dd>${title}</dd></div>`
+  const row = (keys, title) => html`<div><dt>${caps(keys).map((key) => html`<kbd>${SHORT[key] ?? key}</kbd>`)}</dt><dd>${title}</dd></div>`
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
       <div class="fd-scroll"><div class="columns">

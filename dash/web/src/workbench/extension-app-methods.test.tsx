@@ -282,6 +282,18 @@ describe('the app’s menus and dialogs, for a frame', () => {
     p.close()
   })
 
+  it.each([['Linux x86_64', 'DuplicateCtrl D'], ['MacIntel', 'Duplicate⌘D']])('write the keys of its menu as they are on %s', async (platform, shown) => {
+    const on = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    const p = page(canvas(), 'mk')
+    const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'dup', title: 'Duplicate', keys: 'Ctrl D' }] })
+    const entry = await screen.findByRole('menuitem', { name: /Duplicate/ })
+    expect(entry).toHaveTextContent(shown)
+    fireEvent.click(entry)
+    await answer()
+    p.close()
+    on.mockRestore()
+  })
+
   it('have the keyboard back from their menu, also once a press beside it has taken it to the page', async () => {
     const p = page(canvas(), 'm3')
     const focused = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
