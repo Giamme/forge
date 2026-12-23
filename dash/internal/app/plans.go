@@ -12,15 +12,17 @@ import (
 	"sync"
 
 	"github.com/Giamme/forge/dash/internal/forgefind"
+	"github.com/Giamme/forge/dash/internal/notify"
 	"github.com/Giamme/forge/dash/internal/plans"
 	"github.com/Giamme/forge/dash/internal/server"
 )
 
 // planManager is New run's side of the app (E13): the plans it started, kept in the state folder, and
-// what `forge run show` says of each.
+// what `forge run show` says of each. The bell tells of a planning that came to no plan.
 func planManager(found forgefind.Result, stateDir string, hub *server.Hub, fetch func(context.Context, string) ([]byte, error),
-	logger *log.Logger) *plans.Manager {
-	opts := plans.Options{Locate: locateRun(fetch), Publish: hub.Publish}
+	center *notify.Center, logger *log.Logger) *plans.Manager {
+	opts := plans.Options{Locate: locateRun(fetch), Publish: hub.Publish, Gone: center.PlanGone,
+		NoPlan: func(failed plans.Failed) { center.NoPlan(notify.Planning(failed)) }}
 	if stateDir != "" {
 		opts.File = filepath.Join(stateDir, "plans.json")
 	}

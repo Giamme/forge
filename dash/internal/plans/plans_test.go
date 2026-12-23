@@ -465,3 +465,122 @@ func TestABrokenListOfPlansGoesAsideAndTheAppStarts(t *testing.T) {
 		t.Fatalf("after it: %v, %q", got, note)
 	}
 }
+
+// A planning ends in the background, and forge's run list has none of it when no plan came: the app watches for it.
+func TestAPlanningThatEndsWithoutAPlanIsToldOnce(t *testing.T) {
+	base := t.TempDir()
+	file := filepath.Join(base, "state", "plans.json")
+	clock := time.Now().Truncate(time.Second)
+	forge := &fakeForge{states: map[string]string{}}
+	var told []Failed
+	var gone []string
+	seen := &topics{counts: map[string]int{}}
+	open := func() *Manager {
+		m, _ := New(Options{File: file, Show: forge.show, Publish: seen.publish, Now: func() time.Time { return clock },
+			NoPlan: func(f Failed) { told = append(told, f) }, Gone: func(key string) { gone = append(gone, key) }})
+		return m
+	}
+	m := open()
+	asked := map[string]time.Time{}
+	pass := func(d time.Duration) {
+		clock = clock.Add(d)
+		m.follow(context.Background(), asked)
+	}
+	is := func(dir, state, text string) {
+		body, _ := json.Marshal(map[string]any{"plan_dir": dir, "state": state, "goal": "Orders", "repo": "/src/shop", "failure": map[string]any{"text": text}})
+		forge.states[dir] = string(body)
+	}
+	done := func(dir, name string, at time.Time) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("4\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bad, good, killed := mkdir(t, base, "bad"), mkdir(t, base, "good"), mkdir(t, base, "killed")
+	for _, dir := range []string{bad, good, killed} {
+		is(dir, "planning", "")
+		m.Remember(dir)
+	}
+	pass(followEvery)
+	pass(followEvery)
+	if len(forge.asked) != 3 || len(told) != 0 {
+		t.Fatalf("each is asked about once while it goes on: %v, %+v", forge.asked, told)
+	}
+
+	// forge writes that two of them ended.
+	is(bad, "failed", "Claude's usage limit is reached.")
+	is(good, "waiting", "")
+	done(bad, "plan.done", clock)
+	done(good, "plan.done", clock)
+	news := seen.count(Topic)
+	pass(followEvery)
+	want := Failed{Key: Key(bad), Goal: "Orders", Repo: "/src/shop", Why: "Claude's usage limit is reached.", At: clock.Add(-followEvery)}
+	if len(told) != 1 || !told[0].At.Equal(want.At) || told[0].Key != want.Key || told[0].Goal != want.Goal || told[0].Repo != want.Repo || told[0].Why != want.Why {
+		t.Fatalf("told %+v, want %+v", told, want)
+	}
+	if seen.count(Topic) != news+2 || len(forge.asked) != 5 {
+		t.Errorf("the pages read the two again: %d times, %v", seen.count(Topic)-news, forge.asked)
+	}
+
+	// Something ended the third, and nothing says so: forge is asked after a while. Its log says when.
+	is(killed, "stopped", "The planning was stopped.")
+	done(killed, "plan.log", clock)
+	last := clock
+	pass(askEvery / 3)
+	if len(told) != 1 {
+		t.Fatalf("asked too often: %+v", told)
+	}
+	pass(askEvery)
+	if len(told) != 2 || told[1].Key != Key(killed) || !told[1].At.Equal(last) {
+		t.Fatalf("%+v", told)
+	}
+
+	// Nothing is told twice, not by an app that starts again either.
+	m = open()
+	asked = map[string]time.Time{}
+	n := len(forge.asked)
+	pass(time.Hour)
+	if len(told) != 2 || len(forge.asked) != n {
+		t.Fatalf("again: %+v, %v", told, forge.asked[n:])
+	}
+
+	// One that failed days ago, while the app was closed, is no news any more. An hour ago is.
+	old, late := mkdir(t, base, "old"), mkdir(t, base, "late")
+	for dir, ago := range map[string]time.Duration{old: 25 * time.Hour, late: time.Hour} {
+		is(dir, "failed", "No.")
+		done(dir, "plan.done", clock.Add(-ago))
+		m.Remember(dir)
+	}
+	pass(followEvery)
+	if len(told) != 3 || told[2].Key != Key(late) {
+		t.Fatalf("%+v", told)
+	}
+
+	// Another plan takes the place of the one that failed: whoever told of it hears that it went.
+	if err := os.RemoveAll(bad); err != nil {
+		t.Fatal(err)
+	}
+	again := mkdir(t, base, "again")
+	body, _ := json.Marshal(map[string]string{"plan_dir": again, "state": "planning"})
+	m.Ended("run.plan", "", command.State{State: command.Done, Output: []command.Segment{{Stream: "out", Text: string(body)}}})
+	if len(gone) != 1 || gone[0] != Key(bad) {
+		t.Fatalf("gone %v, want %s", gone, Key(bad))
+	}
+}
+
+func TestFollowEndsWithTheApp(t *testing.T) {
+	m, _ := newManager(t, "", &fakeForge{}, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	over := make(chan struct{})
+	go func() { m.Follow(ctx); close(over) }()
+	cancel()
+	select {
+	case <-over:
+	case <-time.After(10 * time.Second):
+		t.Fatal("it goes on after its app")
+	}
+}
