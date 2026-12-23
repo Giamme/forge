@@ -5,6 +5,7 @@ import { Studio as Imagine } from '../../../extensions/imagine/view/studio.js'
 import { Studio as Model } from '../../../extensions/model/view/studio.js'
 import { lines } from '../../../extensions/speak/doc/script.js'
 import { Studio as Speak } from '../../../extensions/speak/view/studio.js'
+import { Studio as Architecture } from '../../../internal/extensions/builtin/architecture/view/studio.js'
 import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.js'
 import { stepsKey } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { Studio as Design } from '../../../internal/extensions/builtin/design/view/studio.js'
@@ -85,6 +86,17 @@ const STUDIOS = {
       const board = await studio.open('tea')
       board.change('Move it', 'You', (draft) => draft.set(board.frames[0].id, { x: 700 }))
       return 'design/boards/tea/board.json'
+    },
+  },
+  Architecture: {
+    make: () => fakeBridge({ 'docs/architecture/map.json': '{"forge_architecture":1,"about":"A shop"}\n' }, { rooted: true }),
+    studio({ bridge }) {
+      const studio = new Architecture({ ...bridge, act: async () => ({ code: 128, stdout: '', stderr: 'fatal: not a git repository' }) }, { paint: () => {} })
+      return { start: (project) => studio.open(project), say: (...of) => studio.say(...of) }
+    },
+    async begin(studio) {
+      studio.say('Say what it is', [[['about'], 'A shop for tea']])
+      return 'docs/architecture/map.json'
     },
   },
 }

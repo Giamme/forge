@@ -461,7 +461,7 @@ const tell = soon(() => {
 // at says it.
 const pickedSoon = soon(() => {
   const { project } = studio
-  if (project && studio.atlas && visible) once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: openNow(studio, map.here) }, forge.store.set)
+  if (project && studio.atlas && visible) once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: openNow(studio, map.here) }, forge.for(project).store.set)
 }, 300)
 
 const run = (id) => {
@@ -528,9 +528,10 @@ for (const key of sides) {
 // ended tells of the last run that went against the architecture, once, with a key that goes there (background.js).
 const ended = () => studio.attempt(async () => {
   if (scoped || !visible || !studio.atlas) return
-  const { value } = await forge.store.get({ key: 'ended', scope: 'project' })
+  const { store } = forge.for(studio.project)
+  const { value } = await store.get({ key: 'ended', scope: 'project' })
   if (!value?.run) return
-  await forge.store.remove({ key: 'ended', scope: 'project' })
+  await store.remove({ key: 'ended', scope: 'project' })
   if (studio.compare?.run !== value.run) theirs.offer(value.title, { run: value.run }, 'rocket')
 })
 
