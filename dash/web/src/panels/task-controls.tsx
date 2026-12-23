@@ -303,8 +303,8 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
               </div>
               <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                 {one.spec && <Spec spec={one.spec} />}
-                {read('Its session', one.dwarf, `The session of ${name}`)}
-                {read('Its review', one.qa, `The review of ${name}`)}
+                {read('Its session', one.dwarf, `Its session, ${name}`)}
+                {read('Its review', one.qa, `Its review, ${name}`)}
               </div>
             </div>
           </li>

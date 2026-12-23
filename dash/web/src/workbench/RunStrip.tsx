@@ -94,7 +94,10 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
         )}
       </div>
       <Stages at={at} atWork={atWork && !paused} />
-      <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
+      {/* A screen reader says it when the run asks something, stops or ends. */}
+      <div aria-live="polite" className="empty:-mt-3">
+        <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
+      </div>
     </section>
   )
 }

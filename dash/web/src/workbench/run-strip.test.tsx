@@ -28,6 +28,23 @@ describe('RunStrip', () => {
     expect(items[3]).toHaveAttribute('aria-current', 'step')
   })
 
+  it('lets a screen reader say it when a run at work stops, but not each second of it', async () => {
+    const h = await renderPanel(<RunStrip runKey="k1" />)
+    const says = (status: string, over: object) => {
+      const run = { key: 'k1', counts: { [status]: 1 }, task_count: 1, ...over }
+      h.send('runs', { runs: [runSummary(run)] })
+      h.send('run:k1', runDetail({ ...run, tasks: [task({ id: 'cart', status, verdict: null })] } as never))
+    }
+    says('RUNNING', { at_work: { command: 'run', at: Date.now() / 1000 } })
+    await screen.findByText('Running', { selector: 'span:not(.sr-only)' })
+    const live = document.querySelector('[data-slot=run-strip] > [aria-live=polite]')!
+    expect(live).toBeEmptyDOMElement()
+    says('FAIL', { at_work: undefined })
+    const said = await within(live as HTMLElement).findByText(/cart failed/)
+    expect(said.closest('[aria-live]')).toBe(live)
+    for (const time of live.querySelectorAll('p > span')) expect(time).toHaveAttribute('aria-live', 'off')
+  })
+
   it('says Shipped is done once the work is in your branch, for it is the end of the way', async () => {
     const passed = { task_count: 2, counts: { MERGED: 2 }, final_review: 'PASS', final_review_outdated: false, verification_status: 'PASS' } as const
     const before = await stages(passed)

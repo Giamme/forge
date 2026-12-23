@@ -192,7 +192,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       header: 'Dwarf',
       accessorFn: (row) => row.task?.dwarf ?? row.node?.model ?? '',
       cell: ({ getValue }) => modelSpec(getValue() as string),
-      size: 136,
+      size: 148,
       meta: { title: 'Dwarf, who does the work', filter: 'select', drop: 3 },
     },
     {
@@ -200,7 +200,7 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       header: 'Reviewer',
       accessorFn: (row) => row.task?.qa ?? '',
       cell: ({ getValue }) => modelSpec(getValue() as string),
-      size: 136,
+      size: 148,
       meta: { title: 'Reviewer, who reads the work', filter: 'select', drop: 5 },
     },
     says.tries && {

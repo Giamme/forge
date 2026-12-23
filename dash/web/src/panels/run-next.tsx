@@ -75,6 +75,15 @@ export function NextToCome() {
   )
 }
 
+// Since is a time beside the sentence. A screen reader that says the sentence does not say each second of it.
+function Since({ children }: { children: ReactNode }) {
+  return (
+    <span aria-live="off" className="ml-2 mono-meta text-muted-foreground">
+      {children}
+    </span>
+  )
+}
+
 // NextWords is what comes next in words: the sentence, small under it where it comes from, why, and the last words of
 // what broke.
 export function NextWords({ next, now, small, className }: { next: Next; now: number; small?: ReactNode; className?: string }) {
@@ -84,8 +93,8 @@ export function NextWords({ next, now, small, className }: { next: Next; now: nu
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <p className="m-0 text-panel text-ink-strong">
           {next.text}
-          {next.since ? <span className="ml-2 mono-meta text-muted-foreground">{duration(now - next.since)}</span> : null}
-          {next.tried ? <span className="ml-2 mono-meta text-muted-foreground">tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</span> : null}
+          {next.since ? <Since>{duration(now - next.since)}</Since> : null}
+          {next.tried ? <Since>tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</Since> : null}
         </p>
         {small}
         {next.why && <p className="m-0 max-w-[84ch] text-body text-ink-2">{next.why}</p>}
