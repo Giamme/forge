@@ -1,0 +1,152 @@
+// Profiles: what can be done to a model profile, from the list and its sheet: made the default or none, copied, and,
+// when it is one of yours, changed or deleted, with Undo. Each asks first, with the `forge config profile` command.
+import { cleanup, fireEvent, render as mount, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Toaster } from '@/components/ui/toast'
+import { forgetSharedScan } from '@/lib/model-scan'
+import type { Profile } from '@/lib/setup'
+import { FakeWebSocket } from '@/test/fakes'
+import { SCAN } from '@/test/models'
+import { renderPanel, type PanelHarness } from '@/test/panel'
+import ProfilesPanel from './profiles'
+
+afterEach(() => {
+  cleanup()
+  forgetSharedScan()
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
+})
+
+const OWN = { routing: { dwarf: { low: ['opus:low'], high: ['opus:high'] }, planner: 'opus:high', escalate_after: 2 }, policy: { retry_failed: 2, timeout: 900 } }
+const profiles = (over: Partial<Profile> = {}): Profile[] => [
+  { name: 'balanced', level: 'builtin', default: false, body: { source: '#86', routing: { dwarf: { any: ['opus:high'] }, planner: 'opus:high' } } },
+  { name: 'mine', level: 'user', default: true, body: OWN, ...over },
+]
+const setup = (list: Profile[]) => ({
+  setup: { answers: {}, done: true },
+  profiles: { default: { name: list.find((p) => p.default)?.name ?? null, level: 'user' }, profiles: list },
+  models: SCAN,
+})
+
+async function render(list = profiles()) {
+  const m = await renderPanel(<ProfilesPanel />, {
+    routes: {
+      '/app/setup': setup(list),
+      '/app/models': SCAN,
+      'POST /app/commands': (body: { kind: string }) => ({ id: 'c1', kind: body.kind, state: 'prepared', line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 }),
+      'POST /app/commands/c1/run': { id: 'c1', kind: 'x', state: 'running', line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 },
+    },
+  })
+  await screen.findByRole('row', { name: /^mine/ })
+  return m
+}
+const posted = (m: PanelHarness): unknown[] => m.fetch.mock.calls.filter(([p, init]) => p === '/app/commands' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+async function menu(of: string) {
+  fireEvent.click(screen.getByRole('button', { name: `More for ${of}` }))
+  await screen.findByRole('menu')
+  return screen.getAllByRole('menuitem').map((item) => item.textContent)
+}
+const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }))
+
+describe('profiles', () => {
+  it('shows the models for any difficulty under each', async () => {
+    await render()
+    const row = screen.getByRole('row', { name: /^balanced/ })
+    expect(within(row).getAllByRole('button', { name: 'opus:high' })).toHaveLength(4) // three difficulties, and the planner
+  })
+
+  it('offers a copy of a profile of forge, and more for one of yours', async () => {
+    await render()
+    expect(await menu('balanced')).toEqual(['Copy and change'])
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(await menu('mine')).toEqual(['Edit', 'Copy', 'Go without a default', 'Delete'])
+  })
+
+  it('goes without a default', async () => {
+    const m = await render()
+    await menu('mine')
+    choose('Go without a default')
+    expect(await screen.findByText('Go without a default profile?')).toBeInTheDocument()
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.use', none: true }]))
+  })
+
+  it('changes one of yours, and keeps what the sheet does not show', async () => {
+    const m = await render()
+    await menu('mine')
+    choose('Edit')
+    const sheet = within(await screen.findByRole('dialog', { name: 'Edit mine' }))
+    expect(sheet.queryByRole('textbox', { name: 'Name' })).toBeNull()
+    expect(sheet.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(sheet.getByText('Nothing is changed yet.')).toBeInTheDocument()
+    expect(sheet.getByRole('combobox', { name: 'Tried again by itself' })).toHaveValue('2')
+    fireEvent.change(sheet.getByRole('combobox', { name: 'What holds it back' }), { target: { value: 'P1' } })
+    fireEvent.click(sheet.getByRole('button', { name: 'Remove opus from Implementer, low tasks' }))
+    fireEvent.click(sheet.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Save mine?')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(posted(m)).toEqual([
+        {
+          kind: 'profile.edit',
+          name: 'mine',
+          body: { routing: { dwarf: { high: ['opus:high'] }, planner: 'opus:high', escalate_after: 2 }, policy: { retry_failed: 2, timeout: 900, qa_threshold: 'P1' } },
+        },
+      ]),
+    )
+  })
+
+  it('keeps what is written until it is saved or given up', async () => {
+    await render()
+    const write = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'New profile' }))
+      return within(await screen.findByRole('dialog', { name: 'New profile' }))
+    }
+    let sheet = await write()
+    expect(sheet.getByRole('combobox', { name: 'Start from' })).toHaveValue('mine') // the default one
+    fireEvent.change(sheet.getByRole('combobox', { name: 'Start from' }), { target: { value: 'balanced' } })
+    fireEvent.change(sheet.getByRole('textbox', { name: 'Name' }), { target: { value: 'night' } })
+    fireEvent.keyDown(sheet.getByRole('textbox', { name: 'Name' }), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    sheet = await write()
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('night')
+    expect(sheet.getByRole('combobox', { name: 'Start from' })).toHaveValue('balanced')
+    fireEvent.click(sheet.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    sheet = await write()
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('')
+  })
+
+  it('copies one under a free name', async () => {
+    await render()
+    await menu('balanced')
+    choose('Copy and change')
+    const sheet = within(await screen.findByRole('dialog', { name: 'New profile' }))
+    expect(sheet.getByRole('textbox', { name: 'Name' })).toHaveValue('balanced-2')
+    expect(sheet.getByRole('combobox', { name: 'Start from' })).toHaveValue('balanced')
+    expect(sheet.getByRole('button', { name: 'Create profile' })).toBeEnabled()
+  })
+
+  it('deletes one of yours, says what that means for the default, and brings it back', async () => {
+    mount(<Toaster>{null}</Toaster>)
+    const m = await render()
+    await menu('mine')
+    choose('Delete')
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('It is the default: until another is, each run names its models.')
+    await waitFor(() => expect(posted(m)).toEqual([{ kind: 'profile.rm', name: 'mine' }]))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    m.event('command:c1', { id: 'c1', kind: 'profile.rm', state: 'done', exit: 0, line: 'x', copy: 'x', output: [], prepared: 1, timeout: 60 })
+    expect(await screen.findByText('The profile mine is deleted')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('Undo'))
+    expect(await screen.findByText('Bring mine back?')).toBeInTheDocument()
+    await waitFor(() => expect(posted(m)).toHaveLength(2))
+    expect(posted(m)[1]).toEqual({ kind: 'profile.create', name: 'mine', body: OWN })
+  })
+
+  it('says that the one of forge takes the place of a copy with its name', async () => {
+    await render(profiles({ name: 'mine', shadowed: ['builtin'], default: false }))
+    await menu('mine')
+    choose('Delete')
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent("forge's own mine takes its place.")
+  })
+})

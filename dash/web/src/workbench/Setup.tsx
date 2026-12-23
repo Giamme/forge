@@ -15,14 +15,16 @@ import { PICKED_KEY, scanHarnesses, skillNeedsLink, SKILL_WORDS, useHarnesses, t
 import { useRuns } from '@/lib/live'
 import { useModels, useSharedScan } from '@/lib/model-scan'
 import { usePrefsStore } from '@/lib/prefs'
-import { SETUP_DONE_KEY, useProfileUse, useSetup, type Setup } from '@/lib/setup'
+import { SETUP_DONE_KEY, useSetup, type Profile, type Setup } from '@/lib/setup'
 import { shortPath } from '@/lib/short-path'
 import { TOUR_DUE } from './tour'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { HarnessLamp } from '@/panels/harness-parts'
 import { AvailableModels } from '@/panels/available-models'
-import { NewProfile, ProfilesTable } from '@/panels/profile-parts'
+import { ProfilesTable } from '@/panels/profile-parts'
+import { ProfileSheet } from '@/panels/profile-sheet'
+import { useProfiles } from '@/panels/use-profiles'
 import { linkAsk } from '@/panels/harness-logic'
 import { useCommands } from './context'
 import { WindowControls } from './WindowControls'
@@ -236,11 +238,13 @@ function HarnessTable({ report, onLink, onSee }: { report: Report; onLink: () =>
   )
 }
 
+const NO_PROFILE: Profile[] = []
+
 function ModelStep() {
   const setup = useSetup()
   const current = setup.value?.profiles.default?.name ?? null
-  const profiles = setup.value?.profiles.profiles ?? []
-  const use = useProfileUse(() => setup.again())
+  const profiles = setup.value?.profiles.profiles ?? NO_PROFILE
+  const { actions, create, sheet } = useProfiles(profiles, current, setup.again)
   const models = useModels()
   const scan = useSharedScan(setup.value?.models)
   return (
@@ -267,9 +271,13 @@ function ModelStep() {
             <span className="text-[15px] font-semibold text-ink-strong">Profiles</span>
             <span className="text-[12px] text-muted-foreground">Make your own from the models above, or use one of these.</span>
             <span className="flex-1" />
-            <NewProfile profiles={profiles} current={current} scan={scan} onCreated={() => setup.again()} />
+            <Button size="sm" variant="outline" onClick={create}>
+              <Icon name="plus" size={13} />
+              New profile
+            </Button>
           </div>
-          <ProfilesTable profiles={profiles} current={current} scan={scan} onUse={use} />
+          <ProfilesTable profiles={profiles} current={current} scan={scan} actions={actions} />
+          <ProfileSheet {...sheet} profiles={profiles} scan={scan} />
         </Module>
       )}
       {setup.value && <SetupFacts setup={setup.value} />}

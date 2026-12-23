@@ -255,7 +255,10 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"handoff.note","run":"solo1","text":"back after\tlunch"}`,
 			`forge handoff note /work/runs/solo 'back after lunch' --actor ui`},
 		{`{"kind":"profile.use","name":"lite"}`, `forge config profile use lite`},
+		{`{"kind":"profile.use","none":true}`, `forge config profile use --none`},
 		{`{"kind":"profile.create","name":"mine","body":{"routing":{"planner":"opus:high"}}}`, `forge config profile create mine --file -`},
+		{`{"kind":"profile.edit","name":"mine","body":{"routing":{"planner":"opus:high"}}}`, `forge config profile edit mine --file -`},
+		{`{"kind":"profile.rm","name":"mine"}`, `forge config profile rm mine`},
 	}
 	for _, c := range cases {
 		state := h.prepare(c.request)
@@ -308,7 +311,12 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"handoff.note","run":"p1","text":"-- later"}`:                              "cannot start with -",
 		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                 "evidence must not be empty",
 		`{"kind":"profile.use","name":"--none"}`:                                            "not a profile's name",
+		`{"kind":"profile.use"}`:                                                            "not a profile's name",
+		`{"kind":"profile.use","name":"lite","none":true}`:                                  "a name or none, not both",
 		`{"kind":"profile.use","name":"lite","run":"p1"}`:                                   `unknown field "run"`,
+		`{"kind":"profile.edit","name":"mine"}`:                                             "body must be a JSON object",
+		`{"kind":"profile.rm","name":"--repo"}`:                                             "not a profile's name",
+		`{"kind":"profile.rm","name":"mine","body":{}}`:                                     `unknown field "body"`,
 		`{"kind":"profile.create","name":"mine","body":["a"]}`:                              "body must be a JSON object",
 		`{"kind":"profile.create","name":"-x","body":{}}`:                                   "not a profile's name",
 	}

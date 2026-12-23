@@ -12,6 +12,7 @@ export interface Routing {
   dwarf?: Record<string, string[]>
   qa?: Record<string, string[]>
   planner?: string
+  final_reviewer?: string
   escalate_after?: number
 }
 
@@ -67,15 +68,25 @@ export function useSetup(): { value?: Setup; error?: string; again: () => void }
 // The difficulties, in forge's order.
 export const TIERS = ['low', 'medium', 'high'] as const
 
-// useProfileUse makes a profile the default, through `forge config profile use`, shown first.
+// useProfileUse makes a profile the default, or none (null), through `forge config profile use`, shown first.
 export function useProfileUse(again: () => void) {
   const ask = useAsk()
-  return (profile: Profile) =>
-    ask({
-      title: `Route forge's runs by ${profile.name}?`,
-      text: 'It becomes the default profile: every run uses it unless it names another. Runs at work keep theirs.',
-      action: `Use ${profile.name}`,
-      request: { kind: 'profile.use', name: profile.name },
-      onDone: again,
-    })
+  return (profile: Profile | null) =>
+    ask(
+      profile
+        ? {
+            title: `Route forge's runs by ${profile.name}?`,
+            text: 'It becomes the default profile: every run uses it unless it names another. Runs at work keep theirs.',
+            action: `Use ${profile.name}`,
+            request: { kind: 'profile.use', name: profile.name },
+            onDone: again,
+          }
+        : {
+            title: 'Go without a default profile?',
+            text: 'Each run names its profile or its models then. Runs at work keep theirs.',
+            action: 'Use none',
+            request: { kind: 'profile.use', none: true },
+            onDone: again,
+          },
+    )
 }

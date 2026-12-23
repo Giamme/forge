@@ -145,15 +145,19 @@ The first time it opens, the app shows what it found before the workbench, in th
 skip: the harnesses on this machine (forge's six agent CLIs, each one's version and whether forge's
 skill is in it), the models (every model those harnesses can run, from `forge models`, which asks the
 harnesses for their own lists the first time, and the model profile forge routes tasks by), and the
-projects forge has run in. **New profile** builds a profile of
-your own there: pick, from the models found, which one writes and which one reviews a task at each
-difficulty, and the planner; it starts from a profile you choose, keeping its retries, gates and
-budget, and is saved with `forge config profile create`. Nothing is written without the confirm
-dialog. Settings shows the setup again, and the Library keeps both under Models: **Profiles** and **On
-this machine**, which groups the models by family (opus, sol, gemini-pro...) and has a filter by
-name and by harness, **Latest only** (on by default: the newest version of each family on each
-harness), **Scan again** to ask the harnesses again, and **Update lists**, which has opencode fetch its
-list from models.dev first. The model picker of New profile has the same filter and Latest only.
+projects forge has run in. Nothing is written without the confirm dialog. Settings shows the setup again, and the
+Library keeps both lists under Models: **Profiles** and **On this machine**, which groups the models by family (opus,
+sol, gemini-pro...) and has a filter by name and by harness, **Latest only** (on by default: the newest version of each
+family on each harness), **Scan again** to ask the harnesses again, and **Update lists**, which has opencode fetch its
+list from models.dev first.
+
+**New profile** makes a model profile of your own, starting from one you choose: who writes and who reviews a task at
+each difficulty, the planner and the final reviewer, picked from the models this machine can run (the arrow keys go
+through them, Enter picks), and what happens to work that does not pass: which findings hold it back, how often a run
+tries again by itself, and after how many failed tries a stronger model takes over. The gates, the budget and the other
+policies of the one it starts from come along. In the list, **Use** makes a profile the default, and its menu copies it,
+goes without a default, and changes or deletes one of yours. Each is a `forge config profile` command, shown first, and
+a deleted profile can be brought back from the notice.
 
 After the setup, a short tour points at the bar, the sidebar, the page header and dragging with Undo,
 one card at a time; **Skip** or Esc ends it, and it does not come back by itself. **Take the tour** in

@@ -158,28 +158,70 @@ export function usableHere(spec: string, scan: ModelScan | null | undefined): bo
   return !!harness && !!scan.harnesses[harness]?.path
 }
 
+// startEffort is the effort a model is picked at.
+export function startEffort(choice: Choice): string {
+  return choice.efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : (choice.efforts[choice.efforts.length - 1] ?? '')
+}
+
+// effortsOf are the efforts the model of a spec takes here, none when it does not run here.
+export function effortsOf(spec: string, choices: Choice[]): string[] {
+  const [alias, , harness] = spec.split(':')
+  return choices.find((c) => c.alias === alias && (!harness || c.harness === harness))?.efforts ?? []
+}
+
+// withEffort is a spec at another effort.
+export function withEffort(spec: string, effort: string): string {
+  const [alias, , harness] = spec.split(':')
+  return [alias, effort, harness].filter(Boolean).join(':')
+}
+
 export type Pool = Record<(typeof TIERS)[number], string[]>
 
+// A profile as it is written on the page. The numbers and the level are as typed, '' for forge's own.
 export interface Draft {
   name: string
   from: string // the profile it started from, '' for none
   dwarf: Pool
   qa: Pool
   planner: string
+  final: string // who reviews the whole run at its end
+  blocks: string // the least severe finding that holds work back, P0 to P3
+  stronger: string // failed tries on one model before the next is stronger; 0 never
+  retries: string // how often a run takes a failed task up again by itself
 }
 
 const emptyPool = (): Pool => ({ low: [], medium: [], high: [] })
 
-function poolOf(routing: Record<string, string[]> | undefined): Pool {
+// poolOf is a role's models by difficulty. The models a profile names for any difficulty stand where it names none.
+export function poolOf(routing: Record<string, string[]> | undefined): Pool {
   const pool = emptyPool()
-  for (const tier of TIERS) pool[tier] = [...(routing?.[tier] ?? [])]
+  for (const tier of TIERS) pool[tier] = [...(routing?.[tier]?.length ? routing[tier] : (routing?.any ?? []))]
   return pool
 }
 
-// draftFrom starts a draft from a profile's routing, or empty.
+const asTyped = (value: unknown): string => (typeof value === 'number' || typeof value === 'string' ? String(value) : '')
+
+// draftFrom starts a draft from a profile, or empty.
 export function draftFrom(profile: Profile | null, name = ''): Draft {
   const routing = profile?.body?.routing
-  return { name, from: profile?.name ?? '', dwarf: poolOf(routing?.dwarf), qa: poolOf(routing?.qa), planner: routing?.planner ?? '' }
+  const policy = profile?.body?.policy
+  return {
+    name,
+    from: profile?.name ?? '',
+    dwarf: poolOf(routing?.dwarf),
+    qa: poolOf(routing?.qa),
+    planner: routing?.planner ?? '',
+    final: routing?.final_reviewer ?? '',
+    blocks: asTyped(policy?.qa_threshold),
+    stronger: asTyped(routing?.escalate_after),
+    retries: asTyped(policy?.retry_failed),
+  }
+}
+
+// copyName is a free name for a copy: balanced-2, or mine-3 for one of mine-2.
+export function copyName(name: string, taken: string[]): string {
+  const stem = name.replace(/-\d+$/, '')
+  for (let n = 2; ; n++) if (!taken.includes(`${stem}-${n}`)) return `${stem}-${n}`
 }
 
 export const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
@@ -193,20 +235,28 @@ export function problemOf(draft: Draft, taken: string[]): string | null {
   return null
 }
 
-// bodyOf is the body forge saves: the profile it started from (its policies, gates and budget kept),
-// with the routing the draft set.
+// bodyOf is the body forge saves: the profile it started from (its gates, its budget and the policies the page does not
+// show kept), with what the draft says.
 export function bodyOf(draft: Draft, base: Profile | null): Record<string, unknown> {
   const body: Record<string, unknown> = JSON.parse(JSON.stringify(base?.body ?? {}))
   delete body.source
-  const routing: Routing & Record<string, unknown> = { ...((body.routing as Routing | undefined) ?? {}) }
-  for (const role of ['dwarf', 'qa'] as const) {
-    const kept = Object.fromEntries(Object.entries(routing[role] ?? {}).filter(([tier]) => !(TIERS as readonly string[]).includes(tier)))
-    const pool = { ...kept, ...Object.fromEntries(TIERS.filter((t) => draft[role][t].length).map((t) => [t, draft[role][t]])) }
-    if (Object.keys(pool).length) routing[role] = pool
-    else delete routing[role]
+  const routing: Record<string, unknown> = { ...((body.routing as Routing | undefined) ?? {}) }
+  const policy: Record<string, unknown> = { ...((body.policy as Record<string, unknown> | undefined) ?? {}) }
+  const put = (into: Record<string, unknown>, key: string, value: unknown) => {
+    if (value === '' || value === undefined) delete into[key]
+    else into[key] = value
   }
-  if (draft.planner) routing.planner = draft.planner
-  else delete routing.planner
+  for (const role of ['dwarf', 'qa'] as const) {
+    const pool = Object.fromEntries(TIERS.filter((t) => draft[role][t].length).map((t) => [t, draft[role][t]]))
+    put(routing, role, Object.keys(pool).length ? pool : undefined)
+  }
+  put(routing, 'planner', draft.planner)
+  put(routing, 'final_reviewer', draft.final)
+  put(routing, 'escalate_after', draft.stronger && Number(draft.stronger))
+  put(policy, 'qa_threshold', draft.blocks)
+  put(policy, 'retry_failed', draft.retries && Number(draft.retries))
   body.routing = routing
+  if (Object.keys(policy).length) body.policy = policy
+  else delete body.policy
   return body
 }
