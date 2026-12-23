@@ -548,12 +548,11 @@ export function areaOf(a: Address): AreaId | null {
   return first && isAreaId(first) ? first : null
 }
 
-// placeWords names a page inside a sentence, without its item: "All runs", "another project".
-export function placeWords(r: Resolved): string {
-  if (r.params.run) return 'another run'
-  if (r.params.project) return 'another project'
-  if (r.params.workspace) return 'another workspace'
-  return r.app?.title ?? r.page.title
+// placeWords names a page inside a sentence, without its item: "All runs", "another project", or "the project" where it
+// is the one of the address that was asked for.
+export function placeWords(r: Resolved, asked: readonly string[] = []): string {
+  const kind = (['run', 'project', 'workspace'] as const).find((one) => r.params[one])
+  return kind ? `${asked.includes(r.params[kind]) ? 'the' : 'another'} ${kind}` : (r.app?.title ?? r.page.title)
 }
 
 // breadcrumb is what the page header says the user is looking at: the area, the item, the tab, each

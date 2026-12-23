@@ -12,6 +12,7 @@ import { detailOver, useDetailOver } from './detail-over'
 import { dragPictures } from './drag-picture'
 import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
+import { askBeforeClosing } from './last-moment'
 import { useNarrow } from './narrow'
 import { panelBody } from './panel-body'
 import { PanelFrame } from './PanelFrame'
@@ -139,6 +140,7 @@ export function Workbench() {
   }, [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
+  useEffect(askBeforeClosing, [])
   const root = useRef<HTMLDivElement>(null)
   useEffect(
     () =>

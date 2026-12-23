@@ -98,6 +98,10 @@ describe('addresses (Z1)', () => {
     expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing Skills instead.' }))
     m.store.go('#/nowhere')
     expect(hash()).toBe('#/home')
+    // The run is there, but not that page of it.
+    m.store.go('#/runs/k9/no-such-page')
+    expect(hash()).toBe('#/runs/k9')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing the run instead.' }))
   })
 
   it('says a run that is gone is gone, and shows the runs', () => {
@@ -435,6 +439,24 @@ describe('the placement contract', () => {
     m.store.openPanel('ext.github.issues')
     expect(hash()).toBe('#/extensions/github/issues')
     expect(m.store.hasPanel('ext.github.detail')).toBe(true)
+  })
+
+  it('keeps what the page of an extension says once another page is on, with the one that it was on', () => {
+    registry.setExtension('github', [{ panel: 'prs', title: 'Pull requests', role: 'main', icon: 'branch', closable: true, needsRun: false, summary: 'A panel.' }])
+    const m = mount({}, [], '#/extensions/github/prs')
+    const draft = () => m.api.getPanel('ext.github.prs')!.params?.state
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red' })
+    m.store.go('#/home')
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat')
+    m.store.keepState('ext:github', 'ext.github.gone', 'of a panel that is not there')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat')
+    // Now the page that is on says what is kept, and one that was left before it does not.
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red boat at dawn' })
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat on')
+    m.store.go('#/home')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat at dawn')
   })
 
   it('updates never move things: a kept page comes back as the user left it', async () => {

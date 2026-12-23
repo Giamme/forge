@@ -10,7 +10,7 @@ import { changeDesk } from '@/lib/chat-desk'
 import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { FakeWebSocket } from '@/test/fakes'
-import { renderPanel } from '@/test/panel'
+import { noDock, renderPanel } from '@/test/panel'
 import { ChatsAtWork } from './ChatsAtWork'
 import { ExtensionPanel } from './ExtensionPanel'
 import { joined } from './extension-frames'
@@ -101,7 +101,7 @@ async function open({ chats = [], one = chat(), projects = [SHOP], design = DESI
   let now = one
   const h = await renderPanel(
     <>
-      <ExtensionPanel api={api} containerApi={undefined as never} params={{}} />
+      <ExtensionPanel api={api} containerApi={noDock} params={{}} />
       <ChatsAtWork />
       <AtWork extension={KEY} />
     </>,

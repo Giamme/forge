@@ -317,7 +317,7 @@ class StartTests(FrontDoorCase):
         was, self.repo = self.repo, self.repo.rename(self.root / 'moved')
         refused = self.front('start', plan)
         self.assertEqual(refused.returncode, 3)
-        self.assertIn(f'its repository {was} is not there any more', self.state(refused)['error'])
+        self.assertIn(f'its repository {was.resolve()} is not there any more', self.state(refused)['error'])   # macOS's /var is /private/var
         self.assertFalse((plan / 'run.start').exists())
         self.assertEqual(self.show(plan)['state'], 'waiting')
         ran = self.run_script('forge-parallel.sh', 'run', plan)

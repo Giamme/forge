@@ -18,7 +18,7 @@ export class Studio {
   constructor(bridge, { readOnly = false, draw = () => {} } = {}) {
     this.bridge = bridge
     this.readOnly = readOnly
-    this.project = undefined // {id, name, root}, or null when none is picked; undefined until the app said
+    this.project = undefined
     this.boards = null // the project's boards, once they were read
     this.parts = new Set() // what is to be drawn: 'canvas' for what lies over it, 'all' for everything
     this.paint = draw
@@ -34,6 +34,16 @@ export class Studio {
     this.lost = null // the board whose folder went while it was open: {board, went}
     this.onback = () => {} // set by the page: opens it again when it comes back
     this.clear()
+  }
+
+  // project is {id, name, root}, or null when none is picked; undefined until the app said. own is the bridge to its files
+  // and to what is kept with it: what is still on its way when another one is picked goes there.
+  get project() {
+    return this.about
+  }
+  set project(project) {
+    this.about = project
+    this.own = this.bridge.for(project)
   }
 
   clear() {
@@ -70,7 +80,7 @@ export class Studio {
 
   async list() {
     const { project, lost } = this
-    const boards = await boardsOf(this.bridge)
+    const boards = await boardsOf(this.own)
     if (project?.id === this.project?.id) this.boards = boards // else another project was picked meanwhile
     // The board that went is there again: the person goes on where they were, unless they went somewhere else.
     if (lost && lost === this.lost && boards.some((one) => one.name === lost.board.name && !one.broken)) {
@@ -84,7 +94,7 @@ export class Studio {
   // open shows a board, unless the person went somewhere else before it was read: then it answers null.
   async open(name) {
     const went = ++this.went
-    const board = await Board.open(this.bridge, name)
+    const board = await Board.open(this.own, name)
     if (went !== this.went) return null
     this.clear()
     this.board = board
@@ -237,14 +247,14 @@ export class Studio {
   // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on. Another board is
   // said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
   sayPicked() {
-    const { board, bridge, project } = this
+    const { board, own, project } = this
     if (!project) return
     const value = board && { board: board.name, items: this.words() }
     const said = `${project.id} ${JSON.stringify(value)}`
     if (said === this.told) return
     this.told = said
     const at = { key: 'picked', scope: 'project' }
-    const saved = value ? bridge.store.set({ ...at, value }) : bridge.store.remove(at)
+    const saved = value ? own.store.set({ ...at, value }) : own.store.remove(at)
     saved.catch(() => {}) // the panel is closing
   }
 

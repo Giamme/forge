@@ -1,6 +1,7 @@
 // A panel in jsdom with what it stands on in the app: the settings, the socket that brings forge's runs,
 // and a workbench store (with no dock attached: the commands a panel gives are spied on).
 import { act, render, waitFor } from '@testing-library/react'
+import type { DockviewApi } from 'dockview-react'
 import { Fragment, type ReactNode } from 'react'
 import { expect } from 'vitest'
 import type { PrefsStore } from '@/lib/prefs'
@@ -9,6 +10,9 @@ import { WorkbenchStore } from '@/workbench/store'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from './fakes'
 import { testPrefs } from './prefs'
 import { whole } from './runs'
+
+// noDock stands in for the dock of a panel whose test has none.
+export const noDock = { getPanel: () => undefined, onDidRemovePanel: () => ({ dispose() {} }) } as unknown as DockviewApi
 
 export interface PanelHarness {
   prefs: PrefsStore

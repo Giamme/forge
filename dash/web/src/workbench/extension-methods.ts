@@ -7,7 +7,7 @@ import type { DockviewPanelApi } from 'dockview-react'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { BRIDGE_VERSION } from '@/lib/bridge'
 import { LIMITS } from '@/lib/bridge-api'
-import { BridgeError, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { BridgeError, cut, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
 import { extensionNotice } from '@/lib/extension-notices'
@@ -121,6 +121,13 @@ export { BACKGROUND } from './extension-frames'
 function panelOf(env: FrameEnv): DockviewPanelApi {
   if (!env.api) throw new BridgeError('unavailable', `${env.piece ? 'a piece' : 'a background page'} has no panel state: keep it in the store`)
   return env.api
+}
+
+// stateOf is the state that a page has its panel keep (state.set).
+export function stateOf(params: Params): unknown {
+  if (!('state' in params)) throw new BridgeError('invalid', 'state.set takes {state}: any JSON value')
+  if (sizeOf(params.state) > LIMITS.state) throw new BridgeError('too_large', "a panel's state is 64 KB at most: keep the rest in the store")
+  return params.state
 }
 
 // appKeys are the keys a page hands on: the app's own, and those that extensions have for their commands.
@@ -382,9 +389,10 @@ export function frameMethods(env: FrameEnv): PageMethods {
       return { opened: def.id }
     },
 
+    // A notice often says what went wrong, in words that nobody has measured. Refused, they would be seen by nobody.
     'ui.toast': (params) => {
-      const title = text(params, 'title', 200)
-      const description = text(params, 'description', 400, false)
+      const title = cut(params, 'title', 200)
+      const description = cut(params, 'description', 400, false)
       extensionNotice(env.id, { title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
       return {}
     },
@@ -559,9 +567,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
 
     'state.set': (params) => {
       const api = panelOf(env)
-      if (!('state' in params)) throw new BridgeError('invalid', 'state.set takes {state}: any JSON value')
-      if (sizeOf(params.state) > LIMITS.state) throw new BridgeError('too_large', "a panel's state is 64 KB at most: keep the rest in the store")
-      api.updateParameters({ ...env.params?.(), state: params.state })
+      api.updateParameters({ ...env.params?.(), state: stateOf(params) })
       return {}
     },
   }

@@ -26,7 +26,7 @@ export class Library {
     if (this.of !== id) Object.assign(this, { all: null, of: id, asked: -Infinity })
     if (id && performance.now() - this.asked > FRESH) {
       this.asked = performance.now()
-      libraryOf(studio.bridge).then(
+      libraryOf(studio.own).then(
         (all) => {
           if (this.of !== id || JSON.stringify(all) === JSON.stringify(this.all)) return
           this.all = all
