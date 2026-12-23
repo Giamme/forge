@@ -39,7 +39,7 @@ export async function readWaits(gh, repo, me, options) {
   const all = (is) => `repo:${repo.slug} is:open is:${is}:${me} sort:updated-desc`
   const answer = await sized((size) => gh.read('waits', { host: repo.host, size, asked: all('pr review-requested'), own: all('pr author'), todo: all('issue assignee') }, options), ROWS)
   const [asked, own, todo] = [answer.asked, answer.own, answer.todo].map((found) => nodes(found).map(itemOf).filter(({ state }) => state === 'open' || state === 'draft'))
-  return { asked, own, todo, more: [answer.asked, answer.own, answer.todo].some((found) => found.issueCount > nodes(found).length) }
+  return { read: true, asked, own, todo, more: [answer.asked, answer.own, answer.todo].some((found) => found.issueCount > nodes(found).length) }
 }
 
 const there = (one, what) => {

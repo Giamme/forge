@@ -8,6 +8,7 @@ import { keep, keptOf } from './kept.js'
 import { NO_WAITS, stageOf, STAGES, withWaits } from './next.js'
 import { findChoices, findIn, laid, longer, readChoices, readDiff, readEarlier, readFiles, readIssue, readList, readLone, readMilestone, readMilestones, readParts, readPull, readRepo, readWaits } from './read.js'
 import { runsHere } from './ties.js'
+import { clip } from './words.js'
 
 const YOUNG = 20_000 // ms: what was read of one thing is shown as it is, and not read again
 const LONG = 5 * 60_000 // the same for labels, people and milestones
@@ -56,13 +57,13 @@ export class Desk {
 
   clear(project) {
     this.turn++ // what is still being read is about another project
-    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, tried: 0, tries: 0, choices: null, runs: [], lone: [], waits: NO_WAITS })
+    Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, counts: {}, trouble: null, busy: false, at: 0, tried: 0, tries: 0, choices: null, offered: null, runs: [], lone: [], waits: NO_WAITS })
     this.lists = { pr: new List('pr'), issue: new List('issue'), milestone: new List('milestone') }
     this.section = 'pr'
     this.whole = new Map() // id -> what was read of it, with the time
     this.known = new Map() // id -> its last row, for one that left the lists since
     this.shown = null // what is open: {kind, number}, or {form}
-    this.trail = [] // what was open before, for the way back
+    this.trail = [] // what was open before, for the way back: null is the overview
     this.tab = 'talk'
     this.drafts.clear()
   }
@@ -116,12 +117,14 @@ export class Desk {
     return this.readOnly ? 'The app was started to look only: nothing can be written.' : null
   }
 
-  async begin(project) {
+  // begin takes up a project. ready is called once what was kept of it is there, before GitHub is asked.
+  async begin(project, ready = () => {}) {
     this.clear(project ?? null)
     this.trouble = nowhere(project)
     this.draw()
     if (this.trouble) return
     await this.on(() => Promise.all([this.recall(), this.drafts.load()]))
+    ready()
     this.draw()
     await this.look()
   }
@@ -152,7 +155,10 @@ export class Desk {
       const repo = await on(() => readRepo(this.gh))
       this.repo = repo
       const other = !before || before.slug !== repo.slug || before.host !== repo.host
-      if (before && other) this.whole.clear()
+      if (before && other) {
+        this.whole.clear()
+        if (this.shown?.kind) this.load(this.shown)
+      }
       const failed = other ? null : await early
       if (other) await this.readLists(repo, on)
       else if (failed instanceof Error) throw failed
@@ -196,7 +202,7 @@ export class Desk {
       this.waits = await on(() => readWaits(this.gh, repo, me))
     } catch (error) {
       if (error === LATE) throw error
-      return
+      this.waits = { ...this.waits, wrong: troubleIn(error) }
     }
     for (const items of [this.waits.asked, this.waits.own, this.waits.todo]) this.learn({ items })
     this.draw()
@@ -314,9 +320,10 @@ export class Desk {
 
   // ---- one of them
 
-  // open shows a pull request, an issue or a milestone, or a form ({form: 'issue' | 'pull' | 'milestone'}).
+  // open shows a pull request, an issue or a milestone, a form ({form: 'issue' | 'pull' | 'milestone'}), or with null
+  // the overview. The way back leads to what showed until now, unless back is false.
   async open(one, { tab = 'talk', back = true, list = true } = {}) {
-    if (back && this.shown && !this.isShown(one)) this.trail = [...this.trail, { ...this.shown, tab: this.tab }].slice(-20)
+    if (back && !this.isShown(one)) this.trail = [...this.trail, this.shown && { ...this.shown, tab: this.tab }].slice(-20)
     this.shown = one
     this.tab = tab
     if (one?.kind && list) this.section = one.kind
@@ -326,16 +333,8 @@ export class Desk {
   }
 
   isShown(one) {
-    return !!one && !!this.shown && one.kind === this.shown.kind && one.number === this.shown.number && one.form === this.shown.form
-  }
-
-  back() {
-    const last = this.trail.pop()
-    if (last) this.open(last, { tab: last.tab ?? 'talk', back: false })
-    else {
-      this.shown = null
-      this.draw()
-    }
+    if (!one || !this.shown) return !one && !this.shown
+    return one.kind === this.shown.kind && one.number === this.shown.number && one.form === this.shown.form
   }
 
   // item is what is known of one: all that was read of it, or its row in a list.
@@ -369,12 +368,17 @@ export class Desk {
     if (this.whole.size > ROOM) this.whole.delete(this.whole.keys().next().value)
     // The list may have learned of something later than what was read of it.
     const young = entry.item && Date.now() - entry.at < YOUNG && !(this.row(one)?.at > entry.item.at)
-    if (!again && (entry.busy || young)) return entry.work
-    entry.trouble = null
+    if (!again && !entry.old && (entry.busy || young)) return entry.work
+    Object.assign(entry, { old: false, trouble: null })
     return this.fill(entry, async (on) => {
       await (one.kind === 'milestone' ? this.loadMilestone(one, entry, on) : this.loadItem(one, entry, on))
       entry.at = Date.now()
     })
+  }
+
+  // aged has all that was read by now be read again once it is opened: something was changed on GitHub.
+  aged() {
+    for (const entry of this.whole.values()) entry.old = true
   }
 
   // all is a thing with its text and what was said about it, which the row of a list does not hold.
@@ -425,12 +429,15 @@ export class Desk {
   }
 
   // changes is the diff of a pull request, or of one of its commits: {files, cut, busy, trouble}. It is read once for
-  // a commit, and again after a refresh, while the one from before stays. One that could not be read says so until it is
-  // asked for again. A large one comes in parts, and what is there shows while the rest is read.
+  // a commit, and again after a refresh or a push, while the one from before stays: somebody may be writing on a line of
+  // it. One that could not be read says so until it is asked for again. A large one comes in parts, and what is there
+  // shows while the rest is read.
   changes(pull, sha = null, { again = false } = {}) {
     this.diffs ??= new Map()
-    const key = `${this.turn} ${pull.number} ${sha ?? pull.sha}`
-    const diff = this.diffs.get(key) ?? { files: null, cut: false, old: true, trouble: null }
+    const of = `${this.turn} ${pull.number}${sha ? ` commit ${sha}` : ''}`
+    const key = sha ? of : `${of} ${pull.sha}`
+    const before = [...this.diffs.values()].findLast((one) => one.of === of)
+    const diff = this.diffs.get(key) ?? { of, files: before?.files ?? null, cut: !!before?.cut, old: true, trouble: null }
     if (!diff.old && !again) return diff
     Object.assign(diff, { old: false, trouble: null })
     this.diffs.delete(key) // the last one looked at stays longest
@@ -460,6 +467,14 @@ export class Desk {
     return this.choices
   }
 
+  // offer has that read for a form, however often the form is drawn. Where it cannot be read that is said once, and it is
+  // asked for again after a refresh.
+  offer() {
+    if (this.choices || this.offered === this.tries) return
+    this.offered = this.tries
+    this.choose().then(() => (this.offered = null), (error) => this.fail(error, 'What the form offers could not be read'))
+  }
+
   // findChoices looks for more of them by a part of their name, where the repository has more than were read, and keeps
   // what it finds among them.
   async findChoices(words) {
@@ -478,24 +493,32 @@ export class Desk {
   // is done, read what is read again. The answer is what gh wrote, or null when it did not happen.
   async act(action, fields, { say, read = this.shown } = {}) {
     this.acting = action
+    let wrote = null
     try {
-      const wrote = await this.gh.change(action, fields)
+      wrote = await this.gh.change(action, fields)
       if (wrote === null) return null
-      if (say) this.forge.ui.toast({ title: say, lamp: 'green' }).catch(() => {})
+      if (say) this.tell(say, { lamp: 'green' })
       this.choices = action.startsWith('label') || action.startsWith('milestone') ? null : this.choices
-      if (read?.kind) this.load(read, { again: true })
-      this.look()
-      return wrote
     } catch (error) {
       this.fail(error)
-      return null
     } finally {
       this.acting = null
     }
+    // What GitHub refused is mostly not as the page shows it any more: that is read again too.
+    this.aged()
+    if (read?.kind) this.load(read)
+    this.look()
+    return wrote
   }
 
   fail(error, title = 'It did not work') {
-    this.forge.ui.toast({ ...troubleIn(error).told(title), lamp: 'red' }).catch(() => {})
+    const { title: what, description } = troubleIn(error).told(title)
+    this.tell(what, { description, lamp: 'red' })
+  }
+
+  // tell puts a notice before the person. The app refuses one that is longer than it takes, and nobody would see it.
+  tell(title, { description, lamp } = {}) {
+    this.forge.ui.toast({ title: clip(title, 200), ...(description && { description: clip(description, 400) }), ...(lamp && { lamp }) }).catch(() => {})
   }
 
   // refresh reads all that shows again. For a project whose folder is gone it has the app look for that again.
@@ -503,18 +526,23 @@ export class Desk {
     if (nowhere(this.project)) return void (await this.forge.project.get())
     this.gh.forget()
     this.tries++
+    this.aged()
     for (const diff of this.diffs?.values() ?? []) diff.old = true
     this.choices = null
     const { shown } = this
     const list = this.lists[this.section]
     if (list.page === list.found && list.found) this.find()
     else if (list.state === 'closed') this.need(this.section, { again: true })
-    await Promise.all([this.look(), shown?.kind && this.load(shown, { again: true })])
+    await Promise.all([this.look(), shown?.kind && this.load(shown)])
   }
 
-  // draftOf is what is typed and not sent about what is open.
+  // draftOf is what is typed and not sent about what is open. Of what is merged by now nothing is left to approve, and
+  // there is no commit to write for.
   draftOf(one = this.shown) {
-    return this.drafts.get(one.form ?? idOf(one))
+    const draft = this.drafts.get(one.form ?? idOf(one))
+    const { review, words } = draft
+    if ((!review && !words) || this.item(one)?.state !== 'merged') return draft
+    return { ...draft, words: null, review: review && { ...review, verdict: 'COMMENT' } }
   }
-  hasDraft = (one) => !empty(this.drafts.get(idOf(one)))
+  hasDraft = (one) => !empty(this.draftOf(one))
 }

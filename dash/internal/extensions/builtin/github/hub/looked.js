@@ -14,9 +14,9 @@ export class Looked {
 
   // begin reads what was kept for the project that shows now.
   async begin(project) {
-    Object.assign(this, { all: {}, open: null })
-    const all = project && (await keptOf(this.store, 'looked'))
-    Object.assign(this.all, all)
+    const all = {} // another project may be picked before the store has answered
+    Object.assign(this, { all, open: null })
+    Object.assign(all, project && (await keptOf(this.store, 'looked')))
   }
 
   // isNews says whether something happened to one since. What was never opened is not news.

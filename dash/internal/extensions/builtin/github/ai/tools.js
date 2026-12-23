@@ -2,10 +2,11 @@
 // send. Each tool is in forge-extension.json under its name, with what it takes. What changes something on GitHub
 // is not here: those tools are actions of the manifest, and the app asks the person about each.
 import { linesOn } from '../hub/diff.js'
-import { Drafts, empty } from '../hub/draft.js'
+import { Drafts, empty, told } from '../hub/draft.js'
 import { awayOf, fits, parseQuery, toSearch } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
-import { NO_WAITS, STAGES, stageOf, waitsForMe, withWaits } from '../hub/next.js'
+import { allKnown, NO_WAITS, STAGES, stageOf, waitsForMe, withWaits } from '../hub/next.js'
+import { saysOf } from '../hub/places.js'
 import { branchesFor } from '../hub/ties.js'
 import { ago, clip, listed, plural } from '../hub/words.js'
 import { changesText, checksText, conversation, cut, filesText, first, logText, milestoneText, rangesSay, rowOf, runOf } from './words.js'
@@ -42,25 +43,20 @@ export function toolsOf(readers, screen) {
     return reader.pull(number)
   }
 
-  // left keeps a draft and brings it before the person: it opens where they are to read it.
-  async function left(reader, call, id, part, where, what) {
+  // left writes a part of a draft beside what is there by now, and brings it before the person: it opens where they are
+  // to read it. theirs is what the person typed in that place themselves: it is written over only when they said so.
+  async function left(reader, call, id, { replace, theirs, part }, where, what) {
     if ((await reader.repo()).archived) throw new Error('The repository is archived: GitHub takes nothing new in it. Give the person your words in the chat')
-    const drafts = new Drafts(call.store, { wait: 0 })
-    await drafts.load()
-    drafts.set(id, part)
-    await drafts.save()
-    const there = await screen.show(call, reader.project, where)
-    return `${what} is written into the GitHub page, not sent. ${there ? 'The person has it before them, reads it and sends it.' : NOTICE}`
-  }
-
-  // free is a draft that may be written over: one of the person's own may not, unless they said so.
-  async function free(call, id, replace, theirs) {
-    const drafts = await new Drafts(call.store).load()
+    const drafts = await new Drafts(call.store, { wait: 0 }).load()
     const own = drafts.get(id)
     const typed = theirs(own)
     if (typed && !replace) throw new Error(`The person is writing there themselves: "${clip(typed.replace(/\s+/g, ' '), 400)}". Give them your words in the chat, or pass replace when they want yours in place of theirs`)
-    return own
+    drafts.set(id, part(own))
+    if (!(await drafts.save())) throw new Error('It could not be kept in the GitHub page. Give the person your words in the chat')
+    const there = await screen.show(call, reader.project, where)
+    return `${what} is written into the GitHub page, not sent. ${there ? 'The person has it before them, reads it and sends it.' : NOTICE}`
   }
+  const formOf = (own) => !own.by && [own.title, own.body].filter((one) => one?.trim()).join(': ')
 
   return {
     overview: on(async (reader) => {
@@ -70,13 +66,14 @@ export function toolsOf(readers, screen) {
       const rows = (items, most = items.length, how) => first(items.map((item) => rowOf(item, me)), most, how)
       const open = withWaits(pulls.items, 'pr', further)
       const waits = waitsForMe({ pulls: open, issues: withWaits(issues.items, 'issue', further), me })
+      const known = allKnown(further, [pulls, issues])
       const yours = new Set(waits.map(({ item }) => item))
       const stages = STAGES.map(({ id, title }) => [id === 'you' ? '' : title, open.filter((one) => !yours.has(one) && stageOf(one, me) === id)]).filter(([title, own]) => title && own.length)
       return cut([
         `# ${repo.slug}${repo.about ? `: ${repo.about}` : ''}`,
         [`${repo.url}.`, me ? `The person is signed in as ${me} and ${repo.writes ? 'may write to it' : 'may not write to it'}.` : '', `Its main branch is ${repo.base}. Pull requests are merged by ${listed(repo.methods)}, usually ${repo.method}.`, repo.archived ? 'It is archived: nothing can change.' : ''].filter(Boolean).join(' '),
         `For the tools: host ${repo.host}, repo ${repo.slug}.`,
-        `## What waits for ${me ?? 'the person'}\n\n${waits.length ? rows(waits.map(({ item }) => item), WAITS, 'list finds them, with review-requested:@me, assignee:@me or author:@me, and everywhere.') : 'Nothing.'}`,
+        `## What waits for ${me ?? 'the person'}\n\n${waits.length ? rows(waits.map(({ item }) => item), WAITS, 'list finds them, with review-requested:@me, assignee:@me or author:@me, and everywhere.') : known ? 'Nothing.' : 'Nothing among those that changed last.'}${known ? '' : ' GitHub could not be asked for what stands further down.'}`,
         ...stages.map(([title, own]) => `## Pull requests: ${title.toLowerCase()}\n\n${rows(own, STAGE)}`),
         pulls.next && `These are the ${pulls.items.length} pull requests changed last, of ${pulls.total}: list finds the others.`,
         `## Issues\n\n${plural(issues.total, 'open issue')}${issues.items.length ? `, the last changed:\n\n${rows(issues.items.filter((one) => !yours.has(one)).slice(0, 10))}` : '.'}`,
@@ -182,7 +179,7 @@ export function toolsOf(readers, screen) {
 
     selection: on(async (reader, _input, call) => {
       const [at, drafts] = await Promise.all([screen.where(reader.project), new Drafts(call.store).load()])
-      const written = Object.entries(drafts.all).filter(([, draft]) => !empty(draft)).map(([id, draft]) => `### ${called(id)}\n\n${draftText(draft)}`)
+      const written = Object.entries(drafts.all).filter(([, draft]) => !empty(draft)).map(([id, draft]) => `### ${called(id)}\n\n${told(draft)}`)
       return cut([at ?? 'The person does not have the GitHub page of this project before them.', written.length ? `## Written in the page and not sent\n\n${written.join('\n\n')}` : 'Nothing is written in the page that was not sent.'].join('\n\n'), '')
     }),
 
@@ -198,21 +195,18 @@ export function toolsOf(readers, screen) {
 
     draft_comment: on(async (reader, { number, text, replace }, call) => {
       const kind = await reader.kindOf(number)
-      await free(call, String(number), replace, (own) => !own.by && own.text?.trim())
-      return left(reader, call, String(number), { text, by: call.by || 'An AI' }, { [kind]: number, tab: 'talk' }, `A comment on #${number}`)
+      return left(reader, call, String(number), { replace, theirs: (own) => !own.by && own.text?.trim(), part: () => ({ text, by: call.by || 'An AI' }) }, { [kind]: number, tab: 'talk' }, `A comment on #${number}`)
     }),
 
     draft_review: on(async (reader, { number, text = '', comments = [], verdict = 'comment', replace }, call) => {
       await pull(reader, number)
       const by = call.by || 'An AI'
-      const id = String(number)
-      const own = await free(call, id, replace, ({ review }) => !review?.by && review?.text?.trim())
       const { files } = comments.length ? await reader.diff(number) : { files: [] }
-      const lines = comments.map((one) => ({ ...placed(files, one, number), body: one.body.trim(), by }))
-      // What the person wrote on a line stays, and so does what they changed of an earlier draft.
-      const kept = (own.lines ?? []).filter((one) => !one.by)
+      const added = comments.map((one) => ({ ...placed(files, one, number), body: one.body.trim(), by }))
       const say = { comment: 'COMMENT', approve: 'APPROVE', request_changes: 'REQUEST_CHANGES' }[verdict]
-      return left(reader, call, id, { review: { text, verdict: say, by }, lines: [...kept, ...lines] }, { pr: number, tab: 'changes', review: true, ...(lines[0] && { file: lines[0].path, line: lines[0].line, side: lines[0].side }) }, `A review of #${number}${lines.length ? ` with ${plural(lines.length, 'comment')} on its lines` : ''}`)
+      // What the person wrote on a line stays, and so does what they changed of an earlier draft.
+      const part = ({ lines = [] }) => ({ review: { text, verdict: say, by }, lines: [...lines.filter((one) => !one.by), ...added] })
+      return left(reader, call, String(number), { replace, theirs: ({ review }) => !review?.by && review?.text?.trim(), part }, { pr: number, tab: 'changes', review: true, ...(added[0] && { file: added[0].path, line: added[0].line, side: added[0].side }) }, `A review of #${number}${added.length ? ` with ${plural(added.length, 'comment')} on its lines` : ''}`)
     }),
 
     draft_issue: on(async (reader, { title, body, labels = [], people = [], milestone = null, replace }, call) => {
@@ -225,8 +219,7 @@ export function toolsOf(readers, screen) {
         ...(milestone && !known.milestones.some((one) => one.title === milestone) ? [`no open milestone ${milestone} (it has ${listed(known.milestones.map((one) => one.title)) || 'none'})`] : []),
       ]
       if (unknown.length) throw new Error(`The repository has ${listed(unknown)}`)
-      await free(call, 'issue', replace, (own) => !own.by && [own.title, own.body].filter((one) => one?.trim()).join(': '))
-      return left(reader, call, 'issue', { title, body, labels, people, milestone, by: call.by || 'An AI', finding: null, mark: null }, { form: 'issue' }, 'A new issue')
+      return left(reader, call, 'issue', { replace, theirs: formOf, part: () => ({ title, body, labels, people, milestone, by: call.by || 'An AI', finding: null, mark: null }) }, { form: 'issue' }, 'A new issue')
     }),
 
     draft_pull_request: on(async (reader, { branch, base, title, body, draft = false, replace }, call) => {
@@ -238,8 +231,7 @@ export function toolsOf(readers, screen) {
         const open = pulls.items.find(({ head }) => head === branch)
         throw new Error(open ? `${branch} has a pull request already: #${open.number}` : `There is no branch ${branch}. The branches: ${all.slice(0, 30).map(({ name }) => name).join(', ') || 'none without a pull request'}`)
       }
-      await free(call, 'pull', replace, (own) => !own.by && [own.title, own.body].filter((words) => words?.trim()).join(': '))
-      const answer = await left(reader, call, 'pull', { branch, base: into, title, body, asDraft: draft, by: call.by || 'An AI' }, { form: 'pull' }, `A pull request of ${branch} into ${into}`)
+      const answer = await left(reader, call, 'pull', { replace, theirs: formOf, part: () => ({ branch, base: into, title, body, asDraft: draft, by: call.by || 'An AI' }) }, { form: 'pull' }, `A pull request of ${branch} into ${into}`)
       return one.state === 'there' ? answer : `${answer} ${one.state === 'here' ? 'The branch is only on this computer' : 'GitHub has an older version of the branch'}: the page has a key that pushes it, or push_branch does.`
     }),
   }
@@ -249,20 +241,6 @@ const NOTICE = 'The person is elsewhere in the app, or writes in the page: a not
 const shown = (there) => (there ? 'The person has it before them.' : NOTICE)
 
 const called = (id) => ({ issue: 'A new issue', pull: 'A new pull request', milestone: 'A new milestone' })[id] ?? (/^\d+$/.test(id) ? `On #${id}` : /^thread /.test(id) ? `An answer in the conversation ${id.slice(7)}` : id)
-
-function draftText({ title, body, text, review, lines = [], branch, base, labels, people, milestone, by }) {
-  const whose = (one) => (one ? `written by ${one}` : 'typed by the person')
-  return [
-    title !== undefined && `Title (${whose(by)}): ${title || '(none)'}${branch ? `\nBranch: ${branch}${base ? ` into ${base}` : ''}` : ''}`,
-    body?.trim() && `Text:\n${body.trim()}`,
-    labels?.length && `Labels: ${labels.join(', ')}`,
-    people?.length && `Assigned to: ${people.join(', ')}`,
-    milestone && `Milestone: ${milestone}`,
-    text?.trim() && `Comment (${whose(by)}):\n${text.trim()}`,
-    review?.text?.trim() && `Review, ${{ APPROVE: 'approving', REQUEST_CHANGES: 'asking for changes' }[review.verdict] ?? 'only commenting'} (${whose(review.by)}):\n${review.text.trim()}`,
-    ...lines.map((one) => `On ${one.path}, line ${one.line}${one.side === 'old' ? ' as it was' : ''} (${whose(one.by)}):\n${one.body}`),
-  ].filter(Boolean).join('\n')
-}
 
 // fileIn is a file of the changes by its path, or by the end of it when only one ends so. For a path that is not among
 // them the error names those that are called nearly the same, else all.
@@ -287,6 +265,6 @@ function placed(files, { path, line, from = null, side = 'new' }, number) {
   if (!same) throw new Error(`${file.path} has no ${first ? `lines ${first} to ${last}` : `line ${line}`} in its changes. A comment can be on ${side === 'old' ? 'the lines that were taken away' : 'the lines after the change'}: ${rangesSay(linesOn(file, side))}${side === 'old' ? '' : '. For a line that was taken away, side is old'}`)
   // A line that did not change is on both sides: the page and GitHub count it as after the change.
   const context = side === 'old' && on.lines.find((one) => one.old === last && one.kind === ' ')
-  if (context) return { path: file.path, side: 'new', line: context.new, ...(first && { from: on.lines.find((one) => one.old === first)?.new ?? context.new }) }
-  return { path: file.path, side, line: last, ...(first && { from: first }) }
+  const at = context ? { side: 'new', line: context.new, from: first ? on.lines.find((one) => one.old === first)?.new ?? context.new : context.new } : { side, line: last, from: first ?? last }
+  return { path: file.path, ...at, says: saysOf(file, at) }
 }

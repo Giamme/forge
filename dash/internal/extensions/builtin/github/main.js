@@ -3,6 +3,7 @@
 import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
+import { isTyped, told } from './hub/draft.js'
 import { restOf } from './hub/gh.js'
 import { keptOf } from './hub/kept.js'
 import { Looked } from './hub/looked.js'
@@ -12,7 +13,7 @@ import { openThreads } from './hub/talk.js'
 import { stateWord } from './hub/shapes.js'
 import { Ticks } from './hub/ticks.js'
 import { findingLine, issueFrom } from './hub/ties.js'
-import { firstLine } from './hub/words.js'
+import { clip, firstLine } from './hub/words.js'
 import { openHelp } from './view/help.js'
 import { readingPane } from './view/item.js'
 import { isTyping, Place } from './view/keys.js'
@@ -158,12 +159,12 @@ const COMMANDS = {
 const FORMS = { issue: 'New issue', pull: 'New pull request', milestone: 'New milestone' }
 const tell = soon(() => {
   const item = desk.item()
-  once('title', { title: item ? (item.kind === 'milestone' ? item.title : `#${item.number} ${item.title}`) : (FORMS[desk.shown?.form] ?? null) }, forge.panel.set)
+  once('title', { title: item ? clip(item.kind === 'milestone' ? item.title : `#${item.number} ${item.title}`, 120) : (FORMS[desk.shown?.form] ?? null) }, forge.panel.set)
   const key = (id, more) => ({ id, title: COMMANDS[id].title, icon: COMMANDS[id].icon, disabled: !COMMANDS[id].when(), ...more })
   const anew = ['issue', 'pull', 'milestone'].filter((id) => COMMANDS[id].when()).map((id) => key(id))
   once('actions', { actions: desk.repo ? [key('home', { on: !desk.shown, disabled: false }), key('chat', { label: 'Ask' }), ...(anew.length ? [{ id: 'new', title: 'New', icon: 'plus', label: 'New', primary: true, menu: anew }] : [])] : [] }, forge.panel.actions)
   once('commands', { commands: Object.entries(COMMANDS).filter(([, one]) => one.when()).map(([id, { title }]) => ({ id, title })) }, forge.commands.set)
-  once('chat', { chat: CHAT, items: about(item) }, forge.chat.context)
+  once('chat', { chat: CHAT, items: about(item).map((one) => ({ ...one, title: clip(one.title, 200) })) }, forge.chat.context)
   keepSoon()
 }, 120)
 
@@ -173,16 +174,15 @@ function about(item) {
   if (!repo) return []
   const where = [{ id: 'repo', title: repo.slug, icon: 'folder-git-2', text: `The GitHub page shows the repository ${repo.slug}.${me ? ` The person is signed in as ${me}.` : ''}` }]
   if (shown?.form === 'issue' || shown?.form === 'pull') {
-    const { title = '', body = '' } = desk.drafts.get(shown.form)
-    return [...where, { id: 'form', title: shown.form === 'issue' ? 'The new issue' : 'The new pull request', icon: 'pencil', text: `The person is writing a new ${shown.form === 'issue' ? 'issue' : 'pull request'}, not sent yet. Its title: ${title || '(none)'}\nIts text:\n${body.slice(0, 1500)}` }]
+    const noun = shown.form === 'issue' ? 'issue' : 'pull request'
+    return [...where, { id: 'form', title: `The new ${noun}`, icon: 'pencil', text: `The person is writing a new ${noun}, not sent yet.\n${told({ title: '', ...desk.drafts.get(shown.form) })}`.slice(0, 2500) }]
   }
   if (!item) return where
   if (item.kind === 'milestone') return [...where, { id: 'item', title: item.title, icon: 'milestone', text: `Before the person: the milestone ${item.number}, "${item.title}". ${item.done} of ${item.done + item.open} done.` }]
   const noun = item.kind === 'pr' ? 'pull request' : 'issue'
   const parts = [{ id: 'item', title: `#${item.number}`, icon: item.kind === 'pr' ? 'git-pull-request' : 'circle-dot', text: `Before the person: the ${noun} #${item.number}, "${item.title}", by ${item.author}. It is ${stateWord(item)}.${item.kind === 'pr' ? ` Its branch is ${item.head}, into ${item.base}. Conversations still open on its lines: ${openThreads(item).length}.` : ''}` }]
   if (page.file && desk.tab === 'changes') parts.push({ id: 'file', title: page.file.split('/').at(-1), icon: 'file-diff', text: `The person looks at the changes of ${page.file}.` })
-  const { text, lines, review } = desk.draftOf(item)
-  if (text?.trim() || lines?.length || review?.text?.trim()) parts.push({ id: 'draft', title: 'What is not sent', icon: 'pencil', text: [`Written here and not sent yet:`, text?.trim() && `A comment:\n${text}`, review?.text?.trim() && `A review:\n${review.text}`, ...(lines ?? []).map((one) => `On ${one.path}, line ${one.line}:\n${one.body}`)].filter(Boolean).join('\n\n').slice(0, 2500) })
+  if (desk.hasDraft(item)) parts.push({ id: 'draft', title: 'What is not sent', icon: 'pencil', text: `Written here and not sent yet.\n${told(desk.draftOf(item))}`.slice(0, 2500) })
   return [...where, ...parts]
 }
 
@@ -231,9 +231,9 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !desk.repo || document.querySelector('dialog[open]')) return
   if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
-    return desk.back()
+    return page.back()
   }
-  if (event.key === 'Escape' && page.writing && (!isTyping(event.target) || !page.writing.text?.trim())) return page.write(null)
+  if (event.key === 'Escape' && document.querySelector('[data-writes]') && !isTyping(event.target) && !isTyped(page.writing)) return page.write(null)
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
   // Enter goes from the list to what is read, and Escape back.
   if (event.key === 'Escape' && $('pane').contains(event.target) && !page.panel) return page.focus('rows')
@@ -277,73 +277,73 @@ document.addEventListener('keydown', (event) => {
 
 // goTo opens what the page was opened for: {pr, tab, file, line, side}, {issue}, {milestone}, {number}, the pull request
 // of a branch ({branch, base, goal}), a form with something in it ({newIssue: {…}}, {newPull: {…}}, {form}), or a row of
-// the app's own: a run, a finding. It answers whether there was something to open.
+// the app's own: a run, a finding. A person who goes elsewhere while something is read for it stays there.
 async function goTo(context) {
-  if (!context || typeof context !== 'object') return false
+  if (!context || typeof context !== 'object') return undefined
   const number = (key) => (Number.isInteger(Number(context[key])) && Number(context[key]) > 0 ? Number(context[key]) : null)
   const [pr, issue, milestone, any, line] = ['pr', 'issue', 'milestone', 'number', 'line'].map(number)
   if (typeof context.finding === 'string' && context.finding) return ofFinding(context)
   if (typeof context.run === 'string' && context.run) return ofRun(context)
   if (pr) {
-    await page.open({ kind: 'pr', number: pr }, { tab: TABS.includes(context.tab) ? context.tab : 'talk' })
-    if (typeof context.file === 'string') page.toLine({ path: context.file, side: context.side === 'old' ? 'old' : 'new', line })
+    const [one, file] = [{ kind: 'pr', number: pr }, typeof context.file === 'string' && context.file]
+    await page.open(one, { tab: file ? 'changes' : TABS.includes(context.tab) ? context.tab : 'talk' })
+    if (!desk.isShown(one)) return undefined
+    if (file) page.toLine({ path: file, side: context.side === 'old' ? 'old' : 'new', line })
     if (context.review) page.whenThere('#review-key', (el) => page.openReview(el))
-  } else if (issue) await page.open({ kind: 'issue', number: issue })
-  else if (milestone) await page.open({ kind: 'milestone', number: milestone })
-  else if (any) await page.openNumber(any)
-  else if (typeof context.branch === 'string' && context.branch) return ofBranch(context)
-  else if (context.section in desk.lists) page.show(context.section)
-  else if (Object.hasOwn(FORMS, context.form)) page.open({ form: context.form })
-  else {
-    const [key, form] = [['newIssue', 'issue'], ['newPull', 'pull']].find(([name]) => context[name] && typeof context[name] === 'object') ?? []
-    if (!key) return false
-    page.begin(form, Object.fromEntries(Object.entries(context[key]).filter(([name, value]) => /^(title|body|branch|base)$/.test(name) && typeof value === 'string')))
+    return undefined
   }
-  return true
+  if (issue) return page.open({ kind: 'issue', number: issue })
+  if (milestone) return page.open({ kind: 'milestone', number: milestone })
+  if (any) return page.openNumber(any)
+  if (typeof context.branch === 'string' && context.branch) return ofBranch(context)
+  if (context.section in desk.lists) return page.show(context.section)
+  if (Object.hasOwn(FORMS, context.form)) return page.open({ form: context.form })
+  const [key, form] = [['newIssue', 'issue'], ['newPull', 'pull']].find(([name]) => context[name] && typeof context[name] === 'object') ?? []
+  return key && page.begin(form, Object.fromEntries(Object.entries(context[key]).filter(([name, value]) => /^(title|body|branch|base)$/.test(name) && typeof value === 'string')))
 }
 
-const pullOf = async (row) => (await pullsOfRuns({ calm: async () => desk.repo, list: (kind, { state = 'open' } = {}) => desk.page(kind, state) }, [row]))[0]
+// openPull opens the pull request of a run or of a branch. Where there is none, otherwise says what to do.
+async function openPull(row, otherwise) {
+  const { shown } = desk
+  const [pull] = await pullsOfRuns({ calm: async () => desk.repo, list: (kind, { state = 'open' } = {}) => desk.page(kind, state) }, [row])
+  if (desk.shown !== shown) return undefined
+  return pull ? page.open(pull) : otherwise()
+}
 
 // ofRun opens the pull request with a run's work, or begins one. base is the branch the project was on, which may have
 // one already.
-async function ofRun({ branch, base, goal }) {
-  const pull = await pullOf({ branch, base })
-  if (!pull) return !!branch && ofBranch({ branch, goal })
-  await page.open(pull)
-  return true
-}
+const ofRun = ({ branch, base, goal }) => openPull({ branch, base }, () => branch && ofBranch({ branch, goal }))
 
 // ofBranch opens the pull request of a branch, or begins one into base.
-async function ofBranch({ branch, base, goal }) {
-  const pull = await pullOf({ branch })
-  if (pull) await page.open(pull)
-  else page.begin('pull', { branch, ...(typeof base === 'string' && base && { base }), title: firstLine(String(goal ?? '')).slice(0, 200), body: '' })
-  return true
-}
+const ofBranch = ({ branch, base, goal }) =>
+  openPull({ branch }, () => page.begin('pull', { branch, ...(typeof base === 'string' && base && { base }), title: clip(firstLine(String(goal ?? '')), 200), body: '' }))
 
 // ofFinding opens the issue that a finding was filed as, or begins one that forge will know again.
 async function ofFinding({ finding, title, severity, file }) {
   const filed = (await keptOf(forge.store, 'filed'))?.[finding]
-  if (filed) await page.open({ kind: 'issue', number: filed })
-  else page.begin('issue', { ...issueFrom({ title, severity, file }, (path, line) => `${desk.repo.url}/blob/${desk.repo.base}/${path}${line ? `#L${line}` : ''}`), finding, mark: findingLine(finding) })
-  return true
+  if (filed) return page.open({ kind: 'issue', number: filed })
+  return page.begin('issue', { ...issueFrom({ title, severity, file }, (path, line) => `${desk.repo.url}/blob/${desk.repo.base}/${path}${line ? `#L${line}` : ''}`), finding, mark: findingLine(finding) })
 }
 
+let start = null // the reading of the project that is taken up
 async function begin(project, context = null) {
+  let place = null // where the person was in it last time
+  let going = null
+  // arrive opens what the page was opened for, or else that place, once: as soon as the repository is known, which may be
+  // from last time, before GitHub has answered.
+  const arrive = () => (going ??= !desk.repo ? null : context ? goTo(context) : place && !desk.shown ? page.open(place.shown, { back: false, tab: place.tab }) : null)
   if (project?.id !== desk.project?.id || !!project?.missing !== !!desk.project?.missing) {
     keepPlace()
     page.clear()
     page.flags.clear()
-    const start = desk.begin(project)
+    if (project && kept.at?.project === project.id && kept.at.shown?.kind in desk.lists) place = kept.at
+    const own = Promise.all([page.ticks.begin(project), page.looked.begin(project)])
+    start = desk.begin(project, () => own.then(arrive))
     desk.section = OF_PANEL[hello.panel] ?? (kept.section in desk.lists ? kept.section : 'pr')
-    for (const [kind, own] of Object.entries(kept.orders ?? {})) Object.assign(desk.lists[kind] ?? {}, own)
-    if (project && !context && kept.at?.project === project.id && kept.at.shown) desk.wanted = kept.at
-    await Promise.all([page.ticks.begin(project), page.looked.begin(project)])
-    await start
-    if (desk.wanted && !desk.shown && desk.repo) page.open(desk.wanted.shown, { back: false, tab: desk.wanted.tab })
-    desk.wanted = null
-  }
-  if (context && desk.repo) await goTo(context)
+    for (const [kind, order] of Object.entries(kept.orders ?? {})) Object.assign(desk.lists[kind] ?? {}, order)
+    await Promise.all([start, own])
+  } else if (!desk.repo) await start
+  await arrive()
 }
 
 forge.on('project.changed', (project) => begin(project))

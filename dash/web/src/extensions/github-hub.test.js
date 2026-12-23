@@ -1,11 +1,12 @@
 // The GitHub extension's own reading of what gh and git answer: its hub/, with no page.
 import { describe, expect, it, vi } from 'vitest'
 import { besides, changedWords, linesOn, marksOf, pairsOf, parseDiff, patchOf } from '../../../internal/extensions/builtin/github/hub/diff.js'
-import { Drafts, reviewOf } from '../../../internal/extensions/builtin/github/hub/draft.js'
+import { Drafts, empty, reviewOf, told } from '../../../internal/extensions/builtin/github/hub/draft.js'
 import { begun, facets, fits, parseQuery, termAt, textOf, toSearch, withTerm, withTerms } from '../../../internal/extensions/builtin/github/hub/filter.js'
 import { Gh, Trouble, troubleIn, troubleOf } from '../../../internal/extensions/builtin/github/hub/gh.js'
 import { Looked } from '../../../internal/extensions/builtin/github/hub/looked.js'
 import { stageOf, whyOf } from '../../../internal/extensions/builtin/github/hub/next.js'
+import { placed, placeOf, rangeOf, saysOf, spanOf } from '../../../internal/extensions/builtin/github/hub/places.js'
 import { checkOf, eventsOf, issueOf, localBranches, moreOf, pullOf, repoOf, wholePull } from '../../../internal/extensions/builtin/github/hub/shapes.js'
 import { aboutOf, changeOf, partsOf, spotOf, suggestionOf } from '../../../internal/extensions/builtin/github/hub/suggest.js'
 import { quoted, standOf, talkOf } from '../../../internal/extensions/builtin/github/hub/talk.js'
@@ -122,6 +123,14 @@ describe('gh', () => {
     expect(new Trouble('offline').whole).toBe(true)
     expect(new Trouble('gone').whole).toBe(false)
     expect(troubleOf(kinds.sso[0]).link).toBe('https://github.com/orgs/acme/sso?authorization_request=A1')
+  })
+
+  it('gives the reason of a refusal, which gh leaves in the answer', () => {
+    const refused = (errors) => troubleOf({ code: 1, stderr: 'gh: Unprocessable Entity (HTTP 422)\n', stdout: JSON.stringify({ message: 'Unprocessable Entity', errors, status: '422' }) }).detail
+    expect(refused(['Can not approve your own pull request'])).toBe('Can not approve your own pull request (HTTP 422)')
+    expect(refused([{ resource: 'Milestone', code: 'already_exists', field: 'title' }, { message: 'due_on is not a date' }])).toBe('title already exists, due_on is not a date (HTTP 422)')
+    expect(refused([])).toBe('Unprocessable Entity (HTTP 422)')
+    expect(troubleOf({ code: 1, stderr: 'gh: Not Found (HTTP 404)', stdout: '{"message":"Not Found"}' }).detail).toBe('Not Found (HTTP 404)')
   })
 
   it('says when a smaller question may be answered, and what did not work', () => {
@@ -281,6 +290,39 @@ describe('a diff', () => {
   })
 })
 
+describe('a comment on lines', () => {
+  const piece = ({ old = 1, now = 1, lines }) => `@@ -${old},${lines.filter((line) => line[0] !== '+').length} +${now},${lines.filter((line) => line[0] !== '-').length} @@\n${lines.join('\n')}\n`
+  const fileOf = (...hunks) => parseDiff(`diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n${hunks.map(piece).join('')}`)[0]
+  const before = fileOf({ lines: [' const a = 1', '-const b = 2', '+const b = 3', ' }', '+go(a)', ' }'] }, { old: 40, now: 41, lines: [' }', '+go(b)', ' last()'] })
+  const at = (line, more = {}) => {
+    const one = { path: 'a.ts', side: 'new', line, ...more }
+    return { ...one, says: saysOf(before, one) }
+  }
+
+  it('goes on as far as the piece of the changes that it is in', () => {
+    expect([rangeOf(before, 'new', 2, 4), rangeOf(before, 'new', 4, 42), rangeOf(before, 'new', 42, 2), rangeOf(before, 'old', 2, 40)]).toEqual([{ from: 2, to: 4 }, { from: 4, to: 5 }, { from: 41, to: 42 }, { from: 2, to: 2 }])
+    expect([spanOf({ line: 4 }), spanOf({ line: 4, from: 4 }), spanOf({ line: 4, from: 2 })]).toEqual(['line 4', 'line 4', 'lines 2 to 4'])
+  })
+
+  it('finds its lines by what they say when others came before them', () => {
+    const now = fileOf({ lines: ['+// new', '+// too', ' const a = 1', '-const b = 2', '+const b = 3', ' }', '+go(a)', ' }'] }, { old: 40, now: 43, lines: [' }', '+go(b)', ' last()'] })
+    expect([at(1), at(2), at(4), at(42), at(4, { from: 2 })].map((one) => placeOf(now, one))).toEqual([{ line: 3, from: 3 }, { line: 4, from: 4 }, { line: 6, from: 6 }, { line: 44, from: 44 }, { line: 6, from: 4 }])
+    // Of the brackets it is the one that stands between the same two.
+    expect([at(3), at(5), at(41)].map((one) => placeOf(now, one)?.line)).toEqual([5, 7, 43])
+    expect(placeOf(now, at(2, { side: 'old' }))).toEqual({ line: 2, from: 2 })
+  })
+
+  it('is lost with its lines, and is not put on others that only look like them', () => {
+    const now = fileOf({ lines: [' const a = 1', '-const b = 2', '+const b = 4', ' }', ' stop()', ' }'] })
+    expect([at(2), at(4), at(4, { from: 2 }), at(42)].map((one) => placeOf(now, one))).toEqual([null, null, null, null])
+    // One that was there before comments knew what their lines say has its number only.
+    expect([placeOf(now, { side: 'new', line: 4 }), placeOf(now, { side: 'new', line: 9 })]).toEqual([{ line: 4, from: 4 }, null])
+    const renamed = { ...fileOf({ lines: [' const a = 1', '+const b = 3', ' }'] }), path: 'b.ts', from: 'a.ts', kind: 'renamed' }
+    expect(placed([renamed], at(2))).toMatchObject({ path: 'b.ts', line: 2, gone: false, lost: false })
+    expect([placed([now], at(2)), placed([], at(2))]).toMatchObject([{ path: 'a.ts', line: 2, gone: false, lost: true }, { path: 'a.ts', line: 2, gone: true, lost: true }])
+  })
+})
+
 describe('a suggestion', () => {
   it('is cut out of what stands around it', () => {
     expect(partsOf('Shorter:\r\n\r\n```suggestion\r\nconst a = 1\r\n\r\nconst b = 2\r\n```\r\nWhat do you think?')).toEqual([{ text: 'Shorter:\n' }, { lines: ['const a = 1', '', 'const b = 2'] }, { text: 'What do you think?' }])
@@ -357,6 +399,11 @@ describe('what a person types to find something', () => {
   it('goes to GitHub’s own search, in this repository', () => {
     expect(toSearch(parseQuery('label:"good first issue" cart'), { slug: 'acme/shop', kind: 'issue', state: 'open' })).toBe('repo:acme/shop is:issue is:open label:"good first issue" cart sort:updated-desc')
     expect(toSearch(parseQuery('is:closed author:@me'), { slug: 'acme/shop', kind: 'pr', state: 'open' })).toBe('repo:acme/shop is:pr is:closed author:@me sort:updated-desc')
+    // Of a long text, such as an error message, whole words go: GitHub takes 256 characters of them, and finds no halves.
+    const long = toSearch(parseQuery(`label:bug ${'could not read the payment '.repeat(14)}`), { slug: 'acme/shop', kind: 'issue', state: 'open' })
+    const [, said] = /^repo:acme\/shop is:issue is:open label:bug (.+) sort:updated-desc$/.exec(long)
+    expect(new Set(said.split(' '))).toEqual(new Set(['could', 'not', 'read', 'the', 'payment']))
+    expect([said.length > 240, said.length <= 256]).toEqual([true, true])
   })
 
   it('takes a term from a menu, and gives it back', () => {
@@ -448,6 +495,10 @@ describe('forge’s runs', () => {
     expect(runState(run('a'))).toMatchObject({ lamp: 'green', ended: true })
     expect(runsHere([run('a', { updated: 1 }), run('b', { updated: 3 }), run('c', { repo_root: '/other' })], '/p/shop').map(({ key }) => key)).toEqual(['b', 'a'])
     expect(goalOf({ title: 'The cart', number: 7, body: ' It forgets. ', url: 'https://x/7' })).toBe('The cart (#7)\n\nIt forgets.\n\nThe GitHub issue: https://x/7')
+    // A goal has ten thousand letters at most: a longer issue says that it was cut, and where the rest is.
+    const long = goalOf({ title: 'The cart', number: 7, body: 'x'.repeat(20_000), url: 'https://x/7' })
+    expect(long).toMatch(/^The cart \(#7\)\n\nx+\n… \(cut here: the rest is on GitHub\)\n\nThe GitHub issue: https:\/\/x\/7$/)
+    expect(long.length).toBeLessThanOrEqual(10_000)
   })
 
   it('wait for a pull request once they finished well, of late, and nobody opened one', () => {
@@ -553,6 +604,19 @@ describe('what is new since the person looked', () => {
     expect(looked.isNews(pull(31, 12))).toBe(false)
   })
 
+  it('is not mixed up when another project is picked while it is read', async () => {
+    const stores = { a: { 'pr 31': '2026-01-01' }, b: { 'pr 7': '2026-02-02' } }
+    const waits = []
+    let picked = 'a'
+    const looked = new Looked({ get: () => new Promise((done) => waits.push(((value) => () => done({ found: true, value }))(stores[picked]))), set: async () => {} })
+    const first = looked.begin({ id: 'a' })
+    picked = 'b'
+    const second = looked.begin({ id: 'b' })
+    waits.reverse().forEach((answer) => answer())
+    await Promise.all([first, second])
+    expect(looked.all).toEqual(stores.b)
+  })
+
   it('is known to every window, for the last four hundred, and to no other project', async () => {
     const { bridge } = fakeBridge()
     const [one, other] = [new Looked(bridge.store), new Looked(bridge.store)]
@@ -586,6 +650,65 @@ describe('what is typed and not sent', () => {
     expect(all).toMatchObject({ 12: { text: 'Typed by the person' }, issue: { title: 'Written by an AI', by: 'Codex' } })
   })
 
+  it('is kept by its parts: what two frames write into one draft is all there', async () => {
+    const { bridge } = fakeBridge()
+    const [page, tool] = [new Drafts(bridge.store, { wait: 0 }), new Drafts(bridge.store, { wait: 0 })]
+    await Promise.all([page.load(), tool.load()])
+    const lines = [{ path: 'a', side: 'new', line: 1, body: 'x', by: 'Codex' }]
+    const there = async () => (await new Drafts(bridge.store).load()).get('31')
+    page.set('31', { text: 'Typed by the person' }) // and not written yet
+    tool.set('31', { lines })
+    await tool.save()
+    await page.heard()
+    expect(page.get('31')).toMatchObject({ text: 'Typed by the person', lines })
+    await page.save()
+    expect(await there()).toMatchObject({ text: 'Typed by the person', lines })
+    // The other one knows only what it read before, and writes only what it changes.
+    tool.set('31', { review: { text: 'Fine', verdict: 'APPROVE', by: 'Codex' } })
+    await tool.save()
+    expect(await there()).toMatchObject({ text: 'Typed by the person', lines, review: { text: 'Fine' } })
+    // What is sent goes, and the rest stays; what goes whole goes whole.
+    page.set('31', { text: '' })
+    await page.save()
+    expect(await there()).toMatchObject({ text: '', lines, review: { text: 'Fine' } })
+    await page.drop('31')
+    expect(await there()).toEqual({})
+  })
+
+  it('is not lost when it is written twice at once, nor when it cannot be written', async () => {
+    const { bridge } = fakeBridge()
+    const drafts = await new Drafts(bridge.store, { wait: 0 }).load()
+    drafts.set('12', { text: 'One' })
+    const first = drafts.save()
+    drafts.set('13', { text: 'Two' })
+    await Promise.all([first, drafts.save(), drafts.heard()])
+    expect(['12', '13'].map((id) => drafts.get(id).text)).toEqual(['One', 'Two'])
+    expect(Object.keys((await new Drafts(bridge.store).load()).all)).toEqual(['12', '13'])
+    const { set } = bridge.store
+    bridge.store.set = async () => { throw new Error('the extension’s storage is 5 MB at most') }
+    drafts.set('12', { text: 'One and more' })
+    expect(await drafts.save()).toBe(false)
+    bridge.store.set = set
+    await drafts.heard()
+    expect(drafts.get('12').text).toBe('One and more')
+    expect(await drafts.save()).toBe(true)
+    expect((await new Drafts(bridge.store).load()).get('12').text).toBe('One and more')
+  })
+
+  it('gives way to newer ones once there are many', async () => {
+    const { bridge } = fakeBridge()
+    const drafts = await new Drafts(bridge.store, { wait: 0 }).load()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    for (let i = 1; i <= 70; i++) {
+      vi.setSystemTime(i * 1000)
+      drafts.set(`thread ${i}`, { text: `Answer ${i}` })
+      if (i % 10 === 0) await drafts.save()
+    }
+    vi.useRealTimers()
+    const { all } = await new Drafts(bridge.store).load()
+    expect([Object.keys(all).length, all['thread 10'], all['thread 11']?.text]).toEqual([60, undefined, 'Answer 11'])
+  })
+
   it('goes once it is sent, or once nothing is left of it', async () => {
     const { bridge } = fakeBridge()
     const drafts = await new Drafts(bridge.store, { wait: 0 }).load()
@@ -597,7 +720,30 @@ describe('what is typed and not sent', () => {
     expect((await new Drafts(bridge.store).load()).all).toEqual({})
   })
 
-  it('is a review as GitHub takes it', () => {
+  it('is there as soon as something is picked, and as long as a field holds something', () => {
+    expect([undefined, {}, { text: ' ', lines: [], labels: [], at: 1, by: null }, { review: { text: '', verdict: 'COMMENT', by: null } }, { title: '', body: '', branch: '', base: undefined, milestone: null, asDraft: false }, { writing: null, editing: null, words: null }].map(empty)).toEqual(Array(6).fill(true))
+    expect([{ text: 'a' }, { review: { text: '', verdict: 'APPROVE' } }, { labels: ['bug'] }, { base: 'next' }, { asDraft: true }, { day: '2027-01-31' }, { writing: { text: 'a' } }, { editing: { 1: {} } }, { words: {} }].map(empty)).toEqual(Array(9).fill(false))
+  })
+
+  it('is told to an AI with who wrote it, also what stands in a field still', () => {
+    const line = { path: 'a.ts', side: 'new', line: 9, from: 7 }
+    expect(told({ text: 'Thanks', by: null, review: { text: '', verdict: 'APPROVE', by: 'Codex' }, lines: [{ ...line, body: 'Why?' }, { ...line, side: 'old', from: 9, body: 'Keep it', by: 'Codex' }], writing: { ...line, text: 'And th' }, editing: { 'body-3': { text: 'Anew' } }, words: { title: 'Go', body: 'Now.' } }).split('\n')).toEqual([
+      'Comment (typed by the person):', 'Thanks',
+      'Review, approving (written by Codex):', '(no words)',
+      'On a.ts, lines 7 to 9 (typed by the person):', 'Why?',
+      'On a.ts, line 9 as it was (written by Codex):', 'Keep it',
+      'On a.ts, lines 7 to 9, still being typed and not in the review:', 'And th',
+      'In place of the description:', 'Anew',
+      'For the commit when it is merged: Go', 'Now.',
+    ])
+    expect(told({ base: 'next', asDraft: true })).toBe('Branch: (none yet) into next\nIt is opened as a draft')
+    expect(told({ title: 'Size picker', by: 'Codex', branch: 'fix/size-picker', body: 'By keyboard.' })).toBe('Title (written by Codex): Size picker\nBranch: fix/size-picker\nText:\nBy keyboard.')
+    expect(told({ title: '1.7', body: '', day: '2027-01-31' })).toBe('Title (typed by the person): 1.7\nDone by: 2027-01-31')
+  })
+
+  it('is a review as GitHub takes it, with what it would not take in the words', () => {
+    const lost = { path: 'a.ts', side: 'new', line: 4, from: 2, body: ' And this? ', lost: true }
+    expect(JSON.parse(reviewOf({ text: ' Good. ', lines: [lost] }, { sha: 'abc', verdict: 'APPROVE' }))).toEqual({ commit_id: 'abc', event: 'APPROVE', body: 'Good.\n\nOn lines 2 to 4 of `a.ts`, changed since:\n\nAnd this?', comments: [] })
     const lines = [{ path: 'a.ts', side: 'new', line: 9, from: 7, body: ' Why? ' }, { path: 'a.ts', side: 'old', line: 3, body: 'Keep it' }]
     expect(JSON.parse(reviewOf({ text: ' Good. ', lines }, { sha: 'abc', verdict: 'COMMENT' }))).toEqual({
       commit_id: 'abc',

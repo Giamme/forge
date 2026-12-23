@@ -41,13 +41,12 @@ export function nothingHere(page) {
 // broken stands in place of a part of the page that could not be drawn. The app's list of problems has the error.
 export function broken(page, error) {
   const { desk } = page
-  const item = desk.item()
   return html`<div class="void" role="status">
     <span class="void-icon">${icon('alert', 26)}</span>
     <h1>This could not be shown</h1>
     <p>Something in it is not as this page expects. Nothing is lost: GitHub shows it.</p>
     <code>${error.message}</code>
-    <div class="keys">${key('Open it on GitHub', () => page.visit(item?.url ?? desk.repo.url), { icon: 'external-link', small: false, variant: 'primary' })}${desk.shown ? key('Back to the overview', () => page.open(null), { small: false }) : nothing}</div>
+    <div class="keys">${key('Open it on GitHub', () => page.visit(desk.item()?.url ?? desk.repo.url), { icon: 'external-link', small: false, variant: 'primary' })}${desk.shown ? key('Back to the overview', () => page.open(null), { small: false }) : nothing}</div>
   </div>`
 }
 

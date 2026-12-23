@@ -6,7 +6,7 @@ import { Screen } from '../../../internal/extensions/builtin/github/ai/screen.js
 import { toolsOf } from '../../../internal/extensions/builtin/github/ai/tools.js'
 import '../../../internal/extensions/kit/controls.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, item, key, press, quiet, stage, type, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, forge, item, key, press, quiet, slowly, stage, type, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -33,6 +33,11 @@ const pull = async (number, tab = 'talk') => {
 function crowd(data, count = 60, more = () => ({})) {
   const [first] = data.pulls
   data.pulls.unshift(...Array.from({ length: count }, (_, i) => ({ ...first, number: 500 + i, title: `One of many ${i}`, head: `many/${i}`, by: 'june', asked: ['okan'], people: [], closes: [], reviews: [], comments: [], at: ago(0.0001 * i), ...more(i) })))
+}
+// farDown has nothing wait for the person but one pull request, which stands behind a crowd.
+function farDown(data) {
+  Object.assign(data, { pulls: [{ ...data.pulls.find(({ number }) => number === 31), closes: [], at: ago(50) }], issues: [] })
+  crowd(data)
 }
 // limit has an action answered only for so many things at once: wrong is what is said otherwise.
 function limit(action, most, wrong) {
@@ -79,6 +84,23 @@ describe('what waits for a person', () => {
     await pull(90)
     expect(words($('#review-key'))).toBe('Review')
     expect($('#review-key').dataset.variant).toBe('primary') // it is theirs to do, for the team
+  })
+
+  it('is not said to be nothing before GitHub has looked further down, nor when it cannot', async () => {
+    const part = () => words($('.home section:first-child'))
+    let act
+    await open((data, own) => {
+      farDown(data)
+      act = own.bridge.act.getMockImplementation()
+      limit('waits', 0, tooSlow)
+    })
+    await until(() => expect(part()).toMatch(/^What waits for you(?!.*Nothing waits).*Try again$/))
+    shop.bridge.act.mockImplementation(act)
+    const go = slowly('waits')
+    press('Try again', $('.home'))
+    await until(() => expect(part()).toBe('What waits for you'))
+    await go()
+    await until(() => expect(part()).toMatch(/^What waits for you1Keep the cart/))
   })
 })
 
@@ -195,6 +217,26 @@ describe('changes', () => {
     expect(font).toContain('Not a text: there are no lines to show.')
     expect(empty).toContain('It has no lines: it is empty, or not a text.')
     expect(moved).toContain('Only its name or its rights changed.')
+  })
+
+  it('of one commit among more than a hundred are found by its words, and of all of them again', async () => {
+    await open((data) => {
+      const one = data.pulls.find(({ number }) => number === 31)
+      one.commits = Array.from({ length: 130 }, (_, i) => ({ ...one.commits[0], sha: i.toString(16).padStart(40, '0'), title: `Step ${i + 1}`, at: ago(20 - i * 0.1) }))
+    })
+    await pull(31, 'changes')
+    press($('.which'))
+    const options = () => $$('#picker [role=option]').map(words)
+    await until(() => expect(options().length).toBeGreaterThan(50))
+    expect(options().slice(0, 2)).toEqual([expect.stringMatching(/^All commits together/), expect.stringMatching(/Step 130/)]) // the newest is the first, as on their own tab
+    await type($('#picker input'), 'step 77')
+    expect(options()).toEqual([expect.stringMatching(/Step 77/)])
+    press($('#picker [role=option]'))
+    await until(() => expect(words($('.which'))).toMatch(/Step 77$/))
+    await quiet()
+    press($('.which'))
+    press($$('#picker [role=option]').find((el) => words(el).startsWith('All commits together')))
+    await until(() => expect(words($('.which'))).toBe('All commits'))
   })
 
   it('of thousands of lines stand as empty room until somebody comes near', async () => {
@@ -317,6 +359,36 @@ describe('finding', () => {
     expect(item('Label: bug').checked).toBe(true)
   })
 
+  it('and says when GitHub could not be asked for more', async () => {
+    await open(crowded)
+    press('Narrow the list')
+    item('Label').run()
+    await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(50))
+    shop.world.data.mode = 'offline'
+    await type($('#picker input'), 'zz')
+    await until(() => expect(words($('#picker'))).toContain('GitHub could not be asked for more'))
+    expect(words($('#picker'))).not.toContain('Nothing has these words')
+    shop.world.data.mode = ''
+    await type($('#picker input'), 'zz f')
+    await until(() => expect(words($('#picker [role=option]'))).toContain('zz far away'))
+    expect(words($('#picker'))).not.toContain('could not be asked')
+    $('#picker').close()
+  })
+
+  it('and says when nothing of it could be read, not that it still reads', async () => {
+    await open()
+    await pull(31)
+    shop.world.data.mode = 'offline'
+    window.page.change('labels')
+    await until(() => expect(words($('#picker'))).toContain('could not be read'))
+    expect(words($('#picker'))).not.toContain('Reading')
+    shop.world.data.mode = ''
+    $('#picker').close()
+    window.page.change('labels')
+    await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(5))
+    $('#picker').close()
+  })
+
   it('a branch beyond the first hundred works for a new pull request', async () => {
     await open((data) => {
       const [, one] = data.branches
@@ -376,6 +448,14 @@ describe('what an AI reads of it', () => {
     expect(part('Pull requests: waits for a review')).toMatch(/And \d+ more\./)
   })
 
+  it('is not that nothing waits when GitHub could not be asked for what stands further down', async () => {
+    await open((data) => {
+      farDown(data)
+      limit('waits', 0, tooSlow)
+    })
+    expect(await call('overview')).toContain('## What waits for mira\n\nNothing among those that changed last. GitHub could not be asked for what stands further down.')
+  })
+
   it('is every file of a change, with as many lines as fit', async () => {
     await open((data) => (data.pulls.find(({ number }) => number === 31).diff = files(280, (i) => `\n+${'word '.repeat(i)}`)))
     const text = await call('changes', { number: 31 })
@@ -402,6 +482,75 @@ describe('what an AI reads of it', () => {
     await expect(call('changes', { number: 31, file: 'src/file7.js' })).rejects.toThrow('#31 does not change src/file7.js. It changes, among others:\n- src/part7/file7.ts, +1 −1')
     shop.world.data.pulls.find(({ number }) => number === 31).diff = files(70).replaceAll(/file\d+\.ts/g, 'index.ts')
     await expect(call('changes', { number: 31, file: 'index.ts' })).rejects.toThrow('#31 changes 70 files called index.ts. Say which:\n- src/part0/index.ts, +1 −1')
+  })
+})
+
+// The app refuses what is longer than it takes, and shows nothing at all then: page-app.js fails a test in which it does.
+describe('names as long as GitHub lets them be', () => {
+  const [title, stone, label] = ['T'.repeat(250), 'M'.repeat(250), 'L'.repeat(50)]
+  const [head, base] = ['feat', 'base'].map((name) => `${name}/${'long-'.repeat(48)}end`)
+  const file = `src/${'f'.repeat(240)}.ts`
+  const long = (data) => {
+    const one = data.pulls.find(({ number }) => number === 31)
+    Object.assign(one, { title, head, labels: [label], milestone: 9, diff: one.diff.replaceAll('src/checkout/pay.ts', file) })
+    one.comments.push({ by: 'okan', at: ago(0.01), body: 'word '.repeat(12_000) })
+    data.labels.push({ name: label, color: 'cccccc', about: '' })
+    data.milestones.push({ number: 9, title: stone, about: '', state: 'open', due: null, at: ago(1) })
+    data.branches.push({ ...data.branches[0], name: base })
+    data.local.push({ ...data.local.find(({ name }) => name === 'fix/size-picker'), name: `fix/${'long-'.repeat(48)}end` })
+  }
+
+  it('fit the tab, each menu, and what the chat is told', async () => {
+    await open(long)
+    await pull(31)
+    await until(() => expect(app.title).toMatch(/^#31 T{100,}…$/))
+    press('More', $('.head-row'))
+    expect(['Copy "#31', 'Copy the branch'].map((name) => item(name).title)).toEqual([expect.stringMatching(/^Copy "#31 T+…"$/), expect.stringMatching(/^Copy the branch feat\/long-.*…$/)])
+    press('Squash and merge', $('#merge'))
+    $$('.talk button[aria-label="More"]').forEach((el) => press(el))
+    // Of sixty thousand letters somebody asks about the first, and the maintainer reads on by himself.
+    press('More', $$('.say').find((el) => $('fd-markdown', el)?.text.startsWith('word word')))
+    item('Ask the maintainer about it').run()
+    const { text } = forge.chat.open.mock.calls.at(-1)[0]
+    expect(text).toMatch(/^About what okan wrote on #31:\n\n> word word [^]*cut here: the rest is on GitHub/)
+    expect(text.length).toBeLessThan(5000)
+
+    window.page.tab('changes')
+    await quiet()
+    window.page.toFile(file)
+    await until(() => expect(app.chat.find(({ id }) => id === 'file')?.title).toMatch(/^f{100,}…$/))
+    $$('.file button[aria-label="More"]').forEach((el) => press(el))
+    window.page.type(`label:${label} milestone:"${stone}"`)
+    await drawn()
+    press('Narrow the list')
+    expect(item('Milestone: M').title).toMatch(/…$/)
+    press('Order and groups')
+    await window.page.open({ kind: 'milestone', number: 9 })
+    await quiet()
+    await until(() => expect(app.chat.find(({ id }) => id === 'item')?.title).toMatch(/^M{100,}…$/))
+    press('More', $('.head-row'))
+  })
+
+  it('fit each notice, and so does a trouble without end', async () => {
+    const told = (words, lamp = 'green') => until(() => expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: expect.stringMatching(words), lamp }))
+    await open(long)
+    await pull(31)
+    press('More', $('.head-row'))
+    item('Change the branch it goes into').run()
+    const option = () => $$('#picker [role=option]').find((el) => words(el) === base)
+    await until(() => expect(option()).toBeTruthy())
+    press(option())
+    await told(/^#31 goes into base\/long-.*…$/)
+    await window.page.open({ kind: 'milestone', number: 9 })
+    await quiet()
+    press('Close', $('.head-row'))
+    await told(/^M{100,}…$/)
+    window.page.begin('pull', { branch: `fix/${'long-'.repeat(48)}end` })
+    await until(() => expect(button('Push')).toBeTruthy())
+    press('Push')
+    await told(/^fix\/long-.*…$/)
+    window.desk.fail(new Error('x'.repeat(5000)))
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: 'It did not work', description: expect.stringMatching(/^x{300,}…$/), lamp: 'red' }))
   })
 })
 

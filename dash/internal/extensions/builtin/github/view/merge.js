@@ -1,6 +1,7 @@
 // merge.js: what stands between an open pull request and its merge, and the key that does it; and the review a
 // person gives.
 import { html, live, nothing } from '../~kit/html.js'
+import { placed, spanOf } from '../hub/places.js'
 import { openThreads, standOf } from '../hub/talk.js'
 import { listed, plural } from '../hub/words.js'
 import { icon, key, wait } from './bits.js'
@@ -42,14 +43,23 @@ function standing(page, pull) {
   ]
 }
 
-// ready says that nothing stands between it and its merge, as far as the page knows.
-export const ready = (page, pull) => !!pull.threads && !!pull.checks && pull.state === 'open' && !pull.auto && standing(page, pull).every(({ lamp }) => lamp === 'green' || lamp === 'off')
+// asked is how the person merges, and what they write for the commit. A rebase makes none. What they picked may be from
+// another repository, which has other ways.
+function asked(page) {
+  const { methods, method } = page.desk.repo
+  const how = methods.includes(page.how) ? page.how : method
+  const words = how === 'rebase' ? null : page.words
+  return { how, words, nameless: !!words && !words.title.trim() }
+}
 
-export async function mergeNow(page, pull) {
-  const how = page.how ?? page.desk.repo.method
-  const words = page.words?.number === pull.number && how !== 'rebase' ? page.words : null
-  const done = await page.act(words ? 'pr-merge-words' : 'pr-merge', { number: String(pull.number), how, sha: pull.sha, ...(words && { subject: words.title, body: words.body }) }, `#${pull.number} is merged`)
-  if (done !== null) page.reword(null)
+// ready says that nothing stands between it and its merge, as far as the page knows.
+export const ready = (page, pull) => !!pull.threads && !!pull.checks && pull.state === 'open' && !pull.auto && !asked(page).nameless && standing(page, pull).every(({ lamp }) => lamp === 'green' || lamp === 'off')
+
+// merge has GitHub merge it, or later do so by itself.
+export async function merge(page, pull, { later = false } = {}) {
+  const { how, words } = asked(page)
+  const done = await page.act(`pr-merge${later ? '-later' : ''}${words ? '-words' : ''}`, { number: String(pull.number), how, sha: pull.sha, ...(words && { subject: words.title, body: words.body }) }, later ? `GitHub merges #${pull.number} when it is ready` : `#${pull.number} is merged`)
+  if (done !== null) page.reword(null, pull)
 }
 
 export function mergeBox(page, pull) {
@@ -60,10 +70,8 @@ export function mergeBox(page, pull) {
   if (!pull.threads || !pull.checks) return html`<div class="say"><span></span><div>${wait([40, 52, 36], 'Reading where it stands')}</div></div>`
   const lines = standing(page, pull)
   const red = lines.some(({ lamp }) => lamp === 'red')
-  const how = page.how ?? desk.repo.method
-  const words = page.words?.number === pull.number ? page.words : null
+  const { how, words, nameless } = asked(page)
   const may = desk.repo.writes && !desk.readOnly
-  const later = () => page.act('pr-merge-later', { number, how }, `GitHub merges #${number} when it is ready`)
   return html`<div class="say" id="merge"><span class="spot">${icon('git-merge', 15)}</span><section class="stand" tabindex="-1" aria-label="Where it stands">
     <ul>${lines.map(({ lamp, title, about, does }) => html`<li><fd-lamp state=${lamp} decorative></fd-lamp><div><b>${title}</b>${about ? html`<span>${about}</span>` : nothing}</div>${does ? key(does[0], does[1], { variant: 'ghost' }) : nothing}</li>`)}</ul>
     ${!may ? html`<footer class="fd-caption">${desk.locked ?? 'Someone who may write to the repository merges it.'}</footer>` : pull.state === 'draft' ? html`<footer><span class="fd-caption">It is a draft: nobody is asked to review it yet.</span><span class="fd-spacer"></span>${key('Ready for review', () => page.act('pr-ready', { number }, 'It is ready for review'), { variant: 'primary' })}</footer>` : pull.auto ? html`<footer><span class="fd-caption">GitHub merges it when the checks have passed and the reviews are there.</span><span class="fd-spacer"></span>${key('Do not', () => page.act('pr-merge-not', { number }, `#${number} waits for you again`))}</footer>` : html`
@@ -71,18 +79,19 @@ export function mergeBox(page, pull) {
       <footer>
         <button type="button" class="fd-key" data-size="small" data-variant="ghost" aria-haspopup="menu" @click=${(event) => methods(page, pull, how, event.currentTarget)}>${HOW[how][0]}${icon('chevron-down', 13)}</button>
         <span class="fd-spacer"></span>
-        ${lines.some(({ lamp }) => lamp === 'amber' || lamp === 'hollow-amber') && !red ? key('Merge when ready', later, { tip: 'GitHub merges it when the checks have passed and the reviews are there' }) : nothing}
-        ${key(pull.queue === 'has' ? 'Put it in the queue' : 'Merge', () => mergeNow(page, pull), { icon: 'git-merge', variant: red ? undefined : 'primary', disabled: pull.conflict || pull.queue === 'in' || (!!words && !words.title.trim()) })}
+        ${lines.some(({ lamp }) => lamp === 'amber' || lamp === 'hollow-amber') && !red ? key('Merge when ready', () => merge(page, pull, { later: true }), { tip: 'GitHub merges it when the checks have passed and the reviews are there', disabled: nameless }) : nothing}
+        ${key(pull.queue === 'has' ? 'Put it in the queue' : 'Merge', () => merge(page, pull), { icon: 'git-merge', variant: red ? undefined : 'primary', disabled: pull.conflict || pull.queue === 'in' || nameless })}
       </footer>`}
   </section></div>`
 }
 
 function methods(page, pull, how, at) {
-  const words = page.words?.number === pull.number
+  const { words } = page
+  const own = { title: pull.words?.title || `${pull.title} (#${pull.number})`, body: pull.words?.body ?? '' }
   page.forge.menu(at, [
     ...page.desk.repo.methods.map((one) => ({ title: `${HOW[one][0]}: ${HOW[one][1].toLowerCase()}`, checked: one === how, run: () => page.choose({ how: one }) })),
     null,
-    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { number: pull.number, title: pull.words?.title || `${pull.title} (#${pull.number})`, body: pull.words?.body ?? '' }, 'reword') },
+    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { ...own, was: `${own.title}\n${own.body}` }) },
   ])
 }
 
@@ -106,8 +115,11 @@ export function reviewBox(page, pull) {
   const { desk } = page
   const { review, lines: own = [] } = desk.draftOf(pull)
   const { text = '', verdict = 'COMMENT', by = null } = review ?? {}
-  const { mine } = pull
-  const chosen = mine ? 'COMMENT' : verdict
+  const only = pull.mine ? 'It is your own' : pull.state === 'merged' || pull.state === 'closed' ? `It is ${pull.state} already` : null
+  const chosen = only ? 'COMMENT' : verdict
+  const files = own.length ? desk.changes(pull).files : null
+  const lost = own.filter((one) => files && placed(files, one).lost).length
+  const writing = page.writing?.text.trim() ? page.whereIs(page.writing) : null
   const set = (part) => {
     desk.drafts.set(String(pull.number), { review: { text, verdict, by, ...part } })
     page.draw()
@@ -120,10 +132,12 @@ export function reviewBox(page, pull) {
     if (done !== null) page.closeReview()
   }
   return html`<h2>Your review of #${pull.number}</h2>
-    ${mine ? html`<p class="fd-caption">It is your own, so you can only comment on it.</p>` : html`<fd-segmented label="What you think of it" .options=${VERDICTS} .value=${live(chosen)} @change=${({ detail }) => set({ verdict: detail.value })}></fd-segmented>`}
+    ${only ? html`<p class="fd-caption">${only}, so you can only comment on it.</p>` : html`<fd-segmented label="What you think of it" .options=${VERDICTS} .value=${live(chosen)} @change=${({ detail }) => set({ verdict: detail.value })}></fd-segmented>`}
     ${writer(page, { id: 'review', value: text, label: 'What you want to say about all of it', placeholder: chosen === 'APPROVE' ? 'Anything to say with it?' : 'What do you think of it?', small: true, typed: (next) => set({ text: next, by: null }), send })}
+    ${lost ? html`<p class="notice">${icon('alert', 14)}<span>${lost === 1 ? '1 comment is on a line that is not in the changes any more. It goes into your words.' : `${lost} comments are on lines that are not in the changes any more. They go into your words.`}</span></p>` : nothing}
+    ${writing ? html`<p class="notice">${icon('pencil', 14)}<span>What you typed on ${spanOf(writing)} of ${writing.path.split('/').at(-1)} is not in it yet.</span>${key('Add it', () => (page.addLine(), page.write(null, { stays: true })))}</p>` : nothing}
     <footer>
-      ${by ? html`<span class="fd-caption">${icon('bot', 13)} Written by ${by}. Read it first.</span>` : own.length ? html`<button type="button" class="words" @click=${() => (page.closeReview(), page.tab('changes'))}>With ${plural(own.length, 'comment')} on its lines</button>` : html`<span class="fd-caption">Press the number of a line in the changes to say something about it.</span>`}
+      ${by ? html`<span class="fd-caption">${icon('bot', 13)} Written by ${by}. Read it first.</span>` : own.length ? html`<button type="button" class="words" @click=${() => (page.closeReview(), page.tab('changes'))}>${own.length > lost ? `With ${plural(own.length - lost, 'comment')} on its lines` : `See ${lost === 1 ? 'it' : 'them'} in the changes`}</button>` : html`<span class="fd-caption">Press the number of a line in the changes to say something about it.</span>`}
       <span class="fd-spacer"></span>
       ${key('Send the review', send, { variant: 'primary', disabled: empty || wordless, keys: 'Ctrl Enter' })}
     </footer>`

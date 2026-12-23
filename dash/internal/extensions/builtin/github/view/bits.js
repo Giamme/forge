@@ -44,7 +44,7 @@ export const key = (title, press, { icon: name, variant, small = true, disabled 
 
 // headRow is the line along the top of the reading pane, beside the key that puts the list away: the way back,
 // what this is, and the keys for it.
-export const headRow = (page, what, keys = nothing) => html`<div class="head-row">${page.desk.shown ? tool('arrow-left', 'Back', () => page.desk.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${what}</div><div class="keys">${keys}</div></div>`
+export const headRow = (page, what, keys = nothing) => html`<div class="head-row">${page.desk.shown ? tool('arrow-left', 'Back', () => page.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${what}</div><div class="keys">${keys}</div></div>`
 
 // wait is what stands where something is being read: grey lines of a few widths.
 export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') => html`<div class="wait" role="status" aria-label=${words}>${lines.map((width) => html`<i style=${`width:${width}%`}></i>`)}</div>`

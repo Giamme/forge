@@ -580,9 +580,11 @@ It asks GitHub through the `gh` you signed in to, so it sees what you may see th
 - **A conversation** reads as it does on GitHub, with its tables, boxes and pictures, and the reviews with the lines
   they are about. What came since you last looked is marked in the list and in the conversation. At its end stands
   what is between a pull request and its merge, and the key that merges it.
-- **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask.
-  Pick a line, or several, and write, or suggest other lines in their place: your comments wait in the page until you
-  send them as one review. Tick a file once you have seen it: the tick stays until the file changes.
+- **The changes** are files with their lines, in one column or side by side, with the lines between them when you ask,
+  of all commits together or of one that you pick. Pick a line, or several, and write, or suggest other lines in their
+  place: your comments wait in the page until you send them as one review. They stay with their lines when the author
+  pushes meanwhile, and an approval is for the commit that you read. Tick a file once you have seen it: the tick stays
+  until the file changes.
 - **The checks** show what the one that failed wrote, from the line that says what went wrong, also while others still
   run. **Ask why it failed** gives it to the maintainer, and **Start a run that mends it** writes it into Start a run.
 - **What you began to write** is kept until you send it, for each pull request and issue, also when the app is closed.

@@ -5,7 +5,11 @@ export const plural = (n, one, many = `${one}s`) => `${n.toLocaleString('en')} $
 export const few = (n) => (n < 1000 ? String(n) : n < 9950 ? `${(n / 1000).toFixed(1).replace('.0', '')}k` : n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1).replace('.0', '')}m`)
 export const short = (sha) => (sha ?? '').slice(0, 7)
 export const firstLine = (text) => (text ?? '').trim().split('\n')[0]
-export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
+// clip cuts a text that is longer than most. An emoji takes the room of two letters, and is not cut in half.
+export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : text)
+// cutTo cuts a text of GitHub's to the room there is, and says so where it ends.
+const CUT = '\n… (cut here: the rest is on GitHub)'
+export const cutTo = (text, room) => (text.length > room ? `${text.slice(0, room - CUT.length).replace(/[\uD800-\uDBFF]$/, '')}${CUT}` : text)
 export const listed = (names) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
 const MINUTE = 60_000

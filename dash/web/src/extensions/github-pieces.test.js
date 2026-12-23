@@ -48,6 +48,16 @@ describe('on a run', () => {
     expect(button('Merge')).toBeUndefined()
   })
 
+  it('says in words why GitHub did not merge it, and shows it as it is now', async () => {
+    await begin(section, { run: 'a', branch: 'forge/a-integration', base: 'fix/login' })
+    const one = shop.world.pull(30)
+    one.commits.push({ ...one.commits.at(-1), sha: 'f'.repeat(40), title: 'One more' })
+    button('Merge').click()
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalledWith({ title: 'It was not merged', description: 'Head branch was modified. Review and try the merge again. (mergePullRequest)', lamp: 'red' }))
+    await until(() => button('Merge').click()) // the commit that is there now
+    await until(() => expect(shop.asked.at(-1)).toContain('f'.repeat(40)))
+  })
+
   it('names the checks that failed, and follows the run that is picked', async () => {
     await begin(section, { run: 'a', branch: 'forge/a-integration', base: 'feat/search' })
     expect($$('li').map(words)).toEqual(['unit (ubuntu)failed', 'unit (macos)failed', '2 more passed'])
@@ -108,6 +118,16 @@ describe('over a message', () => {
     expect(items.reduce((n, { text }) => n + text.length, 0)).toBeLessThanOrEqual(7600)
   })
 
+  it('says in a notice that the app takes why something could not be attached', async () => {
+    await begin(provider)
+    const does = shop.bridge.act.getMockImplementation()
+    shop.bridge.act.mockImplementation(async (action, fields) => (/^(pr|issue)$/.test(action) ? { code: 1, stdout: '', stderr: `gh: ${'why '.repeat(200)}`, truncated: false } : does(action, fields)))
+    $('.face').click()
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalled())
+    const [{ title }] = shop.bridge.ui.toast.mock.calls[0]
+    expect([title, title.length <= 200]).toEqual([expect.stringMatching(/^why why .*…$/), true])
+  })
+
   it('takes a number or an address, whatever it is, and nothing of another repository', async () => {
     await begin(provider)
     const search = $('fd-search')
@@ -132,5 +152,8 @@ describe('over a message', () => {
     await until(() => expect(shop.ran.at(-1)).toContain('repo:lantern/shop'))
     await begin(provider, {}, { mode: 'signed-out' })
     expect($('fd-empty').getAttribute('heading')).toMatch(/signed in/)
+    shop.world.data.mode = ''
+    button('Try again').click()
+    await until(() => expect($$('.pick').length).toBeGreaterThan(3))
   })
 })

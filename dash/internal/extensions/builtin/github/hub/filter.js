@@ -103,11 +103,14 @@ function holds(item, { key, value, begins = false }, me) {
 }
 
 // toSearch is the query for GitHub's own search, in one repository. apps are the authors that are apps: the search knows
-// them by another name.
+// them by another name. Of a long text, such as an error message, the words go that there is room for.
+const ROOM = 250 // characters: GitHub takes 256 of them, and does not count its own terms
 export function toSearch(query, { slug, kind, state, apps = new Set() }) {
   const own = query.terms.map((term) => termText(term.key === 'checks' ? { ...term, key: 'status' } : term.key === 'author' && apps.has(term.value.toLowerCase()) ? { ...term, value: `app/${term.value}` } : term))
   const says = query.terms.some(({ key, value }) => key === 'state' || (key === 'is' && /^(open|closed|merged)$/i.test(value)))
-  return [`repo:${slug}`, `is:${kind}`, !says && state ? `is:${state}` : '', ...own, ...query.words.map((word) => spaced(word)), query.number === null ? '' : String(query.number), 'sort:updated-desc'].filter(Boolean).join(' ').slice(0, 250)
+  let room = ROOM
+  const words = query.words.map(spaced).filter((word) => word.length < room && (room -= word.length + 1))
+  return [`repo:${slug}`, `is:${kind}`, !says && state ? `is:${state}` : '', ...own, ...words, query.number === null ? '' : String(query.number), 'sort:updated-desc'].filter(Boolean).join(' ')
 }
 
 // facets are the values the items of a list have for a key, the most frequent first: what a menu offers.
