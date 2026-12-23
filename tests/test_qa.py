@@ -837,10 +837,10 @@ class DwarfRulesTests(unittest.TestCase):
                        'It has 120 words at most'):
             for variant in (text, contract.dwarf_text(whole_repo=True), contract.dwarf_text(verify_after_merge=True)):
                 self.assertIn(phrase, ' '.join(variant.split()), phrase)
-        # docs/bench-loop.md, iterations 8, 10 and 15 to 24: every rule here is read by every implementer, and answered in
-        # its report. Two thirds of the words say what a hostile sender can do: iteration 29 named the kinds of holes, because
-        # a builder that is told of a kind builds it safely, one that is not leaves it open, and the reviewer seldom closes it.
-        self.assertLessEqual(len(text.split()), 1045)
+        # docs/bench-loop.md, iterations 8, 10 and 15 to 29: every rule here is read by every implementer, and answered in
+        # its report. Half of the words say what a hostile sender can do. A list of 15 more kinds of holes made them 1,045
+        # and won nothing.
+        self.assertLessEqual(len(text.split()), 634)
         self.assertFalse(any(line != line.rstrip() for line in text.splitlines()))
         self.assertLessEqual(max(len(line) for line in text.splitlines()), 100)
 
@@ -986,22 +986,11 @@ class DwarfRulesTests(unittest.TestCase):
                            'by redirecting a request'):
                 self.assertIn(phrase, flat, f'{kind}: {phrase}')
 
-    def test_the_implementer_gets_the_usual_kinds_of_holes_and_how_to_build_each_safely(self):
+    def test_the_implementer_guards_a_place_as_the_program_guards_others(self):
         # docs/bench-loop.md, iteration 29. rdiffweb-b5e3: the program limited the tries at its login, and both runs built a
         # password change that checks the present password as often as somebody likes.
-        flat = ' '.join(contract.dwarf_text().split())
-        for phrase in ('Where the program already guards a place like the one you build', 'loopback or link-local host',
-                       'no entities and no DTD', 'never pickle', 'from the secure random source', 'compared in constant time',
-                       'it refuses when a part fails, is empty or is not configured', 'certificate and host name checked',
-                       'a list of arguments without a shell', 'never a bare prefix', 'made for its owner alone, in one step',
-                       'a new ID at login', 'a slow salted hash', 'X-Frame-Options', 'other origins only from a list',
-                       'never from the Host of the request', 'never by GET', 'checked for each object, on every way to it',
-                       'no name or link that leaves its folder', 'no stack trace', 'no raw line break from a value'):
-            self.assertIn(phrase, flat, phrase)
-        # Rules that held everywhere did harm: three of four servers on plain HTTP marked their login cookie Secure, so no
-        # client sent it back, and shopping carts were deleted after 30 days because their ID "gives access".
-        self.assertIn('Secure only when the request came over HTTPS', flat)
-        self.assertIn('with an end if it logs in, resets or confirms', flat)
+        self.assertIn('Where the program already guards a place like the one you build (a check of rights, a limit on wrong '
+                      'passwords, an escape), guard yours too, by the same means.', ' '.join(contract.dwarf_text().split()))
 
     def test_with_verification_after_the_merge_the_whole_suite_is_left_to_forge(self):
         # Run 1 (2026-11-02): "`bash tests/check.sh` passes" in the acceptance criteria counted as the task

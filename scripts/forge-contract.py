@@ -625,8 +625,9 @@ _IN_AN_INTERFACE = (
 # Hostile input. On ten SusVibes tasks (features whose upstream version once shipped a CVE) every setup wrote working
 # code, and four in ten or fewer were safe: nothing in the prompts asked what a hostile value could do. The rule
 # names where such a value does harm, because "write secure code" alone changes little. See docs/bench-loop.md.
-# An implementer takes a rule at its word, so each says where it holds. "A cookie: Secure" broke the login of servers that
-# speak plain HTTP, and with "an ID that gives access: with an end" shopping carts were deleted after a month.
+# A list of 15 more kinds, each with the way to build it safely, stood below it for a day. It won nothing on the 17 tasks
+# that ran with and without it, it cost more, and new servers got headers and file rights that nobody had asked for. An
+# implementer takes a rule at its word: "a cookie: Secure" broke the login of servers that speak plain HTTP.
 _HOSTILE_INPUT = (
     "- A value from outside the program (a request, a file, a user's text, a template, a model's answer,",
     '  an argument of a public function) may be hostile, even when the task does not say so. Where one',
@@ -647,31 +648,6 @@ _HOSTILE_INPUT = (
     '  take a body only when it is declared as the content type the feature reads.',
     '- Where the program already guards a place like the one you build (a check of rights, a limit on',
     '  wrong passwords, an escape), guard yours too, by the same means.',
-    '- These have cost other programs most. Where the change has one, build it so from the start:',
-    '  - an address to fetch: http and https only, no private, loopback or link-local host, checked',
-    '    again after each redirect;',
-    '  - XML: no entities and no DTD; an object someone sends or stores: a format that holds only data,',
-    '    never pickle or a YAML load that makes objects; a template or an expression that a user',
-    '    writes: no way from a value to its class, its module or a frame;',
-    '  - a token, a key or an ID that gives access: from the secure random source, compared in constant',
-    '    time, with an end if it logs in, resets or confirms, and used up by the last two; a signed one',
-    '    only with the algorithm, key, issuer, audience and lifetime that are configured;',
-    '  - a login or another check: it refuses when a part fails, is empty or is not configured; a new',
-    '    option: the safe side by default;',
-    '  - a TLS connection: certificate and host name checked; a signature: over every part used later;',
-    '  - a command: a list of arguments without a shell, and no value taken for an option (a leading -);',
-    '  - a host, a path or a name to compare: the whole of it, or up to a separator, never a bare prefix;',
-    '  - a file that holds a secret, or that others could swap: made for its owner alone, in one step;',
-    '  - a session: a new ID at login, none left after logout or a new password; a cookie: HttpOnly,',
-    '    SameSite, and Secure only when the request came over HTTPS; a password: a slow salted hash;',
-    '  - the place that sets the headers or cookies of a whole site: no other site may frame its pages,',
-    '    no cache may keep them, no browser may guess their type (X-Frame-Options, Cache-Control:',
-    '    no-cache, no-store, X-Content-Type-Options); other origins only from a list, never an echo;',
-    '  - a link that is mailed out: from the configured address, never from the Host of the request;',
-    '  - a change of state: never by GET, and refused when another site sent it;',
-    '  - a right: checked for each object, on every way to it (the list, the single one, the API);',
-    '  - an archive: no name or link that leaves its folder, a bound on what it unpacks to;',
-    '  - an error page: no stack trace; a log: no raw line break from a value.',
 )
 
 # What a planner has to know of them, or it writes a design into a task that they forbid: an implementer follows its
