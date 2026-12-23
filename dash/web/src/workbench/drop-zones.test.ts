@@ -48,7 +48,7 @@ it('leaves no empty place at the edge of the page when a drop there is undone', 
   const page = root.querySelector('.dv-dockview')!
   for (const type of ['dragenter', 'dragover', 'drop']) tell(type, page)
   await settled()
-  expect(store.undoLabel()).toMatch(/^Moved b beside /)
+  expect(store.undoLabel()).toMatch(/^Moved b below /)
   expect(grid()).not.toBe(before)
   store.undo()
   await settled()

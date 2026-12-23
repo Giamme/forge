@@ -81,9 +81,13 @@ export function describeChange(before: Map<string, Place>, after: Map<string, Pl
   if (to.at === 'floating') return { kind: 'move', label: `Floated ${title}` }
   if (to.at === 'edge') return { kind: 'move', label: `Moved ${title} to ${SIDES[to.side] ?? 'a dock'}` }
   if (!went.length) return { kind: 'move', label: `Moved ${title}` } // to another place among the same tabs
-  // Into another panel's tabs, or beside one.
+  // Into another panel's tabs, or beside one, above it or below it.
   const mates = [...after.entries()].filter(([id, p]) => !which.includes(id) && p.at === 'grid' && p.group === to.group).map(([id]) => id)
   if (mates.length) return { kind: 'move', label: `Moved ${title} into the tabs of ${titleOf(mates[0])}` }
-  if (to.beside) return { kind: 'move', label: `Moved ${title} beside ${titleOf(to.beside.panel)}` }
+  if (to.beside) {
+    const { panel, direction } = to.beside
+    const where = direction === 'above' || direction === 'below' ? direction : 'beside'
+    return { kind: 'move', label: `Moved ${title} ${where} ${titleOf(panel)}` }
+  }
   return { kind: 'move', label: `Moved ${title}` }
 }
