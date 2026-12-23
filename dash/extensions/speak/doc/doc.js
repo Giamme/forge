@@ -4,6 +4,7 @@ import { diff, patch } from '../~kit/patch.js'
 import { touches } from '../~kit/steps.js'
 import { follow, read, write } from './script.js'
 
+export const NAME = 'name' // what a change of the script's name joins
 const REST = 600 // ms after the last key that what was typed is written
 const JOIN = 20_000 // ms: what is typed in one line within it is one step
 
@@ -131,6 +132,20 @@ export class Doc {
     })
   }
 
+  // rename gives the file another name. Right after the script itself got one, both are one step.
+  async rename(to, by = 'You') {
+    await this.flush()
+    await this.saved
+    const { last, path } = this
+    const named = last?.join === NAME && last.by === by ? this.steps.list.find(({ id }) => id === last.id) : null
+    await this.steps.run({ title: named?.title ?? `Rename ${path}`, by, id: () => named?.id ?? null }, async (work) => {
+      await work.move(path, to)
+      if (named) work.notes.unshift(...named.files)
+    })
+    this.path = to
+    this.last = null
+  }
+
   get undoes() {
     return this.typed ? { title: this.typed.title } : this.steps.undoes(touches(this.path))
   }
@@ -147,7 +162,10 @@ export class Doc {
     await this.saved
     this.last = null
     const done = await this.steps[way](touches(this.path))
-    if (done) await this.follow()
-    return done?.step ?? null
+    if (!done) return null
+    const [from, to] = way === 'undo' ? ['path', 'from'] : ['from', 'path']
+    this.path = done.step.files.find((file) => file.from && file[from] === this.path)?.[to] ?? this.path
+    await this.follow()
+    return done.step
   }
 }

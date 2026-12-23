@@ -69,7 +69,6 @@ export function read(text) {
       else if (row.trim()) script.extra.push(row)
     }
   }
-  const known = new Map(names(script).map((name) => [name.toLowerCase(), name]))
   let who = null
   // A comment may have empty rows in it: it is one paragraph all the same.
   for (const raw of body.match(/<!--[\s\S]*?-->|[^\n]+(?:\n(?!<!--)[^\n]+)*/g) ?? []) {
@@ -93,12 +92,17 @@ export function read(text) {
   return script
 
   function spokenBy(part) {
-    const [, name, rest] = part.match(/^([^:\n]{1,40}):\s+([\s\S]*)$/) ?? []
-    const own = name && known.get(name.trim().toLowerCase())
-    if (own) who = own
-    who ??= FIRST
-    return line(unmasked(own ? rest : part), who)
+    const said = saidBy(script, part)
+    who = said?.who ?? who ?? FIRST
+    return line(unmasked(said?.text ?? part), who)
   }
+}
+
+// saidBy finds the name that a paragraph begins with, of somebody whom the script knows or of a voice: {who, text}.
+export function saidBy(script, text) {
+  const [, name, rest] = text.match(/^([^:\n]{1,40}):\s+([\s\S]*)$/) ?? []
+  const who = name && names(script).find((one) => one.toLowerCase() === name.trim().toLowerCase())
+  return who ? { who, text: rest } : null
 }
 
 // A line may begin as something else does: a backslash before it says that it is a line. So does its name.
@@ -106,7 +110,6 @@ const special = (text) => /^(\\|#{1,6}\s|<!--|---$|\[pause\s)/i.test(text)
 const unmasked = (text) => (text[0] === '\\' && special(text.slice(1)) ? text.slice(1) : text)
 
 export function write(script) {
-  const known = new Set(names(script).map((name) => name.toLowerCase()))
   const out = []
   let who = null
   for (const item of script.items) {
@@ -114,9 +117,8 @@ export function write(script) {
     else if (item.kind === 'note') out.push(`<!-- ${item.text.replaceAll('-->', '—>').trim()} -->`)
     else {
       const text = tidyText(item.text)
-      const named = known.has((text.match(/^([^:\n]{1,40}):\s/)?.[1] ?? '').trim().toLowerCase())
       if (!text) continue
-      out.push(`${item.who !== who || named ? `${item.who}: ` : ''}${special(text) ? '\\' : ''}${text}`)
+      out.push(`${item.who !== who || saidBy(script, text) ? `${item.who}: ` : ''}${special(text) ? '\\' : ''}${text}`)
       who = item.who
       if (item.pause !== null && item.pause !== PAUSE) out.push(`[pause ${Number(item.pause.toFixed(2))}]`)
     }
@@ -140,10 +142,13 @@ export function follow(before, text) {
   const begun = ({ kind, text: words }) => kind === 'line' && !words.trim()
   const were = before.items.filter((item) => !begun(item))
   const left = new Set(were)
-  const same = (a, b) => a.kind === b.kind && a.text === b.text && a.who === b.who
+  const inFile = (item) => (item.kind === 'line' ? tidyText(item.text) : item.text.trim())
+  const same = (a, b) => a.kind === b.kind && inFile(a) === inFile(b) && a.who === b.who
   const keep = (item, was) => {
     left.delete(was)
     item.id = was.id
+    // The space after the last word is in no file: whoever is writing there has it still.
+    if (same(item, was)) item.text = was.text
   }
   const open = []
   let from = 0

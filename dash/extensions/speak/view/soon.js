@@ -12,5 +12,14 @@ export function soon(work, ms) {
   }
 }
 
+// rested answers a function that has the work done once nobody has asked for it for so many ms.
+export function rested(work, ms) {
+  let timer = 0
+  return () => {
+    clearTimeout(timer)
+    timer = setTimeout(work, ms)
+  }
+}
+
 // idle runs work when the page has nothing else to do.
 export const idle = (work) => (globalThis.requestIdleCallback ? requestIdleCallback(work, { timeout: 400 }) : setTimeout(work, 16))

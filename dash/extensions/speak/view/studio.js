@@ -1,21 +1,27 @@
 // studio.js: what the parts of the page share: the project's scripts and sounds, the script that is open, or the document
-// that is read aloud, the voices, and what is heard. home.js, script.js, player.js and the others draw it.
+// that is read aloud, the voices, and what is heard. home.js, page.js, player.js and the others draw it.
 import { Steps } from '../~kit/steps.js'
 import { Doc } from '../doc/doc.js'
-import { FOLDER, Library, nameOf } from '../doc/library.js'
-import { empty, line, lines, pauseAfter, PAUSE, seconds, spoken } from '../doc/script.js'
+import { fileName, FOLDER, free, Library, nameOf } from '../doc/library.js'
+import { empty, line, lines, pauseAfter, seconds, spoken } from '../doc/script.js'
 import { listen } from '../doc/text.js'
 import { Engine } from '../engine/engine.js'
 import { Sounds } from '../engine/sounds.js'
 import { VOICES, voiceById } from '../engine/voices.js'
+import { record } from '../sound/record.js'
 import { Model } from './model.js'
-import { soon } from './soon.js'
+import { rested, soon } from './soon.js'
 import { Speaker } from './speaker.js'
 import { Tape } from './tape.js'
+import { bytes, clock } from './words.js'
 
 export const YOU = 'You'
 const DRAFT = 'draft' // the id of what is written on the first page
 const MARKED = 2400 // ms that what an AI changed is marked
+const WRITES = 450 // ms after the last key that a line's sound is made
+const LONG = 1500 // ms of work that the app shows in its status bar
+
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 export class Studio {
   constructor(bridge, { readOnly = false, draw = () => {}, engine = null, audio } = {}) {
@@ -31,9 +37,10 @@ export class Studio {
     this.speaker = new Speaker(this.sounds, { tell: () => this.turned(), fail, audio })
     this.tape = new Tape({ tell: () => this.draw(), fail, audio })
     this.draft = { text: '', voice: VOICES[0].id } // what is written on the first page
-    this.seen = [] // the lines that show, whose sounds are wanted
+    this.saving = null // {path, share, stop}: files that are being made
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.drawSoon = soon(() => this.draw(), 80)
+    this.wantSoon = rested(() => this.want(), WRITES)
     this.clear()
   }
 
@@ -47,7 +54,11 @@ export class Studio {
     this.doc = null // the script that is open
     this.reading = null // or the document that is read aloud: {path, title, script}
     this.at = null // the id of the line that the hands are at
+    this.hands = null // where they are to be once the page is drawn: {id, at}
+    this.picked = new Set() // the ids of lines that are picked as a whole
+    this.seen = [] // the lines that show, whose sounds are wanted
     this.marks = new Map() // the ids of lines that somebody else has just changed
+    this.thrown = null // the sound that was deleted last: {path, trash}
     this.running = false // whether the agent of the chat is at work
   }
 
@@ -94,13 +105,14 @@ export class Studio {
     await library.load()
     if (library !== this.library) return
     if (doc && doc === this.doc) await this.follow(doc)
-    this.want()
+    this.see(this.seen.map(({ id }) => id))
     this.draw()
   }
 
   // follow takes in what somebody else wrote in the open script, and marks it.
   async follow(doc) {
-    const before = new Map(doc.script.items.map((item) => [item.id, JSON.stringify([item.text, item.who])]))
+    const kept = ({ id, text, who, pause }) => [id, JSON.stringify([text.trim(), who, pause])]
+    const before = new Map(doc.script.items.map(kept))
     const same = doc.text
     if (!(await doc.follow())) {
       if (doc !== this.doc) return
@@ -109,33 +121,35 @@ export class Studio {
       return
     }
     if (doc.text === same || doc !== this.doc) return
-    this.mark(doc.script.items.filter((item) => before.get(item.id) !== JSON.stringify([item.text, item.who])).map(({ id }) => id))
+    if (doc !== this.stepping) this.mark(doc.script.items.filter((item) => before.get(item.id) !== kept(item)[1]).map(({ id }) => id))
+    this.begun(doc)
   }
 
   mark(ids) {
     if (!ids.length) return
     const until = Date.now() + MARKED
     for (const id of ids) this.marks.set(id, until)
-    setTimeout(() => {
+    wait(MARKED + 20).then(() => {
       for (const [id, end] of this.marks) if (end <= Date.now()) this.marks.delete(id)
       this.draw()
-    }, MARKED + 20)
+    })
   }
 
   // ---- places
 
   go(place) {
     this.went++
-    if (place !== 'script') this.leave()
+    this.leave()
     this.place = place
     this.draw()
   }
 
   leave() {
-    if (!this.script) return
     this.doc?.flush().catch((error) => this.fail(error))
     this.speaker.stop()
-    Object.assign(this, { doc: null, reading: null, at: null, seen: [] })
+    this.tape.stop()
+    Object.assign(this, { doc: null, reading: null, at: null, hands: null, seen: [] })
+    this.picked.clear()
     this.marks.clear()
   }
 
@@ -143,14 +157,19 @@ export class Studio {
   async open(path) {
     const went = ++this.went
     const doc = await Doc.open(this.steps, path)
-    if (went !== this.went) return doc
+    if (went !== this.went) return
     this.leave()
+    this.begun(doc)
     Object.assign(this, { doc, place: 'script' })
     this.draw()
-    return doc
   }
 
-  // read shows a document of the project to listen to.
+  // begun gives a script with no line in it one to write in.
+  begun({ script }) {
+    if (!lines(script).length && !this.locked) script.items.push(line('', voiceById(this.draft.voice).name))
+  }
+
+  // read shows a document of the project, to listen to.
   async read(path) {
     const went = ++this.went
     const { text } = await this.bridge.files.read({ folder: '.', path })
@@ -159,40 +178,72 @@ export class Studio {
   }
 
   listen(script, path = null) {
-    this.leave()
-    Object.assign(this, { reading: { path, script }, place: 'script' })
+    this.go('script')
+    this.reading = { path, script }
     this.draw()
   }
 
   // keep makes a script of the project of what is read aloud.
   async keep() {
-    this.must()
     const { script } = this.reading
-    const items = script.items.map(({ look, ...item }) => (look === 'head' ? { id: item.id, kind: 'part', text: item.text.replace(/\.$/, '') } : item)).filter((item) => item.kind !== 'note')
-    return this.make({ ...script, items: items.filter((item, i) => !(i === 0 && item.text.replace(/\.$/, '') === script.title)) })
+    const items = script.items
+      .filter(({ kind, look }) => kind !== 'note' && look !== 'title')
+      .map(({ look, ...item }) => (look === 'head' ? { id: item.id, kind: 'part', text: item.text.replace(/\.$/, '') } : item))
+    await this.make({ ...script, items })
   }
 
   // make writes a new script and opens it.
-  async make(script = { ...empty('New script'), items: [] }) {
+  async make(script = empty('New script')) {
     this.must()
     const path = await this.library.make(this.steps, script, YOU)
     await this.library.load()
     await this.open(path)
-    return path
+  }
+
+  // named has the file of the open script be called as the script is now, if it was so before: was is the name it had.
+  async named(was) {
+    const { doc } = this
+    const to = fileName(doc.script.title)
+    if (this.locked || !doc.script.title.trim() || nameOf(doc.path) === to || nameOf(doc.path).replace(/-\d+$/, '') !== fileName(was)) return
+    const taken = new Set(this.library.scripts.map(({ path }) => path.toLowerCase()))
+    const folder = doc.path.slice(0, doc.path.lastIndexOf('/') + 1)
+    await doc.rename(free(`${folder}${to}.md`, (path) => taken.has(path.toLowerCase())), YOU)
+    await this.library.load()
+    this.draw()
+  }
+
+  async copy({ script }) {
+    await this.make({ ...structuredClone(script), title: `${script.title || 'Script'} copy`, file: {} })
+  }
+
+  async remove({ path, title }) {
+    this.must()
+    if (this.doc?.path === path) this.go('home')
+    await this.steps.run({ title: `Delete ${title}`, by: YOU }, (work) => work.remove(path))
+    await this.reload()
+    this.say(`${title} is deleted`, 'Undo brings it back.')
+  }
+
+  async throwAway({ path, name }) {
+    this.must()
+    if (this.tape.id === path) this.tape.stop()
+    const { trash } = await this.bridge.files.remove({ folder: '.', path })
+    this.thrown = { path, name, trash }
+    await this.reload()
+    this.say(`${name} is deleted`, 'Undo brings it back.')
   }
 
   // ---- what is heard
 
-  // linesOf are a script's lines as they are played: {id, voice, text, pause}. What is empty is not heard.
+  // heard are a script's lines as they are played: {id, voice, text, pause}. What is empty is not heard.
   get heard() {
     const { script } = this
-    return script ? lines(script).filter(({ text }) => text.trim()).map((item) => ({ id: item.id, ...spoken(script, item), pause: pauseAfter(item) })) : []
+    return script ? lines(script).filter(({ text }) => text.trim()).map((item) => ({ id: item.id, who: item.who, ...spoken(script, item), pause: pauseAfter(item) })) : []
   }
 
   // want says which sounds to make: those that are about to be heard first, then those of the lines that show.
   want() {
-    if (!this.model.ready || !this.loaded) return
-    this.sounds.want([...this.speaker.ahead(), ...this.seen])
+    if (this.model.ready) this.sounds.want([...this.speaker.ahead(), ...this.seen])
   }
 
   // see is told which lines show.
@@ -213,25 +264,18 @@ export class Studio {
     this.draw()
   }
 
-  // can says whether the voices can be heard now, and asks for them where they are not here yet.
-  can() {
-    if (this.model.ready) return true
-    if (this.model.file?.state !== 'getting') this.model.get()
-    return false
-  }
-
-  // play begins at a line of the open script, or where it was paused.
-  play(id, { at = 0, only = false } = {}) {
-    if (!this.can()) return
+  // play begins at a line of the open script, some seconds into it, and goes on to the end; or says only that one.
+  play(id = this.at, { at = 0, only = false } = {}) {
+    if (!this.model.ready) return
     this.tape.stop()
     const { heard } = this
     if (!heard.length) return
-    const from = heard.find((one) => one.id === id) ?? this.after(id) ?? heard[0]
-    this.speaker.play(() => this.heard, { id: from.id, at, until: only ? from.id : null })
+    const from = this.heardAt(id) ?? heard[0]
+    this.speaker.play(() => this.heard, { id: from.id, at: from.id === id ? at : 0, until: only ? from.id : null })
   }
 
-  // after is the first line that can be heard after one that cannot, such as a part's name.
-  after(id) {
+  // heardAt is the first line that is heard from a place on, which may be a part's name or an empty line.
+  heardAt(id) {
     const { items } = this.script
     const i = items.findIndex((item) => item.id === id)
     if (i < 0) return null
@@ -243,7 +287,15 @@ export class Studio {
     const { speaker } = this
     if (speaker.runs) speaker.pause()
     else if (speaker.state === 'paused') speaker.resume()
-    else this.play(this.at)
+    else if (this.script) this.play()
+    else this.playDraft()
+  }
+
+  // second is when in a line a letter is said, as far as its sound is there.
+  second(id, at) {
+    const one = this.heard.find((line) => line.id === id)
+    for (const { from, marks } of (one && this.sounds.of(one)?.pieces) ?? []) for (const mark of marks) if (mark.end > at) return from + mark.from
+    return 0
   }
 
   // step goes to the line before or after the one that is heard.
@@ -254,72 +306,127 @@ export class Studio {
     if (to) this.play(to.id)
   }
 
+  // seek goes to a second of the whole.
+  seek(second) {
+    const { timeline } = this
+    const row = timeline.findLast(({ from }) => from <= second) ?? timeline[0]
+    if (row) this.play(row.id, { at: Math.max(0, Math.min(second - row.from, row.seconds - 0.05)) })
+  }
+
   get draftLine() {
-    return { id: DRAFT, voice: this.draft.voice, text: this.draft.text, pause: 0 }
+    return { id: DRAFT, who: voiceById(this.draft.voice).name, voice: this.draft.voice, text: this.draft.text, pause: 0 }
   }
 
   playDraft() {
-    if (!this.draft.text.trim() || !this.can()) return
+    if (!this.draft.text.trim() || !this.model.ready) return
     this.tape.stop()
     this.speaker.play(() => [this.draftLine])
   }
 
-  // length is how long the script takes: what is known of its sounds, and what is likely of the rest.
+  // timeline is where each line is in the whole, in seconds: as long as its sound is, or as it is likely to be.
   get timeline() {
-    let at = 0
     const { heard } = this
+    let from = 0
     return heard.map((one, i) => {
       const sound = this.sounds.of(one)
-      const own = sound?.done ? sound.seconds : Math.max(sound?.seconds ?? 0, seconds(one.text))
-      const row = { id: one.id, from: at, seconds: own, sound }
-      at += own + (i < heard.length - 1 ? one.pause : 0)
+      const row = { id: one.id, from, seconds: sound?.done ? sound.seconds : Math.max(sound?.seconds ?? 0, seconds(one.text)), sound, pause: i < heard.length - 1 ? one.pause : 0 }
+      from += row.seconds + row.pause
       return row
     })
+  }
+
+  // where is how far it is in the whole, in seconds.
+  get where() {
+    const { place } = this.speaker
+    const row = place && this.timeline.find(({ id }) => id === place.id)
+    return row ? row.from + Math.min(place.at, row.seconds) : 0
   }
 
   // ---- changes
 
   must() {
     if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
-    if (!this.loaded) throw new Error('No project is picked')
+    if (!this.loaded) throw new Error('Pick a project first: this is kept among its files')
   }
 
-  // edit makes a change of the open script as one step.
+  // edit makes a change of the open script as one step. work may answer where the hands are then: {id, at}.
   edit(title, work, how) {
     this.must()
-    const saved = this.doc.change(title, work, { by: YOU, ...how })
-    this.changed(saved)
-    return saved
+    let hands = null
+    const saved = this.doc.change(title, (script) => void (hands = work(script)), { by: YOU, ...how })
+    if (hands?.id) this.hands = hands
+    this.see(this.seen.map(({ id }) => id))
+    this.draw()
+    saved.then(() => this.draw(), (error) => this.fail(error))
   }
 
   // type is an edit that goes on while somebody writes.
   type(title, join, work) {
     this.must()
-    this.doc.type(title, join, work)
-    this.changed(null)
-  }
-
-  changed(saved) {
-    this.see(this.seen.map(({ id }) => id))
+    let hands = null
+    this.doc.type(title, join, (script) => void (hands = work(script)))
+    if (hands?.id) this.hands = hands
+    const all = new Map(this.heard.map((one) => [one.id, one]))
+    this.seen = this.seen.map(({ id }) => all.get(id)).filter(Boolean)
+    this.wantSoon()
     this.draw()
-    saved?.then(() => this.draw(), (error) => this.fail(error))
   }
 
   get canBack() {
-    const of = this.doc ?? { undoes: this.steps?.undoes(), redoes: this.steps?.redoes() }
-    return { undo: of.undoes, redo: of.redoes }
+    if (this.locked || !this.loaded) return {}
+    if (this.doc) return { undo: this.doc.undoes, redo: this.doc.redoes }
+    if (this.thrown) return { undo: { title: `Delete ${this.thrown.name}` } }
+    return { undo: this.steps.undoes(), redo: this.steps.redoes() }
   }
 
   // back takes the last step back, or does it again: that of the open script, or any where none is open.
   async back(undo = true) {
     this.must()
-    const { doc } = this
+    const { doc, thrown } = this
+    if (undo && !doc && thrown) {
+      this.thrown = null
+      await this.bridge.files.restore({ folder: '.', path: thrown.path, trash: thrown.trash })
+      return this.reload()
+    }
     this.stepping = doc // the person knows where its file went, if this takes it away
-    const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
-    await this.reload()
-    this.stepping = null
+    try {
+      await (doc ? doc[undo ? 'undo' : 'redo']() : this.steps[undo ? 'undo' : 'redo']())
+    } finally {
+      await this.reload()
+      this.stepping = null
+    }
+    return undefined
+  }
+
+  // save makes files of lines that are heard: how is as record.js takes it.
+  async save(some, how) {
+    this.must()
+    if (this.saving) throw new Error('Another sound is being made: wait for it, or stop it')
+    const stop = new AbortController()
+    const mine = { path: how.path, share: 0, stop: () => stop.abort() }
+    this.saving = mine
     this.draw()
-    return step
+    const { jobs } = this.bridge
+    const job = wait(LONG).then(() => (this.saving === mine ? jobs.start({ title: 'Speak', text: `Making ${how.path.split('/').at(-1)}` }) : null)).catch(() => null) // another is at work: then this one is not shown
+    let told = 0
+    const on = (share) => {
+      mine.share = share
+      this.drawSoon()
+      if (Date.now() - told < 500) return
+      told = Date.now()
+      job.then((one) => one && jobs.progress({ id: one.id, done: share })).catch(() => {})
+    }
+    try {
+      const made = await record(this.bridge.files, this.sounds, some, { ...how, on, signal: stop.signal })
+      const [size, length] = [made.reduce((n, one) => n + one.size, 0), made.reduce((n, one) => n + one.seconds, 0)]
+      this.say(made.length > 1 ? `${made.length} sounds are in the project` : `${made[0].path.split('/').at(-1)} is in the project`, `${clock(length)}, ${bytes(size)}`)
+      await this.reload()
+      return made
+    } finally {
+      this.saving = null
+      job.then((one) => one && jobs.end({ id: one.id })).catch(() => {})
+      this.draw()
+    }
   }
 
   // attempt runs what a person asked for, and says what went wrong.
@@ -340,7 +447,3 @@ export class Studio {
 
   say = (title, description, lamp = 'green') => this.bridge.ui.toast({ title, description, lamp }).catch(() => {})
 }
-
-// fresh is a line for a script that has none yet, by whoever spoke last.
-export const freshLine = (script, who = lines(script).at(-1)?.who ?? VOICES[0].name) => line('', who)
-export { PAUSE }
