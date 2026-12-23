@@ -1,12 +1,12 @@
-// The Run map (E3): without WebGL, as in jsdom, the panel says so and draws the plan flat, wave by wave;
-// a block picks its task and shows the task picked elsewhere; 2D chosen on purpose needs no note. The
-// replay plays the run again on the flat plan; View sets what the stage draws.
-import { render, screen, within } from '@testing-library/react'
+// The Run map (E3): without WebGL, as in jsdom, the panel says so and draws the run flat: the plan wave by
+// wave, and the execution on the clock. A block picks its task and shows the task picked elsewhere; 2D
+// chosen on purpose needs no note. The replay plays the run again on both; View sets what the stage draws.
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runDetail } from '@/test/runs'
+import { execution, runDetail } from '@/test/runs'
 import { DEFAULT_LAYERS, DEFAULT_OVERLAY } from '@/lib/runmap'
 import RunMapPanel, { ViewMenu } from './run-map'
 
@@ -15,6 +15,7 @@ afterEach(() => {
   FakeWebSocket.all = []
 })
 
+const T0 = 1_765_900_000 // the builders' start
 const PICKED = { selection: { run: 'k1', task: null } }
 const block = (id: string) =>
   within(screen.getByRole('list', { name: 'The plan, wave by wave' }))
@@ -27,13 +28,12 @@ describe('Run map', () => {
     expect(screen.getByText('Reading the run.')).toBeInTheDocument()
     m.send('run:k1', runDetail())
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No 3D map here: WebGL is not available in this browser. The plan is drawn flat.',
+      'No 3D map here: WebGL is not available in this browser. The run is drawn flat.',
     )
     const waves = within(screen.getByRole('list', { name: 'The plan, wave by wave' })).getAllByRole('listitem')
     expect(waves.map((wave) => wave.firstElementChild?.textContent)).toEqual(['Wave 1', 'Wave 2'])
     expect(screen.getByRole('button', { name: '3D' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '2D' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.queryByRole('button', { name: 'Execution' })).not.toBeInTheDocument()
     expect(document.querySelector('canvas')).toBeNull()
   })
 
@@ -83,6 +83,44 @@ describe('Run map', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Live' }))
     expect(lamp()).toHaveAccessibleName('merged')
     expect(screen.getByRole('button', { name: 'Live' })).toBeDisabled()
+  })
+
+  it('draws a line from each task to what waits on it, and marks the critical path when asked', async () => {
+    const m = await renderPanel(<RunMapPanel />, { values: { ...PICKED, 'runmap.drawing': '2d' } })
+    const detail = runDetail()
+    // tests started once token-model had merged
+    detail.tasks[1].executions = [execution({ id: 'tests-dwarf-2', attempt: 2, started: T0 + 600, ended: null, state: 'running', duration_s: null })]
+    m.send('run:k1', detail)
+    const lines = () => screen.getByRole('list', { name: 'The plan, wave by wave' }).querySelectorAll('path').length
+    expect(lines()).toBe(1)
+    await waitFor(() => expect(screen.getByLabelText('Replay time')).toBeInTheDocument(), { timeout: 5000 }) // forge-ui's run model is here
+    await userEvent.click(screen.getByRole('button', { name: 'Critical path' }))
+    expect(lines()).toBe(2)
+    expect((m.saved.get('runmap.overlay') as { critical: boolean }).critical).toBe(true)
+  })
+
+  it('draws the execution as a lane for each task, and replays it', async () => {
+    const m = await renderPanel(<RunMapPanel />, { values: { ...PICKED, 'runmap.drawing': '2d', 'runmap.mode': 'exec' } })
+    const detail = runDetail()
+    detail.tasks[1].executions = [
+      execution({ id: 'tests-dwarf-1', attempt: 1, started: T0 + 440, ended: T0 + 470, duration_s: 30 }),
+      execution({ id: 'tests-qa-1', role: 'qa', attempt: 1, verdict: 'FAIL', started: T0 + 470, ended: T0 + 480, duration_s: 10 }),
+      execution({ id: 'tests-dwarf-2', attempt: 2, state: 'running', started: T0 + 480, ended: null, duration_s: null }),
+    ]
+    m.send('run:k1', detail)
+    const lanes = await screen.findByRole('list', { name: 'The run on the clock' })
+    const bars = (task: string) => [...lanes.querySelectorAll(`[data-lane="${task}"] [data-bar]`)].map((bar) => (bar as HTMLElement).dataset.bar)
+    expect(bars('token-model')).toEqual(['work'])
+    expect(bars('tests')).toEqual(['work', 'failed', 'now'])
+    expect(within(screen.getByRole('list', { name: 'What the bars say' })).getAllByRole('listitem').map((item) => item.textContent)).toContain('review or step failed')
+    await userEvent.click(within(lanes).getByRole('button', { name: /^running\s*tests: attempt 1, work by sonnet:high, 30s; attempt 1, review by sonnet:high, failed, 10s/ }))
+    expect(m.store.selection.get().task).toBe('tests')
+    // back at the start only the first task's dwarf was at work
+    const slider = await screen.findByLabelText('Replay time', {}, { timeout: 5000 })
+    slider.focus()
+    await userEvent.keyboard('{Home}')
+    expect(bars('token-model')).toEqual(['now'])
+    expect(bars('tests')).toEqual([])
   })
 
   it('keeps the replay speed in the settings', async () => {

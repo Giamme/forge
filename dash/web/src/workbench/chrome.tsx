@@ -16,31 +16,35 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { usePanelFace } from '@/lib/panel-face'
 import { useWorkbench } from './context'
 import { HeaderKeys, PanelMarks } from './HeaderKeys'
 import { InItsWindow } from './InItsWindow'
 import { available, shortcut } from './keys'
 import { registry } from './registry'
-import { TileKeys, TileLamp, TileMenuItem, TilesEmpty } from './tile-chrome'
+import { useTabName } from './tab-name'
+import { TerminalsHome } from './TerminalsHome'
+import { TileKeys, TileMenuItem, TileTitle } from './tile-chrome'
 import { isTile } from './tiles'
+import { WorkspacesHome } from './WorkspacesHome'
+
+const TITLE = 'relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong'
 
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number }>) {
   const face = usePanelFace(api.id)
   const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
+  const shown = useTabName<HTMLSpanElement>(isTile(api.id) ? null : title, api)
   return (
-    <span data-slot="panel-tab" className="group/tab flex h-full items-center gap-1 pr-1.5 pl-1">
+    <span ref={shown} data-slot="panel-tab" className="group/tab relative flex h-full items-center gap-1 px-1.5">
+      {/* In the room before the title, so that a title stands in the same place whichever tab is shown. */}
       <span
         aria-hidden="true"
-        className="hidden cursor-grab text-muted-foreground opacity-0 group-hover/tab:opacity-100 in-[.dv-active-tab]:inline-flex"
+        className="absolute top-1/2 -left-[3px] hidden -translate-y-1/2 cursor-grab text-muted-foreground opacity-0 group-hover/tab:opacity-100 in-[.dv-active-tab]:inline-flex"
       >
-        <Icon name="grip" size={12} />
+        <Icon name="grip" size={10} />
       </span>
-      {isTile(api.id) && <TileLamp panel={api.id} />}
-      <span className="relative label-plate text-[13px] text-muted-foreground group-hover/tab:text-ink in-[.dv-active-tab]:text-ink-strong">
-        {title}
-      </span>
+      {isTile(api.id) ? <TileTitle api={api} title={title} className={TITLE} /> : <span className={TITLE}>{title}</span>}
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
       <PanelMarks panel={api.id} />
     </span>
@@ -176,31 +180,30 @@ export function PanelActions({ panel: activePanel, tabsHere = true, keys = true 
 export function Watermark({ group }: IWatermarkPanelProps) {
   const store = useWorkbench()
   const dock = group?.api.location.type === 'edge'
-  if (!dock && store.resolved?.page.tiles) return <TilesEmpty />
-  // Workspaces (Z29): the area with none picked, and a workspace with nothing in it yet.
+  if (!dock && store.resolved?.page.tiles) return <TerminalsHome />
+  // Workspaces (Z29): the page of all of them, and one with nothing in it yet.
   if (!dock && store.resolved?.page.id === 'workspaces') {
     if (store.workspaceComing()) {
       return (
-        <Empty className="h-full justify-center" data-area="workspaces" aria-busy="true">
+        <Empty className="h-full" data-area="workspaces" aria-busy="true">
+          <EmptyIcon name="layout" />
           <EmptyTitle>Opening the workspace</EmptyTitle>
           <EmptyDescription>An extension brings it, and the app is reading its extensions.</EmptyDescription>
         </Empty>
       )
     }
-    const picked = !!store.resolved.params.workspace
+    if (!store.resolved.params.workspace) return <WorkspacesHome />
     return (
-      <Empty className="h-full justify-center" data-area="workspaces">
-        <EmptyTitle>{picked ? 'This workspace is empty' : 'No workspace open'}</EmptyTitle>
-        <EmptyDescription>
-          {picked
-            ? 'Add panel in the page header puts any panel here. What you arrange is kept under its name.'
-            : "A workspace is a page of your own: any panels, anywhere, kept under a name. Pick one in the sidebar, make one with its New workspace key, or keep any page as one with Save as a workspace in the page's menu."}
-        </EmptyDescription>
+      <Empty className="h-full" data-area="workspaces">
+        <EmptyIcon name="layout" />
+        <EmptyTitle>This workspace is empty</EmptyTitle>
+        <EmptyDescription>Add panel in the page header puts any panel here. What you arrange is kept under its name.</EmptyDescription>
       </Empty>
     )
   }
   return (
-    <Empty className="h-full justify-center">
+    <Empty className="h-full">
+      <EmptyIcon name="layout" />
       <EmptyTitle>{dock ? 'Nothing here' : 'Nothing in the main area'}</EmptyTitle>
       <EmptyDescription>Add a panel from the page header, or drag one here by its tab.</EmptyDescription>
     </Empty>

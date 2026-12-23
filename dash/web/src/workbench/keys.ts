@@ -217,10 +217,18 @@ export function shortcut(command: Command): string | undefined {
   return chord && describe(chord)
 }
 
-// match is the command a key press means, if any. Typing in a field is never a command, except the
-// palette's Ctrl K; in a terminal (an element inside [data-terminal]) the global commands are, and
-// nothing else.
-export function match(event: KeyboardEvent): Command | undefined {
+// freeInField: the commands the app keeps while one writes in a field: those whose keys write nothing there
+// and move nothing in its text. "?" is a character. On a Mac so are the Option keys, whose arrows go by
+// words, and Control has the line's own editing keys: there it is the Cmd ones.
+function freeInField(chord: Chord, event: KeyboardEvent, mac: boolean): boolean {
+  if (chord.key) return false
+  return mac ? !chord.alt && event.metaKey : true
+}
+
+// match is the command a key press means, if any. In a field, what writes or edits is never a command; the
+// palette's Ctrl K always is, and in a text with a format of its own (contenteditable) nothing else. In a
+// terminal (an element inside [data-terminal]) the global commands are, and nothing else.
+export function match(event: KeyboardEvent, mac = isMac()): Command | undefined {
   const ctrl = event.ctrlKey || event.metaKey
   const found = [...KEYMAP, ...ALIASES].find(([chord]) =>
     chord.key
@@ -230,9 +238,10 @@ export function match(event: KeyboardEvent): Command | undefined {
   if (!found) return undefined
   const target = event.target as HTMLElement | null
   if (typeof target?.closest === 'function' && target.closest('[data-terminal]')) return isGlobal(found[1], found[0]) ? found[1] : undefined
-  const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  if (typing && found[1].kind !== 'palette') return undefined
-  return found[1]
+  const [chord, command] = found
+  if (command.kind === 'palette' || !target) return command
+  if (target.isContentEditable) return undefined
+  return !['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || freeInField(chord, event, mac) ? command : undefined
 }
 
 // takenByApp says whether a chord is one of the app's own (or a second chord of one): an extension's

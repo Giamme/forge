@@ -139,7 +139,6 @@ describe('an extension that is an app of its own', () => {
   it('has a tile on the bar: a click goes where the user last was in it, and Extensions keeps its own place', async () => {
     const m = renderShell('#/home')
     act(() => syncPanels([extension(), extension({}, SVG)]))
-    await waitFor(() => expect(m.prefs.get('nav.last')).toBeUndefined()) // the settings came
     act(() => m.store.go('#/extensions/manage/github'))
     const tile = (name: string) => within(bar()).getByRole('link', { name })
     await userEvent.click(tile('Design'))

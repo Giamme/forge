@@ -162,7 +162,7 @@ describe("an extension's chat", () => {
         { id: 'f2', title: 'Frame: Cart', text: 'id=f2' },
       ]),
     )
-    await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     await userEvent.type(box(), '{Enter}')
     await waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toEqual({
@@ -247,7 +247,7 @@ describe("an extension's chat", () => {
 
   it('a message that does not go out is back in the box, with the reason', async () => {
     const { h } = await open()
-    await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     h.fetch.mockImplementationOnce(async () => new Response(JSON.stringify({ error: 'invalid', detail: 'the agent is gone' }), { status: 400 }))
     await userEvent.type(box(), 'Draw{Enter}')
     expect(await screen.findByRole('alert')).toHaveTextContent('The message was not sent: the agent is gone')
@@ -257,7 +257,7 @@ describe("an extension's chat", () => {
   it('takes a pasted picture, and says when a file is not one', async () => {
     vi.stubGlobal('createImageBitmap', async () => ({ width: 40, height: 20, close() {} }))
     const { sent } = await open()
-    await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     const paste = (...files: File[]) => fireEvent.paste(box(), { clipboardData: { files } })
     paste(new File(['words'], 'notes.txt', { type: 'text/plain' }))
     paste(new File(['pixels'], 'shot.png', { type: 'image/png' }))
@@ -280,6 +280,7 @@ describe("an extension's chat", () => {
     expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: true, project: '/src/shop' })
     say({ chats: [summary()] })
     await waitFor(() => expect(emit).toHaveBeenLastCalledWith('chat.changed', { chat: 'designer', running: false, project: '/src/shop' }))
+    expect(document.querySelector('[data-slot="at-work"]')).toHaveTextContent('DesignerAnswered')
     left()
   })
 

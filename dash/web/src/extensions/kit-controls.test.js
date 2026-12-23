@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import '../../../internal/extensions/kit/controls.js'
+import { chord, isTyping } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -50,6 +50,21 @@ describe('a number field', () => {
     // One the field does not name is only the number.
     type('10vw')
     expect(field.value).toBe(24)
+  })
+})
+
+describe('a control that cannot be used', () => {
+  it.each(['fd-number', 'fd-slider', 'fd-switch', 'fd-select', 'fd-segmented', 'fd-color'])('%s is so by its attribute and by its property', (tag) => {
+    const one = document.createElement(tag)
+    one.setAttribute('disabled', '')
+    one.options = [{ value: 'a', title: 'A' }]
+    document.body.replaceChildren(one)
+    const usable = () => [...one.querySelectorAll('button, input, select')].some((part) => !part.disabled)
+    expect([one.disabled, usable()]).toEqual([true, false])
+    one.disabled = false
+    expect([one.hasAttribute('disabled'), usable()]).toEqual([false, true])
+    one.disabled = true
+    expect([one.hasAttribute('disabled'), usable()]).toEqual([true, false])
   })
 })
 
@@ -159,6 +174,22 @@ describe('the key of a side pane', () => {
     escape(pane('left').querySelector('button'))
     expect(key('left').open).toBe(false)
     expect(document.activeElement).toBe(key('left').button)
+  })
+})
+
+describe('a key press', () => {
+  const event = (key, more = {}) => ({ key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : '', ...more })
+  it('is written as data-keys and the menus have it', () => {
+    expect(chord(event('g', { ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift G')
+    expect(chord(event('å', { code: 'KeyA', altKey: true }))).toBe('Alt A')
+    expect(chord(event('!', { code: 'Digit1', shiftKey: true }))).toBe('Shift 1')
+    expect(chord(event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift ]')
+    expect(chord(event('?', { shiftKey: true }))).toBe('?')
+    expect(chord(event('Escape'))).toBe('Escape')
+  })
+  it('is text in a field, and in what is written over', () => {
+    const area = Object.assign(document.createElement('textarea'), {})
+    expect([isTyping(area), isTyping(document.createElement('button')), isTyping(document)]).toEqual([true, false, false])
   })
 })
 

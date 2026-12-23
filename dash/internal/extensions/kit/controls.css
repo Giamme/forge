@@ -121,12 +121,6 @@ body.fd-app {
   min-height: 0;
   overflow: auto;
 }
-.fd-scroll,
-.fd-columns > main,
-fd-tree {
-  scrollbar-color: var(--fd-rule-2) transparent;
-  scrollbar-width: thin;
-}
 .fd-section {
   padding: 0 var(--fd-space-3) var(--fd-space-3);
   border-top: 1px solid var(--fd-rule);

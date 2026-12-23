@@ -600,6 +600,13 @@ export function waitingOnYou(run: Pick<RunSummary, 'counts'>): number {
   return (run.counts.NEEDS_INPUT ?? 0) + (run.counts.NEEDS_DECISION ?? 0) + (run.counts.EXTERNAL ?? 0)
 }
 
+// beyondGoal is what a run's request says beyond its goal, which often is the request's first line.
+export function beyondGoal(run: Pick<RunDetail, 'goal' | 'request'>): string {
+  const goal = run.goal?.trim() ?? ''
+  const request = run.request?.trim() ?? ''
+  return request.startsWith(goal) ? request.slice(goal.length).trim() : request
+}
+
 // APPROVAL_DAYS: a plan that waits for approval needs you for a week; one left longer was put aside,
 // and Runs still has it.
 export const APPROVAL_DAYS = 7

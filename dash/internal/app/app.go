@@ -167,6 +167,7 @@ func Run(ctx context.Context, cfg Config) error {
 	if dir, err := paths.DataDir(); err == nil {
 		models = filepath.Join(dir, "models")
 	}
+	var listens atomic.Int64 // the app's own port, known further down
 	installed, note := extensions.Open(extensions.Options{
 		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
 		BuiltIn: extensions.BuiltInFS(),
@@ -176,15 +177,23 @@ func Run(ctx context.Context, cfg Config) error {
 		ModelsChanged: func(states []extensions.ModelState) {
 			hub.Publish(server.ModelsTopic, map[string]any{"models": states})
 		},
+		OwnPorts: func() []int { return []int{int(listens.Load()), supervisor.Status().Port} },
+		LocalChanged: func(states []extensions.LocalState) {
+			hub.Publish(server.LocalTopic, map[string]any{"programs": states})
+		},
 		FilesChanged: func(change extensions.FilesChange) {
 			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
 		},
-		Notify: func(e extensions.Extension, key, title, meta string) (bool, error) {
+		Notify: func(e extensions.Extension, n extensions.Notice) (bool, error) {
 			center := notes.Load()
 			if center == nil {
 				return false, errors.New("the notifications are not open yet")
 			}
-			return center.ExtensionNote(e.ID, e.Name, key, title, meta), nil
+			var opens *notify.Opens
+			if n.Panel != "" {
+				opens = &notify.Opens{Panel: n.Panel, Context: n.Context, Project: n.Project}
+			}
+			return center.ExtensionNote(e.ID, e.Name, n.Key, n.Title, n.Meta, opens), nil
 		},
 		Events: func(after int64, limit int) (any, error) {
 			center := notes.Load()
@@ -259,6 +268,7 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("cannot listen on %s: %w", server.Host, err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
+	listens.Store(int64(port))
 	srv := server.New(server.Options{
 		Token:       cfg.Token,
 		Port:        port,
@@ -415,6 +425,7 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
+		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
 	}
 	switch found.State {
 	case forgefind.Found:
@@ -586,8 +597,10 @@ func harnessSessions(list []term.Info) []harness.Use {
 	return uses
 }
 
-// ReadTimeout bounds a forge command that only reads (forge doctor, forge setup show).
-const ReadTimeout = 30 * time.Second
+// ReadTimeout bounds a forge command that only reads (forge doctor, forge setup show). These take a second or two,
+// but `forge setup show` starts some fifteen programs, and forge's agents and their tests keep a computer busy: on
+// Windows with every processor at work it took 25 to 40 seconds.
+const ReadTimeout = 2 * time.Minute
 
 // forgeReader runs forge commands that only read and change nothing, so they need no confirm: forge
 // doctor's harness table, forge setup show. Every change is a command of the runner instead.
@@ -611,7 +624,7 @@ func (f forgeReader) read(ctx context.Context, timeout time.Duration, args ...st
 }
 
 // output runs `forge ARGS...` and answers what it printed on its standard output and its standard
-// error (the newest 4 KB of that), and how it exited.
+// error (the newest 4 KB of that), and how it exited. Which command it was is for the caller to say in an error.
 func (f forgeReader) output(ctx context.Context, timeout time.Duration, args ...string) (string, string, error) {
 	return f.outputIn(ctx, timeout, "", args...)
 }
@@ -648,15 +661,19 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	}
 	proc.Stop(cmd, done, 2*time.Second)
 	<-done
-	return out.String(), errs.String(), fmt.Errorf("forge %s gave no answer within %s", strings.Join(args, " "), timeout)
+	return out.String(), errs.String(), fmt.Errorf("no answer within %s", timeout)
 }
 
-// readJSON runs a forge command that prints JSON, and answers it.
+// readJSON runs a forge command that prints JSON, and answers it. With none, the error ends with what forge said last
+// on its standard error.
 func (f forgeReader) readJSON(ctx context.Context, args ...string) (json.RawMessage, error) {
-	out, err := f.read(ctx, ReadTimeout, args...)
+	out, errs, err := f.output(ctx, ReadTimeout, args...)
 	if !json.Valid([]byte(out)) {
 		if err == nil {
 			err = errors.New("its answer is not JSON")
+		}
+		if said := lastLine(errs); said != "" {
+			err = fmt.Errorf("%w: %s", err, said)
 		}
 		return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
 	}

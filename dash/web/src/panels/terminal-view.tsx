@@ -17,6 +17,7 @@ import { Icon } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
+import { saidTitle } from '@/lib/terminal-names'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { platform } from '@/workbench/keys'
@@ -143,6 +144,7 @@ export function TerminalView({
       term.onData((data) => stream.input(data)),
       term.onBinary((data) => stream.input(binaryBytes(data))),
       term.onResize(({ cols, rows }) => stream.resize(cols, rows)),
+      term.onTitleChange((title) => saidTitle(session.id, title)),
       search.onDidChangeResults(({ resultIndex, resultCount }) => setResults({ index: resultIndex, count: resultCount })),
     ]
 

@@ -42,7 +42,7 @@ const (
 	EventTaskFailed   = "task.failed"      // run, task, status
 	EventVerification = "run.verification" // run, goal
 	EventReview       = "run.review"       // run, verdict: PASS or FAIL
-	EventRunEnded     = "run.ended"        // run, goal, outcome: finished, failed or stopped; branch
+	EventRunEnded     = "run.ended"        // run, goal, outcome: finished, failed or stopped; branch, base
 )
 
 // EventNames are the run events, in the order the plan lists them.
@@ -124,6 +124,8 @@ type Note struct {
 	Harness string `json:"harness,omitempty"`
 	// Extension: the id of the extension whose note it is (kind extension).
 	Extension string `json:"extension,omitempty"`
+	// Opens: the page of the extension that its own note leads to; without it, the extension's first one.
+	Opens *Opens `json:"opens,omitempty"`
 	// Offer: an extension's action that a run event's trigger offers (manifest on), which the bell's
 	// note lets the user review in the confirm dialog. Nothing ran.
 	Offer *Offer `json:"offer,omitempty"`
@@ -507,6 +509,7 @@ func (c *Center) Run(ctx context.Context) {
 // summary is what the center reads of a run list's run (forge-ui's RunSummary).
 type summary struct {
 	Key          string         `json:"key"`
+	Kind         string         `json:"kind"`
 	RunID        string         `json:"run_id"`
 	Repo         string         `json:"repo"`
 	RepoRoot     string         `json:"repo_root"`
@@ -524,6 +527,15 @@ type summary struct {
 		Status string `json:"status"`
 		Title  string `json:"title"`
 	} `json:"task_statuses"`
+}
+
+// branch is the one the run's work lands on, which only a plan's run has. The pieces say the same of a run
+// (web/src/lib/extension-pieces.ts).
+func (s summary) branch() string {
+	if s.Kind != "plan" || s.RunID == "" {
+		return ""
+	}
+	return "forge/" + s.RunID + "-integration"
 }
 
 // detail is what the center reads of a run's detail (GET /api/runs/<key>).
@@ -747,8 +759,11 @@ func (c *Center) compare(ctx context.Context, run summary, before runMemo, after
 	ended := func(state string) {
 		notes = append(notes, endNote(run, state, at))
 		data := map[string]any{"goal": goalOf(run), "outcome": state}
+		if branch := run.branch(); branch != "" {
+			data["branch"] = branch
+		}
 		if run.RepoBranch != "" {
-			data["branch"] = run.RepoBranch
+			data["base"] = run.RepoBranch
 		}
 		happened(EventRunEnded, data)
 	}
@@ -1022,8 +1037,17 @@ func (c *Center) Updates(ready []Update) {
 // MaxTold is how many extension keys the center remembers; the oldest are forgotten first.
 const MaxTold = 2000
 
-// ExtensionNote tells an extension's note once per key: false when that key was told before.
-func (c *Center) ExtensionNote(id, name, key, title, meta string) bool {
+// Opens is a page of an extension, by its id in the manifest, what it is told as it opens, and the project
+// it is about.
+type Opens struct {
+	Panel   string          `json:"panel"`
+	Context json.RawMessage `json:"context,omitempty"`
+	Project string          `json:"project,omitempty"`
+}
+
+// ExtensionNote tells an extension's note once per key: false when that key was told before. opens is nil
+// when it names no page.
+func (c *Center) ExtensionNote(id, name, key, title, meta string, opens *Opens) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.tell(id + "/" + key) {
@@ -1034,7 +1058,7 @@ func (c *Center) ExtensionNote(id, name, key, title, meta string) bool {
 	} else {
 		meta = name + " · " + meta
 	}
-	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id}}))
+	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id, Opens: opens}}))
 	return true
 }
 

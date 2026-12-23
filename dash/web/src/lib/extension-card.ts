@@ -3,8 +3,9 @@
 // since it was allowed, the lines say what is new and what it no longer asks for.
 import { ROLE_OF_HOME } from '@/workbench/panels'
 import SLOTS from '@/workbench/slots.json'
+import { whenWords } from './extension-events'
 import { sizeText } from './extension-models'
-import type { Asks, ManifestAction, ManifestPanel } from './extensions'
+import { secretPlace, type Asks, type ManifestAction, type ManifestPanel } from './extensions'
 
 export type CardKind =
   | 'runs'
@@ -25,13 +26,17 @@ export type CardKind =
   | 'chat'
   | 'piece'
   | 'model'
+  | 'local'
+  | 'call'
 
 export interface CardLine {
   key: string // the same thing asked again has the same key, so a difference can be told
   kind: CardKind
   text: string
+  title?: string // an action's or a tool's own name: enough where a heading says how all below it run
   code?: string // a command line or a path, shown as code
-  tone?: 'reads' | 'changes' | 'destructive' // an action's
+  tone?: 'reads' | 'changes' | 'destructive' // an action's, or a call's to a local program
+  tool?: 'own' | 'asks' | 'reads' // a tool's: it changes the extension's own documents, asks first, or reads
   change?: 'new' | 'gone'
 }
 
@@ -128,17 +133,14 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
     const tone = action.destructive ? 'destructive' : action.changes ? 'changes' : 'reads'
     const where = action.cwd === 'none' ? 'in an empty folder' : 'in the picked project'
     const how = tone === 'reads' ? 'runs at once' : 'asks you first, with this line'
-    lines.push({ key: `action:${name}:${code}:${tone}`, kind: 'action', text: `${action.title}: ${how}, ${where}`, code, tone })
+    lines.push({ key: `action:${name}:${code}:${tone}`, kind: 'action', text: `${action.title}: ${how}, ${where}`, title: action.title, code, tone })
   }
   for (const [name, secret] of Object.entries(asks?.secrets ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
-    const hosts = secret.hosts.join(', ')
-    lines.push({ key: `secret:${name}:${secret.header}:${hosts}`, kind: 'secret', text: `Keep a secret, ${secret.title}, that you type in; it goes only in the ${secret.header} header to ${hosts}` })
+    const place = secretPlace(secret, asks?.local)
+    lines.push({ key: `secret:${name}:${secret.header}:${place}`, kind: 'secret', text: `Keep a secret, ${secret.title}, that you type in; it goes only in the ${secret.header} header to ${place}` })
   }
   for (const [i, t] of (asks?.on ?? []).entries()) {
-    const when = Object.entries(t.when ?? {})
-      .map(([k, v]) => `${k} is ${v}`)
-      .join(' and ')
-    lines.push({ key: `trigger:${t.event}:${JSON.stringify(t.when ?? {})}:${t.act}:${i}`, kind: 'trigger', text: `When ${t.event}${when ? ` and ${when}` : ''}: ${t.title}`, code: t.act })
+    lines.push({ key: `trigger:${t.event}:${JSON.stringify(t.when ?? {})}:${t.act}:${i}`, kind: 'trigger', text: `${whenWords(t.event, t.when)}: ${t.title}`, code: t.act })
   }
   // Tools (X26): an AI in a harness session may call these actions; a change still asks you first. A
   // live one (handler page) changes nothing but the extension's own documents, and asks nothing.
@@ -153,7 +155,7 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
         : action?.changes
           ? 'it asks you first, as the extension does'
           : 'it runs at once'
-    lines.push({ key: `tool:${name}:${tool.action ?? tool.handler ?? ''}:${tool.changes ?? ''}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, code: name })
+    lines.push({ key: `tool:${name}:${tool.action ?? tool.handler ?? ''}:${tool.changes ?? ''}:${tool.description}`, kind: 'tool', text: `Your AI may call ${title} (${how})`, title, code: name, tool: tool.handler === 'page' ? (tool.changes ? 'own' : 'reads') : action?.changes ? 'asks' : 'reads' })
   }
   // What makes it an app of its own (round 2): its page, its agents and chats, its pieces, its models.
   if (asks?.app) {
@@ -181,6 +183,24 @@ export function cardLines(asks: Asks | undefined, programs?: Record<string, stri
     const from = [...new Set(m.files.flatMap((f) => (f.url ? [hostOf(f.url)] : [])))].join(', ')
     const text = size ? `Ask you to get the model ${m.title}, ${sizeText(size)} from ${from}. It runs on this computer` : `Run the model ${m.title}, which comes with it, on this computer`
     lines.push({ key: `model:${m.id}:${m.files.map((f) => f.sha256 ?? f.path).join(',')}`, kind: 'model', text, code: m.license })
+  }
+  // The app checks what is said to a program, not what the program does with it: the card says so.
+  for (const p of asks?.local ?? []) {
+    const about = p.about ? ` ${p.about.replace(/[.\s]*$/, '.')}` : ''
+    const without = p.optional ? ' It works without it, too.' : ''
+    const text = `Talk to ${p.title} on this computer, port ${p.port}, while you run it.${about} What ${p.title} does with what it hears is up to ${p.title}.${without}`
+    lines.push({ key: `local:${p.id}:${p.port}:${p.probe.path}:${p.probe.has}`, kind: 'local', text, title: p.title, code: `127.0.0.1:${p.port}` })
+    for (const c of p.calls) {
+      const code = `${c.method} ${c.path}`
+      lines.push({
+        key: `call:${p.id}:${code}:${c.changes ? 'changes' : 'reads'}:${c.stream ? 'stream' : ''}`,
+        kind: 'call',
+        text: `${c.title ?? code}: ${c.changes ? 'asks you first, each time' : 'goes at once'}`,
+        title: c.title,
+        code,
+        tone: c.method === 'DELETE' ? 'destructive' : c.changes ? 'changes' : 'reads',
+      })
+    }
   }
   for (const capability of asks?.capabilities ?? []) {
     lines.push({ key: `capability:${capability}`, kind: 'capability', text: CAPABILITIES[capability] ?? `Use ${capability}`, code: capability })

@@ -141,12 +141,15 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     })
   }
 
-  // fit shows a rectangle whole, in the middle; at its own size when it is small.
-  function fit(box, { smooth = true, most: top = 1, pad = padding } = {}) {
+  // fit shows a rectangle whole, in the middle; at its own size when it is small. foot is how much of the view's lower
+  // end something else lies over.
+  function fit(box, { smooth = true, most: top = 1, pad = padding, foot = 0 } = {}) {
     if (!box || !(box.width > 0) || !(box.height > 0) || !view.clientWidth) return
-    const zoom = clamp(Math.min((view.clientWidth - pad * 2) / box.width, (view.clientHeight - pad * 2) / box.height), least, Math.min(top, most))
-    set({ zoom, x: view.clientWidth / 2 - (box.x + box.width / 2) * zoom, y: view.clientHeight / 2 - (box.y + box.height / 2) * zoom }, { smooth })
-    whole = { box, options: { smooth: false, most: top, pad } }
+    const { clientWidth: width, clientHeight } = view
+    const height = clientHeight - foot
+    const zoom = clamp(Math.min((width - pad * 2) / box.width, (height - pad * 2) / box.height), least, Math.min(top, most))
+    set({ zoom, x: width / 2 - (box.x + box.width / 2) * zoom, y: height / 2 - (box.y + box.height / 2) * zoom }, { smooth })
+    whole = { box, options: { smooth: false, most: top, pad, foot } }
   }
 
   // The view gets another size: a pane beside it goes away, or the window changes.
@@ -168,6 +171,10 @@ export function stage(view, world, { least = 0.05, most = 16, changed = () => {}
     },
     get panning() {
       return space || view.hasAttribute('data-panning')
+    },
+    // fitted says that what was fitted into the view still is: nobody has moved it since.
+    get fitted() {
+      return !!whole
     },
     set,
     drag,

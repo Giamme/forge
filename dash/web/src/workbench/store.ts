@@ -10,6 +10,7 @@
 import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent, SerializedDockview } from 'dockview-react'
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
+import { guardDroppedFiles } from '@/lib/dropped-files'
 import type { PrefsStore } from '@/lib/prefs'
 import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hidden'
 import { isListed, manifestScope } from '@/lib/extensions'
@@ -17,7 +18,9 @@ import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
 import { noteOpened, terminalShown, wantedTerminal, type TerminalInfo } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
+import { fromHere } from './from-here'
 import { narrowWindow } from './narrow'
+import { neighbour } from './next-that-way'
 import { History } from './history'
 import { available, type Command, type Direction } from './keys'
 import {
@@ -51,8 +54,9 @@ import {
   type Region,
   type Resolved,
 } from './pages'
-import { build as buildTemplate, ensureDock, LAYOUT_BY_ID } from './layouts'
+import { build as buildTemplate, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
+import type { PanelDef } from './panels'
 import { extensionOf, extensionPanelId, instanceId, instanceOf, isExtensionPanel, registry, type ExtensionApp } from './registry'
 import {
   cleanName,
@@ -70,9 +74,9 @@ import { FLOATING, homesOf, withPopoutsHome } from './popouts'
 import { Selection } from './selection'
 import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
-import { BLANK, templateMark, templateOf } from './templates'
+import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
-import { focusPanel, keepFocus, takesFocus } from './panel-focus'
+import { focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, leaveGroup, takesFocus } from './panel-focus'
 import {
   draggedSession,
   endSessionDrag,
@@ -240,16 +244,19 @@ export class WorkbenchStore {
   private loading = false
   private settling: object | null = null
   private quiet = false
+  private windowing = false // a panel's own window is opening or closing
+  private windowNotice: string | null = null // the notice that said the last one opened
+  private leftFrom = new Map<string, number>() // where among its tabs a panel in a window of its own was
   // silent: a panel taken out by the app itself (a tile whose terminal ended): no Undo, no place kept.
   private silent = false
   private lockApplied: boolean | null = null
   private projects = new Map<string, string>()
   private knownRuns: Set<string> | null = null
   private knownProjects: readonly string[] | null = null // the newest first
-  // The plans that have started: the ones the run list says so of, and the ones started here, which the
-  // list calls planned until their first task runs.
+  // The plans that are over: started, as the run list says, or started here, which the list calls planned until
+  // their first task runs, or discarded here.
   private startedRuns = new Set<string>()
-  private startedHere = new Set<string>()
+  private overHere = new Set<string>()
   private before = new Map<string, Place>()
   private closing: Record<string, Place> = {} // the panels the user closes now, and where they were
   private resizing = false
@@ -334,6 +341,12 @@ export class WorkbenchStore {
         if (place && !this.loading && !this.silent) this.closing[panel.id] = place
         this.hideEmptyDocks()
         changed()
+      }),
+      api.onDidMovePanel(({ panel }) => {
+        if (this.loading) return
+        if (panel.api.location.type === 'popout') this.unmarked()
+        else this.windowClosed(panel)
+        this.hideEmptyDocks()
       }),
       api.onDidMutateLayout(() => {
         if (this.key && Object.keys(this.closing).length) this.keepPlaces(this.closing)
@@ -447,15 +460,15 @@ export class WorkbenchStore {
     this.go(last && appAt(last)?.extension === extension ? last : appAddress(app))
   }
 
-  // isOver says that what an address showed is over: a plan that has started is a run now, and New run a
-  // new goal; a run or a project may be gone since.
+  // isOver says that what an address showed is over: a plan that has started is a run now, a discarded one is gone,
+  // and New run a new goal; a run or a project may be gone since.
   private isOver(address: string): boolean {
     const a = parse(address)
     const r = a && resolve(a)
     if (!r) return false
     const { run, project } = r.params
     const { plan } = a.query
-    if (r.page.id === 'new') return !!plan && (this.startedRuns.has(plan) || this.startedHere.has(plan))
+    if (r.page.id === 'new') return !!plan && (this.startedRuns.has(plan) || this.overHere.has(plan))
     if (r.page.id === 'runs/run') return !!this.knownRuns?.size && !this.knownRuns.has(run)
     if (r.page.id === 'projects/project') return !!project && !this.knowsProject(project)
     if (r.page.id === 'workspaces') return this.workspaceGone(r.params.workspace)
@@ -475,7 +488,7 @@ export class WorkbenchStore {
 
   // planStarted says that a plan was just approved and started here.
   planStarted(key: string) {
-    this.startedHere.add(key)
+    this.overHere.add(key)
   }
 
   private navLast(): NavLast {
@@ -706,14 +719,11 @@ export class WorkbenchStore {
       const project = this.projectToShow()
       if (project) return pageAddress(r.page, { project }, r.tab?.id ?? null)
     }
-    if (r.page.id === 'workspaces' && !r.params.workspace) {
-      const first = this.workspaces()[0]
-      if (first) return pageAddress(r.page, { workspace: first.id }, null, this.workspacePicks()[first.id] ?? {})
-    }
     // A workspace shows its own run and project: the ones it showed last, when the address names none.
     if (r.page.id === 'workspaces' && r.params.workspace && !a.query.run && !a.query.project) {
       const picks = this.workspacePicks()[r.params.workspace]
-      if (picks && (picks.run || picks.project)) return withQuery(a, picks)
+      const { run, task } = this.selection.get()
+      if (picks && (picks.run || picks.project)) return withQuery(a, { ...picks, task: picks.run === run ? task : null })
     }
     if (r.page.tiles && !r.params.view) return pageAddress(r.page, { view: this.terminalViews()[0].id })
     return null
@@ -734,8 +744,8 @@ export class WorkbenchStore {
     if (run) this.selection.pickTask(a.query.task ?? null, run)
     if (project && this.knowsProject(project)) this.pickProject(project)
     if (r.page.id === 'workspaces' && r.params.workspace) {
-      const { run: shows, project: in_ } = a.query
-      if (shows && shows !== this.selection.get().run) this.selection.pickRun(shows)
+      const { run: shows, task, project: in_ } = a.query
+      if (shows && (task || shows !== this.selection.get().run)) this.selection.pickTask(task ?? null, shows)
       if (in_) this.pickProject(in_)
       this.keepPicks(r.params.workspace, { run: shows, project: in_ })
     }
@@ -771,7 +781,7 @@ export class WorkbenchStore {
   // leaveRunFilter takes the run filter All runs' address names out of it: the user changed it.
   leaveRunFilter() {
     const a = this.address()
-    if (this.resolved?.page.id === 'runs/all' && (a.query.show || a.query.model)) this.stay(() => this.history.go(withQuery(a, { show: null, model: null }), { replace: true }))
+    if (this.resolved?.page.id === 'runs/all' && (a.query.show || a.query.model || a.query.ended)) this.stay(() => this.history.go(withQuery(a, { show: null, model: null, ended: null }), { replace: true }))
   }
 
   // activeChanged follows a panel brought to the front in the tabs group: the address names its tab.
@@ -795,12 +805,12 @@ export class WorkbenchStore {
   private selectionChanged() {
     const r = this.resolved
     if (r && !this.showing && r.page.id === 'workspaces' && r.params.workspace) {
-      // A workspace's address names the run it shows.
-      const run = this.selection.get().run ?? undefined
+      // A workspace's address names the run it shows, and the task picked in it.
+      const { run, task } = this.selection.get()
       const a = this.address()
-      if (run === a.query.run) return
-      this.keepPicks(r.params.workspace, { run, project: a.query.project })
-      return this.stay(() => this.history.go(withQuery(a, { run: run ?? null }), { replace: true }))
+      if ((run ?? undefined) === a.query.run && (task ?? undefined) === a.query.task) return
+      this.keepPicks(r.params.workspace, { run: run ?? undefined, project: a.query.project })
+      return this.stay(() => this.history.go(withQuery(a, { run, task }), { replace: true }))
     }
     if (!r || this.showing || r.page.id !== 'runs/run') return
     const { run, task } = this.selection.get()
@@ -914,7 +924,7 @@ export class WorkbenchStore {
       return
     }
     const api = this.api
-    if (!api) return
+    if (!api || !this.holdsPanels()) return
     const side = REGION_SIDE[region]
     if (!api.getEdgeGroup(side)) {
       ensureRegion(api, region)
@@ -1000,7 +1010,8 @@ export class WorkbenchStore {
       if (template && own) {
         // A workspace made from a template: laid out now, and kept so.
         clearAll(api)
-        if (template !== BLANK) buildTemplate(api, LAYOUT_BY_ID[template])
+        const layout = TEMPLATE_BY_ID[template]
+        if (layout) buildTemplate(api, layout)
         topHeaders(api)
         this.tabsGroup = null
         this.fill = own.id
@@ -1030,14 +1041,16 @@ export class WorkbenchStore {
   }
 
   // keepRegions leaves a page laid out anew with the regions the user had shown and hidden, and the tabs
-  // in front in them: neither makes the page Customized.
+  // in front in them: neither makes the page Customized. A tab that stood alone in its region was nobody's
+  // pick, so it does not stand before a new one.
   private keepRegions(shape: SerializedDockview) {
     const api = this.api!
     for (const side of Object.values(REGION_SIDE)) {
       const was = shape.edgeGroups?.[side]
       if (!was || !api.getEdgeGroup(side)) continue
       api.setEdgeGroupVisible(side, was.visible !== false)
-      const front = api.getPanel((was.group as { activeView?: string } | undefined)?.activeView ?? '')
+      const { activeView, views } = (was.group ?? {}) as { activeView?: string; views?: string[] }
+      const front = views && views.length > 1 ? api.getPanel(activeView ?? '') : undefined
       if (front?.group.id === api.getEdgeGroup(side)!.id) front.group.model.openPanel(front, { skipSetGroupActive: true })
     }
   }
@@ -1094,10 +1107,26 @@ export class WorkbenchStore {
     return this.changedPages().includes(key)
   }
 
+  // customized: the page differs from the one the app comes with, so its header says so and offers Reset. A Terminals
+  // view comes empty: its tiles are what the user put there, not a change to anything.
+  customized(): boolean {
+    return this.isChanged() && !this.resolved?.page.tiles
+  }
+
+  // resetWords are what Reset is called on the page shown, before and after. A Terminals view comes empty, or with a
+  // tile for each task at work in the run it follows.
+  resetWords(): { ask: string; done: string } {
+    const name = this.pageName()
+    const view = this.terminalView()
+    if (!view) return { ask: `Reset ${name}`, done: `Reset ${name}` }
+    if (view.follows) return { ask: 'Lay the tiles out afresh', done: `Laid ${view.name} out afresh` }
+    return { ask: 'Take every tile off this view', done: `Took every tile off ${view.name}` }
+  }
+
   // markChanged marks the page Customized after a change of the user's (forced: one the user asked for,
   // even while the page settles).
   private markChanged(forced = false) {
-    if ((!forced && (this.settling || this.quiet)) || this.loading || this.showing || !this.api || !this.key) return
+    if ((!forced && (this.settling || this.quiet || this.windowing)) || this.loading || this.showing || !this.api || !this.key) return
     this.applyTabsHeader()
     const list = this.changedPages()
     if (list.includes(this.key)) return
@@ -1131,7 +1160,7 @@ export class WorkbenchStore {
     this.saveNow()
     this.changed()
     if (before) {
-      const step = this.pushStep({ key, label: `Reset ${this.pageName()}`, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged, follow })
+      const step = this.pushStep({ key, label: this.resetWords().done, kind: 'reset', arrangement: before, tabs: tabsBefore, wasChanged, follow })
       toast.add({ title: step.label, actionProps: { children: 'Undo', onClick: () => this.undoTo(step) } })
     }
   }
@@ -1167,16 +1196,45 @@ export class WorkbenchStore {
       if (last?.kind === 'popout' && ![...places.values()].some((place) => place.at === 'popout')) this.steps = this.steps.filter((step) => step !== last)
       return
     }
+    for (const [id, place] of p.places) if ('index' in place && places.get(id)?.at === 'popout') this.leftFrom.set(id, place.index)
     const { closed } = change
     const step = this.pushStep({ key: p.key, ...change, arrangement: p.arrangement, tabs: p.tabs, wasChanged: p.wasChanged })
     if (change.kind !== 'add' || p.told) {
-      toast.add({
+      const notice = toast.add({
         title: change.label,
         description: closed && closed.length > 1 ? closed.map(titleOf).join(', ') : undefined,
         actionProps: { children: 'Undo', onClick: () => (closed ? this.undoClose(step, closed) : this.undoTo(step)) },
       })
+      if (change.kind === 'popout') this.windowNotice = notice
     }
     this.changed()
+  }
+
+  // windowClosed is for a panel back from a window of its own that was closed. dockview tells that as a move
+  // and as no change of the arrangement. The panel is where Undo would have put it, so the step that opened
+  // the window goes, with its notice; and a dock that went with its last panel shows again.
+  private windowClosed(panel: IDockviewPanel) {
+    if (!this.api || this.pending || !this.recording()) return
+    this.unmarked()
+    const { location } = panel.api
+    const { panels } = panel.group
+    if (location.type === 'edge' && panels.length === 1) this.showDock(location.position as DockSide)
+    // dockview puts it after the other tabs: back to its own place among them.
+    const index = this.leftFrom.get(panel.id) ?? panels.length
+    this.leftFrom.delete(panel.id)
+    if (index < panels.length - 1) this.quietly(() => panel.api.moveTo({ group: panel.group, index }))
+    const last = this.lastStep()
+    if (last?.kind !== 'popout' || this.api.groups.some((group) => group.api.location.type === 'popout')) return
+    this.steps = this.steps.filter((step) => step !== last)
+    if (this.windowNotice) toast.close(this.windowNotice)
+    this.changed()
+  }
+
+  // unmarked keeps a window of a panel's own, opened or closed now, from marking the page Customized: the
+  // panel comes home when its window closes, and when the page loads again.
+  private unmarked() {
+    this.windowing = true
+    setTimeout(() => (this.windowing = false))
   }
 
   // quietly makes a change of the app's own (a tile started again, a run's tasks joining its view, an
@@ -1346,11 +1404,12 @@ export class WorkbenchStore {
   async saveAsWorkspace(name: string, go = true): Promise<string> {
     const arrangement = this.arrangement()
     if (!arrangement) throw new Error('The workbench is not ready.')
+    const way = fromHere(this)
     const id = newLayoutId()
     await this.saved.put(id, cleanName(name), arrangement)
     this.saveNow()
     void this.prefs.set(working(`workspace:${id}`), { ...arrangement, [VERSION_KEY]: PANELS_VERSION })
-    if (go) this.go(`#/workspaces/${id}`)
+    if (go) way.go(() => this.go(`#/workspaces/${id}`), `${cleanName(name)} is in Workspaces`)
     return id
   }
 
@@ -1373,28 +1432,55 @@ export class WorkbenchStore {
     this.changed()
   }
 
-  // newWorkspace makes a workspace of the user's and goes to it: blank, laid out from a template (one of
-  // today's layouts), or a copy of a workspace, the user's or an extension's, as it is now.
-  async newWorkspace(name: string, from: { template: string } | { copy: string } | { blank: true }): Promise<string> {
+  // newWorkspace makes a workspace of the user's and goes to it: blank, laid out from a template (templates.ts;
+  // run: the one it shows at first), or a copy of a workspace, the user's or an extension's, as it is now.
+  async newWorkspace(name: string, from: { template: string; run?: string } | { copy: string } | { blank: true }): Promise<string> {
+    const way = fromHere(this)
     const id = newLayoutId()
     let arrangement: Record<string, unknown> = templateMark(BLANK)
     let panels = PANELS_VERSION
     let places: unknown
     if ('template' in from) arrangement = templateMark(from.template)
     else if ('copy' in from) {
-      const own = this.saved.get(from.copy)
-      const extension = registry.layout(from.copy)
-      const left = this.prefs.get(working(`workspace:${from.copy}`))
-      const shape = from.copy === this.workspaceShown() ? this.arrangement() : left && typeof left === 'object' ? left : (own?.arrangement ?? extension?.arrangement)
-      if (!shape) throw new Error('That workspace is gone.')
-      arrangement = withPopoutsHome(structuredClone(shape) as SerializedDockview) as unknown as Record<string, unknown>
-      panels = shape === own?.arrangement ? own.panels : shape === extension?.arrangement ? extension.panels : shape === left ? versionOf(left) : PANELS_VERSION
+      const kept = this.workspaceKept(from.copy)
+      if (!kept) throw new Error('That workspace is gone.')
+      arrangement = withPopoutsHome(structuredClone(kept.shape) as SerializedDockview) as unknown as Record<string, unknown>
+      panels = kept.panels
       places = this.allPlaces()[`workspace:${from.copy}`]
     }
-    await this.saved.put(id, uniqueName(cleanName(name), this.names()), arrangement as unknown as SerializedDockview, panels)
+    const named = uniqueName(cleanName(name), this.names())
+    await this.saved.put(id, named, arrangement as unknown as SerializedDockview, panels)
     if (places) void this.prefs.set(PLACES, { ...this.allPlaces(), [`workspace:${id}`]: structuredClone(places) })
-    this.go(`#/workspaces/${id}`)
+    const at = withQuery({ path: ['workspaces', id], query: {} }, { run: 'template' in from ? (from.run ?? null) : null })
+    way.go(() => this.go(at), `${named} is in Workspaces`)
     return id
+  }
+
+  // workspaceKept is a workspace as it is now, whether or not it is on the page: as it was left, else as it is
+  // saved or as its extension has it, with the version of the panel names it was made with. One made from a
+  // template and never shown is still that template's mark.
+  workspaceKept(id: string): { shape: unknown; panels: number } | null {
+    if (id === this.workspaceShown()) {
+      const shape = this.arrangement()
+      if (shape) return { shape, panels: PANELS_VERSION }
+    }
+    const left = this.prefs.get(working(`workspace:${id}`))
+    if (left && typeof left === 'object') return { shape: left, panels: versionOf(left) }
+    const kept = this.saved.get(id) ?? registry.layout(id)
+    return kept ? { shape: kept.arrangement, panels: kept.panels } : null
+  }
+
+  // holdsRunPanel: a panel on the page is about a run, in front of its group or behind.
+  holdsRunPanel(): boolean {
+    return (this.api?.panels ?? []).some(({ id }) => {
+      const def = registry.get(id)
+      return !!def && (def.needsRun || def.scope === 'run')
+    })
+  }
+
+  // workspaceShows is the run a workspace showed last.
+  workspaceShows(id: string): string | undefined {
+    return this.workspacePicks()[id]?.run
   }
 
   // freeName is name, or name 2, name 3... when a workspace of the user's has it.
@@ -1529,13 +1615,25 @@ export class WorkbenchStore {
     return { name, text: exportText(name, arrangement) }
   }
 
+  // exportWorkspace is a workspace as a file, on the page or not. null: it holds no panel to export yet.
+  exportWorkspace(id: string): { name: string; text: string } | null {
+    const kept = this.workspaceKept(id)
+    const shape = kept && migrate(kept.shape, kept.panels)
+    if (!shape) return null
+    const arrangement = shape.arrangement as unknown as Record<string, unknown>
+    for (const carried of [VERSION_KEY, TABS_KEY, DEFAULT_KEY]) delete arrangement[carried]
+    const name = this.workspaceName(id)
+    return { name, text: exportText(name, withPopoutsHome(shape.arrangement)) }
+  }
+
   async importWorkspace(text: string): Promise<{ name: string; skipped: string[] }> {
     const file = readLayoutFile(text)
     if (typeof file === 'string') throw new Error(file)
+    const way = fromHere(this)
     const name = uniqueName(file.name, this.names())
     const id = newLayoutId()
     await this.saved.put(id, name, file.arrangement)
-    this.go(`#/workspaces/${id}`)
+    way.go(() => this.go(`#/workspaces/${id}`), `${name} is in Workspaces`)
     return { name, skipped: file.skipped }
   }
 
@@ -2166,16 +2264,20 @@ export class WorkbenchStore {
     this.add(api, id, { referencePanel: active.id, direction: 'right' })
   }
 
-  // canAddPanel: the page holds panels of the user's. A locked one does not change, and Workspaces with
-  // none open is no page to keep one on.
-  canAddPanel(): boolean {
+  // holdsPanels: the page is one to keep panels on. The page of all workspaces is not: it lists them.
+  holdsPanels(): boolean {
     const r = this.resolved
-    return !!r && !this.locked() && !(r.page.id === 'workspaces' && !r.params.workspace)
+    return !!r && !(r.page.id === 'workspaces' && !r.params.workspace)
+  }
+
+  // canAddPanel: the page holds panels of the user's, and is not locked.
+  canAddPanel(): boolean {
+    return this.holdsPanels() && !this.locked()
   }
 
   // addable are the panels Add panel offers on this page: those it does not show, a run's only where a
   // run is named (a project's follow the picked project on any page).
-  addable(): { id: string; title: string; role: string }[] {
+  addable(): PanelDef[] {
     const api = this.api
     const r = this.resolved
     if (!api || !r) return []
@@ -2184,7 +2286,6 @@ export class WorkbenchStore {
       .filter((def) => !api.getPanel(def.id))
       .filter((def) => regionOf(def.role) !== 'sidebar')
       .filter((def) => !def.needsRun || r.page.needs === 'run' || r.page.id === 'workspaces')
-      .map((def) => ({ id: def.id, title: def.title, role: def.role }))
   }
 
   // addFromHeader adds a panel to this page by its role: Add panel. A notice says so, with Undo.
@@ -2246,6 +2347,12 @@ export class WorkbenchStore {
   showPlan(key: string | null, options: { replace?: boolean } = {}) {
     if (this.resolved?.page.id === 'new') this.openPlan(key, options)
     else this.selection.pickPlan(key)
+  }
+
+  // leavePlan says that a plan was discarded here: nothing leads back to it, and New run leaves it if it shows it.
+  leavePlan(key: string) {
+    this.overHere.add(key)
+    if (this.selection.getPlan() === key) this.showPlan(null, { replace: true })
   }
 
   // openChat shows a planning chat in New run; null, a new one.
@@ -2606,33 +2713,33 @@ export class WorkbenchStore {
     const panel = api.activePanel
     if (!panel) return
     switch (command.kind) {
-      case 'focus': {
-        const next = api.adjacentGroupInDirection(panel.group, command.direction)
-        if (next) next.activePanel?.api.setActive()
-        else if (command.direction === 'left' || command.direction === 'up') api.activatePrevious()
-        else api.activateNext()
-        this.focusActiveTab()
-        return
-      }
+      case 'focus':
+        return this.focusThatWay(panel.group, command.direction)
       case 'move': {
         if (this.locked()) return
-        const next = api.adjacentGroupInDirection(panel.group, command.direction)
-        if (next) panel.api.moveTo({ group: next as DockviewGroupPanel, position: 'center' })
+        // Out of the detail pane and the drawer an arrow moves a panel, into them its menu does: beside them it
+        // splits the page.
+        const at = panel.api.location.type
+        const next = at === 'grid' || at === 'edge' ? neighbour(api, panel.group, command.direction, at === 'grid') : undefined
+        if (next) panel.api.moveTo({ group: next, position: 'center' })
         else if (panel.group.panels.length > 1 && panel.api.location.type === 'grid') {
           panel.api.moveTo({ group: panel.group, position: POSITION[command.direction] })
         }
-        return
+        return this.keepKeys()
       }
       case 'maximize':
-        return this.toggleMaximize(panel)
+        this.toggleMaximize(panel)
+        return this.keepKeys()
       case 'float':
-        return this.toggleFloat(panel)
+        this.toggleFloat(panel)
+        return this.keepKeys()
       case 'popout':
         void this.popout(panel)
         return
       case 'close':
         if (this.locked()) return
-        return panel.api.close()
+        panel.api.close()
+        return this.keepKeys()
       case 'next-tab':
       case 'previous-tab': {
         const tabs = panel.group.panels
@@ -2644,6 +2751,31 @@ export class WorkbenchStore {
     }
   }
 
+  // focusThatWay takes the keys to the next panel on a side. Past the last one is a panel that floats, and on
+  // the left, before that, the sidebar.
+  private focusThatWay(from: DockviewGroupPanel, direction: Direction) {
+    if (inSidebar()) {
+      if (direction !== 'right') return
+      if (narrowWindow.sidebarOver()) this.toggleRegion('sidebar') // it lay over the page
+      this.focusActiveTab()
+      return
+    }
+    const api = this.api!
+    leaveGroup(from.element)
+    const beside = neighbour(api, from, direction)
+    if (!beside && direction === 'left' && focusSidebar()) return
+    const next = beside ?? api.groups.find((group) => group.api.location.type === 'floating')
+    next?.activePanel?.api.setActive()
+    // With nothing that way, who is in the panel stays where they are.
+    if (next || !from.element.contains(document.activeElement)) this.focusActiveTab()
+  }
+
+  // keepKeys gives the active panel the keys after a key moved it on the page, or closed the one that had
+  // them: an element that is moved loses the focus, and Tab would start over from the top of the window.
+  private keepKeys() {
+    if (document.activeElement === document.body) this.focusActiveTab()
+  }
+
   private focusActiveTab() {
     const group = this.api?.activeGroup
     if (!group) return
@@ -2653,11 +2785,7 @@ export class WorkbenchStore {
       focusPanel(active.id)
       return
     }
-    if (group.id === this.tabsGroup) {
-      document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]')?.focus()
-      return
-    }
-    group.element.querySelector<HTMLElement>('.dv-tab.dv-active-tab')?.focus()
+    focusGroup(group.element, group.id === this.tabsGroup ? document.querySelector<HTMLElement>('[data-slot="page-tabs"] [aria-current="page"]') : null)
   }
 
   canMaximize(panel: IDockviewPanel): boolean {
@@ -2681,9 +2809,23 @@ export class WorkbenchStore {
     api.addFloatingGroup(panel, FLOATING)
   }
 
+  // popout opens a panel in a window of its own. dockview takes out a panel that is alone in its group by
+  // taking the group, and does nothing when that group is a dock. With empty groups kept for the moment of
+  // the call it takes the panel and leaves the dock empty, as a drag out of it does.
   async popout(panel: IDockviewPanel) {
-    if (!this.api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
-    await this.api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+    const api = this.api
+    if (!api || this.locked() || panel.api.location.type === 'popout' || !available({ kind: 'popout' })) return
+    const alone = panel.api.location.type === 'edge' && panel.group.panels.length === 1
+    if (alone) api.updateOptions({ closeEmptyGroups: false })
+    const opening = api.addPopoutGroup(panel, { popoutUrl: '/popout.html' })
+    if (alone) api.updateOptions({ closeEmptyGroups: true })
+    if (await opening) {
+      const own = panel.api.getWindow()
+      guardDroppedFiles(own)
+      own.document.title = `${panel.title ?? ''} · forge`
+    } else {
+      toast.add({ title: 'The browser opened no window', description: 'Allow pop-ups for this address, then try again.', data: { lamp: 'amber' } })
+    }
   }
 
   // moveTo moves a panel to a region of the page: the main area, the detail pane or the drawer.

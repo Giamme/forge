@@ -1,6 +1,6 @@
 /* dockview in the Forge look. Every value is a Forge token: panels are modules with a hairline border
    and an 8px radius, 6px apart; the active panel's border is a shade stronger, and turns route while the
-   keyboard focus is in it; a dragged panel's landing zone is the drop-zone ground with a route border;
+   keyboard moves in it; a dragged panel's landing zone is the drop-zone ground with a route border;
    floating panels lift with the float shadow. */
 
 .dockview-theme-forge {
@@ -54,6 +54,22 @@
   color: var(--fd-ink-2);
 }
 
+/* What is in a panel can ask for the panel's height (@container panel): an empty state drops its picture and its
+   air in a short drawer, so its keys stay in sight. */
+.dockview-theme-forge .dv-content-container {
+  container: panel / size;
+}
+
+/* A panel scrolls, never the dock around it: a pane a pixel too tall would bring a second scroll bar. */
+.dockview-theme-forge .dv-view {
+  overflow: clip;
+}
+
+/* The desk shows between two panels docked side by side. */
+.dockview-theme-forge .dv-dockview {
+  background-color: transparent;
+}
+
 /* Each group is a panel: module ground, hairline border, panel radius. */
 .dockview-theme-forge .dv-groupview {
   border: 1px solid var(--fd-panel-line);
@@ -66,9 +82,23 @@
   border-color: var(--fd-panel-line-active);
 }
 
-.dockview-theme-forge .dv-groupview:has(:focus-visible),
-[data-keyboard] .dockview-theme-forge .dv-groupview.dv-active-group {
+/* Home's blocks are panels of their own: the group that holds them draws no frame around them. */
+.dockview-theme-forge .dv-groupview:has([data-slot='home']) {
+  border-color: transparent;
+  background-color: transparent;
+}
+.dockview-theme-forge .dv-resize-container [data-slot='home'] {
+  padding: var(--fd-gutter);
+}
+
+/* Where the next key goes: the panel of the control that Tab reached, or the active one after a key of the
+   workbench. A box pressed to write in has its own ring, and its panel none (App.tsx sets data-keyboard). */
+[data-keyboard] .dockview-theme-forge .dv-groupview:has(:focus-visible),
+[data-keyboard='on'] .dockview-theme-forge .dv-groupview.dv-active-group {
   border-color: var(--fd-route);
+}
+.dockview-theme-forge .dv-content-container:focus-visible {
+  outline: none;
 }
 
 /* A terminal tile with the keys (Z20): a 1 px ring, the route's colour, never a coloured edge. */
@@ -76,9 +106,10 @@
   border-color: var(--fd-route);
 }
 
+/* A tab's title stands 12px from the edge of its panel, as the panel's own words do. */
 .dockview-theme-forge .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--fd-rule);
-  padding-left: 2px;
+  padding-left: 4px;
   box-sizing: border-box;
 }
 
@@ -139,7 +170,7 @@
   box-shadow: var(--fd-shadow-pop);
 }
 
-/* The shown tab is underlined in the route colour. */
+/* The shown tab is underlined in the route colour, as wide as its title. */
 .dockview-theme-forge .dv-tab {
   position: relative;
 }
@@ -147,8 +178,8 @@
 .dockview-theme-forge .dv-tab.dv-active-tab::after {
   content: '';
   position: absolute;
-  left: 6px;
-  right: 6px;
+  left: 8px;
+  right: 8px;
   bottom: 0;
   height: var(--fd-tab-mark);
   border-radius: 1px;

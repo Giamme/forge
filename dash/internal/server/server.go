@@ -22,6 +22,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -122,11 +123,12 @@ func (s *Server) readOnly() bool {
 
 // Server routes and guards every request.
 type Server struct {
-	opts   Options
-	mux    *http.ServeMux
-	static http.Handler
-	probes atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
-	tools  toolAsks     // tools' changes waiting for the user (tools.go)
+	opts     Options
+	mux      *http.ServeMux
+	static   http.Handler
+	probes   atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
+	tools    toolAsks     // tools' changes waiting for the user (tools.go)
+	prefsOut sync.Mutex   // held while the settings are read and sent, so the last event is how they are
 }
 
 // New builds the server's handler tree.
@@ -181,6 +183,9 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/file", s.putExtensionFile)
 		s.mux.HandleFunc("GET /app/extensions/models", s.listModels)
 		s.mux.HandleFunc("POST /app/extensions/models", s.changeModel)
+		s.mux.HandleFunc("GET /app/extensions/local", s.listLocal)
+		s.mux.HandleFunc("POST /app/extensions/local", s.changeLocal)
+		s.mux.HandleFunc("GET /app/extensions/local/call", s.callLocal)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
 		if opts.Hub != nil {
 			// The probes' snapshot from the start: a page takes the first event it gets as where it
@@ -475,10 +480,12 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, map[string]string{"error": "the setting was not saved", "detail": err.Error()})
 		return
 	}
+	s.prefsOut.Lock()
 	all := s.opts.Prefs.All()
 	if s.opts.Hub != nil {
 		s.opts.Hub.Publish("prefs", all)
 	}
+	s.prefsOut.Unlock()
 	if s.opts.OnPref != nil {
 		s.opts.OnPref(key)
 	}

@@ -7,6 +7,7 @@ import { inOrder, nameOf, refOf } from '../doc/edit.js'
 import { inside, isText } from '../doc/markup.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
+import { Elsewhere } from './elsewhere.js'
 import { soon } from './soon.js'
 
 export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
@@ -26,6 +27,8 @@ export class Studio {
     this.follows = true // whether the view goes along with what an AI does
     this.tab = 'layers'
     this.canvas = null // set by the page
+    this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
+    this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.clear()
   }
 
@@ -36,7 +39,7 @@ export class Studio {
     this.tool = 'move'
     this.state = null // 'hover' and the like, when a person styles an element in it
     this.target = null // the rule a style goes to: {selector, path}, or null for the element's own
-    this.held = null // what is picked as the board had it before a control began to move (ready)
+    this.held = null // what is picked as the board had it before a control began to move (ready), and at which turn of it
     this.editing = null // the words being edited (words.js)
     this.gesture = null // what a drag shows: guides, a line, a box
     this.marks = [] // what an AI just changed: {id, frame, key, by}
@@ -61,15 +64,21 @@ export class Studio {
   // ---- the board
 
   async list() {
-    this.boards = await boardsOf(this.bridge)
+    const { project } = this
+    const boards = await boardsOf(this.bridge)
+    if (project?.id === this.project?.id) this.boards = boards // else another project was picked meanwhile
     this.draw()
-    return this.boards
+    return boards
   }
 
+  // open shows a board, unless the person went somewhere else before it was read: then it answers null.
   async open(name) {
+    const went = ++this.went
     const board = await Board.open(this.bridge, name)
+    if (went !== this.went) return null
     this.clear()
     this.board = board
+    for (const { path } of board.assets) this.elsewhere.of(path) // a menu cannot wait for the answer
     this.draw()
     this.tellPicked()
     return board
@@ -77,6 +86,7 @@ export class Studio {
 
   // close goes back to the project's boards.
   close() {
+    this.went++
     this.board?.show(null)
     this.clear()
     this.draw()
@@ -132,7 +142,9 @@ export class Studio {
   // ready are those, each with what a change of it starts from (held): its rules, its style and its box as the
   // board has them. It is read once for all that a control shows while it moves.
   get ready() {
-    return (this.held ??= this.styled.map((item) => ({ ...item, held: this.hold(item) })))
+    const { turns } = this.board
+    if (this.held?.turns !== turns) this.held = { turns, items: this.styled.map((item) => ({ ...item, held: this.hold(item) })) }
+    return this.held.items
   }
 
   // one is the only element picked; null when there is none, or more.
@@ -176,6 +188,7 @@ export class Studio {
 
   // keep lets go of what is no longer there.
   keep() {
+    if (this.editing && !this.isThere(this.editing)) this.editing.end(false)
     if (!this.picked.every(this.isThere)) this.pick(this.picked.filter(this.isThere))
     if (this.over && !this.isThere(this.over)) this.over = null
   }

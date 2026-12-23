@@ -1,8 +1,8 @@
 // Generated from the bridge method table (dash/web/src/lib/bridge-api.ts) by its test. Do not edit.
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
-export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
-export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'command.run' | 'bus.message' | 'models.changed' | 'jobs.stop' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
+export type EventName = 'theme.changed' | 'visible.changed' | 'focus.entered' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
@@ -33,6 +33,29 @@ export interface Hello {
   selection?: Picked
 }
 
+export interface LocalStatus { program: string; title: string; port: number; state: 'running' | 'missing' | 'locked' | 'off'; said?: string; problem?: string }
+export interface LocalInit {
+  /** GET, or POST when there is a body. */
+  method?: string
+  /** What follows the ? in the path, when the path has none. */
+  query?: Record<string, string | number | boolean> | URLSearchParams
+  headers?: Record<string, string>
+  /** A plain object goes as JSON; else what fetch takes: a text, a Blob, an ArrayBuffer, a FormData ... */
+  body?: unknown
+  signal?: AbortSignal
+}
+/** An event of a text/event-stream, its data read as JSON where it is. */
+export interface LocalEvent { event: string; data: any; id?: string }
+/** A program of the manifest's local, as forge.local(id) gives it. */
+export interface LocalProgram {
+  status(): Promise<LocalStatus>
+  /** Makes a call as fetch does: any status is an answer. */
+  fetch(path: string, init?: LocalInit): Promise<Response>
+  /** The answer, read as JSON; a status that is not 2xx throws, with the program's own words. */
+  json(path: string, init?: LocalInit): Promise<any>
+  /** The answer as it comes: an object per line of JSON, a LocalEvent per event of an event stream, else a text per line or a Uint8Array per piece. Leaving the loop ends the call. */
+  stream(path: string, init?: LocalInit): AsyncGenerator<any, void, void>
+}
 /** A call the app refused or could not carry out. */
 export declare class ForgeError extends Error {
   kind: ErrorKind
@@ -50,7 +73,7 @@ export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boo
 /** The bridge, for the project the rows are of: its calls work in that project. */
 export type PieceCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { signal: AbortSignal }
 export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }
-export interface Model { id: string; title: string; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
+export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
 export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }
 
 export interface Forge {
@@ -71,7 +94,7 @@ export interface Forge {
     handle(name: string, handler: (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>): void
     handle(handlers: Record<string, (input: any, call: ToolCall) => ToolAnswer | Promise<ToolAnswer>>): void
   }
-  /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. Needs the permission programs. */
+  /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true. Needs the permission programs. */
   act(name: string, fields?: Record<string, string>): Promise<any>
   runs: {
     /** Forge's runs, as the app's own panels read them. Needs the permission runs. */
@@ -86,7 +109,7 @@ export interface Forge {
     control(params?: Params, options?: CallOptions): Promise<any>
   }
   project: {
-    /** The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. Needs the permission runs. */
+    /** The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   selection: {
@@ -108,7 +131,7 @@ export interface Forge {
     toast(params?: Params, options?: CallOptions): Promise<any>
     /** The extension's status bar item: {text, lamp}; an empty text takes it away. */
     status(params?: Params, options?: CallOptions): Promise<any>
-    /** A notification in the bell, told once per key: {key, title, meta}. Needs the permission notify. */
+    /** A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page. Needs the permission notify. */
     notify(params?: Params, options?: CallOptions): Promise<any>
     /** Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it. */
     start_run(params?: Params, options?: CallOptions): Promise<any>
@@ -142,7 +165,7 @@ export interface Forge {
     set(params?: Params, options?: CallOptions): Promise<any>
   }
   bus: {
-    /** Tells the extension's other open frames something at once: {topic, data}; they hear bus.message. */
+    /** Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message. */
     send(params?: Params, options?: CallOptions): Promise<any>
   }
   state: {
@@ -166,17 +189,27 @@ export interface Forge {
     get(params?: Params, options?: CallOptions): Promise<any>
   }
   net: {
-    /** A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}. Needs the permission hosts. */
+    /** A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}, a body of 4 MB at most: text, or base64 with base64: true. Needs the permission hosts. */
     fetch(params?: Params, options?: CallOptions): Promise<any>
   }
   secrets: {
-    /** Which of its secrets the user typed in: answers {set: [names]}. Needs the permission hosts. */
+    /** Which of its secrets the user typed in: answers {set: [names]}. Needs the permission secrets. */
     status(params?: Params, options?: CallOptions): Promise<any>
-    /** Opens the app’s dialog where the user types a secret in: {name}; answers {set}. Needs the permission hosts. Only after a click or key in the frame. */
+    /** Opens the app’s dialog where the user types a secret in: {name}; answers {set}. Needs the permission secrets. Only after a click or key in the frame. */
     ask(params?: Params, options?: CallOptions): Promise<any>
   }
+  local: {
+    /** Whether a program of the manifest's local runs on this computer: {program}. Answers {program, title, port, state, said, problem}: state is running, missing, locked (it wants a key) or off (the user switched it off), said what its probe has under its name, such as a version. local.changed tells of each change after, looked for every few seconds while the page shows. Needs the permission local. */
+    status(params?: Params, options?: CallOptions): Promise<any>
+    /** Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json. Needs the permission local. */
+    fetch(params?: Params, options?: CallOptions): Promise<any>
+    /** As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop. Needs the permission local. */
+    stream(params?: Params, options?: CallOptions): Promise<any>
+    /** A program of the manifest’s local, to talk to. */
+    (program: string): LocalProgram
+  }
   files: {
-    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out. Needs the permission folders. */
+    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. Needs the permission folders. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
     read(params?: Params, options?: CallOptions): Promise<any>
@@ -198,7 +231,7 @@ export interface Forge {
     open(params?: Params, options?: CallOptions): Promise<any>
   }
   models: {
-    /** The models of the manifest, with what of each is here: {models: [{id, title, state, have, size, rate, problem, url}]}. state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready. */
+    /** The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again. */
     get(params?: Params, options?: CallOptions): Promise<any>

@@ -1,11 +1,11 @@
-// The Agents screen (H4, board 17): the list, the editor (a new agent and an existing one, saved with
-// exactly the editor's fields, asked first) and the check per harness.
+// The Agents screen (H4, board 17): the list with what each harness here loads, the editor (a new agent and an
+// existing one, saved with exactly the editor's fields, asked first) and the picked agent in full.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import AgentCheckPanel from './agent-check'
+import AgentPanel from './agent-check'
 import AgentEditorPanel from './agent-editor'
 import AgentsPanel from './agents'
 
@@ -38,7 +38,7 @@ const CATALOGUE = {
   home: '/home/u',
   installed: { claude: true, openclaude: false, codex: true, opencode: true, antigravity: false, grok: false },
   skills: [
-    { id: 'tdd#1', name: 'test-driven-development', description: 'Tests first', harnesses: { claude: {} }, skipped: { opencode: 'no name in the front matter' } },
+    { id: 'tdd#1', name: 'test-driven-development', description: 'Tests first', harnesses: { claude: {} }, skipped: { opencode: 'opencode wants a name in the front matter' } },
     { id: 'dbg#2', name: 'systematic-debugging', description: 'Careful debugging', harnesses: { claude: {} }, skipped: {} },
   ],
 }
@@ -66,14 +66,27 @@ async function render(ui: React.ReactNode, values: Record<string, unknown> = {},
 }
 
 describe('Agents', () => {
-  it('lists your agents with their mode, roles and skills, and starts a new one', async () => {
+  it('lists your agents with their roles and skills and how many of these each harness here loads', async () => {
     const { h } = await render(<AgentsPanel />)
     const yours = await screen.findByRole('region', { name: 'Yours' })
-    expect(within(yours).getByText('backend')).toBeInTheDocument()
-    expect(within(yours).getByText('isolated · implementer · 2 skills')).toBeInTheDocument()
-    expect(within(yours).getByText('1 error')).toBeInTheDocument()
+    const row = await within(yours).findByRole('button', { name: /^backend Implementer 1 error Back-end tasks/ })
+    expect(row).toHaveAccessibleName(/test-driven-development, ghost claude loads 2 codex loads 2 opencode loads 1 of 2$/)
+    // the first is the one the pane shows before any pick; a double click opens it to change
+    expect(row).toHaveAttribute('aria-current', 'true')
     const open = vi.spyOn(h.store, 'openPanel')
+    fireEvent.doubleClick(row)
+    expect(h.saved.get('agents.picked')).toBe('user:backend')
+    expect(open).toHaveBeenLastCalledWith('agent-editor')
     fireEvent.click(screen.getByRole('button', { name: /New agent/ }))
+    expect(h.saved.get('agents.picked')).toBe('+')
+    expect(open).toHaveBeenCalledTimes(2)
+  })
+
+  it('says what an agent is where there is none, and starts the first one', async () => {
+    const { h } = await render(<AgentsPanel />, {}, { '/api/agents': { agents: [], shadowed: [], repo: null } })
+    expect(await screen.findByText('No agents yet')).toBeInTheDocument()
+    const open = vi.spyOn(h.store, 'openPanel')
+    fireEvent.click(screen.getByRole('button', { name: 'Make the first one' }))
     expect(h.saved.get('agents.picked')).toBe('+')
     expect(open).toHaveBeenCalledWith('agent-editor')
   })
@@ -122,7 +135,10 @@ describe('Agent editor', () => {
     expect(screen.getByLabelText('Description')).toHaveValue('Back-end tasks')
     expect(screen.getByRole('checkbox', { name: 'Implementer' })).toBeChecked()
     expect(screen.getByRole('checkbox', { name: 'Reviewer' })).not.toBeChecked()
-    expect(screen.getByRole('button', { name: 'Remove ghost' }).parentElement).toHaveAttribute('title', expect.stringContaining('not in the catalogue'))
+    const skills = screen.getByRole('list', { name: 'Its skills' })
+    expect(within(skills).getByText('Not in the catalogue: rescan the skills, or remove it.')).toBeInTheDocument()
+    expect(within(skills).getByText('opencode skips it')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled() // nothing changed yet
     fireEvent.click(screen.getByRole('button', { name: 'Remove ghost' }))
     fireEvent.click(screen.getByRole('button', { name: 'Run with both' }))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -185,16 +201,26 @@ describe('An agent half edited', () => {
   })
 })
 
-describe('Agent check', () => {
-  it('says what the agent does on each harness, and what forge found', async () => {
-    await render(<AgentCheckPanel />, { 'agents.picked': 'user:backend' })
-    const harnesses = await screen.findByRole('region', { name: 'On each harness' })
-    const line = (h: string) => within(harnesses).getByText(h).parentElement as HTMLElement
-    expect(within(line('claude')).getByText('only its own')).toBeInTheDocument()
-    expect(within(line('grok')).getByText('refuses the task · not installed here')).toBeInTheDocument()
-    expect(within(line('opencode')).getByText('only its own · skips test-driven-development')).toBeInTheDocument()
-    const found = screen.getByRole('region', { name: "forge's check" })
+describe('The picked agent', () => {
+  it('shows in full: what it does on each harness here, its skills and instructions, and what forge found', async () => {
+    const { h } = await render(<AgentPanel />)
+    const pane = await screen.findByRole('region', { name: 'Agent backend' })
+    const harnesses = within(pane).getByRole('region', { name: 'On each harness' })
+    const line = (name: string) => within(harnesses).getByText(name).closest('li') as HTMLElement
+    await waitFor(() => expect(within(harnesses).getAllByRole('listitem')).toHaveLength(3)) // the ones on PATH
+    expect(line('claude')).toHaveTextContent('Only its skills.')
+    expect(line('opencode')).toHaveTextContent('Without test-driven-development: it wants a name in the front matter.')
+    expect(within(harnesses).getByText('Not on PATH here: openclaude, antigravity and grok. openclaude, antigravity and grok would refuse it.')).toBeInTheDocument()
+    const skills = within(pane).getByRole('region', { name: 'Skills, and no others' })
+    expect(within(skills).getByRole('link', { name: 'test-driven-development' })).toHaveAttribute('href', '#/library/skills/installed?skill=tdd%231')
+    expect(within(skills).getByText('ghost, not in the catalogue')).toBeInTheDocument()
+    expect(within(pane).getByText('Write the failing test first.')).toBeInTheDocument()
+    const found = within(pane).getByRole('region', { name: "forge's check" })
     expect(within(found).getByText('1 error')).toBeInTheDocument()
     expect(within(found).getByText('no skill named ghost in the catalogue')).toBeInTheDocument()
+    const open = vi.spyOn(h.store, 'openPanel')
+    fireEvent.click(within(pane).getByRole('button', { name: 'Edit' }))
+    expect(h.saved.get('agents.picked')).toBe('user:backend')
+    expect(open).toHaveBeenCalledWith('agent-editor')
   })
 })

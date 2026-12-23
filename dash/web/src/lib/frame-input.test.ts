@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { lastInputIn, watchInput } from './frame-input'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { inputFor, lastInputIn, watchInput } from './frame-input'
 
 // The focus as the browser moves it, which jsdom does not do for frames.
 let active: Element | null = null
@@ -57,5 +57,20 @@ describe('where the last input went', () => {
     expect(lastInputIn(a)).toBe(false)
     window.dispatchEvent(new PointerEvent('pointerdown'))
     expect(lastInputIn(b)).toBe(false)
+  })
+
+  it('is a frame’s whose own entry the user picked on the page, wherever the focus goes then, for a moment', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] })
+    const [a, b] = [frame(), frame()]
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    inputFor(a)
+    active = b // the palette was opened from there, and gives the focus back
+    expect(lastInputIn(a)).toBe(true)
+    window.dispatchEvent(new PointerEvent('pointerdown'))
+    expect(lastInputIn(a)).toBe(false)
+    inputFor(a)
+    vi.advanceTimersByTime(5000)
+    expect(lastInputIn(a)).toBe(false)
+    vi.useRealTimers()
   })
 })

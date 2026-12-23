@@ -5,7 +5,6 @@ import { useCallback, useMemo, useState } from 'react'
 import {
   columnFilteringFeature,
   columnOrderingFeature,
-  columnResizingFeature,
   columnSizingFeature,
   columnVisibilityFeature,
   createExpandedRowModel,
@@ -36,19 +35,63 @@ import {
 import { usePref, usePrefsStore, type PrefsStore } from '@/lib/prefs'
 
 export interface GridColumnMeta {
-  title?: string // the column's name in menus and for screen readers, when its header is not plain text
+  title?: string // what the column shows, in a sentence; its name too, when its header is not plain text
   align?: 'start' | 'end'
   cellClassName?: string
   filter?: 'text' | 'select' // a field for it in the filter row
   grow?: boolean // takes the width the others leave, down to its minSize, until the user sizes it
+  fixed?: boolean // its width never changes: a row of checkboxes
+  drop?: number // left out while the grid has no room for it, unless the user keeps it: the lower, the sooner it gets some, and those of one number go together
+}
+
+// What a table carries beside its rows: which of its columns have no room now. The grid says so and the
+// Columns menu reads it.
+export interface GridTableMeta {
+  fit: Fit
+}
+
+// Fit holds the columns a grid leaves out for want of room.
+export class Fit {
+  private out: readonly string[] = []
+  private readonly listeners = new Set<() => void>()
+
+  get = () => this.out
+
+  set(next: readonly string[]) {
+    if (next.length === this.out.length && next.every((id, i) => id === this.out[i])) return
+    this.out = next
+    for (const listener of [...this.listeners]) listener()
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+}
+
+// noRoom picks the columns to leave out so that the others fit in width. The ones that may go get the room the
+// others leave, from the lowest drop to the highest and all of one number together: one that is too wide for it does
+// not keep out a narrower one after it. None is left out while the width is not known (0).
+export function noRoom(columns: readonly { id: string; width: number; drop?: number }[], width: number): string[] {
+  if (width <= 0) return []
+  const wide = (some: typeof columns) => some.reduce((sum, column) => sum + column.width, 0)
+  const drops = [...new Set(columns.flatMap((column) => column.drop ?? []))].sort((a, b) => a - b)
+  const out: string[] = []
+  let room = width - wide(columns.filter((column) => column.drop === undefined))
+  for (const drop of drops) {
+    const together = columns.filter((column) => column.drop === drop)
+    if (wide(together) <= room) room -= wide(together)
+    else out.push(...together.map((column) => column.id))
+  }
+  return out
 }
 
 export const gridFeatures = tableFeatures({
   columnVisibilityFeature,
   columnOrderingFeature,
   columnSizingFeature,
-  // columnResizingFeature needs columnSizingFeature, declared above.
-  columnResizingFeature,
   columnFilteringFeature,
   rowSortingFeature,
   rowExpandingFeature,
@@ -58,6 +101,7 @@ export const gridFeatures = tableFeatures({
   sortFns: { alphanumeric: sortFn_alphanumeric, basic: sortFn_basic, datetime: sortFn_datetime, text: sortFn_text },
   filterFns: { includesString: filterFn_includesString, equalsString: filterFn_equalsString },
   columnMeta: metaHelper<GridColumnMeta>(),
+  tableMeta: metaHelper<GridTableMeta>(),
 })
 
 export type GridFeatures = typeof gridFeatures
@@ -70,6 +114,7 @@ export interface SavedColumns {
   hidden?: string[]
   sizes?: ColumnSizingState
   sort?: SortingState
+  keep?: string[] // shown even where there is no room for it: the grid scrolls sideways then
 }
 
 function isSaved(value: unknown): value is SavedColumns {
@@ -86,9 +131,18 @@ export interface DataGridOptions<T extends object> {
   hidden?: string[] // columns hidden until the user shows them
 }
 
-export function columnTitle<T extends object>(column: { id: string; columnDef: GridColumn<T> }): string {
-  const header = column.columnDef.header
-  return column.columnDef.meta?.title ?? (typeof header === 'string' ? header : column.id)
+type Named<T extends object> = { id: string; columnDef: GridColumn<T> }
+
+// A column is called by its header's words, in its menus and for screen readers. A header that is not plain
+// text leaves the name to `meta.title`.
+export function columnName<T extends object>({ id, columnDef: { header, meta } }: Named<T>): string {
+  return (typeof header === 'string' && header) || meta?.title || id
+}
+
+// What a column shows, in a sentence, where its name alone does not say it.
+export function columnHint<T extends object>(column: Named<T>): string | undefined {
+  const title = column.columnDef.meta?.title
+  return title === columnName(column) ? undefined : title
 }
 
 // useDataGrid makes a grid's table, with its saved columns and sorting.
@@ -97,16 +151,21 @@ export function useDataGrid<T extends object>({ id, columns, data, getRowId, get
   const prefs = usePrefsStore()
   const [expanded, setExpanded] = useState<ExpandedState>({})
   const [filters, setFilters] = useState<ColumnFiltersState>([])
+  const [meta] = useState<GridTableMeta>(() => ({ fit: new Fit() }))
 
-  // A filter field's kind picks how it matches: words anywhere, or one value.
+  // A filter field's kind picks how it matches: words anywhere, or one value. A column the user keeps
+  // never leaves for want of room.
+  const kept = saved.keep
   const defs = useMemo(
     () =>
-      columns.map((column) =>
-        column.meta?.filter && !('filterFn' in column && column.filterFn)
-          ? { ...column, filterFn: column.meta.filter === 'select' ? ('equalsString' as const) : ('includesString' as const) }
-          : column,
-      ),
-    [columns],
+      columns.map((column) => {
+        const filtered =
+          column.meta?.filter && !('filterFn' in column && column.filterFn)
+            ? { ...column, filterFn: column.meta.filter === 'select' ? ('equalsString' as const) : ('includesString' as const) }
+            : column
+        return column.id && kept?.includes(column.id) ? { ...filtered, meta: { ...filtered.meta, drop: undefined } } : filtered
+      }),
+    [columns, kept],
   )
 
   const state = useMemo(() => {
@@ -132,7 +191,7 @@ export function useDataGrid<T extends object>({ id, columns, data, getRowId, get
     getRowId,
     getSubRows,
     state,
-    columnResizeMode: 'onEnd',
+    meta,
     enableSortingRemoval: true,
     onColumnOrderChange: (updater: Updater<ColumnOrderState>) => keep({ order: functionalUpdate(updater, state.columnOrder) }),
     onColumnVisibilityChange: (updater: Updater<ColumnVisibilityState>) => {
@@ -153,6 +212,14 @@ export function gridKey(id: string): string {
 function keepColumns(prefs: PrefsStore, id: string, change: Partial<SavedColumns>) {
   const now = prefs.get(gridKey(id))
   void prefs.set(gridKey(id), { ...(isSaved(now) ? now : {}), ...change })
+}
+
+// keepColumn has a grid show a column even where there is no room for it, or no longer.
+export function keepColumn(prefs: PrefsStore, id: string, column: string, on: boolean) {
+  const now = prefs.get(gridKey(id))
+  const keep = (isSaved(now) ? now.keep : undefined) ?? []
+  if (keep.includes(column) === on) return
+  keepColumns(prefs, id, { keep: on ? [...keep, column] : keep.filter((other) => other !== column) })
 }
 
 // resetColumns puts a grid's columns and sorting back as its panel first had them.

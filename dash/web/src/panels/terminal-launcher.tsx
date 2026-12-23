@@ -3,74 +3,66 @@
 // CLI in a terminal of the app, as it would run in any terminal. The session list groups what runs:
 // forge's agents at work (they open in Session), the terminals opened here (harness sessions and
 // shells), and those that ended. A click shows a terminal in the focused pane.
-import { useMemo, useRef, useState, type FormEvent } from 'react'
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
-import { useRuns } from '@/lib/live'
-import { usePref } from '@/lib/prefs'
+import { SHELL, useLaunchHarness, useLaunchModels, type Launch } from '@/lib/launch'
+import { folderOf, modelOf, namesOf, useSaidTitles } from '@/lib/terminal-names'
 import type { TerminalInfo } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
-import { projectFolders, SHELL, type Launch } from './terminal-parts'
-
-function isText(value: unknown): value is string {
-  return typeof value === 'string'
-}
-
-function base(path: string): string {
-  return path.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || path
-}
+import { LaunchFolder } from './launch-folder'
+import { useLaunchFolder } from './terminal-parts'
 
 // Launcher is the form behind the chevron beside "+": what to open (a harness or a plain shell), in
-// which folder, with which model. "+" itself opens a plain shell at once.
-export function Launcher({ disabled, onOpen }: { disabled: boolean; onOpen: (launch: Launch) => void }) {
+// which folder, with which model. "+" itself opens a plain shell at once. For one harness (only) it asks
+// the folder and the model. The harness and the folder are the ones picked last, the model the one Settings
+// has for the harness.
+export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?: string; onOpen: (launch: Launch) => void }) {
   const report = useHarnesses()
-  const runs = useRuns()
   const installed = useMemo(() => (report?.harnesses ?? []).filter((f) => f.state !== 'missing'), [report])
-  const folders = useMemo(() => projectFolders(runs.value?.runs), [runs.value])
-  const [chosen, setChosen] = usePref('terminal.launch.harness', SHELL, isText)
-  const [dirChosen, setDir] = usePref('terminal.launch.dir', '', isText)
-  const [models, setModels] = useState<Record<string, string>>({})
-  const harness = chosen === SHELL || installed.some((f) => f.id === chosen) ? chosen : SHELL
-  const dir = dirChosen === '' || folders.includes(dirChosen) ? dirChosen : ''
+  const { dir } = useLaunchFolder()
+  const folder = useId()
+  const [chosen, setChosen] = useLaunchHarness()
+  const [usual] = useLaunchModels()
+  const [models, setModels] = useState<Record<string, string>>({}) // as picked here, for this session
+  const harness = only ?? (chosen === SHELL || installed.some((f) => f.id === chosen) ? chosen : SHELL)
   const rows = installed.find((f) => f.id === harness)?.models ?? []
-  const model = rows.some((row) => row.alias === models[harness]) ? models[harness] : ''
+  const wanted = models[harness] ?? usual[harness]
+  const model = rows.some((row) => row.alias === wanted) ? wanted : ''
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!disabled) onOpen({ harness, dir, model })
   }
   return (
-    <form aria-label="Open a terminal" onSubmit={submit} className="flex flex-col gap-2.5 p-3">
-      <label className="flex flex-col gap-1">
-        <span className="label-small text-muted-foreground">Open</span>
-        <NativeSelect size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="w-full font-mono">
-          {installed.map((f) => (
-            <NativeSelectOption key={f.id} value={f.id}>
-              {f.id}
-            </NativeSelectOption>
-          ))}
-          <NativeSelectOption value={SHELL}>plain shell</NativeSelectOption>
-        </NativeSelect>
-      </label>
-      <label className="flex min-w-0 flex-col gap-1">
-        <span className="label-small text-muted-foreground">In</span>
-        <NativeSelect size="sm" value={dir} onChange={(event) => setDir(event.target.value)} className="w-full font-mono">
-          <NativeSelectOption value="">home folder</NativeSelectOption>
-          {folders.map((folder) => (
-            <NativeSelectOption key={folder} value={folder} title={folder}>
-              {base(folder)}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
-      </label>
+    <form aria-label={only ? `Open ${only}` : 'Open a terminal'} onSubmit={submit} className="flex flex-col gap-2.5 p-3">
+      {!only && (
+        <label className="flex flex-col gap-1">
+          <span className="label-small text-muted-foreground">Open</span>
+          <NativeSelect wide size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="font-mono">
+            {installed.map((f) => (
+              <NativeSelectOption key={f.id} value={f.id}>
+                {f.id}
+              </NativeSelectOption>
+            ))}
+            <NativeSelectOption value={SHELL}>plain shell</NativeSelectOption>
+          </NativeSelect>
+        </label>
+      )}
+      <div className="flex min-w-0 flex-col gap-1">
+        <label htmlFor={folder} className="label-small text-muted-foreground">
+          In
+        </label>
+        <LaunchFolder id={folder} />
+      </div>
       {harness !== SHELL && (
         <label className="flex flex-col gap-1">
           <span className="label-small text-muted-foreground">Model</span>
-          <NativeSelect size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className="w-full font-mono">
+          <NativeSelect wide size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className="font-mono">
             <NativeSelectOption value="">its default</NativeSelectOption>
             {rows.map((row) => (
               <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
@@ -142,6 +134,7 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
   const usage = useHarnessUsage(box)
   const commands = useCommands()
   const now = useNow(30_000)
+  const titles = useSaidTitles()
   const agents = (usage.uses ?? []).filter((use) => use.kind === 'agent')
   const open = sessions.filter((session) => session.running)
   const ended = sessions.filter((session) => !session.running)
@@ -179,8 +172,8 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
                 key={session.id}
                 lamp={<Lamp state="off" label="open" />}
                 title={session.harness ?? session.title}
-                meta={`${base(session.dir)} · ${age(session)}`}
-                model={session.harness ? session.title.split(' · ')[2] : undefined}
+                meta={`${namesOf(session, titles.get(session.id)).about} · ${age(session)}`}
+                model={modelOf(session)}
                 current={session.id === current}
                 hint={`${session.title}\n${session.dir}`}
                 onClick={() => onShow(session.id)}
@@ -195,7 +188,7 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
                 key={session.id}
                 lamp={<Lamp state={session.exit_code === 0 ? 'green' : 'red'} label={`ended with exit ${session.exit_code ?? '?'}`} />}
                 title={session.harness ?? session.title}
-                meta={`${base(session.dir)} · exit ${session.exit_code ?? '?'}`}
+                meta={`${folderOf(session.dir)} · exit ${session.exit_code ?? '?'}`}
                 current={session.id === current}
                 hint={`${session.title}\n${session.dir}`}
                 onClick={() => onShow(session.id)}

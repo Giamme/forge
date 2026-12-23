@@ -1,6 +1,7 @@
-// Where a task is, in words (the Tasks panel's Now column): what a running agent does and for how long,
+// Where a task is, in words (the Tasks panel's State column): what a running agent does and for how long,
 // flagged once its log has been quiet five minutes; why a task that does not run waits. The words are
 // forge-ui's (checksview.js), so the two read the same.
+import type { LampState } from '@/components/forge/states'
 import type { Task } from './forge'
 import { INFRA_CAUSES, taskLook } from './status'
 import { duration, span } from './time'
@@ -93,13 +94,36 @@ export function nowText(task: Task, now: number): NowText {
   return { text: taskLook(task).word, tone: 'done' }
 }
 
-// The Now column's order, forge-ui's: running, then what starts soonest, then what waits on others,
+// The State column's order, forge-ui's: running, then what starts soonest, then what waits on others,
 // then what is held, then what stopped; a task that neither runs nor waits comes last.
 const RANK: Record<string, number> = { next: 1, slot: 2, overlap: 2, brief: 2, deps: 3, infra: 4, drained: 5, stopping: 5, escalation: 6, stale: 6 }
 
 export function nowRank(task: Pick<Task, 'now' | 'waiting'>): number {
   if (task.now) return 0
   return task.waiting ? (RANK[task.waiting.kind] ?? 7) : 8
+}
+
+// What a task is, for the Tasks panel's bank of states: at work, held up by a person, stopped by a failure
+// or a provider, waiting for its turn, or done.
+export type TaskGroup = 'work' | 'you' | 'stopped' | 'waiting' | 'done'
+
+export const TASK_GROUPS: { id: TaskGroup; word: string; lamp: LampState }[] = [
+  { id: 'work', word: 'At work', lamp: 'amber' },
+  { id: 'you', word: 'Needs you', lamp: 'hollow-red' },
+  { id: 'stopped', word: 'Stopped', lamp: 'red' },
+  { id: 'waiting', word: 'Waiting', lamp: 'off' },
+  { id: 'done', word: 'Done', lamp: 'green' },
+]
+
+// The waits that end only once somebody or something acts: a retry, a login, a scheduler.
+const HELD = new Set(['infra', 'escalation', 'stale'])
+
+export function taskGroup(task: Pick<Task, 'status' | 'accepted' | 'now' | 'waiting'>): TaskGroup {
+  if (task.now || task.status === 'RUNNING') return 'work'
+  const { lamp } = taskLook(task)
+  if (lamp === 'green' || lamp === 'hollow-green') return 'done'
+  if (lamp === 'hollow-red') return 'you'
+  return lamp !== 'off' || (task.waiting && HELD.has(task.waiting.kind)) ? 'stopped' : 'waiting'
 }
 
 // taskTime is how long a task has taken: from its first step to its last, or to now while it runs.

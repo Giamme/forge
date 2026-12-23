@@ -191,7 +191,8 @@ describe('Verification', () => {
   it('says when the run has not been verified yet', async () => {
     const h = await renderPanel(<VerificationPanel />, { values: { selection: { run: 'k1', task: null } }, routes: { '/api/runs/k1/environment': { run: 'k1', problems: [], warnings: [] } } })
     h.send('run:k1', runDetail())
-    expect(await screen.findByText('This run has not been verified yet: forge verifies a run once its tasks have merged.')).toBeInTheDocument()
+    expect(await screen.findByText('Not verified yet')).toBeInTheDocument()
+    expect(screen.getByText(/once every task has merged. 1 of 2 have, 1 to go\./)).toBeInTheDocument()
   })
 
   it('puts an environment problem more than one task met in a banner above the tasks', async () => {

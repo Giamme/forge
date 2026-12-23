@@ -2,6 +2,8 @@
 // and inline code, bold, italic and links. Built as React elements, never as HTML, so nothing a model
 // writes can run or style the page. A link is a link only to http or https.
 import { Fragment, type ReactNode } from 'react'
+import { CopyKey } from '@/components/copy-key'
+import { useScrollFocus } from '@/lib/scroll-focus'
 import { cn } from '@/lib/utils'
 
 type Block =
@@ -144,6 +146,35 @@ function breaks(text: string, key: string): ReactNode[] {
 
 // ---- blocks
 
+// Code is a block of code, with a key that copies it while the pointer or the keyboard is there. A line longer
+// than the block scrolls in it, from the keyboard too.
+function Code({ text, lang }: { text: string; lang: string }) {
+  const box = useScrollFocus<HTMLPreElement>()
+  return (
+    <div className="group/code relative">
+      <pre
+        ref={box}
+        role="group"
+        aria-label={lang ? `Code, ${lang}` : 'Code'}
+        className="m-0 overflow-x-auto rounded-small border border-rule bg-ink/[0.04] px-3 py-2 font-mono text-[12px] leading-[1.5] text-ink outline-offset-[-2px]"
+      >
+        <code>{text}</code>
+      </pre>
+      <CopyKey text={text} what="this code" className="absolute top-1 right-1 bg-module opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100" />
+    </div>
+  )
+}
+
+// Wide scrolls sideways what is wider than the text.
+function Wide({ label, children }: { label: string; children: ReactNode }) {
+  const box = useScrollFocus<HTMLDivElement>()
+  return (
+    <div ref={box} role="group" aria-label={label} className="overflow-x-auto outline-offset-[-2px]">
+      {children}
+    </div>
+  )
+}
+
 const HEADING = ['text-[1.2em]', 'text-[1.1em]', 'text-[1.02em]', 'text-[1em]', 'text-[1em]', 'text-[1em]']
 
 export function Markdown({ text, className }: { text: string; className?: string }) {
@@ -168,11 +199,7 @@ function render(block: Block, key: string): ReactNode {
     case 'paragraph':
       return <p className="m-0">{inline(block.text, key)}</p>
     case 'code':
-      return (
-        <pre className="m-0 overflow-x-auto rounded-small border border-rule bg-ink/[0.04] px-3 py-2 font-mono text-[12px] leading-[1.5] text-ink">
-          <code>{block.text}</code>
-        </pre>
-      )
+      return <Code text={block.text} lang={block.lang} />
     case 'quote':
       return <blockquote className="m-0 border-l-2 border-rule pl-3 text-muted-foreground">{inline(block.text, key)}</blockquote>
     case 'rule':
@@ -191,7 +218,7 @@ function render(block: Block, key: string): ReactNode {
     }
     case 'table':
       return (
-        <div className="overflow-x-auto">
+        <Wide label="Table">
           <table className="border-collapse text-[0.95em]">
             <thead>
               <tr>
@@ -214,7 +241,7 @@ function render(block: Block, key: string): ReactNode {
               ))}
             </tbody>
           </table>
-        </div>
+        </Wide>
       )
   }
 }

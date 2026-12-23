@@ -124,6 +124,7 @@ export class Assets {
     const { board, bridge, readOnly } = studio
     bridge.menu(event, [
       { title: 'Put it on the page', icon: 'plus', disabled: readOnly, run: () => this.put(thing) },
+      ...studio.elsewhere.entries(one.path),
       null,
       { title: isUsed(board, one.path) ? 'Delete, though the board shows it' : 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: () => studio.attempt(() => studio.act(`Delete ${thing.title}`, (draft) => draft.gone.push(one.path))) },
     ])

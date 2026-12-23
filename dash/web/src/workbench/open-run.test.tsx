@@ -152,7 +152,7 @@ describe('an agent at work, followed', () => {
     expect(m.store.shows('session')).toBe(true)
     const id = await m.store.newWorkspace('Watch', { template: 'run' })
     m.store.openSession('k2', 't3')
-    expect(hash()).toBe(`#/workspaces/${id}?run=k2`)
+    expect(hash()).toBe(`#/workspaces/${id}?run=k2&task=t3`)
     expect(m.store.selection.get()).toEqual({ run: 'k2', task: 't3' })
   })
 })

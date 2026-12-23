@@ -1,6 +1,6 @@
 // The talk of a chat, for Start a run's Chat panel and an extension's: what each side said, what a message
 // is about and its pictures, what the model did on the way to each answer (folded to a line once it is
-// there), the answer on its way, and a drafted goal as a card to plan at once or to edit in Plan settings.
+// there), the answer on its way, and a drafted goal as a card to plan at once or to edit.
 import { useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
@@ -8,16 +8,18 @@ import { Spec } from '@/components/forge/spec'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { useAsk } from '@/lib/ask'
 import { lastGoal, pictureUrl, type Chat, type ChatItem, type ChatMessage, type ChatStep, type Sending } from '@/lib/chats'
 import { copyText } from '@/lib/clipboard'
 import { iconOf } from '@/lib/extension-icons'
 import { useFollowEnd } from '@/lib/follow-end'
 import { useAppStatus } from '@/lib/live'
-import { planRequest, useDraft } from '@/lib/plans'
+import { useDraft } from '@/lib/plans'
+import { usePrefsStore } from '@/lib/prefs'
 import { duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { takeGoal } from './take-goal'
+import { usePlanIt } from './use-next-run'
 
 export function Problem({ text }: { text: string | null }) {
   if (!text) return null
@@ -128,7 +130,7 @@ function Said({ text, context = [], pictures = [] }: { text: string; context?: C
   return (
     <div data-slot="said" className="flex flex-col items-end gap-1.5">
       {(context.length > 0 || pictures.length > 0) && (
-        <div className="flex max-w-[90%] flex-wrap justify-end gap-1">
+        <div className="flex max-w-[90%] flex-wrap items-end justify-end gap-1">
           {context.map((item, i) => (
             <span key={i} title={item.text} className="inline-flex max-w-[200px] items-center gap-1 rounded-full border border-rule px-2 py-0.5 text-[12px] text-ink-2">
               <Icon name={iconOf(item.icon) ?? 'target'} size={12} className="flex-none text-muted-foreground" />
@@ -265,28 +267,16 @@ function Working({ turn }: { turn: Chat['turn'] }) {
 
 // ---- the goal
 
-// GoalCard is the goal the model drafted for forge's planner: plan it, or edit it first in Plan settings.
+// GoalCard is the goal the model drafted for forge's planner: plan it, or edit it first on Describe.
 function GoalCard({ message, repo, latest }: { message: ChatMessage; repo: string; latest: boolean }) {
-  const ask = useAsk()
   const store = useCommands()
-  const [draft, change] = useDraft()
+  const [draft] = useDraft()
+  const prefs = usePrefsStore()
+  const planIt = usePlanIt()
   const status = useAppStatus()
-  const plan = () => {
-    const next = { ...draft, goal: message.text, repo }
-    change({ goal: message.text, repo })
-    ask({
-      title: 'Plan this run?',
-      text: 'forge calls the planner alone, in the background, and stops at the plan for you to approve: nothing else runs before you do.',
-      action: 'Plan it',
-      closeOnDone: true,
-      request: planRequest(next),
-      onDone: (state) => {
-        if (state.plan) store.openPlan(state.plan)
-      },
-    })
-  }
+  const plan = () => planIt({ ...draft, goal: message.text, repo })
   const edit = () => {
-    change({ goal: message.text, repo })
+    takeGoal(prefs, message.text, repo)
     store.openPlan(null)
   }
   return (
@@ -304,7 +294,7 @@ function GoalCard({ message, repo, latest }: { message: ChatMessage; repo: strin
           <Icon name="arrow" size={12} />
         </Button>
         <Button size="sm" variant="outline" onClick={edit}>
-          Edit in Plan settings
+          Edit the goal
         </Button>
         <span className="flex-1" />
         {!latest && <span className="mono-meta text-muted-foreground">an earlier draft</span>}

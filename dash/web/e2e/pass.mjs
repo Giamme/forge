@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { still } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -26,7 +27,7 @@ const bin = process.env.FORGE_DASH_E2E_BIN || join(root, 'dash', 'bin', windows 
 const python = process.env.PYTHON || (windows ? 'python' : 'python3')
 // The pages, by the name the pass gives them: every panel the app has is on one of them, as a tab, in
 // the detail pane or in the drawer. A run's and a project's pages name the pass's own.
-const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,runs,run,new,terminals,project,models,skills,agents,harnesses,extensions,workspaces,settings')
+const PAGES = (process.env.FORGE_DASH_E2E_PAGES || 'home,runs,run,new,terminals,projects,project,models,skills,agents,harnesses,extensions,workspaces,settings')
   .split(',')
   .filter(Boolean)
 const ADDRESSES = {
@@ -35,6 +36,7 @@ const ADDRESSES = {
   run: ({ run }) => `#/runs/${run}/tasks`,
   new: () => '#/new/describe',
   terminals: () => '#/terminals',
+  projects: () => '#/projects/all',
   project: ({ project }) => (project ? `#/projects/${project}` : '#/projects'),
   models: () => '#/library/models',
   skills: () => '#/library/skills',
@@ -44,9 +46,9 @@ const ADDRESSES = {
   workspaces: () => '#/workspaces',
   settings: () => '#/settings',
 }
-// The panels that no page holds as a tab: the palette opens them, beside (Ctrl Enter). Projects and
-// Settings are areas of their name whose result opens that panel beside; Chats is a panel no page holds.
-const OUTSIDE = ['Projects', 'Chats', 'Settings']
+// The panels that no page holds as a tab: the palette opens them, beside (Ctrl Enter). Settings is an
+// area of its name whose result opens that panel beside; Chats is a panel no page holds.
+const OUTSIDE = ['Chats', 'Settings']
 const THEMES = (process.env.FORGE_DASH_E2E_THEMES || 'dark,light').split(',').filter(Boolean)
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 const started = Date.now()
@@ -149,14 +151,23 @@ const browser = await chromium.launch({
 // Wide enough that no dock hides a tab behind its overflow menu.
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 page.setDefaultTimeout(30_000)
+// The page's errors, each with when it came and the address the page was at.
 const pageErrors = []
-page.on('pageerror', (error) => pageErrors.push(`page error: ${String(error).slice(0, 300)}`))
+const erred = (text) => pageErrors.push(`${text} (after ${((Date.now() - started) / 1000).toFixed(1)}s, at ${page.url().split('#')[1] ?? 'no address'})`)
+page.on('pageerror', (error) => erred(`page error: ${String(error).slice(0, 300)}`))
 page.on('console', (message) => {
   if (message.type() !== 'error') return
   const where = message.location()?.url ?? ''
   // forge-ui answers 404 for a project with no triage yet, and the page says so in words.
   if (/\/api\/projects\/[0-9a-f]+\/triage/.test(where)) return
-  pageErrors.push(`console error: ${message.text().slice(0, 300)} ${where}`)
+  erred(`console error: ${message.text().slice(0, 300)} ${where}`)
+})
+// What the app said with each answer that is an error of its own: the console tells only its number.
+const refusals = []
+page.on('response', (response) => {
+  if (response.status() < 500) return
+  const { pathname } = new URL(response.url())
+  refusals.push(response.text().then((text) => `${pathname} answered ${response.status()}: ${text.trim().slice(0, 400)}`, () => ''))
 })
 
 // drawn waits until the page has drawn a frame. Only then does it take in a box's new size, hear that a box
@@ -209,6 +220,7 @@ async function axeCheck(where, { notices = false } = {}) {
   else await page.mouse.move(1, 1)
   const fading = notices ? '[data-slot=tooltip-content]' : '[data-slot=tooltip-content], [data-slot=toast]'
   await page.waitForFunction((what) => !document.querySelector(what), fading, { timeout: 8000 }).catch(() => {})
+  await still(page)
   await page.evaluate(axe.source)
   const violations = await page.evaluate(
     async (tags) =>
@@ -345,12 +357,19 @@ async function regionsOpen() {
 }
 
 // everyTab shows each panel of the page in turn: the page header's tabs, then the tabs of the other
-// groups (a group draws only its active panel).
+// groups (a group draws only its active panel). The one panel of a page with no row of tabs is looked at
+// as the page stands.
 async function everyTab(where, { focus = false } = {}) {
   await regionsOpen()
   const tabs = page.locator('[data-slot=page-tabs] [role=tab], .dv-tab')
   const count = await tabs.count()
   let shown = 0
+  if (!(await page.locator('[data-slot=page-tabs]').count())) {
+    await brokenPanels(where, where)
+    await axeCheck(where)
+    if (focus) await focusRings(where)
+    shown++
+  }
   for (let i = 0; i < count; i++) {
     const tab = tabs.nth(i)
     if (!(await tab.isVisible())) continue
@@ -437,28 +456,33 @@ try {
   const focused = await page.evaluate(() => document.activeElement?.textContent?.trim())
   if (focused !== 'Add note') fail(`after the dialog closed, focus is on “${focused}”, not on Add note`)
 
-  // --- Moving between panel groups with the keyboard: Alt Shift and an arrow. ---
-  step('moving between panel groups with the keyboard')
+  // --- Moving between panels with the keyboard: Alt Shift and an arrow, to the detail pane, the drawer and
+  // the sidebar too. ---
   await regionsOpen()
-  const marked = await page.evaluate(() => {
-    const tab = [...document.querySelectorAll('.dv-groupview .dv-tab.dv-active-tab')].find((t) => t.offsetParent)
-    tab?.closest('.dv-groupview')?.setAttribute('data-e2e-from', '')
-    tab?.focus()
-    return !!tab
-  })
-  await page.keyboard.press('Alt+Shift+ArrowLeft')
-  const moved = await page.evaluate(() => {
-    const node = document.activeElement
-    return !!node?.matches('.dv-tab, [data-slot=page-tabs] [role=tab]') && !node.closest('[data-e2e-from]')
-  })
-  if (!marked || !moved) fail('Alt Shift → did not put the focus on the next group’s tab')
+  await page.locator('[data-slot=page-tabs] [aria-current=page]').focus()
+  const way = []
+  for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight']) {
+    await page.keyboard.press(`Alt+Shift+${key}`)
+    way.push(
+      await page.evaluate(() => {
+        const node = document.activeElement
+        if (node?.closest('[data-slot=sidebar]')) return 'the sidebar'
+        if (node?.closest('[data-slot=page-tabs]')) return 'the page'
+        if (!node?.matches('.dv-tab')) return `no tab (${node?.tagName})`
+        // The drawer is in the page's column of the dock, the detail pane beside it, a panel of the page in the grid.
+        if (node.closest('.dv-branch-node')) return 'a panel of the page'
+        return node.closest('.dv-shell-middle-column') ? 'the drawer' : 'the detail pane'
+      }),
+    )
+  }
+  if (way.join(', ') !== 'the detail pane, the page, the drawer, the page, the sidebar, the page') fail(`Alt Shift and → ← ↓ ↑ ← → went to: ${way.join(', ')}`)
+  else step('Alt Shift and an arrow goes from the page to the detail pane, the drawer and the sidebar, and back')
 
   // --- A terminal: open it, type, read the answer. ---
   step('opening a terminal')
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Terminals' }).click()
   await page.waitForFunction(() => window.location.hash.startsWith('#/terminals'))
-  await page.getByRole('button', { name: 'Open a harness or a shell in a folder' }).first().click()
-  await page.getByRole('form', { name: 'Open a terminal' }).getByRole('button', { name: 'Open' }).click()
+  await page.getByRole('region', { name: 'Open a session' }).getByRole('button', { name: 'New terminal' }).click()
   const screen = page.locator('.xterm').first()
   await screen.waitFor()
   await screen.click()
@@ -524,28 +548,31 @@ try {
     for (const id of ids) await fetch(`/app/terminals/${id}`, { method: 'DELETE', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
   }, opened.ids ?? [])
 
-  // --- A workspace from a template, pinned to the bar, opened from it (Z24, Z25). ---
-  step('a workspace from a template, pinned to the bar')
+  // --- A ready workspace, made from its picture, renamed, pinned to the bar, opened from it (Z24, Z25). ---
+  step('a ready workspace, renamed and pinned to the bar')
   await go('#/workspaces')
-  await page.getByRole('button', { name: 'New workspace' }).click()
-  await page.getByRole('menuitem', { name: 'From a template' }).click()
-  await page.getByRole('menuitem', { name: 'Review', exact: true }).click()
-  const naming = page.getByRole('alertdialog', { name: 'New workspace' })
-  await naming.getByRole('textbox', { name: 'Name' }).fill('E2E desk')
-  // The template menu fades out behind the dialog: axe would read its text half faded.
-  await page.waitForFunction(() => !document.querySelector('[role=menu]'), null, { timeout: 3000 }).catch(() => {})
-  await axeCheck('the New workspace dialog')
-  await naming.getByRole('button', { name: 'Make the workspace' }).click()
+  await page.getByRole('region', { name: 'New workspace' }).getByRole('button', { name: 'Review desk' }).click()
   await page.waitForFunction(() => /^#\/workspaces\/u-/.test(window.location.hash))
   const desk = await page.evaluate(() => window.location.hash.replace(/\?.*$/, ''))
   const deskTabs = await page.locator('.dv-tab').count()
-  if (deskTabs < 3) fail(`the workspace from the Review template holds ${deskTabs} panels`)
-  await brokenPanels('a workspace from the Review template')
-  await axeCheck('a workspace from the Review template')
+  if (deskTabs < 3) fail(`the Review desk holds ${deskTabs} panels`)
+  await brokenPanels('the Review desk')
+  await axeCheck('the Review desk')
+  await page.getByRole('button', { name: 'More for this page' }).click()
+  await page.getByRole('menuitem', { name: 'Rename…' }).click()
+  const naming = page.getByRole('alertdialog', { name: 'Rename' })
+  await naming.getByRole('textbox', { name: 'Name' }).fill('E2E desk')
+  // The page's menu fades out behind the dialog: axe would read its text half faded.
+  const menuGone = () => page.waitForFunction(() => !document.querySelector('[role=menu]'), null, { timeout: 3000 }).catch(() => {})
+  await menuGone()
+  await axeCheck('the dialog that names a workspace')
+  await naming.getByRole('button', { name: 'Rename' }).click()
+  await naming.waitFor({ state: 'hidden' })
   await page.getByRole('button', { name: 'More for this page' }).click()
   await page.getByRole('menuitem', { name: 'Pin to the bar…' }).click()
   const adding = page.getByRole('dialog', { name: 'Add a view to the bar' })
   await adding.waitFor()
+  await menuGone()
   await axeCheck('the Add a view to the bar dialog')
   await adding.getByRole('button', { name: 'Add to the bar' }).click()
   await go('#/home')
@@ -635,10 +662,14 @@ try {
     }
   }
 
-  // --- A floating panel: sized by its corner, where the user left it once its page is back. ---
+  // --- A floating panel: sized by its corner, where the user left it once its page is back. The page's
+  // arrangement is held on its way to the app, as on a slow disk: what the app tells of the settings
+  // meanwhile is older than the corner. ---
   step('a floating panel: its corner dragged, then another page and back')
   await go(`#/runs/${picked.key}/tasks`)
   await pause(600)
+  const late = (route) => new Promise((sent) => setTimeout(sent, 800)).then(() => route.continue())
+  await page.route('**/app/prefs/page.*', late)
   const box = () => page.evaluate(() => {
     const r = document.querySelector('.dv-resize-container')?.getBoundingClientRect()
     return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null
@@ -666,6 +697,7 @@ try {
     await page.getByRole('button', { name: 'Reset', exact: true }).click()
     await page.waitForFunction(() => !document.querySelector('.dv-resize-container'), null, { timeout: 5000 }).catch(() => fail('Reset left the floating panel'))
   }
+  await page.unrouteAll({ behavior: 'wait' })
 
   // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
   step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')
@@ -759,6 +791,7 @@ try {
   if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
   step(`${focusStops} focus stops walked with Tab`)
   for (const error of pageErrors) fail(error)
+  if (pageErrors.length) for (const said of await Promise.all(refusals)) if (said) console.error(`       ${said}`)
 } catch (error) {
   fail(`the pass stopped: ${error.stack ?? error}`)
   try {

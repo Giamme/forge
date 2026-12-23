@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,7 +20,12 @@ import (
 //	page → server  {"type":"subscribe","topics":["status"]}     the last event of each topic comes back at once
 //	page → server  {"type":"unsubscribe","topics":["status"]}
 //	page → server  {"type":"visibility","hidden":true}          the page's tab was hidden (false: shown)
+//	page → server  {"type":"say","topic":"windows/frames","data":{...}}   to the app's other pages
 //	server → page  {"type":"event","topic":"status","data":{...}}
+//	server → page  {"type":"said","topic":"windows/frames","data":{...}}
+//
+// What a page says goes to every other page subscribed to its topic, which begins with "windows/", and is not
+// kept: the app's windows talk to each other that way, in whichever browser they are (web/src/lib/windows.ts).
 //
 // RunnerTopic is the one topic whose event differs per page: {"on":true} goes to the page that runs the
 // extensions' background pages, {"on":false} to the others. Of the pages subscribed to it, the one
@@ -194,7 +200,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return // Accept has answered the request
 	}
-	conn.SetReadLimit(64 << 10)
+	conn.SetReadLimit(1 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &client{conn: conn, send: make(chan []byte, sendQueue), topics: map[string]bool{}, cancel: cancel}
 	h.mu.Lock()
@@ -274,6 +280,10 @@ func (h *Hub) read(ctx context.Context, c *client) {
 					h.elect()
 				}
 			}
+		case "say":
+			if strings.HasPrefix(message.Topic, windowsPrefix) && len(message.Topic) <= maxTopic && len(message.Data) > 0 {
+				h.pass(c, message.Topic, message.Data)
+			}
 		case "visibility":
 			if message.Hidden != nil && c.hidden != *message.Hidden {
 				c.hidden = *message.Hidden
@@ -298,6 +308,23 @@ const (
 	maxTopic  = 200
 	maxTopics = 256
 )
+
+// windowsPrefix begins the topics on which the app's pages talk to each other: none that the server sends on.
+const windowsPrefix = "windows/"
+
+// pass hands what one page says to the others that listen. A page whose queue fills up misses it: what a window says to
+// another is never worth its connection. Called with mu held.
+func (h *Hub) pass(from *client, topic string, data json.RawMessage) {
+	message, err := json.Marshal(envelope{Type: "said", Topic: topic, Data: data})
+	if err != nil {
+		return
+	}
+	for c := range h.clients {
+		if c != from && c.topics[topic] && len(c.send) < sendQueue/2 {
+			h.enqueue(c, message)
+		}
+	}
+}
 
 func (h *Hub) write(ctx context.Context, c *client) {
 	ping := time.NewTicker(h.PingEvery)

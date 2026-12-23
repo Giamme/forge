@@ -41,7 +41,7 @@ var EventFields = map[string][]string{
 	"task.failed":      {"run", "project", "task", "status"},
 	"run.verification": {"run", "project", "goal"},
 	"run.review":       {"run", "project", "verdict"},
-	"run.ended":        {"run", "project", "goal", "outcome", "branch"},
+	"run.ended":        {"run", "project", "goal", "outcome", "branch", "base"},
 }
 
 // eventField is {event.<name>} in a trigger's field.

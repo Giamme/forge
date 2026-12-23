@@ -3,10 +3,11 @@
 import { act, render, waitFor } from '@testing-library/react'
 import { Fragment, type ReactNode } from 'react'
 import { expect } from 'vitest'
-import { PrefsStore } from '@/lib/prefs'
+import type { PrefsStore } from '@/lib/prefs'
 import { WorkbenchProvider } from '@/workbench/context'
 import { WorkbenchStore } from '@/workbench/store'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from './fakes'
+import { testPrefs } from './prefs'
 import { whole } from './runs'
 
 export interface PanelHarness {
@@ -24,16 +25,17 @@ export interface PanelHarness {
 }
 
 // renderPanel draws ui with settings values, forge answers for the fetches in routes (path → answer),
-// and the socket open.
-export async function renderPanel(ui: ReactNode, { values = {}, routes = {} }: { values?: Record<string, unknown>; routes?: Record<string, unknown> } = {}): Promise<PanelHarness> {
+// and the socket open. page is the page it stands on, by its key ("projects/project"): none unless given.
+export async function renderPanel(
+  ui: ReactNode,
+  { values = {}, routes = {}, page: on = '' }: { values?: Record<string, unknown>; routes?: Record<string, unknown>; page?: string } = {},
+): Promise<PanelHarness> {
   const fetch = stubFetch({ '/app/prefs': values, ...routes })
-  const saved = new Map<string, unknown>()
-  const prefs = new PrefsStore(async (key, value) => {
-    saved.set(key, value)
-  })
+  const { prefs, saved } = testPrefs()
   prefs.replace(values)
   window.history.replaceState(null, '', '/')
   const store = new WorkbenchStore(prefs)
+  store.key = on
   const socket = fakeSocket()
   let visit = 1
   const page = () => (

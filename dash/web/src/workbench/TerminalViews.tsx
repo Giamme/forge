@@ -228,7 +228,7 @@ function FollowMenu({ store }: { store: WorkbenchStore }) {
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuGroup>
           <DropdownMenuLabel>A view whose tiles are the run's tasks at work</DropdownMenuLabel>
-          {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs…' : 'forge lists no run.'}</DropdownMenuItem>}
+          {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs.' : 'forge lists no run.'}</DropdownMenuItem>}
           {list.map((run) => (
             <DropdownMenuItem key={run.key} onClick={() => store.followRun(run.key, runTitle(run))}>
               <span className="min-w-0 flex-1 truncate">{runTitle(run)}</span>

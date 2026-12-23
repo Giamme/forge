@@ -1,7 +1,7 @@
 // The models extensions bring (Contract 11 of the extensions plan; internal/extensions ModelStore): what
 // each is, how much of it is here, and getting, pausing and removing one. The app's server fetches them,
 // checks them by hash and keeps them once for every extension that names the same file.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api } from './api'
 import { useTopic } from './live'
 
@@ -42,11 +42,15 @@ export function changeModel(change: { key: string; model: string; do: 'get' | 'p
   return api.post<ModelList>('/app/extensions/models', change)
 }
 
+const NONE_UNUSED: ModelList['unused'] = { files: 0, bytes: 0 }
+
 // useModels is every model of the extensions that are on, and what the app keeps for none of them any more:
-// read once, then as the app tells of each change. Undefined until the first answer.
+// read once, then as the app tells of each change. Undefined until the first answer. The topic has the models
+// alone, so the rest is read again when a model came or went.
 export function useModels(): ModelList | undefined {
-  const told = useTopic<ModelList>(MODELS_TOPIC)
+  const told = useTopic<Pick<ModelList, 'models'>>(MODELS_TOPIC)
   const [read, setRead] = useState<ModelList>()
+  const states = (told?.models ?? []).map((m) => `${m.extension} ${m.id} ${m.state}`).join('\n')
   useEffect(() => {
     let live = true
     listModels().then(
@@ -56,8 +60,8 @@ export function useModels(): ModelList | undefined {
     return () => {
       live = false
     }
-  }, [])
-  return told ?? read
+  }, [states])
+  return useMemo(() => (told ? { unused: NONE_UNUSED, read_only: false, ...read, models: told.models } : read), [told, read])
 }
 
 // useComing are the models the app is fetching now.

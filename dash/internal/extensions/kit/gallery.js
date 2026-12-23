@@ -180,5 +180,32 @@ export function showGallery(root = document.body) {
   )
   log.append('$ gh pr list\n#12  Add the login form\n#14  Check the session cookie')
   diff.text = '--- a/src/login.ts\n+++ b/src/login.ts\n@@ -1,3 +1,3 @@\n import { form } from "./form"\n-const tries = 3\n+const tries = 5\n export { tries }'
-  markdown.text = '## A pull request\n\nAdds the **login form**, with `tries` set to 5.\n\n- one\n- two\n\n[The issue](https://example.com/issues/1)'
+  markdown.setAttribute('comment', '')
+  markdown.text = `## Sign in with a **passkey**
+
+Adds the login form, with \`tries\` set to 5. See [the issue](https://example.com/issues/1).
+
+- [x] The form
+- [ ] The session
+  1. Keep it for a day
+  2. Ask again before a payment
+
+| Browser | Works | Since |
+| :-- | :-: | --: |
+| Firefox | yes | 122 |
+| Safari | yes | 16 |
+
+> [!WARNING]
+> The old cookie is not read any more.
+
+\`\`\`diff
+-const tries = 3
++const tries = 5
+\`\`\`
+
+<details><summary>How to try it</summary>
+
+Press <kbd>Ctrl</kbd> <kbd>K</kbd> and type *passkey*.
+
+</details>`
 }

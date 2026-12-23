@@ -1,18 +1,18 @@
 // What the library and housekeeping panels share (board 14 to 18, 20): a panel's bar, a line that
 // says why there is nothing to show, a model as its plate, a bank of counted choices, a panel's foot.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
-import { copyText } from '@/lib/clipboard'
 
 export function Bar({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={cn('flex min-h-9 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-rule px-2.5 py-1.5', className)}>{children}</div>
 }
 
-export function Foot({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-1.5 mono-meta text-muted-foreground">{children}</div>
+export function Foot({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={cn('flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-1.5 mono-meta text-muted-foreground', className)}>{children}</div>
 }
 
 export function Say({ children, busy, alert }: { children: ReactNode; busy?: boolean; alert?: boolean }) {
@@ -67,24 +67,26 @@ export function Label({ children, htmlFor }: { children: ReactNode; htmlFor?: st
   )
 }
 
+// Setting is a setting's name beside its control, for a narrow pane: the names line up on the left.
+export function Setting({ label, htmlFor, children }: { label: string; htmlFor: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3">
+      <label htmlFor={htmlFor} className="text-[13px] leading-4 text-ink-2">
+        {label}
+      </label>
+      <div className="flex min-w-0 items-center gap-2">{children}</div>
+    </div>
+  )
+}
+
 // Copy is a small key that copies a command: its name says what the command does ("Copy prune"), the
 // command itself is its accessible name and its tip.
-export function Copy({ command, children = 'Copy command', title }: { command: string; children?: ReactNode; title?: string }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const copy = async () => {
-    try {
-      await copyText(command)
-    } catch {
-      return // no clipboard here (not a secure context, or refused)
-    }
-    setCopied(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setCopied(false), 1600)
-  }
+// Its name begins with the words one sees, and says what is copied: the text itself where that is one line.
+export function Copy({ command, children = 'Copy command', title }: { command: string; children?: string; title?: string }) {
+  const { copied, copy } = useCopied()
+  const what = command.includes('\n') ? title : command
   return (
-    <Button variant="ghost" size="sm" onClick={copy} aria-label={`Copy: ${command}`} title={title ? `${title}: ${command}` : command}>
+    <Button variant="ghost" size="sm" onClick={() => copy(command)} aria-label={[copied ? 'Copied' : children, what].filter(Boolean).join(': ')} title={title ? `${title}: ${command}` : command}>
       {copied ? 'Copied' : children}
     </Button>
   )

@@ -43,6 +43,32 @@
     border-color: var(--fd-rule);
   }
 
+  /* The bars a mouse brings, where the system does not lay them over the page: thin, in the app's own colour, and
+     with no ground of their own. */
+  :root {
+    scrollbar-color: var(--fd-rule-2) transparent;
+  }
+  * {
+    scrollbar-width: thin;
+  }
+
+  /* What scrolls holds what is placed in it. The words that only a screen reader says are placed: they would stick
+     out of a box that scrolls, and make the one around it scroll too. */
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    position: relative;
+  }
+
+  /* A paragraph does not leave a word alone on its last line. What a model is writing stays as it comes:
+     its last lines would move with every word. */
+  p,
+  li,
+  dd {
+    text-wrap-style: pretty;
+  }
+  [data-slot='chat-writing'] :is(p, li, dd) {
+    text-wrap-style: auto;
+  }
+
   :focus-visible {
     outline: 2px solid var(--fd-route);
     outline-offset: 2px;
@@ -51,6 +77,33 @@
   ::selection {
     background: var(--fd-route);
     color: var(--fd-route-ink);
+  }
+
+  /* What folds away has the app's own chevron before its words, pointing down while it is open: the
+     browser's triangle is a shape of its own on each system. */
+  summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    width: 6px;
+    height: 6px;
+    margin: 0 8px 0 2px;
+    vertical-align: 1px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    transition: transform 100ms;
+  }
+  details[open] > summary::before {
+    transform: translateY(-1px) rotate(45deg);
   }
 
   /* Glass (readouts and terminals) is dark in both themes, and lamps on it take the glass colours. */
@@ -139,6 +192,18 @@
 :root[data-window-edge='se'],
 :root[data-window-edge='se'] * {
   cursor: nwse-resize !important;
+}
+
+/* Words that say something is being read show only when that takes a moment: most answers come sooner, and words
+   that come and go at once are a flicker. */
+:is(p, [data-slot='run-strip'], [data-slot='tiles-empty'])[aria-busy='true'] {
+  animation: fd-late 120ms linear 250ms backwards;
+}
+
+@keyframes fd-late {
+  from {
+    opacity: 0;
+  }
 }
 
 /* A running lamp breathes; only a lamp that is running moves on the page. */

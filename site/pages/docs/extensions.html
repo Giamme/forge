@@ -1,6 +1,6 @@
 <!--
 title: Extensions of the dashboard app
-description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI and Design, a design tool for screens, come built in.
+description: Panels and apps of your own in the dashboard app, with their own chats, tools for AIs and local models: they read forge's runs, run only the commands they declare, ask before any change, and never get the app's token. GitHub, CI, Design, a design tool for screens, and Architecture, a map of the project, come built in.
 source: docs/extensions.md
 station: plan,approve,build,review,merge
 side: the dashboard app
@@ -30,9 +30,10 @@ side: the dashboard app
 
 <h2>Built in</h2>
 <dl class="terms">
-  <dt>GitHub</dt><dd>The project's pull requests and issues, as tabs of its page, and its milestones, through <code>gh</code>, which you are already signed in to; merge, comment and close ask first. It offers a pull request when a run on a branch ends.</dd>
-  <dt>CI</dt><dd>Workflow runs, their jobs, steps and logs, and the workflows, as tabs of the project's and the run's pages; a failed job becomes the goal of a new run.</dd>
+  <dt>GitHub</dt><dd>The project's pull requests, issues and milestones as an app of its own, through <code>gh</code>, which you are already signed in to: what waits for you, the conversations, the changes with your review on their lines, and the checks. A maintainer in the chat beside it reads and writes with you. A run shows its pull request on its page, a finding can be filed as an issue, and an issue can become a run. Every change asks first, with its exact command.</dd>
+  <dt>CI</dt><dd>The project's GitHub Actions as an app of its own, through <code>gh</code>: which branches pass, why something failed and since when, each log cut into its steps, and how every workflow goes. A mechanic in the chat beside it finds out why with you. A run shows the checks of its branch on its page, and a failure can become the goal of a run that mends it. Every change asks first, with its exact command.</dd>
   <dt>Design</dt><dd>Where you draw screens, by hand and with an AI on the same canvas: layers, styles, tokens, components, a prototype and notes. A board is a folder of plain HTML and CSS in <code>design/boards/</code>, so git keeps it and a run can build from it. The Designer works beside the canvas with 24 tools; each of its changes is one step you can take back.</dd>
+  <dt>Architecture</dt><dd>The project as a map, read from its code at any commit: its parts and what uses what, from the whole down to a line. It says what a branch or a run does to the architecture (new parts and links, circles, what goes against your layers and rules), and each run has it as a tab. The Architect works beside the map with 19 tools; names, layers, rules and flows are one file of the project, <code>docs/architecture/map.json</code>.</dd>
 </dl>
 
 <h2>Make one, or have your AI make one</h2>
@@ -40,13 +41,13 @@ side: the dashboard app
 forge dash ext new team-notes --template app  <span class="c"># an app: page, sections, a chat, tools</span>
 forge dash ext dev my-panel                  <span class="c"># load it in the running app; it reloads on every save</span>
 forge dash ext check my-panel                <span class="c"># each problem with its field and how to fix it</span></pre>
-<p>In the Extensions area, <strong>New extension…</strong> asks for a sentence of what it should do, whether it is a panel or an app, and which of your AI CLIs builds it, writes the starter with the <code>forge-extension</code> skill, and opens a terminal with that CLI, the description typed in for you to send. <strong>Send to the AI</strong> hands it the problems the panel meets.</p>
+<p>In the Extensions area, <strong>New extension</strong> asks for a sentence of what it should do, whether it is a panel or an app, and which of your AI CLIs builds it, writes the starter with the <code>forge-extension</code> skill, and opens a terminal with that CLI, the description typed in for you to send. <strong>Send to the AI</strong> hands it the problems the panel meets.</p>
 
 <h2>Install and update</h2>
 <pre>forge dash ext add owner/repo@v1.2.0   <span class="c"># pinned to the commit the ref names now</span>
 forge dash ext add tagger              <span class="c"># an extension of the index</span>
 forge dash ext update                  <span class="c"># a newer commit, when you ask</span></pre>
-<p>An install never turns anything on. The index is a section of Giamme/forge-skills, checked and pinned by its workflows; the Extensions area lists it under <strong>From the index…</strong> with what each one asks for.</p>
+<p>An install never turns anything on. The index is a section of Giamme/forge-skills, checked and pinned by its workflows; the Extensions area lists it under <strong>From the index</strong> with what each one asks for.</p>
 
 <h2>Actions, network, files and secrets</h2>
 <p>An extension runs no program of its own choosing: it declares actions, each a command line with fields that match patterns, run with no shell. Shells and interpreters are refused. <code>net.fetch</code> reaches only listed hosts over https, never a private address. Project files are reached only in the folders it lists, never in a dot folder or through a link. A secret is typed into a box the app owns and never handed to the extension's pages.</p>

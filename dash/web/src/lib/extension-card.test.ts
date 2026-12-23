@@ -28,7 +28,41 @@ describe('the consent card', () => {
       ['action', 'Comment: asks you first, with this line, in the picked project', '/usr/bin/gh pr comment {number} --body-file - < {body}', 'changes'],
       ['action', 'View a pull request: runs at once, in the picked project', '/usr/bin/gh pr view {number} --json title', 'reads'],
       ['secret', 'Keep a secret, A token, that you type in; it goes only in the Authorization header to api.github.com', '', ''],
-      ['trigger', 'When run.ended and outcome is done: Show the pull request', 'view', ''],
+      ['trigger', 'When a run ends, if its outcome is done: Show the pull request', 'view', ''],
+    ])
+  })
+
+  it('says which program of this computer it talks to, each call, and which of them ask first', () => {
+    const lines = cardLines({
+      permissions: {},
+      secrets: { key: { title: 'Its key', header: 'Authorization', local: 'ollama' } },
+      local: [
+        {
+          id: 'ollama',
+          title: 'Ollama',
+          about: 'It writes the drawings',
+          port: 11434,
+          optional: true,
+          probe: { path: '/api/version', has: 'version' },
+          calls: [
+            { method: 'POST', path: '/api/chat', title: 'Write', stream: true },
+            { method: 'POST', path: '/api/pull', title: 'Fetch a model', stream: true, changes: true },
+            { method: 'DELETE', path: '/api/blobs/*', changes: true },
+          ],
+        },
+      ],
+    })
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? '', l.tone ?? ''])).toEqual([
+      ['secret', 'Keep a secret, Its key, that you type in; it goes only in the Authorization header to Ollama on this computer', '', ''],
+      [
+        'local',
+        'Talk to Ollama on this computer, port 11434, while you run it. It writes the drawings. What Ollama does with what it hears is up to Ollama. It works without it, too.',
+        '127.0.0.1:11434',
+        '',
+      ],
+      ['call', 'Write: goes at once', 'POST /api/chat', 'reads'],
+      ['call', 'Fetch a model: asks you first, each time', 'POST /api/pull', 'changes'],
+      ['call', 'DELETE /api/blobs/*: asks you first, each time', 'DELETE /api/blobs/*', 'destructive'],
     ])
   })
 

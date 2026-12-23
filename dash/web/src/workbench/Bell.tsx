@@ -11,13 +11,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { toast } from '@/components/ui/toast'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk, type AskFunction } from '@/lib/ask'
-import { inDesktop } from '@/lib/desktop'
 import { askAction } from '@/lib/extension-act'
 import { listedExtension } from '@/lib/extensions'
 import { useSocket } from '@/lib/live'
-import { isExtensionPanel, registry } from './registry'
+import { openPageWith } from './press-piece'
+import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import {
-  askForSystem,
   clearNotes,
   isNoteList,
   lampOf,
@@ -29,10 +28,9 @@ import {
   useNotifications,
   waitsOnYou,
   type Note,
-  type SystemPermission,
 } from '@/lib/notifications'
-import { inAppWindow } from '@/lib/outside'
-import { usePref, usePrefsStore } from '@/lib/prefs'
+import { usePrefsStore } from '@/lib/prefs'
+import { useSystemNotes } from '@/lib/system-notes'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { BAR_TILE } from './bar-tile'
@@ -46,8 +44,6 @@ type Show = 'all' | 'needs-you'
 const told = new Set<string>()
 // MOST_TOASTS: a burst shows this many toasts, then one that counts the rest.
 const MOST_TOASTS = 3
-
-const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 
 // Bell sits at the foot of the area bar (bar) or in a header: on the bar it is a 36 px tile whose list
 // opens to its right.
@@ -139,46 +135,16 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   )
 }
 
-// SystemNotifications is the switch for system notifications (also in Settings): on only once the
-// browser allows them. The browser's answer is read each time the switch is shown.
-export function SystemNotifications() {
-  const [system, setSystem] = usePref(SYSTEM_KEY, false, isBool)
-  const [permission, setPermission] = useState<SystemPermission>(systemPermission)
-  const choose = async (on: boolean) => {
-    if (!on) {
-      setSystem(false)
-      return
-    }
-    const answer = await askForSystem()
-    setPermission(answer)
-    setSystem(answer === 'granted')
-  }
-  const systemOn = system && permission === 'granted'
+// SystemNotifications is the choice to show them as the system's too (also in Settings).
+function SystemNotifications() {
+  const { on, off, says, choose } = useSystemNotes()
   return (
     <div className="flex flex-col gap-1">
       <label className="inline-flex min-h-7 items-center gap-1.5 text-[13px] text-ink">
-        <input
-          type="checkbox"
-          className="m-0 accent-route"
-          checked={systemOn}
-          disabled={permission === 'unsupported' || permission === 'denied'}
-          onChange={(event) => void choose(event.target.checked)}
-        />
+        <input type="checkbox" className="m-0 accent-route" checked={on} disabled={off} onChange={(event) => void choose(event.target.checked)} />
         Also as system notifications
       </label>
-      {permission === 'denied' && (
-        <p className="m-0 text-[12px] text-muted-foreground">The browser blocks them for this page: its site settings can allow them.</p>
-      )}
-      {permission === 'unsupported' && (
-        <p className="m-0 text-[12px] text-muted-foreground">
-          {inDesktop() ? 'The app’s window shows no system notifications here: the bell keeps them.' : 'This browser has no system notifications.'}
-        </p>
-      )}
-      {systemOn && (
-        <p className="m-0 text-[12px] text-muted-foreground">
-          {inAppWindow() ? 'While the app’s window is not in front.' : 'While this tab is hidden.'} Nothing leaves this computer.
-        </p>
-      )}
+      {says && <p className="m-0 text-[12px] text-muted-foreground">{says}</p>}
     </div>
   )
 }
@@ -226,9 +192,11 @@ function openNote(store: WorkbenchStore, note: Note, ask: AskFunction) {
         reviewOffer(ask, note, note.offer)
         return
       }
-      // An extension's note opens its first panel, while it is on.
-      const panel = registry.panels().find((p) => isExtensionPanel(p) && p.extension === note.extension)
-      if (panel) store.openPanel(panel.id)
+      // An extension's note opens the page it names, or its first one, while it is on.
+      const own = registry.panels().filter((p) => isExtensionPanel(p)).filter((p) => p.extension === note.extension)
+      const page = note.opens && own.find((p) => p.id === extensionPanelId(p.extension, note.opens!.panel))
+      if (page?.extensionKey) void openPageWith(store, { key: page.extensionKey, page: note.opens!.panel, panel: page.id }, note.opens!.context, 'bell', note.opens!.project)
+      else if (own.length) store.openPanel(own[0].id)
       return
     }
   }

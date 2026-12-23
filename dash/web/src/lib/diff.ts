@@ -2,8 +2,9 @@
 // diff each review read, and a final review's combined diff, with the review findings forge-ui pinned
 // to the file and line they name. Here: the answer's shape, its endpoints, which source an endpoint
 // names, and the rows the Diff panel draws, each finding after the line it names.
-import type { FinalReviewSummary, RunDetail } from './forge'
+import type { FinalReviewSummary, RunDetail, Task } from './forge'
 import { arr, bool, int, type Infer, literal, nullable, obj, optional, str } from './shape'
+import { taskGroup } from './tasknow'
 
 const enc = encodeURIComponent
 
@@ -143,6 +144,32 @@ export function defaultDiff(run: Pick<RunDetail, 'key' | 'tasks' | 'final_review
   if (review) return diffURL.review(run.key, review.name)
   const task = taskFor(run, picked)
   return task ? diffURL.task(run.key, task) : null
+}
+
+// noDiff says in plain words why a diff is not there: forge-ui's own reason is a short note, often the name of
+// the file that is missing. task is the one whose diff it would be.
+export function noDiff(detail: Pick<DiffDetail, 'reason' | 'source' | 'warnings'>, task: Task | undefined): { title: string; text: string } {
+  const reason = detail.reason ?? ''
+  if (reason.startsWith('not inlined')) {
+    return { title: 'Too large to keep', text: 'forge keeps no copy of a diff over 400 KB. Its reviewer read it in the worktree.' }
+  }
+  if (reason.startsWith('unreadable')) return { title: 'forge could not read this diff', text: detail.warnings[0] ?? 'Its file is there, but it does not open.' }
+  if (reason === 'no review of this attempt') return { title: 'Nobody reviewed this attempt', text: "An attempt's diff is the one its reviewer read." }
+  if (reason === 'no review prompt' || reason === 'no diff in the review prompt') {
+    return { title: 'This review kept no diff', text: 'What its reviewer was sent has no copy of the changes in it.' }
+  }
+  if (!task || detail.source.kind !== 'task') return { title: 'No diff to show', text: reason ? `forge-ui says: ${reason}.` : 'forge-ui found none.' }
+  const works = taskGroup(task) === 'work'
+  if (works || !task.executions.length) {
+    return { title: 'No changes yet', text: `${task.id} ${works ? 'is at work' : 'has not started'}. Its changes show here once they go to review.` }
+  }
+  return { title: 'No changes kept', text: `${task.id} stopped before its changes went to review.` }
+}
+
+// lastMerged is the task that merged last, other than one: the diff to look at while that one has none.
+export function lastMerged(run: Pick<RunDetail, 'tasks'>, other: string | null): string | null {
+  const merged = run.tasks.filter((task) => task.id !== other && task.merged_at !== null)
+  return merged.sort((a, b) => (b.merged_at ?? 0) - (a.merged_at ?? 0))[0]?.id ?? null
 }
 
 // ---- what a finding says

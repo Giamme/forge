@@ -1,5 +1,5 @@
 // An extension's models under Manage and in the status bar: what each is, getting and pausing it, how far it
-// is, a notice once it is here, and the files nobody uses; and what AIs did with its live tools.
+// is, a notice once it is here, and the files nobody uses.
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,8 +11,7 @@ import { toast } from '@/components/ui/toast'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from '@/workbench/context'
 import { StatusBar } from '@/workbench/StatusBar'
-import { ExtensionCalls } from './extension-calls'
-import { ExtensionModels, UnusedModels } from './extension-models'
+import { ExtensionModels, KeptModels, UnusedModels } from './extension-models'
 
 let mounted: Mounted | undefined
 afterEach(() => {
@@ -66,7 +65,8 @@ function show(ui: React.ReactElement, routes: Record<string, unknown> = {}) {
   )
   const ws = FakeWebSocket.last()
   act(() => ws.open())
-  return { fetch, told: (data: ModelList) => act(() => ws.deliver({ type: 'event', topic: 'extension-models', data })) }
+  // The app tells of the models alone, as its server does: what nobody uses is only in the answer that is read.
+  return { fetch, told: ({ models }: ModelList) => act(() => ws.deliver({ type: 'event', topic: 'extension-models', data: { models } })) }
 }
 
 describe('an extension’s models', () => {
@@ -98,6 +98,32 @@ describe('an extension’s models', () => {
   })
 })
 
+describe('the models in Storage', () => {
+  const posts = (h: ReturnType<typeof show>) => h.fetch.mock.calls.filter(([path, init]) => path === '/app/extensions/models' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)))
+
+  it('are the ones that take space, each with its extension, its size and Delete', async () => {
+    const here: ModelState = { ...MODEL, state: 'ready', have: MODEL.size }
+    const answer: ModelList = { models: [here, { ...MODEL, id: 'other', title: 'Not here' }], unused: { files: 3, bytes: 790_000_000 }, read_only: false }
+    const h = show(<KeptModels />, { '/app/extensions': { extensions: [E], extensions_folder: '', read_only: false }, '/app/extensions/models': answer })
+    const kept = within(await screen.findByRole('region', { name: 'Models of extensions' }))
+    expect(kept.getByText('Unlimited-SVG')).toBeInTheDocument()
+    expect(kept.getByText('2.6 GB')).toBeInTheDocument()
+    expect(kept.queryByText('Not here')).toBeNull()
+    expect(await kept.findByText(/790 MB of model files that no extension uses/)).toBeInTheDocument()
+    // the app tells of the models alone: the files nobody uses stay as they were read
+    h.told(answer)
+    expect(kept.getByText(/790 MB of model files that no extension uses/)).toBeInTheDocument()
+    await userEvent.click(kept.getByRole('button', { name: 'Delete Unlimited-SVG' }))
+    expect(posts(h)).toEqual([{ key: 'built-in:svg', model: 'unlimited', do: 'remove' }])
+  })
+
+  it('take no room on the page when there are none', async () => {
+    const h = show(<KeptModels />)
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/extensions/models')).toBe(true))
+    expect(screen.queryByRole('region', { name: 'Models of extensions' })).toBeNull()
+  })
+})
+
 describe('the long job of a frame', () => {
   it('is in the status bar with its Stop', async () => {
     show(<></>)
@@ -113,21 +139,5 @@ describe('the long job of a frame', () => {
     expect(item).toHaveTextContent('stopping')
     act(() => void endJob(id))
     expect(document.querySelector('[data-slot=job]')).toBeNull()
-  })
-})
-
-describe('what AIs did with its tools', () => {
-  it('lists the calls, newest first, with who called and what failed', async () => {
-    show(<ExtensionCalls extension={E} />, {
-      '/app/extensions/activity?key=built-in%3Asvg': {
-        calls: [
-          { at: Date.now() - 1000, tool: 'trace', title: 'Trace a picture', by: 'Claude Code', millis: 2400 },
-          { at: Date.now() - 60_000, tool: 'trace', title: 'Trace a picture', millis: 20, problem: 'there is no picture there' },
-        ],
-      },
-    })
-    const calls = await screen.findByRole('list')
-    expect(within(calls).getAllByRole('listitem')[0]).toHaveTextContent('Trace a pictureClaude Code2.4 s')
-    expect(within(calls).getAllByRole('listitem')[1]).toHaveTextContent('there is no picture there')
   })
 })

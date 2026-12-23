@@ -38,13 +38,20 @@ async function change(title, texts, join) {
   await refresh()
 }
 
-// refresh reads the folder again. What is being typed stays; a note that is gone closes.
+// refresh reads the folder again. What is being typed stays, also when it was typed while the file was read; a note that
+// is gone closes.
 async function refresh() {
-  list = await doc.list()
-  if (open !== null && text === saved) {
-    const now = await doc.read(open)
-    if (now === null) open = null
-    else text = saved = now
+  const at = project
+  const there = await doc.list()
+  if (at !== project) return // another one was picked meanwhile
+  list = there
+  const [name, before] = [open, text]
+  if (name !== null && before === saved) {
+    const now = await doc.read(name)
+    if (name === open && before === text) {
+      if (now === null) open = null
+      else text = saved = now
+    }
   }
   draw()
 }
@@ -57,17 +64,29 @@ function typed(value) {
   draw()
 }
 
-// save writes what was typed. What is typed in one go on one note is one step of the history (join).
-async function save() {
+// save writes what was typed, and what is typed while it writes: once it is done, nothing is only in the field. What is
+// typed in one go on one note is one step of the history (join).
+let saving = Promise.resolve()
+function save() {
   clearTimeout(soon)
-  if (open === null || text === saved) return
-  saved = text
-  await change(`Edit ${open}`, { [open]: text }, `edit ${open}`)
+  saving = saving.catch(() => {}).then(async () => {
+    while (open !== null && text !== saved) {
+      const now = text
+      await change(`Edit ${open}`, { [open]: now }, `edit ${open}`)
+      saved = now
+      draw()
+    }
+  })
+  return saving
 }
 
+// show opens a note. What is typed in the one before it, while this one is read, is written first.
 async function show(name) {
-  await save()
-  const now = await doc.read(name)
+  let now
+  do {
+    await save()
+    now = await doc.read(name)
+  } while (text !== saved)
   if (now === null) return refresh()
   open = nameOf(name)
   text = saved = now
@@ -222,7 +241,7 @@ function tell() {
 const KEYS = {
   make,
   undo: () => save().then(steps.undo),
-  redo: () => steps.redo(),
+  redo: () => save().then(steps.redo),
   read: async () => {
     await save()
     reading = !reading

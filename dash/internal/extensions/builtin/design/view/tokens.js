@@ -1,6 +1,6 @@
 // tokens.js: the board's design tokens, to change where they are said: every frame that uses one follows.
 // Colours that are written out stand below them, to be named.
-import { html, live, nothing, render, repeat } from '../~kit/html.js'
+import { html, live, nothing, render, repeat, typing } from '../~kit/html.js'
 import { dropToken, nameColor, rawColors, renameToken, resolve, setToken, usesOf } from '../doc/tokens.js'
 import { tokensFile } from '../doc/components.js'
 
@@ -89,7 +89,7 @@ export class Tokens {
         ? html`<fd-color label=${token.name} ?disabled=${readOnly} .resolve=${(v) => resolve(tokens, v, scheme)} .swatches=${tokens.list.filter((t) => t.kind === 'color' && t !== token).map((t) => ({ value: `var(${t.name})`, title: t.name.slice(2), shows: resolve(tokens, `var(${t.name})`, scheme) }))} .value=${live(value)} @input=${({ detail }) => set(detail.value, true)} @change=${({ detail }) => detail.value && set(detail.value)}></fd-color>`
         : number
           ? html`<fd-number tip=${token.name} label=" " unit=${number[1] ?? ''} step=${number[1] === 'px' || token.kind === 'weight' ? (token.kind === 'weight' ? 100 : 1) : 0.05} ?disabled=${readOnly} .value=${live(parseFloat(value))} @input=${({ detail }) => set(`${detail.value}${number[1] ?? ''}`, true)} @change=${({ detail }) => set(`${detail.value}${number[1] ?? ''}`)}></fd-number>`
-          : html`<input class="plain" aria-label=${token.name} ?readonly=${readOnly} .value=${live(value)} @keydown=${(event) => event.key === 'Enter' && event.target.blur()} @change=${(event) => event.target.value.trim() && set(event.target.value.trim())} />`
+          : html`<input class="plain" aria-label=${token.name} ?readonly=${readOnly} .value=${typing(value, `${token.name} ${scheme}`)} @change=${(event) => event.target.value.trim() && set(event.target.value.trim())} />`
     return html`<div class="token-row" ?data-soft=${dark && !token.dark && token.kind === 'color'} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, token, uses))}>
       ${sample(token, value)}
       <span class="what" data-tip=${`${token.name}: used ${uses === 1 ? 'once' : `${uses} times`}`}>${token.name.slice(2)}</span>

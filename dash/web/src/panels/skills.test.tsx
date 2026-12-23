@@ -1,16 +1,19 @@
-// The Skills screen (H3, board 16): the skills by folder with the picked one in full, the doctor's result,
-// the marketplace's cards, and an install that runs only after its dry run was shown.
+// The Skills screen (H3, board 16): the skills by folder with the picked one in full beside them, the doctor's
+// result, the marketplace's cards, and an install that runs only after its dry run was shown.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import type { PageTab } from '@/workbench/pages'
+import { WorkbenchStore } from '@/workbench/store'
 import SkillInstallPanel from './skill-install'
 import SkillMarketPanel from './skill-market'
 import SkillsPanel from './skills'
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   FakeWebSocket.all = []
 })
@@ -24,7 +27,7 @@ const loads = (name: string, ...harnesses: string[]) =>
 const CATALOGUE = {
   home: HOME,
   repo: null,
-  scanned_at: now - 10 * 86400,
+  scanned_at: now - 10 * 86400 - 20,
   installed: { claude: true, openclaude: false, codex: true, opencode: true, antigravity: false, grok: false },
   evidence: { claude: 'probed claude 2.1', openclaude: 'docs', codex: 'probed codex 0.1', opencode: 'probed opencode 1.1', antigravity: 'docs', grok: 'docs' },
   broken: [],
@@ -34,7 +37,7 @@ const CATALOGUE = {
       name: 'test-driven-development',
       description: 'Tests first',
       harnesses: loads('test-driven-development', 'claude', 'codex'),
-      skipped: { grok: 'grok reads only <folder>/<name>/SKILL.md; this one is 3 folders deep' },
+      skipped: { opencode: 'opencode reads only <folder>/<name>/SKILL.md; this one is 3 folders deep' },
       clash: [],
       clash_in: {},
       installs: [{ path: `${HOME}/.claude/skills/test-driven-development` }],
@@ -84,6 +87,23 @@ const MARKET = {
   ],
 }
 
+const AGENTS = {
+  repo: null,
+  shadowed: [],
+  agents: [
+    { name: 'backend', level: 'user', skills: ['test-driven-development'] },
+    { name: 'frontend', level: 'user', skills: ['db-migrations'] },
+  ],
+}
+
+// The page as it stands: the list, and the Skill pane beside it.
+const Page = () => (
+  <>
+    <SkillsPanel />
+    <SkillInstallPanel />
+  </>
+)
+
 function prepared(id: string, body: { kind: string }): CommandState {
   return { id, kind: body.kind, line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 300 }
 }
@@ -95,6 +115,7 @@ async function render(ui: React.ReactNode, values: Record<string, unknown> = {})
     routes: {
       '/api/skills': CATALOGUE,
       '/api/skills/market': MARKET,
+      '/api/agents': AGENTS,
       'POST /app/commands': (body: Record<string, unknown>) => {
         bodies.push(body)
         return prepared(body.dry_run ? 'dry' : 'real', body as { kind: string })
@@ -110,7 +131,7 @@ const detail = (name: string) => screen.getByRole('region', { name: `Skill ${nam
 
 describe('Skills', () => {
   it('lists each skill under its folder with the harnesses that load it, and shows the picked one in full', async () => {
-    await render(<SkillsPanel />, {})
+    await render(<Page />)
     const list = await screen.findByRole('listbox', { name: 'Installed skills' })
     const groups = within(list).getAllByRole('group')
     expect(groups.map((g) => g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')!)?.textContent)).toEqual([
@@ -118,25 +139,48 @@ describe('Skills', () => {
       '~/notes1no harness reads it',
     ])
     const tdd = option(/^test-driven-development/)
-    expect(within(tdd).getByTitle(/codex loads it/)).toHaveTextContent('codex')
-    expect(within(tdd).getByTitle(/grok skips it: .*3 folders deep/)).toHaveTextContent('grok skips')
+    // a cell for each harness on PATH: grok is not, so what it would do is not here
+    expect(within(tdd).getByTitle(/codex loads it/)).toHaveTextContent('codex loads')
+    expect(within(tdd).getByTitle(/opencode skips it: .*3 folders deep/)).toHaveTextContent('opencode skips')
+    expect(within(tdd).queryByText(/grok/)).toBeNull()
     expect(within(tdd).getByText('update')).toBeInTheDocument()
     expect(within(option(/^db-migrations/)).getByText('clash')).toBeInTheDocument()
     expect(within(option(/^release-notes/)).getByText('not loaded')).toBeInTheDocument()
     // the first skill is picked: its harnesses, where it is and where it came from
-    const picked = detail('db-migrations')
-    expect(within(picked).getByText('another skill answers to the same name')).toBeInTheDocument()
+    const picked = await screen.findByRole('region', { name: 'Skill db-migrations' })
+    expect(within(picked).getByText('Another skill answers to the same name.')).toBeInTheDocument()
     fireEvent.click(tdd)
     const full = detail('test-driven-development')
     expect(within(full).getByText('Tests first')).toBeInTheDocument()
     expect(within(full).getByText('marketplace obra/superpowers v1.0.0')).toBeInTheDocument()
-    expect(within(full).getByText(/^skips it: grok reads only/)).toBeInTheDocument()
+    // forge's reason names the harness itself: said of it once
+    expect(within(full).getByText('reads only <folder>/<name>/SKILL.md; this one is 3 folders deep')).toBeInTheDocument()
+    expect(within(full).getByText('Not on PATH here: openclaude, antigravity and grok.')).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Update to v1.1.0' })).toBeInTheDocument()
     expect(within(full).getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
 
+  it('names the agents that carry the picked skill, each a link to it', async () => {
+    const { h } = await render(<Page />)
+    fireEvent.click(await screen.findByRole('option', { name: /^test-driven-development/ }))
+    const link = await within(detail('test-driven-development')).findByRole('link', { name: 'backend' })
+    expect(within(detail('test-driven-development')).queryByRole('link', { name: 'frontend' })).toBeNull()
+    fireEvent.click(link)
+    expect(h.store.address()).toMatchObject({ path: ['library', 'agents', 'list'], query: { agent: 'user:backend' } })
+  })
+
+  it('opens the pane of the skill on Enter and on a double click', async () => {
+    const { h } = await render(<SkillsPanel />)
+    const list = await screen.findByRole('listbox', { name: 'Installed skills' })
+    const open = vi.spyOn(h.store, 'openPanel')
+    fireEvent.keyDown(list, { key: 'Enter' })
+    fireEvent.doubleClick(option(/^release-notes/))
+    expect(open.mock.calls).toEqual([['skill-install'], ['skill-install']])
+    expect(option(/^release-notes/)).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('moves through the list with the arrow keys, and filters to what needs a look', async () => {
-    await render(<SkillsPanel />)
+    await render(<Page />)
     const list = await screen.findByRole('listbox', { name: 'Installed skills' })
     fireEvent.keyDown(list, { key: 'ArrowDown' })
     expect(option(/^test-driven-development/)).toHaveAttribute('aria-selected', 'true')
@@ -144,7 +188,7 @@ describe('Skills', () => {
     fireEvent.keyDown(list, { key: 'End' })
     expect(detail('release-notes')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Needs a look/ }))
-    // db-migrations clashes, test-driven-development is skipped by grok, release-notes loads nowhere
+    // db-migrations clashes, opencode skips test-driven-development, release-notes loads nowhere
     expect(within(list).getAllByRole('option')).toHaveLength(3)
     fireEvent.change(screen.getByRole('textbox', { name: 'Filter skills' }), { target: { value: 'release' } })
     expect(within(list).getAllByRole('option').map((o) => o.id.split('-skill-')[1])).toEqual(['release-notes_bb'])
@@ -158,7 +202,7 @@ describe('Skills', () => {
   })
 
   it('removes a marketplace skill through its command, asked first', async () => {
-    const { bodies } = await render(<SkillsPanel />)
+    const { bodies } = await render(<Page />)
     await screen.findByRole('listbox', { name: 'Installed skills' })
     fireEvent.click(option(/^test-driven-development/))
     fireEvent.click(within(detail('test-driven-development')).getByRole('button', { name: 'Remove' }))
@@ -216,7 +260,8 @@ describe('Install', () => {
   })
 
   it('asks for a pick when none is made', async () => {
+    vi.spyOn(WorkbenchStore.prototype, 'frontTab').mockReturnValue({ id: 'marketplace', title: 'Marketplace', panel: 'skill-market' } as PageTab)
     await render(<SkillInstallPanel />)
-    expect(await screen.findByText('Pick a skill in the Skill marketplace: how it would install shows here.')).toBeInTheDocument()
+    expect(await screen.findByText('Pick a skill in the marketplace: what it holds and how it would install show here.')).toBeInTheDocument()
   })
 })

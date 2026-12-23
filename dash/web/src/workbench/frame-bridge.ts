@@ -51,9 +51,10 @@ function report(key: string, method: string, kind: ErrorKind | 'script', problem
 }
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
-// the Projects panels pick it; whether its folder is there, and how to find another by its root.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null] {
-  const [projects] = useProjects()
+// the Projects panels pick it; whether its folder is there, how to find another by its root, and how to have
+// forge look again whether their folders are there.
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => void] {
+  const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
   const row = list?.find((p) => (at ? sameFolder(p.root, at) : p.id === picked))
@@ -63,14 +64,17 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
   const there = !!row?.exists
   const project = useMemo(() => (id && name !== undefined && root ? seen({ id, name, root, exists: there }) : null), [id, name, root, there])
   const all = useRef(list)
+  const reads = useRef(readAgain)
   useEffect(() => {
     all.current = list
-  }, [list])
+    reads.current = readAgain
+  }, [list, readAgain])
   const projectAt = useCallback((at: string) => {
     const found = all.current?.find((p) => sameFolder(p.root, at))
     return found ? seen(found) : null
   }, [])
-  return [project, there, projectAt]
+  const lookAgain = useCallback(() => reads.current(), [])
+  return [project, there, projectAt, lookAgain]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -106,6 +110,13 @@ function storeChanged(key: string, from: BridgeHost, params: unknown) {
   const p = (params && typeof params === 'object' ? params : {}) as { key?: unknown; scope?: unknown }
   tellFrames(key, 'store.changed', { key: p.key, scope: p.scope === 'project' ? 'project' : 'global' }, from)
 }
+
+// A page has the app's theme from its hello on. Before that it is in the kit's own colours, which are light where the
+// app is dark, so the frame is not seen until it is dressed: once the page said a word after the hello, or a while after
+// that for one that says nothing, or after it loaded for one that has no kit.
+const QUIET = 300 // ms
+const dress = (element: HTMLIFrameElement) => element.setAttribute('data-dressed', '')
+export const UNDRESSED = 'not-data-dressed:opacity-0'
 
 // useHello answers the kit's request for the hello in the window the frame is in: the app's, or a
 // popout's. A request is answered once: the same page asking again gets nothing new. Dockview moves a
@@ -152,9 +163,11 @@ function useHello(
         report: (method, kind, problem) => report(key, method, kind, problem),
         methods: frameMethods(env),
         activated: () => !!env.ask && clickedIn(element),
+        heard: () => element.hasAttribute('data-dressed') || requestAnimationFrame(() => dress(element)),
       })
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
       connectionRef.current = { host, nonce, leave: joined({ key, panel: env.panel, host }) }
+      window.setTimeout(dress, QUIET, element)
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
@@ -172,7 +185,12 @@ function useHello(
   }, [listen, where])
 
   useEffect(() => disconnect, [disconnect])
-  return listen
+  // loaded is for the frame's load event.
+  return useCallback(() => {
+    listen()
+    const element = frameNow()
+    if (element) window.setTimeout(dress, 2 * QUIET, element)
+  }, [listen, frameNow])
 }
 
 // useFrameEvents sends what a frame gets unasked: theme.changed, and settings.changed after the user
@@ -279,6 +297,21 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
   )
 }
 
+// useActEvents hands a frame action.ended: an action of its extension that changes something ran, whoever asked for
+// it. The app's server tells every page.
+const ACTS_TOPIC = 'extension-acts'
+function useActEvents(connection: RefObject<Connection | null>, latest: RefObject<Latest>) {
+  const socket = useSocket()
+  useEffect(
+    () =>
+      socket.subscribe(ACTS_TOPIC, (message) => {
+        const { key, ...end } = (message ?? {}) as { key?: unknown }
+        if (typeof key === 'string' && key === latest.current.entry?.key) connection.current?.host.emit('action.ended', end)
+      }),
+    [socket, connection, latest],
+  )
+}
+
 // The user's click or key was in the frame: the page's activation is the frame's too (it reaches the
 // frame's parents), and the user's last input went to the frame, not somewhere else in the app
 // (lib/frame-input.ts).
@@ -313,7 +346,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const socket = useSocket()
   const store = useCommands()
   const prefs = usePrefsStore()
-  const [project, there, projectAt] = useFrameProject(at)
+  const [project, there, projectAt, lookAgain] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
   const env = useMemo<FrameEnv>(
     () => ({
@@ -332,17 +365,19 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       project: () => latest.current.project,
       projectRoot: () => (latest.current.there && latest.current.project ? latest.current.project.root : ''),
       projectAt,
+      lookAgain,
       ask,
       host: () => connection.current?.host ?? null,
       socket,
       readOnly: () => latest.current.readOnly,
       onProject,
     }),
-    [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, onProject, frameNow, ask],
+    [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
   const listen = useHello(frameNow, connection, key, env, latest, where)
   useFrameEvents(connection, extension, reload)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
+  useActEvents(connection, latest)
   return { frame, connection, listen }
 }

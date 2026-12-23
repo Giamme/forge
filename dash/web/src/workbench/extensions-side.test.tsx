@@ -5,6 +5,7 @@ import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Extension, ExtensionList } from '@/lib/extensions'
+import ExtensionOverviewPanel from '@/panels/extension-overview'
 import ExtensionsPanel from '@/panels/extensions'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
@@ -56,9 +57,9 @@ describe('the Extensions sidebar', () => {
     const { m, side } = sidebar('#/extensions/manage/github', EXTENSIONS)
     expect(within(side).getByRole('button', { name: 'Manage' })).toHaveAttribute('aria-pressed', 'true')
     const installed = within(side).getByRole('region', { name: 'Installed' })
-    expect(within(installed).getAllByRole('link').map((a) => a.textContent)).toEqual(['GitHubon', 'Taggerasks'])
+    expect(within(installed).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['GitHub on', 'Tagger asks'])
     expect(within(installed).getByRole('link', { current: 'page' })).toHaveTextContent('GitHub')
-    expect(within(side).getByRole('region', { name: 'Being built' })).toHaveTextContent('Build boarddraft')
+    expect(within(side).getByRole('region', { name: 'Being built' })).toHaveTextContent('Build board draft')
     await userEvent.click(within(side).getByRole('link', { name: /^Tagger/ }))
     expect(window.location.hash).toBe('#/extensions/manage/tagger')
     await userEvent.click(within(side).getByRole('link', { name: 'From the index' }))
@@ -73,6 +74,7 @@ describe('the Extensions sidebar', () => {
       <Providers socket={fakeSocket()} prefs={m.prefs}>
         <WorkbenchProvider store={m.store}>
           <PageHeader />
+          <ExtensionOverviewPanel />
           <ExtensionsPanel />
         </WorkbenchProvider>
       </Providers>,
@@ -80,11 +82,11 @@ describe('the Extensions sidebar', () => {
     act(() => FakeWebSocket.last().open())
     act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'extensions', data: { dir: '/x', extensions: [...EXTENSIONS, mine] } satisfies ExtensionList }))
     const installed = within(side).getByRole('region', { name: 'Installed' })
-    expect(within(installed).getAllByRole('link', { current: 'page' }).map((a) => a.textContent)).toEqual(['GitHubon'])
+    expect(within(installed).getAllByRole('link', { current: 'page' }).map((a) => a.textContent?.trim())).toEqual(['GitHub on'])
 
     await userEvent.click(within(installed).getByRole('link', { name: /^Our GitHub/ }))
     expect(m.store.address().path).toEqual(['extensions', 'manage', mine.key])
-    expect(within(installed).getAllByRole('link', { current: 'page' }).map((a) => a.textContent)).toEqual(['Our GitHubproblems'])
+    expect(within(installed).getAllByRole('link', { current: 'page' }).map((a) => a.textContent?.trim())).toEqual(['Our GitHub problems'])
     expect(within(screen.getByRole('navigation', { name: 'Where you are' })).getByText('Our GitHub')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Our GitHub' })).toBeInTheDocument()
     expect(screen.getByText(/another extension has the id "github"/)).toBeInTheDocument()
@@ -92,7 +94,7 @@ describe('the Extensions sidebar', () => {
     // The list under Manage opens the same pages.
     act(() => m.store.go('#/extensions/manage'))
     const list = screen.getByRole('navigation', { name: 'Extensions' })
-    await userEvent.click(within(list).getByRole('button', { name: /^Our GitHub/ }))
+    await userEvent.click(within(list).getByRole('link', { name: 'Our GitHub' }))
     expect(m.store.address().path).toEqual(['extensions', 'manage', mine.key])
   })
 

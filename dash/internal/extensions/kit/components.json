@@ -123,9 +123,23 @@
     },
     {
       "tag": "fd-markdown",
-      "about": "Markdown as safe text: headings, lists, code, emphasis and https links, which open in the user's browser through the app.",
-      "properties": { "text": "the markdown" },
-      "example": "<fd-markdown></fd-markdown>"
+      "about": "Markdown as safe text: headings, lists in lists, tasks, tables, quotes, alerts, code with a copy key, notes, pictures and links, which open in the user's browser through the app. Never HTML of its own, no matter who wrote the text.",
+      "attributes": {
+        "comment": "present for a comment as on GitHub: a new line is a new line, and the tags people write there (details, img, table, kbd ...) are drawn; without it a tag is text",
+        "tasks": "present when the boxes of a task list can be ticked"
+      },
+      "properties": {
+        "text": "the markdown; set the rest first",
+        "picture": "(address) => where a picture of another host is loaded from, such as a blob: address of what forge.net.fetch answered, or a promise of it; null shows a link",
+        "reference": "({kind, login, number, repo, sha, address}) => {href, title, text, ref} for what @ada (person), #12 (issue), a commit's number or a bare address stands for, or null for plain words",
+        "link": "(address) => an address that is not whole, made whole, or null"
+      },
+      "events": {
+        "task": "detail {line, on, text}: a box was pressed, and the text with it changed; the box changes when the page sets text",
+        "reference": "detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it",
+        "picture": "detail {address, src, alt}: a picture was pressed"
+      },
+      "example": "<fd-markdown comment></fd-markdown>"
     },
     {
       "tag": "fd-icon",
@@ -155,7 +169,7 @@
         "tip": "its accessible name and tooltip",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "the number, one of the words, a text with another unit, or null" },
+      "properties": { "value": "the number, one of the words, a text with another unit, or null", "disabled": "true or false" },
       "events": {
         "input": "detail {value}: while it moves",
         "change": "detail {value}: once, when it is done"
@@ -173,7 +187,7 @@
         "value": "the value",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "the value" },
+      "properties": { "value": "the value", "disabled": "true or false" },
       "events": {
         "input": "detail {value}: while it moves",
         "change": "detail {value}: once, when it is done"
@@ -189,7 +203,7 @@
         "bare": "present to leave the words out",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "true or false" },
+      "properties": { "value": "true or false", "disabled": "true or false" },
       "events": { "change": "detail {value}: it was turned" },
       "example": "<fd-switch label=\"Snap to the grid\" checked></fd-switch>"
     },
@@ -204,7 +218,8 @@
       },
       "properties": {
         "options": "[{value, title, group}]",
-        "value": "the picked value"
+        "value": "the picked value",
+        "disabled": "true or false"
       },
       "events": { "change": "detail {value}: another was picked" },
       "example": "<fd-select label=\"Weight\" value=\"400\"></fd-select>"
@@ -220,7 +235,8 @@
       },
       "properties": {
         "options": "[{value, title, icon, keys}]",
-        "value": "the picked value, or null"
+        "value": "the picked value, or null",
+        "disabled": "true or false"
       },
       "events": { "change": "detail {value}: another was picked" },
       "example": "<fd-segmented label=\"Align\" value=\"start\"></fd-segmented>"
@@ -238,7 +254,8 @@
       "properties": {
         "value": "the colour, or null",
         "shows": "the colour a var(--token) stands for, by the function el.resolve",
-        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first"
+        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first",
+        "disabled": "true or false"
       },
       "events": {
         "input": "detail {value}: while it moves",
@@ -365,14 +382,17 @@
   ],
   "modules": [
     { "file": "forge-kit.js", "about": "forge (the bridge), connect, applyTheme, ForgeError, and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device()." },
-    { "file": "html.js", "about": "lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML." },
+    { "file": "html.js", "about": "lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back." },
     { "file": "stage.js", "about": "stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture." },
+    { "file": "snap.js", "about": "snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle." },
     { "file": "history.js", "about": "history(options): undo and redo with titles, one step after the other." },
+    { "file": "css.js", "about": "parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector)." },
     { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places." },
     { "file": "picture.js", "about": "pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture." },
+    { "file": "markdown.js", "about": "markdown(text, options): the elements <fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },
     { "file": "lucide.js", "about": "icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing)." },
-    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours." }
+    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field." }
   ],
   "attributes": {
     "data-tip": "on any element: its tooltip",

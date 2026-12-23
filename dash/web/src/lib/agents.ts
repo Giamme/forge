@@ -2,7 +2,9 @@
 // Agents screen reads them (GET /api/agents[?project=ID]: `forge agents list --json --check`), worded
 // and checked by forge-ui's own agentsview.js helpers. A save replaces the agent with exactly the
 // editor's fields (`forge agents create NAME --force`, as forge-ui saves one).
+import { useCallback } from 'react'
 import { useForgeUI } from './forge-ui'
+import { useKept } from './kept'
 import { useRead } from './live'
 import { usePref } from './prefs'
 import { arr, nullable, obj, optional, str, unknown, type Infer } from './shape'
@@ -85,6 +87,14 @@ export function usePickedAgent() {
   return usePref('agents.picked', '', isString)
 }
 
+// The version of the agents on screen, and how to say that they changed: the list, the editor and the pane read
+// them again together.
+export function useAgentsVersion(): [number, () => void] {
+  const [version, setVersion] = useKept('agents:version', 0)
+  const changed = useCallback(() => setVersion((n) => n + 1), [setVersion])
+  return [version, changed]
+}
+
 export function agentKey(agent: Pick<Agent, 'name' | 'level'>): string {
   return `${agent.level === 'repo' ? 'repo' : 'user'}:${agent.name}`
 }
@@ -96,28 +106,41 @@ export const CANNOT_HIDE = ['openclaude', 'antigravity', 'grok']
 export interface HarnessLine {
   harness: string
   tone: 'ok' | 'warn' | 'bad'
-  text: string
+  text: string // what the agent does there, in full
+  short: string // the same for a column of the list: "loads 2", "loads 1 of 2", "refuses"
+  skips: { skill: string; why: string }[] // its skills this harness leaves out, each with the catalogue's reason
 }
 
 // harnessLines says what the agent does on each harness: only its own skills, its own and the
 // harness's, runs with both or refuses where the harness cannot hide its own, and the skills a harness
 // skips (the catalogue says why).
 export function harnessLines(draft: Pick<Draft, 'mode' | 'fallback' | 'skills'>, harnesses: string[], view: AgentsView, catalogue: unknown): HarnessLine[] {
+  const all = draft.skills.length
   return harnesses.map((harness) => {
-    let tone: HarnessLine['tone'] = 'ok'
-    let text = draft.mode === 'additive' ? "its own and the harness's" : 'only its own'
-    if (draft.mode === 'isolated' && CANNOT_HIDE.includes(harness)) {
-      tone = draft.fallback === 'additive' ? 'warn' : 'bad'
-      text = draft.fallback === 'additive' ? 'runs with both' : 'refuses the task'
-    }
-    const skipped = draft.skills.filter((ref) => {
-      const entry = view.resolve(ref, catalogue)
-      return !!entry && typeof entry.skipped?.[harness] === 'string'
+    const shows = draft.mode === 'isolated' && CANNOT_HIDE.includes(harness) // it shows its own skills whatever the agent says
+    if (shows && draft.fallback !== 'additive') return { harness, tone: 'bad', text: 'Refuses the task: it cannot hide its own skills.', short: 'refuses', skips: [] }
+    const skips = draft.skills.flatMap((ref) => {
+      const why = view.resolve(ref, catalogue)?.skipped?.[harness]
+      return typeof why === 'string' ? [{ skill: ref, why: why.replace(new RegExp(`^${harness} `), '') }] : []
     })
-    if (skipped.length) {
-      if (tone === 'ok') tone = 'warn'
-      text += ` · skips ${skipped.join(', ')}`
+    return {
+      harness,
+      tone: skips.length || shows ? 'warn' : 'ok',
+      text: shows ? 'Runs with both: it cannot hide its own skills.' : draft.mode === 'additive' ? "Its skills and the harness's own." : 'Only its skills.',
+      short: !all ? 'no skills' : skips.length ? `loads ${all - skips.length} of ${all}` : `loads ${all}`,
+      skips,
     }
-    return { harness, tone, text }
   })
+}
+
+// agentShown is the agent the Agents pages show: the one picked, the first before any pick, 'new' for one that is
+// being made (also where there is none yet), null for a pick that is not there now.
+export function agentShown(picked: string, agents: Agent[]): Agent | 'new' | null {
+  if (picked === '+' || (!picked && !agents.length)) return 'new'
+  return (picked ? agents.find((a) => agentKey(a) === picked) : agents[0]) ?? null
+}
+
+// The roles in the words the runs' pages use.
+export function worksAs(roles: string[] | undefined): string {
+  return roles?.length === 1 ? (roles[0] === 'qa' ? 'Reviewer' : 'Implementer') : 'Implementer and reviewer'
 }

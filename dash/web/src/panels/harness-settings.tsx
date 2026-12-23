@@ -1,50 +1,153 @@
-// Update settings (G3 and G4, board 8, bottom right): whether the app asks the harnesses' channels for
-// their newest versions once a day, and whether an update waits for the user's key or runs by itself
-// once nothing uses its harness. The same two settings are in the header's Settings.
+// Harness defaults: what a session you open in each harness of this machine starts with, and how the harnesses are
+// kept up to date: whether the app asks their channels for newer versions once a day, and whether an update waits
+// for your key or runs by itself once nothing uses its harness (G3, G4).
+import { useState } from 'react'
+import { Lamp } from '@/components/forge/lamp'
+import { Button } from '@/components/ui/button'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { isChecks, isUpdates, useHarnesses } from '@/lib/harnesses'
-import type { PanelProps } from '@/workbench/panels'
-import { useHarnessSettings } from './harness-logic'
+import { CHECKS_KEY, checkHarnesses, isChecks, isUpdates, UPDATES_KEY, useHarnesses, type Found, type Report } from '@/lib/harnesses'
+import { LAUNCH_DIR_KEY, useLaunchModels } from '@/lib/launch'
+import { usePrefState } from '@/lib/prefs'
+import { useNow } from '@/lib/time'
+import { listed } from '@/lib/words'
+import { checkedText, harnessLamp } from './harness-logic'
+import { TextLink } from './home-parts'
+import { LaunchFolder } from './launch-folder'
+import { Say } from './library-parts'
+import { OpenSession } from './open-session'
+import { SettingRow, SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
 
-export default function HarnessSettingsPanel(_props: PanelProps) {
-  const { checks, setChecks, updates, setUpdates } = useHarnessSettings()
+export default function HarnessSettingsPanel() {
   const report = useHarnesses()
-  const readOnly = report?.read_only ?? false
+  if (!report) return <Say busy>Looking for harnesses.</Say>
   return (
-    <div data-slot="harness-settings" className="flex h-full min-h-0 flex-col gap-4 overflow-auto p-3.5">
-      <section className="flex flex-col gap-1.5" aria-labelledby="harness-checks">
-        <span id="harness-checks" className="label-small text-muted-foreground">
-          Look for updates
+    <SettingsColumn slot="harness-settings" data-scroll-key="harness-settings">
+      <Sessions report={report} />
+      <Updates report={report} />
+    </SettingsColumn>
+  )
+}
+
+// Sessions are the sessions you open yourself: the folder and the model the form starts with.
+function Sessions({ report }: { report: Report }) {
+  const here = report.harnesses.filter((f) => f.state !== 'missing')
+  const others = report.harnesses.filter((f) => f.state === 'missing').map((f) => f.id)
+  return (
+    <SettingsGroup
+      id="harness-sessions"
+      title="Your sessions"
+      about="What a session starts with when you open one in the app. Each one still asks, with these filled in."
+    >
+      {here.map((found) => (
+        <HarnessRow key={found.id} found={found} readOnly={report.read_only} />
+      ))}
+      {here.length > 0 && (
+        <SettingRow id="harness-folder" label="Folder" about="The one you picked last is filled in the next time." setting={LAUNCH_DIR_KEY}>
+          <LaunchFolder labelledBy="harness-folder" size="default" className="w-[280px] max-w-full" />
+        </SettingRow>
+      )}
+      {here.length === 0 && <SettingsNote>No harness was found on this machine.</SettingsNote>}
+      {others.length > 0 && (
+        <SettingsNote className="text-muted-foreground">
+          Not on this machine: {listed(others)}. <TextLink href="#/library/harnesses/marketplace">Install one</TextLink>
+        </SettingsNote>
+      )}
+      <SettingsNote className="text-muted-foreground">
+        forge’s own agents do not use these: the profile of a run names their models. <TextLink href="#/library/models/profiles">Profiles</TextLink>
+      </SettingsNote>
+    </SettingsGroup>
+  )
+}
+
+function HarnessRow({ found, readOnly }: { found: Found; readOnly: boolean }) {
+  const [models, setModel] = useLaunchModels()
+  const lamp = harnessLamp(found)
+  const rows = found.models ?? []
+  const picked = rows.some((row) => row.alias === models[found.id]) ? models[found.id] : ''
+  const id = `harness-model-${found.id}`
+  return (
+    <SettingRow
+      id={id}
+      label={found.id}
+      about={
+        <span className="flex flex-wrap items-center gap-x-1.5">
+          <Lamp state={lamp.state} decorative />
+          {[found.version, lamp.word === 'found' ? null : lamp.word].filter(Boolean).join(' · ') || 'found'}
         </span>
-        <ToggleGroup size="sm" aria-labelledby="harness-checks" value={[checks]} onValueChange={(value) => isChecks(value[0]) && setChecks(value[0])}>
+      }
+      state={{ changed: picked !== '', reset: () => setModel(found.id, '') }}
+      was="its own default"
+    >
+      <NativeSelect aria-label={`Model of a new ${found.id} session`} className="max-w-[240px] font-mono" value={picked} onChange={(event) => setModel(found.id, event.target.value)}>
+        <NativeSelectOption value="">its own default</NativeSelectOption>
+        {rows.map((row) => (
+          <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
+            {row.alias}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <OpenSession harness={found.id} variant="outline" size="sm" disabled={readOnly || found.state !== 'ready'} aria-label={`Open a ${found.id} session`}>
+        Open
+      </OpenSession>
+    </SettingRow>
+  )
+}
+
+function Updates({ report }: { report: Report }) {
+  const checks = usePrefState<'daily' | 'off'>(CHECKS_KEY, 'daily', isChecks)
+  const updates = usePrefState<'ask' | 'idle'>(UPDATES_KEY, 'ask', isUpdates)
+  const now = useNow(60_000)
+  const [failed, setFailed] = useState('')
+  const check = () => checkHarnesses().then(() => setFailed(''), (error: unknown) => setFailed(error instanceof Error ? error.message : String(error)))
+  const some = report.harnesses.some((f) => f.state !== 'missing')
+  return (
+    <SettingsGroup
+      id="harness-updates"
+      title="Updates"
+      about="An update goes through the channel the harness came from, waits while anything uses it, and runs forge doctor after."
+      action={
+        <Button variant="outline" size="sm" disabled={report.checking || !some} onClick={() => void check()}>
+          Check now
+        </Button>
+      }
+    >
+      <SettingRow
+        id="harness-checks"
+        label="Look for updates"
+        about={
+          <>
+            Asks each harness’s channel (npm, Homebrew, GitHub) for its newest version, sending only the package name. {failed ? <span className="text-alert-ink">{failed}</span> : `${checkedText(report, now)}.`}
+          </>
+        }
+        setting={CHECKS_KEY}
+        state={checks}
+        was="Once a day"
+      >
+        <ToggleGroup aria-labelledby="harness-checks" value={[checks.value]} onValueChange={(value) => isChecks(value[0]) && checks.set(value[0])}>
           <ToggleGroupItem value="daily">Once a day</ToggleGroupItem>
           <ToggleGroupItem value="off">Only on Check now</ToggleGroupItem>
         </ToggleGroup>
-        <p className="m-0 text-body text-ink-2">
-          Asks each installed harness's channel (npm, Homebrew, GitHub) for its newest version, sending only the package name.
-        </p>
-      </section>
-      <section className="flex flex-col gap-1.5" aria-labelledby="harness-updates">
-        <span id="harness-updates" className="label-small text-muted-foreground">
-          Install updates
-        </span>
-        <ToggleGroup
-          size="sm"
-          aria-labelledby="harness-updates"
-          disabled={readOnly}
-          value={[updates]}
-          onValueChange={(value) => isUpdates(value[0]) && setUpdates(value[0])}
-        >
+      </SettingRow>
+      <SettingRow
+        id="harness-install"
+        label="Install updates"
+        about={
+          report.read_only
+            ? 'The app is read-only: nothing installs.'
+            : updates.value === 'idle'
+              ? 'A newer version installs once nothing uses the harness. History keeps each one.'
+              : 'An update runs only from its Update key.'
+        }
+        setting={UPDATES_KEY}
+        state={updates}
+        was="When I say so"
+      >
+        <ToggleGroup aria-labelledby="harness-install" disabled={report.read_only} value={[updates.value]} onValueChange={(value) => isUpdates(value[0]) && updates.set(value[0])}>
           <ToggleGroupItem value="ask">When I say so</ToggleGroupItem>
           <ToggleGroupItem value="idle">When no session uses it</ToggleGroupItem>
         </ToggleGroup>
-        <p className="m-0 text-body text-ink-2">
-          {updates === 'idle'
-            ? 'Installs a newer version once nothing uses the harness. History keeps each one.'
-            : 'Updates run only from their Update key.'}
-          {readOnly && ' Read-only: nothing installs.'}
-        </p>
-      </section>
-    </div>
+      </SettingRow>
+    </SettingsGroup>
   )
 }

@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -139,7 +140,19 @@ type Answer struct {
 
 // Notifier puts a notification in the bell, once per extension and key; it says whether it was told
 // now (false: that key was told before).
-type Notifier func(e Extension, key, title, meta string) (bool, error)
+type Notifier func(e Extension, n Notice) (bool, error)
+
+// Notice is an extension's notification. Panel is the page of its own that the note leads to, "" for none;
+// Context what that page is told as it opens; Project the root of the project it is about.
+type Notice struct {
+	Key, Title, Meta string
+	Panel            string
+	Context          json.RawMessage
+	Project          string
+}
+
+// maxNoticeContext is how much of a notice's context the app keeps, in bytes: the notes stay in a file.
+const maxNoticeContext = 4 << 10
 
 // The runtime problems kept per extension, the newest first.
 const maxRuntime = 50
@@ -167,6 +180,10 @@ func Granted(e Extension, permission string) bool {
 		return len(p.Hosts) > 0
 	case "folders":
 		return len(p.Folders) > 0 || p.Files != nil
+	case "local":
+		return len(e.Manifest.Local) > 0
+	case "secrets":
+		return len(e.Manifest.Secrets) > 0
 	}
 	return false
 }
@@ -179,6 +196,8 @@ var grants = map[string][2]string{
 	"terminal": {"/permissions/terminal", `add "terminal": true to permissions`},
 	"programs": {"/permissions/programs", "list the programs its actions run in permissions.programs"},
 	"hosts":    {"/permissions/hosts", "list the hosts it reaches in permissions.hosts"},
+	"local":    {"/local", "name the program in the manifest's local, with its port, its probe and its calls"},
+	"secrets":  {"/secrets", "declare the secret in the manifest's secrets, with its header and where it goes"},
 	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files"},
 }
 
@@ -344,21 +363,14 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 		}
 		return map[string]any{"set": set}, nil
 	case "ui.notify":
-		var p struct {
-			Key   string `json:"key"`
-			Title string `json:"title"`
-			Meta  string `json:"meta"`
-		}
-		if err := params(c.Params, &p); err != nil {
-			return nil, err
-		}
-		if !storeKey(p.Key) || strings.TrimSpace(p.Title) == "" {
-			return nil, callError(KindInvalid, "ui.notify takes {key, title, meta}: a key of 1 to 256 characters and a title")
+		notice, cerr := noticeOf(e, c)
+		if cerr != nil {
+			return nil, cerr
 		}
 		if m.opts.Notify == nil {
 			return nil, callError(KindUnavailable, "the app has no notifications here")
 		}
-		told, err := m.opts.Notify(e, p.Key, clipText(p.Title, 200), clipText(p.Meta, 200))
+		told, err := m.opts.Notify(e, notice)
 		if err != nil {
 			return nil, callError(KindUnavailable, "%v", err)
 		}
@@ -388,6 +400,39 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 		return answer, nil
 	}
 	return nil, callError(KindUnavailable, "%s comes with a later version of the app", def.Name)
+}
+
+// noticeOf reads a ui.notify call.
+func noticeOf(e Extension, c Call) (Notice, *CallError) {
+	var p struct {
+		Key     string          `json:"key"`
+		Title   string          `json:"title"`
+		Meta    string          `json:"meta"`
+		Panel   string          `json:"panel"`
+		Context json.RawMessage `json:"context"`
+	}
+	if err := params(c.Params, &p); err != nil {
+		return Notice{}, err
+	}
+	if !storeKey(p.Key) || strings.TrimSpace(p.Title) == "" {
+		return Notice{}, callError(KindInvalid, "ui.notify takes {key, title, meta, panel, context}: a key of 1 to 256 characters and a title")
+	}
+	n := Notice{Key: p.Key, Title: clipText(p.Title, 200), Meta: clipText(p.Meta, 200)}
+	if string(p.Context) == "null" {
+		p.Context = nil
+	}
+	switch {
+	case p.Panel == "" && p.Context != nil:
+		return Notice{}, callError(KindInvalid, "a context is for the page the note opens: name it with panel")
+	case p.Panel == "":
+		return n, nil
+	case !slices.ContainsFunc(e.Manifest.Panels, func(own Panel) bool { return own.ID == p.Panel }):
+		return Notice{}, callError(KindInvalid, "no panel %s: name one of the extension's own", p.Panel)
+	case len(p.Context) > maxNoticeContext:
+		return Notice{}, callError(KindTooLarge, "a note keeps a context of %d KB at most: name what it is about, and read it as the page opens", maxNoticeContext>>10)
+	}
+	n.Panel, n.Context, n.Project = p.Panel, p.Context, c.Project
+	return n, nil
 }
 
 func params(raw json.RawMessage, into any) *CallError {

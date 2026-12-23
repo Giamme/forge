@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { copyFrame } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { guidesOf, setGuides } from '../../../internal/extensions/builtin/design/doc/guides.js'
 import { marksOf, rulesOf, stepOf } from '../../../internal/extensions/builtin/design/view/rulers.js'
-import { snap, spread } from '../../../internal/extensions/builtin/design/view/snap.js'
+import { snap, spread } from '../../../internal/extensions/kit/snap.js'
 import { studioOf } from './drawn-frame.js'
 
 const box = (x, y, width = 100, height = 50) => ({ x, y, width, height })

@@ -176,6 +176,12 @@ export function sum(text) {
 }
 
 class Valued extends HTMLElement {
+  get disabled() {
+    return this.hasAttribute('disabled')
+  }
+  set disabled(on) {
+    this.toggleAttribute('disabled', !!on)
+  }
   tell(name, value, extra) {
     this.dispatchEvent(new CustomEvent(name, { bubbles: true, detail: { value, ...extra } }))
   }
@@ -195,6 +201,22 @@ class Valued extends HTMLElement {
       this.removeAttribute('role')
       this.removeAttribute('aria-disabled')
     }
+  }
+  // say has the text field inside show a text. While somebody types something else in it their words stay, unless it is
+  // forced.
+  say(text, force) {
+    const here = document.activeElement === this.input
+    if (!force && here && !this.untouched) return
+    if (this.input.value !== text) {
+      this.input.value = text
+      if (here) this.input.select()
+    }
+    this.said = this.input.value
+  }
+  // untouched says that nobody typed in it: what stands there is what it showed itself, though the value may be another
+  // by now.
+  get untouched() {
+    return this.input.value === this.said
   }
 }
 
@@ -314,8 +336,10 @@ define(
     }
     commit() {
       const text = this.input.value.trim()
-      const shown = this.shown()
-      if (text === shown) return
+      if (this.untouched || text === this.shown()) {
+        this.draw(true)
+        return
+      }
       const word = this.words.find((w) => w === text.toLowerCase()) ?? (this.other(text) && this.other(text).join(''))
       const typed = word ?? (text === '' && this.hasAttribute('clearable') ? null : sum(text))
       if (typed === null && !(text === '' && this.hasAttribute('clearable'))) {
@@ -342,7 +366,7 @@ define(
       const name = this.getAttribute('tip') ?? label ?? 'Number'
       this.input.setAttribute('aria-label', name)
       if (this.getAttribute('tip')) this.dataset.tip = this.getAttribute('tip')
-      if (force || document.activeElement !== this.input) this.input.value = this.shown()
+      this.say(this.shown(), force)
     }
     focus() {
       this.input?.focus()
@@ -706,6 +730,30 @@ const two = (n) => Math.round(n).toString(16).padStart(2, '0')
 // hex writes [r, g, b, a] as #rrggbb, or #rrggbbaa when it lets something through.
 export const hex = ([r, g, b, a = 1]) => `#${two(r)}${two(g)}${two(b)}${a < 1 ? two(a * 255) : ''}`
 
+// ---- keys
+
+// chord writes a key press as data-keys and the app's menus do: 'Ctrl Shift G'. Cmd counts as Ctrl.
+export function chord(event) {
+  const parts = []
+  if (event.ctrlKey || event.metaKey) parts.push('Ctrl')
+  if (event.altKey) parts.push('Alt')
+  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1]
+  const bracket = /^[[\]{}]$/.test(event.key) ? { BracketLeft: '[', BracketRight: ']' }[event.code] : null
+  // With Alt a Mac writes another letter: the key itself says which it was.
+  const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : null
+  const key = digit ?? bracket ?? letter ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key)
+  if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
+  return [...parts, key].join(' ')
+}
+
+// isTyping says that a key pressed on an element is meant as text.
+export const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+
+let field = null // that somebody typed in, and has not left or kept yet
+for (const type of ['input', 'change', 'focusout']) document.addEventListener(type, ({ target }) => (field = type === 'input' && isTyping(target) ? target : null), { capture: true })
+// isWriting says that somebody is in the middle of a word: nothing else should take what they look at away from them.
+export const isWriting = () => !!field?.isConnected
+
 function toHsv([r, g, b]) {
   const [x, y, z] = [r / 255, g / 255, b / 255]
   const most = Math.max(x, y, z)
@@ -737,18 +785,19 @@ define(
         this.input.addEventListener('focus', () => this.input.select())
         const commit = () => {
           const text = this.input.value.trim()
-          if (text === this.shown()) return
+          if (this.untouched || text === this.shown()) return this.draw(true)
           const read = /^[0-9a-f]{3,8}$/i.test(text) ? `#${text}` : text
           if (text === '' && this.hasAttribute('clearable')) this.set(null, 'change')
-          else if (rgba(read) || /^var\(--/.test(read)) this.set(read, 'change')
-          else this.draw()
+          else if (/^var\(--/.test(read) || rgba(read)) this.set(read, 'change')
+          else this.draw(true)
+          return undefined
         }
         this.input.addEventListener('blur', commit)
         this.input.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') commit()
           if (event.key === 'Escape') {
             event.stopPropagation()
-            this.input.value = this.shown()
+            this.draw(true)
             this.input.blur()
           }
         })
@@ -804,7 +853,7 @@ define(
       this.off(this.chip, this.input)
       this.input.setAttribute('aria-label', label)
       this.input.placeholder = this.getAttribute('placeholder') ?? 'None'
-      if (force || document.activeElement !== this.input) this.input.value = this.shown()
+      this.say(this.shown(), force)
     }
     openPicker() {
       if (this.picker?.opened) {

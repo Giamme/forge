@@ -133,6 +133,13 @@ describe('addresses (Z1)', () => {
     await vi.waitFor(() => expect(m.store.page()?.id).toBe('settings'))
   })
 
+  it('shows an address that moved under its new one', () => {
+    const m = mount()
+    m.store.go('#/settings/harness-updates') // it stood among the app's own settings
+    expect(hash()).toBe('#/settings/harnesses')
+    expect(m.api.activePanel?.id).toBe('harness-settings')
+  })
+
   it('goes to an area where the user last was in it, and to its root from inside it', () => {
     const m = mount()
     m.store.go('#/library/agents')
@@ -178,11 +185,23 @@ describe('pages and regions (Z2, Z3)', () => {
     const m = mount()
     for (const page of PAGES) {
       if (page.id === 'extensions/panel') continue
-      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : `#/${page.id}`
+      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : page.id === 'extensions/extension' ? '#/extensions/manage/github' : `#/${page.id}`
       m.store.go(a)
       expect(m.store.page()?.id, a).toBe(page.id)
       for (const panel of m.api.panels) expect(registry.get(panel.id), `${a}: ${panel.id}`).toBeDefined()
     }
+  })
+
+  it('opens an extension on its Overview, whichever tab the one before it was on', () => {
+    const m = mount()
+    m.store.go('#/extensions/manage/github/problems')
+    expect(m.store.frontTab()?.panel).toBe('extension-problems')
+    m.store.go('#/extensions/manage/ci') // it may wait for an OK, and its card is on the first tab
+    expect(m.store.frontTab()?.panel).toBe('extension-overview')
+    // A run opens on the tab the last one was on: there a person compares two of them.
+    m.store.go('#/runs/k1/changes')
+    m.store.go('#/runs/k2')
+    expect(m.store.frontTab()?.panel).toBe('run-changes')
   })
 
   it('shows and hides a region without marking the page Customized', () => {
@@ -320,7 +339,7 @@ describe('the placement contract', () => {
 
   it('rule 7, Every view has an address: an address shows the same view every time', async () => {
     const m = mount()
-    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/workspaces']
+    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/extensions/manage/github', '#/extensions/manage/ci/problems', '#/workspaces']
     const seen = new Map<string, string>()
     let seed = 7
     const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
@@ -432,6 +451,24 @@ describe('a page an update gives new panels', () => {
     expect(front(m, 'right')).toBe('task-controls')
     expect(m.store.isChanged()).toBe(false)
     expect(m.store.canUndo()).toBe(false)
+  })
+
+  it('has a new one in front of one that stood alone: nobody picked that', async () => {
+    const m = mount()
+    m.store.go('#/projects/shop/findings')
+    m.store.openPanel('triage')
+    m.store.saveNow()
+    const text = JSON.stringify(m.saved.get('page.projects.project'))
+    m.unmount()
+    mounted = undefined
+    // The page as an app without Details kept it: Triage alone in the detail pane, and so in front.
+    const kept = JSON.parse(text, (key, value) => (key === 'views' ? (value as string[]).filter((id) => id !== 'project-detail') : value)) as { panels: Record<string, object>; forge_default?: string }
+    delete kept.panels['project-detail']
+    const again = mount({ 'page.projects.project': { ...kept, forge_default: kept.forge_default?.replace(' project-detail', '') } })
+    again.store.go('#/projects/shop/findings')
+    expect(again.api.getPanel('project-detail')?.api.location.type).toBe('edge')
+    expect(front(again, 'right')).toBe('project-detail')
+    expect(again.store.isChanged()).toBe(false)
   })
 
   it('has them when an earlier build, which did not say what it was made from, kept it', async () => {

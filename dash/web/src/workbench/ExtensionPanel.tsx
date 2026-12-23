@@ -1,32 +1,59 @@
 // The body of an extension's panel: its page in a sandboxed frame (ExtensionFrame) while the extension is
 // on, or a chat with its agent, which the app draws (ExtensionChat). While the extension is not installed or
-// is turned off it says so, once the extensions are read. A layout keeps the panel either way, so the panel
-// comes back when the extension does.
+// does not run it says why, once the extensions are read, with a key to where that is changed. A layout keeps
+// the panel either way, so the panel comes back when the extension does.
 import type { IDockviewPanelProps } from 'dockview-react'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { buttonVariants } from '@/components/ui/button'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
+import { extensionBySlug, manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { ExtensionChat } from './ExtensionChat'
 import { ExtensionFrame } from './ExtensionFrame'
 import { PanelBoundary } from './PanelFrame'
 import { extensionOf, isExtensionPanel, useComplete, usePanel } from './registry'
+
+// GONE is why an extension that is here shows no such panel, by its state, and what its page is opened for.
+const GONE: Record<Extension['state'], { is: string; why: string; go: string }> = {
+  on: { is: 'has no such panel', why: 'The version that is here does not bring it. Close the panel, or see what it brings now.', go: 'Open its page' },
+  off: { is: 'is turned off', why: 'Its panel comes back here once it is on.', go: 'Turn it on' },
+  consent: { is: 'waits for your OK', why: 'Nothing of it runs until you have read what it asks for.', go: 'Read what it asks' },
+  changed: { is: 'asks for something new', why: 'It stays off until you allow the change.', go: 'Read what changed' },
+  problems: { is: 'cannot run', why: 'Its folder has problems. Its panel comes back here once they are fixed.', go: 'See its problems' },
+}
+
+function Missing({ id }: { id: string }) {
+  const list = useExtensions()?.extensions ?? []
+  const extension = extensionBySlug(list, id)
+  const gone = extension && GONE[extension.state]
+  return (
+    <div data-slot="extension-missing" className="h-full overflow-auto">
+      <Empty className="min-h-full">
+        <EmptyIcon name="blocks" />
+        <EmptyTitle>{extension && gone ? `${extension.name} ${gone.is}` : 'Extension not installed'}</EmptyTitle>
+        <EmptyDescription>
+          {gone ? (
+            gone.why
+          ) : (
+            <>
+              This page holds a panel of the extension <span className="font-mono text-ink-strong">{id}</span>, which is not installed here. Its panel comes back once it is, or close the panel.
+            </>
+          )}
+        </EmptyDescription>
+        <EmptyContent>
+          <a href={extension ? manageAddress(extension, list) : '#/extensions/manage?get=index'} className={buttonVariants({ size: 'sm', variant: 'outline' })}>
+            {gone ? gone.go : 'Look in the index'}
+          </a>
+        </EmptyContent>
+      </Empty>
+    </div>
+  )
+}
 
 export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
   const def = usePanel(api.id)
   const complete = useComplete()
   const named = extensionOf(api.id)
   if (!def && !complete) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
-  if (!def) {
-    return (
-      <div data-slot="extension-missing" className="h-full overflow-auto">
-        <Empty>
-          <EmptyTitle>Extension not installed</EmptyTitle>
-          <EmptyDescription>
-            This layout holds a panel of the extension <span className="font-mono text-ink-strong">{named?.extension ?? api.id}</span>, which is not
-            installed here or is turned off. Install it or turn it on to see the panel, or close the panel.
-          </EmptyDescription>
-        </Empty>
-      </div>
-    )
-  }
+  if (!def) return <Missing id={named?.extension ?? api.id} />
   if (isExtensionPanel(def) && def.chat) {
     return (
       <PanelBoundary def={def}>
@@ -41,7 +68,8 @@ export function ExtensionPanel({ api, containerApi }: IDockviewPanelProps) {
         {isExtensionPanel(def) && src ? (
           <ExtensionFrame def={def} src={src} api={api} dock={containerApi} />
         ) : (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="blocks" />
             <EmptyTitle>{def.title}</EmptyTitle>
             <EmptyDescription>{def.summary}</EmptyDescription>
           </Empty>

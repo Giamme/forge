@@ -149,6 +149,31 @@ describe('an extension’s frame', () => {
   })
 })
 
+describe('a page that loads', () => {
+  const dressed = () => screen.getByTitle('Pull requests, GitHub').hasAttribute('data-dressed')
+
+  it('is not seen in the kit’s own colours: only once it has read the app’s from its hello', async () => {
+    await renderFrame()
+    expect(dressed()).toBe(false)
+    const { call, port } = connect()
+    expect(dressed()).toBe(false)
+    await call('state.get')
+    await waitFor(() => expect(dressed()).toBe(true), { timeout: 200 })
+    port.close()
+  })
+
+  it('is seen all the same when it says nothing, or has no kit', async () => {
+    await renderFrame()
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    fireEvent.load(screen.getByTitle('Pull requests, GitHub'))
+    act(() => void vi.advanceTimersByTime(500))
+    expect(dressed()).toBe(false)
+    act(() => void vi.advanceTimersByTime(200))
+    expect(dressed()).toBe(true)
+  })
+})
+
 // connect does the kit's part: asks for the hello and answers the port, with call() over it.
 function connect() {
   const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
@@ -236,10 +261,13 @@ describe('an extension’s bridge', () => {
     const { call } = connect()
     expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [] })
     expect((await call('ui.open', { file: 'icons/logo.svg' })).error?.data.kind).toBe('unavailable')
-    const app = { title: 'SVG Studio', icon: 'icon.svg', open: 'main', opens: ['svg'] }
     const panels = [{ id: 'main', title: 'Drawings', page: 'index.html', role: 'main' as const }]
-    act(() => syncPanels([extension(), extension({ key: 'user:svg', id: 'svg', name: 'SVG', frame: '/ext/svg/KEY/', manifest: { forge_dash_extension: 1, id: 'svg', name: 'SVG', panels, app } })]))
-    expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [{ id: 'svg', title: 'SVG Studio', icon: 'blocks' }] })
+    // An icon goes by the name that a page has for it; the extension's own file is not for another one's page.
+    for (const [icon, known] of [['icon.svg', 'blocks'], ['shapes', 'shapes'], ['eye', 'eye']]) {
+      const app = { title: 'SVG Studio', icon, open: 'main', opens: ['svg'] }
+      act(() => syncPanels([extension(), extension({ key: 'user:svg', id: 'svg', name: 'SVG', frame: '/ext/svg/KEY/', manifest: { forge_dash_extension: 1, id: 'svg', name: 'SVG', panels, app } })]))
+      expect((await call('ui.openers', { file: 'icons/logo.svg' })).result).toEqual({ openers: [{ id: 'svg', title: 'SVG Studio', icon: known }] })
+    }
     expect((await call('ui.open', { file: 'icons/logo.svg', with: 'other' })).error?.data.kind).toBe('unavailable')
     expect((await call('ui.open', { file: 'icons/logo.svg', with: 'svg' })).result).toEqual({ opened: 'ext.svg.main' })
     await waitFor(() => expect(open.mock.calls).toEqual([['ext.svg.main']]))
@@ -318,13 +346,35 @@ describe('the files events', () => {
   })
 })
 
+describe('the end of an action', () => {
+  it('reaches the frames of the extension whose action it was', async () => {
+    syncPanels([extension()])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />)
+    h.event('extensions', { dir: '/x', extensions: [extension()] })
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ac1' }, source: frame.contentWindow })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    const end = { project: '/src/shop', action: 'merge', fields: { number: 12 }, code: 0, tool: 'github__merge' }
+    h.event('extension-acts', {}) // what a page that subscribes gets first
+    h.event('extension-acts', { key: 'user:other', ...end })
+    h.event('extension-acts', { key: 'user:github', ...end })
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'action.ended')).toHaveLength(1))
+    expect(heard.find((m) => m.method === 'action.ended')?.params).toEqual(end)
+    port.close()
+  })
+})
+
 describe('the project a frame is given', () => {
-  it('says when its folder is not there', async () => {
+  it('says when its folder is not there, and when it is back', async () => {
+    let there = false
     const reading = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
     syncPanels([reading])
     const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
       routes: {
-        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: false, runs: 1, live: 0 }] },
+        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', get exists() { return there }, runs: 1, live: 0 }] },
         'POST /app/extensions/call': { page: true },
       },
     })
@@ -338,10 +388,14 @@ describe('the project a frame is given', () => {
     act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'pr1' }, source: frame.contentWindow })))
     const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: unknown }, string, MessagePort[]]
     expect(hello.params).toMatchObject({ project: { id: 'aaaaaaaa', name: 'shop', root: '/src/shop', missing: true } })
-    const heard: { id?: number; result?: unknown }[] = []
+    const heard: { id?: number; result?: unknown; method?: string; params?: unknown }[] = []
     port.onmessage = (event) => heard.push(event.data as never)
     port.postMessage({ jsonrpc: '2.0', id: 1, method: 'project.get', params: {} })
     await vi.waitFor(() => expect(heard.find((m) => m.id === 1)?.result).toMatchObject({ missing: true }))
+    // A page that asks has the app look again, and hears when the folder is back.
+    there = true
+    port.postMessage({ jsonrpc: '2.0', id: 2, method: 'project.get', params: {} })
+    await vi.waitFor(() => expect(heard.find((m) => m.method === 'project.changed')?.params).toEqual({ id: 'aaaaaaaa', name: 'shop', root: '/src/shop' }))
     port.close()
   })
 })

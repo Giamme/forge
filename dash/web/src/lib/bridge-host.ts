@@ -32,6 +32,7 @@ export interface CallScope {
 
 // What a page method gets besides its parameters.
 export interface CallContext {
+  id: string | number // the frame's own name for the call, for events that belong to it
   scope?: CallScope
   // emit sends the frame an event.
   emit(event: string, params: unknown): void
@@ -54,6 +55,7 @@ export interface HostOptions {
   // focus in the frame).
   activated: () => boolean
   timeout?: number // ms; a call not answered by then ends with timeout
+  heard?: () => void // the frame's page said its first word over the port, so it has read its hello
 }
 
 const encoder = new TextEncoder()
@@ -78,8 +80,25 @@ export function isBytes(value: unknown): value is Bytes {
   return ArrayBuffer.isView(value) || ['[object ArrayBuffer]', '[object Blob]', '[object File]'].includes(Object.prototype.toString.call(value))
 }
 
-// CARRY are the methods whose data may be bytes, past the size of a message: each has its own limit.
-const CARRY = new Set(['files.put', 'ui.save'])
+// CARRY are the methods with a parameter that may be bytes, past the size of a message: each has its own limit.
+const CARRY = new Map([
+  ['files.put', 'data'],
+  ['ui.save', 'data'],
+  ['local.fetch', 'body'],
+  ['local.stream', 'body'],
+])
+
+// carriedBy is the parameter of a call that holds bytes, if one does.
+function carriedBy(method: string, params: Params): string | undefined {
+  const name = CARRY.get(method)
+  return name !== undefined && isBytes(params[name]) ? name : undefined
+}
+
+// buffersOf are the bytes that a message to the frame hands over: it needs no copy of what the page keeps nothing of.
+function buffersOf(value: unknown): ArrayBuffer[] {
+  const { body, bytes } = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  return [body, bytes].filter((one) => one instanceof ArrayBuffer)
+}
 
 interface Asked {
   resolve: (result: unknown) => void
@@ -103,11 +122,12 @@ export class BridgeHost {
     port.onmessage = (event) => void this.receive(event.data)
   }
 
-  // emit sends an event; nothing once closed.
+  // emit sends an event; nothing once closed. What the app says to the frame, in an event or an answer, is not counted:
+  // each of its sources has a limit of its own (a program's output, a file, an answer from a host). LIMITS.message holds
+  // for what the frame sends.
   emit(event: string, params: unknown) {
     if (this.closed) return
-    if (sizeOf(params) > LIMITS.message) return
-    this.port.postMessage({ jsonrpc: '2.0', method: event, params })
+    this.port.postMessage({ jsonrpc: '2.0', method: event, params }, buffersOf(params))
   }
 
   // ask sends the frame a request of the app's and waits for its answer, timeout ms at most. What the
@@ -153,11 +173,7 @@ export class BridgeHost {
 
   private answer(id: string | number, result: unknown) {
     if (this.closed) return
-    if (sizeOf(result) > LIMITS.message) {
-      this.fail(id, new BridgeError('too_large', 'the answer is over 1 MB: ask for less'))
-      return
-    }
-    this.port.postMessage({ jsonrpc: '2.0', id, result: result === undefined ? null : result })
+    this.port.postMessage({ jsonrpc: '2.0', id, result: result === undefined ? null : result }, buffersOf(result))
   }
 
   private fail(id: string | number, error: BridgeError) {
@@ -172,6 +188,7 @@ export class BridgeHost {
 
   private async receive(data: unknown) {
     if (this.closed) return
+    this.options.heard?.()
     const message = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null
     const id = message && (typeof message.id === 'string' || typeof message.id === 'number') ? message.id : null
     if (message?.jsonrpc === '2.0' && message.method === undefined && typeof id === 'string' && ('result' in message || 'error' in message)) {
@@ -207,8 +224,8 @@ export class BridgeHost {
       this.refuse(id, method, 'invalid', `${method.slice(0, 64)} takes an object of parameters`)
       return
     }
-    const carried = CARRY.has(method) && isBytes((params as Params).data)
-    if (sizeOf(carried ? { ...message, params: { ...params, data: null } } : message) > LIMITS.message) {
+    const carried = carriedBy(method, params as Params)
+    if (sizeOf(carried ? { ...message, params: { ...params, [carried]: null } } : message) > LIMITS.message) {
       this.refuse(id, method, 'too_large', `a ${method.slice(0, 64)} call over 1 MB`)
       return
     }
@@ -237,7 +254,7 @@ export class BridgeHost {
     const timer = def?.long ? undefined : setTimeout(() => controller.abort('timeout'), this.options.timeout ?? 30_000)
     try {
       // A method that does not watch the signal still ends with the call.
-      const result = await Promise.race([this.run(method, params as Params, controller.signal, scope), whenAborted(controller.signal)])
+      const result = await Promise.race([this.run(id, method, params as Params, controller.signal, scope), whenAborted(controller.signal)])
       if (!controller.signal.aborted) this.answer(id, result)
       else this.fail(id, aborted(controller.signal))
     } catch (error) {
@@ -265,20 +282,22 @@ export class BridgeHost {
     )
   }
 
-  private async run(method: string, params: Params, signal: AbortSignal, scope?: CallScope): Promise<unknown> {
+  private async run(id: string | number, method: string, params: Params, signal: AbortSignal, scope?: CallScope): Promise<unknown> {
     const def = methodDef(method)
     const own = this.options.methods[method]
     // A workbench method that needs nothing is the page's alone; everything else, and any name the
     // table does not have, the broker decides on (and keeps a refusal).
     if (!(def && def.answers === 'page' && def.permission === '' && !def.later)) {
-      // The broker decides; the bytes themselves go in a request of their own (files.put), or nowhere.
-      const told = CARRY.has(method) && isBytes(params.data) ? { ...params, data: undefined } : params
+      // The broker decides; the bytes themselves go in a request of their own (files.put, local.fetch), or nowhere.
+      const carried = carriedBy(method, params)
+      const told = carried ? { ...params, [carried]: undefined } : params
       const answer = await this.options.broker(method, told, signal, scope)
       if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? answer.error.kind : 'unavailable', answer.error.message)
       if (!answer.page) return answer.result
     }
     if (!own) throw new BridgeError('unavailable', `${method} comes with a later version of the app`)
     return await own(params, {
+      id,
       scope,
       emit: (event, data) => this.emit(event, data),
       keep: (name, undo) => {

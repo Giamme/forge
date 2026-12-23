@@ -36,6 +36,7 @@ import {
 } from '@/theme/palettes'
 import { applyTheme, useTheme } from '@/theme/theme'
 import { copyText } from '@/lib/clipboard'
+import { ThemePreview } from './theme-preview'
 
 // The editor's groups of colours, in the order a person looks for them; a token no group names lands in
 // Other, so a new token is never out of reach.
@@ -56,8 +57,6 @@ const GROUPS: { title: string; tokens: string[] }[] = [
 ]
 const GROUPED = new Set(GROUPS.flatMap((g) => g.tokens))
 const ALL_GROUPS = [...GROUPS, { title: 'Other', tokens: COLOUR_TOKENS.filter((t) => !GROUPED.has(t)) }].filter((g) => g.tokens.length > 0)
-
-const SWATCHES = ['desk', 'module', 'ink', 'route', 'lamp-green', 'lamp-amber']
 
 const FONT_IDEAS = [
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
@@ -144,7 +143,6 @@ export function ThemeSettings() {
     <div className="flex flex-col gap-3">
       <div role="radiogroup" aria-label="Theme" className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-2">
         {all.map((theme) => {
-          const values = colours(theme, mode)
           const picked = theme.id === id
           return (
             <button
@@ -162,11 +160,7 @@ export function ThemeSettings() {
                 picked ? 'border-route shadow-[inset_0_0_0_1px_var(--fd-route)]' : 'border-rule-2',
               )}
             >
-              <span aria-hidden="true" className="flex h-6 overflow-hidden rounded-small border border-rule">
-                {SWATCHES.map((token) => (
-                  <span key={token} className="flex-1" style={{ background: values[token] }} />
-                ))}
-              </span>
+              <ThemePreview theme={theme} mode={mode} />
               <span className="flex items-center gap-1.5 text-row text-ink-strong">
                 {theme.name}
                 {!BUILT_IN.includes(theme) && <span className="label-small font-normal text-muted-foreground">yours</span>}

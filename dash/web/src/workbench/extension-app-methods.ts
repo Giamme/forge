@@ -1,7 +1,8 @@
 // The bridge's methods that make a page an app of its own (contracts 6, 7 and 11 of the extensions plan):
 // the app's menus and dialogs, saving a file, the panel's tab and the page header's keys, commands for the
-// palette, the channel between the extension's frames, files as bytes, its models, its long jobs and its
-// chats. The rest is extension-methods.ts, which puts the two together.
+// palette, the channel between the extension's frames, files as bytes, its models, the programs of this
+// computer it talks to, its long jobs and its chats. The rest is extension-methods.ts, which puts the two
+// together.
 import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, isBytes, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
@@ -10,12 +11,15 @@ import { MAX_MESSAGE } from '@/lib/chats'
 import { chatPlace, isAnswering, setAbout } from '@/lib/extension-chats'
 import { iconOf } from '@/lib/extension-icons'
 import { askMenu, menuItems } from '@/lib/extension-menu'
-import { changeModel, listModels, MODELS_TOPIC, type ModelState } from '@/lib/extension-models'
-import { askConfirm, askLine, askModel } from '@/lib/extension-prompts'
+import { callLocal, changeLocal, LOCAL_TOPIC, LOOK_AGAIN, type LocalHears, type LocalState } from '@/lib/extension-local'
+import { changeModel, listModels, MODELS_TOPIC, sizeText, type ModelState } from '@/lib/extension-models'
+import { askConfirm, askFetch, askLine, askModel } from '@/lib/extension-prompts'
+import { inputFor } from '@/lib/frame-input'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
 import { saveBytes, saveText } from '@/lib/save'
-import { tellApp, tellFrames } from './extension-frames'
+import { MOST_SAID } from '@/lib/socket'
+import { tellApp, tellFrames, tellHere } from './extension-frames'
 import type { FrameEnv } from './extension-methods'
 import { extensionPanelId, registry } from './registry'
 
@@ -49,6 +53,21 @@ function listOf(params: Params, name: string, most: number): Record<string, unkn
 // The user is asked only from a panel they look at: never by a background page, on its own or for an AI.
 function fromPanel(env: FrameEnv, call: CallContext, what: string) {
   if (!env.ask || call.scope) throw new BridgeError('unavailable', `a background page cannot ask the user: ${what} from a panel`)
+}
+
+// shows says whether the user sees the frame now.
+function shows(env: FrameEnv): boolean {
+  const frame = env.frame()
+  return !!env.ask && frame?.ownerDocument.visibilityState === 'visible' && (env.api?.isVisible ?? true)
+}
+
+// wordsOf is what a call sends, for the person who is asked whether it goes: its text, or how much there is of it.
+function wordsOf(data: ArrayBuffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(data)
+  } catch {
+    return `${sizeText(data.byteLength)} that are no text`
+  }
 }
 
 // itemsOf reads what a message is about, as chat.context and pieces.pick take it.
@@ -86,20 +105,32 @@ export function appMethods(env: FrameEnv): PageMethods {
       ...faceOf(panelId),
       ...part,
       extension: name(),
-      press: (id, item) => call.emit('panel.action', item === undefined ? { id } : { id, item }),
-      run: (id) => call.emit('command.run', { id }),
+      press: (id, item) => {
+        inputFor(env.frame())
+        call.emit('panel.action', item === undefined ? { id } : { id, item })
+      },
+      run: (id) => {
+        inputFor(env.frame())
+        call.emit('command.run', { id })
+      },
       focus: () => env.frame()?.contentWindow?.focus(),
     }
     setFace(panelId, face)
   }
 
-  // The extension's own models, as its pages see them: where one's files load from once it is here.
+  // The extension's own models, as its pages see them: what the manifest says of each, how much of it is here, and
+  // where its files load from once it is.
   const mine = (models: readonly ModelState[] | null | undefined) =>
     (models ?? [])
       .filter((m) => m.extension === env.key)
       .map((m) => ({
         id: m.id,
         title: m.title,
+        ...(m.about ? { about: m.about } : {}),
+        license: m.license,
+        ...(m.home ? { home: m.home } : {}),
+        hosts: m.hosts ?? [],
+        files: m.files,
         state: m.state,
         have: m.have,
         size: m.size,
@@ -122,6 +153,45 @@ export function appMethods(env: FrameEnv): PageMethods {
     } catch (error) {
       throw new BridgeError('unavailable', error instanceof Error ? error.message : String(error))
     }
+  }
+
+  // The extension's own local programs, as its pages see them.
+  const program = (programs: readonly LocalState[] | undefined, id: string) => {
+    const p = programs?.find((one) => one.extension === env.key && one.id === id)
+    return p && { program: p.id, title: p.title, port: p.port, state: p.state || 'missing', ...(p.said ? { said: p.said } : {}), ...(p.problem ? { problem: p.problem } : {}) }
+  }
+  // talk makes one call to a local program. One that changes something goes once the user said yes to it in the app's
+  // dialog: only the app says that they did.
+  const talk = async (params: Params, call: CallContext, stream: boolean, hears: LocalHears) => {
+    const id = text(params, 'program', 64)
+    const { body } = params
+    const ask = {
+      key: env.key,
+      program: id,
+      method: text(params, 'method', 8, false) || 'GET',
+      path: text(params, 'path', 2000),
+      query: text(params, 'query', 8 << 10, false),
+      headers: (given(params, 'headers') ? params.headers : {}) as Record<string, string>,
+      stream,
+    }
+    let data: ArrayBuffer | null = null
+    if (typeof body === 'string' || isBytes(body)) data = await new Response(body as BodyInit).arrayBuffer()
+    else if (given(params, 'body')) throw new BridgeError('invalid', 'body is a text or bytes: an ArrayBuffer, a typed array or a Blob')
+    if (await callLocal(ask, data, hears, call.signal)) return
+    const local = env.extension()?.manifest?.local?.find((one) => one.id === id)
+    fromPanel(env, call, 'a call that changes something is made')
+    const sent = await askFetch(
+      {
+        extension: name(),
+        method: ask.method.toUpperCase(),
+        url: ask.path + (ask.query && `?${ask.query}`),
+        body: data?.byteLength ? wordsOf(data) : undefined,
+        program: { title: local?.title ?? id, does: local?.calls.find((one) => one.changes && one.method === ask.method.toUpperCase() && one.path === ask.path)?.title },
+      },
+      call.signal,
+    )
+    if (!sent) throw new BridgeError('cancelled', 'the user did not send it')
+    await callLocal({ ...ask, confirmed: true }, data, hears, call.signal)
   }
 
   // chatIn is the chat a call names, by its id in the manifest.
@@ -151,7 +221,9 @@ export function appMethods(env: FrameEnv): PageMethods {
       const items = menuItems(params.items, frameUrl())
       if (!items.length) throw new BridgeError('invalid', 'a menu has an entry at least')
       const within = (value: number, most: number) => Math.min(Math.max(0, value), most)
-      return { picked: await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal) }
+      const picked = await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal)
+      if (picked !== null) inputFor(frame)
+      return { picked }
     },
 
     'ui.confirm': async (params, call) => {
@@ -235,7 +307,12 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'bus.send': (params) => {
-      tellFrames(env.key, 'bus.message', { topic: text(params, 'topic', 64), data: params.data ?? null, from: env.panel }, env.host?.() ?? undefined)
+      const data = params.data ?? null
+      const said = { topic: text(params, 'topic', 64), data, from: env.panel }
+      const from = env.host?.() ?? undefined
+      if (params.here === true) tellHere(env.key, 'bus.message', said, from)
+      else if (JSON.stringify(data).length > MOST_SAID) throw new BridgeError('too_large', `data is more than ${MOST_SAID} characters of JSON: keep it in a file or the store, and say where`)
+      else tellFrames(env.key, 'bus.message', said, from)
       return {}
     },
 
@@ -263,6 +340,44 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'models.pause': async (params) => stateAfter((await model(params)).id, 'pause'),
+
+    'local.status': async (params, call) => {
+      const id = text(params, 'program', 64)
+      const { programs } = await changeLocal({ key: env.key, do: 'look' })
+      const now = program(programs, id)
+      if (!now) throw new BridgeError('invalid', `there is no program ${JSON.stringify(id)} in the manifest's local`)
+      // Its page hears when that changes, and while it shows the app looks again.
+      let last = JSON.stringify(now)
+      const stop = env.socket?.subscribe(LOCAL_TOPIC, (message) => {
+        const next = program((message as { programs?: LocalState[] } | null)?.programs, id)
+        if (!next || JSON.stringify(next) === last) return
+        last = JSON.stringify(next)
+        call.emit('local.changed', next)
+      })
+      const timer = setInterval(() => {
+        if (shows(env)) changeLocal({ key: env.key, do: 'look' }).catch(() => {})
+      }, LOOK_AGAIN)
+      call.keep(`local ${id}`, () => {
+        stop?.()
+        clearInterval(timer)
+      })
+      return now
+    },
+
+    'local.fetch': async (params, call) => {
+      let answer = {}
+      const pieces: ArrayBuffer[] = []
+      await talk(params, call, false, { answer: (given) => (answer = given), part: ({ bytes }) => bytes && pieces.push(bytes) })
+      return { ...answer, body: await new Blob(pieces).arrayBuffer() }
+    },
+
+    'local.stream': async (params, call) => {
+      await talk(params, call, true, {
+        answer: (given) => call.emit('local.answer', { call: call.id, ...given }),
+        part: (part) => call.emit('local.part', { call: call.id, ...part }),
+      })
+      return {}
+    },
 
     'jobs.start': (params, call) => {
       const job = startJob({ extension: env.key, name: name(), title: text(params, 'title', 80), text: text(params, 'text', 120, false) || undefined }, () => call.emit('jobs.stop', { id: job?.id }))

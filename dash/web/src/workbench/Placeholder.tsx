@@ -6,7 +6,7 @@ import type { PanelDef } from './panels'
 export function Placeholder({ def }: { def: PanelDef }) {
   return (
     <div data-slot="placeholder" className="h-full overflow-auto [container-type:size]">
-      <Empty className="[@container(max-height:140px)]:hidden">
+      <Empty className="min-h-full [@container(max-height:140px)]:hidden">
         <EmptyTitle>{def.title}</EmptyTitle>
         <EmptyDescription>{def.summary}</EmptyDescription>
         <p className="m-0 mono-meta text-muted-foreground">Not built yet.</p>

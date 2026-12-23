@@ -23,7 +23,8 @@ export interface LayoutDef {
   size?: (api: DockviewApi) => void
 }
 
-function add(api: DockviewApi, id: PanelId, position?: Parameters<DockviewApi['addPanel']>[0]['position'], extra: object = {}) {
+// add puts a panel in the grid (or, by its group, in a dock).
+export function add(api: DockviewApi, id: PanelId, position?: Parameters<DockviewApi['addPanel']>[0]['position'], extra: object = {}) {
   return api.addPanel({ id, component: id, title: PANEL_BY_ID[id].title, position, ...extra })
 }
 

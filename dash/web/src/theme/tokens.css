@@ -277,8 +277,8 @@
   --fd-radius-panel: 8px;
   --fd-shadow-key: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
   --fd-shadow-toast: 0 6px 18px rgba(0, 0, 0, 0.3);
-  --fd-shadow-pop: 0 18px 50px rgba(0, 0, 0, 0.65);
-  --fd-shadow-float: 0 16px 44px rgba(0, 0, 0, 0.65);
+  --fd-shadow-pop: 0 18px 50px light-dark(rgba(20, 30, 26, 0.24), rgba(0, 0, 0, 0.65));
+  --fd-shadow-float: 0 16px 44px light-dark(rgba(20, 30, 26, 0.24), rgba(0, 0, 0, 0.65));
   --fd-size-header: 44px;
   --fd-size-rail: 44px;
   --fd-size-panel-head: 32px;

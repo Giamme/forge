@@ -540,7 +540,11 @@ class ClockTests(DispatchBase):
             start_new_session=True)
         self.addCleanup(lambda: proc.poll() is None and os.killpg(proc.pid, signal.SIGKILL))
         self.assertTrue(wait_until(lambda: (self.run_dir / 'dwarf.clock').exists()))
-        shutil.rmtree(self.run_dir)
+        # Gone in one step: the dispatch still writes its first files, and one that comes while the folder is
+        # emptied would keep it there.
+        gone = self.run_dir.with_name('removed')
+        self.run_dir.rename(gone)
+        shutil.rmtree(gone)
         try:
             proc.wait(timeout=30)
         except subprocess.TimeoutExpired:

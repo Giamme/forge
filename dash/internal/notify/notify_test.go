@@ -23,6 +23,7 @@ type task struct{ id, status, title string }
 
 type run struct {
 	key, goal, repo  string
+	kind             string // "" is a plan's
 	verification     string
 	review, approval string
 	branch           string
@@ -39,7 +40,11 @@ func list(runs ...run) []byte {
 			counts[t.status]++
 			statuses = append(statuses, map[string]any{"id": t.id, "status": t.status, "title": t.title, "difficulty": nil, "accepted": false})
 		}
-		item := map[string]any{"key": r.key, "goal": r.goal, "repo": r.repo, "run_id": "r-" + r.key, "counts": counts,
+		kind := "plan"
+		if r.kind != "" {
+			kind = r.kind
+		}
+		item := map[string]any{"key": r.key, "kind": kind, "goal": r.goal, "repo": r.repo, "run_id": "r-" + r.key, "counts": counts,
 			"task_count": len(r.tasks), "task_statuses": statuses, "verification_status": nil, "final_review": nil}
 		if r.verification != "" {
 			item["verification_status"] = r.verification
@@ -471,28 +476,32 @@ func TestLongWordsAreClipped(t *testing.T) {
 
 func TestAnExtensionsNoteIsToldOncePerKeyAlsoAcrossARestart(t *testing.T) {
 	f := newFixture(t)
-	if !f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop") {
+	opens := &Opens{Panel: "detail", Context: json.RawMessage(`{"number":1}`), Project: "/src/shop"}
+	if !f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop", opens) {
 		t.Fatal("not told")
 	}
-	if f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop") {
+	if f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop", opens) {
 		t.Fatal("told twice")
 	}
 	notes := f.c.List().Notes
-	if len(notes) != 1 || notes[0].Kind != Extension || notes[0].Extension != "github" || notes[0].Meta != "GitHub · shop" {
+	if len(notes) != 1 || notes[0].Kind != Extension || notes[0].Extension != "github" || notes[0].Meta != "GitHub · shop" || notes[0].Opens != opens {
 		t.Fatalf("notes %+v", notes)
 	}
 	if fresh := f.lastFresh(); len(fresh) != 1 {
 		t.Fatalf("fresh %v", fresh)
 	}
 	f.open()
-	if f.c.ExtensionNote("github", "GitHub", "pr-1", "again", "") {
+	if kept := f.c.List().Notes[0].Opens; kept == nil || kept.Panel != "detail" || kept.Project != "/src/shop" || !strings.Contains(string(kept.Context), `"number"`) {
+		t.Fatalf("where it leads after a restart: %+v", kept)
+	}
+	if f.c.ExtensionNote("github", "GitHub", "pr-1", "again", "", nil) {
 		t.Fatal("told again after a restart")
 	}
-	if !f.c.ExtensionNote("other", "Other", "pr-1", "Same key, another extension", "") {
+	if !f.c.ExtensionNote("other", "Other", "pr-1", "Same key, another extension", "", nil) {
 		t.Fatal("another extension's key was taken as told")
 	}
 	f.settings[SettingPrefix+Extension] = false
-	f.c.ExtensionNote("github", "GitHub", "pr-2", "Off", "")
+	f.c.ExtensionNote("github", "GitHub", "pr-2", "Off", "", nil)
 	if got := len(f.c.List().Notes); got != 2 {
 		t.Fatalf("a note of a kind turned off was listed: %d", got)
 	}
@@ -567,7 +576,7 @@ func TestTheBellAndTheRunEventsAgree(t *testing.T) {
 		}
 		switch e.Name {
 		case EventRunEnded:
-			if e.Data["outcome"] != "finished" || e.Data["branch"] != "main" || e.Data["goal"] != "Paginate the product search" {
+			if e.Data["outcome"] != "finished" || e.Data["branch"] != "forge/r-a1-integration" || e.Data["base"] != "main" || e.Data["goal"] != "Paginate the product search" {
 				t.Fatalf("%+v", e)
 			}
 		case EventNeedsYou:
@@ -583,6 +592,20 @@ func TestTheBellAndTheRunEventsAgree(t *testing.T) {
 				t.Fatalf("%+v", e)
 			}
 		}
+	}
+}
+
+func TestARunThatEndedNamesItsOwnBranchOnlyWhenItHasOne(t *testing.T) {
+	f := newFixture(t)
+	solo := working("a1", task{"solo", "RUNNING", ""})
+	solo.kind, solo.branch = "solo", "main"
+	f.look(solo)
+	solo.tasks = []task{{"solo", "PASS", ""}}
+	f.look(solo)
+	all := f.sentEvents()
+	ended := all[len(all)-1]
+	if _, has := ended.Data["branch"]; ended.Name != EventRunEnded || has || ended.Data["base"] != "main" {
+		t.Fatalf("%+v", ended)
 	}
 }
 

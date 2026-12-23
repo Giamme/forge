@@ -1,5 +1,4 @@
-// In use, History and Update settings (G4): what uses each harness and where it opens, what the app did
-// to the harnesses, and the two settings.
+// In use and History (G4): what uses each harness and where it opens, and what the app did to the harnesses.
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryRecord } from '@/lib/harnesses'
@@ -10,7 +9,6 @@ import { renderPanel } from '@/test/panel'
 import type { PanelDef } from '@/workbench/panels'
 import HarnessHistoryPanel from './harness-history'
 import { whatText } from './harness-logic'
-import HarnessSettingsPanel from './harness-settings'
 import HarnessUsePanel from './harness-use'
 
 afterEach(() => {
@@ -24,19 +22,20 @@ const DEF = { id: 'x' } as PanelDef
 describe('In use', () => {
   const uses = [
     harnessUse(),
-    harnessUse({ harness: 'claude', kind: 'agent', title: 'docs · dwarf', detail: 'add auth', model: 'opus', since: Date.now() - 6 * 60_000, run: 'k1', task: 'docs', session: undefined }),
+    harnessUse({ harness: 'claude', kind: 'agent', title: 'docs · dwarf', detail: 'add auth', model: 'opus', since: Date.now() - 380_000, run: 'k1', task: 'docs', session: undefined }),
   ]
 
   it('lists the sessions and agents using a harness, all or the picked one', async () => {
     const m = await renderPanel(<HarnessUsePanel def={DEF} />, { routes: { '/app/harnesses/usage': { uses } } })
     m.event('harnesses', report())
-    const list = await screen.findByRole('list', { name: 'In use' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
-    expect(within(list).getByText('opened by you')).toBeInTheDocument()
-    expect(within(list).getByText('running 6m')).toBeInTheDocument()
-    expect(within(list).getByText('claude · add auth')).toBeInTheDocument()
+    expect(await screen.findByText("1 session of yours and 1 of forge's agents at work")).toBeInTheDocument()
+    const codex = screen.getByRole('region', { name: 'codex' })
+    expect(within(codex).getByRole('button', { name: /^open codex · forge · sol Your session/ })).toBeInTheDocument()
+    // a forge agent by its task and its role, in the words the runs' pages use
+    const claude = screen.getByRole('region', { name: 'claude' })
+    expect(within(claude).getByRole('button', { name: 'running docs Implementer add auth opus 6m' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'codex' })) // the picked harness: the first update ready
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(screen.queryByRole('region', { name: 'claude' })).toBeNull()
     expect(m.saved.get('harness.use.scope')).toBe('picked')
   })
 
@@ -47,7 +46,7 @@ describe('In use', () => {
     fireEvent.click(await screen.findByRole('button', { name: /codex · forge · sol/ }))
     expect(open).toHaveBeenCalledWith('terminals')
     expect(wantedTerminal()).toBe('t1')
-    fireEvent.click(screen.getByRole('button', { name: /docs · dwarf/ }))
+    fireEvent.click(screen.getByRole('button', { name: /docs Implementer/ }))
     expect(open).toHaveBeenLastCalledWith('session')
     expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'docs' })
   })
@@ -91,19 +90,5 @@ describe('History', () => {
   it('says so when nothing was done yet', async () => {
     await renderPanel(<HarnessHistoryPanel def={DEF} />, { routes: { '/app/harnesses/history': { records: [] } } })
     expect(await screen.findByText('Nothing done yet')).toBeInTheDocument()
-  })
-})
-
-describe('Update settings', () => {
-  it('saves the checks and the updates settings', async () => {
-    const m = await renderPanel(<HarnessSettingsPanel def={DEF} />)
-    m.event('harnesses', report())
-    expect(screen.getByRole('button', { name: 'Once a day' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'When I say so' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByRole('button', { name: 'Only on Check now' }))
-    fireEvent.click(screen.getByRole('button', { name: 'When no session uses it' }))
-    expect(m.saved.get('harnesses.checks')).toBe('off')
-    expect(m.saved.get('harnesses.updates')).toBe('idle')
-    expect(screen.getByText(/Installs a newer version once nothing uses the harness/)).toBeInTheDocument()
   })
 })

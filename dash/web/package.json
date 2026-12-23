@@ -37,6 +37,7 @@
     "clsx": "2.1.1",
     "dockview-react": "8.11.1",
     "lit-html": "3.3.3",
+    "path-bool": "1.0.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwind-merge": "3.7.3",

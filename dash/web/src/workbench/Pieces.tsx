@@ -3,13 +3,14 @@
 // keeps the rest in its More menu; every piece can be hidden from its own menu (use-own-menu.tsx). In a list
 // the keys stand over the right end of the row the pointer is on, and the keyboard reaches the same through
 // the row's menu (RowMenu.tsx).
-import { useEffect, useRef, useState, type MouseEvent, type SyntheticEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { faceOf, roomFor } from './mark-room'
 import { PieceEntries } from './PieceMenu'
 import { useOwnMenu } from './use-own-menu'
 import { pressable, titleOf, usePress, type Placed, type Shown } from './use-pieces'
@@ -18,17 +19,31 @@ const stop = (event: SyntheticEvent) => event.stopPropagation()
 
 // ---- marks
 
-const MARK = 'inline-flex h-[18px] max-w-[200px] min-w-0 flex-none items-center gap-1 rounded-full border border-rule-2 bg-module-2 px-1.5 text-[11px] leading-none text-ink-2'
+const MARK = 'inline-flex h-[18px] max-w-[200px] min-w-0 flex-none items-center rounded-full border border-rule-2 bg-module-2 px-1.5 text-[11px] leading-none text-ink-2'
+
+// A mark's words while the row, the closest @container, is at least --room wide, and nothing below that: the
+// factor makes a step of what would be a slope.
+const WHERE_ROOM = 'ml-[clamp(0px,(100cqi_-_var(--room))*999,4px)] max-w-[clamp(0px,(100cqi_-_var(--room))*999,200px)]'
+
+interface MarksProps {
+  placed: Placed
+  plain?: boolean
+  beside?: number
+  className?: string
+}
 
 // PieceMarks are what the extensions say of a thing: a lamp and a few words each. plain is for a list whose
 // rows are options, which hold no control: a mark there is pressed with the pointer, or from the row's menu.
-export function PieceMarks({ placed, plain = false, className }: { placed: Placed; plain?: boolean; className?: string }) {
+// beside is how much of a row's width is for what the row is about, in px: the marks have their words in what
+// is left (mark-room.ts).
+export function PieceMarks({ placed, plain = false, beside, className }: MarksProps) {
   const [own, menu] = useOwnMenu()
   const press = usePress(placed.context)
   if (!placed.marks.length) return null
+  const room = beside === undefined ? null : roomFor(placed.marks, beside)
   return (
     <span data-slot="piece-marks" className={cn('inline-flex min-w-0 items-center gap-1', className)}>
-      {placed.marks.map((one) => {
+      {placed.marks.map((one, i) => {
         const { piece, state } = one
         const does = pressable(piece)
         const pressed = (event: SyntheticEvent) => {
@@ -40,13 +55,14 @@ export function PieceMarks({ placed, plain = false, className }: { placed: Place
           title: `${titleOf(one)} · ${piece.extensionName}`,
           onContextMenu: own(piece),
           className: cn(MARK, does && 'cursor-pointer hover:border-ink-2 hover:text-ink-strong', !state.text && 'px-1'),
+          style: room ? ({ '--room': `${room[i]}px` } as CSSProperties) : undefined,
           ...(does ? { onClick: pressed, onDoubleClick: stop } : {}),
         }
         const face = (
           <>
             {state.lamp ? <Lamp state={state.lamp} decorative className="size-[7px]" /> : piece.icon && <Icon name={piece.icon} size={11} className="flex-none" />}
             <span className="sr-only">{titleOf(one)}</span>
-            {state.text && <span className="truncate font-mono">{state.text}</span>}
+            {state.text && <span className={cn('truncate font-mono', faceOf(one) > 0 && (room ? WHERE_ROOM : 'ml-1'))}>{state.text}</span>}
           </>
         )
         return does && !plain ? (
@@ -133,6 +149,20 @@ export function PieceKey({ shown, words, onPress, onMenu, ...props }: { shown: S
         {lamp && <Lamp state={lamp} decorative className={cn('size-[7px]', !words && 'absolute top-0.5 right-0.5')} />}
       </Button>
     </Tip>
+  )
+}
+
+// RowPieces are what the extensions add at the right end of a row in a table: their marks, and their keys while
+// the pointer is on the row. The keys stand just before the marks, over the end of the title: a mark takes a
+// press too, so none is covered. They are in the middle of the cell's height, the closest box that is
+// `relative`, so that the cell cuts none of them.
+export function RowPieces({ placed, beside, className }: { placed: Placed; beside: number; className?: string }) {
+  if (!placed.marks.length && !placed.keys.length && !placed.more.length) return null
+  return (
+    <span data-slot="row-pieces" className={cn('flex-none', className)}>
+      <RowKeys placed={placed} className="top-1/2 -translate-x-full -translate-y-1/2 pr-1" />
+      <PieceMarks placed={placed} plain beside={beside} />
+    </span>
   )
 }
 

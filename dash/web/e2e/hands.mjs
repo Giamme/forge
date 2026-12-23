@@ -11,23 +11,110 @@ export const until = async (look, tries = 60) => {
   return null
 }
 
-// pressOn presses something once the pointer is on it: its own page says so.
+// steadyHands goes on when a press or a key is never answered: 5 seconds after it was sent.
+//
+// Chrome answers the one who drives it once the page that the press went to has taken it in. When that is an
+// extension's page, and it goes away before that (the press closes it, and the computer is slow), no answer ever
+// comes, though the press did all it should: the pass stood still until CI's time was over. What a press does is for
+// the next step to see.
+export function steadyHands({ mouse, keyboard }, most = 5000) {
+  const answered = (sent) => {
+    let timer
+    const late = new Promise((done) => (timer = setTimeout(done, most, false)))
+    return Promise.race([sent.then(() => true), late]).finally(() => clearTimeout(timer))
+  }
+  for (const name of ['down', 'up']) {
+    const send = mouse[name].bind(mouse)
+    mouse[name] = async (...how) => void (await answered(send(...how)))
+  }
+  const press = keyboard.press.bind(keyboard)
+  keyboard.press = async (keys, ...how) => {
+    if (await answered(press(keys, ...how))) return
+    // The way down was not answered, so the keys were never let go: the next one would come with them held.
+    for (const key of keys.split('+').reverse()) await answered(keyboard.up(key))
+  }
+}
+
+// pressOn presses something once the pointer is on it: its own page says so. It is also the way to press what closes
+// the page it stands in (steadyHands).
 //
 // An extension's page is a page of its own to the browser, which goes by what is on the screen to find whose a
 // press is. What has only just been drawn, or moved, is not there yet: a press on a menu 40 ms after it opened
-// over an extension's page went to that page, the app never heard of it, and the menu stayed open.
-export async function pressOn(page, target) {
+// over an extension's page went to that page, the app never heard of it, and the menu stayed open. So it is the
+// other way round: a press in an extension's page that had only just opened over the app went to the app, and so did
+// one that came right after the page was scrolled by its whole length on a slow computer (macOS CI). times is 2 for a
+// double press.
+export async function pressOn(page, target, times = 1) {
   const on = await until(async () => {
     await target.hover({ timeout: 500 }).catch(() => {})
     return target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)
   })
   if (!on) throw new Error(`the pointer never came to ${target}`)
-  await page.mouse.down()
-  await page.mouse.up()
+  for (let clickCount = 1; clickCount <= times; clickCount++) {
+    await page.mouse.down({ clickCount })
+    await page.mouse.up({ clickCount })
+  }
+}
+
+// onScreen waits until Chrome has an extension's page that has just opened on the screen: with the pointer in its
+// corner, the page says so. Until then what is pressed in it goes to the app (pressOn). What is no page is let be.
+export async function onScreen(element) {
+  const frame = await (await element.elementHandle?.())?.contentFrame()
+  if (!frame) return
+  await until(async () => {
+    await element.hover({ position: { x: 8, y: 8 }, timeout: 500 }).catch(() => {})
+    return frame.evaluate(() => document.documentElement.matches(':hover')).catch(() => true)
+  })
+}
+
+// drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
+export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
+
+// still waits until nothing on a page comes in or fades any more: axe takes a text that is half there for too faint a
+// text, and on a slow computer a fade of 100 ms lasts longer than any pause. What moves for as long as it shows, such as
+// the lamp of a run at work, does not count.
+export const still = (page) =>
+  page
+    .waitForFunction(
+      () =>
+        !document.querySelector('[data-starting-style], [data-ending-style]') &&
+        document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().iterations === Infinity),
+      null,
+      { timeout: 8000, polling: 50 },
+    )
+    .catch(() => {})
+
+// pace measures how fast an extension's page draws while work goes on in it: the median time between two drawings, which
+// may be 50 ms at most. It answers {words}, and {wrong} where that is not kept or nothing was drawn.
+//
+// macOS runners draw with no GPU on a shared machine and measured 33 to 67 ms on the same code (Windows: 16.7 each time),
+// so they get 100 ms.
+export async function pace(frame, work) {
+  await frame.evaluate(() => {
+    const times = (window.frameTimes = [])
+    let last = performance.now()
+    const tick = (now) => {
+      times.push(now - last)
+      last = now
+      if (window.frameTimes === times && times.length < 600) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await work()
+  const times = await frame.evaluate(() => {
+    const measured = window.frameTimes.slice(1)
+    window.frameTimes = null
+    return measured.sort((a, b) => a - b)
+  })
+  const [median, slow] = [0.5, 0.95].map((share) => times[Math.floor(times.length * share)] ?? 999)
+  const budget = process.platform === 'darwin' ? 100 : 50
+  const words = `${median.toFixed(1)} ms a drawing at the median, 95% under ${slow.toFixed(1)} ms (headless, no GPU)`
+  return median > budget ? { words, wrong: `${words}, and ${budget} ms are the most` } : { words }
 }
 
 // tabThrough goes out of an extension's page with the Tab key, at its last control and at its first, and back in
-// each time. It answers what in the app came after the page and before it, or what went wrong.
+// each time. It answers what in the app came after the page and before it, or what went wrong. What is on the page is
+// drawn first: a control that a key before this was about to take away would take the focus with it.
 export async function tabThrough(page, element) {
   const frame = await element.contentFrame()
   const settle = () => page.waitForTimeout(150)
@@ -50,6 +137,7 @@ export async function tabThrough(page, element) {
     )
   const met = {}
   await element.focus()
+  await drawn(frame)
   for (const [end, out, back] of [['last', 'Tab', 'Shift+Tab'], ['first', 'Shift+Tab', 'Tab']]) {
     if (!(await on(end, true))) return { wrong: `its ${end} control does not take the focus` }
     await page.keyboard.press(out)

@@ -1,0 +1,32 @@
+// Times as the panels say them: short ones to the second or the minute, long ones in days.
+import { describe, expect, it } from 'vitest'
+import { ago, duration, span } from './time'
+
+const HOUR = 3600
+const DAY = 86400
+
+describe('duration and span', () => {
+  it('say a short time as before', () => {
+    expect([45, 461, 3720].map(duration)).toEqual(['45s', '7m41s', '1h02m'])
+    expect([45, 461, 5460].map(span)).toEqual(['45s', '7m', '1h31m'])
+  })
+
+  it('say a long one in days, from two of them on', () => {
+    expect(span(48 * HOUR - 60)).toBe('47h59m')
+    expect(span(48 * HOUR)).toBe('2d00h')
+    expect(span(169 * HOUR + 35 * 60)).toBe('7d01h')
+    expect(duration(3 * DAY + 4 * HOUR + 59 * 60)).toBe('3d04h')
+    expect(span(40 * DAY + 5 * HOUR)).toBe('40d')
+  })
+
+  it('say that there is none', () => {
+    expect([null, undefined, Number.NaN].map((s) => span(s))).toEqual(['—', '—', '—'])
+    expect(duration(-3)).toBe('0s')
+  })
+})
+
+describe('ago', () => {
+  it('goes from now to days', () => {
+    expect([0, 40_000, 12 * 60_000, 3 * HOUR * 1000, 5 * DAY * 1000].map(ago)).toEqual(['now', '40 s ago', '12 min ago', '3 h ago', '5 d ago'])
+  })
+})

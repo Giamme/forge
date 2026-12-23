@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { execution, task } from '@/test/runs'
 import type { Transcript, TranscriptEvent } from './forge'
-import { currentStep, eventLines, sessionSteps, SHOWN_EVENTS, steerOf, stepName, stepOption, transcriptLines } from './transcript'
+import { currentStep, eventLines, sessionSteps, SHOWN_EVENTS, steerOf, stepName, stepOption, taskToRead, transcriptLines } from './transcript'
 
 const lines = (event: TranscriptEvent, role = 'dwarf') => eventLines(event, 0, role).map(({ label, text, tone, labelTone }) => ({ label, text, tone, labelTone }))
 
@@ -28,6 +28,19 @@ describe('transcript lines', () => {
     expect(lines({ kind: 'result', text: 'Done.', same: true })).toEqual([])
     expect(lines({ kind: 'result', text: 'Done.' })[0]).toMatchObject({ label: 'result' })
     expect(lines({ kind: 'message', text: '' })).toEqual([])
+  })
+
+  it('says what a tool was called on, its paths from the folder it worked in', () => {
+    const tool = (event: Partial<TranscriptEvent>) => eventLines({ kind: 'tool', ...event }, 0, 'dwarf', ['/w/tree'])[0].text
+    expect(tool({ tool: 'Read', target: '/w/tree/src/a.py' })).toBe('Read src/a.py')
+    expect(tool({ tool: 'Read', target: '/w/tree/src/a.py', input: '{\n "offset": 40,\n "limit": 20\n}' })).toBe('Read src/a.py offset 40, limit 20')
+    expect(tool({ tool: 'Grep', target: '/w/tree/src', input: '{\n "pattern": "columnState"\n}' })).toBe('Grep columnState in src')
+    expect(tool({ tool: 'Glob', target: 'cmd/*.go' })).toBe('Glob cmd/*.go')
+    // A list or an object is no word: the Conversation panel shows it.
+    expect(tool({ tool: 'TodoWrite', input: '{\n "todos": [\n  {"id": 1}\n ]\n}' })).toBe('TodoWrite')
+    // An input cut in the middle is no JSON any more: its first line shows.
+    expect(tool({ tool: 'Send', input: '{"text": "abc' })).toBe('Send {"text": "abc')
+    expect(eventLines({ kind: 'edit', files: ['/w/tree/src/a.py', '/elsewhere/b.py'] }, 0, 'dwarf', ['/w/tree'])[0].text).toBe('src/a.py, /elsewhere/b.py')
   })
 
   it("prints a command with the end of its output, and how it ended unless it passed", () => {
@@ -79,6 +92,23 @@ describe('the steps of a task', () => {
     expect(at({ executions: [dwarf1, qa1, dwarf2], now: null })).toBe('tests-dwarf-2')
     expect(at({ executions: [dwarf1, qa1], now: null })).toBe('tests-qa-1')
     expect(at({ executions: [], now: null })).toBeUndefined()
+  })
+})
+
+describe('the task whose agent is read while none is picked', () => {
+  const done = (id: string, ended: number) => task({ id, status: 'MERGED', executions: [execution({ id: `${id}-dwarf-1`, started: ended - 60, ended })] })
+  const running = (id: string) => task({ id, status: 'RUNNING', executions: [execution({ id: `${id}-dwarf-1`, state: 'running', ended: null, duration_s: null })] })
+
+  it('is the first at work in the order of the plan', () => {
+    expect(taskToRead({ tasks: [done('one', 900), running('two'), running('three')] })?.id).toBe('two')
+  })
+
+  it('is the one whose agent ended last when nothing is at work', () => {
+    expect(taskToRead({ tasks: [done('one', 900), done('two', 400), task({ id: 'three', status: 'PENDING', executions: [] })] })?.id).toBe('one')
+  })
+
+  it('is none before any agent ran', () => {
+    expect(taskToRead({ tasks: [task({ id: 'one', status: 'PENDING', executions: [] })] })).toBeNull()
   })
 })
 

@@ -267,12 +267,12 @@ func TestNotifyIsToldOncePerKey(t *testing.T) {
 	e := l.on("github", good, goodFiles...)
 	var notes []string
 	told := map[string]bool{}
-	l.m.opts.Notify = func(e Extension, key, title, meta string) (bool, error) {
-		if told[key] {
+	l.m.opts.Notify = func(e Extension, n Notice) (bool, error) {
+		if told[n.Key] {
 			return false, nil
 		}
-		told[key] = true
-		notes = append(notes, e.ID+":"+key+":"+title)
+		told[n.Key] = true
+		notes = append(notes, e.ID+":"+n.Key+":"+n.Title)
 		return true, nil
 	}
 	for range 2 {
@@ -285,6 +285,37 @@ func TestNotifyIsToldOncePerKey(t *testing.T) {
 	}
 	if _, err := l.call(e.Key, "ui.notify", `{"key": "x"}`); err == nil || err.Kind != KindInvalid {
 		t.Fatalf("no title: %v", err)
+	}
+}
+
+func TestANoticeLeadsToAPageOfItsExtension(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("github", good, goodFiles...)
+	var got []Notice
+	l.m.opts.Notify = func(_ Extension, n Notice) (bool, error) { got = append(got, n); return true, nil }
+	if _, err := l.call(e.Key, "ui.notify", `{"key": "a", "title": "PR 1 merged", "panel": "prs", "context": {"number": 1}}`); err != nil {
+		t.Fatal(err)
+	}
+	if n := got[0]; n.Panel != "prs" || string(n.Context) != `{"number": 1}` || n.Project != l.project {
+		t.Fatalf("%+v", n)
+	}
+	if _, err := l.call(e.Key, "ui.notify", `{"key": "b", "title": "x", "panel": "issues", "context": null}`); err != nil {
+		t.Fatal(err)
+	}
+	if n := got[1]; n.Panel != "issues" || n.Context != nil {
+		t.Fatalf("%+v", n)
+	}
+	for params, kind := range map[string]string{
+		`{"key": "c", "title": "x", "panel": "other"}`:                                                           KindInvalid,
+		`{"key": "c", "title": "x", "context": {"number": 1}}`:                                                   KindInvalid,
+		`{"key": "c", "title": "x", "panel": "prs", "context": "` + strings.Repeat("a", maxNoticeContext) + `"}`: KindTooLarge,
+	} {
+		if _, err := l.call(e.Key, "ui.notify", params); err == nil || err.Kind != kind {
+			t.Errorf("%.80s: %v, want %s", params, err, kind)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("told %d", len(got))
 	}
 }
 

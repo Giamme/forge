@@ -108,12 +108,6 @@ export function startTerminal(launch: TerminalLaunch, size: { cols?: number; row
   return openTerminal({ ...size, ...(launch.command?.length ? { command: launch.command } : {}), ...(launch.dir ? { dir: launch.dir } : {}), ...(launch.title ? { title: launch.title } : {}) })
 }
 
-// metaOf is what a tile's header says beside its name: the harness, else the folder it runs in.
-export function metaOf(info: Pick<TerminalInfo, 'harness' | 'dir'>): string {
-  const folder = info.dir.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || info.dir
-  return info.harness ? `${info.harness} · ${folder}` : folder
-}
-
 // ---- ending a terminal from its tile's menu: the tile asks first
 
 const END = 'forge:end-terminal'
