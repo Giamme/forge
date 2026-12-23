@@ -37,7 +37,7 @@ let bridge
 let git
 let files
 beforeEach(async () => {
-  bridge = { ...fakeBridge().bridge, ...gitBridge(repo.folder, manifest) }
+  bridge = { ...fakeBridge({}, { base64: true }).bridge, ...gitBridge(repo.folder, manifest) }
   git = new Git(bridge)
   files = (await git.tree(head)).map(({ blob, size, path }) => ({ blob, size, paths: [path] }))
 })

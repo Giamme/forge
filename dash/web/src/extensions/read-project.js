@@ -24,7 +24,7 @@ export const linksIn = (state) => state.links.map(({ from, to }) => `${from} -> 
 
 // deskOf is Architecture's desk for projects read that way: it takes their files from the state itself.
 export async function deskOf() {
-  const desk = new Desk(fakeBridge().bridge)
+  const desk = new Desk(fakeBridge({}, { base64: true }).bridge)
   const textOf = ({ blob }) => blob.slice(blob.indexOf(':') + 1)
   desk.texts = async (state, paths) => new Map(paths.filter((path) => state.all.has(path)).map((path) => [path, textOf(state.all.get(path))]))
   await desk.open()

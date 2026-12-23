@@ -45,7 +45,7 @@ let project
 let bridge
 let desk
 beforeEach(async () => {
-  project = fakeBridge()
+  project = fakeBridge({}, { base64: true })
   bridge = { ...project.bridge, ...gitBridge(repo.folder, manifest), project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, runs: { get: async ({ run }) => ({ run: RUNS[run] }) }, signal: new AbortController().signal }
   desk = new Desk(bridge)
   await desk.open()

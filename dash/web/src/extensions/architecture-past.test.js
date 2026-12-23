@@ -122,7 +122,7 @@ afterAll(() => repo.end())
 let project
 let forge
 beforeEach(() => {
-  project = fakeBridge()
+  project = fakeBridge({}, { base64: true })
   forge = { ...project.bridge, ...gitBridge(repo.folder, manifest), project: { get: async () => ({ id: 'p1', name: 'shop', root: '/shop' }) }, ui: { ...project.bridge.ui, toast: vi.fn(async () => {}) } }
 })
 const pastOf = async (commit = at.last) => {
@@ -210,7 +210,7 @@ describe('a life that is read', () => {
 
 describe('what is kept of it', () => {
   it('stands under what the project keeps of today, and is written when all is read', async () => {
-    const { bridge } = fakeBridge()
+    const { bridge } = fakeBridge({}, { base64: true })
     const today = new Keep(bridge)
     today.set('one', { lines: 1 })
     const own = new Keep(bridge, { name: 'past', under: today })
