@@ -26,11 +26,15 @@ import { isDone } from '@/lib/status'
 import { storyOf } from '@/lib/task-story'
 import { duration, useNow } from '@/lib/time'
 import { atWork, currentStep, reviewsToRead, sessionSteps, stepEnd, stepOption, stepWords, taskToRead, transcriptLines } from '@/lib/transcript'
+import { cn } from '@/lib/utils'
 import { useCommands, usePickToDraw } from '@/workbench/context'
 import { PickTask } from '@/workbench/PickInPlace'
 
 const POLL = 2500 // ms from one answer to the next read of a log being written
 const enc = encodeURIComponent
+
+// What the panel says where no agent has said anything.
+const QUIET = 'm-auto max-w-[56ch] text-center text-body text-balance text-muted-foreground'
 
 function Note({ children, busy }: { children: ReactNode; busy?: boolean }) {
   return (
@@ -115,9 +119,9 @@ function Session({ run, task, name, steps, others }: { run: RunDetail; task: Tas
       {step ? (
         <SessionLog key={step.id} run={run} name={name} step={step} />
       ) : (
-        <p data-glass="" className="m-0 min-h-0 flex-1 px-3.5 py-2.5 font-mono text-[12px] text-glass-dim">
-          {task && <NoSession run={run} task={task} />}
-        </p>
+        <div className="flex min-h-0 flex-1 overflow-auto px-3.5 py-2.5">
+          <p className={QUIET}>{task && <NoSession run={run} task={task} />}</p>
+        </div>
       )}
       {task && <SayLine run={run} task={task} />}
     </div>
@@ -177,6 +181,8 @@ function SessionLog({ run, name, step }: { run: RunDetail; name: string; step: E
           ? 'No log was kept for this step.'
           : 'Its log holds no conversation.'
   const warning = transcript?.events.length ? transcript.warnings[0] : undefined
+  // The glass is for what an agent says: a log that never came, or was not kept, leaves the panel as it is.
+  const silent = !!empty && !running && (!!transcript || !!live.error)
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       {transcript && live.error && <p className="m-0 px-3 pb-1 mono-meta text-warn-ink">The last read failed ({live.error}): this is what forge read before.</p>}
@@ -187,17 +193,20 @@ function SessionLog({ run, name, step }: { run: RunDetail; name: string; step: E
         aria-label={step.attempt === null && !step.purpose ? name : `${name}: ${stepWords(step)}`}
         aria-busy={!transcript || undefined}
         tabIndex={0}
-        data-glass=""
+        data-glass={silent ? undefined : ''}
         data-scroll-key={step.id}
         {...log}
-        className="min-h-0 flex-1 overflow-auto px-3.5 py-2.5 font-mono text-[12px] leading-[1.5] outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset"
+        className={cn(
+          'min-h-0 flex-1 overflow-auto px-3.5 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-route focus-visible:ring-inset',
+          silent ? 'flex' : 'font-mono text-[12px] leading-[1.5]',
+        )}
       >
         {earlier > 0 && <LogRow line={{ label: '…', labelTone: 'dim', text: `${earlier} earlier events are left out here`, tone: 'dim' }} />}
         {lines.map((line) => (
           <LogRow key={line.key} line={line} />
         ))}
         {empty && (
-          <p className="m-0 text-glass-dim" aria-busy={(!transcript && !live.error) || undefined}>
+          <p className={silent ? QUIET : 'm-0 text-glass-dim'} aria-busy={(!transcript && !live.error) || undefined}>
             {empty}
           </p>
         )}

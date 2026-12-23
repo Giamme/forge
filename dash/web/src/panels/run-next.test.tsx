@@ -1,5 +1,5 @@
 // What comes next on the run page: the sentence, the keys and what each one asks for.
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { reviewersOf } from '@/lib/acts'
@@ -26,7 +26,7 @@ function prepared(body: { kind: string }): CommandState {
 
 async function next(run: RunDetail, landing: unknown = LANDING, routes: Record<string, unknown> = {}) {
   const bodies: Record<string, unknown>[] = []
-  const h = await renderPanel(<RunNext runKey="k1" />, {
+  const h = await renderPanel(<RunNext runKey="k1" expected={!run.at_work} />, {
     routes: {
       '/api/runs/k1/landing': landing,
       'POST /app/commands': (body: { kind: string }) => {
@@ -51,7 +51,7 @@ describe('what comes next, on the run page', () => {
 
   it('takes a finished run into the branch that is checked out', async () => {
     const { bodies } = await next(done())
-    expect(within(place()!).getByText('All 2 tasks are in and the checks pass.')).toBeInTheDocument()
+    expect(await screen.findByText('All 2 tasks are in and the checks pass.')).toBeInTheDocument()
     await userEvent.click(await key('Take it into main'))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Take this run into main?')).toBeInTheDocument()
@@ -59,6 +59,17 @@ describe('what comes next, on the run page', () => {
     // The whole of it may be reviewed first, on its way in.
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /reviewed as a whole first/ }))
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'run.integrate', plan: 'k1', final_review: 'sol:high' }))
+  })
+
+  it('keeps its room until git has said where the work goes, and says it all at once', async () => {
+    let tell = (_: unknown) => {}
+    const told = new Promise((resolve) => (tell = resolve))
+    await next(done(), LANDING, { 'GET /api/runs/k1/landing': () => told })
+    expect(place()).toBeNull()
+    expect(document.querySelector('[data-slot=next-to-come]')).toBeInTheDocument()
+    await act(async () => tell(LANDING))
+    expect(await key('Take it into main')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot=next-to-come]')).toBeNull()
   })
 
   it('says what to do first when the branch cannot take it', async () => {
@@ -83,7 +94,7 @@ describe('what comes next, on the run page', () => {
         return { id: 't1', title: 'Merge by hand', command: ['sh'], dir: '/r', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0 }
       },
     })
-    expect(place()).toHaveTextContent('main and this run changed the same lines.tried 2 min ago')
+    await waitFor(() => expect(place()).toHaveTextContent('main and this run changed the same lines.tried 2 min ago'))
     expect(place()).toHaveTextContent('In src/cart.py.')
     await userEvent.click(await key('Open a terminal'))
     await waitFor(() => expect(asked).toEqual([{ dir: runDetail().repo, typed: `git merge forge/${runDetail().run_id}-integration`, title: 'Merge by hand' }]))

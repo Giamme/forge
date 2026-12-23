@@ -1,5 +1,7 @@
-// The run page's strip: which stages are done, which one is current, and what it says of the run.
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+// The run page's strip: which stages are done, which one is current, and what it says of the run. It has its place, and a
+// project's too, before the run or the project is read.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunSummary } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
@@ -38,6 +40,34 @@ describe('RunStrip', () => {
     const items = await stages({ ...passed, landed: { branch: 'main', at: 1_765_900_600 } })
     expect(items[5]).toHaveTextContent('Shipped, done')
     expect(items[5]).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('has its place while the run is read, with no stage said', async () => {
+    await renderPanel(<RunStrip runKey="k1" />)
+    expect(await screen.findByText('Reading the run.')).toHaveAttribute('aria-busy', 'true')
+    expect(document.querySelectorAll('[data-slot=run-strip] li')).toHaveLength(6)
+    expect(screen.queryByRole('list', { name: 'Stages of this run' })).toBeNull()
+  })
+
+  it('stays with the run before until the next one was read, as the panels under it do', async () => {
+    const Two = () => {
+      const [run, setRun] = useState('k1')
+      return (
+        <>
+          <button onClick={() => setRun('k2')}>the other</button>
+          <RunStrip runKey={run} />
+        </>
+      )
+    }
+    const h = await renderPanel(<Two />)
+    const goals = { k1: 'Add a cart', k2: 'Mend the prices' }
+    h.send('runs', { runs: Object.entries(goals).map(([key, goal]) => runSummary({ key, goal })) })
+    h.send('run:k1', runDetail({ key: 'k1', goal: goals.k1 }))
+    expect(screen.getByRole('heading', { name: goals.k1 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'the other' }))
+    expect(screen.getByRole('heading', { name: goals.k1 })).toBeInTheDocument()
+    h.send('run:k2', runDetail({ key: 'k2', goal: goals.k2 }))
+    expect(screen.getByRole('heading', { name: goals.k2 })).toBeInTheDocument()
   })
 
   it('finds the work a person took in by hand, which only git knows', async () => {

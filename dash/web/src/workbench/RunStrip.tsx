@@ -11,18 +11,21 @@ import { Clock } from '@/components/forge/readout'
 import { useLanding } from '@/lib/acts'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
-import { useRun, useRuns } from '@/lib/live'
+import { useRun, useRuns, useSteady } from '@/lib/live'
 import { runAge, runTitle } from '@/lib/runview'
-import { STAGE_TITLES, STAGES, stageOf } from '@/lib/stage'
+import { STAGE_TITLES, STAGES, stageOf, type StageOf } from '@/lib/stage'
 import { RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { RunNext } from '@/panels/run-next'
+import { NextToCome, RunNext } from '@/panels/run-next'
 import { useCommands } from './context'
 import { PieceKeys, PieceMarks } from './Pieces'
+import { StripToCome } from './StripToCome'
 import { usePlaced } from './use-pieces'
 
-export function RunStrip({ runKey }: { runKey: string }) {
+export function RunStrip({ runKey: asked }: { runKey: string }) {
+  // From one run to the next the strip changes when the panels under it do, all at once.
+  const runKey = useSteady(asked, asked)
   const commands = useCommands()
   const runs = useRuns()
   const live = useRun(runKey)
@@ -39,16 +42,18 @@ export function RunStrip({ runKey }: { runKey: string }) {
   const summary: RunSummary | undefined = listed ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
   const placed = usePlaced('run.header', summary ? aboutRun(summary) : null)
   if (!summary) {
+    const reading = runs.loading || live.loading
     return (
-      <div data-slot="run-strip" className="px-4 pt-1 pb-3 mono-meta text-muted-foreground" aria-busy={runs.loading || live.loading}>
-        {runs.loading || live.loading ? 'Reading the run.' : 'forge does not list this run.'}
-      </div>
+      <StripToCome slot="run-strip" reading={reading} words={reading ? 'Reading the run.' : 'forge does not list this run.'}>
+        <Stages />
+        {reading && <NextToCome />}
+      </StripToCome>
     )
   }
-  const look = RUN_STATES[runState(summary)]
+  const state = runState(summary)
+  const look = RUN_STATES[state]
   // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
   const at = stageOf(landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary)
-  const now_ = STAGES.indexOf(at.stage)
   const branch = summary.repo_branch
   const atWork = working(summary)
   const age = runAge(summary, atWork, now)
@@ -72,39 +77,51 @@ export function RunStrip({ runKey }: { runKey: string }) {
         </div>
         {atWork ? <Clock className="px-2 py-0.5">{age}</Clock> : <span className="mono-meta text-muted-foreground">{age}</span>}
         <PieceKeys placed={placed} look="words" />
-        <Tip label="A Terminals view whose tiles are this run's tasks at work">
-          <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
-            <Icon name="term" size={14} />
-            Follow in Terminals
-          </Button>
-        </Tip>
+        {/* In a run that has finished no task will work again: there is nothing to follow. */}
+        {state !== 'finished' && (
+          <Tip label="A Terminals view whose tiles are this run's tasks at work">
+            <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
+              <Icon name="term" size={14} />
+              Follow in Terminals
+            </Button>
+          </Tip>
+        )}
       </div>
-      <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
-        {STAGES.map((stage, i) => {
-          // Shipped is the end of the way: with nothing left to say of it, it is done.
-          const done = i < now_ || (at.stage === 'shipped' && !at.note)
-          const current = i === now_
-          return (
-            <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'h-1 rounded-full',
-                  done ? 'bg-lamp-green' : current ? (at.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2',
-                  current && !done && !at.alert && atWork && 'bar-live',
-                )}
-              />
-              <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
-                {STAGE_TITLES[stage]}
-                {done && <Icon name="check" size={12} className="text-lamp-green" />}
-                {current && at.note && <span className={cn('font-normal', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
-                {done && <span className="sr-only">, done</span>}
-              </span>
-            </li>
-          )
-        })}
-      </ol>
-      <RunNext runKey={runKey} />
+      <Stages at={at} atWork={atWork} />
+      <RunNext key={runKey} runKey={runKey} expected={!atWork && summary.kind === 'plan' && !summary.parent} />
     </section>
+  )
+}
+
+// Stages is the way of a run in six steps, each with its bar: what is done, where it stands and what it says there. With
+// no stage known the bars are there, unlit.
+function Stages({ at, atWork = false }: { at?: StageOf; atWork?: boolean }) {
+  const here = at ? STAGES.indexOf(at.stage) : -1
+  return (
+    <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
+      {STAGES.map((stage, i) => {
+        // Shipped is the end of the way: with nothing left to say of it, it is done.
+        const done = i < here || (at?.stage === 'shipped' && !at.note)
+        const current = i === here
+        return (
+          <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <span
+              aria-hidden="true"
+              className={cn(
+                'h-1 rounded-full',
+                done ? 'bg-lamp-green' : current ? (at?.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2',
+                current && !done && !at?.alert && atWork && 'bar-live',
+              )}
+            />
+            <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
+              {STAGE_TITLES[stage]}
+              {done && <Icon name="check" size={12} className="text-lamp-green" />}
+              {current && at?.note && <span className={cn('font-normal', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
+              {done && <span className="sr-only">, done</span>}
+            </span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }
