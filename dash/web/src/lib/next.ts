@@ -8,7 +8,7 @@
 import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, triesOn, working, type RunDetail, type RunLanding, type Task } from './forge'
-import { foundIn, said } from './results'
+import { foundIn, foundWords, said } from './results'
 import { allDone, asksForChanges, countTasks, isDone } from './status'
 import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
 import { listed, quoted } from './words'
@@ -101,11 +101,11 @@ export function whatBroke(task: Task): { what: string; why?: string; words?: str
   }
   const tries = triesOn(task)
   if (task.stopped?.why === 'empty') return { what: tries > 1 ? `changed nothing new on the last of its ${tries} tries` : 'ended without changing anything' }
-  const found = foundIn(task)
+  const found = foundWords(foundIn(task))
   const failed = task.trail.filter((entry) => entry.verdict === 'FAIL').length
   return {
     what: `failed its review${failed > 1 ? ` ${failed === 2 ? 'twice' : `${failed} times`}` : ''}`,
-    why: found?.confirmed ? `The reviewer has ${counted(found.confirmed, 'finding')}${found.worst ? `, the worst ${found.worst}` : ''}.` : undefined,
+    why: found && `The reviewer ${found}.`,
   }
 }
 
@@ -343,11 +343,11 @@ function finished(run: RunDetail, landing: RunLanding | null | undefined, { befo
   const tried = notTaken(run)
   if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
   if (changes) {
-    const found = run.final_review?.findings
+    const found = foundWords(run.final_review?.findings)
     return {
       lamp: 'red',
       text: 'The final review asks for changes.',
-      why: joined(found?.confirmed && `It has ${counted(found.confirmed, 'finding')}${found.worst ? `, the worst ${found.worst}` : ''}.`),
+      why: joined(found && `It ${found}.`),
       act: { do: 'fix', of: 'review' },
       also: [FINDINGS, { do: 'take-in' }],
     }

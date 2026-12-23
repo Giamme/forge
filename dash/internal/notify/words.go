@@ -301,7 +301,11 @@ func (d *detail) findings() string {
 	}
 	found := plural(d.FinalReview.Findings.Confirmed, "finding")
 	if worst := d.FinalReview.Findings.Worst; worst != "" {
-		found += ", the worst " + worst
+		if d.FinalReview.Findings.Confirmed == 1 {
+			found += ", a " + worst
+		} else {
+			found += ", the worst " + worst
+		}
 	}
 	return found
 }

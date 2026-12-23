@@ -49,7 +49,7 @@ describe('what comes next on a run', () => {
     expect(next).toMatchObject({
       lamp: 'red',
       text: 'cart failed its review twice.',
-      why: 'The reviewer has 2 findings, the worst P1. orders waits for it.',
+      why: 'The reviewer confirmed 2 findings, the worst P1. orders waits for it.',
       act: { do: 'go-on', retry: ['cart'] },
       also: [{ do: 'task', task: 'cart' }],
     })
@@ -193,7 +193,7 @@ describe('what comes next on a run', () => {
     })
     expect(done({ final_review: { verdict: 'FAIL', published: true, findings: { confirmed: 1, worst: 'P0' } } as RunDetail['final_review'] })).toMatchObject({
       text: 'The final review asks for changes.',
-      why: 'It has 1 finding, the worst P0.',
+      why: 'It confirmed 1 finding, a P0.',
       act: { do: 'fix', of: 'review' },
       also: [{ do: 'see', tab: 'changes', findings: true }, { do: 'take-in' }],
     })

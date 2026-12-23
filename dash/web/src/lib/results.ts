@@ -55,6 +55,16 @@ export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary
   return last ? last.findings : task.findings
 }
 
+// foundWords tells how much a review found, after its subject: "confirmed 2 findings, the worst P1, and suspects 1
+// more". Only what it confirmed can hold a run back, but the lists of findings show what it suspects as well.
+export function foundWords(found: Pick<FindingsSummary, 'confirmed' | 'plausible' | 'worst'> | null | undefined): string | undefined {
+  if (!found) return undefined
+  const { confirmed, plausible, worst } = found
+  if (!confirmed) return plausible ? `is not sure of ${plausible === 1 ? 'its one finding' : `any of its ${plausible} findings`}` : undefined
+  const sure = confirmed === 1 ? `confirmed 1 finding${worst ? `, a ${worst}` : ''}` : `confirmed ${confirmed} findings${worst ? `, the worst ${worst}` : ''}`
+  return plausible ? `${sure}, and suspects ${plausible} more` : sure
+}
+
 // said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).
 export function said(finding: { summary: string; text: string }): string {
   const line = (finding.summary || finding.text || '').split('\n')[0].replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')
