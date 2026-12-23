@@ -975,8 +975,10 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 			s.mu.Unlock()
 			return Event{Kind: Answer, Offset: a.sent, On: on}, nil
 		}
-		if a.sent < s.ring.start {
-			// A hidden page fell behind what the session keeps: it starts again from there.
+		behind := a.sent < s.ring.start
+		if behind && a.acked == a.sent {
+			// A hidden page fell behind what the session keeps: it starts again from there, once it has drawn what it
+			// was sent. Each start gives it a Window more, and a program that prints without end would fill the page.
 			a.sent, a.acked = s.ring.start, s.ring.start
 			event := Event{Kind: Reset, Offset: a.sent, State: s.lost.state()}
 			running := !s.exited
@@ -986,7 +988,7 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 			}
 			return event, nil
 		}
-		if a.sent < s.ring.end {
+		if !behind && a.sent < s.ring.end {
 			if room := Window - (a.sent - a.acked); room > 0 {
 				n := s.ring.read(a.sent, buf[:min(int64(len(buf)), room)])
 				event := Event{Kind: Output, Offset: a.sent, Data: buf[:n]}
@@ -995,7 +997,7 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 				s.mu.Unlock()
 				return event, nil
 			}
-		} else if s.exited && !a.exitSent {
+		} else if !behind && s.exited && !a.exitSent {
 			a.exitSent = true
 			event := Event{Kind: Exit, Offset: a.sent, Code: s.code}
 			s.mu.Unlock()
