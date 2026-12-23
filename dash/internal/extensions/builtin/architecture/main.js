@@ -8,6 +8,7 @@ import { FOLDER, idFor } from './map/book.js'
 import { THINGS } from './map/sorts.js'
 import { fileOf } from './map/things.js'
 import { nameOfEnd } from './map/told.js'
+import { spelled } from './read/hidden.js'
 import { aboutOf, openNow } from './view/about.js'
 import { Arrivals } from './view/arrive.js'
 import { Changes } from './view/changes.js'
@@ -172,9 +173,9 @@ Object.assign(studio, {
   },
 
   // ---- the AI, and runs
-  talk: (text) => studio.attempt(() => forge.chat.open({ chat: 'architect', text })),
-  mend: (text, one) => studio.attempt(() => forge.ui.start_run({ goal: goalOf(studio, { text, one }) })),
-  startRun: () => studio.attempt(() => forge.ui.start_run({ goal: goalOf(studio) })),
+  talk: (text) => studio.attempt(() => forge.chat.open({ chat: 'architect', text: spelled(text) })),
+  mend: (text, one) => studio.attempt(() => forge.ui.start_run({ goal: spelled(goalOf(studio, { text, one })) })),
+  startRun: () => studio.attempt(() => forge.ui.start_run({ goal: spelled(goalOf(studio)) })),
 
   // play goes on in the open flow, by some steps, or plays it, or has it rest.
   play({ by = 0 } = {}) {

@@ -2,6 +2,8 @@
 // without a checkout, but for fetch, which the app asks the person about first. The app runs four reads of an extension
 // at once, over all its pages, and takes 4 MB of what a program says: so the calls wait in line here, and what would be
 // too much is asked for in parts.
+import { spelled } from './hidden.js'
+
 const AT_ONCE = 3
 // The contents one call asks for, in bytes: a program takes a while to start, so there are few calls, and not so few
 // that one waits long for the first of them.
@@ -99,7 +101,7 @@ export class Git {
         const [, kind, name] = /^refs\/(heads|remotes|tags)\/(.+)$/.exec(full) ?? []
         const commit = tagged || at
         this.there.add(commit)
-        return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit, time: Number(time) || 0, about }
+        return { name, kind: { heads: 'branch', remotes: 'remote', tags: 'tag' }[kind], commit, time: Number(time) || 0, about: spelled(about) }
       })
       .filter((ref) => ref.name && !ref.name.endsWith('/HEAD'))
   }
@@ -247,7 +249,7 @@ export class Git {
       .filter(Boolean)
       .map((line) => {
         const [id, parent, time, who, about] = fields0(line)
-        return { commit: id, parent: parent.split(' ')[0] || null, time: Number(time) || 0, who, about }
+        return { commit: id, parent: parent.split(' ')[0] || null, time: Number(time) || 0, who: spelled(who), about: spelled(about) }
       })
   }
 

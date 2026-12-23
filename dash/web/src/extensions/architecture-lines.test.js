@@ -7,6 +7,8 @@ import { holds, piecesOf } from '../../../internal/extensions/builtin/architectu
 import { Inspector } from '../../../internal/extensions/builtin/architecture/view/inspector.js'
 import { MapView } from '../../../internal/extensions/builtin/architecture/view/map.js'
 import { Studio } from '../../../internal/extensions/builtin/architecture/view/studio.js'
+import { oddIn, spelled } from '../../../internal/extensions/builtin/architecture/read/hidden.js'
+import * as github from '../../../internal/extensions/builtin/github/hub/hidden.js'
 import { fakeBridge } from './fake-bridge.js'
 import { gitBridge, tinyRepo } from './git-bridge.js'
 
@@ -135,6 +137,40 @@ index 1..2 100644
     await code.open({ path: 'core/new.js' })
     expect(await shown()).toMatchObject({ same: 'It was core/old.js.' })
     expect(code.el.querySelector('fd-empty').getAttribute('heading')).toBe('The same lines as before')
+  })
+})
+
+describe('letters that do not show', () => {
+  const TURNED = 'if (isAdmin\u202e \u2066// only for them\u2069 \u2066) go()'
+  it('stand in a file by their numbers, and over it a word leads to the first', async () => {
+    const one = repo.commit({ 'core/pay.js': `\ufeffexport const a = 1\n${TURNED}\nconst p\u0430y = 'x'\n` }, 'Turned')
+    await compare(at.first, one)
+    await code.open({ path: 'core/pay.js' })
+    expect(await shown()).toMatchObject({ view: 'after', odd: { line: 2 } })
+    // The mark that begins the file is none of them.
+    expect(written()).toEqual(['1export const a = 1', '2if (isAdminU+202E U+2066// only for themU+2069 U+2066) go()', "3const p\u0430y = 'x'"])
+    const word = code.el.querySelector('.odds')
+    expect(word.textContent).toContain('Hidden letters stand here by their numbers: U+202E, U+2066, U+2069. Underlined ones only look like ours: \u0430.')
+    expect([...code.el.querySelectorAll('.l .odd')].map((odd) => [odd.localName, odd.title.split(':')[0]])).toEqual([...Array.from({ length: 4 }, () => ['abbr', 'It turns the letters around it']), ['u', 'U+0430, of another alphabet']])
+    word.querySelector('button').click()
+    expect(code.el.querySelector('[data-here] > i').textContent).toBe('2')
+  })
+  it('are told of a change where they stay or are new, not where they go', async () => {
+    const one = repo.commit({ 'core/odd.js': `const a = 1\nconst b = '\u200b'\n` }, 'One')
+    const two = repo.commit({ 'core/odd.js': `${TURNED}\nconst b = 2\n` }, 'Two')
+    await compare(one, two)
+    await code.open({ path: 'core/odd.js' })
+    expect(await shown()).toMatchObject({ view: 'diff', odd: { line: 1, words: expect.stringMatching(/by their numbers: U\+202E, U\+2066, U\+2069\.$/) } })
+    expect(written()).toContain("2−const b = 'U+200B'")
+    await compare(two, repo.commit({ 'core/odd.js': 'const a = 1\nconst b = 2\n' }, 'Three'))
+    await code.open({ path: 'core/odd.js' })
+    expect(await shown()).toMatchObject({ view: 'diff', odd: null })
+    expect(code.el.querySelector('.odds')).toBeNull()
+  })
+  it('are the same ones as on GitHub’s page', () => {
+    const lines = [TURNED, 'a\u200bb c\u200dd \u001b[8m a\rb', 'x\ufe00\ufe01 😀\ufe0f\ufe01', '👩\u200d💻 1\ufe0f\u20e3', 'const p\u0430y = \u202e1', 'Привет, мир', 'a line\r', 'a\u200b'.repeat(200)]
+    expect(lines.map(spelled)).toEqual(lines.map(github.spelled))
+    expect(lines.map(oddIn)).toEqual(lines.map(github.oddIn))
   })
 })
 

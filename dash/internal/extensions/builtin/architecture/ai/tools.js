@@ -12,7 +12,7 @@ import { doorsWords, flowWords, groupWords, insideRows, pastWords, reachWords, t
 import { noteKey } from '../map/told.js'
 import { bareOf, changeWords, digestWords, foundWords, linkWords, list, nameOf, overviewWords, partWords } from '../map/words.js'
 import { known } from '../view/pictures.js'
-import { compares, cut, nameOfAI, placeFor, quoted } from './answer.js'
+import { compares, cut, nameOfAI, placeFor, plainly, quoted } from './answer.js'
 import { atlasAt, comparisonOf, isSame, namedOf, nearIn, pairOf, partOf, restIn } from './ask.js'
 import { begins, endOf, feltFrom, feltOf, insideOf, lifeOf, meantBy, telling, wayFrom } from './code.js'
 import { seeingOf } from './see.js'
@@ -45,7 +45,7 @@ export function toolsOf(desks, { picture, shown }) {
     return [`The code goes against ${it} on ${many(count, 'line')}.`, ...rows].join('\n')
   }
 
-  return {
+  const tools = {
     ...seeingOf(desks, { picture, shown }),
 
     // ---- reading
@@ -360,4 +360,5 @@ export function toolsOf(desks, { picture, shown }) {
         return `Taken back: ${done.map(quoted).join(', ')}.`
       }),
   }
+  return Object.fromEntries(Object.entries(tools).map(([name, run]) => [name, plainly(run)]))
 }

@@ -6,6 +6,7 @@ import { nameOfThing, refOf } from '../map/names.js'
 import { layerOf } from '../map/rules.js'
 import { THINGS } from '../map/sorts.js'
 import { noteKey } from '../map/told.js'
+import { spelled } from '../read/hidden.js'
 import { plainPictureOf } from './pictures.js'
 import { plural } from './words.js'
 
@@ -55,7 +56,7 @@ export function aboutOf(studio) {
   return [mapOf(studio), ...picksOf(studio), roadOf(studio), flowOf(studio), reachOf(studio), lineOf(studio)]
     .filter(Boolean)
     .slice(0, ITEMS)
-    .map((item) => ({ ...item, id: item.id.slice(0, 120), title: item.title.slice(0, 80), text: item.text.slice(0, 1100) }))
+    .map((item) => ({ ...item, id: item.id.slice(0, 120), title: item.title.slice(0, 80), text: spelled(item.text).slice(0, 1100) }))
 }
 
 function mapOf({ compare, project, film, ref }) {

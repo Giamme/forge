@@ -1,4 +1,5 @@
 // names.js: what a part is called. People and the AI may have given it a name; else it is that of its folder or file.
+import { spelled } from '../read/hidden.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { fileOf } from './things.js'
 
@@ -19,6 +20,10 @@ const namesakes = (atlas) =>
     return out
   })
 
+// named keeps a name once it was made. A letter in it that does not show, or turns the others around, stands there by its
+// number: a file can't look like another one.
+const named = (atlas, key, make) => atlas.once(key, () => spelled(make()))
+
 // titleOf is a part's name in a sentence or a list, where nothing else says which folder it is in.
 export function titleOf(atlas, id) {
   if (id === '') return atlas.name || 'the project'
@@ -27,7 +32,7 @@ export function titleOf(atlas, id) {
 }
 // plainTitle is that name while nobody gave it one.
 function plainTitle(atlas, id) {
-  return atlas.once(`title ${id}`, () => {
+  return named(atlas, `title ${id}`, () => {
     const part = atlas.get(id)
     if (!part) return id
     if (part.outside) return part.name
@@ -48,7 +53,7 @@ export function labelOf(atlas, id) {
 }
 // plainLabel is that name while nobody gave it one.
 export function plainLabel(atlas, id) {
-  return atlas.once(`label ${id}`, () => {
+  return named(atlas, `label ${id}`, () => {
     const part = atlas.get(id)
     if (!part) return id
     if (part.outside) return part.name

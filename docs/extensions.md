@@ -939,6 +939,7 @@ small diff. Every step can be taken back, also after a restart of the app.
 as they are now. The list says it in words, "web now uses Storage, against a rule", first what goes against a rule or
 closes a circle. The map shows what is new in green and what is gone in red, before, after or both at once; `O`
 leaves only what changed. A file opens to its functions here too, with those marked that are new, gone or changed.
+Letters in the code that do not show, or turn the words around them, stand there by their numbers, as in `U+202E`.
 **Explain it** has the Architect write a note over the change, which stays with it, and **Copy as text** takes all of it
 along. With GitHub on, the menu of a comparison leads to the branch's pull request, or starts one with this text.
 

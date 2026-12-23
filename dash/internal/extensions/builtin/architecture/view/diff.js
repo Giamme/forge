@@ -19,7 +19,9 @@ export function piecesOf(path, text) {
       ;[old, now] = [Number(head[1]), Number(head[2])]
       out.push({ words: IMPORT.test(head[3]) ? '' : head[3].trim(), lines: (lines = []) })
     } else if (lines && line && line[0] !== '\\') {
-      const [was, words] = [{ '+': 'new', '-': 'gone' }[line[0]] ?? '', line.slice(1)]
+      const was = { '+': 'new', '-': 'gone' }[line[0]] ?? ''
+      // The mark that begins many a file is only told where it came or went.
+      const words = was || now > 1 ? line.slice(1) : line.slice(1).replace(/^\ufeff/, '')
       lines.push({ was, n: was === 'gone' ? old : now, words })
       if (was !== 'new') old++
       if (was !== 'gone') now++

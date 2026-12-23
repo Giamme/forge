@@ -114,6 +114,10 @@ describe('names', () => {
     expect(many(1, 'file')).toBe('1 file')
     expect(many(1240, 'file')).toBe('1,240 files')
   })
+  it('say by its number a letter that does not show or turns the others around, so that no file looks like another', () => {
+    const atlas = atlasOf({ ...SHOP, 'web/src/logo\u202egpj.ts': '' })
+    expect([titleOf(atlas, 'web/src/logo\u202egpj.ts'), labelOf(atlas, 'web/src/logo\u202egpj.ts')]).toEqual(['logo<U+202E>gpj.ts', 'logo<U+202E>gpj.ts'])
+  })
   it('says its name in fewer letters where a card has no room: without what those beside it begin with too', () => {
     const skills = new Atlas({ after: readProject({ 'skills/forge-design/a.js': '', 'skills/forge-design/b.js': '', 'skills/forge-review.py': '', 'skills/forge-voice.js': '', 'skills/plan.js': '', 'web/a-b.js': '', 'web/c.js': '' }), book: tidy({ parts: { 'skills/forge-voice.js': { title: 'What it says' } } }) })
     expect(['skills/forge-design', 'skills/forge-review.py', 'skills/plan.js', 'skills/forge-voice.js', 'web/a-b.js'].map((id) => briefly(skills, id))).toEqual([['…design'], ['forge-review', '…review'], ['plan'], [], ['a-b']])

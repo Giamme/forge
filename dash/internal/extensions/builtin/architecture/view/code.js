@@ -1,6 +1,7 @@
 // code.js: the lines behind what the map says, under it: a file as it was or is, or what changed in it, with the lines
-// one came for in view.
+// one came for in view. A letter that does not show, or turns the words around it, stands in them by its number.
 import { guard, html, nothing, render } from '../~kit/html.js'
+import { oddIn } from '../read/hidden.js'
 import { languageOf, LANGUAGES } from '../read/languages.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { holds, piecesOf } from './diff.js'
@@ -18,13 +19,38 @@ function inBlocks(lines, digits, draw) {
     return html`<pre style=${`--digits: ${digits}; contain-intrinsic-size: auto ${some.length * 18}px`}>${some.map((line, i) => draw(line, from + i))}</pre>`
   })
 }
-const inked = (line) => line.map(([words, what]) => (what ? html`<em data-ink=${what}>${words}</em>` : words))
+const inked = (line) => line.map(([words, what]) => (what ? html`<em data-ink=${what}>${seen(words)}</em>` : seen(words)))
+// seen is a piece of a line with what of it is not what it looks like.
+function seen(words) {
+  const out = []
+  let at = 0
+  for (const { from, to, name, about, alike } of oddIn(words)) {
+    out.push(words.slice(at, from), alike ? html`<u class="odd" title=${about}>${name}</u>` : html`<abbr class="odd" title=${about}>${name}</abbr>`)
+    at = to
+  }
+  return at ? [...out, words.slice(at)] : words
+}
+// The mark that begins many a file says only how its letters are written.
+const START = /^\ufeff/
+// oddOf says what hides in some lines, before one reads them: { words, line }, line being the first with such a letter.
+function oddOf(rows) {
+  const odd = rows.flatMap(({ n, words }) => oddIn(words).map((one) => ({ ...one, n })))
+  if (!odd.length) return null
+  const names = (some) => {
+    const all = [...new Set(some.map(({ name }) => name))]
+    return `${all.slice(0, 3).join(', ')}${all.length > 3 ? ` and ${all.length - 3} more` : ''}`
+  }
+  const [hidden, alike] = [odd.filter((one) => !one.alike), odd.filter((one) => one.alike)]
+  return { line: odd[0].n, words: [hidden.length && `Hidden letters stand here by their numbers: ${names(hidden)}.`, alike.length && `Underlined ones only look like ours: ${names(alike)}.`].filter(Boolean).join(' ') }
+}
 
 // rowsOf are the lines of a file, or of what changed in it, by their numbers: [{ n, words, gone }].
 const rowsOf = ({ view, text, pieces }) =>
   view === 'diff'
     ? pieces.flatMap(({ lines }) => lines.map(({ was, n, ink }) => ({ n, words: ink.map(([words]) => words).join(''), gone: was === 'gone' })))
     : text.split('\n').map((words, i) => ({ n: i + 1, words, gone: false }))
+// oddAt is what hides in what is open, of what stays or is new.
+const oddAt = (at) => (at.text === null ? null : oddOf(rowsOf(at).filter(({ gone }) => !gone)))
 // lineNow is where the line one came for is after the file was written again: the nearest one that says the same.
 function lineNow(then, now) {
   const { line, view, side } = then
@@ -106,7 +132,7 @@ export class Code {
         const state = got.view === 'before' ? compare.before : (compare?.after ?? studio.state)
         const path = got.view === 'before' ? (file?.before?.path ?? unmappedAt(atlas, at.path)?.from ?? at.path) : (file?.after?.path ?? at.path)
         const blob = state.all.get(path)?.blob
-        got.text = blob ? await desk.git.blob(blob) : ((await desk.git.now([path])).get(path) ?? null)
+        got.text = (blob ? await desk.git.blob(blob) : (await desk.git.now([path])).get(path))?.replace(START, '') ?? null
         if (got.text === null) got.problem = 'This file is not in that version, or is too large to show.'
         else if (got.text.includes('\0')) [got.text, got.problem] = [null, 'There is no text in this file to show.']
       }
@@ -115,7 +141,7 @@ export class Code {
     }
     if (this.at !== at || at.reading !== mine) return undefined
     const line = anew && at.line && at.view === got.view && got.text !== null && at.text !== null ? lineNow(at, got) : at.line
-    Object.assign(at, got, { line })
+    Object.assign(at, got, { line, odd: oddAt(got) })
     studio.draw()
     if (!anew) requestAnimationFrame(() => this.el.querySelector('[data-here]')?.scrollIntoView({ block: 'center' }))
     return undefined
@@ -139,10 +165,18 @@ export class Code {
           <button type="button" class="fd-tool" aria-label="Copy where it is" data-tip="Copy where it is" @click=${() => studio.copy(`${at.path}${at.line ? `:${at.line}` : ''}`)}><fd-icon name="copy" size="14"></fd-icon></button>
           <button type="button" class="fd-tool" aria-label="Close the code" data-tip="Close" data-keys="Escape" @click=${() => this.close()}><fd-icon name="x" size="15"></fd-icon></button>
         </header>
+        ${at.odd && !at.problem ? html`<p class="odds"><fd-icon name="warning" size="13"></fd-icon><span>${at.odd.words}</span><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => this.lead(at.odd.line)}>Show the first</button></p>` : nothing}
         ${at.problem ? html`<fd-empty heading="The file can’t be shown" description=${at.problem}></fd-empty>` : at.same ? html`<fd-empty heading="The same lines as before" description=${at.same}></fd-empty>` : at.text === null ? html`<p class="fd-caption pad">Reading …</p>` : this.lines(at)}`,
       this.el,
     )
     return undefined
+  }
+
+  // lead goes to a line of what is open.
+  lead(line) {
+    Object.assign(this.at, { line, side: 'after' })
+    this.draw()
+    this.el.querySelector('[data-here]')?.scrollIntoView({ block: 'center' })
   }
 
   // lines writes the file with its numbers, and marks the lines of what is picked.

@@ -21,7 +21,8 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows onl
 says of the architecture; its readers are in `lang/`, one file for a language or some that are alike. `manifests.js`
 reads the packages, `resolve.js` finds where an import leads, `outside.js` which system stands behind a package,
 `wires.js` who calls whose addresses, `pages.js` the addresses a framework takes from the names of files, and `papers.js`
-what a README says of the folders. `scan.js` puts it together: a *state*. `shares.js` gives every folder its share where
+what a README says of the folders. `hidden.js` knows the letters that do not show, for all that people and an AI are
+shown of the files. `scan.js` puts it together: a *state*. `shares.js` gives every folder its share where
 there are more files than are read. `keep.js` keeps what was read. The work goes on in threads of its own (`aside.js`,
 `worker.js`).
 

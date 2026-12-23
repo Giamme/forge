@@ -657,6 +657,42 @@ kbd {
 .code .l[data-here] {
   background: color-mix(in srgb, var(--fd-chart-1) 26%, transparent);
 }
+/* A letter that does not show, by its number, and one that only looks like another; over the lines a word of them. */
+.code .odd {
+  text-decoration: underline wavy var(--fd-lamp-amber);
+  text-underline-offset: 3px;
+}
+.code abbr.odd {
+  margin: 0 1px;
+  padding: 0 4px;
+  border: 1px solid var(--fd-warn-rule);
+  border-radius: 3px;
+  background: var(--fd-warn-wash);
+  color: var(--fd-warn-ink);
+  font-size: 10px;
+  font-weight: 600;
+  text-decoration: none;
+  unicode-bidi: isolate;
+}
+#code > .odds {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 3px 6px 3px var(--fd-space-3);
+  border-bottom: 1px solid var(--fd-rule);
+  color: var(--fd-ink);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+#code > .odds > fd-icon {
+  flex: none;
+  color: var(--fd-warn-ink);
+}
+#code > .odds > span {
+  flex: 1;
+  min-width: 0;
+}
 /* What changed in a file: the sign of a line stands between its number and its words. */
 .code .l > b {
   display: inline-block;
