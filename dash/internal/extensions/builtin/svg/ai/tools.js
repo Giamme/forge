@@ -11,8 +11,9 @@ import { CODES, sprite, svgIn } from '../doc/export.js'
 import { differs, joined, said as familySaid, traits } from '../doc/family.js'
 import { linesFor, styleOf, writtenAs } from '../doc/icon.js'
 import { folderOf, nameOf, spelling } from '../doc/library.js'
+import { isLocked, lockIn } from '../doc/lock.js'
 import { boxOf, grown, isShape, viewOf } from '../doc/measure.js'
-import { called } from '../doc/names.js'
+import { called, selectorOf } from '../doc/names.js'
 import { filesFor, foldersIn, keyOf, notesOf, remember, remembered, TARGETS, wordsFor } from '../doc/pack.js'
 import { placesOf } from '../doc/places.js'
 import { find as findIn } from '../doc/style.js'
@@ -44,6 +45,13 @@ const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\n… cu
 const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 const pathsOf = (entries) => entries.map((entry) => entry.path)
 // titleOf is what the drawing of a picture is called: as somebody said, or as the picture.
+// kept refuses a drawing in the place of another whose locked elements are not in it as they were.
+async function kept(library, entry, text) {
+  const had = await library.drawing(entry)
+  const lock = had.root && lockIn(had.root)
+  if (lock && !text.includes(had.source(lock))) throw new Error(`In ${entry.path} ${selectorOf(had, lock)} is locked: the user wants it left as it is. Nothing was drawn. Keep it in the new drawing as it stands there, change the others with change and arrange, or ask them to unlock it.`)
+}
+
 const titleOf = (from, said) => (said ?? from.name.replace(/\.\w+$/, '')).split('/').at(-1).replace(/\.svg$/i, '')
 const what = (drawings) => listed(drawings.map(({ name }) => name), 1)
 // keptAs is the file that a result was made into, while there is one.
@@ -309,6 +317,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
             text = asOthers(text, await setFor(bench, own))
           }
           const there = library.entry(`${own ? `${own}/` : ''}${plain}.svg`) ?? library.entries.find((entry) => entry.folder === own && entry.name === spelling(library.namesIn(own)).write(plain))
+          if (replace && there) await kept(library, there, text)
           files.push({ name: plain, text, folder: own, over: replace && there ? there.path : null })
         }
         return put(bench, folder, files, { as: request === undefined ? as : 'results', title: files.every((file) => file.over) ? `Draw ${what(files)} anew` : null, look, more: asked ? { about: asked.words, request } : {} })
@@ -415,12 +424,14 @@ export function toolsOf(desk, { picture, tracing, room }) {
           paintIn(to)
         }
         const met = new Set()
+        // What the user locked keeps its colours.
+        const loose = (color) => ({ ...color, uses: color.uses.filter(({ node }) => !isLocked(node)) })
         const own = (color) => {
           const one = colors.find(({ from }) => from === 'all' || colorKey(from) === color.key)
           if (one) met.add(one)
           return one
         }
-        const { changed } = await bench.act(did('Colour', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Colour', entries), by }, (draft) => draft.do((step, drawing) => colorsOf(drawing).forEach((color) => own(color) && recolor(step, color, own(color).to)))))
+        const { changed } = await bench.act(did('Colour', entries), (at, by) => acts.change(at, pathsOf(entries), { title: did('Colour', entries), by }, (draft) => draft.do((step, drawing) => colorsOf(drawing).map(loose).forEach((color) => color.uses.length && own(color) && recolor(step, color, own(color).to)))))
         if (!changed.length) {
           const there = [...new Set((await Promise.all(entries.slice(0, 40).map((entry) => bench.library.drawing(entry)))).flatMap((drawing) => colorsOf(drawing).map((color) => color.value)))]
           return `Nothing changed: no such colour is in ${entries.length === 1 ? 'it' : 'them'}. ${there.length ? `There ${there.length === 1 ? 'is' : 'are'} ${listed(there, 20)}.` : ''}`

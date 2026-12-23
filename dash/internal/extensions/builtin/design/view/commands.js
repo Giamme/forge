@@ -199,7 +199,7 @@ export function atSize(studio, frame, { title, width, height }) {
       showAll(studio, draft, id, frame)
       return id
     },
-    { pick: (id) => [{ frame: id }] },
+    { pick: (id) => [{ frame: id }], isSized: true },
   )
 }
 
@@ -344,8 +344,8 @@ export const COMMANDS = [
   { id: 'free', title: 'Lift out of the flow, or put back', icon: 'move', keys: 'Shift F', when: writes(on.movable), run: free },
   { id: 'forward', title: 'Bring forward', icon: 'bring-to-front', keys: 'Ctrl ]', when: writes(on.movable), run: (s) => order(s, 1) },
   { id: 'back', title: 'Send back', icon: 'send-to-back', keys: 'Ctrl [', when: writes(on.movable), run: (s) => order(s, -1) },
-  { id: 'front', title: 'Bring to the front', keys: 'Ctrl Shift ]', also: ']', when: writes(on.movable), run: (s) => order(s, 1, { far: true }) },
-  { id: 'bottom', title: 'Send to the back', keys: 'Ctrl Shift [', also: '[', when: writes(on.movable), run: (s) => order(s, -1, { far: true }) },
+  { id: 'front', title: 'Bring to the front', keys: ']', also: 'Ctrl Shift ]', when: writes(on.movable), run: (s) => order(s, 1, { far: true }) },
+  { id: 'bottom', title: 'Send to the back', keys: '[', also: 'Ctrl Shift [', when: writes(on.movable), run: (s) => order(s, -1, { far: true }) },
   { id: 'component', title: 'Make it a component', icon: 'diamond-plus', keys: 'Ctrl Alt K', when: writes(canMake), run: make },
   { id: 'original', title: 'Edit the component', icon: 'component', when: writes((s) => !!s.one && !!value(s.one.node, 'data-component')), run: (s) => edit(s, value(s.one.node, 'data-component'), s.one) },
   { id: 'hide', title: 'Hide or show', icon: 'eye-off', keys: 'Ctrl Shift H', when: writes(on.items), run: (s) => hide(s) },

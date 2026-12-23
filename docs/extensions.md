@@ -1048,9 +1048,10 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
-- **Check**: words that are hard to read or run together, what sticks out or is squeezed by its row, small targets, fields
-  with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is not, and what a merge left
-  to settle.
+- **Check**: words that are hard to read, run together or lie under something else, what sticks out or is squeezed by its
+  row, small targets, fields with no label, dead links, a typeface that nobody has, a copy that asks for a variant there is
+  not, and what a merge left to settle. What lies over a page for a reason, as a dialog, a menu or a bar along an edge does,
+  is left alone.
 - **Pictures**: any frame or element as a PNG, to save or to attach to a message.
 - **Room**: Ctrl \ puts the side panes away and brings them back. In a narrow panel, as with the chat open on a
   laptop, they give way by themselves, the left one first, and lie over the canvas when you ask for them.
@@ -1104,6 +1105,16 @@ leaves the rest of the file as it was. The code of the drawing stands
 beside it when you ask, and either can be changed. Every step can be taken back, over many files too, and also after a
 restart of the app. `?` lists the keys: they are the ones design tools share.
 
+A few of them save the most work:
+
+- A new shape takes the colour and the line you used last, or another one where nobody would see it on what it lies on.
+- `Ctrl D` puts a copy over what is picked. Move it, and the next `Ctrl D` goes as far on again: stripes, windows,
+  steps.
+- `Ctrl Alt C` and `Ctrl Alt V` take the style of one shape to others. A number key sets how much of it shows.
+- **Lock** a background (`Ctrl Shift L`, or its lock in the layers): the pointer goes past it, and an AI's tools leave
+  it alone until you unlock it. **What lies here**, under the right button, picks what lies under something else.
+- The colour picker has the drawing's own colours, then those of its folder and of the project.
+
 **Two at once**: the middle button on a drawing of the gallery, `Ctrl Enter` or **Open in a new tab** in its menu gives it
 a tab of its own. Drag the tab to a side and two drawings stand beside one another. The chat, and an AI that asks what is
 open, go by the one where you pressed something last.
@@ -1113,9 +1124,9 @@ or deleting it leaves the copies where they are. The pane beside the canvas says
 original, and detaches it, so that it follows that no more.
 
 **New drawings** come from a picture, from words, from a set of 2,199 line icons ([Lucide](https://lucide.dev)) in the
-style of the folder they go to, or from an empty page. **Bring in files** takes drawings you have elsewhere, many at
-once, and **A folder** a whole one with its folders. What could run code is taken out of them. Three can draw, and
-**What can draw** says what each is good for:
+style of the folder they go to, or from an empty page, which begins as large as the others of its folder. **Bring in
+files** takes drawings you have elsewhere, many at once, and **A folder** a whole one with its folders. What could run
+code is taken out of them. Three can draw, and **What can draw** says what each is good for:
 
 | | From | How |
 |---|---|---|
@@ -1581,7 +1592,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 
 | Element | What it is | Attributes | From a script | Events |
 |---|---|---|---|---|
-| `fd-lamp` | A state, with its word for a screen reader. Green is done, amber running, red failed; hollow means waiting on a person. | `label`: the word a screen reader says (default: the state's word); `state`: off, green, amber, red, hollow-green, hollow-amber, hollow-red or route |  |  |
+| `fd-lamp` | A state, with its word for a screen reader. Green is done, red failed, and amber beats: it is for what is at work now, and nothing else. Hollow red waits for a person, hollow amber is a remark or what stopped, off is still to come. | `decorative`: present where the words beside it say the same: a screen reader passes it by; `label`: the word a screen reader says (default: the state's word); `state`: off, green, amber, red, hollow-green, hollow-amber, hollow-red or route |  |  |
 | `fd-strip` | A run's tasks as a row of blocks, with their count for a screen reader. | `label`: what a screen reader says (default: the count and the states); `states`: the lamps' states, separated by spaces or commas |  |  |
 | `fd-plate` | The engraved name plate a panel's heading wears. |  |  |  |
 | `fd-readout` | A value that stands alone, with its label and unit. | `label`: what the value is; `unit`: its unit; `value`: the value |  |  |
@@ -1602,7 +1613,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-switch` | A switch with its words beside it. | `bare`: present to leave the words out; `checked`: present when it is on; `disabled`: present when it cannot be changed; `label`: what it turns on | `disabled`: true or false; `value`: true or false | `change`: detail {value}: it was turned |
 | `fd-select` | A small menu to pick one value from. | `disabled`: present when it cannot be changed; `label`: its accessible name; `placeholder`: shown when the value is none of the options (default Mixed); `value`: the picked value | `disabled`: true or false; `options`: [{value, title, group}]; `value`: the picked value | `change`: detail {value}: another was picked |
 | `fd-segmented` | A few choices side by side, as words or icons; the arrow keys move between them. | `clearable`: present when a second press picks none (the value is then null); `disabled`: present when it cannot be changed; `label`: its accessible name; `value`: the picked value | `disabled`: true or false; `options`: [{value, title, icon, keys}]; `value`: the picked value, or null | `change`: detail {value}: another was picked |
-| `fd-color` | A colour: a chip that opens a picker (shade, hue, opacity, the screen, the document's own colours) beside a field that takes any CSS colour, or a token by its name. | `clearable`: present when it may be empty; `disabled`: present when it cannot be changed; `label`: its accessible name; `placeholder`: shown when there is none (default None); Mixed says that several have not the same; `value`: a CSS colour, or var(--token) | `disabled`: true or false; `shows`: the colour a var(--token) stands for, by the function el.resolve; `swatches`: [{value, title, token, shows}]: the document's own colours, offered first; those with a token are listed with their names; `value`: the colour, or null | `change`: detail {value, token}: once, when it is done; `input`: detail {value}: while it moves |
+| `fd-color` | A colour: a chip that opens a picker (shade, hue, opacity, the screen, the document's own colours) beside a field that takes any CSS colour, or a token by its name. | `clearable`: present when it may be empty; `disabled`: present when it cannot be changed; `label`: its accessible name; `placeholder`: shown when there is none (default None); Mixed says that several have not the same; `value`: a CSS colour, or var(--token) | `disabled`: true or false; `shows`: the colour a var(--token) stands for, by the function el.resolve; `swatches`: [{value, title, token, shows, group}]: the document's own colours, offered first; those with a token are listed with their names, and those with a group stand under it, such as the colours of the others beside the document; `value`: the colour, or null | `change`: detail {value, token}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-ramp` | The colours of a gradient on a bar, for a page that imports ./~kit/ramp.js beside the kit: a stop is pulled along it, a press between two makes another, and the keys do the same. | `disabled`: present when it cannot be changed; `label`: its accessible name; `least`: how few stops may stay (2) | `at`: which of them is picked; `disabled`: true or false; `resolve`: what a stop's colour stands for, a var(--token) say: (color, stop) => a colour; `space`: how a browser mixes them, as CSS says it: in oklab; `stops`: [{at, color}], at from 0 to 1; whatever else one holds stays with it; `takeOut(i)`: takes a stop away: the one that is picked, unless another is named | `change`: detail {value, at}: the stops in their order, once, when it is done; those from before, and {back: true}, when Escape took it back; `input`: detail {value, at}: the stops, while one is pulled; `pick`: detail {value}: another stop was picked |
 | `fd-search` | A search field: Escape empties it. | `label`: its accessible name (default the placeholder); `placeholder`: shown when it is empty; `value`: the text | `value`: the text | `change`: detail {value}: Enter; `input`: detail {value}: the text changed |
 | `fd-progress` | How far something is. | `label`: what it is, for a screen reader; `value`: from 0 to 1; left out when it is not known |  |  |

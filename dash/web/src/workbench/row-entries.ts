@@ -12,7 +12,7 @@ import type { WorkbenchStore } from './store'
 function copy(text: string, what: string) {
   void copyText(text).then(
     () => toast.add({ title: `${what} copied`, description: text }),
-    () => toast.add({ title: `${what} was not copied`, description: text, data: { lamp: 'amber' } }),
+    () => toast.add({ title: `${what} was not copied`, description: text, data: { lamp: 'hollow-amber' } }),
   )
 }
 

@@ -84,7 +84,7 @@ function TaskCell({ row, summaries, where }: { row: TaskRow; summaries: boolean;
   const line = saysMore(id, task ? (summaries && task.summary?.sentence ? task.summary.sentence : task.title) : node?.title)
   return (
     <span ref={cell} className="@container relative flex min-w-0 items-center gap-2">
-      <Lamp state={state.lamp} label={state.word} />
+      <Lamp of={`${where.run} ${row.id}`} state={state.lamp} label={state.word} />
       {/* The name comes first. With less than eight letters of room the title wraps out of sight, as the cell is one line high. */}
       <span className="flex h-5 min-w-0 flex-1 flex-wrap items-baseline gap-x-2 overflow-hidden text-[13px] leading-5">
         <span className="max-w-full flex-none truncate font-mono text-ink-strong">{id}</span>

@@ -6,6 +6,7 @@ import { tidy } from '../../../internal/extensions/builtin/architecture/map/book
 import { changesOf, headline, placeOf, unmappedWords, wordsOf } from '../../../internal/extensions/builtin/architecture/map/compare.js'
 import { partsOf } from '../../../internal/extensions/builtin/architecture/map/sketch.js'
 import { grouped, markdownOf, noteKey, placesOf } from '../../../internal/extensions/builtin/architecture/map/told.js'
+import { lampOf } from '../../../internal/extensions/builtin/architecture/view/changes.js'
 import { readProject } from './read-project.js'
 
 const SHOP = {
@@ -250,5 +251,14 @@ Why it is so.
   it('has the parts a small picture shows', () => {
     expect(partsOf(atlas, changes).sort()).toEqual(['core', 'store', 'web'])
     expect(partsOf(atlas, changes, 2).sort()).toEqual(['core', 'store'])
+  })
+})
+
+describe('a run of forge in the list of what can be compared', () => {
+  it('has the lamp that the app gives it: amber is for one at work now', () => {
+    const run = (counts, more) => lampOf({ counts, task_count: 3, ...more })
+    expect([run({ RUNNING: 1, PENDING: 2 }), run({ MERGED: 3 }, { at_work: { command: 'verify', at: 1 } })]).toEqual(['amber', 'amber'])
+    expect([run({ PENDING: 3 }, { approval: 'waiting' }), run({ MERGED: 2, NEEDS_INPUT: 1 })]).toEqual(['hollow-red', 'hollow-red'])
+    expect([run({ MERGED: 2, FAIL: 1 }), run({ MERGED: 2, NOCHANGES: 1 }), run({ MERGED: 1, PENDING: 2 })]).toEqual(['red', 'green', 'hollow-amber'])
   })
 })

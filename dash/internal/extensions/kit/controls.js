@@ -970,7 +970,8 @@ define(
       const value = this.value
       return value ? (this.resolve?.(value) ?? value) : null
     }
-    // swatches are the document's own colours, offered first: {value, title, token}.
+    // swatches are the document's own colours, offered first: {value, title, token}. group is what some of them stand
+    // under, such as those of another document: they come one behind the other.
     set swatches(swatches) {
       this._swatches = swatches
     }
@@ -1125,7 +1126,13 @@ define(
         })
         return [row, title.toLowerCase()]
       })
-      list.append(...rows.map(([row]) => row))
+      let group
+      for (const [at, [row]] of rows.entries()) {
+        const { group: own } = swatches[at]
+        if (own && own !== group) list.append(Object.assign(make('small'), { textContent: own }))
+        group = own
+        list.append(row)
+      }
       if (named && rows.length > 8) {
         const find = make('fd-search', '', { placeholder: 'Find a colour' })
         find.addEventListener('input', ({ detail }) => {

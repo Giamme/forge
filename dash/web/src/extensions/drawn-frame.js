@@ -51,6 +51,7 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
     return { x, y, width: wide, height: high }
   }
   view.laid = (key) => elements(view.page.node(key)).map((node) => view.box(node.key)).filter(Boolean)
+  view.lines = (key) => [view.box(key)].filter(Boolean) // the words fill the box of what holds them
   const key = (name) => [...walk(view.page.root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
   return { view, key }
 }
@@ -63,7 +64,7 @@ export async function studioOf(pages, said = {}, files = {}) {
   const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {}, copy: async () => {} } })
   studio.board = board
   const viewOf = (id) => Object.assign(drawnFrame(board, id, said[id]).view, { reaches: () => studio.reachOf(id) })
-  studio.canvas = { el: document.createElement('div'), viewOf, usesOf: () => null, show() {} }
+  studio.canvas = { el: document.createElement('div'), viewOf, usesOf: () => null, stage: { place: null }, show() {}, look() {}, back() {} }
   const key = (name, frame = 'home') => [...walk(board.page(board.frame(frame).file).root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
   const pick = (names, frame = 'home') => studio.pick(names.map((name) => ({ frame, key: name && key(name, frame) })))
   const text = async (frame = 'home') => (await board.busy, project.text(`shop/${board.frame(frame).file}`))

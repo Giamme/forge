@@ -166,7 +166,7 @@ export class Gallery {
       on,
       theirs,
       ground: html`${item.kind === 'picture' ? html`<img src=${`${item.entry.href}?v=${item.entry.modified}`} alt="" loading="lazy" draggable="false" />` : html`<svg-look .what=${item.kind === 'take' ? { text: item.take.text, scheme } : { library, entry: item.entry, scheme }}></svg-look>`}
-        ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'amber'} data-tip=${wrong[0].say}></fd-lamp>` : nothing}
+        ${wrong.length ? html`<fd-lamp state=${wrong.some((one) => one.lamp === 'fail') ? 'red' : 'hollow-amber'} decorative data-tip=${wrong[0].say}></fd-lamp>` : nothing}
         ${item.kind === 'take' || theirs ? html`<fd-icon class="by" name=${BY[item.take?.engine]?.icon ?? 'sparkles'} size="12"></fd-icon>` : nothing}`,
       name: html`${item.kind === 'take' && this.studio.fileOf(item.take) ? html`<fd-icon name="check" size="11"></fd-icon>` : nothing}${item.name}`,
       label: `${item.name}${wrong.length ? `, ${wrong.length === 1 ? 'one problem' : `${wrong.length} problems`}` : ''}${theirs ? `, just changed by ${this.studio.theirs.told.by}` : ''}`,

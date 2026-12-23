@@ -1367,7 +1367,7 @@ svg-compare .says {
 }
 
 /* ---- dialogs */
-dialog.help {
+dialog:is(.ask, .help) {
   padding: 0;
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-panel);
@@ -1377,6 +1377,88 @@ dialog.help {
 }
 dialog::backdrop {
   background: var(--fd-scrim);
+}
+/* A new drawing. */
+.ask > form {
+  display: grid;
+  gap: 14px;
+  width: min(420px, calc(100vw - 48px));
+  padding: 14px 18px 18px;
+}
+.ask header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-right: -6px;
+}
+.ask h2 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 15px / 1.3 var(--fd-font-sans);
+}
+.ask .fd-props {
+  padding: 0;
+}
+.sizes {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+}
+.sizes > label {
+  position: relative;
+  display: grid;
+  grid-template-rows: 40px auto auto;
+  gap: 2px;
+  padding: 8px 4px;
+  place-items: center;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  color: var(--fd-ink-2);
+  font: 12px / 1.3 var(--fd-font-sans);
+  cursor: pointer;
+}
+.sizes input {
+  position: absolute;
+  opacity: 0;
+}
+.sizes .shape {
+  border: 1.5px solid var(--fd-muted);
+  border-radius: 3px;
+}
+.sizes b {
+  font-weight: 500;
+}
+.sizes small {
+  color: var(--fd-muted);
+  font: 10px / 1.3 var(--fd-font-mono);
+}
+.sizes > label:hover {
+  border-color: var(--fd-rule-2);
+}
+.sizes > label:has(:checked) {
+  border-color: var(--fd-route);
+  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+}
+.sizes > label:has(:checked) > .shape {
+  border-color: var(--fd-ink-strong);
+}
+.sizes > label:has(:focus-visible) {
+  outline: 2.5px solid var(--fd-route);
+  outline-offset: 1px;
+}
+.ask .tick {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--fd-ink);
+  font: 13px / 1.4 var(--fd-font-sans);
+}
+.ask .tick small {
+  display: block;
+  color: var(--fd-muted);
+  font-size: 12px;
 }
 .help > header {
   display: flex;

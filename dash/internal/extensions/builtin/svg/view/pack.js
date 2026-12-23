@@ -335,8 +335,8 @@ export class AppIcons {
     return html`<div class="fd-pane-head"><h2>${files.length} files</h2></div>
       <div class="fd-scroll">
         <div class="keys"><button type="button" class="fd-key" data-variant=${same ? nothing : 'primary'} data-tip="Make them, each where it belongs" data-keys="Ctrl Enter" ?disabled=${studio.locked} @click=${this.put}><fd-icon name="folder-input" size="14"></fd-icon>${same ? 'Make them again' : 'Put them into the project'}</button></div>
-        ${same ? html`<p class="fine"><fd-lamp state="green"></fd-lamp>They are in the project as they show here</p>` : old ? html`<p class="fine"><fd-lamp state="hollow-route"></fd-lamp>${old === files.length ? 'They take' : old === 1 ? 'One takes' : `${old} take`} the place of what is there. You can undo it.</p>` : nothing}
-        ${notesOf(source, plan, this.on.has('web') ? source.tab(plan).text : null).map((words) => html`<p class="fine"><fd-lamp state="amber"></fd-lamp>${words}</p>`)}
+        ${same ? html`<p class="fine"><fd-lamp state="green" decorative></fd-lamp>They are in the project as they show here</p>` : old ? html`<p class="fine"><fd-lamp state="off" decorative></fd-lamp>${old === files.length ? 'They take' : old === 1 ? 'One takes' : `${old} take`} the place of what is there. You can undo it.</p>` : nothing}
+        ${notesOf(source, plan, this.on.has('web') ? source.tab(plan).text : null).map((words) => html`<p class="fine"><fd-lamp state="hollow-amber" decorative></fd-lamp>${words}</p>`)}
         ${TARGETS.filter(({ id }) => this.on.has(id)).map(({ id, title }) => this.group(title, folders[id], files.filter(({ target }) => target === id), { there: same ? new Set() : there, sizes, move: () => this.elsewhere(id) }))}
         ${this.words.map((one) => this.word(one))}
         <section class="fd-section"><h3>What is left</h3><p class="fd-caption">These texts go into files that this page does not write. Copy them, or have a run put them where they belong.</p>

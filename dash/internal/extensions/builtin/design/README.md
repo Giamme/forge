@@ -79,6 +79,12 @@ follows is in `doc/framing.js`: a page that showed all of itself goes on doing s
 the component, whose size its edges set (`view/framing.js`). It starts so, too: as wide as its first copy, or as `aloneIn`
 says where it takes any width. That frame is only a look at the component: Delete puts it away, its name is the component's.
 
+The check (`view/check.js`) goes over a page as it is drawn, one frame at a time while nobody does anything, and measures each
+element once (`still` in `view/shows.js`). What is in the way of words is in `view/cover.js`: it asks which things are over the
+letters of a text, whether the browser paints them later (`turnsOf` has the order of CSS: layers, `z-index`, rows), and whether
+a point of the letters is really on them, with round corners, turns and what cuts them off. `isMeant` leaves alone what lies
+over a page for a reason.
+
 What holds a free thing where it is, its left, its right, both or the middle, is read from `left`, `right`, its size and its
 margins (`pinOf` in `doc/box.js`), as a person or an AI wrote them; `setPin` says another one so that the thing does not move,
 and `shift`, `resize` and `setSizing` keep it. `view/pins.js` has the two lists and the dashed lines.

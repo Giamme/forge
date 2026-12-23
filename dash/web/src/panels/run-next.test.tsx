@@ -50,6 +50,18 @@ describe('what comes next, on the run page', () => {
     expect(place()).toBeNull()
   })
 
+  it('says once which task asks: a question has its name under it, a decision has it in its title', async () => {
+    const waits = task({ id: 'receipt', status: 'PENDING', deps: ['cart'] })
+    const asks = (over: Partial<Task>) => runDetail({ tasks: [merged('prices'), task({ id: 'cart', ...over }), waits], task_count: 3 })
+    await next(asks({ status: 'NEEDS_DECISION', attempts_total: 8, attempt_cap: 8, decision: { reasons: ['cap'], text: null } }))
+    expect(within(place()!).getByText('cart used all of its 8 tries')).toBeInTheDocument()
+    expect(within(place()!).getByText('receipt waits for it.')).toBeInTheDocument()
+    expect(within(place()!).queryByText(/waits for your decision/)).toBeNull()
+    cleanup()
+    await next(asks({ status: 'NEEDS_INPUT', needs_input: 'Round down?' }))
+    expect(within(place()!).getByText('cart has a question. receipt waits for it.')).toBeInTheDocument()
+  })
+
   it('says that a pre-commit hook of the repository does not run on it', async () => {
     for (const [hooks, said] of [[['pre-commit', 'commit-msg'], true], [['commit-msg'], false], [undefined, false]] as const) {
       await next(done(), { ...LANDING, hooks })

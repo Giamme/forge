@@ -1,7 +1,7 @@
 // What stands side by side on a wide page and has no room for that on a phone: the check says so, and one press puts it one
 // under another there, while the wide page stays as it is. A phone's frame that is made anew has all of that done.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { narrowed, roomFor } from '../../../internal/extensions/builtin/design/doc/fitting.js'
+import { makeRoom, narrowed, roomFor } from '../../../internal/extensions/builtin/design/doc/fitting.js'
 import { checkFrame } from '../../../internal/extensions/builtin/design/view/check.js'
 import { giveWay } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { studioOf } from './drawn-frame.js'
@@ -152,6 +152,44 @@ describe('what else has too little room on a phone', () => {
     expect(one.mend.title).toBe('Put them in 2 columns')
     await it.board.change('x', 'You', (draft) => one.mend.work(draft, one.keys))
     expect(await it.text()).toMatch(/#cards \{\n +display: grid;\n +grid-template-columns: repeat\(2, 1fr\);\n +\}/)
+  })
+
+  it('three stay side by side with a little less room for each, rather than two and one', async () => {
+    const CARDS = `<section id="cards">${[...'abc'].map((id) => `<div id="${id}"><p>Tea</p></div>`).join('')}</section>`
+    lengths = Object.fromEntries([...'abc'].map((id) => [id, [384]]))
+    const said = async (room, style, css = '') => {
+      const boxes = { cards: [40, 0, room, 224], ...line(0, ...[...'abc'].map((id, i) => [id, 40 + i * 408, 384, 224])) }
+      const frames = FRAMES.map((frame) => (frame.id === 'home' ? frame : { ...frame, width: room + 80 }))
+      const { studio } = await studioOf({ home: [CARDS, css] }, { 'home-phone': { styles: { cards: { columnGap: '24px', ...style } }, boxes } }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames }) })
+      const view = studio.canvas.viewOf('home-phone')
+      return roomFor(view, [...view.page.keys.keys()].filter((key) => view.el(key)?.id === 'c')).map(({ how, n }) => [how, n].filter(Boolean).join(' '))
+    }
+    const row = { display: 'flex' }
+    const grid = { display: 'grid', gridTemplateColumns: '384px 384px 384px' }
+    expect(await said(754, row)).toEqual(['columns 3']) // 235 px each, where 240 would be enough
+    expect(await said(600, row)).toEqual(['columns 2'])
+    expect(await said(754, grid, '      #cards { grid-template-columns: repeat(3, 384px); }\n')).toEqual(['columns 3'])
+    // Columns that take what room there is, and have too little still, are to be fewer.
+    expect(await said(754, grid, '      #cards { grid-template-columns: repeat(3, 1fr); }\n')).toEqual(['columns 2'])
+  })
+
+  it('what stands in a column gets narrower with it, but for a picture that is as wide as its box', async () => {
+    const CARDS = `<section id="cards">${[...'abc'].map((id) => `<div id="${id}"><img id="i${id}" src="tea.png" /><p id="p${id}">Tea</p></div>`).join('')}</section>`
+    const given = HTMLElement.prototype.computedStyleMap
+    HTMLElement.prototype.computedStyleMap = function () {
+      return this.tagName === 'IMG' ? given.call(this).set('width', { value: 100, unit: 'percent' }) : given.call(this)
+    }
+    lengths = { ...Object.fromEntries([...'abc'].map((id) => [id, [384]])), pa: [300], pb: [200] }
+    const kids = [...'abc'].flatMap((id, i) => [[id, [40 + i * 408, 0, 384, 224]], [`i${id}`, [40 + i * 408, 0, 384, 100]], [`p${id}`, [40 + i * 408, 120, 300, 24]]])
+    const css = `      #cards { display: flex; gap: 24px; }\n${[...'abc'].map((id) => `      #${id} { width: 384px; }\n`).join('')}      #pa { width: 300px; }\n      #pb { width: 200px; }\n`
+    const frames = FRAMES.map((frame) => (frame.id === 'home' ? frame : { ...frame, width: 834 }))
+    const it = await studioOf({ home: [CARDS, css] }, { 'home-phone': { styles: { cards: { display: 'flex', columnGap: '24px' } }, boxes: { cards: [40, 0, 754, 224], ...Object.fromEntries(kids) } } }, { 'shop/board.json': JSON.stringify({ forge_design_board: 1, name: 'Shop', frames }) })
+    const view = it.studio.canvas.viewOf('home-phone')
+    await it.board.change('x', 'You', (draft) => makeRoom(draft, view, roomFor(view, [it.key('c')])[0]))
+    const said = (await it.text()).split('@media')[1]
+    expect(said).toMatch(/#cards \{\n +display: grid;\n +grid-template-columns: repeat\(3, 1fr\);/)
+    expect(said).toMatch(/#pa \{\n +width: auto;/) // 300 px, where there are 235
+    expect(said).not.toMatch(/#pb|#ia/)
   })
 
   it('what says that it is wider than the room there is takes that room, a picture in its shape', async () => {

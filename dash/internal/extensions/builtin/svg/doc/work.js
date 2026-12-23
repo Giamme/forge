@@ -1,10 +1,13 @@
 // work.js: the work on a drawing that takes a while with a large one. It takes a text and answers plain values, so that
 // it can be done in a thread of its own (aside.js): an element is its place in the file, counted from 0.
 import { check, told } from './check.js'
+import { colorsOf } from './colors.js'
 import { Drawing } from './drawing.js'
 import { traits } from './family.js'
 import { betterOn } from './inks.js'
 import { tidy as tidyUp } from './tidy.js'
+
+const COLORS = 12 // of a drawing, for others beside it to be painted in
 
 const placesOf = (drawing) => new Map([...drawing.elements.keys()].map((key, place) => [key, place]))
 
@@ -18,7 +21,7 @@ function spare(drawing) {
 }
 
 // look answers what the gallery and the checks say of a drawing: {traits, problems: [{id, lamp, say, title, at, nodes}],
-// better (the ground that more of it is seen on), spare (how much smaller it could be)}. only leaves out what takes longest.
+// better (the ground that more of it is seen on), colors: [{key, value}], those used most first, spare (how much smaller it could be)}. only leaves out what takes longest.
 export function look({ text, name, only = false }) {
   const drawing = new Drawing(text)
   const places = placesOf(drawing)
@@ -26,6 +29,7 @@ export function look({ text, name, only = false }) {
     traits: traits(drawing),
     problems: check(drawing, { name }).map((one) => ({ ...told(one), nodes: one.nodes.map((key) => places.get(key)) })),
     better: betterOn(drawing),
+    colors: colorsOf(drawing).slice(0, COLORS).map(({ key, value }) => ({ key, value })),
     ...(!only && { spare: spare(drawing) }),
   }
 }

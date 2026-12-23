@@ -59,7 +59,7 @@ export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onO
         )}
       >
         <span className="flex min-w-0 items-center gap-2">
-          <Lamp state={look.lamp} label={look.word} />
+          <Lamp of={run.key} state={look.lamp} label={look.word} />
           <span className={cn('min-w-0 flex-1 truncate text-[15px] leading-5 font-semibold', selected ? 'text-ink-strong' : 'text-ink')}>
             {runTitle(run)}
           </span>

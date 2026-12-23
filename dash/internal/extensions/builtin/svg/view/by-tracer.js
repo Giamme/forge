@@ -146,8 +146,8 @@ export class ByTracer {
   // strip says over the picture how far it is.
   strip() {
     const { busy, wrong, result } = this
-    if (wrong) return html`<div class="strip" role="alert"><fd-lamp state="red"></fd-lamp><span>${wrong}</span></div>`
-    if (!busy && result && !result.shapes) return html`<div class="strip" role="status"><fd-lamp state="amber"></fd-lamp><span>It found nothing to draw in this picture</span></div>`
+    if (wrong) return html`<div class="strip" role="alert"><fd-lamp state="red" decorative></fd-lamp><span>${wrong}</span></div>`
+    if (!busy && result && !result.shapes) return html`<div class="strip" role="status"><fd-lamp state="hollow-amber" decorative></fd-lamp><span>It found nothing to draw in this picture</span></div>`
     return busy ? html`<div class="strip" data-late role="status"><fd-progress value=${busy.share || nothing} label="How far it is"></fd-progress><span>${busy.stage}</span></div>` : nothing
   }
 

@@ -4,7 +4,7 @@ import { value } from '../../../internal/extensions/builtin/design/doc/markup.js
 import { target } from '../../../internal/extensions/builtin/design/view/adding.js'
 import { copy, paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
 import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, press, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
-import { Canvas, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { Canvas, roomBeside, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
 
@@ -400,6 +400,18 @@ describe('far out', () => {
     const at = (id, x, y) => ({ id, x, y, width: 100, height: 50 })
     const frames = [at('a', 0, 0), at('b', 90, 70), at('c', 300, 70), at('d', 0, 160), at('over', 10, 180)]
     expect(frames.map((frame) => roomOver(frames, frame))).toEqual([Infinity, 20, Infinity, 40, 0])
+  })
+  it('the name of a small frame may go on beside it, up to the next frame there', () => {
+    const at = (id, x, y) => ({ id, x, y, width: 30, height: 50 })
+    const frames = [at('a', 0, 0), at('b', 200, 90), at('c', 300, 400), at('d', -50, 20)]
+    expect(frames.map((frame) => roomBeside(frames, frame))).toEqual([200, Infinity, Infinity, 50])
+  })
+  it('what somebody goes to work on comes near, to its own size at most, and stays as it is where it is near', () => {
+    const went = []
+    const stage = { at: { zoom: 0.3 }, seen: () => ({ x: 0, y: 0, width: 1200 / stage.at.zoom, height: 900 / stage.at.zoom }), fit: ({ width }) => went.push(['fit', width]), show: ({ width }) => went.push(['show', width]) }
+    const canvas = Object.assign(Object.create(Canvas.prototype), { studio: on.studio, stage, viewOf: () => null })
+    for (const zoom of [0.3, 0.9, 1, 2]) canvas.look({ frame: 'home', key: null }, (stage.at.zoom = zoom))
+    expect(went).toEqual([['fit', 400], ['show', 400], ['show', 400], ['show', 400]])
   })
 })
 

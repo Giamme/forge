@@ -36,6 +36,11 @@ What holds it together:
   own numbers: what is done to where it is, is done to a `<g>` around it (`held.js`), and once it is deleted its copies
   find it in the `<defs>`. What is painted, cut or dashed in a way that its numbers do not carry along takes a transform
   (`tied` in `edit.js`). A group that says something its elements cannot say themselves stays one around them.
+- **A new shape asks no question** (`brush.js`). It is painted as what was painted or picked last, else as most of the
+  drawing is, and never in the colour of what it begins on while the drawing has another. The first line of a drawing is
+  as wide as its page asks for, with the ends of those beside it. What a page says of its lines, as an icon does, holds.
+- **What is locked is locked in the file**, by the attribute `data-locked` (`lock.js`), as in Design. The pointer and the
+  keys go past it, the AI's tools refuse to touch it, and what is copied or made of a drawing goes without.
 - **A hand and an AI can be at the same drawing.** What the AI writes waits while a hand holds something (`Doc.hand`),
   and a field that is being typed in keeps its words (`typing` of the kit; `live` only where each key is written).
 - **On the wall a drawing is a picture**: an `<img>` runs and loads nothing. **On the canvas its elements stand in the

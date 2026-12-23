@@ -9,6 +9,7 @@ import { moveIn } from '../doc/looks.js'
 import { classes, elements, inside, isText, takes, texts, value, walk } from '../doc/markup.js'
 import { replaceWords, wordsOn } from '../doc/replace.js'
 import { sheetOf } from '../doc/sizes.js'
+import { clip } from '../doc/text.js'
 import { hide, isHidden, lock } from './commands.js'
 import { call, callFrame } from './copies.js'
 import { carry } from './gestures.js'
@@ -21,6 +22,7 @@ export function iconOf(view, page, node) {
   if (ICONS[node.tag]) return ICONS[node.tag]
   if (/^h[1-6]$/.test(node.tag)) return 'heading'
   if (isText(page.text, node)) return 'type'
+  if (kindOf(node) === 'Ellipse') return 'circle'
   const flow = flowOf(view, node.key)
   return flow.kind === 'grid' ? 'layout-grid' : flow.kind === 'flex' ? (flow.along === 'x' ? 'columns' : 'rows') : 'square'
 }
@@ -34,7 +36,6 @@ function hintOf(page, node) {
   return ''
 }
 
-const clip = (words, most = 24) => (words.length > most ? `${words.slice(0, most - 1).trimEnd()}…` : words)
 const idOf = ({ frame, key }) => (key ? `${frame} ${key}` : frame)
 const itemOf = (id) => {
   const at = id.indexOf(' ')
@@ -123,7 +124,7 @@ export class Layers {
     if (!to || from === to) return undefined
     this.find = to
     this.instead = ''
-    return studio.attempt(() => studio.act(`Say “${clip(to)}” instead of “${clip(from)}”`, (draft) => void replaceWords(draft, from, to)))
+    return studio.attempt(() => studio.act(`Say “${clip(to, 24)}” instead of “${clip(from, 24)}”`, (draft) => void replaceWords(draft, from, to)))
   }
 
   // edit has the name of an item typed in its row.

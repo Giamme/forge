@@ -138,12 +138,13 @@ export class Points {
     return shape ? [...this.on].map(spot).filter(({ run, at }) => shape.runs[run]?.points[at]) : []
   }
 
-  // places are the picked points in the drawing's own coordinates.
+  // places are the picked points in the drawing's own coordinates. While a hand pulls it, a point that comes to lie on the
+  // one beside it is one with that.
   places() {
     const shape = this.shape(this.studio.doc?.shown)
     if (!shape) return []
-    return this.picked.map(({ run, at }) => {
-      const point = shape.runs[run].points[at]
+    const shown = this.picked.map(({ run, at }) => shape.runs[run]?.points[at]).filter(Boolean)
+    return shown.map((point) => {
       const [x, y] = apply(shape.m, [point.x, point.y])
       return { x, y }
     })

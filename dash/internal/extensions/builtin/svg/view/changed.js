@@ -10,7 +10,7 @@ import { isShape, viewOf } from '../doc/measure.js'
 import { changesOf, HOW, textsOf } from '../doc/run.js'
 import { shows } from './colors.js'
 import { Compared } from './compared.js'
-import { both, inSizes } from './looks.js'
+import { both, grave, inSizes } from './looks.js'
 import { COLORS, marksOf, SAME } from './marks.js'
 import { exportMenu } from './menu.js'
 import { soon } from './soon.js'
@@ -337,7 +337,7 @@ export class Changed {
     const same = ({ id, say }) => `${id} ${say.replace(/[\d.,]+/g, '#')}` // but for how many, or how much
     const only = (list, others) => list.filter((each) => !others.some((other) => same(other) === same(each)))
     const [fresh, mended] = [only(is, was), before ? only(was, is) : []]
-    const list = (title, problems, lamp) => (problems.length ? html`<section class="fd-section"><h3>${title}</h3><ul class="problems">${problems.map((each) => html`<li><fd-lamp state=${lamp(each)}></fd-lamp><div><p>${each.say}</p></div></li>`)}</ul></section>` : nothing)
-    return html`${list(before ? 'New problems' : 'To look at', fresh, ({ lamp }) => ({ fail: 'red', warn: 'amber' })[lamp] ?? 'hollow-route')}${list('No longer a problem', mended, () => 'green')}`
+    const list = (title, problems, lamp) => (problems.length ? html`<section class="fd-section"><h3>${title}</h3><ul class="problems">${problems.map((each) => html`<li>${lamp(each)}<div><p>${each.say}</p></div></li>`)}</ul></section>` : nothing)
+    return html`${list(before ? 'New problems' : 'To look at', fresh, grave)}${list('No longer a problem', mended, () => html`<fd-lamp state="green" decorative></fd-lamp>`)}`
   }
 }
