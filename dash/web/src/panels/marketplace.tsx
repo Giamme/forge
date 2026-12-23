@@ -1,7 +1,7 @@
-// The Marketplace (G5, board 9): forge's six harnesses, installed or not. A well for each: what it is
-// best at, who makes it and under which licence, how many of forge's models run on it and its efforts,
-// and Manage or Install (both show it in This harness, where the exact lines are). Below, side by side,
-// what each does with forge. Every claim links to the page it was read from (the app's catalogue,
+// The Marketplace (G5, board 9): forge's six harnesses, installed or not. A card for each, as the skills have: what it
+// is best at, who makes it and under which licence, how many of forge's models run on it and its efforts, and Manage or
+// Install (both show it in This harness, where the exact lines are, as a press anywhere on the card does). Below, side
+// by side, what each does with forge. Every claim links to the page it was read from (the app's catalogue,
 // internal/harness/catalogue.json).
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
@@ -75,11 +75,11 @@ export default function MarketplacePanel(_props: PanelProps) {
             <EmptyDescription>All six of forge's harnesses are on this machine. All shows them.</EmptyDescription>
           </Empty>
         ) : (
-          <div role="list" aria-label="Harnesses" className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] border-b border-rule">
+          <ul aria-label="Harnesses" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-2.5 p-3">
             {shown.map((entry) => (
-              <Well key={entry.id} entry={entry} found={foundOf(entry.id)} picked={entry.id === picked} onShow={() => show(entry.id)} />
+              <Card key={entry.id} entry={entry} found={foundOf(entry.id)} picked={entry.id === picked} onShow={() => show(entry.id)} />
             ))}
-          </div>
+          </ul>
         )}
         {entries.length > 0 && <SideBySide entries={entries} />}
       </div>
@@ -87,47 +87,44 @@ export default function MarketplacePanel(_props: PanelProps) {
   )
 }
 
-function Well({ entry, found, picked, onShow }: { entry: CatalogueEntry; found?: Found; picked: boolean; onShow: () => void }) {
+function Card({ entry, found, picked, onShow }: { entry: CatalogueEntry; found?: Found; picked: boolean; onShow: () => void }) {
   const installed = !!found && found.state !== 'missing'
   const models = found?.models?.length ?? 0
   return (
-    <div
-      role="listitem"
+    <li
       aria-label={entry.id}
       data-harness={entry.id}
-      className={cn(
-        'flex min-w-0 flex-col gap-2 border-r border-b border-rule px-3.5 py-3 [margin:0_-1px_-1px_0]',
-        picked && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-route)]',
-      )}
+      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 hover:bg-key', picked ? 'border-route bg-key' : 'border-rule')}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-key-small items-center gap-2">
         {found ? <HarnessLamp found={found} /> : <Lamp state="off" label="not looked for yet" />}
-        <span className="font-display text-[17px] font-bold text-ink-strong">{entry.id}</span>
-        <span className="flex-1" />
-        <span className="mono-meta text-muted-foreground">{installed ? (found?.version ?? 'installed') : 'not installed'}</span>
-      </div>
-      <p className="m-0 text-body text-ink">
-        {entry.pitch.text} <Source href={entry.pitch.source} className="mono-meta" />
-      </p>
-      <p className="m-0 mono-meta text-muted-foreground">
-        <Source href={entry.maker.source}>{entry.maker.text}</Source> · <Source href={entry.licence.source}>{entry.licence.text}</Source>
-      </p>
-      <div className="flex items-baseline gap-3.5 mono-meta">
-        <span>
-          <span className="text-[18px] font-semibold text-ink-strong">{models}</span>{' '}
-          <span className="text-muted-foreground">{models === 1 ? 'model' : 'models'}</span>
-        </span>
-        <span className="text-muted-foreground">
-          effort <Source href={entry.efforts.source}>{entry.efforts.text}</Source>
-        </span>
-      </div>
-      <span className="flex-1" />
-      <div>
-        <Button size="sm" variant={installed ? 'outline' : 'default'} aria-label={`${installed ? 'Manage' : 'Install'} ${entry.id}`} onClick={onShow}>
+        <button type="button" aria-pressed={picked} onClick={onShow} className="cursor-pointer rounded-small text-left text-[14px] font-semibold text-ink-strong after:absolute after:inset-0">
+          {entry.id}
+        </button>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{installed ? (found?.version ?? 'installed') : 'not installed'}</span>
+        <Button size="sm" variant="outline" aria-label={`${installed ? 'Manage' : 'Install'} ${entry.id}`} onClick={onShow} className="relative z-10 flex-none">
           {installed ? 'Manage' : 'Install'}
         </Button>
       </div>
-    </div>
+      <p className="m-0 text-body text-pretty text-ink">
+        {entry.pitch.text} <Source href={entry.pitch.source} className="relative z-10 mono-meta" />
+      </p>
+      <p className="m-0 mono-meta text-muted-foreground">
+        <Source href={entry.maker.source} className="relative z-10">
+          {entry.maker.text}
+        </Source>{' '}
+        ·{' '}
+        <Source href={entry.licence.source} className="relative z-10">
+          {entry.licence.text}
+        </Source>
+      </p>
+      <p className="m-0 mt-auto pt-0.5 mono-meta text-muted-foreground">
+        <span className="font-medium text-ink-strong">{models}</span> {models === 1 ? 'model' : 'models'} · effort{' '}
+        <Source href={entry.efforts.source} className="relative z-10">
+          {entry.efforts.text}
+        </Source>
+      </p>
+    </li>
   )
 }
 
