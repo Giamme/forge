@@ -39,7 +39,13 @@ type IndexEntry struct {
 	Commit      string          `json:"commit,omitempty"`
 	Updated     string          `json:"updated,omitempty"`
 	Permissions json.RawMessage `json:"permissions,omitempty"`
-	Changes     []string        `json:"changes,omitempty"`
+	// What its manifest asks for beside the permissions: capabilities, the actions that change something, how many
+	// tools it has for AIs, the models it runs and the programs it talks to on the user's computer.
+	Capabilities []string       `json:"capabilities,omitempty"`
+	Changes      []string       `json:"changes,omitempty"`
+	Tools        int            `json:"tools,omitempty"`
+	Models       []IndexModel   `json:"models,omitempty"`
+	Local        []IndexProgram `json:"local,omitempty"`
 	// Installed is the key of the extension of the extensions folder with this id. Current says it is
 	// the index's own at the commit the index pins now, and Elsewhere that it did not come from the index.
 	Installed string `json:"installed,omitempty"`
@@ -53,6 +59,29 @@ func (entry IndexEntry) Place() string {
 		return entry.Repo
 	}
 	return entry.Repo + "/" + entry.Path
+}
+
+// IndexModel is a model an extension of the index runs on the user's computer: whose it is, and what the app fetches
+// for it once the user asks (Size is 0 for one that ships in the extension's folder).
+type IndexModel struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	About   string   `json:"about,omitempty"`
+	License string   `json:"license"`
+	Size    int64    `json:"size"`
+	Hosts   []string `json:"hosts"`
+	Home    string   `json:"home,omitempty"`
+	Needs   []string `json:"needs,omitempty"`
+	Memory  int      `json:"memory,omitempty"` // MB
+}
+
+// IndexProgram is a program of the user's computer an extension of the index talks to while it runs.
+type IndexProgram struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	About    string `json:"about,omitempty"`
+	Port     int    `json:"port"`
+	Optional bool   `json:"optional,omitempty"`
 }
 
 // Index is the index as the app lists it.

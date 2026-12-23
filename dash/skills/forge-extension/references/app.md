@@ -70,7 +70,9 @@ A picture goes along as a file: put it in `~own` (capability `own-files`) and na
 - A first run with an empty folder says what to do, with the key that does it.
 - A file written by someone else shows within a second. A broken one is named, and the rest still works.
 - Another project is picked while it is open: what was open and its history go.
-- A long name, a thousand items, a window 900 pixels wide.
+- A long name, a thousand items, a window 900 pixels wide. `content-visibility: auto` on the rows makes a long list
+  fast. Then no `:has()` may ask about such a row: Chrome loses one that is moved before it was drawn. Use
+  `:focus-within`, or an attribute that the page sets.
 - Every key has a tooltip with its shortcut (`data-tip`, `data-keys`). Ctrl K and the app's own shortcuts still
   work: handle only the keys you use, and call `preventDefault` only on those.
 - Nothing moves by itself, but for work the person asked for.

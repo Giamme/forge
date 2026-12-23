@@ -224,10 +224,10 @@ describe('the sounds of lines', () => {
 
   it('give their room back, the one used longest ago first', async () => {
     const engine = slow()
-    const sounds = new Sounds(engine)
+    const sounds = new Sounds(engine, { room: 45 * 2400 })
     for (const text of ['a', 'b', 'c']) {
       sounds.want([line(text)])
-      engine.asked.at(-1).piece(20 * 60 * 24000)
+      engine.asked.at(-1).piece(20 * 2400)
       engine.asked.at(-1).done()
       await later()
     }

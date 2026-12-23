@@ -10,9 +10,11 @@ const ROOM = 45 * 60 * RATE // samples kept: 45 minutes, or 130 MB
 // A Sound is {key, pieces: [{samples, marks, from, seconds}], shape: [one number for each 20 ms], seconds, done, wrong}:
 // a piece for each sentence, from the first one that is there.
 export class Sounds {
-  // tell is told of a sound whenever more of it is there. words answers how the project says its words.
-  constructor(engine, { tell = () => {}, words = () => ({}) } = {}) {
+  // tell is told of a sound whenever more of it is there. words answers how the project says its words. room is how many
+  // samples are kept.
+  constructor(engine, { tell = () => {}, words = () => ({}), room = ROOM } = {}) {
     this.engine = engine
+    this.room = room
     this.tell = tell
     this.words = words
     this.all = new Map() // key -> Sound, the one used last at the end
@@ -121,7 +123,7 @@ export class Sounds {
     const size = ({ pieces }) => pieces.reduce((n, { samples }) => n + samples.length, 0)
     let all = [...this.all.values()].reduce((n, sound) => n + size(sound), 0)
     for (const [key, sound] of this.all) {
-      if (all <= ROOM) break
+      if (all <= this.room) break
       if (this.wanted.some((one) => one.key === key)) continue
       all -= size(sound)
       this.all.delete(key)

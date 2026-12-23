@@ -284,10 +284,37 @@ export interface IndexEntry {
   commit: string
   updated?: string
   permissions?: Permissions | null
+  capabilities?: string[]
   changes?: string[]
+  tools?: number // how many tools it has for AIs
+  models?: IndexModel[]
+  local?: IndexProgram[]
   installed?: string // the key of the installed extension with this id
   current?: boolean // that one is the index's, at the commit the index pins now
   elsewhere?: boolean // that one did not come from the index
+}
+
+// A model an extension of the index runs on the user's computer: whose it is, and what the app fetches for it once the
+// user asks (nothing, when it ships in the extension's folder).
+export interface IndexModel {
+  id: string
+  title: string
+  about?: string
+  license: string
+  size: number
+  hosts: string[]
+  home?: string
+  needs?: string[]
+  memory?: number // MB
+}
+
+// A program of the user's computer it talks to while that runs.
+export interface IndexProgram {
+  id: string
+  title: string
+  about?: string
+  port: number
+  optional?: boolean
 }
 
 export interface ExtensionIndex {
