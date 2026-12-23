@@ -57,7 +57,8 @@ These hold for every extension, built in or not:
   permission, program, host, folder or action, or for a new call to a program on your computer, the
   extension stays off until you accept a card that shows only the difference.
 - **An extension a repository carries** (in its `.forge/extensions` folder) is offered when that
-  project is picked, never turned on: cloning a repository never runs its code.
+  project is picked, never turned on: cloning a repository never runs its code. What it keeps, and a
+  token you type for it, is for that clone alone: another repository's extension with the same id has none of it.
 
 ## The built-in extensions
 
