@@ -320,12 +320,29 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case s.checks(recorder, r):
 		s.mux.ServeHTTP(recorder, r)
+		takeRest(w, r)
 	}
 	if s.opts.LogRequests {
 		// The path only: the query can hold the token, and the cookie is never logged.
 		s.opts.Logger.Printf("%s %s %d %s", r.Method, r.URL.Path, recorder.status, time.Since(start).Round(time.Millisecond))
 	}
 }
+
+// takeRest reads what a handler left of a request that was too large for it, before the answer goes out. A sender that is
+// cut off while it still writes hears of a broken connection, on Windows above all, and not what was wrong.
+func takeRest(w http.ResponseWriter, r *http.Request) {
+	if r.Body == nil || r.Body == http.NoBody || isWebsocket(r) {
+		return
+	}
+	// The next request on the connection gets a time of its own from the server.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(restWait))
+	_, _ = io.CopyN(io.Discard, r.Body, restMost)
+}
+
+const (
+	restMost = 64 << 20
+	restWait = 5 * time.Second
+)
 
 // checks runs every guard in order and answers the request itself when one refuses it:
 //
