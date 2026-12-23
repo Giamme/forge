@@ -110,8 +110,8 @@
                 },
                 {
                   "name": "Right hand", "shape": "torus", "radius": 0.0125, "tube": 0.0056, "arc": 270,
-                  "position": [0, -0.0605, 0],
-                  "rotation": [90, 0, 0], "material": "accent"
+                  "position": [0, -0.0655, 0],
+                  "rotation": [-90, 0, 0], "material": "accent"
                 }
               ]
             }
@@ -137,8 +137,8 @@
                 },
                 {
                   "name": "Left hand", "shape": "torus", "radius": 0.0125, "tube": 0.0056, "arc": 270,
-                  "position": [0, -0.0605, 0],
-                  "rotation": [90, 0, 0], "material": "accent"
+                  "position": [0, -0.0655, 0],
+                  "rotation": [-90, 0, 0], "material": "accent"
                 }
               ]
             }

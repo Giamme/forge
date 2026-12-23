@@ -88,7 +88,7 @@ export class Thumbs {
     const { studio } = this
     const { painter } = studio.stage
     const builder = new Builder({ join: (tree, of) => studio.bench.join(tree, of.materials), load: (path, part) => studio.shelf.load(path, part) })
-    await builder.ready(scene)
+    await Promise.all([builder.ready(scene), studio.stage.pictures.ready(scene)])
     const world = new World(builder, { patch: painter.patch, picture: (map) => studio.stage.pictures.texture(map) })
     try {
       world.show(scene, { mode: 'material' })

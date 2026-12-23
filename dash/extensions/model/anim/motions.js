@@ -153,4 +153,8 @@ export function motionFor(kind, object, { length = 2, axis, amount, count } = {}
   return motion.make(object, { length, axis: axis ?? motion.axis, amount: amount ?? motion.amount, count: Math.max(1, Math.round(count ?? motion.count)) })
 }
 
+// amountFor is how far a ready movement goes for something of a size [x, y, z]: what goes some metres goes as far as
+// fits what moves.
+export const amountFor = (kind, size) => MOTIONS[kind].amount * (MOTIONS[kind].unit === 'metres' ? Math.max(0.001, ...size) : 1)
+
 export const shift = (keys, by) => keys.map(([time, value, ...rest]) => [time, add(value, by), ...rest])

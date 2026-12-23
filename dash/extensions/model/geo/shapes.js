@@ -555,7 +555,7 @@ export const SHAPES = {
     fields: {
       profile: { kind: 'profile', of: [[0.3, 0], [0.4, 0.3], [0.2, 0.7], [0.25, 0.8]], about: 'its outline from below to above, each point [out from the middle, up]; it is closed to the middle at both ends, and one that ends where it began is a ring' }, // prettier-ignore
       smooth: { kind: 'flag', of: false, about: 'draws a smooth curve through the points' },
-      wall: { kind: 'length', of: 0, about: 'the thickness of its wall, which leaves it open at the top like a glass' },
+      wall: { kind: 'length', of: 0, about: 'the thickness of its wall, which leaves it open at the top like a glass; it has a floor where its profile begins in the middle, at [0, …], and none where it begins further out, like a lampshade' },
       sides,
       arc,
       bevel: bevel(),

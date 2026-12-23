@@ -1,6 +1,6 @@
 // eye.js: from where a scene is seen: round a point, at some distance, turned by two angles. The named views, how a
 // box fills the picture, and the way from one view to another.
-import { RAD, boxCentre, boxOf, boxSize, clamp, dot, isNothing } from '../geo/vec.js'
+import { RAD, boxCentre, boxOf, boxSize, clamp, dot, isNothing, partsOf, spin } from '../geo/vec.js'
 import { OrthographicCamera, PerspectiveCamera } from '../vendor/three.js'
 
 // A view is { turn, lift }: degrees round the scene, 0 from the front and 90 from the right, and degrees above it.
@@ -122,3 +122,11 @@ export function nearestView({ turn, lift }) {
 }
 
 export const turned = (state, byTurn, byLift) => ({ ...state, turn: round(state.turn + byTurn), lift: clamp(state.lift + byLift, -90, 90) })
+
+// seenBy is the view of a camera that stands somewhere in the scene, as a state of the eye. far is how far away the
+// point is that it turns about.
+export function seenBy(matrix, { fov }, far) {
+  const { position, turn } = partsOf(matrix)
+  const to = spin(turn, [0, 0, -1])
+  return { target: position.map((n, k) => n + to[k] * far), far, fov, flat: false, turn: round(Math.atan2(-to[0], -to[2]) / RAD), lift: Math.asin(clamp(-to[1], -1, 1)) / RAD }
+}

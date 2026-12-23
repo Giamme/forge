@@ -316,7 +316,7 @@
   justify-items: center;
 }
 #app[data-place="edit"] #told {
-  bottom: 54px;
+  bottom: calc(var(--below, 40px) + 14px);
 }
 .strip {
   display: flex;

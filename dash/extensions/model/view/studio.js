@@ -267,6 +267,21 @@ export class Studio {
     this.tellPicked()
   }
 
+  // show brings something of the open model before the person: objects, picked; a movement, which plays; from a side,
+  // { turn, lift }, or as a camera sees it, by its name.
+  show({ objects = [], clip = null, view = null }) {
+    const { scene, stage } = this
+    if (!scene) return
+    const there = objects.filter((name) => find(scene, name))
+    if (there.length) this.pick(there)
+    if (clip && scene.clips[clip]) {
+      if (this.clip !== clip) this.showClip(clip)
+      if (!this.playing) this.play(true)
+    }
+    if (typeof view === 'string') stage.lookThrough(view)
+    else if (there.length || view) stage.fit(there.length ? there : null, view)
+  }
+
   play(on = !this.playing) {
     const { scene } = this
     if (!scene) return

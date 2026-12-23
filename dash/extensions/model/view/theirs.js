@@ -10,8 +10,10 @@ const STAYS = 9000 // ms that the line and the marks are there
 const HANDS = 4000 // ms after a person last did something in the page in which the view is theirs
 
 export class Theirs {
-  constructor(studio) {
+  // seen(ask) answers an AI that asked to have something shown: it is.
+  constructor(studio, { seen }) {
     this.studio = studio
+    this.seen = seen
     this.told = null // { by, title, path, names, clip }: what was done last
     this.touched = -Infinity
     for (const type of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(type, () => (this.touched = performance.now()), { capture: true, passive: true })
@@ -22,18 +24,30 @@ export class Theirs {
     return studio.follows && !studio.gesture && !isWriting() && performance.now() - this.touched > HANDS
   }
 
-  async take({ project, by, title, path = null, names = [], clip = null, show = false }) {
+  async take({ project, by, title, path = null, names = [], clip = null, view = null, show = false, ask = null }) {
     const { studio } = this
     if (project !== studio.project?.id || !studio.loaded) return
+    if (ask) this.seen(ask)
     await studio.reload()
     this.told = { by, title, path, names, clip }
     const here = !!path && studio.doc?.folder === path
     studio.marks = here ? names.filter((name) => find(studio.scene, name)) : []
-    if (this.free || show) await this.go()
+    if (ask) await this.show(view)
+    else if (this.free || show) await this.go()
     studio.stage.changed('picked')
     studio.draw()
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.done(), STAYS)
+  }
+
+  // show brings something before the person that the AI wants them to see.
+  async show(view) {
+    const { studio, told } = this
+    const { path, names, clip } = told
+    if (studio.doc?.folder !== path) await studio.open(path)
+    studio.marks = []
+    studio.show({ objects: names, clip, view })
+    this.told = { ...told, names: [], clip: null } // it is there: nothing more to press for
   }
 
   // go brings what was done before the person, where that takes nothing from them.

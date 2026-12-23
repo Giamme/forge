@@ -86,9 +86,19 @@ export const GROUPS = {
 // readyFor is the ready material a name means, also with other capitals: { name, look }, or null.
 export function readyFor(name) {
   const key = String(name).trim().toLowerCase()
-  const known = READY[key] ? key : { aluminum: 'aluminium', wood: 'oak', metal: 'steel', silver: 'chrome', tin: 'aluminium', plastic: 'white plastic', wool: 'cloth', fabric: 'cloth', dirt: 'earth', ice: 'frosted glass', rock: 'stone' }[key]
+  const known = READY[key] ? key : ALSO[key]
   return known ? { name: known, look: READY[known] } : null
 }
+
+// What else they are called.
+const ALSO = {
+  terracotta: 'clay', wood: 'oak', birch: 'pine', metal: 'steel', aluminum: 'aluminium', tin: 'aluminium', silver: 'chrome', mirror: 'chrome', plastic: 'white plastic', wool: 'cloth', fabric: 'cloth',
+  felt: 'cloth', velvet: 'cloth', dirt: 'earth', soil: 'earth', leaves: 'leaf', rock: 'stone', asphalt: 'concrete', ice: 'frosted glass', light: 'warm light', glow: 'warm light',
+} // prettier-ignore
+
+// isBright says whether a look keeps no light in: it lets light through, or glows itself. Such a body throws no shadow, so
+// a lamp may stand in its own bulb.
+export const isBright = (look) => look.transmission > 0.5 || look.opacity < 0.5 || (!!look.emissive && look.emissive !== '#000000' && look.emissiveIntensity !== 0)
 
 // linear is a colour as three numbers of light, as a graphics card reckons with them.
 export function linear(colour) {

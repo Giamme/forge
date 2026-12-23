@@ -144,9 +144,23 @@ export function freshName(used, wanted) {
   for (let i = Math.max(2, Number(number ?? 1) + 1); ; i++) if (!used.has(`${stem} ${i}`)) return `${stem} ${i}`
 }
 
+// Other words that people and AIs have for a shape.
+const ALIKE = {
+  cube: { shape: 'box' }, cuboid: { shape: 'box' }, block: { shape: 'box' }, ball: { shape: 'sphere' }, dome: { shape: 'sphere', part: 0.5 }, hemisphere: { shape: 'sphere', part: 0.5 },
+  cone: { shape: 'cylinder', top: 0 }, pyramid: { shape: 'cylinder', top: 0, sides: 4 }, prism: { shape: 'cylinder', sides: 6 }, disc: { shape: 'cylinder' }, disk: { shape: 'cylinder' },
+  ring: { shape: 'torus' }, donut: { shape: 'torus' }, pill: { shape: 'capsule' }, sheet: { shape: 'plane' }, quad: { shape: 'plane' }, curve: { shape: 'tube' }, cable: { shape: 'tube' },
+  revolve: { shape: 'lathe' }, extrusion: { shape: 'extrude' }, polygon: { shape: 'extrude' }, polyhedron: { shape: 'mesh' }, group: { shape: undefined }, empty: { shape: undefined },
+} // prettier-ignore
+
+const plainly = (raw) => {
+  const other = typeof raw.shape === 'string' && !SHAPES[raw.shape] && ALIKE[raw.shape.toLowerCase()]
+  return other ? { ...other, ...raw, shape: other.shape } : raw
+}
+
 // readObject reads one object with those within it. context: { used: names taken, count, say(where) }.
-export function readObject(raw, { used, count = { objects: 0 }, say, deep = 0, strict = false }) {
-  if (!isPlain(raw)) return null
+export function readObject(from, { used, count = { objects: 0 }, say, deep = 0, strict = false }) {
+  if (!isPlain(from)) return null
+  const raw = plainly(from)
   if (++count.objects > MOST.objects) return null
   const asked = cleanName(raw.name ?? '') || labelOf(raw)
   const name = freshName(used, asked)

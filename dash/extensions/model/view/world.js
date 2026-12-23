@@ -2,7 +2,7 @@
 // is another object than before; pose(pose) moves what a clip moves. A copy of an object is a node of its own that
 // shares its mesh.
 import { filled } from '../doc/fields.js'
-import { MATERIAL, PLAIN } from '../doc/looks.js'
+import { MATERIAL, PLAIN, isBright } from '../doc/looks.js'
 import { LIGHT, find, kindOf } from '../doc/scene.js'
 import { copiesOf, linesFor, localOf, turnToward } from '../geo/build.js'
 import { NOTHING, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, product, turnOf } from '../geo/vec.js'
@@ -17,8 +17,6 @@ export const MODES = {
 }
 
 const CLAY = { color: '#b9bcc0', roughness: 0.7 }
-// What lets light through throws no shadow, nor does what glows: a lamp may stand in its own bulb.
-const isBright = (look) => look.transmission > 0.5 || look.opacity < 0.5 || (!!look.emissive && look.emissive !== '#000000' && look.emissiveIntensity !== 0)
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
 export class World {

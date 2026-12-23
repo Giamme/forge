@@ -139,7 +139,7 @@
           "material": "trunk"
         },
         {
-          "name": "Sail", "shape": "extrude", "path": "M0.008 0 L0.13 0.012 L0.008 0.19 Z", "depth": 0.004,
+          "name": "Sail", "shape": "extrude", "path": "M0.004 0 L0.13 0.012 L0.004 0.19 Z", "depth": 0.004,
           "position": [0, 0.075, 0],
           "material": "sail"
         }

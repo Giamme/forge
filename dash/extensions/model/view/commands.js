@@ -1,11 +1,11 @@
 // commands.js: what a person can do to the open model, by a key, the menu under the right button, the palette or a
 // control: each command once, with its words, its key and when it is there.
 import { chord } from '../~kit/controls.js'
-import { MOTIONS, motionFor } from '../anim/motions.js'
+import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import { lastKey, placeIn } from '../anim/clip.js'
 import { addClip, change, duplicate, group, insert, remove, repivot, separate, setKey, setLength, track, ungroup, withClip } from '../doc/edit.js'
 import { find, freshName, kindOf, walk } from '../doc/scene.js'
-import { add, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
+import { add, boxSize, inverse, moved, mul, rounded, sub } from '../geo/vec.js'
 import { MODES } from './world.js'
 
 // ---- to the objects
@@ -173,11 +173,8 @@ export function moveBy(studio, kind) {
   if (!names.length) throw new Error('Pick what moves first')
   let { scene, name: clip } = clipFor(studio, studio.doc.scene, MOTIONS[kind].label)
   for (const name of names) {
-    // What goes some metres goes as far as fits the size of what moves.
-    const { min, max } = studio.stage.world.boxOf([name])
-    const size = Math.max(0.001, ...[0, 1, 2].map((i) => max[i] - min[i]))
-    const { unit, amount } = MOTIONS[kind]
-    const tracks = motionFor(kind, find(scene, name).object, { length: scene.clips[clip].length, ...(unit === 'metres' ? { amount: amount * size } : {}) })
+    const amount = amountFor(kind, boxSize(studio.stage.world.boxOf([name])))
+    const tracks = motionFor(kind, find(scene, name).object, { length: scene.clips[clip].length, amount })
     for (const [field, keys] of Object.entries(tracks)) scene = track(scene, clip, name, field, keys)
   }
   studio.commit(scene, `${MOTIONS[kind].label}: ${studio.called(names)}`)

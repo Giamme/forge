@@ -1,0 +1,317 @@
+// near.js: how bodies stand to one another: whether they touch, how wide the gap between them is and where, what lies
+// inside another, and how far one goes until it meets another. A Skin is a body's triangles where they are in the
+// scene, in a tree of boxes, so that only those that lie near one another are looked at.
+import { add, cross, dot, moved, mul, sub, unit } from './vec.js'
+
+const LEAF = 6 // triangles that are not divided any more
+
+export class Skin {
+  // positions and index are a mesh's; matrix puts it in the scene.
+  constructor({ positions, index }, matrix) {
+    const count = index.length / 3
+    const at = new Float64Array(positions.length)
+    for (let i = 0; i < positions.length; i += 3) at.set(moved(matrix, [positions[i], positions[i + 1], positions[i + 2]]), i)
+    const [low, high, middle] = [new Float64Array(count * 3), new Float64Array(count * 3), new Float64Array(count * 3)]
+    for (let t = 0; t < count; t++) {
+      for (let k = 0; k < 3; k++) {
+        const [a, b, c] = [at[index[t * 3] * 3 + k], at[index[t * 3 + 1] * 3 + k], at[index[t * 3 + 2] * 3 + k]]
+        low[t * 3 + k] = Math.min(a, b, c)
+        high[t * 3 + k] = Math.max(a, b, c)
+        middle[t * 3 + k] = (a + b + c) / 3
+      }
+    }
+    const order = Uint32Array.from({ length: count }, (_, i) => i)
+    this.nodes = [] // { min, max, from, to } and, where it is divided, left and right
+    this.top = count ? this.divide(order, 0, count, { low, high, middle }) : null
+    this.count = count
+    this.corners = new Float64Array(count * 9)
+    this.ends = new Float64Array(count * 6) // the box of each triangle: its low corner and its high one
+    this.planes = new Float64Array(count * 4) // its normal, and how far along that it lies
+    order.forEach((t, i) => {
+      for (let j = 0; j < 3; j++) this.corners.set(at.subarray(index[t * 3 + j] * 3, index[t * 3 + j] * 3 + 3), i * 9 + j * 3)
+      this.ends.set(low.subarray(t * 3, t * 3 + 3), i * 6)
+      this.ends.set(high.subarray(t * 3, t * 3 + 3), i * 6 + 3)
+      const [a, b, c] = this.triangle(i)
+      const normal = unit(cross(sub(b, a), sub(c, a)))
+      this.planes.set([...normal, dot(normal, a)], i * 4)
+    })
+    this.points = at
+  }
+
+  divide(order, from, to, of) {
+    const node = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], from, to, left: null, right: null }
+    const [least, most] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]]
+    for (let i = from; i < to; i++) {
+      for (let k = 0; k < 3; k++) {
+        const j = order[i] * 3 + k
+        node.min[k] = Math.min(node.min[k], of.low[j])
+        node.max[k] = Math.max(node.max[k], of.high[j])
+        least[k] = Math.min(least[k], of.middle[j])
+        most[k] = Math.max(most[k], of.middle[j])
+      }
+    }
+    if (to - from <= LEAF) return node
+    const wide = sub(most, least)
+    const axis = wide[0] >= wide[1] && wide[0] >= wide[2] ? 0 : wide[1] >= wide[2] ? 1 : 2
+    if (!(wide[axis] > 0)) return node // all in one place: nothing to divide by
+    order.subarray(from, to).sort((a, b) => of.middle[a * 3 + axis] - of.middle[b * 3 + axis])
+    const middle = (from + to) >> 1
+    node.left = this.divide(order, from, middle, of)
+    node.right = this.divide(order, middle, to, of)
+    return node
+  }
+
+  corner = (t, j) => [this.corners[t * 9 + j * 3], this.corners[t * 9 + j * 3 + 1], this.corners[t * 9 + j * 3 + 2]]
+  triangle = (t) => [this.corner(t, 0), this.corner(t, 1), this.corner(t, 2)]
+
+  // hits calls found(far, triangle) for the triangles that a ray meets. found answers how far the ray still goes.
+  hits(from, way, found) {
+    let most = Infinity
+    const back = way.map((n) => 1 / n)
+    const stack = this.top ? [this.top] : []
+    while (stack.length) {
+      const node = stack.pop()
+      if (!(enters(node, from, back) < most)) continue
+      if (node.left) {
+        stack.push(node.left, node.right)
+        continue
+      }
+      for (let t = node.from; t < node.to; t++) {
+        const far = pierced(from, way, ...this.triangle(t))
+        if (far !== null && far < most) most = found(far, t) ?? most
+      }
+    }
+  }
+
+  // ray is how far it is to the first triangle that a ray meets, or Infinity.
+  ray(from, way) {
+    let near = Infinity
+    this.hits(from, way, (far) => (near = Math.min(near, far)))
+    return near
+  }
+
+  // holds says whether a point lies inside a closed body: a ray out of it goes through its skin an odd number of times.
+  holds(point) {
+    if (!this.top || point.some((n, k) => n < this.top.min[k] || n > this.top.max[k])) return false
+    let inside = 0
+    for (const way of WAYS) {
+      let count = 0
+      this.hits(point, way, () => void count++)
+      inside += count % 2
+    }
+    return inside > WAYS.length / 2
+  }
+}
+
+// Three ways that no face or edge of a usual body lies along.
+const WAYS = [[0.5281, 0.6613, 0.5327], [-0.7019, 0.3541, 0.6181], [0.2113, -0.8237, 0.5261]]
+
+function enters({ min, max }, from, back) {
+  let [near, far] = [0, Infinity]
+  for (let k = 0; k < 3; k++) {
+    const [a, b] = [(min[k] - from[k]) * back[k], (max[k] - from[k]) * back[k]]
+    // Along a side of the box both are no number, or endless.
+    if (Number.isNaN(a) || Number.isNaN(b)) continue
+    near = Math.max(near, Math.min(a, b))
+    far = Math.min(far, Math.max(a, b))
+  }
+  return near <= far ? near : Infinity
+}
+
+// pierced is how far along a ray a triangle is met, or null.
+function pierced(from, way, a, b, c) {
+  const [ab, ac] = [sub(b, a), sub(c, a)]
+  const p = cross(way, ac)
+  const det = dot(ab, p)
+  if (Math.abs(det) < 1e-18) return null
+  const s = sub(from, a)
+  const u = dot(s, p) / det
+  if (u < -1e-9 || u > 1 + 1e-9) return null
+  const q = cross(s, ab)
+  const v = dot(way, q) / det
+  if (v < -1e-9 || u + v > 1 + 1e-9) return null
+  const far = dot(ac, q) / det
+  return far >= 0 ? far : null
+}
+
+// ---- the gap between two bodies
+
+const between = (a, b) => {
+  let sum = 0
+  for (let k = 0; k < 3; k++) {
+    const off = Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k], 0)
+    sum += off * off
+  }
+  return sum
+}
+
+// farther says whether the boxes of two triangles are further from one another than a square.
+function farther(a, i, b, j, square) {
+  let sum = 0
+  for (let k = 0; k < 3; k++) {
+    const off = Math.max(a[i + k] - b[j + 3 + k], b[j + k] - a[i + 3 + k], 0)
+    sum += off * off
+  }
+  return sum > square
+}
+
+// clear says whether a triangle lies wholly on one side of another's plane and further from it than a square.
+function clear({ planes }, i, { corners }, j, square) {
+  const [x, y, z, at] = [planes[i * 4], planes[i * 4 + 1], planes[i * 4 + 2], planes[i * 4 + 3]]
+  const off = (k) => corners[j * 9 + k] * x + corners[j * 9 + k + 1] * y + corners[j * 9 + k + 2] * z - at
+  const [a, b, c] = [off(0), off(3), off(6)]
+  if ((a > 0) !== (b > 0) || (a > 0) !== (c > 0)) return false
+  const near = Math.min(Math.abs(a), Math.abs(b), Math.abs(c))
+  return near * near > square
+}
+
+// gapOf is how near two skins come to one another: { far, from, to }, with the places on the one and on the other; far
+// is 0 where they touch or cross. One that is no wider than `stop` is not looked at more closely, and null is given
+// when it is wider than `most`.
+export function gapOf(a, b, { stop = 0, most = Infinity } = {}) {
+  if (!a.top || !b.top) return null
+  let best = { square: most * most, from: null, to: null }
+  const enough = stop * stop
+  const stack = [[a.top, b.top, between(a.top, b.top)]]
+  while (stack.length) {
+    const [one, two, far] = stack.pop()
+    if (far > best.square || (best.from && (best.square <= enough || far === best.square))) continue
+    if (!one.left && !two.left) {
+      for (let i = one.from; i < one.to; i++) {
+        let first = null
+        for (let j = two.from; j < two.to; j++) {
+          if (farther(a.ends, i * 6, b.ends, j * 6, best.square) || clear(a, i, b, j, best.square) || clear(b, j, a, i, best.square)) continue
+          first ??= a.triangle(i)
+          const found = apart(first, b.triangle(j))
+          if (found.square < best.square || (!best.from && found.square <= best.square)) best = found
+        }
+      }
+      continue
+    }
+    const first = one.left && (!two.left || sizeOf(one) >= sizeOf(two))
+    const pairs = (first ? [one.left, one.right].map((half) => [half, two]) : [two.left, two.right].map((half) => [one, half])).map(([x, y]) => [x, y, between(x, y)])
+    pairs.sort((x, y) => y[2] - x[2]) // the nearer one is taken first
+    stack.push(...pairs)
+  }
+  return best.from ? { far: Math.sqrt(best.square), from: best.from, to: best.to } : null
+}
+
+const sizeOf = ({ min, max }) => max[0] - min[0] + max[1] - min[1] + max[2] - min[2]
+
+// apart is how near two triangles come to one another.
+function apart(a, b) {
+  let best = { square: Infinity, from: null, to: null }
+  const take = (from, to) => {
+    const off = sub(from, to)
+    const square = dot(off, off)
+    if (square < best.square) best = { square, from, to }
+  }
+  // Where an edge of the one goes through the other they cross.
+  for (const [one, two] of [[a, b], [b, a]]) {
+    for (let i = 0; i < 3; i++) {
+      const [from, to] = [one[i], one[(i + 1) % 3]]
+      const way = sub(to, from)
+      const far = pierced(from, way, ...two)
+      if (far !== null && far <= 1) {
+        const at = add(from, mul(way, far))
+        return { square: 0, from: at, to: at }
+      }
+    }
+  }
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) take(...edgesNear(a[i], a[(i + 1) % 3], b[j], b[(j + 1) % 3]))
+  for (const p of a) {
+    const on = overFace(p, b)
+    if (on) take(p, on)
+  }
+  for (const p of b) {
+    const on = overFace(p, a)
+    if (on) take(on, p)
+  }
+  return best
+}
+
+// overFace is the foot of a point on a triangle's plane, where that is in the triangle; its edges are looked at apart.
+function overFace(p, [a, b, c]) {
+  const n = cross(sub(b, a), sub(c, a))
+  const size = dot(n, n)
+  if (size < 1e-24) return null
+  const foot = sub(p, mul(n, dot(sub(p, a), n) / size))
+  const within = [[a, b], [b, c], [c, a]].every(([from, to]) => dot(cross(sub(to, from), sub(foot, from)), n) >= 0)
+  return within ? foot : null
+}
+
+// edgesNear are the nearest places of two edges.
+function edgesNear(p1, q1, p2, q2) {
+  const [d1, d2, r] = [sub(q1, p1), sub(q2, p2), sub(p1, p2)]
+  const [a, e, f] = [dot(d1, d1), dot(d2, d2), dot(d2, r)]
+  const part = (n) => Math.min(1, Math.max(0, n))
+  let [s, t] = [0, 0]
+  if (a <= 1e-24 && e <= 1e-24) return [p1, p2]
+  if (a <= 1e-24) t = part(f / e)
+  else {
+    const c = dot(d1, r)
+    if (e <= 1e-24) s = part(-c / a)
+    else {
+      const b = dot(d1, d2)
+      const under = a * e - b * b
+      s = under > 1e-18 * a * e ? part((b * f - c * e) / under) : 0
+      t = (b * s + f) / e
+      if (t < 0) [s, t] = [part(-c / a), 0]
+      else if (t > 1) [s, t] = [part((b - c) / a), 1]
+    }
+  }
+  return [add(p1, mul(d1, s)), add(p2, mul(d2, t))]
+}
+
+// ---- how far one goes until it meets the other
+
+const POINTS = 3000 // corners of a body that are tried
+const RASTER = 36 // lines across what both cover, each way
+
+// until is how far some skins can go along an axis before they meet others: `up` says which way along it. They have to
+// stand clear of them on that axis. Infinity is given where they pass one another.
+export function until(goes, stands, axis, up) {
+  const [u, v] = [0, 1, 2].filter((k) => k !== axis)
+  const way = [0, 1, 2].map((k) => (k === axis ? (up ? 1 : -1) : 0))
+  const back = way.map((n) => -n || 0)
+  let near = Infinity
+  const cover = (skins) => skins.reduce((out, { top }) => (top ? [Math.min(out[0], top.min[u]), Math.max(out[1], top.max[u]), Math.min(out[2], top.min[v]), Math.max(out[3], top.max[v])] : out), [Infinity, -Infinity, Infinity, -Infinity])
+  const [a, b] = [cover(goes), cover(stands)]
+  const both = [Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.min(a[3], b[3])]
+  if (both[0] > both[1] || both[2] > both[3]) return Infinity
+  const corners = (from, to, along) => {
+    for (const { points } of from) {
+      const step = Math.max(1, Math.ceil(points.length / 3 / POINTS)) * 3
+      for (let i = 0; i < points.length; i += step) {
+        const p = [points[i], points[i + 1], points[i + 2]]
+        if (p[u] < both[0] || p[u] > both[1] || p[v] < both[2] || p[v] > both[3]) continue
+        for (const skin of to) near = Math.min(near, skin.ray(p, along))
+      }
+    }
+  }
+  corners(goes, stands, way)
+  corners(stands, goes, back)
+  // Edges that cross one another meet at no corner: lines over all that both cover find about where, and closer ones
+  // around the nearest find it.
+  const start = goes.reduce((out, { top }) => (top ? (up ? Math.max(out, top.max[axis]) : Math.min(out, top.min[axis])) : out), up ? -Infinity : Infinity)
+  let [middle, half] = [[(both[0] + both[1]) / 2, (both[2] + both[3]) / 2], [(both[1] - both[0]) / 2, (both[3] - both[2]) / 2]]
+  for (const lines of [RASTER, 7, 7, 7, 7]) {
+    let best = [Infinity, middle]
+    for (let i = 0; i < lines; i++) {
+      for (let j = 0; j < lines; j++) {
+        const at = [middle[0] + half[0] * ((2 * i + 1) / lines - 1), middle[1] + half[1] * ((2 * j + 1) / lines - 1)]
+        const p = [0, 0, 0]
+        Object.assign(p, { [axis]: start, [u]: at[0], [v]: at[1] })
+        const own = Math.min(...goes.map((skin) => skin.ray(p, back)))
+        if (own === Infinity) continue
+        const far = own + Math.min(...stands.map((skin) => skin.ray(p, way)))
+        if (far < best[0]) best = [far, at]
+      }
+    }
+    near = Math.min(near, best[0])
+    if (best[0] === Infinity) break
+    middle = best[1]
+    half = half.map((n) => (n * 1.5) / lines)
+  }
+  return near
+}

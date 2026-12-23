@@ -5,9 +5,9 @@ import { hex, rgba } from '../~kit/controls.js'
 import { placeIn } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
 import { CAMERA } from '../doc/scene.js'
-import { RAD, SAME, anglesOf, clamp, inverse, partsOf, product, rounded, spin } from '../geo/vec.js'
+import { RAD, SAME, anglesOf, clamp, inverse, partsOf, product, rounded } from '../geo/vec.js'
 import { Vector3 } from '../vendor/three.js'
-import { Eye, START, VIEWS, fitting, nearestView, round, turned, way } from './eye.js'
+import { Eye, START, VIEWS, fitting, nearestView, seenBy, turned, way } from './eye.js'
 import { Hands } from './hands.js'
 import { Over } from './over.js'
 import { Painter, SAMPLES } from './painter.js'
@@ -253,8 +253,9 @@ export class Stage {
     this.go({ turn: name === 'top' || name === 'bottom' ? 0 : turn, lift })
   }
 
-  fit(names = null) {
-    this.go(this.fitted(names, this.flight?.to ?? this.eye.state, names ? 0.3 : 0.16))
+  // fit has the view hold some objects, or all, from where it is or from a side, { turn, lift }.
+  fit(names = null, side = null) {
+    this.go(this.fitted(names, { ...(this.flight?.to ?? this.eye.state), ...side }, names ? 0.3 : 0.16))
   }
 
   flat(on = !this.eye.state.flat) {
@@ -395,7 +396,7 @@ export class Stage {
 
   // picture is what the view shows as a canvas, for the chat and for files.
   async picture({ width = 960, height = Math.round(width / this.shape), ...options } = {}) {
-    await this.studio.builder.ready(this.studio.scene)
+    await Promise.all([this.studio.builder.ready(this.studio.scene), this.pictures.ready(this.studio.scene)])
     this.scene = null
     this.bring()
     this.look()
@@ -416,12 +417,4 @@ export class Stage {
     this.world?.dispose()
     this.painter?.dispose()
   }
-}
-
-// seenBy is the view of a camera that stands somewhere in the scene, as a state of the eye. far is how far away the
-// point is that it turns about.
-function seenBy(matrix, { fov }, far) {
-  const { position, turn } = partsOf(matrix)
-  const to = spin(turn, [0, 0, -1])
-  return { target: position.map((n, k) => n + to[k] * far), far, fov, flat: false, turn: round(Math.atan2(-to[0], -to[2]) / RAD), lift: Math.asin(clamp(-to[1], -1, 1)) / RAD }
 }

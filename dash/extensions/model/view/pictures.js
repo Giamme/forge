@@ -10,21 +10,34 @@ export class Pictures {
     this.bytesOf = bytesOf
     this.changed = changed
     this.known = new Map()
+    this.coming = new Map()
   }
 
   // texture is a picture for three.js, by a path or as { name, bytes, mime }; null until it is there.
   texture(map) {
-    if (this.known.has(map)) return this.known.get(map)
-    this.known.set(map, null)
-    this.read(map).then(
-      (texture) => {
-        this.known.set(map, texture)
-        this.changed()
-      },
-      () => {}, // the material keeps its colour
-    )
-    return null
+    if (!this.known.has(map)) this.bring(map).then((texture) => texture && this.changed())
+    return this.known.get(map)
   }
+
+  // bring reads a picture: a promise of it, or of null where it cannot be read, and the material keeps its colour.
+  bring(map) {
+    if (this.known.get(map)) return Promise.resolve(this.known.get(map))
+    if (!this.coming.has(map)) {
+      this.known.set(map, null)
+      const coming = this.read(map).then(
+        (texture) => {
+          this.known.set(map, texture)
+          return texture
+        },
+        () => null,
+      )
+      this.coming.set(map, coming)
+    }
+    return this.coming.get(map)
+  }
+
+  // ready waits for all pictures that a scene's materials name.
+  ready = (scene) => Promise.all(Object.values(scene.materials).filter(({ map }) => typeof map === 'string').map(({ map }) => this.bring(map)))
 
   async read(map) {
     const { bytes, mime } = typeof map === 'string' ? { bytes: await this.bytesOf(map), mime: mimeOf(map) } : map
@@ -39,6 +52,7 @@ export class Pictures {
       texture?.dispose()
     }
     this.known.clear()
+    this.coming.clear()
   }
 }
 

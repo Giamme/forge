@@ -1,7 +1,7 @@
 // timeline.js: how the model moves. The row at its top plays a clip and sets keys; below it are the keys of the open
 // clip, one line for each thing that an object moves, over its whole length. While it is open the model is in the
 // clip; closed, it is at rest.
-import { html, nothing, render, repeat } from '../~kit/html.js'
+import { html, live, nothing, render, repeat } from '../~kit/html.js'
 import { EASES } from '../anim/ease.js'
 import { valueAt } from '../anim/clip.js'
 import { removeClip, renameClip, setKey, setLength, track, withClip } from '../doc/edit.js'
@@ -67,7 +67,7 @@ export class Timeline {
       <button type="button" class="fd-tool play" aria-label=${studio.playing ? 'Stop' : 'Play'} data-tip=${studio.playing ? 'Stop' : 'Play'} data-keys="Space" @click=${() => studio.play()}><fd-icon name=${studio.playing ? 'pause' : 'play'} size="16"></fd-icon></button>
       <button type="button" class="fd-tool wide" aria-haspopup="menu" aria-label="Which movement" @click=${(event) => bridge.menu(event.currentTarget, this.clipsMenu(names))}><b>${studio.clip ?? 'At rest'}</b><fd-icon name="chevron-down" size="11"></fd-icon></button>
       ${clip
-        ? html`<span class="time"><span class="now">${clock(studio.stage.time)}</span>${number({ tip: 'Length', value: clip.length, unit: 's', min: 0.05, max: 3600, step: 0.1, digits: 2, disabled: readOnly, set: (value, now) => !now && value && this.long(value) })}</span>
+        ? html`<span class="time"><span class="now" .textContent=${live(clock(studio.stage.time))}></span>${number({ tip: 'Length', value: clip.length, unit: 's', min: 0.05, max: 3600, step: 0.1, digits: 2, disabled: readOnly, set: (value, now) => !now && value && this.long(value) })}</span>
             <button type="button" class="fd-tool" aria-haspopup="menu" aria-label=${`Plays ${REPLAYS[play].title.toLowerCase()}`} data-tip=${REPLAYS[play].title} ?disabled=${readOnly} @click=${(event) => bridge.menu(event.currentTarget, Object.entries(REPLAYS).map(([id, { title }]) => ({ title, checked: id === play, run: () => studio.attempt(() => studio.edit(`Play ${studio.clip} ${title.toLowerCase()}`, (scene) => withClip(scene, studio.clip, withPlay(scene.clips[studio.clip], id)))) })))}><fd-icon name=${REPLAYS[play].icon} size="16"></fd-icon></button>`
         : nothing}
       <span class="fd-spacer"></span>

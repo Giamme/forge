@@ -44,7 +44,7 @@ describe('the file', () => {
       objects: [
         { name: 'Lid', shape: 'box', size: 'large', bevel: 0.1 },
         { name: 'Lid', shape: 'sphere' },
-        { name: 'Odd', shape: 'ball' },
+        { name: 'Odd', shape: 'blob' },
         { name: 'Row', shape: 'box', repeat: { count: 9000 } },
         { name: 'Soft', shape: 'box', modifiers: [{ kind: 'melt' }] },
         'nothing',
@@ -54,7 +54,7 @@ describe('the file', () => {
     expect(scene.objects.map((one) => one.name)).toEqual(['Lid', 'Lid 2', 'Odd', 'Row', 'Soft'])
     expect(scene.objects[0]).toEqual({ name: 'Lid', shape: 'box', bevel: 0.1 })
     const told = problems.map((one) => one.message).join('\n')
-    for (const words of ['three lengths in metres', 'two objects called Lid', 'there is no shape "ball"', 'from 2 to 200', 'kind is one of bend', 'it moves Nobody', 'not colour', 'three numbers']) expect(told).toContain(words)
+    for (const words of ['three lengths in metres', 'two objects called Lid', 'there is no shape "blob"', 'from 2 to 200', 'kind is one of bend', 'it moves Nobody', 'not colour', 'three numbers']) expect(told).toContain(words)
   })
 
   it('refuses what is no model, and one of a later kind', () => {

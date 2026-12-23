@@ -75,10 +75,31 @@ export function change(scene, name, fields) {
   if (wrong.some(Boolean)) throw new Cannot(`${name}: ${wrong.filter(Boolean).join('; ')}`)
   const next = ordered({ ...read, name, ...(object.material ? { material: object.material } : {}), ...(object.children ? { children: object.children } : {}) })
   if (kindOf(next) !== 'group' && kindOf(next) !== 'join' && !object.children?.length) delete next.children
-  if (!alike(next, object)) out = update(out, name, () => next)
-  if (material !== undefined) out = paint(out, [name], material)
+  if (!alike(next, object)) out = along(update(out, name, () => next), object, next)
+  if (material !== undefined) out = paint(out, [name], material, { only: true })
   if (to !== undefined && to !== name) out = rename(out, name, to)
   return out
+}
+
+// along takes the movement of an object with it when it is put elsewhere: its keys are as far from where it stands now
+// as they were from where it stood.
+function along(scene, was, now) {
+  const { name } = was
+  const at = (object, field) => object[field] ?? PLACE[field].of
+  const moves = Object.keys(TRACKS).filter((field) => !alike(at(was, field), at(now, field)))
+  if (!moves.some((field) => Object.values(scene.clips).some((clip) => clip.tracks[name]?.[field]))) return scene
+  const by = {
+    position: (value) => rounded(value.map((n, k) => n + at(now, 'position')[k] - at(was, 'position')[k]), 5),
+    rotation: (value) => rounded(value.map((n, k) => n + at(now, 'rotation')[k] - at(was, 'rotation')[k]), 3),
+    scale: (value) => rounded(value.map((n, k) => (n * at(now, 'scale')[k]) / at(was, 'scale')[k]), 5),
+  }
+  const clips = Object.entries(scene.clips).map(([key, clip]) => {
+    const own = clip.tracks[name]
+    if (!own || !moves.some((field) => own[field])) return [key, clip]
+    const tracks = Object.fromEntries(Object.entries(own).map(([field, keys]) => [field, moves.includes(field) ? keys.map(([time, value, ...rest]) => [time, by[field](value), ...rest]) : keys]))
+    return [key, { ...clip, tracks: { ...clip.tracks, [name]: tracks } }]
+  })
+  return { ...scene, clips: Object.fromEntries(clips) }
 }
 
 // resized is an object as large as it is times three factors, along its own sides. A shape takes them in its own numbers
@@ -200,6 +221,16 @@ function seated(scene, object, by) {
     out = { ...out, clips: { ...out.clips, [clip]: { ...out.clips[clip], tracks: { ...out.clips[clip].tracks, [object.name]: moves } } } }
   }
   return { object: next, scene: out }
+}
+
+// shift moves an object by a matrix of the scene, whatever group it lies in, and the way it moves with it.
+export function shift(scene, name, by) {
+  const { object, path } = need(scene, name)
+  const at = placeOf(path)
+  const back = inverse(at)
+  if (!back) throw new Cannot(`${path[path.length - 1].name} has no size in one direction, so nothing in it can be moved`)
+  const seat = seated(scene, object, product(product(back, by), at))
+  return update(seat.scene, name, () => seat.object)
 }
 
 // move takes objects to another group, or to another place in theirs, and leaves them where they stand in the scene.
@@ -378,7 +409,8 @@ export function made(scene, value, wanted) {
     try {
       color = colour(name)
     } catch {
-      throw new Cannot(`there is no material called ${name}: the scene has ${Object.keys(scene.materials).join(', ') || 'none'}; ready ones are ${Object.keys(READY).join(', ')}; a colour such as #d9a83a or ${colourNames.slice(1, 5).join(', ')} makes one too`)
+      const cannot = new Cannot(`there is no material called ${name}: the scene has ${Object.keys(scene.materials).join(', ') || 'none'}; ready ones are ${Object.keys(READY).join(', ')}; a colour such as #d9a83a or ${colourNames.slice(1, 5).join(', ')} makes one too`)
+      throw Object.assign(cannot, { lacks: name })
     }
     const known = Object.keys(scene.materials).find((one) => alike(scene.materials[one], { color }))
     if (known) return { scene, name: known }
@@ -397,15 +429,21 @@ export function made(scene, value, wanted) {
 
 export const withLook = (scene, name, look) => ({ ...scene, materials: { ...scene.materials, [name]: look } })
 
-// paint gives objects a material: see made.
-export function paint(scene, names, value) {
+// paint gives objects a material (see made), and a group all that lies in it: its parts have none of their own then. Of
+// a join it is all of it anyway, and its parts keep theirs. With only it is just the field of the objects themselves.
+export function paint(scene, names, value, { only = false } = {}) {
   const { scene: next, name } = made(scene, value, names[0])
+  const bare = (object) => {
+    const { material: _, children, ...rest } = object
+    return ordered(children ? { ...rest, children: children.map(bare) } : rest)
+  }
   let out = next
   for (const one of names) {
     out = update(out, one, (object) => {
-      if ((object.material ?? null) === name) return object
-      const { material: _, ...rest } = object
-      return ordered(name ? { ...rest, material: name } : rest)
+      const { material, ...rest } = object
+      const children = only || !name || object.join ? object.children : object.children?.map(bare)
+      if ((material ?? null) === name && alike(children, object.children)) return object
+      return ordered({ ...rest, ...(name ? { material: name } : {}), ...(children ? { children } : {}) })
     })
   }
   return out

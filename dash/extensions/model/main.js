@@ -4,10 +4,9 @@
 import { chord, isTyping } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
-import { readScene } from './doc/scene.js'
 import { rename as renameModel } from './doc/acts.js'
 import { wordsOf } from './doc/library.js'
-import { STARTERS } from './starter/list.js'
+import { STARTERS, starterOf } from './starter/list.js'
 import { Add } from './view/add.js'
 import { Balls } from './view/balls.js'
 import { Bar } from './view/bar.js'
@@ -35,7 +34,8 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
 const stage = new Stage(studio, $('view'))
 studio.stage = stage
-const theirs = new Theirs(studio)
+const theirs = new Theirs(studio, { seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
+let visible = true
 studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
@@ -68,6 +68,8 @@ const inspector = new Inspector(studio, $('right'), balls, {
 const materials = new Materials(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
 const timeline = new Timeline(studio, $('time'))
 stage.ontime = timeline.tick
+// What is told about an AI's work stands over the timeline, however high that is.
+new ResizeObserver(() => $('middle').style.setProperty('--below', `${$('time').offsetHeight}px`)).observe($('time'))
 takeMaterials(studio)
 if (stage.hands) stage.hands.onmenu = (point) => menuHere(point)
 
@@ -102,15 +104,11 @@ const wall = new Wall(studio, $('wall'), thumbs, {
   },
 })
 
-const sceneOf = async (id) => {
-  const answer = await fetch(new URL(`./starter/${id}.json`, import.meta.url))
-  return readScene(await answer.text()).scene
-}
 // The starters are drawn like everything else, once the page has a moment.
 async function drawStarters() {
   for (const one of starters) {
     if (one.src || studio.place !== 'wall') continue
-    one.src = (await thumbs.picture(await sceneOf(one.id)).catch(() => ({ src: null }))).src
+    one.src = (await thumbs.picture(await starterOf(one.id)).catch(() => ({ src: null }))).src
     studio.draw()
   }
 }
@@ -120,7 +118,7 @@ async function fresh(id) {
   if (id === 'file') return chooseFile()
   if (id === 'empty') return files.fresh(studio, 'Untitled')
   const { title } = STARTERS.find((one) => one.id === id)
-  return files.fresh(studio, title, await sceneOf(id))
+  return files.fresh(studio, title, await starterOf(id))
 }
 
 function chooseFile() {
@@ -365,8 +363,7 @@ async function begin(project, context = null) {
   if (context.file) await openFile(context.file)
   else if (context.model) {
     await studio.open(context.model)
-    if (context.objects) studio.pick(context.objects)
-    if (context.clip) studio.showClip(context.clip)
+    studio.show(context)
   } else if (context.make) await fresh(context.make)
 }
 
@@ -379,9 +376,16 @@ async function openFile(path) {
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
-forge.on('files.changed', () => studio.attempt(() => studio.reload()))
+forge.on('files.changed', ({ paths = [] }) => {
+  if (paths.some(files.isPicture)) {
+    stage.pictures.forget()
+    stage.update()
+  }
+  return studio.attempt(() => studio.reload())
+})
 forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
+forge.on('visible.changed', (now) => void ({ visible } = now))
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))

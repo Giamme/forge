@@ -1,10 +1,9 @@
 // files.js: what comes into a model from outside, and what goes out of it: 3D files, drawings, pictures, a part that was
 // copied; the model as a .glb, an .stl or a picture. And what is done to models on the wall.
 import { create, duplicate, put as putFile, remove } from '../doc/acts.js'
-import { addClip, insert, renamed, track, withLook } from '../doc/edit.js'
 import { baseOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
-import { EMPTY, freshName, namesOf, readObject, readScene } from '../doc/scene.js'
-import { alike } from '../doc/fields.js'
+import { EMPTY, namesOf, readObject, readScene } from '../doc/scene.js'
+import { take as takeIn } from '../doc/take.js'
 import { glbOf, stlOf } from '../out/glb.js'
 import { bodiesOf } from '../in/drawing.js'
 import { KINDS, kindOfFile } from '../in/files.js'
@@ -23,31 +22,16 @@ export const isDrawing = (name) => kindOfFile(name) === 'svg'
 
 // ---- in
 
-// seat puts new objects where the view looks, as large as fits what is there.
-function seat(studio, objects, how = {}) {
+// seat puts a new object where the view looks, unless it says where it stands.
+function seat(studio) {
   const [x, , z] = studio.stage.middle()
-  return objects.map((object) => (object.position || how.stays ? object : { ...object, position: [x, 0, z] }))
+  return (object) => (object.position ? object : { ...object, position: [x, 0, z] })
 }
 
 // take puts parts into the open model: objects as raw as a file has them, with the materials and movements they bring.
-export function take(studio, { objects, materials = {}, clips = {} }, title, how = {}) {
-  let { scene } = studio.doc
-  const looks = new Map()
-  for (const [name, look] of Object.entries(materials)) {
-    const same = scene.materials[name] && alike(scene.materials[name], look)
-    const own = same ? name : freshName(new Set(Object.keys(scene.materials)), name)
-    looks.set(name, own)
-    if (!same) scene = withLook(scene, own, look)
-  }
-  const dressed = (object) => ({ ...object, ...(looks.has(object.material) ? { material: looks.get(object.material) } : {}), ...(object.children ? { children: object.children.map(dressed) } : {}) })
-  const read = objects.map((object) => readObject(dressed(object), strict(new Set()))).filter(Boolean)
-  const made = renamed(scene, seat(studio, read, how))
-  scene = insert(scene, made.objects, how.where ?? {})
-  for (const [name, { length, tracks }] of Object.entries(clips)) {
-    if (!scene.clips[name]) scene = addClip(scene, name, { length, play: 'loop', tracks: {} }).scene
-    for (const [object, fields] of Object.entries(tracks)) for (const [field, keys] of Object.entries(fields)) scene = track(scene, name, made.names.get(object) ?? object, field, keys)
-  }
-  studio.commit(scene, title, { pick: made.objects.map((one) => one.name) })
+export function take(studio, parts, title, how = {}) {
+  const made = takeIn(studio.doc.scene, parts, { where: how.where, seat: how.stays ? undefined : seat(studio) })
+  studio.commit(made.scene, title, { pick: made.objects.map((one) => one.name) })
   return made.objects
 }
 

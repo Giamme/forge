@@ -1,5 +1,6 @@
 // acts.js: what is done to a project's models as files: made, copied, renamed, thrown away, written out. Each is one
 // step that can be taken back. `on` is { steps, library }, by who does it.
+import { diff } from '../~kit/patch.js'
 import { readScene } from './scene.js'
 import { write } from './format.js'
 import { FILE } from './doc.js'
@@ -16,11 +17,44 @@ export async function create({ steps, library }, name, scene, by, title = `New m
   return path
 }
 
+// rewrite puts another scene in the place of a model's, also of one whose file does not read.
+export async function rewrite({ steps, library }, path, scene, by, title) {
+  const file = `${path}/${FILE}`
+  await steps.run({ title, by }, async (work) => {
+    const before = (await work.read(file)) ?? ''
+    const now = write(scene)
+    await work.put(file, now)
+    work.notes.push({ path: file, hunks: diff(before, now) })
+  })
+  await library.load()
+}
+
+// Files that lie in a model's own folder are named in its scene by their path in the project. ownFiles are those, and
+// moved is the scene's text once the folder has another name.
+const ownFiles = (text, path) => [...new Set([...text.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(([, one]) => one).filter((one) => one.startsWith(`${path}/`)))]
+const moved = (text, path, to) => text.replaceAll(`"${path}/`, `"${to}/`)
+
+// duplicate makes a copy of a model, with the files that lie in its folder.
 export async function duplicate({ steps, library }, path, by) {
   const text = (await steps.bridge.files.read(at(`${path}/${FILE}`))).text
   const { scene } = readScene(text)
   const from = library.model(path)?.name ?? path
-  return create({ steps, library }, `${from} copy`, { ...scene, title: `${scene.title ?? wordsOf(from)}, a copy` }, by, `Copy ${from}`)
+  const to = library.freshPath(`${from} copy`)
+  const copy = moved(write({ ...scene, title: `${scene.title ?? wordsOf(from)}, a copy` }), path, to)
+  const files = []
+  for (const one of ownFiles(text, path)) {
+    try {
+      files.push([to + one.slice(path.length), await library.bytes(one)])
+    } catch {
+      // It is not there for the first one either.
+    }
+  }
+  await steps.run({ title: `Copy ${from}`, by }, async (work) => {
+    await work.create(`${to}/${FILE}`, copy)
+    for (const [name, bytes] of files) await work.create(name, bytes)
+  })
+  await library.load()
+  return to
 }
 
 // rename gives a model another name, and its folder with it. It answers the new folder.
@@ -31,7 +65,16 @@ export async function rename({ steps, library }, path, name, by) {
   if (slug === old) return path
   const to = `${path.slice(0, path.lastIndexOf('/'))}/${slug}`
   if (taken(library, to)) throw new Error(`there is a model called ${slug} already`)
-  await steps.run({ title: `Rename ${old} to ${slug}`, by }, (work) => work.move(path, to))
+  const exported = library.file(`${path}/${old}.glb`)
+  await steps.run({ title: `Rename ${old} to ${slug}`, by }, async (work) => {
+    await work.move(path, to)
+    if (exported) await work.move(`${to}/${old}.glb`, `${to}/${slug}.glb`)
+    const text = (await work.read(`${to}/${FILE}`)) ?? ''
+    const now = moved(text, path, to)
+    if (now === text) return
+    await work.put(`${to}/${FILE}`, now)
+    work.notes.push({ path: `${to}/${FILE}`, hunks: diff(text, now) })
+  })
   await library.load()
   return to
 }

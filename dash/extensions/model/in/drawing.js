@@ -126,7 +126,7 @@ export function bodiesOf(text, { height = 1, depth = 0.08, bevel = 0.004, name =
     }
     const known = Object.entries(materials).find(([, look]) => look.color === color)
     if (known) return known[0]
-    const label = `colour ${Object.keys(materials).length + 1}`
+    const label = `${name} ${Object.keys(materials).length + 1}`
     materials[label] = { color, roughness: 0.5 }
     return label
   }
@@ -152,5 +152,12 @@ export function bodiesOf(text, { height = 1, depth = 0.08, bevel = 0.004, name =
     }
   })
   if (!objects.length) throw new Error('nothing in the drawing is painted')
+  // The one colour of a sign has the sign's own name.
+  const [first, ...others] = Object.keys(materials)
+  if (!others.length) {
+    materials[name] = materials[first]
+    delete materials[first]
+    for (const one of objects) one.material = name
+  }
   return { objects: objects.length === 1 ? [{ ...objects[0], name }] : [{ name, children: objects }], materials }
 }

@@ -17,26 +17,26 @@
       "name": "Lamp", "rotation": [0, -28, 0],
       "children": [
         {
-          "name": "Foot", "shape": "cylinder", "radius": 0.088, "height": 0.02, "bevel": 0.007, "origin": "bottom",
-          "material": "enamel"
+          "name": "Foot", "shape": "cylinder", "radius": 0.088, "height": 0.02, "bevel": 0.007,
+          "position": [0, 0.002, 0],
+          "origin": "bottom", "material": "enamel"
         },
         {
-          "name": "Felt", "shape": "cylinder", "radius": 0.08, "height": 0.003, "position": [0, -0.002, 0],
-          "origin": "bottom",
+          "name": "Felt", "shape": "cylinder", "radius": 0.08, "height": 0.003, "origin": "bottom",
           "material": "rubber"
         },
         {
           "name": "Switch", "shape": "cylinder", "radius": 0.009, "height": 0.008, "bevel": 0.002,
-          "position": [0.052, 0.02, 0.03],
+          "position": [0.052, 0.022, 0.03],
           "origin": "bottom", "material": "brass"
         },
         {
           "name": "Post", "shape": "cylinder", "radius": 0.013, "height": 0.022, "bevel": 0.003,
-          "position": [0, 0.02, 0],
+          "position": [0, 0.022, 0],
           "origin": "bottom", "material": "steel"
         },
         {
-          "name": "Lower arm", "position": [0, 0.044, 0], "rotation": [0, 0, 24],
+          "name": "Lower arm", "position": [0, 0.046, 0], "rotation": [0, 0, 24],
           "children": [
             {
               "name": "Knee", "shape": "cylinder", "radius": 0.012, "height": 0.036, "bevel": 0.003,
@@ -79,6 +79,11 @@
                       "profile": [[0.02, 0], [0.027, 0.014], [0.033, 0.036], [0.054, 0.074], [0.076, 0.118]],
                       "smooth": true, "wall": 0.0025, "position": [0, -0.004, 0], "rotation": [180, 0, 0],
                       "material": "enamel"
+                    },
+                    {
+                      "name": "Socket", "shape": "cylinder", "radius": 0.0105, "height": 0.054, "bevel": 0.0015,
+                      "position": [0, -0.007, 0],
+                      "origin": "top", "material": "rubber"
                     },
                     {
                       "name": "Bulb", "shape": "sphere", "radius": 0.021, "position": [0, -0.078, 0],
