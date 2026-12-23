@@ -257,20 +257,26 @@
 }
 
 /* The shown tab is a filled tile with a 1px ring, a little lower than its row. A theme may underline it, as wide as
-   its title, or set it bold instead (emphasis: Shown tab). A tab that is alone is its panel's title: it has no tile. */
+   its title, or set it bold instead (emphasis: Shown tab). A tab that is alone is its panel's title: it has no tile.
+   The tile stands where dockview draws its line between two tabs, 1px wide and over the words: it takes all of that
+   back, or only the first tab of a row would have one. */
 .dockview-theme-forge .dv-tab {
   position: relative;
 }
 .dockview-theme-forge .dv-tab.dv-active-tab {
   background: transparent;
 }
-.dockview-theme-forge .dv-tab.dv-active-tab::before {
+.dockview-theme-forge .dv-tabs-container .dv-tab.dv-active-tab::before {
   content: '';
   position: absolute;
   inset: 5px 2px;
+  z-index: auto;
+  width: auto;
+  height: auto;
   border-radius: var(--fd-radius-small);
   background: var(--fd-tab-sheet-fill);
   box-shadow: inset 0 0 0 1px var(--fd-tab-active-line);
+  @apply on-in-contrast;
 }
 .dockview-theme-forge .dv-tab.dv-active-tab:only-child::before,
 .dockview-theme-forge .dv-tab.dv-active-tab:only-child::after {

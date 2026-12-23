@@ -749,6 +749,9 @@ try {
     return r ? [r.x, r.y, r.width, r.height].map(Math.round) : null
   })
   await page.locator('.dv-tab', { hasText: 'Inspector' }).first().click()
+  // The tab that shows has its tile wherever it stands in its row, not only as the first.
+  const tile = await page.locator('.dv-tab.dv-active-tab', { hasText: 'Inspector' }).first().evaluate((tab) => parseFloat(getComputedStyle(tab, '::before').width) / tab.offsetWidth)
+  if (!(tile > 0.8)) fail(`the Inspector's tab shows on a tile ${tile} times as wide as the tab`)
   await page.keyboard.press('Alt+Shift+KeyF')
   await page.waitForSelector('.dv-resize-container', { timeout: 5000 }).catch(() => {})
   const floats = await box()
@@ -952,15 +955,16 @@ try {
   step('high contrast: what is on, and what the lamps say')
   await page.emulateMedia({ forcedColors: 'active' })
   const lost = await page.evaluate(() => {
-    const all = (selector, shows) => {
+    const all = (selector, shows, part) => {
       const found = [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility())
-      return found.length > 0 && found.every((element) => shows(getComputedStyle(element)))
+      return found.length > 0 && found.every((element) => shows(getComputedStyle(element, part)))
     }
     const outlined = (style) => style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 1
     const says = {
       'the area that is open': all('[data-slot=area-bar] [data-current]', outlined),
       'the run in the sidebar': all('[data-slot=side-row][aria-current=page]', outlined),
       'the tab in front': all('[data-slot=page-tabs] .tab-shown', outlined),
+      'the tab in front beside it': all('.dv-tab.dv-active-tab:not(:only-child)', outlined, '::before'),
       'the lamps': all('[data-slot=lamp]', (style) => style.forcedColorAdjust === 'none'),
     }
     return Object.keys(says).filter((name) => !says[name])
