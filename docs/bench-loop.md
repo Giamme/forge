@@ -1612,8 +1612,8 @@ standard error, and cost and time as multiples of plain's.
 
 **Conditions.** 645 runs from 13:38 to 19:05 UTC on 23 December, ten at a time on 4 cores. All of them ended by
 themselves, and none was repeated. The version under test is 3bb7e79. On top of it this branch holds what `dev`
-brought since and a fix for how plans see an empty repository. The builders' rules, the reviewer's text and the two
-profiles are the same.
+brought since and two fixes: how plans see an empty repository, and a reviewer's repair where commits have hooks or a
+signature. The builders' rules, the reviewer's text and the two profiles are the same.
 
 Docker stood still once, for two and a half minutes, while a large image was removed. Two runs of plain and one of
 each profile waited that long at most, all on one Django task: about 1% of plain's time on the security tasks.
