@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -256,6 +257,36 @@ class ModelsTests(unittest.TestCase):
         with patch('forge_ui.models._MAX_ROWS', 5):
             data = self.facts(plan, solo)
         self.assertEqual((data['truncated'], data['runs'], len(data['tasks'])), (True, 1, 5))
+
+    def test_the_first_look_gives_way_to_other_pages_and_not_to_who_waits_for_it(self):
+        plans = []
+        for name in ('one', 'two', 'three'):
+            b = Builder(self.base / name)
+            b.task('a', status='PASS', rows=[('1', 'PASS', '', 'luna')], attempts=[dict(n=1, review=PASS)])
+            plans.append(b.done())
+        server = make_server(reader.Catalog(plans=plans, registry=False), quiet=True)
+        self.addCleanup(server.server_close)
+        waited = []
+
+        def ask(others, known=False):
+            """Whether the first look waits, while this many requests are in hand beside the one for the facts."""
+            waited.clear()
+            if not known:
+                models._RUNS.clear()
+            server.busy = 1 + others
+            self.assertEqual(server.catalog.models()['runs'], 3)
+            return bool(waited)
+
+        with patch.object(time, 'sleep', waited.append):
+            self.assertFalse(ask(0))
+            self.assertTrue(ask(1))
+            self.assertFalse(ask(1, known=True))          # what is known holds up nobody
+            # another page that waits for the same facts is nobody to give way to
+            with models._ASKED:
+                models._WAITING[0] += 1
+            self.addCleanup(models._WAITING.__setitem__, 0, 0)
+            self.assertFalse(ask(1))
+            self.assertTrue(ask(2))
 
     def test_a_root_that_appears_later_reaches_cached_rows(self):
         main, wt = Path(os.path.realpath(self.base / 'main')), self.base / 'wt'

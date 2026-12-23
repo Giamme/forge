@@ -71,7 +71,7 @@ describe('the files an extension keeps for itself', () => {
   })
 
   it('are not spoken of on the page of one that keeps none', async () => {
-    const h = show(<ExtensionOwnFiles extension={{ ...E, id: 'other', manifest: { ...E.manifest!, capabilities: [] } }} />, KEPT)
+    const h = show(<ExtensionOwnFiles extension={{ ...E, key: 'user:other', id: 'other', manifest: { ...E.manifest!, capabilities: [] } }} />, KEPT)
     await waitFor(() => expect(h.asked('GET')).toHaveLength(1))
     expect(screen.queryByRole('region', { name: 'Its own files' })).toBeNull()
   })
@@ -94,6 +94,28 @@ describe('the files an extension keeps for itself', () => {
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete them' }))
     await waitFor(() => expect(group.queryByText(/was removed/)).toBeNull())
     expect(group.getByText('312 MB')).toBeInTheDocument()
+  })
+
+  it('of a project’s own extension are its own, whatever another project’s with the same id keeps', async () => {
+    const key = (root: string) => `project:${root}/.forge/extensions/deploys`
+    const own = (root: string, hash: string, files: number) => ({ id: `deploys.${hash}`, extension: key(root), name: 'deploys', project: root, files, bytes: files * 1000 })
+    const kept = { own: [own('/src/shop', 'a'.repeat(16), 3), own('/src/other', 'b'.repeat(16), 2)], read_only: false }
+    const other: Extension = { ...E, key: key('/src/other'), id: 'deploys', name: 'Deploys', source: 'project' }
+    const h = show(
+      <>
+        <ExtensionOwnFiles extension={other} />
+        <KeptOwnFiles />
+      </>,
+      kept,
+    )
+    expect((await screen.findByRole('region', { name: 'Its own files' })).textContent).toContain('2 KB in 2 files.')
+    const group = within(screen.getByRole('region', { name: 'Files that extensions keep' }))
+    expect(group.getByText('3 files · of the project shop')).toBeInTheDocument()
+    expect(group.getByText('2 files · of the project other')).toBeInTheDocument()
+    await userEvent.click(group.getAllByRole('button', { name: 'Delete the files of deploys' })[0])
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete them' }))
+    await waitFor(() => expect(h.asked('POST')).toHaveLength(1))
+    expect(JSON.parse(String(h.asked('POST')[0][1]?.body))).toEqual({ id: `deploys.${'a'.repeat(16)}` })
   })
 
   it('cannot be deleted by an app that is read-only', async () => {
