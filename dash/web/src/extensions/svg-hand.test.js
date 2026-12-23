@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { move } from '../../../internal/extensions/builtin/svg/view/gestures.js'
 import { Pen } from '../../../internal/extensions/builtin/svg/view/pen.js'
+import { Ramp } from '../../../internal/extensions/builtin/svg/view/ramp.js'
 import { Points, without } from '../../../internal/extensions/builtin/svg/view/points.js'
 import { read, runs, write } from '../../../internal/extensions/builtin/svg/geo/path.js'
 import { fakeBridge } from './fake-bridge.js'
@@ -28,10 +29,14 @@ async function handOn(body) {
   }
   canvas.pen = new Pen(canvas)
   canvas.points = new Points(canvas)
+  canvas.ramp = new Ramp(canvas)
   studio.canvas = canvas
   await studio.open('art.svg')
   const event = ([x, y], keys = {}) => ({ clientX: x * ZOOM, clientY: y * ZOOM, button: 0, shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault() {}, ...keys })
-  const down = (at, keys) => (studio.tool === 'pen' ? canvas.pen.down(event(at, keys)) : studio.tool === 'points' ? canvas.points.down(event(at, keys)) : move(canvas, event(at, keys), { click: () => {} }))
+  const down = (at, keys) => {
+    const tool = { pen: canvas.pen, points: canvas.points, gradient: canvas.ramp }[studio.tool]
+    return tool ? tool.down(event(at, keys)) : move(canvas, event(at, keys), { click: () => {} })
+  }
   const hand = {
     studio,
     canvas,
@@ -43,7 +48,7 @@ async function handOn(body) {
     },
     drag: (from, to, { shift = false, alt = false, free = false } = {}) => {
       down(from, { shiftKey: shift, altKey: alt, ctrlKey: free })
-      held.move({ start: held.from, to: { x: to[0], y: to[1] }, x: to[0] - from[0], y: to[1] - from[1], shift, alt, free })
+      held.move({ event: event(to), start: held.from, to: { x: to[0], y: to[1] }, x: to[0] - from[0], y: to[1] - from[1], shift, alt, free })
       held.drop()
     },
     // The drawing's last element as it is written, and one by its id.
@@ -148,5 +153,65 @@ describe('a thing that is moved', () => {
     expect(hand.of('sun')).toBe('<circle id="sun" cx="62" cy="39" r="7.25"/>')
     hand.drag([62, 39], [70.33, 39], { free: true })
     expect(hand.of('sun')).toBe('<circle id="sun" cx="70.4" cy="39" r="7.25"/>')
+  })
+})
+
+describe('the gradient tool', () => {
+  const stops = (hand) => hand.canvas.ramp.here().stops.map(({ at, color }) => `${at} ${color}`)
+
+  it('paints a shape from one place to another, and picks what a press is on', async () => {
+    const hand = await handOn('<rect id="a" x="10" y="10" width="40" height="20" fill="#06c"/><rect id="b" x="60" y="10" width="20" height="20"/>')
+    hand.studio.tool = 'gradient'
+    hand.canvas.under = 'a'
+    // With nothing picked a drag is for what is under it.
+    hand.drag([10, 20], [50, 20])
+    expect(hand.studio.called(hand.studio.picked)).toBe('a')
+    expect(hand.of('a')).toContain('fill="url(#gradient)"')
+    expect(hand.of('gradient')).toContain('x1="0" y1=".5" x2="1" y2=".5"')
+    expect(stops(hand)).toEqual(['0 #99c2eb', '1 #06c'])
+    // Drawn anew it is the same gradient, straight across the way it goes in a shape that is wide too.
+    hand.drag([10, 10], [30, 30])
+    expect(hand.of('gradient')).toContain('x1="0" y1="0" x2=".8" y2=".4"')
+    hand.canvas.under = 'b'
+    hand.click([70, 20])
+    expect(hand.studio.called(hand.studio.picked)).toBe('b')
+    expect(hand.canvas.ramp.here()).toBe(null)
+  })
+
+  it('has its ends and stops pulled, and takes and loses a stop', async () => {
+    const hand = await handOn('<defs><linearGradient id="g" x2="1"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient></defs><rect id="a" x="10" y="10" width="40" height="20" fill="url(#g)"/>')
+    hand.studio.tool = 'gradient'
+    hand.pick('a')
+    hand.drag([50, 10], [40, 10.4])
+    expect(hand.of('g')).toContain('<linearGradient id="g" x2=".75">')
+    // A press on the line is one more stop, of the colour that is there.
+    hand.click([25, 10])
+    expect([stops(hand), hand.studio.stop]).toEqual([['0 #000', '0.5 #808080', '1 #fff'], 1])
+    // Its chip goes along the line, past the others too.
+    const [, { cx, cy }] = hand.canvas.ramp.on(hand.canvas.ramp.here()).chips
+    hand.drag([cx / ZOOM, cy / ZOOM], [cx / ZOOM + 9, cy / ZOOM + 3])
+    expect(stops(hand)[1]).toBe('0.8 #808080')
+    const key = (name, more = {}) => hand.canvas.ramp.press({ key: name, shiftKey: false, ...more }, { ArrowLeft: -1, ArrowRight: 1 }[name] ?? 0)
+    key('ArrowRight', { shiftKey: true })
+    key('ArrowLeft')
+    expect(stops(hand)[1]).toBe('0.89 #808080')
+    key('Delete')
+    expect(stops(hand)).toEqual(['0 #000', '1 #fff'])
+    key('Delete')
+    // One is left to paint with.
+    expect(key('Delete')).toBe(true)
+    expect(stops(hand)).toHaveLength(1)
+  })
+
+  it('moves a round one by its middle, and makes it larger by its edge', async () => {
+    const hand = await handOn('<defs><radialGradient id="g"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></radialGradient></defs><circle id="a" cx="50" cy="50" r="20" fill="url(#g)"/>')
+    hand.studio.tool = 'gradient'
+    hand.pick('a')
+    hand.drag([50, 50], [40, 45])
+    expect(hand.of('g')).toContain('cx=".25" cy=".375">')
+    hand.drag([60, 45], [40, 75])
+    expect(hand.of('g')).toContain('cx=".25" cy=".375" r=".75"')
+    // Its edge stays where the hand has put it.
+    expect(hand.canvas.ramp.here().to.map((v) => Math.round(v))).toEqual([40, 75])
   })
 })

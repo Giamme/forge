@@ -80,6 +80,7 @@ export class Studio {
     this.doc = null // the drawing that is open
     this.picked = [] // the keys of its elements that are
     this.tool = 'select'
+    this.stop = 0 // which stop of a gradient is picked
     this.over = null // the key of the one under the pointer
     this.gesture = null // what a hand is doing on the canvas
     this.editing = null // the text whose words are being written: {key, end, lay}
@@ -284,6 +285,7 @@ export class Studio {
   pick(keys) {
     const next = [...new Set(keys)].filter((key) => this.doc?.drawing.get(key))
     this.held = null
+    if (next.join() !== this.picked.join()) this.stop = 0
     this.picked = next
     this.draw()
     this.tellPicked()

@@ -505,6 +505,18 @@ h3 > .more {
 #canvas[data-tool="text"] > .surface {
   cursor: text;
 }
+#canvas[data-tool="gradient"] > .surface {
+  cursor: crosshair;
+}
+#canvas[data-tool="gradient"][data-on="end"] > .surface {
+  cursor: move;
+}
+#canvas[data-tool="gradient"][data-on="stop"] > .surface {
+  cursor: grab;
+}
+#canvas[data-tool="gradient"][data-on="line"] > .surface {
+  cursor: copy;
+}
 #canvas[data-tool="points"][data-on="side"] > .surface {
   cursor: copy;
 }
@@ -616,6 +628,33 @@ h3 > .more {
 }
 .lines .dot-on[data-on] {
   fill: var(--pick);
+}
+.lines .way {
+  stroke-width: 1.5;
+}
+.lines .tick {
+  fill: currentColor;
+  stroke: none;
+}
+.lines .chip > rect:first-child {
+  fill: var(--ground);
+  stroke-width: 1.5;
+}
+.lines .chip[data-over] > rect:first-child {
+  stroke-width: 2.5;
+}
+.lines .chip[data-on] > rect:first-child {
+  fill: var(--pick);
+}
+.lines .chip > .its {
+  stroke: color-mix(in srgb, var(--ground-ink) 28%, transparent);
+}
+.lines .chip > .see-through {
+  fill: #ffffff;
+  stroke: none;
+}
+.lines .edge-of {
+  stroke-dasharray: 4 3;
 }
 .lines .arm {
   opacity: 0.7;

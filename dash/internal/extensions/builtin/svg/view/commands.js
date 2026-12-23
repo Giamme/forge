@@ -246,8 +246,8 @@ export const COMMANDS = [
   { id: 'zoom-fit', title: 'The whole drawing', icon: 'maximize', keys: 'Shift 1', also: 'Ctrl 0', when: on.doc, run: (s) => s.canvas.fit() },
   { id: 'zoom-picked', title: 'What is picked', icon: 'focus', keys: 'Shift 2', when: on.any, run: (s) => s.canvas.fit({ picked: true }) },
   { id: 'zoom-real', title: 'One unit a pixel', icon: 'scan', keys: 'Shift 0', when: on.doc, run: (s) => s.canvas.stage.zoomTo(1) },
-  { id: 'grid', title: 'Show the grid', icon: 'grid-3x3', keys: 'G', check: (s) => s.grid, when: on.doc, run: toggle('grid') },
-  { id: 'keylines', title: 'Show the keylines', icon: 'crosshair', keys: 'Shift G', check: (s) => s.keylines, when: on.doc, run: toggle('keylines') },
+  { id: 'grid', title: 'Show the grid', icon: 'grid-3x3', keys: 'Shift G', check: (s) => s.grid, when: on.doc, run: toggle('grid') },
+  { id: 'keylines', title: 'Show the keylines', icon: 'crosshair', keys: 'Shift K', check: (s) => s.keylines, when: on.doc, run: toggle('keylines') },
   { id: 'snaps', title: 'Snap to the grid and to others', icon: 'magnet', keys: 'Shift S', check: (s) => s.snaps, when: on.doc, run: toggle('snaps') },
   { id: 'checker', title: 'Show where it is see-through', icon: 'eye', keys: 'Shift C', check: (s) => s.checker, when: on.doc, run: toggle('checker') },
   { id: 'ground', title: 'On light or on dark', icon: 'sun-moon', keys: 'D', when: on.doc, run: (s) => s.turn() },
@@ -270,6 +270,7 @@ export const TOOLS = [
   { id: 'polygon', title: 'Polygon', icon: 'hexagon', keys: 'Y', about: 'While you draw, the up and down arrows give it more or fewer corners.' },
   { id: 'star', title: 'Star', icon: 'star', keys: 'S', about: 'While you draw, up and down give it more or fewer points, left and right cut it deeper or less.' },
   { id: 'text', title: 'Text', icon: 'type', keys: 'T' },
+  { id: 'gradient', title: 'Gradient', icon: 'blend', keys: 'G', about: 'Drag over a shape from where its colours begin to where they end. Pull the ends and the stops; press the line for another stop.' },
   { id: 'scale', title: 'Scale, lines and all', icon: 'scaling', keys: 'K' },
   { id: 'hand', title: 'Look around', icon: 'hand', keys: 'H' },
 ]
@@ -297,6 +298,7 @@ export function press(studio, event) {
     if (there && /^(Backspace|Delete)$/.test(keys)) return run(() => points.remove())
     if (there && arrow) return run(() => points.nudge(arrow[0] * far, arrow[1] * far))
   }
+  if (studio.tool === 'gradient' && !studio.readOnly && !event.ctrlKey && !event.metaKey && !event.altKey && canvas.ramp.press(event, arrow ? arrow[0] || arrow[1] : 0)) return true
   if (keys === 'Escape' && studio.tool !== 'select') return run(() => studio.use('select'))
   const found = byKeys.get(keys)
   if (found?.when(studio)) return run(() => found.run(studio))

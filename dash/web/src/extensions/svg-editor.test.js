@@ -25,7 +25,7 @@ async function open(text) {
   copied = null
   studio = studioOn({ ...bridge, ui: { ...bridge.ui, copy: async ({ text }) => void (copied = text), toast: vi.fn() } })
   await studio.start({ id: 'p', name: 'Shop', root: '/' })
-  studio.canvas = { pen: { works: false }, points: { pick: vi.fn(), on: new Set(), picked: [], shape: () => null }, stage: { at: { x: 0, y: 0, zoom: 10 }, set: vi.fn(), zoomIn: vi.fn() }, scene: { el: () => null }, fit: vi.fn() }
+  studio.canvas = { pen: { works: false }, ramp: { press: () => false }, points: { pick: vi.fn(), on: new Set(), picked: [], shape: () => null }, stage: { at: { x: 0, y: 0, zoom: 10 }, set: vi.fn(), zoomIn: vi.fn() }, scene: { el: () => null }, fit: vi.fn() }
   await studio.open('art.svg')
 }
 const body = () => studio.doc.text.slice(studio.doc.drawing.root.head, studio.doc.drawing.root.tail)

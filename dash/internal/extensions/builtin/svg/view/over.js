@@ -51,7 +51,7 @@ export class Over {
     const nodes = topmost(keys.map((key) => shown.get(key)).filter(Boolean))
     const quiet = !!editing || gesture?.quiet
     const points = tool === 'points' && nodes.length === 1 && isShape(nodes[0])
-    const frame = quiet || points || !nodes.length ? null : frameOf(shown, nodes)
+    const frame = quiet || points || tool === 'gradient' || !nodes.length ? null : frameOf(shown, nodes)
     render(
       html`<svg class="lines">
           ${this.outside(view)}
@@ -63,6 +63,7 @@ export class Over {
           ${frame ? this.handles(frame, nodes) : nothing}
           ${points ? canvas.points.draw() : nothing}
           ${canvas.pen.draw()}
+          ${canvas.ramp.draw()}
           ${gesture ? this.guides(gesture) : canvas.alt ? this.distances(shown, nodes) : nothing}
         </svg>
         ${frame && gesture?.kind !== 'pick' ? this.size(frame, gesture) : nothing}

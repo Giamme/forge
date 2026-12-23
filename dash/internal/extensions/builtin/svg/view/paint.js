@@ -40,7 +40,14 @@ export class Paint {
   constructor(inspector) {
     this.inspector = inspector
     this.studio = inspector.studio
-    this.stop = 0 // which stop of a gradient is picked
+  }
+
+  // stop is which stop of a gradient is picked, here and on the canvas (ramp.js).
+  get stop() {
+    return this.studio.stop
+  }
+  set stop(at) {
+    this.studio.stop = at
   }
 
   // start is called before the controls are drawn: they read what is picked from here on.
@@ -107,6 +114,7 @@ export class Paint {
     const other = value && !gradient && idIn(value)
     const what = NAMES[name].toLowerCase()
     const kind = gradient ? kindOf(gradient).replace('Gradient', '') : null
+    const placing = gradient && studio.tool === 'gradient' && studio.canvas.ramp.here()?.name === name
     const put = (to) => () => this.set(name, to, `${NAMES[name]} of ${studio.called()}`)
     const menu = [
       { title: 'None', checked: value === 'none', run: put('none') },
@@ -118,7 +126,8 @@ export class Paint {
     ]
     const color = html`<div class="fd-line fd-wide">
       ${gradient || other
-        ? html`<span class="named fd-grow">${gradient ? (kind === 'linear' ? 'Straight gradient' : 'Round gradient') : `#${other}`}</span>`
+        ? html`<span class="named fd-grow">${gradient ? (kind === 'linear' ? 'Straight gradient' : 'Round gradient') : `#${other}`}</span>
+            ${gradient ? html`<button type="button" class="fd-tool" aria-label="Place it on the drawing" data-tip="Place it on the drawing" data-keys="G" aria-pressed=${placing} ?disabled=${studio.readOnly} @click=${() => this.byHand(placing ? null : name)}><fd-icon name="git-commit-horizontal" size="16"></fd-icon></button>` : nothing}`
         : html`<fd-color
             class="fd-grow"
             label=${`The ${what}`}
@@ -136,7 +145,7 @@ export class Paint {
     const drawn = value !== 'none'
     return inspector.part(NAMES[name], () => html`<div class="fd-props">
       ${color}
-      ${gradient ? this.stops(gradient) : nothing}
+      ${gradient ? this.stops(gradient, name) : nothing}
       ${name === 'stroke' && drawn ? this.line() : nothing}
     </div>`)
   }
@@ -175,19 +184,24 @@ export class Paint {
     if (had) return this.studio.edit(title, (draft) => setKind(draft, had.key, kind))
     const keys = this.places(name)
     this.stop = 0
+    this.studio.canvas.ramp.name = name
     return this.studio.edit(title, (draft) => begin(draft, keys, name, kind))
   }
 
-  stops(node) {
+  // byHand has the gradient of a fill or a line lie over the drawing, to be pulled there; null puts that away.
+  byHand(name) {
+    const { studio } = this
+    if (name) studio.canvas.ramp.name = name
+    studio.use(name ? 'gradient' : 'select')
+  }
+
+  stops(node, name) {
     const { studio, drawing } = this
     const list = stopsOf(drawing, node)
     const at = Math.min(this.stop, list.length - 1)
     const title = 'Change a gradient'
     const say = (stops, how) => studio.attempt(() => studio.edit(title, (draft) => setStops(draft, node.key, stops), how))
-    const css = (one) => {
-      const [r, g, b, a] = read(shows(one.color)) ?? [0, 0, 0, 1]
-      return `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join(' ')} / ${a * one.opacity})`
-    }
+    const shape = this.of(name).find((leaf) => gradientOf(drawing, this.styles.get(leaf, name)) === node)
     const pull = (event, i) => {
       this.stop = i
       studio.draw()
@@ -246,7 +260,7 @@ export class Paint {
         ${users > 1 ? html`<p class="fd-caption">It paints ${users} shapes: a change shows in them all.</p>` : nothing}
       </div>
       ${kindOf(node) === 'linearGradient'
-        ? this.inspector.number({ label: 'Angle', tip: 'Where it goes to: 0 is right, 90 down', unit: '°', value: angleOf(node), step: 15, title, write: (draft, v) => setAngle(draft, node.key, ((v % 360) + 360) % 360) })
+        ? this.inspector.number({ label: 'Angle', tip: 'Where it goes to: 0 is right, 90 down', unit: '°', value: angleOf(drawing, node, shape), step: 15, title, write: (draft, v) => setAngle(draft, node.key, ((v % 360) + 360) % 360, shape.key) })
         : nothing}`
   }
 
@@ -269,6 +283,12 @@ export class Paint {
     }, { live: moving }))
     return this.inspector.part(this.nodes.length > 1 ? 'Their colours' : 'Its colours', () => colorList(list, { readOnly: studio.readOnly, write: set, most: 12, more: () => {} }))
   }
+}
+
+// css is the colour of a stop as a page shows it.
+export const css = (stop) => {
+  const [r, g, b, a] = read(shows(stop.color)) ?? [0, 0, 0, 1]
+  return `rgb(${[r, g, b].map((v) => Math.round(v * 255)).join(' ')} / ${a * stop.opacity})`
 }
 
 // parted is a colour as a stop says it: the colour, and how much of it shows.
