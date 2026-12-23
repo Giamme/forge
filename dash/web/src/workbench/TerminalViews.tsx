@@ -24,6 +24,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { FieldError } from '@/components/ui/field'
+import { Glide } from '@/components/ui/glide'
 import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
 import { working } from '@/lib/forge'
@@ -50,9 +51,10 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
   const locked = store.locked()
   const tiles = store.tilesHere().length
   return (
-    <div data-slot="page-tabs-row" className="flex flex-wrap items-center gap-x-2 border-t border-rule px-2.5">
-      <div className="flex min-h-9 min-w-0 flex-[1_1_200px] items-center gap-0.5">
-        <div role="tablist" aria-label="Views" data-slot="page-tabs" className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+    <div data-slot="page-tabs-row" className="flex flex-wrap items-center gap-x-2 px-2 pb-1.5">
+      <div className="flex min-w-0 flex-[1_1_200px] items-center gap-0.5">
+        <div role="tablist" aria-label="Views" data-slot="page-tabs" className="relative flex min-w-0 items-center gap-0.5 overflow-x-auto p-0.5">
+          <Glide on="[role=tab][aria-selected=true]" className="tab-shown" />
           {views.map((view) => {
             const on = view.id === current?.id
             const href = format(pageAddress(PAGE_BY_ID.terminals, { view: view.id }))
@@ -78,8 +80,8 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
                   tabs[(at + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]?.focus()
                 }}
                 className={cn(
-                  'inline-flex h-9 flex-none cursor-pointer items-center gap-1.5 border-0 border-b-2 border-transparent px-2.5 label-plate text-[13px] whitespace-nowrap text-ink-2 no-underline outline-none box-border hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
-                  on && 'border-b-route text-ink-strong',
+                  'relative inline-flex h-key-small flex-none cursor-pointer items-center gap-1.5 rounded-small px-2.5 label-plate text-[13px] whitespace-nowrap text-ink-2 no-underline outline-none transition-colors box-border hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
+                  on && 'font-(--fd-tab-active-weight) text-ink-strong',
                 )}
               >
                 {view.follows && <Icon name="pulse" size={12} />}
@@ -111,11 +113,11 @@ export function TerminalViewTabs({ store }: { store: WorkbenchStore }) {
         )}
       </div>
       {current?.follows && <FollowSync store={store} view={current} />}
-      <span className="flex flex-none items-center gap-1.5 py-1">
+      <span className="flex flex-none items-center gap-1.5">
         <span className="label-small text-muted-foreground" id="tile-layout-label">
           Tiles
         </span>
-        <span role="group" aria-labelledby="tile-layout-label" className="inline-flex gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5">
+        <span role="group" aria-labelledby="tile-layout-label" className="inline-flex gap-0.5">
           {PRESETS.map((preset) => (
             <Tip key={preset.id} label={locked ? 'This page is locked' : tiles ? `${preset.label}: the tiles in their order` : 'No tile to lay out'}>
               <Button variant="ghost" size="icon-sm" aria-label={preset.label} disabled={locked || !tiles} onClick={() => store.tileAs(preset.id)}>
@@ -252,7 +254,7 @@ function FollowSync({ store, view }: { store: WorkbenchStore; view: TerminalView
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the tasks' states, not the list's identity
   }, [store, view.id, run, shape, view.hideEnded, !!live.value])
   return (
-    <span className="flex flex-none items-center gap-1.5 py-1">
+    <span className="flex flex-none items-center gap-1.5">
       <span className="mono-meta text-muted-foreground">{live.value ? `${tasks.filter((t) => t.atWork).length} at work` : live.error ? 'run not found' : 'reading the run'}</span>
       <Tip label={view.hideEnded ? 'Show the tasks no longer at work' : 'Hide the tasks no longer at work'}>
         <Button variant="ghost" size="sm" aria-pressed={!!view.hideEnded} onClick={() => store.setHideEnded(view.id, !view.hideEnded)}>

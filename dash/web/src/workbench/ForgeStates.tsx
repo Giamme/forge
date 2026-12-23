@@ -31,7 +31,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
         details: forge.searched?.length ? (
           <div className="flex flex-col gap-1">
             <span className="label-small text-muted-foreground">Looked in</span>
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 mono-meta text-ink-2">
+            <ul className="m-0 flex list-none flex-col gap-0.5 p-0 mono-code text-ink-2">
               {forge.searched.map((dir) => (
                 <li key={dir} className="wrap-anywhere">
                   {dir}
@@ -54,7 +54,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
         lead: `This app needs forge ${forge.min_version} or later.`,
         details: (
           <p className="m-0 text-body text-ink-2">
-            It uses the forge at <span className="mono-meta wrap-anywhere text-ink">{forge.root}</span>
+            It uses the forge at <span className="mono-code wrap-anywhere text-ink">{forge.root}</span>
             {forge.source && FOUND_BY[forge.source] ? `, ${FOUND_BY[forge.source]}.` : '.'}
           </p>
         ),

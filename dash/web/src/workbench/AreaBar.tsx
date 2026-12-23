@@ -1,12 +1,12 @@
-// The area bar (Z4): 48 px down the left edge, icons only. New run at the top, the seven areas (Ctrl 1
-// to 7), the extensions that are apps of their own (AppTiles.tsx), the user's own views (Z25, BarViews.tsx),
+// The area bar (Z4): 48 px down the left edge, icons only. Forge's mark, which glows while runs are at work, and
+// New run at the top, the seven areas (Ctrl 1 to 7), the extensions that are apps of their own (AppTiles.tsx), the user's own views (Z25, BarViews.tsx),
 // then notifications and Settings at the foot. A tile goes to an
 // area: where the user last was in it, or its root when it is already open. It never moves or closes a
 // panel. The open area is a filled tile with a 1 px ring. Names show in a tooltip with the key, and under
 // the icons when the user turns "Names on the bar" on (off by default). The arrow keys move between tiles.
 import type { KeyboardEvent } from 'react'
 import { Icon } from '@/components/icons'
-import { Plate } from '@/components/forge/plate'
+import { Mark } from '@/components/forge/mark'
 import { Tip } from '@/components/tooltip-button'
 import { usePref } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
@@ -19,7 +19,7 @@ import { useWorkbench } from './context'
 import { shortcut } from './keys'
 import { AREA_BY_ID, BAR_AREAS, type AreaDef } from './pages'
 
-export function AreaBar({ waiting = 0 }: { waiting?: number }) {
+export function AreaBar({ waiting = 0, working = 0 }: { waiting?: number; working?: number }) {
   const store = useWorkbench()
   const labels = usePref<unknown>(BAR_LABELS_KEY, false)[0] === true
   const area = store.appShown() ? null : store.area() // an extension's app is a place of its own
@@ -71,14 +71,12 @@ export function AreaBar({ waiting = 0 }: { waiting?: number }) {
       data-labels={labels || undefined}
       onKeyDown={onKeyDown}
       className={cn(
-        'flex flex-none flex-col items-center gap-0.5 overflow-y-auto border-r border-rule bg-desk py-2 box-border [scrollbar-width:none]',
+        'flex flex-none flex-col items-center gap-0.5 overflow-y-auto bg-desk py-1.5 box-border [scrollbar-width:none]',
         labels ? 'w-16' : 'w-12',
       )}
     >
-      <a href="#/home" aria-label="Forge, home" className="mb-2 flex no-underline" onClick={(event) => (event.preventDefault(), store.goArea('home'))} tabIndex={-1}>
-        <Plate size="brand" className="px-[5px] text-[11px]">
-          Forge
-        </Plate>
+      <a href="#/home" aria-label="Forge, home" className="mb-2 grid size-9 flex-none place-items-center no-underline" onClick={(event) => (event.preventDefault(), store.goArea('home'))} tabIndex={-1}>
+        <Mark lit={working > 0} />
       </a>
       <Tip side="right" label="New run" shortcut={shortcut({ kind: 'new-run' })}>
         <a
@@ -93,7 +91,7 @@ export function AreaBar({ waiting = 0 }: { waiting?: number }) {
           }}
           className={cn(
             BAR_TILE,
-            'mb-1.5 bg-route text-route-ink no-underline hover:bg-route hover:text-route-ink',
+            'mb-1.5 bg-route text-route-ink no-underline shadow-key hover:bg-route hover:text-route-ink hover:brightness-95',
             area === 'new' && 'shadow-[0_0_0_2px_var(--fd-desk),0_0_0_3px_var(--fd-route)]',
           )}
         >
@@ -102,7 +100,7 @@ export function AreaBar({ waiting = 0 }: { waiting?: number }) {
       </Tip>
       {BAR_AREAS.map((def, index) => tile(def, index))}
       <AppTiles labels={labels} />
-      <span aria-hidden="true" className="mt-1.5 mb-1 h-px w-6 flex-none bg-rule-2" />
+      <span aria-hidden="true" className="my-1.5 h-px w-5 flex-none bg-rule-2" />
       <BarViewTiles labels={labels} />
       <span className="flex-1" />
       <Bell bar />

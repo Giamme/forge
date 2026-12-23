@@ -1,11 +1,13 @@
-// The run page's strip (Z12, the Run board): the run's name, project, branch and state, and the stage
-// strip Goal, Plan, Approval, Work, Review, Shipped. Under the page's tabs, so it stays on screen
-// whichever tab shows. Follow in Terminals shows the Terminals view that follows the run (Z22).
+// The run page's strip (Z12, the Run board): the run's name and state, where it works, and the stage strip Goal,
+// Plan, Approval, Work, Review, Shipped. It stands over the page's tabs, so it stays on screen whichever tab
+// shows. A light passes along the bar of the stage that is at work; the clock is on glass only while the run works.
+// Follow in Terminals shows the Terminals view that follows the run (Z22).
 import { useEffect } from 'react'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
+import { Clock } from '@/components/forge/readout'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
@@ -35,27 +37,36 @@ export function RunStrip({ runKey }: { runKey: string }) {
   const placed = usePlaced('run.header', summary ? aboutRun(summary) : null)
   if (!summary) {
     return (
-      <div data-slot="run-strip" className="border-t border-rule px-3.5 py-2.5 mono-meta text-muted-foreground" aria-busy={runs.loading || live.loading}>
+      <div data-slot="run-strip" className="px-4 pt-1 pb-3 mono-meta text-muted-foreground" aria-busy={runs.loading || live.loading}>
         {runs.loading || live.loading ? 'Reading the run.' : 'forge does not list this run.'}
       </div>
     )
   }
-  const state = runState(summary)
-  const look = RUN_STATES[state]
+  const look = RUN_STATES[runState(summary)]
   const at = stageOf(summary)
   const now_ = STAGES.indexOf(at.stage)
   const branch = summary.repo_branch
+  const atWork = working(summary)
+  const age = runAge(summary, atWork, now)
   return (
-    <section data-slot="run-strip" aria-label="This run" className="flex flex-col gap-2 border-t border-rule px-3.5 pt-2.5 pb-3">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-        <Lamp state={look.lamp} label={look.word} />
-        <h1 className="m-0 min-w-0 flex-[1_1_300px] truncate text-[17px] leading-[1.3] font-semibold text-ink-strong" title={runTitle(summary)}>
-          {runTitle(summary)}
-        </h1>
-        <PieceMarks placed={placed} />
-        <span data-glass="" className="rounded-small px-2 font-mono text-[12px]">
-          {runAge(summary, working(summary), now)}
-        </span>
+    <section data-slot="run-strip" aria-label="This run" className="flex flex-col gap-3 px-4 pt-1 pb-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-0.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Lamp state={look.lamp} label={look.word} className="ml-0.5" />
+            <h1 className="m-0 min-w-0 truncate text-screen text-ink-strong" title={runTitle(summary)}>
+              {runTitle(summary)}
+            </h1>
+            <PieceMarks placed={placed} />
+          </div>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 pl-5 mono-meta text-muted-foreground">
+            <span className="text-ink-2">{look.word}</span>
+            <span>{repoName(repoOf(summary))}</span>
+            {branch && <span className="mono-code">{branch}</span>}
+            {summary.run_id && <span className="mono-code">{summary.run_id}</span>}
+          </div>
+        </div>
+        {atWork ? <Clock className="px-2 py-0.5">{age}</Clock> : <span className="mono-meta text-muted-foreground">{age}</span>}
         <PieceKeys placed={placed} look="words" />
         <Tip label="A Terminals view whose tiles are this run's tasks at work">
           <Button variant="outline" size="sm" onClick={() => commands.followRun(runKey, runTitle(summary))}>
@@ -64,13 +75,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
           </Button>
         </Tip>
       </div>
-      <div className="flex flex-wrap gap-x-3.5 gap-y-1 mono-meta text-muted-foreground">
-        <span>{repoName(repoOf(summary))}</span>
-        {branch && <span>{branch}</span>}
-        <span>{look.word.toLowerCase()}</span>
-        {summary.run_id && <span>{summary.run_id}</span>}
-      </div>
-      <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1 p-0">
+      <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
         {STAGES.map((stage, i) => {
           // Shipped is the end of the way, not a step at work.
           const done = i < now_ || at.stage === 'shipped'
@@ -79,12 +84,16 @@ export function RunStrip({ runKey }: { runKey: string }) {
             <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">
               <span
                 aria-hidden="true"
-                className={cn('h-1 rounded-full', done ? 'bg-lamp-green' : current ? (at.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2')}
+                className={cn(
+                  'h-1 rounded-full',
+                  done ? 'bg-lamp-green' : current ? (at.alert ? 'bg-lamp-red' : 'bg-lamp-amber') : 'bg-rule-2',
+                  current && !done && !at.alert && atWork && 'bar-live',
+                )}
               />
-              <span className={cn('flex items-center gap-1.5 overflow-hidden text-[12px] whitespace-nowrap', current ? 'text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
+              <span className={cn('flex items-center gap-1.5 overflow-hidden mono-meta whitespace-nowrap', current ? 'font-medium text-ink-strong' : done ? 'text-ink-2' : 'text-muted-foreground')}>
                 {STAGE_TITLES[stage]}
                 {done && <Icon name="check" size={12} className="text-lamp-green" />}
-                {current && at.note && <span className={cn('font-mono', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
+                {current && at.note && <span className={cn('font-normal', at.alert ? 'text-alert-ink' : 'text-muted-foreground')}>{at.note}</span>}
                 {done && <span className="sr-only">, done</span>}
               </span>
             </li>
