@@ -835,13 +835,13 @@ describe('an extension’s requests and secrets', () => {
     })
     const { call } = connect()
     // A frame's own "confirmed" stays inside its params: the page alone says the user confirmed.
-    const params = { url: 'https://api.example.com/x', method: 'POST', body: '{"a":1}', secret: 'token', confirmed: true }
+    const params = { url: 'https://api.example.com/x\u200b', method: 'POST', body: '{"a":1}\u202e', secret: 'token', confirmed: true }
     const sending = call('net.fetch', params)
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Send this request?')
     expect(dialog).toHaveTextContent('GitHub asks to send it, with your secret API token')
-    expect(dialog).toHaveTextContent('POST https://api.example.com/x')
-    expect(dialog).toHaveTextContent('{"a":1}')
+    expect(dialog).toHaveTextContent('POST https://api.example.com/xU+200B') // a letter that does not show has its number
+    expect(dialog).toHaveTextContent('{"a":1}<U+202E>')
     expect(calls(h)).toEqual([{ key: 'user:github', project: '', method: 'net.fetch', params }])
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect((await sending).result).toEqual({ status: 201, url: 'https://api.example.com/x', headers: {}, body: '{}' })
@@ -876,5 +876,22 @@ describe('an extension’s requests and secrets', () => {
     const kept = h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/secret').map(([, init]) => JSON.parse(String(init?.body)))
     expect(kept).toEqual([{ key: 'user:github', project: '', name: 'token', value: 's3cr3t' }])
     expect(JSON.stringify(calls(h))).not.toContain('s3cr3t')
+  })
+
+  it('type no line in a terminal that has a letter which does not show there', async () => {
+    const h = await renderNetworked({
+      'POST /app/extensions/call': { page: true },
+      'POST /app/terminals': { id: 't1', title: 'gh', state: 'running' },
+    })
+    const { call } = connect()
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+    })
+    ;(screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement).focus()
+    const { error } = await call('terminal.open', { line: 'gh pr merge 12\u200b3' })
+    expect(error).toMatchObject({ data: { kind: 'invalid' }, message: expect.stringContaining('U+200B') })
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/terminals')).toHaveLength(0)
+    expect((await call('terminal.open', { line: 'gh pr merge 123' })).result).toEqual({ id: 't1' })
   })
 })

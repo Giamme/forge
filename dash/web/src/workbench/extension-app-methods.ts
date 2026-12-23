@@ -4,7 +4,7 @@
 // computer it talks to, its long jobs, its sounds and its chats. The rest is extension-methods.ts, which puts
 // the two together.
 import { ERRORS, type ErrorKind } from '@/lib/bridge-api'
-import { BridgeError, isBytes, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { BridgeError, isBytes, shownText, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
 import { changeDesk, deskAt, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, type ContextItem } from '@/lib/chat-desk'
 import { MAX_MESSAGE } from '@/lib/chats'
@@ -259,10 +259,10 @@ export function appMethods(env: FrameEnv): PageMethods {
           askConfirm(
             {
               extension: name(),
-              title: text(params, 'title', 200),
-              text: text(params, 'text', 2000, false) || undefined,
-              confirm: text(params, 'confirm', 40, false) || 'OK',
-              cancel: text(params, 'cancel', 40, false) || 'Cancel',
+              title: shownText(params, 'title', 200),
+              text: shownText(params, 'text', 2000, false) || undefined,
+              confirm: shownText(params, 'confirm', 40, false) || 'OK',
+              cancel: shownText(params, 'cancel', 40, false) || 'Cancel',
               danger: params.danger === true,
               unasked: !pressed,
             },
@@ -279,12 +279,12 @@ export function appMethods(env: FrameEnv): PageMethods {
           askLine(
             {
               extension: name(),
-              title: text(params, 'title', 200),
-              text: text(params, 'text', 2000, false) || undefined,
-              label: text(params, 'label', 80, false) || 'Name',
+              title: shownText(params, 'title', 200),
+              text: shownText(params, 'text', 2000, false) || undefined,
+              label: shownText(params, 'label', 80, false) || 'Name',
               value: text(params, 'value', 500, false),
-              placeholder: text(params, 'placeholder', 200, false) || undefined,
-              confirm: text(params, 'confirm', 40, false) || 'OK',
+              placeholder: shownText(params, 'placeholder', 200, false) || undefined,
+              confirm: shownText(params, 'confirm', 40, false) || 'OK',
               unasked: !pressed,
             },
             call.signal,
@@ -294,7 +294,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'ui.save': async (params) => {
-      const file = text(params, 'name', 120)
+      const file = shownText(params, 'name', 120)
       if (badName.test(file) || !/\.[a-z0-9]{1,8}$/i.test(file)) throw new BridgeError('invalid', 'name is a file name with its ending: drawing.svg')
       const data = typeof params.text === 'string' ? new Blob([params.text]) : params.data
       if (!isBytes(data)) throw new BridgeError('invalid', 'give the file’s text, or its bytes as data')
@@ -305,7 +305,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     'panel.set': (params, call) => {
       if (!env.ask && !env.api) throw new BridgeError('unavailable', 'a background page has no panel')
       const part: Partial<PanelFace> = {}
-      if ('title' in params) part.title = given(params, 'title') ? text(params, 'title', 120) : undefined
+      if ('title' in params) part.title = given(params, 'title') ? shownText(params, 'title', 120) : undefined
       if ('badge' in params) part.badge = given(params, 'badge') ? String(params.badge).slice(0, 8) : undefined
       if ('dirty' in params) part.dirty = params.dirty === true
       change(part, call)
@@ -317,9 +317,9 @@ export function appMethods(env: FrameEnv): PageMethods {
       const keys = listOf(params, 'actions', MAX_KEYS).map(
         (a): HeaderKey => ({
           id: text(a, 'id', 64),
-          title: text(a, 'title', 80),
+          title: shownText(a, 'title', 80),
           icon: iconOf(text(a, 'icon', 80, false), frameUrl()),
-          label: text(a, 'label', 24, false) || undefined,
+          label: shownText(a, 'label', 24, false) || undefined,
           on: typeof a.on === 'boolean' ? a.on : undefined,
           disabled: a.disabled === true,
           primary: a.primary === true,
@@ -331,7 +331,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'commands.set': (params, call) => {
-      const commands = listOf(params, 'commands', MAX_COMMANDS).map((c): FrameCommand => ({ id: text(c, 'id', 64), title: text(c, 'title', 80) }))
+      const commands = listOf(params, 'commands', MAX_COMMANDS).map((c): FrameCommand => ({ id: text(c, 'id', 64), title: shownText(c, 'title', 80) }))
       change({ commands }, call)
       return {}
     },
@@ -411,7 +411,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'jobs.start': (params, call) => {
-      const job = startJob({ extension: env.key, name: name(), title: text(params, 'title', 80), text: text(params, 'text', 120, false) || undefined }, () => call.emit('jobs.stop', { id: job?.id }))
+      const job = startJob({ extension: env.key, name: name(), title: shownText(params, 'title', 80), text: shownText(params, 'text', 120, false) || undefined }, () => call.emit('jobs.stop', { id: job?.id }))
       if (!job) throw new BridgeError('busy', 'another job runs in this window: wait for it, or stop it in the status bar')
       call.keep('job', () => endJob(job.id))
       return { id: job.id }
@@ -420,7 +420,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     'jobs.progress': (params) => {
       const { done } = params
       if (done !== undefined && done !== null && (typeof done !== 'number' || !(done >= 0 && done <= 1))) throw new BridgeError('invalid', 'done is from 0 to 1')
-      return { going: progressJob(text(params, 'id', 64), { done: typeof done === 'number' ? done : undefined, text: text(params, 'text', 120, false) || undefined }) }
+      return { going: progressJob(text(params, 'id', 64), { done: typeof done === 'number' ? done : undefined, text: shownText(params, 'text', 120, false) || undefined }) }
     },
 
     'sound.play': async (params, call) => {

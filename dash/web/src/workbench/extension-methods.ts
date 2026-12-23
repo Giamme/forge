@@ -7,7 +7,7 @@ import type { DockviewPanelApi } from 'dockview-react'
 import { LAMP_WORDS, type LampState } from '@/components/forge/states'
 import { BRIDGE_VERSION } from '@/lib/bridge'
 import { LIMITS } from '@/lib/bridge-api'
-import { BridgeError, flag, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
+import { BridgeError, flag, shownText, sizeOf, text, type BridgeHost, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
 import { extensionNotice } from '@/lib/extension-notices'
@@ -16,6 +16,7 @@ import { setStatus } from '@/lib/extension-status'
 import { listedExtensions, secretPlace, type Extension } from '@/lib/extensions'
 import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
+import { named, unseen } from '@/lib/hidden'
 import { RUN_KEY } from '@/lib/live'
 import { openOutside } from '@/lib/outside'
 import { keysAgain } from '@/lib/pressed'
@@ -381,14 +382,14 @@ export function frameMethods(env: FrameEnv): PageMethods {
     },
 
     'ui.toast': (params) => {
-      const title = text(params, 'title', 200)
-      const description = text(params, 'description', 400, false)
+      const title = shownText(params, 'title', 200)
+      const description = shownText(params, 'description', 400, false)
       extensionNotice(env.id, { title, description: description ? `${description} · ${name()}` : name(), data: { lamp: lamp(params) } })
       return {}
     },
 
     'ui.status': (params) => {
-      const words = text(params, 'text', 80, false).replace(/\s+/g, ' ').trim()
+      const words = shownText(params, 'text', 80, false).replace(/\s+/g, ' ').trim()
       setStatus({ extension: env.key, name: name(), text: words, lamp: lamp(params) })
       return {}
     },
@@ -463,7 +464,9 @@ export function frameMethods(env: FrameEnv): PageMethods {
       const line = text(params, 'line', 1000)
       // eslint-disable-next-line no-control-regex
       if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(line)) throw new BridgeError('invalid', 'line is one line, with no control character')
-      const title = text(params, 'title', 80, false) || line.split(' ')[0]
+      const hidden = unseen(line)
+      if (hidden.length) throw new BridgeError('invalid', `line has letters that do not show, so the user could not read what they run: ${named(hidden)}`)
+      const title = shownText(params, 'title', 80, false) || line.split(' ')[0]
       const free = keysFree()
       const info = await openTerminal({ typed: line, dir: env.projectRoot?.() || undefined, title: `${title} · ${name()}` })
       env.store.openPanel('terminals')

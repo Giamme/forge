@@ -5,6 +5,7 @@ import { useSyncExternalStore } from 'react'
 import type { IconName } from '@/components/icons'
 import { BridgeError } from './bridge-host'
 import { iconOf } from './extension-icons'
+import { bare } from './hidden'
 
 export interface MenuEntry {
   id: string
@@ -39,7 +40,7 @@ export function menuItems(value: unknown, frame?: string, count = { left: MAX_EN
     if (it.separator === true) return null
     return {
       id: words(it.id, 128, 'an entry’s id'),
-      title: words(it.title, 80, 'an entry’s title'),
+      title: bare(words(it.title, 80, 'an entry’s title')),
       icon: iconOf(short(it.icon, 80, 'an entry’s icon'), frame),
       keys: short(it.keys, 24, 'an entry’s keys'),
       checked: typeof it.checked === 'boolean' ? it.checked : undefined,

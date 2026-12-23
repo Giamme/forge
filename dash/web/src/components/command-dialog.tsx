@@ -42,6 +42,7 @@ import {
 } from '@/lib/commands'
 import { AskContext, type Ask, type AskFunction } from '@/lib/ask'
 import { lookAgain } from '@/lib/fresh'
+import { spelled } from '@/lib/hidden'
 import { useAppStatus, useShown } from '@/lib/live'
 import { useOnceQuiet, watchTyping } from '@/lib/unasked'
 import { useCopied } from '@/lib/use-copied'
@@ -430,7 +431,7 @@ function Command({ state, label, copy = false }: { state: CommandState; label: s
         <>
           <div className="label-small mt-1 text-[11px] text-muted-foreground">With this on its input</div>
           <ScrollPre label="Its input" className="m-0 max-h-32 overflow-auto rounded-md border border-rule bg-field px-3 py-2 font-mono text-[12px] whitespace-pre-wrap text-ink-strong">
-            {state.input}
+            {spelled(state.input)}
           </ScrollPre>
         </>
       )}

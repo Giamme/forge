@@ -12,6 +12,7 @@
 import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
 import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
+import { bare } from './hidden'
 
 export class BridgeError extends Error {
   readonly kind: ErrorKind
@@ -376,6 +377,14 @@ export function text(params: Params, name: string, most: number, required = true
     throw new BridgeError('invalid', `${name} is ${required ? 'a text' : 'a text, if given,'} of ${most} characters at most`)
   }
   return value
+}
+
+// shownText reads words that the app shows among its own: without the letters that do not show, some of which turn the
+// words around them.
+export function shownText(params: Params, name: string, most: number, required = true): string {
+  const words = bare(text(params, name, most, required))
+  if (required && !words.trim()) throw new BridgeError('invalid', `${name} has no letter that shows`)
+  return words
 }
 
 export function flag(params: Params, name: string, fallback: boolean): boolean {

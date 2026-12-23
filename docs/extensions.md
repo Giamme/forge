@@ -52,9 +52,10 @@ These hold for every extension, built in or not:
   stop two things: a name that a page looks up, and a server that it only knocks at. An extension
   written for it could give a few words away with those, so try one that you do not trust in Chrome.
 - **Anything that changes something asks first**, showing the exact command, in the same dialog as
-  the app's own commands. It lands in the command log with the extension's name. The one thing an
-  extension changes without a dialog is its own document: the folders the card names and its own
-  store.
+  the app's own commands. A letter in it that does not show stands there by its number, such as
+  U+202E, so what you read is what runs. It lands in the command log with the extension's name. The
+  one thing an extension changes without a dialog is its own document: the folders the card names and
+  its own store.
 - **None of its code runs in the app's page.** The app draws the keys, menu entries and marks it adds
   to forge's panels from their words and an icon's name.
 - **Read-only mode refuses every change.**

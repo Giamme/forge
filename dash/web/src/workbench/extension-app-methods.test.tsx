@@ -422,9 +422,11 @@ describe('the app’s menus and dialogs, for a frame', () => {
 
   it('ask a question and for a line of text, and say which extension asks', async () => {
     const p = page(canvas(), 'm2')
-    const sure = p.send('ui.confirm', { title: 'Delete 3 frames?', confirm: 'Delete', danger: true })
-    const dialog = await screen.findByRole('alertdialog')
+    // A letter that would turn the words around it stays out of the app's dialog.
+    const sure = p.send('ui.confirm', { title: 'Delete 3 frames\u202e?', confirm: 'Delete', danger: true })
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete 3 frames?' })
     expect(dialog).toHaveTextContent('Draw')
+    expect((await p.call('ui.confirm', { title: '\u202e' })).error?.data.kind).toBe('invalid')
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
     expect((await sure()).result).toEqual({ confirmed: true })
     const named = p.send('ui.prompt', { title: 'Name the page', label: 'Name', value: 'Home' })

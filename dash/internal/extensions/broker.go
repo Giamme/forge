@@ -423,10 +423,11 @@ func noticeOf(e Extension, c Call) (Notice, *CallError) {
 	if err := params(c.Params, &p); err != nil {
 		return Notice{}, err
 	}
-	if !storeKey(p.Key) || strings.TrimSpace(p.Title) == "" {
+	title := steady(p.Title)
+	if !storeKey(p.Key) || strings.TrimSpace(title) == "" {
 		return Notice{}, callError(KindInvalid, "ui.notify takes {key, title, meta, panel, context}: a key of 1 to 256 characters and a title")
 	}
-	n := Notice{Key: p.Key, Title: clipText(p.Title, 200), Meta: clipText(p.Meta, 200)}
+	n := Notice{Key: p.Key, Title: clipText(title, 200), Meta: clipText(steady(p.Meta), 200)}
 	if string(p.Context) == "null" {
 		p.Context = nil
 	}
