@@ -570,6 +570,7 @@ export function crumbs(r: Resolved, itemName: string | null): { label: string; h
   // An extension's name leads to its first panel.
   const first = r.page.id === 'extensions/panel' ? r.tabs[0]?.id : null
   if (itemName) out.push({ label: itemName, href: format(pageAddress(r.page, r.params, first)) })
-  if (r.tab && r.tabs.length > 1) out.push({ label: r.tab.title, href: null })
+  // A page and its first tab can have one name (Models, Agents): it is said once.
+  if (r.tab && r.tabs.length > 1 && r.tab.title !== out.at(-1)?.label) out.push({ label: r.tab.title, href: null })
   return out
 }

@@ -36,7 +36,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { cn } from '@/lib/utils'
 import { zoomNow } from '@/theme/theme'
-import { columnHint, columnName, noRoom, type GridFeatures, type GridTable } from './grid'
+import { columnHint, columnName, narrowed, noRoom, type GridFeatures, type GridTable } from './grid'
 
 // GridGroups puts the rows under headings, in the order the rows come, unless it names one.
 export interface GridGroups<T extends object> {
@@ -66,13 +66,13 @@ export interface DataGridProps<T extends object> {
 
 const domId = (value: string) => value.replace(/[^A-Za-z0-9_-]/g, '_')
 const MIN = 48 // a column's narrowest, when it names no minSize
+const UNNAMED = 20 // the minSize that the library gives such a column
 const GROW_MIN = 160 // a grow column's
 const GUTTER = 12 // what a scroll bar may take of the grid's width
 
 type GridColumnOf<T extends object> = Column<GridFeatures, T, unknown>
 
-// The library gives every column a minSize of 20: a smaller one than MIN is that default. A fixed column is
-// as narrow as it says.
+// A fixed column is as narrow as it says.
 function minOf<T extends object>(column: GridColumnOf<T>): number {
   if (column.columnDef.meta?.fixed) return column.columnDef.size ?? MIN
   const min = column.columnDef.minSize ?? 0
@@ -160,9 +160,22 @@ export function DataGrid<T extends object>({
     width - GUTTER,
   )
   const columns = showable.filter((column) => !out.includes(column.id))
+  // What stays may still be too wide for a narrow panel. Then the columns that say how narrow they can be give way, but
+  // for a width that the person set.
+  const given = grow
+    ? narrowed(
+        columns.map((column) => {
+          const least = column.columnDef.minSize ?? UNNAMED
+          const gives = column !== grow && least > UNNAMED && !(column.id in table.state.columnSizing)
+          return { id: column.id, width: sizeOf(column), least: gives ? minOf(column) : undefined }
+        }),
+        width - GUTTER,
+      )
+    : {}
+  const widthOf = (column: GridColumnOf<T>) => given[column.id] ?? sizeOf(column)
   const fit = table.options.meta?.fit
   useEffect(() => fit?.set(out)) // the Columns menu says which have no room
-  const widths = columns.map((column) => edge?.[column.id] ?? sizeOf(column))
+  const widths = columns.map((column) => edge?.[column.id] ?? widthOf(column))
 
   const tree = table.getCoreRowModel().flatRows.some((row) => row.subRows.length > 0)
   const virtual = count > virtualizeOver
@@ -281,10 +294,10 @@ export function DataGrid<T extends object>({
   const moved = (column: GridColumnOf<T>, by: number, growNow: number): ColumnSizingState => {
     const at = columns.indexOf(column)
     const next = columns[at + 1]
-    if (!grow || !next || columns.indexOf(grow) > at) return { [column.id]: Math.max(minOf(column), sizeOf(column) + by) }
-    const least = column === grow ? minOf(grow) - growNow : minOf(column) - sizeOf(column)
-    const step = Math.max(Math.min(by, sizeOf(next) - minOf(next)), Math.min(0, least))
-    return { ...(column !== grow && { [column.id]: sizeOf(column) + step }), [next.id]: sizeOf(next) - step }
+    if (!grow || !next || columns.indexOf(grow) > at) return { [column.id]: Math.max(minOf(column), widthOf(column) + by) }
+    const least = column === grow ? minOf(grow) - growNow : minOf(column) - widthOf(column)
+    const step = Math.max(Math.min(by, widthOf(next) - minOf(next)), Math.min(0, least))
+    return { ...(column !== grow && { [column.id]: widthOf(column) + step }), [next.id]: widthOf(next) - step }
   }
   const resize = (column: GridColumnOf<T>, by: number, growNow: number, end: boolean) => {
     const next = moved(column, by, growNow)

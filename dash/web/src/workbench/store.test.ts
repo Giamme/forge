@@ -169,6 +169,12 @@ describe('the breadcrumb', () => {
     // An extension's name leads to its first panel.
     expect(linksOf('#/extensions/github/issues')).toEqual(['#/extensions', '#/extensions/github/prs'])
   })
+
+  it('says a name once, where a page and its tab have the same one', () => {
+    const names = (a: string) => crumbs(resolve(parse(a)!)!, null).map((crumb) => crumb.label)
+    expect(names('#/library/models/registry')).toEqual(['Library', 'Models'])
+    expect(names('#/library/models/profiles')).toEqual(['Library', 'Models', 'Profiles'])
+  })
 })
 
 describe('pages and regions (Z2, Z3)', () => {
