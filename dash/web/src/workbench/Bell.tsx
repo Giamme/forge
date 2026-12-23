@@ -1,8 +1,9 @@
 // The bell (board 21): how many notes are unread, and in its list first what waits for the person now, from every run
 // and terminal (lib/waiting.ts), then what else happened, newest first. A press leads to what a note is about. A note
-// that is new while the page looks comes as a toast, which goes once the note is read; while the page is hidden or
-// another window has the focus, as a system notification, once the user ticked "Also as system notifications" and
-// the browser allowed them. The tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
+// that is new while the page looks comes as a toast, which goes once the note is read, unless the page shown is about
+// the same run and says it already: that reads it. While the page is hidden or another window has the focus it comes
+// as a system notification, once the user ticked "Also as system notifications" and the browser allowed them. The
+// tab's title counts the unread. Alt Shift A goes to what waits, one after the other.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -19,6 +20,7 @@ import { useRuns, useSocket, useTopic } from '@/lib/live'
 import { openPageWith } from './press-piece'
 import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import {
+  cameTo,
   clearNotes,
   isNoteList,
   lampOf,
@@ -35,8 +37,9 @@ import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { waitingNow } from '@/lib/waiting'
 import { titleUnread } from '@/lib/window-title'
+import type { Address } from './address'
 import { BAR_TILE } from './bar-tile'
-import { useWorkbench } from './context'
+import { useAddress, useWorkbench } from './context'
 import { goToNeed } from './go-to-need'
 import { shortcut } from './keys'
 import type { WorkbenchStore } from './store'
@@ -50,6 +53,8 @@ const MOST_TOASTS = 3
 
 // SHOWN is how many of what waits stand in the list before a key shows the others.
 const SHOWN = 5
+
+const NONE: readonly Note[] = [] // while the list is on its way
 
 // Bell sits at the foot of the area bar (bar) or in a header: on the bar it is a 36 px tile whose list
 // opens to its right.
@@ -66,13 +71,14 @@ export function Bell({ bar = false }: { bar?: boolean }) {
   const [unseen, setUnseen] = useState<Set<string>>(() => new Set())
   const popup = useRef<HTMLDivElement>(null)
   const unread = list?.unread ?? 0
-  const notes = list?.notes ?? []
+  const notes = list?.notes ?? NONE
   const waiting = waitingNow({ notes, runs, terminals: terminals?.sessions ?? [], now })
   const waits = new Set(waiting.map((note) => note.id))
   const others = notes.filter((note) => !waits.has(note.id))
   const more = all ? 0 : Math.max(0, waiting.length - SHOWN)
 
   useAnnounce(store, ask)
+  useReadHere(notes)
   useEffect(() => titleUnread(unread), [unread])
   useNextWaiting(store, waiting, ask)
 
@@ -238,11 +244,11 @@ function SystemNotifications() {
 
 // Row is a note: a press goes to what it is about, where there is something to go to (onPick).
 function Row({ note, fresh, now, onPick }: { note: Note; fresh: boolean; now: number; onPick: ((note: Note) => void) | null }) {
-  const answered = note.kind === 'needs-you' && !note.waiting
-  const meta = [note.meta, answered ? 'answered' : ''].filter(Boolean).join(' · ')
+  const settled = cameTo(note)
+  const meta = [note.meta, settled].filter(Boolean).join(' · ')
   const body = (
     <>
-      <Lamp state={answered ? 'off' : lampOf(note)} decorative className="mt-[5px]" />
+      <Lamp state={settled ? 'off' : lampOf(note)} decorative className="mt-[5px]" />
       <span className="min-w-0 flex-1">
         {fresh && <span className="sr-only">Unread: </span>}
         <span className={cn('line-clamp-3 text-row', fresh || note.waiting ? 'text-ink-strong' : 'text-ink-2')}>{note.title}</span>
@@ -336,6 +342,34 @@ function useNextWaiting(store: WorkbenchStore, waiting: readonly Note[], ask: As
   }, [store, waiting, ask])
 }
 
+// saidHere: the page at this address is about the very run or plan of a note, and shows how it stands on every tab.
+function saidHere({ path, query }: Address, note: Note): boolean {
+  if (!note.run || note.kind === 'extension') return false
+  return path[0] === 'runs' ? path[1] === note.run : path[0] === 'new' && query.plan === note.run
+}
+
+// useReadHere reads the notes about the run on the page as the person has it in front of them.
+function useReadHere(notes: readonly Note[]) {
+  const address = useAddress()
+  const sent = useRef(new Set<string>()) // on their way
+  useEffect(() => {
+    const read = () => {
+      if (!inFront()) return
+      const ids = notes.filter((note) => !note.read && !sent.current.has(note.id) && saidHere(address, note)).map((note) => note.id)
+      if (!ids.length) return
+      for (const id of ids) sent.current.add(id)
+      markRead(ids).catch(() => ids.forEach((id) => sent.current.delete(id)))
+    }
+    read()
+    window.addEventListener('focus', read)
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      window.removeEventListener('focus', read)
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [notes, address])
+}
+
 // A note's toast: a terminal has one, which says what it has to say now. Those shown (by toast, the note it tells)
 // go once their note is read or gone: the person saw it in the list, or went to what it is about.
 const noticeOf = (note: Note) => (note.terminal ? `terminal:${note.terminal}` : `note:${note.id}`)
@@ -363,7 +397,8 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
           for (const note of fresh) tellSystem(prefs, { id: note.id, title: note.title, body: note.meta }, () => openNote(store, note, ask))
         }
         if (document.visibilityState === 'visible') {
-          for (const note of fresh.slice(0, MOST_TOASTS)) {
+          const news = inFront() ? fresh.filter((note) => !saidHere(store.address(), note)) : fresh
+          for (const note of news.slice(0, MOST_TOASTS)) {
             const notice = {
               title: note.title,
               description: note.meta,
@@ -376,7 +411,7 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
               toast.add({ ...notice, id: noticeOf(note) })
             }
           }
-          const more = fresh.length - MOST_TOASTS
+          const more = news.length - MOST_TOASTS
           if (more > 0) toast.add({ title: `${more} more in the bell`, data: { lamp: 'off' } })
         }
       }),

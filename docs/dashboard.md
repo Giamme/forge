@@ -612,15 +612,17 @@ against your layers and rules.
 The bell has two lists. **Needs you** is what waits for you now: a task that needs an answer or a decision, a
 plan to approve, a harness in a terminal that asks you something or has finished its turn. What is settled
 leaves it by itself, wherever you settled it. **Next** there, and Alt Shift A anywhere, goes to what waits, one
-after the other: to the task, the plan or the very terminal. **What happened** has the rest: a run that ended, a
-final review's verdict, a failed verification, a long command that is done or a program that ended in a terminal
-you were not looking at, a newer harness, and forge's data going down. **Clear** empties that list alone, and
-looking at a terminal reads its note.
+after the other: to the task, the plan or the very terminal. **What happened** has the rest: how a run ended, in one
+line that has its checks and its final review too; what came of the checks, the review or the way into your branch
+that you started on a run later; a planning that failed; a long command that is done or a program that ended in a
+terminal you were not looking at; a newer harness; and forge's data going down. **Clear** empties that list alone,
+and looking at a terminal, a run or a plan reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
 also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
-as a system notification when you allow them. The app tells each thing once. With system notifications on, your
-system also tells you that an AI waits for you to confirm a change, while no window of the app is in front.
+as a system notification when you allow them. What is about the run or the plan in front of you shows there alone.
+The app tells each thing once. With system notifications on, your system also tells you that an AI waits for you to
+confirm a change, while no window of the app is in front.
 
 ## Read-only mode
 
