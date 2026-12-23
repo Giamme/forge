@@ -110,6 +110,12 @@ describe('Diff', () => {
     // A click in the list goes to that file.
     await userEvent.click(files()[1])
     expect(currentFile()).toMatch(/^test_reader\.py/)
+    // So does a pick in the bar, which stands in for the list where there is no room for one.
+    const picker = screen.getByRole('combobox', { name: 'File' })
+    expect(picker).toHaveDisplayValue('ui/tests/test_reader.py')
+    await userEvent.selectOptions(picker, 'ui/reader.py')
+    expect(currentFile()).toMatch(/^reader\.py/)
+    expect(picker).toHaveDisplayValue('ui/reader.py')
   })
 
   it('folds a file to its findings, and starts a very long one folded', async () => {

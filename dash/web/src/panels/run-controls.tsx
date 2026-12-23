@@ -1,19 +1,24 @@
-// Controls, a tab of the run page (Z12): the run's controls (its scheduler, its values, the models of
-// the tasks not started) beside its finish line (how it ended, and what to do with it now).
-import ControlsPanel from './controls'
-import FinishLinePanel from './finish-line'
+// Controls, a tab of the run page (Z12): what a person can still change on the run (its controls), then the run itself:
+// its retro, the notes for whoever goes on with it, where it lives, a copy to share, and its end. One column, the
+// things one reaches for first at its top.
+import { finished, useControls } from '@/lib/controls'
+import { usePickToDraw } from '@/workbench/context'
+import { RunControls } from './controls'
+import { ControlsGate, Note } from './controls-parts'
+import { RunRecord } from './finish-line'
+import { SettingsColumn } from './setting-parts'
 
 export default function RunControlsPanel() {
+  const [picked] = usePickToDraw()
+  const data = useControls(picked.run)
+  const run = data.run.value
+  if (!run) return <Note busy={data.run.loading}>{data.run.error ? `forge could not read this run: ${data.run.error}.` : 'Reading the run.'}</Note>
   return (
-    <div className="@container/both h-full">
-      <div data-slot="run-controls" className="grid h-full min-h-0 grid-cols-1 overflow-auto @[640px]/both:grid-cols-2 @[640px]/both:overflow-visible">
-        <section aria-label="Controls" className="min-w-0 @[640px]/both:min-h-0">
-          <ControlsPanel />
-        </section>
-        <section aria-label="Finish line" className="min-w-0 border-t border-rule @[640px]/both:min-h-0 @[640px]/both:border-t-0 @[640px]/both:border-l">
-          <FinishLinePanel />
-        </section>
-      </div>
-    </div>
+    <SettingsColumn key={run.key} slot="run-controls">
+      {run.kind === 'plan' && (
+        <ControlsGate data={data}>{(controls) => (finished(controls) ? null : <RunControls controls={controls} run={run} again={data.again} />)}</ControlsGate>
+      )}
+      <RunRecord run={run} />
+    </SettingsColumn>
   )
 }

@@ -1,7 +1,7 @@
 // The diff (E8, board 11 centre): a run's changes as forge-ui serves them, each review finding under the
 // line it names, so a reviewer's claim can be checked against the code. It shows the whole run, as it is now
 // or as a final review read it, with the tasks that changed each file; or one task (each attempt's diff, and
-// the diff each of its reviews read). Changed files by folder on the left, where there is room for them, one
+// the diff each of its reviews read). Changed files by folder on the left, or in the bar where there is no room for them, one
 // unified view on the right, where a file folds and a very long one starts folded. The steppers in the bar, and
 // the keys n and p, go to the next and previous file; the others, and j and k, to the next and previous finding.
 // A long diff draws only the lines in view.
@@ -154,6 +154,7 @@ const NOWHERE: At = { path: '', file: 0, files: 0, finding: -1, findings: 0 }
 
 interface Steps {
   file(step: 1 | -1): void
+  toFile(file: number): void
   finding(step: 1 | -1): void
 }
 
@@ -271,6 +272,18 @@ function Sources({
       {at.path && <OpenWith file={at.path} project={repoOf(run) ?? undefined} run={run.key} task={(kind === 'task' && where?.task) || undefined} />}
       <PieceKeys placed={placed} />
       {detail?.available && <Counts {...sizeOf(detail.files)} />}
+      {/* Where there is no room for the list of the files, they are picked here. */}
+      {at.files > 1 && detail && (
+        <span className="hidden min-w-0 [@container(max-width:600px)]:inline-flex">
+          <NativeSelect size="sm" aria-label="File" className="max-w-[200px] font-mono" value={at.file} onChange={(event) => steps.current?.toFile(Number(event.target.value))}>
+            {detail.files.map((file, i) => (
+              <NativeSelectOption key={pathOf(file)} value={i}>
+                {pathOf(file)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </span>
+      )}
       {at.files > 1 && <Stepper what="file" at={at.file} of={at.files} keys={['p', 'n']} onStep={(step) => steps.current?.file(step)} />}
       {at.findings > 0 && <Stepper what="finding" at={at.finding} of={at.findings} keys={['k', 'j']} onStep={(step) => steps.current?.finding(step)} />}
     </Bar>
@@ -459,7 +472,7 @@ function DiffView({ url, detail, authors, pick, onReached, onAt, ref }: DiffView
     () => onAt({ path: shown, file: spot.file, files: files.length, finding: findingAt, findings: counted }),
     [onAt, shown, spot.file, files.length, findingAt, counted],
   )
-  useImperativeHandle(ref, () => ({ file: (step) => goFile(spot.file + step), finding: goFinding }))
+  useImperativeHandle(ref, () => ({ file: (step) => goFile(spot.file + step), toFile: goFile, finding: goFinding }))
   const label = `Diff of ${files.length} ${files.length === 1 ? 'file' : 'files'}${counted ? `, ${counted} ${counted === 1 ? 'finding' : 'findings'}` : ''}`
   const fold = (file: number, on: boolean) => {
     setByHand((held) => ({ ...held, [pathOf(files[file])]: on }))
@@ -676,7 +689,7 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
         current && 'shadow-[inset_0_0_0_1px_var(--fd-tile-line)]',
       )}
     >
-      <h3 className="m-0 flex min-w-0 flex-1 font-mono text-[13px] font-semibold text-ink-strong">
+      <h2 className="m-0 flex min-w-0 flex-[1_1_160px] font-mono text-[13px] font-semibold text-ink-strong">
         {file.hunks.length ? (
           <button
             type="button"
@@ -690,7 +703,7 @@ function FileHead({ file, authors, count, current, first, folded, onFold }: { fi
         ) : (
           <span className="flex min-w-0 pl-[17px]">{name}</span>
         )}
-      </h3>
+      </h2>
       {tasks.length > 0 && (
         <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 mono-meta text-muted-foreground">
           <span className="sr-only">Changed by</span>

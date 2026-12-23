@@ -461,7 +461,7 @@ describe('a page an update gives new panels', () => {
     const text = JSON.stringify(m.saved.get('page.projects.project'))
     m.unmount()
     mounted = undefined
-    // The page as an app without Details kept it: Triage alone in the detail pane, and so in front.
+    // The page as an app without the Task panel kept it: Triage alone in the detail pane, and so in front.
     const kept = JSON.parse(text, (key, value) => (key === 'views' ? (value as string[]).filter((id) => id !== 'project-detail') : value)) as { panels: Record<string, object>; forge_default?: string }
     delete kept.panels['project-detail']
     const again = mount({ 'page.projects.project': { ...kept, forge_default: kept.forge_default?.replace(' project-detail', '') } })
