@@ -3,9 +3,13 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SocketState } from '@/lib/socket'
-import { ASK_EVERY_MS, GRACE_MS, whyGone } from '@/lib/app-gone'
+import { ASK_EVERY_MS, GRACE_MS, useAppGone, whyGone } from '@/lib/app-gone'
 import { inFull } from '@/test/in-full'
 import { AppGone } from './AppGone'
+
+function Page({ connection }: { connection: SocketState }) {
+  return <AppGone gone={useAppGone(connection)} />
+}
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => {
@@ -24,7 +28,7 @@ describe('the app gone', () => {
   it('covers the page a few seconds after the socket goes, and goes when it is back', async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
     vi.stubGlobal('fetch', fetcher)
-    const page = (state: SocketState) => <AppGone connection={state} />
+    const page = (state: SocketState) => <Page connection={state} />
     const { rerender } = render(page('open'))
     rerender(page('closed'))
     await act(async () => vi.advanceTimersByTimeAsync(GRACE_MS - 100))
@@ -43,7 +47,7 @@ describe('the app gone', () => {
 
   it('stays while the socket tries again, and does not wait longer for its tries', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
-    const page = (state: SocketState) => <AppGone connection={state} />
+    const page = (state: SocketState) => <Page connection={state} />
     const { rerender } = render(page('open'))
     const tryFor = async (ms: number) => {
       for (let spent = 0; spent < ms; spent += 500) {
@@ -62,7 +66,7 @@ describe('the app gone', () => {
 
   it('says nothing for a page that never reached the app', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('x')))
-    render(<AppGone connection="connecting" />)
+    render(<Page connection="connecting" />)
     await act(async () => vi.advanceTimersByTimeAsync(GRACE_MS * 3))
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })

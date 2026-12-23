@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -128,6 +131,23 @@ func TestTheWindowStartsTheAppAgain(t *testing.T) {
 		w.startAgain()
 		if got := w.done(); !strings.HasSuffix(got, `"canStart":true,"notStarted":"The running app has 2 terminals open"});`) {
 			t.Errorf("did %q", got)
+		}
+	}
+
+	// An app that is back already, with the sign-in this window has, is left as it is. One with another sign-in is not: it
+	// started anew, and gives this window its new link.
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/app/health" || r.Header.Get("X-Forge-Dash-Token") != "new" {
+			w.WriteHeader(http.StatusUnauthorized)
+		}
+	}))
+	defer app.Close()
+	w.starter = fakeStarter(t, "opens")
+	for token, does := range map[string]bool{"new": false, "old": true} {
+		w.link, _ = url.Parse(app.URL + "/?token=" + token)
+		w.startAgain()
+		if got := w.done(); strings.Contains(got, "forward to") != does {
+			t.Errorf("an app that runs, asked with the %s token: did %q", token, got)
 		}
 	}
 }

@@ -171,15 +171,6 @@ func (d *desktop) wire() {
 	d.app.Event.On(eventMinimise, func(*application.CustomEvent) { d.win.Minimise() })
 	d.app.Event.On(eventMaximise, func(*application.CustomEvent) { d.win.ToggleMaximise() })
 	d.app.Event.On(eventClose, func(*application.CustomEvent) { d.win.Close() })
-	d.app.Event.On(eventQuit, func(*application.CustomEvent) { d.end() })
-	d.app.Event.On(eventFront, func(*application.CustomEvent) { d.forward(nil) })
-	d.app.Event.On(eventStart, func(*application.CustomEvent) { d.startAgain() })
-	d.app.Event.On(eventTook, func(*application.CustomEvent) {
-		select {
-		case d.took <- struct{}{}:
-		default:
-		}
-	})
 	d.app.Event.On(eventHome, func(*application.CustomEvent) {
 		fmt.Fprintf(d.stderr, "forge-dash-window: a page of another site was opened in the window: back to the app\n")
 		d.win.SetURL(origin(d.current()) + "/")
@@ -328,18 +319,39 @@ func (d *desktop) lookAtWindow() view {
 	return v
 }
 
-// hear takes the two words of the page that have something in them: the colour of its ground, as it loads and each time its
-// theme changes, and on a Mac what the menu bar shows of it. The bridge is in the frame of an extension too, and what one says
-// of the menu bar is not the page's: only the page itself is heard on that, which a Mac can tell apart.
+// hear takes the words of the page, each in a goroutine of its own: the colour of its ground, as it loads and each time its
+// theme changes, what the menu bar of a Mac shows of it, and what becomes of the program. An extension's frame has the bridge
+// too. Of the colour it may speak; on the rest only the page is heard, where the system says who speaks: on a Mac, the one
+// that has the menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with
+// eventClose.
 func (d *desktop) hear(message string, from *application.OriginInfo) {
-	if s, ok := readMenu(message); ok && d.goos == "darwin" && from != nil && from.IsMainFrame {
-		d.setMenu(s)
+	if g, ok := readGround(message); ok {
+		d.setGround(g)
 		return
 	}
-	g, ok := readGround(message)
-	if !ok {
+	if d.goos == "darwin" && (from == nil || !from.IsMainFrame) {
 		return
 	}
+	switch message {
+	case wordTook:
+		select {
+		case d.took <- struct{}{}:
+		default:
+		}
+	case wordFront:
+		d.forward(nil)
+	case wordQuit:
+		d.end()
+	case wordStart:
+		d.startAgain()
+	default:
+		if s, ok := readMenu(message); ok && d.goos == "darwin" {
+			d.setMenu(s)
+		}
+	}
+}
+
+func (d *desktop) setGround(g ground) {
 	d.mu.Lock()
 	changed := d.size.Ground.Colour != g.Colour
 	d.size.Ground, d.ground = g, g.Colour

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -128,6 +129,9 @@ func (d *desktop) startAgain() {
 		return
 	}
 	defer d.starting.Store(false)
+	if answers(d.current()) {
+		return // it is back already, and the page sees it: a new link would only load the page anew
+	}
 	d.sayNotStarted("")
 	link, err := d.starter.open(d.stderr)
 	if err != nil {
@@ -136,6 +140,21 @@ func (d *desktop) startAgain() {
 		return
 	}
 	d.forward(link)
+}
+
+// answers says whether the app runs and takes link's sign-in.
+func answers(link *url.URL) bool {
+	req, err := http.NewRequest(http.MethodGet, origin(link)+"/app/health", nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("X-Forge-Dash-Token", link.Query().Get("token"))
+	res, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
+	if err != nil {
+		return false
+	}
+	_ = res.Body.Close()
+	return res.StatusCode == http.StatusOK
 }
 
 func (d *desktop) sayNotStarted(why string) {

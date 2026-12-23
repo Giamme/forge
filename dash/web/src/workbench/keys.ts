@@ -42,6 +42,8 @@ export type Command =
   | { kind: 'palette' }
   | { kind: 'keys' }
   | { kind: 'zoom'; by: -1 | 0 | 1 }
+  | { kind: 'settings' }
+  | { kind: 'close-front' }
 
 const ARROWS: [string, Direction][] = [
   ['ArrowLeft', 'left'],
@@ -101,19 +103,33 @@ export const KEYMAP: [Chord, Command][] = [
   [{ code: 'Digit0', ctrl: true }, { kind: 'zoom', by: 0 }],
 ]
 
-// macKeys are more keys on a Mac, in the app's own window: a browser keeps Cmd T for itself. A terminal has those of
+// SETTINGS opens the settings, as in many programs. In a browser on a Mac the key is the browser's.
+const SETTINGS: Chord = { code: 'Comma', letter: ',', ctrl: true }
+
+// macKeys are more keys on a Mac, in the app's own window: a browser keeps Cmd T and the like for itself. They are where
+// every program of a Mac has them, and stand in the window's menu bar too (dash/window/menu.json). A terminal has those of
 // other terminals, and what waits is gone to from a field too, where Option writes.
 export const macKeys = (desktop: boolean): [Chord, Command][] =>
   desktop
     ? [
+        [{ code: 'KeyN', ctrl: true }, { kind: 'new-run' }],
         [{ code: 'KeyT', ctrl: true }, { kind: 'terminal' }],
         [{ code: 'KeyD', ctrl: true }, { kind: 'split', to: 'right' }],
         [{ code: 'KeyD', ctrl: true, shift: true }, { kind: 'split', to: 'below' }],
+        [{ code: 'KeyW', ctrl: true }, { kind: 'close-front' }],
         [{ code: 'KeyA', ctrl: true, shift: true }, { kind: 'waiting' }],
+        [SETTINGS, { kind: 'settings' }],
       ]
     : []
 
 const MAC_KEYS = macKeys(inDesktop())
+const OTHER_KEYS: [Chord, Command][] = [[SETTINGS, { kind: 'settings' }]]
+
+// keysOf are the keys of one kind of computer that the table of all does not have.
+const keysOf = (mac: boolean) => (mac ? MAC_KEYS : OTHER_KEYS)
+
+// commandsHere are the commands that have a key on this computer, in the order of the tables.
+export const commandsHere = (mac = isMac()): Command[] => [...KEYMAP, ...keysOf(mac)].map(([, command]) => command)
 
 // HISTORY are Back and Forward where every browser has them; on a Mac, Alt and an arrow go by words. A browser's tab goes
 // back by itself, but not from an extension's page, whose keys come here, and the app's own window does on Windows only.
@@ -130,7 +146,7 @@ const HISTORY: Record<'mac' | 'other', [Chord, Command][]> = {
 
 // chordsFor are the keys of a command, the one tooltips show first.
 export function chordsFor(command: Command, mac = isMac()): Chord[] {
-  return [...(mac ? MAC_KEYS : []), ...KEYMAP].filter(([, c]) => sameCommand(c, command)).map(([chord]) => chord)
+  return [...keysOf(mac), ...KEYMAP].filter(([, c]) => sameCommand(c, command)).map(([chord]) => chord)
 }
 
 // ALIASES are more chords for a command, which match takes and the keys sheet does not show: Ctrl + is
@@ -195,6 +211,10 @@ export function words(command: Command): string {
       return 'Show the keyboard keys'
     case 'zoom':
       return command.by > 0 ? 'Make the interface bigger' : command.by < 0 ? 'Make the interface smaller' : 'Interface back to its default size'
+    case 'settings':
+      return 'Open the settings'
+    case 'close-front':
+      return 'Close the terminal in front, or the window'
   }
 }
 
@@ -203,7 +223,7 @@ export const IN_TERMINAL = 'In a terminal'
 
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
-  { title: 'The app', kinds: ['palette', 'new-run', 'terminal', 'waiting', 'undo', 'redo', 'keys', 'zoom'] },
+  { title: 'The app', kinds: ['palette', 'new-run', 'terminal', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
   { title: 'Areas and views', kinds: ['area', 'view'] },
   { title: 'Regions', kinds: ['region'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },
@@ -277,6 +297,7 @@ const KEY_NAMES: Record<string, string> = {
   PageUp: 'PgUp',
   Equal: '+',
   Minus: '−',
+  Comma: ',',
 }
 
 // describe writes a chord the way the tooltip shows it: "Alt Shift M", or "⌥⇧M" on a Mac.
@@ -339,7 +360,7 @@ function typed(event: KeyboardEvent, chord: Chord): boolean {
 export function match(event: KeyboardEvent, mac = isMac()): Command | undefined {
   const ctrl = event.ctrlKey || event.metaKey
   const cmd = mac && event.metaKey && !event.ctrlKey
-  const found = [...(cmd ? [...MAC_KEYS, ...HISTORY.mac] : mac ? [] : HISTORY.other), ...KEYMAP, ...ALIASES].find(([chord]) =>
+  const found = [...(cmd ? [...MAC_KEYS, ...HISTORY.mac] : mac ? [] : [...OTHER_KEYS, ...HISTORY.other]), ...KEYMAP, ...ALIASES].find(([chord]) =>
     chord.key
       ? event.key === chord.key && !ctrl && !event.altKey
       : (chord.letter ? typed(event, chord) : chord.code === event.code) &&
@@ -367,7 +388,7 @@ export function goesOn({ kind }: Command): boolean {
 // frameChords are the chords the app has a use for while an extension's page has the keyboard. The page hands on these and
 // leaves every other to the browser, which reloads and finds with them and, on a Mac, quits.
 export function frameChords(mac = isMac()): Chord[] {
-  return [...(mac ? [...MAC_KEYS, ...HISTORY.mac] : HISTORY.other), ...KEYMAP, ...ALIASES].map(([chord]) => chord).filter((chord) => !chord.key)
+  return [...keysOf(mac), ...HISTORY[mac ? 'mac' : 'other'], ...KEYMAP, ...ALIASES].map(([chord]) => chord).filter((chord) => !chord.key)
 }
 
 // takenByApp says whether a chord is one of the app's own (or a second chord of one): an extension's

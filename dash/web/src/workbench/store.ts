@@ -12,6 +12,7 @@ import type { DockviewApi, DockviewGroupPanel, IDockviewPanel, LayoutChangeEvent
 import { sizeIn } from '@/panels/terminal-box'
 import { DEFAULT_UI_SCALE, isUIScale, stepScale, UI_SCALE_KEY, zoomNow } from '@/theme/theme'
 import { toast } from '@/components/ui/toast'
+import { windowCommand } from '@/lib/desktop'
 import { guardDroppedFiles } from '@/lib/dropped-files'
 import { own } from '@/lib/own'
 import type { PrefsStore } from '@/lib/prefs'
@@ -3121,6 +3122,12 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // frontCloses: the panel in use has a close key of its own, and shows.
+  frontCloses(): boolean {
+    const id = this.api?.activePanel?.id
+    return !!id && !!registry.get(id)?.closable && this.shows(id)
+  }
+
   // lockRefuses: the command would open, move or close something in a page that is locked.
   private lockRefuses(command: Command): boolean {
     if (!this.locked()) return false
@@ -3159,7 +3166,7 @@ export class WorkbenchStore {
     })
   }
 
-  run(command: Command) {
+  run(command: Command): void {
     if (command.kind === 'palette') return this.setPalette(!this.paletteOpen)
     if (command.kind === 'keys') return this.setKeys(true)
     if (this.lockRefuses(command)) return this.sayLocked()
@@ -3195,6 +3202,11 @@ export class WorkbenchStore {
         return this.undo()
       case 'redo':
         return this.redo()
+      case 'settings':
+        return byKey(() => this.goArea('settings'))
+      case 'close-front':
+        // What a key closes is what the person opened, a terminal. The pages of the app are not closed: their window is.
+        return this.frontCloses() ? this.run({ kind: 'close' }) : windowCommand('close')
     }
     const api = this.api
     if (!api) return

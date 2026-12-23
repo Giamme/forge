@@ -89,8 +89,10 @@ type Health struct {
 	Build    string `json:"build"`
 	PID      int    `json:"pid"`
 	ReadOnly bool   `json:"read_only"`
-	// Terminals are the titles of the terminals running in the app: ending the app ends them.
+	// Terminals are the titles of the terminals running in the app, and Commands the lines of those it runs for the person,
+	// such as an update of an agent: ending the app ends them.
 	Terminals []string `json:"terminals"`
+	Commands  []string `json:"commands"`
 }
 
 var client = &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}
@@ -358,28 +360,56 @@ func (o *Options) ensure() (*State, int) {
 
 var listening = regexp.MustCompile(`(?m)^forge-dash on http://127\.0\.0\.1:(\d+)/`)
 
-// mayEnd says whether the running app may be stopped: yes when it runs no terminal, with --force, or
+// mayEnd says whether the running app may be stopped: yes when nothing runs in it, with --force, or
 // when the person at the keyboard says so; else it says why not and how to go on. doing names what
 // would end them ("stopping it", "replacing it, as ...,").
 func (o *Options) mayEnd(health *Health, doing string) bool {
-	if len(health.Terminals) == 0 || o.Force {
+	terminals, commands := len(health.Terminals), len(health.Commands)
+	if terminals+commands == 0 || o.Force {
 		return true
 	}
-	names := health.Terminals
-	if len(names) > 4 {
-		names = append(slices.Clone(names[:4]), fmt.Sprintf("%d more", len(health.Terminals)-4))
+	var holds []string
+	if terminals > 0 {
+		holds = append(holds, "has "+counted(terminals, "terminal")+" ("+few(health.Terminals)+") open")
 	}
-	what := fmt.Sprintf("%d terminals", len(health.Terminals))
-	if len(health.Terminals) == 1 {
-		what = "1 terminal"
+	if commands > 0 {
+		holds = append(holds, "runs "+counted(commands, "command")+" ("+few(health.Commands)+")")
 	}
-	what += " (" + strings.Join(names, ", ") + ")"
-	question := fmt.Sprintf("the running app has %s open: %s ends them and whatever runs in them. Go on?", what, doing)
+	what, them := strings.Join(holds, " and "), "them"
+	if terminals+commands == 1 {
+		them = "it"
+	}
 	if o.Ask != nil {
-		return o.Ask("forge dash: " + question)
+		ends := them
+		if terminals > 0 {
+			ends += " and whatever runs in " + them
+		}
+		return o.Ask(fmt.Sprintf("forge dash: the running app %s: %s ends %s. Go on?", what, doing, ends))
 	}
-	o.say("error: the running app has %s open, and %s ends them. Close them in the app, or run again with --force to end them.", what, doing)
+	first := "Wait for " + them + " to end"
+	switch {
+	case commands == 0:
+		first = "Close " + them + " in the app"
+	case terminals > 0:
+		first = "Close what is open in the app and wait for the rest"
+	}
+	o.say("error: the running app %s, and %s ends %s. %s, or run again with --force to end %s.", what, doing, them, first, them)
 	return false
+}
+
+func counted(n int, thing string) string {
+	if n == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", n, thing)
+}
+
+// few names the first four, and how many more there are.
+func few(names []string) string {
+	if len(names) > 4 {
+		names = append(slices.Clone(names[:4]), fmt.Sprintf("%d more", len(names)-4))
+	}
+	return strings.Join(names, ", ")
 }
 
 // start spawns `<self> serve` detached and waits for it to listen.

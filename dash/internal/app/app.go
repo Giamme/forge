@@ -308,7 +308,7 @@ func Run(ctx context.Context, cfg Config) error {
 				}
 			}
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
-				"pid": os.Getpid(), "read_only": cfg.ReadOnly, "terminals": running}
+				"pid": os.Getpid(), "read_only": cfg.ReadOnly, "terminals": running, "commands": commands.AtWork()}
 		},
 		Status:    func() any { return current() },
 		Data:      supervisor.Target,

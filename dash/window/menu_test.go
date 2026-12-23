@@ -36,7 +36,8 @@ func (w *tried) done() string {
 }
 
 func tryDesktop(goos string) *tried {
-	w := &tried{desktop: &desktop{goos: goos, stderr: io.Discard, took: make(chan struct{}, 1)},
+	gone := &url.URL{Scheme: "http", Host: "127.0.0.1:1", RawQuery: "token=old"} // nothing answers there
+	w := &tried{desktop: &desktop{goos: goos, link: gone, stderr: io.Discard, took: make(chan struct{}, 1)},
 		screen: view{width: 1200, height: 800}}
 	w.forward = func(link *url.URL) {
 		if link == nil {
@@ -62,7 +63,7 @@ func tryDesktop(goos string) *tried {
 }
 
 const (
-	pageState = `forge:menu:{"can":["page","sidebar"],"shown":["sidebar"],"waiting":2}`
+	pageState = `forge:menu:{"can":["app","page","sidebar"],"shown":["sidebar"],"waiting":2}`
 	askedQuit = `window.__forgeCommand && window.__forgeCommand({"kind":"quit"});`
 )
 
@@ -183,12 +184,14 @@ func TestTheMenuBarGoesWithThePage(t *testing.T) {
 		"Show Sidebar": "Hide Sidebar, grey", "Close": "Close, grey", "Minimize": "Minimize, grey", "Close Window": "Close Window, grey",
 		"Enter Full Screen": "Enter Full Screen, grey", "Zoom In": "Zoom In, grey"})
 
+	w.setMenu(menuState{Can: []string{"app"}})
+	expect("with the app's first steps in the window", map[string]string{"New Run": "New Run, grey", "Keyboard Shortcuts": "Keyboard Shortcuts, grey"})
 	w.setMenu(menuState{})
 	expect("while another page loads", map[string]string{"New Run": "New Run, grey"})
 }
 
-// Only the page itself says what the menu bar shows, and only on a Mac.
-func TestAFrameSaysNothingForTheMenuBar(t *testing.T) {
+// Only the page itself says what becomes of the program and what the menu bar shows, which only a Mac has.
+func TestAFrameSaysNothingForThePage(t *testing.T) {
 	for _, c := range []struct {
 		name, goos, message string
 		from                *application.OriginInfo
@@ -197,14 +200,36 @@ func TestAFrameSaysNothingForTheMenuBar(t *testing.T) {
 		{"nobody", "darwin", pageState, nil},
 		{"on Linux", "linux", pageState, pageItself},
 		{"not JSON", "darwin", "forge:menu:page", pageItself},
-		{"fewer than nothing", "darwin", `forge:menu:{"can":["page"],"waiting":-1}`, pageItself},
-		{"too long", "darwin", `forge:menu:{"can":["page"],"shown":["` + strings.Repeat("a", maxMenuMessage) + `"]}`, pageItself},
+		{"fewer than nothing", "darwin", `forge:menu:{"can":["app"],"waiting":-1}`, pageItself},
+		{"too long", "darwin", `forge:menu:{"can":["app"],"shown":["` + strings.Repeat("a", maxMenuMessage) + `"]}`, pageItself},
 	} {
 		w := tryDesktop(c.goos)
 		w.hear(c.message, c.from)
 		if w.there() {
 			t.Errorf("%s was heard", c.name)
 		}
+	}
+
+	frame := &application.OriginInfo{Origin: "http://sketch.localhost:8766/"}
+	for word, does := range map[string]string{wordFront: "forward", wordQuit: "end", wordTook: "", wordStart: ""} {
+		w := tryDesktop("darwin")
+		w.starter = starter{Program: "/no/forge-dash"}
+		w.hear(word, frame)
+		if got := w.done(); got != "" || len(w.took) != 0 {
+			t.Errorf("%s of an extension's frame did %q", word, got)
+		}
+		w.hear(word, pageItself)
+		if word == wordTook && len(w.took) != 1 {
+			t.Error("the page took Quit, and nobody heard it")
+		}
+		if got := w.done(); word != wordStart && got != does || word == wordStart && got == "" {
+			t.Errorf("%s of the page did %q", word, got)
+		}
+	}
+	w := tryDesktop("windows") // where nobody says which frame it was
+	w.hear(wordQuit, nil)
+	if got := w.done(); got != "end" {
+		t.Errorf("Quit on Windows did %q", got)
 	}
 }
 

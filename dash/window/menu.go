@@ -124,7 +124,7 @@ func (d *desktop) addItem(into *application.Menu, entry menuEntry) {
 
 // menuState is what the page says of itself for the menu bar and the Dock (dash/web/src/workbench/window-menu.ts).
 type menuState struct {
-	Can     []string `json:"can"`     // what it can do now: "page" once the app is there, and what an item Needs
+	Can     []string `json:"can"`     // what it can do now: "app" once it is there, "page" with the desk, and what an item Needs
 	Shown   []string `json:"shown"`   // what of it is shown: the sidebar, the drawer, the detail pane
 	Waiting int      `json:"waiting"` // how many things wait for the person
 	Stopped bool     `json:"stopped"` // the app behind the page is gone
@@ -283,5 +283,5 @@ func (d *desktop) mayClose() bool {
 func (d *desktop) there() bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.menu.can("page")
+	return d.menu.can("app")
 }

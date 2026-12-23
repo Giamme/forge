@@ -7,22 +7,26 @@ import (
 
 // The page and the window talk through the bridge Wails puts in every page it loads,
 // window._wails.invoke(message): the page sends Wails' own messages (wails:drag, wails:resize:<edge>,
-// wails:drag:doubleclick) and the events below, bare names with nothing attached
-// (AllowSimpleEventEmit), and two words with something in them, the colour of its ground (ground.go) and what the menu bar of
-// a Mac shows of it (menu.go); the window answers through window.__forgeWindowState and window.__forgeCommand. The page's side
-// is dash/web/src/lib/desktop.ts.
+// wails:drag:doubleclick), the events below, bare names with nothing attached (AllowSimpleEventEmit), and words of its own
+// (hear): the colour of its ground (ground.go), what the menu bar of a Mac shows of it (menu.go), and the four below. The
+// window answers through window.__forgeWindowState and window.__forgeCommand. The page's side is dash/web/src/lib/desktop.ts.
 const (
 	eventReady    = "forge:window:ready" // the page found the window: its header drags it
 	eventMinimise = "forge:window:minimise"
 	eventMaximise = "forge:window:maximise" // maximise, or restore a maximised window
 	eventClose    = "forge:window:close"    // what a press on the window's own close button does (mayClose)
-	eventFront    = "forge:window:front"    // the page asks the person something: a closed window comes back for it
-	eventTook     = "forge:window:took"     // the page takes care of Quit (askQuit)
-	eventQuit     = "forge:window:quit"     // the app has ended, and its window with it
-	eventStart    = "forge:window:start"    // the app has stopped, and the person wants it back in this window (startAgain)
 	eventHome     = "forge:window:home"     // a page that is not the app's asks for the app back
 	eventPageOK   = "forge:window:smoke:page-ok"
 	eventPageBad  = "forge:window:smoke:page-bad"
+)
+
+// These say what becomes of the program. The bridge is in the frame of an extension too, and an event does not say where it
+// comes from, so they are words: hear takes them from the page alone where the system can tell.
+const (
+	wordTook  = "forge:took"  // the page takes care of Quit (askQuit)
+	wordFront = "forge:front" // it asks the person something: a closed window comes back for that
+	wordQuit  = "forge:quit"  // the app has ended, and its window goes with it
+	wordStart = "forge:start" // the app has stopped, and the person wants it back in this window (startAgain)
 )
 
 // loadScript runs in every page the window finishes loading. A page of another site (a link that got
