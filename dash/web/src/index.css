@@ -196,6 +196,7 @@
   [data-slot='tooltip-content'],
   [data-slot='dialog-content'],
   [data-slot='alert-dialog-content'],
+  [data-slot='app-gone-box'],
   [data-slot='toast-viewport'] {
     zoom: var(--fd-zoom, 0.9);
   }
