@@ -108,7 +108,7 @@ class RunSplitTests(split_fixtures.SplitCase):
         one = says(child('a', files=['a.txt', 'b.txt', 'd.txt']), reason='one change in three places')
         p = self.failed({'d.qa.2': one}, '--planner', 'sol')
         asked = self.ask(p)
-        self.assertIn(asked.returncode, (0, 5), asked.stderr)       # 5 when it was known at once
+        self.assertEqual(asked.returncode, 0, asked.stderr)
         told = self.ended(p)
         self.assertEqual((told['outcome'], told['text']), ('whole', 'one change in three places'))
         self.assertEqual(self.status(p, 'd'), 'FAIL')
@@ -126,7 +126,8 @@ class RunSplitTests(split_fixtures.SplitCase):
                     "Task d: subtask b: file 'elsewhere.txt' is outside its parent's files (a.txt, b.txt, d.txt)"))),
                 ('Codex answered without parts.', dict(cause='no_plan', said='I would leave it.'))):
             with self.subTest(text):
-                self.assertIn(self.ask(p).returncode, (0, 4))       # 4 when it was known at once
+                asked = self.ask(p)
+                self.assertEqual(asked.returncode, 0, asked.stderr)
                 told = self.ended(p)
                 self.assertEqual((told['outcome'], told['text']), ('failed', text), self.log)
                 self.assertEqual({key: told['failure'].get(key) for key in known}, known)

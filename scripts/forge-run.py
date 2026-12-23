@@ -53,7 +53,8 @@ split    Has a planner split one task that has not passed into subtasks, as `for
          stop in the meantime. The planner is the plan's own (its --split-planner, else its --planner) unless --planner
          names one; --fresh sets aside the work done on the task so far. TASK is a task, or a subtask by its path
          (cart/cart-code). One task of a run is split at a time. A task that cannot be split says why on stderr with exit
-         code 3, and nobody is asked. What came of it is in `split`, below: the planner may keep the task in one piece.
+         code 3, and nobody is asked; else the exit code is 0, also when the planner is done at once and gave no subtasks.
+         What came of it is in `split`, below: the planner may keep the task in one piece.
          --stop ends the planner that is asked, and nothing else of the run; `forge control stop --now` ends it with the
          run.
 discard  Removes a plan dir that `forge run plan` made and that never ran, after stopping its planning
@@ -93,11 +94,9 @@ Each command prints one JSON object on stdout (plan without --detach: once auto 
 Exit codes: 0 ok (plan: the plan waits for approval) | 2 usage, or a path that is not a plan dir |
   3 refused: the plan is not in the state the command needs (start: it does not wait for approval;
   verify, review, integrate, split: it has no run yet; split: the task has passed, runs, is split already, has a
-  question or is at a limit, or nobody is asked, of --stop; discard, plan --replace: it ran; next: it has no stage left to plan,
-  or tasks that are not merged) | split: 4 the planner gave no subtasks, 5 it keeps the task in one piece, when that
-  is known at once | plan without --detach otherwise
-  exits with auto's code (4 the planner failed or its reply was refused, 8 the planner stopped on an infrastructure
-  failure: see forge-parallel.sh auto).
+  question or is at a limit, or nobody is asked, of --stop; discard, plan --replace: it ran; next: it has no stage left
+  to plan, or tasks that are not merged) | plan without --detach otherwise exits with auto's code (4 the planner failed
+  or its reply was refused, 8 the planner stopped on an infrastructure failure: see forge-parallel.sh auto).
 """
 from __future__ import annotations
 
@@ -700,11 +699,15 @@ def cmd_split(argv) -> int:
     deadline = time.time() + AT_ONCE
     while (code := exit_code(done)) is None and time.time() < deadline:
         time.sleep(0.05)
-    told = forge_split.read(run) or {}
+    told, now = forge_split.read(run) or {}, describe(plan_dir(args.plan_dir), 0, 0)
+    why = ' '.join(filter(None, (told.get('text'), told.get('words'), (told.get('failure') or {}).get('words'))))
+    if code == forge_split.EXITS['refused']:
+        raise Refused(why, now)
     if code:
-        sys.stderr.write(' '.join(filter(None, (told.get('text'), told.get('words'), (told.get('failure') or {}).get('words')))) + '\n')
-    print_json(describe(plan_dir(args.plan_dir), 0, 0))
-    return code or 0
+        print(f'forge run split: {why or "the planner was cut off"}', file=sys.stderr)
+    print_json(now)
+    # A planner that gave no subtasks answered all the same: split says what, now or when it is asked for later.
+    return 0 if code in (None, *forge_split.EXITS.values()) else code
 
 
 def never_ran(plan: Path) -> dict:
