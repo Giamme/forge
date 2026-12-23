@@ -152,7 +152,18 @@ type detail struct {
 	Integration *struct {
 		Tries []landing `json:"integrations"` // the last one first
 	} `json:"integration"`
-	Tasks []taskDetail `json:"tasks"`
+	Groups []group      `json:"groups"`
+	Tasks  []taskDetail `json:"tasks"`
+}
+
+// group is some of a plan's tasks, which one review reads together where review is "group".
+type group struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Review   string `json:"review"`
+	Status   string `json:"status"` // of that review
+	Decision string `json:"decision"`
+	Merged   bool   `json:"merged"`
 }
 
 // launch is the last command that was started on its own for a run, as the app starts them.

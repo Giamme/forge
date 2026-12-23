@@ -27,6 +27,11 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			stop
 			Says string `json:"says"`
 		} `json:"stops"`
+		Groups []struct {
+			Group group  `json:"group"`
+			Says  string `json:"says"`
+			Lamp  string `json:"lamp"`
+		} `json:"groups"`
 		States []struct {
 			Name  string  `json:"name"`
 			Run   summary `json:"run"`
@@ -64,6 +69,11 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			t.Errorf("%s: %q, not %q", c.Cause, got, c.Says)
 		}
 	}
+	for _, c := range said.Groups {
+		if got, lamp := (&detail{Groups: []group{c.Group}}).stuck(); capital(got) != c.Says || lamp != c.Lamp {
+			t.Errorf("%s: %s %q, not %s %q", c.Group.Status, lamp, got, c.Lamp, c.Says)
+		}
+	}
 	for _, c := range said.States {
 		if got := stateOf(c.Run); got != c.State {
 			t.Errorf("%s: %s, not %s", c.Name, got, c.State)
@@ -74,7 +84,7 @@ func TestTheNotesSpeakOfARunAsItsPageDoes(t *testing.T) {
 			t.Errorf("%q: %q, not %q", c.Said, got, c.Word)
 		}
 	}
-	if len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.States) == 0 || len(said.Logs) == 0 {
+	if len(said.Asks) == 0 || len(said.Waits) == 0 || len(said.Stops) == 0 || len(said.Groups) == 0 || len(said.States) == 0 || len(said.Logs) == 0 {
 		t.Fatal("testdata/words.json has nothing to compare")
 	}
 }

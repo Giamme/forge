@@ -36,6 +36,13 @@
     {"cause": "cancelled", "harness": "antigravity", "model": null, "says": "A call to Antigravity was cancelled."},
     {"cause": "something_new", "harness": "openclaude", "model": null, "says": "OpenClaude stopped the work."}
   ],
+  "groups": [
+    {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "CONFLICT"}, "says": "The tasks of “The cart” changed the same lines", "lamp": "red"},
+    {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "NEEDS_DECISION", "decision": "reasons: oversized"}, "says": "“The cart” is too much for one review", "lamp": "hollow-red"},
+    {"group": {"id": "w1", "title": null, "review": "group", "status": "NEEDS_DECISION", "decision": "reasons: ambiguous"}, "says": "The review of “w1” waits for your decision", "lamp": "hollow-red"},
+    {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "UNKNOWN"}, "says": "The review of “The cart” has no clear verdict", "lamp": "red"},
+    {"group": {"id": "w1", "title": "The cart", "review": "group", "status": "ERROR"}, "says": "The review of “The cart” stopped with an error", "lamp": "red"}
+  ],
   "states": [
     {"name": "a task works", "run": {"counts": {"RUNNING": 1, "PENDING": 2}}, "state": "running"},
     {"name": "between two tasks", "run": {"counts": {"MERGED": 1, "PENDING": 2}, "at_work": {"command": "run", "at": 1}}, "state": "running"},

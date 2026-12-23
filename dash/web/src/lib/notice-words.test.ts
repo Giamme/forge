@@ -4,9 +4,10 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { runSummary, task } from '@/test/runs'
+import { runDetail, runSummary, task } from '@/test/runs'
 import { askOf } from './asks'
-import type { RunSummary, Task } from './forge'
+import type { PlanGroup, RunSummary, Task } from './forge'
+import { nextOf } from './next'
 import { runState } from './status'
 import { lastWord, providerOf, stopText } from './stops'
 import { waitingNow } from './waiting'
@@ -15,6 +16,7 @@ interface Said {
   asks: { name: string; task: Partial<Task>; title: string }[]
   waits: { task: { id: string; status: string; title: string }; title: string; meta: string }[]
   stops: { cause: string; harness: string | null; model: string | null; says: string }[]
+  groups: { group: Partial<PlanGroup>; says: string; lamp: string }[]
   states: { name: string; run: Partial<RunSummary>; state: string }[]
   logs: { said: string; word: string }[]
 }
@@ -35,6 +37,16 @@ describe('the page and the notices say the same', () => {
 
   it('of what stopped a run at a provider', () => {
     for (const stop of said.stops) expect(stopText(stop.cause, providerOf(stop))).toBe(stop.says)
+  })
+
+  it('of a review of several tasks that cannot end by itself', () => {
+    const tasks = ['prices', 'cart'].map((id) => task({ id, title: id, status: 'IMPLEMENTED' }))
+    for (const { group, says, lamp } of said.groups) {
+      const run = runDetail({ tasks, counts: { IMPLEMENTED: 2 }, groups: [{ id: 'w1', title: null, goal: null, members: ['prices', 'cart'], review: 'group', merged: false, ...group }] })
+      const next = nextOf(run, Date.now())
+      expect(next).toMatchObject({ lamp })
+      expect(next?.text.slice(0, says.length)).toBe(says)
+    }
   })
 
   it('of how a run stands', () => {

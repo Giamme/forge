@@ -167,10 +167,15 @@ func planNote(run summary, now time.Time) Note {
 
 // ---- the end of a run
 
-// brokenWords go on after the name of a task that broke.
-var brokenWords = map[string]string{
-	"FAIL": "failed", "ERROR": "stopped with an error", "CONFLICT": "clashes with work merged before it", "TIMEOUT": "ran out of time",
-}
+// brokenWords go on after the name of a task that broke, bothBroke after those of two.
+var (
+	brokenWords = map[string]string{
+		"FAIL": "failed", "ERROR": "stopped with an error", "CONFLICT": "clashes with work merged before it", "TIMEOUT": "ran out of time",
+	}
+	bothBroke = map[string]string{
+		"FAIL": "failed", "ERROR": "stopped with an error", "CONFLICT": "clash with work merged before them", "TIMEOUT": "ran out of time",
+	}
+)
 
 // endNote says how a run ended. One whose checks fail, or whose final review asks for changes, says that, and goes by the
 // switch of that kind when the user has it on. own is the command that ran it, when the app started that.
@@ -202,6 +207,9 @@ func (c *Center) endNote(run summary, state string, own *launch, read func() *de
 		return refusalNote(run, own, at)
 	default:
 		n.Title, n.Lamp, n.Meta = "Stopped: "+goal, "hollow-amber", join(repo, read().stopped(), someOf(done, total)+" done")
+		if stuck, lamp := read().stuck(); stuck != "" {
+			n.Lamp, n.Meta = lamp, join(repo, stuck, someOf(done, total)+" done")
+		}
 	}
 	return n
 }
@@ -256,6 +264,8 @@ func brokenIn(run summary, read func() *detail) string {
 	switch {
 	case len(broken) == 1:
 		return broken[0].ID + " " + firstNonEmpty(read().whyFailed(broken[0]), brokenWords[broken[0].Status])
+	case len(broken) == 2 && broken[0].Status == broken[1].Status:
+		return broken[0].ID + " and " + broken[1].ID + " " + bothBroke[broken[0].Status]
 	case len(broken) == run.total():
 		return allOf(len(broken)) + " failed"
 	}
@@ -326,6 +336,34 @@ func (d *detail) stopped() string {
 		return ""
 	}
 	return strings.TrimSuffix(stopText(*found), ".")
+}
+
+// stuck is a review of several tasks at once that forge cannot end by itself, as the page says it (web/src/lib/next.ts),
+// and its lamp; "" when there is none.
+func (d *detail) stuck() (string, string) {
+	if d == nil {
+		return "", ""
+	}
+	for _, group := range d.Groups {
+		if group.Review != "group" || group.Merged {
+			continue
+		}
+		name := "“" + firstNonEmpty(group.Title, group.ID) + "”"
+		switch group.Status {
+		case "NEEDS_DECISION":
+			if strings.Contains(group.Decision, "ambiguous") {
+				return "the review of " + name + " waits for your decision", "hollow-red"
+			}
+			return name + " is too much for one review", "hollow-red"
+		case "CONFLICT":
+			return "the tasks of " + name + " changed the same lines", "red"
+		case "UNKNOWN":
+			return "the review of " + name + " has no clear verdict", "red"
+		case "ERROR":
+			return "the review of " + name + " stopped with an error", "red"
+		}
+	}
+	return "", ""
 }
 
 var harnessNames = map[string]string{
