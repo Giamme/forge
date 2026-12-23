@@ -115,6 +115,21 @@ describe('the points tool', () => {
     expect(points.map((p) => [p.x, p.y])).toEqual([[10, 90], [50, 70], [90, 90]])
   })
 
+  it('has a point be one with the first while it is pulled onto that', async () => {
+    const hand = await handOn('<path id="sail" d="M10 10L50 10L50 50L20 40Z"/>')
+    hand.pick('sail')
+    hand.studio.tool = 'points'
+    const { canvas } = hand
+    const { drag } = canvas
+    const seen = []
+    canvas.drag = (event, how) => drag(event, { ...how, move: (at) => [how.move(at), seen.push(canvas.points.places())] })
+    hand.drag([20, 40], [30, 30], { free: true })
+    hand.drag([30, 30], [10, 10], { free: true })
+    // What the pane says of the point in between, which is no more there of its own.
+    expect(seen).toEqual([[{ x: 30, y: 30 }], []])
+    expect(runs(read(d(hand.of('sail'))))[0].points.map((p) => [p.x, p.y])).toEqual([[10, 10], [50, 10], [50, 50]])
+  })
+
   it('goes to another shape with a click, and picks points with a drag that begins on it', async () => {
     const hand = await handOn('<rect id="sky" width="100" height="100"/><path id="roof" d="M20 40L40 20L60 40"/>')
     hand.studio.tool = 'points'

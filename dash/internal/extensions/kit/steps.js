@@ -201,7 +201,10 @@ export class Steps {
     return run
   }
 
-  async load() {
+  // load reads the list again, after what this page is at: an answer from before that would not know of it.
+  load = () => this.queue(() => this.read())
+
+  async read() {
     this.list = stepsIn((await this.bridge.store.get(PLACE)).value)
   }
 
@@ -259,7 +262,7 @@ export class Steps {
 
   // go answers {step, texts: Map(path → what the file says now, null for one that went)}, or null with nothing to do.
   async go(back, of) {
-    await this.load()
+    await this.read()
     const step = back ? this.undoes(of) : this.redoes(of)
     if (!step) return null
     const own = new Work(this.bridge.files, this.at)
