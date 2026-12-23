@@ -314,6 +314,7 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
   useEffect(() => {
     if (current) opened()
   }, [current])
+  const lampSays = lampLabel?.toLowerCase() === meta?.toLowerCase() ? undefined : lampLabel // once is enough
   return (
     <a
       ref={row}
@@ -341,7 +342,7 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
       )}
     >
       {/* The spaces are for a screen reader: a row's name is its lamp, its label and its number in words. */}
-      {lamp ? <Lamp state={lamp} label={lampLabel} decorative={!lampLabel} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}{' '}
+      {lamp ? <Lamp state={lamp} label={lampSays} decorative={!lampSays} /> : icon ? <Icon name={icon} size={15} className="flex-none" /> : null}{' '}
       {about ? (
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{label}</span> <span className="truncate text-[12px] leading-4 text-muted-foreground">{about}</span>

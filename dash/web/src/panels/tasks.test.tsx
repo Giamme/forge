@@ -56,6 +56,13 @@ describe('Tasks', () => {
     expect(within(row('token-model')!).getByRole('img', { name: 'merged' })).toBeInTheDocument()
   })
 
+  it('leaves out a title that only says the name of its task again', async () => {
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task({ id: 'csv-reader', title: 'CSV reader' }), task({ id: 'docs', title: 'API docs' })] }))
+    expect(row('csv-reader')).not.toHaveTextContent('CSV reader')
+    expect(row('docs')).toHaveTextContent('API docs')
+  })
+
   it('keeps the tasks of one state, and says when none is in it any more', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     m.send('run:k1', threeTasks())

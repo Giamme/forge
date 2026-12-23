@@ -239,6 +239,19 @@ describe('the sidebar', () => {
     expect(recent().at(-1)).toHaveTextContent('Goal 37')
   })
 
+  it('says once that a run waits, though its lamp and its last word both tell it', () => {
+    renderShell({}, undefined, '#/runs/all/table')
+    act(() => FakeWebSocket.last().open())
+    const waits = runSummary({ key: 'ask', run_id: 'ask', goal: 'Split the billing module', counts: { MERGED: 1, NEEDS_INPUT: 1 } })
+    const failed = runSummary({ key: 'bad', run_id: 'bad', goal: 'Rename the flags', counts: { MERGED: 2 }, verification_status: 'FAIL' })
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [waits, failed] }) }))
+    const side = within(screen.getByRole('complementary', { name: 'Runs sidebar' }))
+    expect(side.getByRole('link', { name: 'Needs you Split the billing module Needs input' })).toBeInTheDocument()
+    expect(side.getByRole('link', { name: 'Failed Rename the flags Checks fail' })).toBeInTheDocument()
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [{ ...waits, approval: 'waiting', counts: { PENDING: 2 } }] }) }))
+    expect(side.getByRole('link', { name: 'Split the billing module Plan waiting' })).toBeInTheDocument()
+  })
+
   it('has all projects over each of them, and says a lamp and a number in words too', async () => {
     const project = (id: string, name: string, over: object) => ({ id, name, root: `/work/${name}`, exists: true, runs: 2, live: 0, last: 100, ...over })
     renderShell({}, undefined, '#/projects/1a2b3c4d/findings', [project('1a2b3c4d', 'payments', { live: 1, open_findings: 3 }), project('deadbeef', 'old-site', { exists: false })])
