@@ -70,6 +70,7 @@ type page struct {
 	out     bytes.Buffer
 	exit    *int
 	resets  []int64
+	state   string // what the last start (Attach, a reset) said the program had set before
 	answers []bool // what Answer events said, in order
 	closed  bool
 	slow    time.Duration // a pause before each ack: a page that draws slowly
@@ -77,9 +78,9 @@ type page struct {
 
 func attach(t *testing.T, s *Session, from int64) (*page, int64) {
 	t.Helper()
-	a, offset := s.Attach(from, false)
+	a, offset, state := s.Attach(from, false)
 	t.Cleanup(a.Detach)
-	return &page{t: t, a: a, buf: make([]byte, MaxFrame)}, offset
+	return &page{t: t, a: a, buf: make([]byte, MaxFrame), state: state}, offset
 }
 
 // next takes one event; false when none came in time.
@@ -99,6 +100,7 @@ func (p *page) next(timeout time.Duration) bool {
 		p.a.Ack(event.Offset + int64(len(event.Data)))
 	case Reset:
 		p.resets = append(p.resets, event.Offset)
+		p.state = event.State
 		p.out.Reset()
 	case Exit:
 		code := event.Code

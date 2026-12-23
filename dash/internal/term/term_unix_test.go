@@ -118,7 +118,7 @@ func TestFastOutputLosesNothingForAPageThatShowsIt(t *testing.T) {
 func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
 	m := newTestManager(t, Options{Scrollback: 64 << 10})
 	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
-	hidden, _ := s.Attach(-1, true)
+	hidden, _, _ := s.Attach(-1, true)
 	defer hidden.Detach()
 	shown, _ := attach(t, s, -1)
 	typeIn(t, s, "seq 1 100000; echo seq-$((40+2))\n")
@@ -126,7 +126,7 @@ func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
 
 	// The hidden page never read: what it missed is gone, and it starts again from what is kept.
 	back := &page{t: t, a: hidden, buf: make([]byte, MaxFrame)}
-	hidden.SetHidden(false)
+	hidden.See(Sight{})
 	back.until("a reset", func() bool { return len(back.resets) > 0 })
 	s.mu.Lock()
 	start := s.ring.start
