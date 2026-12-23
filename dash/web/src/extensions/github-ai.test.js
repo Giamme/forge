@@ -48,7 +48,7 @@ describe('reading', () => {
     expect((await call('list', { kind: 'pull_requests' })).split('\n')).toHaveLength(6)
     expect(await call('list', { kind: 'pull_requests', find: 'author:june is:draft' })).toMatch(/^- #25 [^\n]+$/)
     expect(await call('list', { kind: 'pull_requests', state: 'closed' })).toMatch(/#23 .*merged/)
-    expect(await call('list', { kind: 'issues', find: 'zebra' })).toBe('No open issue fits "zebra" among the 10 ones changed last. With everywhere GitHub\'s own search looks through all of them, and in their texts.')
+    expect(await call('list', { kind: 'issues', find: 'zebra' })).toBe('No open issue fits "zebra" among the 10 changed last. With everywhere GitHub\'s own search looks through all of them, and in their texts.')
     expect(await call('list', { kind: 'issues', find: 'label:bug', everywhere: true, most: 1 })).toMatch(/^- #\d+ .*\n\nThere are \d+ more: narrow it with find, or with everywhere\.$/)
     expect(await call('list', { kind: 'milestones', find: 'search' })).toBe('- milestone 5 "1.5 Search": 0 of 3 done, due 31 Jan 2027')
   })

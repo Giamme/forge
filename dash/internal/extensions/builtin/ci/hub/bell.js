@@ -85,8 +85,8 @@ export class Bell {
 
 // endOf is how a run ended, with why where it failed.
 async function endOf(reader, run) {
-  const why = run.state.bad ? await reader.reason(run).catch(() => null) : null
-  return { key: `run ${run.id} ${run.attempt}`, title: `${run.name} ${run.state.word} on ${whereOf(run)}`, meta: clip(why ?? `#${run.n} · ${run.title}`, 180), ...leads({ run: run.id }) }
+  const why = run.state.bad ? await reader.reason(run).catch(() => '') : ''
+  return { key: `run ${run.id} ${run.attempt}`, title: `${run.name} ${run.state.word} on ${whereOf(run)}`, meta: clip(why || `#${run.n} · ${run.title}`, 180), ...leads({ run: run.id }) }
 }
 
 // passes tells of a commit once, when all that ran on it has passed.

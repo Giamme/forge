@@ -1,6 +1,9 @@
 // The GitHub extension's page on a repository that is large, slow or odd: what stands far down its lists, answers that
 // are more than the app takes, and texts nobody thought of. The page itself is tested in github-page.test.js.
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Readers } from '../../../internal/extensions/builtin/github/ai/reader.js'
+import { Screen } from '../../../internal/extensions/builtin/github/ai/screen.js'
+import { toolsOf } from '../../../internal/extensions/builtin/github/ai/tools.js'
 import '../../../internal/extensions/kit/controls.js'
 import { NOW, shopBridge } from './github-world.js'
 import { $, $$, app, button, drawn, emit, item, key, press, quiet, stage, type, until, words } from './page-app.js'
@@ -334,6 +337,49 @@ describe('finding', () => {
     await until(() => expect(words($('.form .notice'))).toContain('has a pull request already.'))
     press('Open #31', $('.form .notice'))
     await until(() => expect(window.desk.shown).toMatchObject({ kind: 'pr', number: 31 }))
+  })
+})
+
+describe('what an AI reads of it', () => {
+  const call = (name, input = {}) => toolsOf(new Readers(), new Screen({ on: () => {}, bus: { send: async () => {} } }))[name](input, { ...shop.bridge, by: 'Codex' })
+  const files = (count, more = () => '') => Array.from({ length: count }, (_, i) => `diff --git a/src/part${i % 60}/file${i}.ts b/src/part${i % 60}/file${i}.ts\n--- a/src/part${i % 60}/file${i}.ts\n+++ b/src/part${i % 60}/file${i}.ts\n@@ -1,1 +1,${more(i) ? 2 : 1} @@\n-old ${i}\n+new ${i}${more(i)}\n`).join('')
+
+  it('is the first of what waits and of each stage, and how to find the others', async () => {
+    await open((data) => crowd(data, 60, (i) => ({ asked: i < 30 ? ['mira'] : ['okan'] })))
+    const text = await call('overview')
+    const part = (title) => text.split('\n## ').find((one) => one.startsWith(title))
+    expect(part('What waits for mira').match(/^- #/gm)).toHaveLength(20)
+    expect(part('What waits for mira')).toMatch(/And \d+ more\. list finds them, with review-requested:@me, assignee:@me or author:@me, and everywhere\./)
+    expect(part('Pull requests: waits for a review').match(/^- #/gm)).toHaveLength(10)
+    expect(part('Pull requests: waits for a review')).toMatch(/And \d+ more\./)
+  })
+
+  it('is every file of a change, with as many lines as fit', async () => {
+    await open((data) => (data.pulls.find(({ number }) => number === 31).diff = files(280, (i) => `\n+${'word '.repeat(i)}`)))
+    const text = await call('changes', { number: 31 })
+    expect(text.length).toBeLessThan(64_000)
+    expect(text.match(/^- src\/part\d+\/file\d+\.ts, \+2 −1$/gm)).toHaveLength(280)
+    expect(text).toContain('### src/part5/file5.ts, +2 −1')
+    expect(text).toMatch(/The lines of \d+ files are not shown here\. Ask for one with file\.$/m)
+    expect(text).not.toContain('### src/part39/file279.ts')
+    expect(await call('changes', { number: 31, file: 'file279.ts' })).toContain('new 279')
+  })
+
+  it('has the files of a change of thousands by their folders, from the three hundredth on', async () => {
+    await open((data) => (data.pulls.find(({ number }) => number === 31).diff = files(1200)))
+    const text = await call('changes', { number: 31 })
+    expect(text).toContain('1,200 files, +1200 −1200.')
+    expect(text.match(/^- src\/part\d+\/file\d+\.ts, /gm)).toHaveLength(300)
+    expect(text).toMatch(/And 900 more, by their folders:\n\n- src\/part0\/: 15 files, \+15 −15\n/)
+    expect(text).toMatch(/\n\nAnd 20 more\.\n/)
+    expect(text.length).toBeLessThan(64_000)
+  })
+
+  it('names the files that are nearly called so, or all that are', async () => {
+    await open((data) => (data.pulls.find(({ number }) => number === 31).diff = files(70)))
+    await expect(call('changes', { number: 31, file: 'src/file7.js' })).rejects.toThrow('#31 does not change src/file7.js. It changes, among others:\n- src/part7/file7.ts, +1 −1')
+    shop.world.data.pulls.find(({ number }) => number === 31).diff = files(70).replaceAll(/file\d+\.ts/g, 'index.ts')
+    await expect(call('changes', { number: 31, file: 'index.ts' })).rejects.toThrow('#31 changes 70 files called index.ts. Say which:\n- src/part0/index.ts, +1 −1')
   })
 })
 

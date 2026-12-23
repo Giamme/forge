@@ -142,7 +142,7 @@ const checksLine = (checks) => `Checks: ${counts(checks)}.${checks.some(({ lamp 
 
 const checkLine = (one) => `- ${one.name}: ${one.word}${one.from && one.to ? `, ${lasted(one.from, one.to)}` : ''}${one.group ? ` (${one.group})` : ''}${one.needed ? ', required' : ''}${one.job ? `, job ${one.job}` : one.url ? `, ${one.url}` : ''}`
 
-const MANY = 20 // checks that passed; of more only the names are told
+const MANY = 20 // checks that passed, or files whose lines are left out; of more only the first are named, or none
 
 export function checksText(checks) {
   const passed = checks.filter(({ lamp }) => lamp === 'green')
@@ -177,11 +177,26 @@ function linesText(file) {
   return `### ${fileLine(file).slice(2)}\n${hunks.join('\n')}`
 }
 
+const FILES = 300 // files of a change that are named one by one
+const FOLDERS = 40 // folders likewise, of the files after those
+
+// filesText are the files of a change: of very many the first, and the others by their folders.
+export function filesText(files) {
+  const rest = Map.groupBy(files.slice(FILES), ({ path }) => path.split('/').slice(0, -1).slice(0, 3).join('/') || '.')
+  const folders = [...rest].map(([folder, own]) => `- ${folder}/: ${plural(own.length, 'file')}, +${sum(own, 'plus')} −${sum(own, 'minus')}`)
+  return [files.slice(0, FILES).map(fileLine).join('\n'), first(folders, FOLDERS) && `And ${files.length - FILES} more, by their folders:\n\n${first(folders, FOLDERS)}`].filter(Boolean).join('\n\n')
+}
+const sum = (files, key) => files.reduce((n, file) => n + file[key], 0)
+
+// first are the first so many rows, and how many more there are, with how to come to those.
+export const first = (rows, most, how = '') => `${rows.slice(0, most).join('\n')}${rows.length > most ? `\n\nAnd ${rows.length - most} more.${how ? ` ${how}` : ''}` : ''}`
+
 export function changesText(files, { cut: some = false, only = null } = {}) {
-  const sum = `${plural(files.length, 'file')}, +${files.reduce((n, f) => n + f.plus, 0)} −${files.reduce((n, f) => n + f.minus, 0)}.${some ? ' GitHub gave only a part of it.' : ''}`
+  const all = `${plural(files.length, 'file')}, +${sum(files, 'plus')} −${sum(files, 'minus')}.${some ? ' GitHub gave only a part of it.' : ''}`
   const how = 'Each line shows its number before the change, its number after it, then a space, + or −. A comment on a line takes the number after the change (side new), or for a line that was taken away the number before it (side old).'
   if (only) return cut(`${how}\n\n${linesText(only)}`, `Read the rest with the tool file.`)
-  let left = MOST - 4_000
+  const names = filesText(files)
+  let left = Math.max(MOST / 4, MOST - 4_000 - names.length)
   const shown = []
   const rest = []
   for (const file of files) {
@@ -192,7 +207,8 @@ export function changesText(files, { cut: some = false, only = null } = {}) {
       shown.push(text)
     }
   }
-  return [sum, files.map(fileLine).join('\n'), shown.length && how, shown.join('\n\n'), rest.length && `Not shown here: ${listed(rest.map(({ path }) => path))}. Ask for one with file.`].filter(Boolean).join('\n\n')
+  const others = rest.length > MANY ? `The lines of ${rest.length} files are not shown here` : `Not shown here: ${listed(rest.map(({ path }) => path))}`
+  return [all, names, shown.length && how, shown.join('\n\n'), rest.length && `${others}. Ask for one with file.`].filter(Boolean).join('\n\n')
 }
 
 // rangesSay is ranges of lines in words: 3 to 9 and 12.

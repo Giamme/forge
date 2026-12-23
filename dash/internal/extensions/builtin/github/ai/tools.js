@@ -8,9 +8,11 @@ import { troubleIn } from '../hub/gh.js'
 import { NO_WAITS, STAGES, stageOf, waitsForMe, withWaits } from '../hub/next.js'
 import { branchesFor } from '../hub/ties.js'
 import { ago, clip, listed, plural } from '../hub/words.js'
-import { changesText, checksText, conversation, cut, fileLine, logText, milestoneText, rangesSay, rowOf, runOf } from './words.js'
+import { changesText, checksText, conversation, cut, filesText, first, logText, milestoneText, rangesSay, rowOf, runOf } from './words.js'
 
 const ROWS = 40 // of a list, when no other number is asked for
+const WAITS = 20 // of what waits for the person that the overview names
+const STAGE = 10 // of the pull requests of a stage, likewise
 const LINES = 400 // of a file
 const LOG = 80 // of a log
 const KINDS = { pull_requests: 'pr', issues: 'issue', milestones: 'milestone' }
@@ -65,7 +67,7 @@ export function toolsOf(readers, screen) {
       const repo = await reader.repo()
       const [pulls, issues, further, stones, lone] = await Promise.all([reader.list('pr'), repo.issues ? reader.list('issue') : { items: [], total: 0 }, reader.waits().catch(() => NO_WAITS), reader.milestones(), reader.lone().catch(() => [])])
       const { me } = pulls
-      const rows = (items) => items.map((item) => rowOf(item, me)).join('\n')
+      const rows = (items, most = items.length, how) => first(items.map((item) => rowOf(item, me)), most, how)
       const open = withWaits(pulls.items, 'pr', further)
       const waits = waitsForMe({ pulls: open, issues: withWaits(issues.items, 'issue', further), me })
       const yours = new Set(waits.map(({ item }) => item))
@@ -74,8 +76,8 @@ export function toolsOf(readers, screen) {
         `# ${repo.slug}${repo.about ? `: ${repo.about}` : ''}`,
         [`${repo.url}.`, me ? `The person is signed in as ${me} and ${repo.writes ? 'may write to it' : 'may not write to it'}.` : '', `Its main branch is ${repo.base}. Pull requests are merged by ${listed(repo.methods)}, usually ${repo.method}.`, repo.archived ? 'It is archived: nothing can change.' : ''].filter(Boolean).join(' '),
         `For the tools: host ${repo.host}, repo ${repo.slug}.`,
-        `## What waits for ${me ?? 'the person'}\n\n${waits.length ? rows(waits.map(({ item }) => item)) : 'Nothing.'}`,
-        ...stages.map(([title, own]) => `## Pull requests: ${title.toLowerCase()}\n\n${rows(own)}`),
+        `## What waits for ${me ?? 'the person'}\n\n${waits.length ? rows(waits.map(({ item }) => item), WAITS, 'list finds them, with review-requested:@me, assignee:@me or author:@me, and everywhere.') : 'Nothing.'}`,
+        ...stages.map(([title, own]) => `## Pull requests: ${title.toLowerCase()}\n\n${rows(own, STAGE)}`),
         pulls.next && `These are the ${pulls.items.length} pull requests changed last, of ${pulls.total}: list finds the others.`,
         `## Issues\n\n${plural(issues.total, 'open issue')}${issues.items.length ? `, the last changed:\n\n${rows(issues.items.filter((one) => !yours.has(one)).slice(0, 10))}` : '.'}`,
         stones.some(({ state }) => state === 'open') && `## Milestones\n\n${rows(stones.filter(({ state }) => state === 'open'))}`,
@@ -97,7 +99,7 @@ export function toolsOf(readers, screen) {
       const page = everywhere && find ? await reader.find(toSearch(query, { slug: repo.slug, kind, state, apps })) : read
       const items = page === read ? page.items.filter((item) => fits(item, query, me)) : page.items
       const noun = kind === 'pr' ? 'pull request' : 'issue'
-      if (!items.length) return `No ${state} ${noun} ${find ? `fits "${find}"${everywhere ? '' : ` among the ${plural(page.items.length, 'one')} changed last. With everywhere GitHub's own search looks through all of them, and in their texts`}` : 'is there'}.`
+      if (!items.length) return `No ${state} ${noun} ${find ? `fits "${find}"${everywhere ? '' : ` among the ${page.items.length} changed last. With everywhere GitHub's own search looks through all of them, and in their texts`}` : 'is there'}.`
       const left = Math.max(0, items.length - most) + (page.next ? page.total - page.items.length : 0)
       return cut(`${items.slice(0, most).map((item) => rowOf(item, me)).join('\n')}${left ? `\n\nThere are ${left} more: narrow it with find, or with everywhere.` : ''}`, 'Narrow it with find.')
     }),
@@ -135,7 +137,7 @@ export function toolsOf(readers, screen) {
       if (!checks.length) return `No checks ran on #${number}.`
       const failed = checks.filter(({ lamp, job }) => lamp === 'red' && job)
       const one = check ? checks.find(({ job, name }) => job === check || name === check) ?? checks.find(({ name }) => name.toLowerCase().includes(check.toLowerCase())) : failed[0]
-      if (check && !one) throw new Error(`#${number} has no check ${check}. Its checks: ${checks.map(({ name }) => name).join(', ')}`)
+      if (check && !one) throw new Error(`#${number} has no check ${check}. Its checks: ${checks.slice(0, ROWS).map(({ name }) => name).join(', ')}${checks.length > ROWS ? ` and ${checks.length - ROWS} more` : ''}`)
       const text = checksText(checks)
       if (!one) return text
       if (one.lamp !== 'red') return `${text}\n\n${one.name} did not fail: this shows the log of those that did.`
@@ -261,13 +263,17 @@ function draftText({ title, body, text, review, lines = [], branch, base, labels
   ].filter(Boolean).join('\n')
 }
 
-// fileIn is a file of the changes by its path, or by the end of it when only one ends so.
+// fileIn is a file of the changes by its path, or by the end of it when only one ends so. For a path that is not among
+// them the error names those that are called nearly the same, else all.
 function fileIn(files, path, number) {
   const wanted = path.replace(/^\.?\//, '')
   const ends = files.filter((file) => file.path === wanted || file.path.endsWith(`/${wanted}`))
   const found = files.find((file) => file.path === wanted) ?? (ends.length === 1 ? ends[0] : null)
-  if (!found) throw new Error(`#${number} does not change ${path}. ${files.length ? `It changes:\n${files.map(fileLine).join('\n')}` : ''}`)
-  return found
+  if (found) return found
+  if (ends.length) throw new Error(`#${number} changes ${ends.length} files called ${path}. Say which:\n${filesText(ends)}`)
+  const name = wanted.split('/').at(-1).replace(/\..*$/, '').toLowerCase()
+  const near = name ? files.filter((file) => file.path.toLowerCase().includes(name)) : []
+  throw new Error(`#${number} does not change ${path}.${files.length ? ` It changes${near.length ? ', among others' : ''}:\n${filesText(near.length ? near : files)}` : ''}`)
 }
 
 // placed is a comment of an AI's on a line that is in the changes, as the page keeps it.

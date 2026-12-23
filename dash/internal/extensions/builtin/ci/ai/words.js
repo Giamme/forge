@@ -17,8 +17,9 @@ export const cut = (text, how) => (text.length > MOST ? `${text.slice(0, MOST)}\
 // ---- runs
 
 export const called = (run) => `${nameOf(run)} (run ${run.id})`
-const is = (state) => `${state.live ? 'is' : 'has'} ${state.word}`
-const took = (run) => (run.to ? `took ${lasted(spanOf(run))}` : run.from && run.state.lamp === 'amber' ? `for ${about(spanOf(run))} now` : '')
+const WAS = ['cancelled', 'left out', 'given up']
+const is = ({ live, lamp, word }) => (live || lamp === 'hollow-amber' ? `is ${word}` : WAS.includes(word) ? `was ${word}` : /^(ran|could)/.test(word) ? word : `has ${word}`)
+const took = (run) => (run.to ? spanOf(run) >= 1000 && `took ${lasted(spanOf(run))}` : run.from && run.state.lamp === 'amber' ? `for ${about(spanOf(run))} now` : '')
 
 const onBranch = (run) => (run.branch ? ` on ${branchOf(run)}` : '') // a few have none
 const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`)
@@ -109,7 +110,7 @@ function reasonText({ jobs, title, why, log, trouble }, causes) {
   ].filter(Boolean).join('\n\n')
 }
 
-const MANY = 20 // commits that are named
+const MANY = 20 // commits that are named, or runs and workflows that are well
 
 function sinceText(run, { same, green, first, n, whole, later, base, between }, main) {
   return [
@@ -185,15 +186,31 @@ export function flowText(flow, { file, trouble, ref, runs, flaky }) {
 
 // ---- all of it
 
+// mainText is how the main branch stands, what failed first. Where very many are well, only their names are told.
+function mainText(last, failed) {
+  const [bad, others] = [last.filter(({ state }) => state.bad), last.filter(({ state }) => !state.bad)]
+  const well = others.filter(passed)
+  const told = well.length > MANY ? others.filter((run) => !passed(run)) : others
+  return [...bad.map(failed), ...told.map((run) => rowOf(run)), told !== others && `- ${well.length} others passed: ${well.map(called).join(', ')}.`].filter(Boolean).join('\n')
+}
+
+// flowsText are the workflows with how they went. Where there are very many, those that are well are only counted.
+function flowsText(flows, runs) {
+  const all = flows.map((flow) => ({ flow, own: runs.filter((run) => run.flow === flow.id) }))
+  const told = all.length > MANY ? all.filter(({ flow, own }) => !flow.on || own.some(({ state }) => state.bad)) : all
+  const left = all.length - told.length
+  return [...told.map(({ flow, own }) => `- ${flow.name} (workflow ${flow.id})${flow.on ? '' : ', turned off'}: ${goesText(own)}`), left && `- ${left} more, of which none failed of late: workflows lists them.`].filter(Boolean).join('\n')
+}
+
 export function overviewText({ repo, me, local, branches, waiting, more, going, broken, main, reasons, flows, runs, total }) {
   const failed = (run) => rowOf(run, reasons.get(run))
   return cut([
     `# The workflows of ${repo.slug}`,
     said([`${repo.url}/actions.`, me && `The person is signed in as ${me} and ${repo.writes ? 'may run, cancel and start them' : 'may only look'}.`, repo.archived && 'The repository is archived: its workflows do not run any more.', `The main branch is ${repo.base}.`, local?.here && `The project is on the branch ${local.here}.`]),
-    `## The main branch, ${repo.base}\n\n${!main?.last.length ? 'Nothing ran on it yet.' : main.last.map((run) => (run.state.bad ? failed(run) : rowOf(run))).join('\n')}`,
+    `## The main branch, ${repo.base}\n\n${main?.last.length ? mainText(main.last, failed) : 'Nothing ran on it yet.'}`,
     waiting.length && `## Waits for somebody\n\n${waiting.map(({ runs: own, older, says }) => `${own.map((run) => rowOf(run)).join('\n')}${says ? `\n${says.replace(/^/gm, '  ')}` : ''}${older ? `\n  - ${older} older of the same ${older === 1 ? 'waits' : 'wait'} too.` : ''}`).join('\n')}${more ? `\n- and ${more} more` : ''}`,
     going.length && `## Runs now\n\n${going.slice(0, 20).map((run) => rowOf(run)).join('\n')}${going.length > 20 ? `\n- and ${going.length - 20} more` : ''}`,
     `## Other branches that are broken\n\n${broken.length ? `${broken.slice(0, 20).map(({ bad }) => failed(bad[0])).join('\n')}${broken.length > 20 ? `\n- and ${broken.length - 20} more` : ''}` : `None of ${plural(branches.length - 1, 'branch', 'branches')}.`}`,
-    flows.length && `## Workflows\n\n${total > runs.length ? `How they went is from ${runs.length} of the ${total} runs, the newest.\n\n` : ''}${flows.map((flow) => `- ${flow.name} (workflow ${flow.id})${flow.on ? '' : ', turned off'}: ${goesText(runs.filter((run) => run.flow === flow.id))}`).join('\n')}`,
+    flows.length && `## Workflows\n\n${total > runs.length ? `How they went is from ${runs.length} of the ${total} runs, the newest.\n\n` : ''}${flowsText(flows, runs)}`,
   ].filter(Boolean).join('\n\n'), 'Use runs.')
 }

@@ -166,10 +166,10 @@ class Reader {
   async reasons(run, bad) {
     return together(await Promise.all(bad.map((job) => this.why(job, run).then((read) => ({ job, ...read }), (error) => ({ job, log: null, why: null, trouble: troubleIn(error) })))))
   }
-  // reason is why a run failed, in a line: that of the first of its jobs that did.
+  // reason is why a run failed, in a line: that of the first of its jobs that did. It is empty for a run without one.
   async reason(run) {
     const job = (await this.jobs(run)).find(({ state }) => state.bad)
-    if (!job) return run.state.word
+    if (!job) return ''
     return inShort(job, await this.why(job, run).then(({ why }) => why, () => null))
   }
 

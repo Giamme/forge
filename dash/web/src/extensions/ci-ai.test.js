@@ -124,11 +124,32 @@ describe('reading a repository of any size', () => {
     add(data, { title: 'Runs since yesterday', branch: 'feat/b', sha: hex(2), at: ago(30), jobs: own(['build', 1, around(step(90 * 3600, ['It is slow.']))]) })
     const text = await call('overview')
     const part = (title) => text.split('\n## ').find((one) => one.startsWith(title))
-    expect(part('The main branch')).toMatch(/- Part 0 #1 \(run \d+\): passed(.*\n)+- Part 1 #1 .*failed.*no member named dusk in Sky/)
+    expect(part('The main branch')).toMatch(/- Part 1 #1 .*failed.*no member named dusk in Sky(.*\n)+- Part 0 #1 \(run \d+\): passed/)
     expect(part('The main branch')).toContain('Prices #421 (run 9009): failed')
     expect(part('Waits for somebody')).toContain('Release #23')
     expect(part('Runs now')).toContain('Runs since yesterday')
     expect(part('Workflows')).toMatch(/How they went is from \d+ of the \d+ runs, the newest\./)
+  })
+
+  it('says of dozens of workflows which fail, first, and only names those that are well', async () => {
+    const { data } = shop.world
+    flows(data, 40)
+    add(data, ...many(40, (i) => ({ flow: `Part ${i}`, at: ago(2 + i), jobs: i === 30 ? RED : own(['build', 1, good]) })))
+    add(data, { flow: 'Tests', at: ago(1), ended: 'startup_failure', jobs: own() })
+    const text = await call('overview')
+    const part = (title) => text.split('\n## ').find((one) => one.startsWith(title))
+    expect(part('The main branch').split('\n').slice(2, 5).every((row) => /: (failed|could not start), on main/.test(row))).toBe(true)
+    expect(part('The main branch')).toMatch(/- Part 30 #1 .*failed.*no member named dusk in Sky/)
+    expect(part('The main branch')).toMatch(/- \d\d others passed: .*Part 0 #1 \(run \d+\).*\.$/m)
+    expect(part('The main branch')).toMatch(/: could not start, on main at \w+, "[^"]*", by \w+, 1 h ago\.$/m)
+    expect(part('Workflows')).toMatch(/- Part 30 \(workflow \d+\): 0 of the last 1 passed\./)
+    expect(part('Workflows')).toMatch(/- \d\d more, of which none failed of late: workflows lists them\./)
+    expect(part('Workflows')).not.toContain('Part 1 (')
+  })
+
+  it.each([['cancelled', 'was cancelled'], ['timed_out', 'ran out of time'], ['startup_failure', 'could not start'], ['action_required', 'is waiting to be let in'], ['success', 'has passed']])('says in plain words that a run ended as %s', async (ended, says) => {
+    const [id] = add(shop.world.data, { ended, jobs: own() })
+    expect(await call('run', { run: id })).toContain(`Run ${id} ${says}.`)
   })
 
   it('finds runs of a kind however far back they are', async () => {
