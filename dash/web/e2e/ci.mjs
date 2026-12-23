@@ -103,7 +103,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
 
   // ---- The failure becomes the goal of a run, unsent, and a failed check goes with a message.
   await frame.getByRole('tab', { name: 'Summary' }).click()
-  await card().getByRole('button', { name: 'Mend it in a run' }).click()
+  await pressOn(page, card().getByRole('button', { name: 'Mend it in a run' })) // it leads away from the page it is on
   const newRun = page.getByRole('group', { name: 'Start a run' })
   const goalBox = newRun.getByRole('textbox', { name: 'What should this run do?', exact: true })
   const goal = await until(() => goalBox.inputValue({ timeout: 500 }).then((text) => text.includes(FAILED) && text, () => null))
