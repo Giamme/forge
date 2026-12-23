@@ -45,11 +45,13 @@ class StateCase(FindingsCase):
         self.addCleanup(patch.stop)
         self.ident = P.record_modules().identity.identity(str(self.root))
 
-    def write_record(self, entries):
-        folder = self.state / 'forge' / 'findings'
-        folder.mkdir(parents=True, exist_ok=True)
+    def record_file(self):
+        return self.state / 'forge' / 'findings' / ('%s.record.json' % self.ident['key'])
+
+    def write_record(self, entries, **more):
+        self.record_file().parent.mkdir(parents=True, exist_ok=True)
         data = {fp: dict(entry, at=1.0, actor='ui') for fp, entry in entries.items()}
-        (folder / ('%s.record.json' % self.ident['key'])).write_text(json.dumps(dict(version=1, findings=data)))
+        self.record_file().write_text(json.dumps(dict(version=1, findings=data, **more)))
 
     def fp(self, text, slug=''):
         """The record's key of a finding line, computed apart from the screen."""
@@ -181,6 +183,20 @@ class RecordStateTests(StateCase):
         self.assertEqual(rows['ui/again.py:3']['status'], 'open')
         self.assertEqual(rows['ui/again.py:3']['record_fp'], self.fp(self.AGAIN))
 
+    def test_a_row_only_the_dataset_has_keeps_its_record_when_the_repository_gets_another_name(self):
+        old = '- [P1][CONFIRMED] lib/old.py:9 — a race of a run whose folder is gone.'
+        history = dict(enabled=True, runs=[dict(run='gone', run_id='r0', repo_path=str(self.root))],
+                       findings=[dict(run='gone', run_id='r0', task='t', role='qa', attempt=0, ts=1.0, verdict='FAIL',
+                                      reviewer='opus', findings=[dict(head=old, severity=1, status='CONFIRMED')])])
+        self.write_record({self.fp(old, 'o/r'): dict(status='dismissed', reason='by design')}, names=['o/r'])
+        before = self.record_file().read_text()
+        issues = lambda path, online=True: dict(repo='acme/app', findings=[])
+        rows, _ = self.rows(history=history, issues=issues)
+        row = rows['lib/old.py:9']
+        self.assertEqual((row['source'], row['record_fp'], row['status']),
+                         ('dataset', self.fp(old, 'acme/app'), 'dismissed'))
+        self.assertEqual(self.record_file().read_text(), before)                   # the page only reads
+
     def test_the_entrys_own_fp_is_the_records_key(self):
         entry = self.again_entry(fp='0123456789ab')
         self.write_record({'0123456789ab': dict(status='fixed')})
@@ -254,6 +270,13 @@ class OpenCountTests(StateCase):
     def test_a_row_the_record_closed_is_not_counted(self):
         before = self.count()
         self.write_record({self.fp(self.AGAIN): dict(status='fixed'), self.fp(self.LOOSE): dict(status='dismissed')})
+        self.assertEqual(self.count(), before - 2)
+
+    def test_a_row_closed_under_an_earlier_name_of_the_repository_is_not_counted(self):
+        before = self.count()
+        self.write_record({self.fp(self.AGAIN, 'o/r'): dict(status='fixed'), self.fp(self.LOOSE): dict(status='dismissed')},
+                          names=['o/r'])
+        git(self.root, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
         self.assertEqual(self.count(), before - 2)
 
     def test_the_count_without_the_record_is_the_old_one(self):

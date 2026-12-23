@@ -375,8 +375,12 @@ served to its pages.
 
 **The index** is a section of [Giamme/forge-skills](https://github.com/Giamme/forge-skills)
 (`extensions.json`), checked and pinned by that repository's workflows as the skills are. The
-Extensions area lists it under **From the index**, with what each extension asks for. To list
-yours, open a pull request there with its `id`, `repo`, `path`, `license` and `tags`.
+Extensions area lists it under **From the index**, and says before the install what each extension
+asks for: the models it runs, with their size and license, the programs of your computer it talks
+to, how many tools your AI gets, and its permissions. `forge dash ext index` says the same in a
+terminal. To list yours, open a pull request there with its `id`, `repo`, `path`, `license` and
+`tags`; one tagged `example` comes last. The check there refuses an extension whose model names no
+license, or a file without an https address, a size and a SHA-256.
 
 Some in it are forge's own, too large or too particular for everybody to have. Their sources are in
 `dash/extensions/`:

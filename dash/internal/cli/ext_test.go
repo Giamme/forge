@@ -349,6 +349,46 @@ func passTheCheck(t *testing.T, folders []string) {
 	}
 }
 
+// The index's list says what an install brings along: what a model weighs and its license, the programs of this computer
+// it talks to, its tools for AIs. An index with none of it, as before those fields, is listed all the same.
+func TestTheIndexIsListedWithWhatEachBringsAlong(t *testing.T) {
+	sandbox(t)
+	file := filepath.Join(t.TempDir(), "extensions.json")
+	entry := func(id, more string) string {
+		return `{"id": "` + id + `", "name": "` + strings.ToUpper(id) + `", "repo": "acme/tools", "path": "` + id + `", "commit": "` + strings.Repeat("c", 40) + `"` + more + `}`
+	}
+	index := `{"version": 1, "extensions": [` + strings.Join([]string{
+		entry("imagine", `, "tools": 14,
+			"models": [{"id": "bonsai", "title": "Bonsai", "license": "Apache-2.0", "size": 3867865900, "hosts": ["huggingface.co"], "needs": ["gpu"]},
+			           {"id": "small", "title": "Small", "license": "MIT", "size": 0, "hosts": []}],
+			"local": [{"id": "comfyui", "title": "ComfyUI", "port": 8188, "optional": true}]`),
+		entry("plain", ""),
+	}, ",") + `]}`
+	if err := os.WriteFile(file, []byte(index), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(extensions.IndexVariable, file)
+	code, out, _ := runCLI("ext", "index")
+	if code != 0 || !strings.Contains(out, "PLAIN") {
+		t.Fatalf("index: %d %q", code, out)
+	}
+	for _, line := range []string{
+		"Model: Bonsai, Apache-2.0, 3.9 GB from huggingface.co once you ask for it; needs a graphics card\n",
+		"Model: Small, MIT, in its folder\n",
+		"Talks to ComfyUI on this computer, port 8188, while you run it; works without it, too\n",
+		"14 tools for your AI\n",
+	} {
+		if strings.Count(out, line) != 1 {
+			t.Errorf("%q is not in\n%s", line, out)
+		}
+	}
+	var listed struct{ Extensions []extensions.IndexEntry }
+	code, out, _ = runCLI("ext", "index", "--json")
+	if code != 0 || json.Unmarshal([]byte(out), &listed) != nil || len(listed.Extensions) != 2 || listed.Extensions[0].Models[0].Size != 3867865900 {
+		t.Fatalf("index --json: %d %q", code, out)
+	}
+}
+
 // Forge's own extensions for the index (dash/extensions) pass the check, too, and each says what it is and what others
 // made of it: whoever installs one gets its folder and nothing around it.
 func TestTheIndexsExtensionsPassTheCheck(t *testing.T) {

@@ -70,6 +70,16 @@ export function useComing(): ModelState[] {
   return (told?.models ?? []).filter((m) => m.state === 'getting' || m.state === 'waiting')
 }
 
+// modelFacts are what one needs to know of a model beside its size: whose it is, what it takes, where it comes from.
+export function modelFacts(model: { license: string; needs?: string[]; memory?: number; hosts?: string[] }): string[] {
+  return [
+    model.license,
+    model.needs?.includes('gpu') ? 'needs a graphics card the browser can use (WebGPU)' : '',
+    model.memory ? `takes about ${sizeText(model.memory * 1e6)} of memory while it works` : '',
+    model.hosts?.length ? `from ${model.hosts.join(', ')}` : '',
+  ].filter(Boolean)
+}
+
 // sizeText writes bytes as a person reads them: 2.6 GB, 480 MB, 12 KB.
 export function sizeText(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
