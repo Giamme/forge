@@ -28,6 +28,7 @@ import { useCommands } from './context'
 import { joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { extensionPanelId } from './registry'
+import { WatchedFolders } from './watched-folders'
 import { WholePage, type PageLoss } from './whole-page'
 
 // RUN_EVENTS_TOPIC is the app's topic of the run events (internal/notify EventsTopic).
@@ -155,6 +156,7 @@ function useHello(
       if (!nonce || connectionRef.current?.nonce === nonce) return
       disconnect()
       const channel = new MessageChannel()
+      const folders = new WatchedFolders(env)
       const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
         broker: async (method, params, signal, scope) => {
@@ -162,6 +164,7 @@ function useHello(
           const root = scope ? scope.project : now.there && now.project ? now.project.root : ''
           const answer = await brokerCall(key, root, method, params, { signal, tool: !!scope })
           if ((method === 'store.set' || method === 'store.remove') && !answer.error) storeChanged(key, host, params)
+          if (method === 'files.watch' && !answer.error) return { result: folders.add(root, answer.result) }
           return answer
         },
         report: (method, kind, problem) => report(key, method, kind, problem),
@@ -170,7 +173,12 @@ function useHello(
         heard: () => element.hasAttribute('data-dressed') || requestAnimationFrame(() => dress(element)),
       })
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
-      connectionRef.current = { host, nonce, leave: joined({ key, panel: env.panel, host }) }
+      const left = joined({ key, panel: env.panel, host })
+      const leave = () => {
+        left()
+        folders.leave()
+      }
+      connectionRef.current = { host, nonce, leave }
       window.setTimeout(dress, QUIET, element)
     }
     view.addEventListener('message', receive)
