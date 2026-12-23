@@ -1,28 +1,43 @@
 // Skill marketplace (H3, #342, board 16 bottom): what the Giamme/forge-skills index offers, one card per
 // skill with what it is for and its state here: installed, an update ready, or not installed. A card opens it
-// in the Skill pane, which runs the install's dry run first.
+// in the Skill pane. Its key asks for the install at once, with what that pane has ticked, dry run first.
 import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useAsk } from '@/lib/ask'
 import { useRead } from '@/lib/live'
-import { Market, usePickedSkill, useSkillsVersion, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
+import {
+  defaultHarnesses,
+  Market,
+  useCatalogue,
+  useInstallChoice,
+  usePickedSkill,
+  useSkillsVersion,
+  useSkillsView,
+  type MarketEntry,
+  type SkillsView,
+} from '@/lib/skills'
 import { ago, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { Bar, Foot, Say } from './library-parts'
+import { installAsk, updateAsk } from './skill-asks'
 
 export default function SkillMarketPanel() {
   const { view, failure } = useSkillsView()
   const [refresh, setRefresh] = useState(0)
-  const [version] = useSkillsVersion() // an install or a removal changes what a card says of this machine
+  const [version, changed] = useSkillsVersion() // an install or a removal changes what a card says of this machine
   // Read again asks forge-ui to fetch the index anew; it keeps a copy for an hour otherwise.
   const [market] = useRead(refresh ? '/api/skills/market?refresh=1' : '/api/skills/market', Market, `${refresh} ${version}`)
+  const [catalogue] = useCatalogue(version)
   const [picked, setPicked] = usePickedSkill()
+  const [choiceOf] = useInstallChoice()
   const [text, setText] = useState('')
   const commands = useCommands()
+  const ask = useAsk()
   const now = useNow(60_000)
 
   if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
@@ -37,6 +52,16 @@ export default function SkillMarketPanel() {
   const open = (entry: MarketEntry) => {
     setPicked(entry.name)
     commands.openPanel('skill-install')
+  }
+  // The key on a card. With no harness ticked there is nothing to install it for: the pane says so.
+  const press = (entry: MarketEntry) => {
+    open(entry)
+    const place = { view, home: m.home ?? catalogue.value?.home ?? null, onDone: changed }
+    if (view.marketState(entry).state === 'outdated') return ask(updateAsk(entry, place))
+    const { harnesses, force } = choiceOf(entry.name)
+    const ticked = harnesses ?? defaultHarnesses(entry, catalogue.value ?? null, view.HARNESSES)
+    const chosen = view.HARNESSES.filter((h) => ticked.includes(h))
+    if (chosen.length) ask(installAsk(entry, chosen, force, place))
   }
 
   return (
@@ -63,7 +88,7 @@ export default function SkillMarketPanel() {
         {shown.length ? (
           <ul aria-label="Marketplace skills" className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-2.5 p-3">
             {shown.map((entry) => (
-              <Card key={entry.name} entry={entry} view={view} picked={entry.name === picked} onOpen={() => open(entry)} />
+              <Card key={entry.name} entry={entry} view={view} picked={entry.name === picked} onOpen={() => open(entry)} onPress={() => press(entry)} />
             ))}
           </ul>
         ) : (
@@ -84,7 +109,7 @@ export default function SkillMarketPanel() {
   )
 }
 
-function Card({ entry, view, picked, onOpen }: { entry: MarketEntry; view: SkillsView; picked: boolean; onOpen: () => void }) {
+function Card({ entry, view, picked, onOpen, onPress }: { entry: MarketEntry; view: SkillsView; picked: boolean; onOpen: () => void; onPress: () => void }) {
   const state = view.marketState(entry)
   const what = [entry.repo, entry.version, entry.license].filter(Boolean).join(' · ')
   return (
@@ -106,7 +131,7 @@ function Card({ entry, view, picked, onOpen }: { entry: MarketEntry; view: Skill
             Installed
           </span>
         ) : (
-          <Button size="sm" variant={state.state === 'outdated' ? 'default' : 'outline'} onClick={onOpen} aria-label={`${state.state === 'outdated' ? 'Update' : 'Install'} ${entry.name}`} className="relative z-10 flex-none">
+          <Button size="sm" variant={state.state === 'outdated' ? 'default' : 'outline'} onClick={onPress} aria-label={`${state.state === 'outdated' ? 'Update' : 'Install'} ${entry.name}`} className="relative z-10 flex-none">
             {state.state === 'outdated' ? 'Update' : 'Install'}
           </Button>
         )}
