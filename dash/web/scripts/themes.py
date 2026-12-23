@@ -88,9 +88,9 @@ SHARED={
   'label-plate-weight':'600','mono-readout-size':'14px',
   'emphasis-panels':'strong','emphasis-active-tab':'bold','emphasis-primary-key':'outlined','emphasis-lamps':'glow'},
 }
-ABOUT={'quiet':'A calm chat-app look: neutral greys, soft round corners, no frames, one plain font, a white or black primary key.',
+ABOUT={'quiet':'Calm neutral greys, soft round corners, no frames, one plain font.',
  'slate':'Cool blue-grey with a blue accent, rounder, bolder titles, no frames.',
- 'ember':'Warm charcoal and sand, square corners, strong frames, capital labels, glowing lamps, roomier rows.'}
+ 'ember':'Warm charcoal and sand, square corners, strong frames, capital labels.'}
 for t in themes:
     if t['id'] in SHARED: t['shared']=SHARED[t['id']]; t['about']=ABOUT[t['id']]
 json.dump({'themes':themes}, open(sys.argv[2],'w'), indent=1, ensure_ascii=False)
