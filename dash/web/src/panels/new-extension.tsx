@@ -128,7 +128,7 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
           {TEMPLATES.map((t) => (
             <label
               key={t.id}
-              className="flex cursor-default items-start gap-2.5 rounded-key border border-rule px-3 py-2.5 hover:bg-module-2 has-checked:border-rule-2 has-checked:bg-key has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-route"
+              className="flex cursor-default items-start gap-2.5 rounded-key border border-rule px-3 py-2.5 hover:bg-module-2 has-checked:border-rule-2 has-checked:bg-key has-focus-visible:[outline:var(--ring-line)] has-focus-visible:outline-offset-2"
             >
               <input type="radio" name={`${id}-template`} value={t.id} checked={t.id === template.id} disabled={!!draft} onChange={() => setForm({ ...form, template: t.id })} className="sr-only" />
               <Icon name={t.icon} size={16} className={cn('mt-0.5 flex-none', t.id === template.id ? 'text-ink-strong' : 'text-muted-foreground')} />

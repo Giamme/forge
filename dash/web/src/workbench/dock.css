@@ -119,7 +119,7 @@
 }
 
 .dockview-theme-forge .dv-tab:focus-visible {
-  outline: 2px solid var(--fd-route);
+  outline: var(--ring-line);
   outline-offset: -2px;
 }
 
@@ -263,6 +263,6 @@
 
 /* What the tour's card names (Z29, Tour.tsx): a ring in the route's colour, never a coloured edge. */
 [data-tour-mark] {
-  outline: 2px solid var(--fd-route);
+  outline: var(--ring-line);
   outline-offset: -2px;
 }

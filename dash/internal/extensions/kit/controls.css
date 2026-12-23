@@ -732,7 +732,7 @@ fd-color > .fd-chip[data-mixed]::before {
   border-top: 1px solid var(--fd-rule);
 }
 .fd-swatches > button[aria-current="true"]::before {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 0;
 }
 
