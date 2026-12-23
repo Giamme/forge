@@ -98,7 +98,7 @@ function emit(event, params) {
     try {
       listener(params)
     } catch (error) {
-      console.error(error)
+      failed(error, event)
     }
   }
 }
@@ -205,12 +205,13 @@ function handlerOf(kind, name) {
 async function answerApp({ id, method, params }) {
   const controller = new AbortController()
   asked.set(id, controller)
+  const tool = method === 'tool.call'
   try {
     let given
     // What the handler calls through this goes to the project the app asks for: the one the AI works in,
     // the one the rows are of.
     const scoped = bridge((name, asks, options) => call(name, asks, { ...options, within: id }))
-    if (method === 'tool.call') {
+    if (tool) {
       const run = await handlerOf('tool', params.tool)
       if (!run) throw new ForgeError('unavailable', `the background page answers no tool ${params.tool}${firstProblem && `: ${firstProblem}`}`)
       given = await run(params.input ?? {}, { ...scoped, by: params.by ?? '', changes: !!params.changes, signal: controller.signal })
@@ -221,10 +222,10 @@ async function answerApp({ id, method, params }) {
     } else throw new ForgeError('unavailable', `this kit answers no ${method}`)
     const why = unfit(given, LIMITS)
     if (why) throw new ForgeError('invalid', why === 'deep' ? `the answer nests over ${LIMITS.depth} levels deep` : 'the answer holds too much')
-    const result = method === 'tool.call' ? { content: contentOf(given) } : { states: given ?? [] }
+    const result = tool ? { content: contentOf(given) } : { states: given ?? [] }
     if (!controller.signal.aborted) port?.postMessage({ jsonrpc: '2.0', id, result })
   } catch (error) {
-    if (!(error instanceof ForgeError)) console.error(error)
+    failed(error, tool ? `the tool ${params.tool}` : `the piece ${params.piece}`, tool)
     port?.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: String(error?.message ?? error).slice(0, 2000), data: { kind: error?.kind ?? 'invalid' } } })
   } finally {
     asked.delete(id)
@@ -272,6 +273,17 @@ function tellProblem({ message, where }) {
   firstProblem ||= [problem.where, problem.message].filter(Boolean).join(': ')
   problems.push(problem)
   flushProblems()
+}
+
+// failed is for a mistake of the page in what the app called: a listener, a tool, a piece. The browser tells nobody of it,
+// since the kit has caught it. What a tool throws on purpose is its answer to the AI, and no mistake (said).
+const MISTAKES = [TypeError, ReferenceError, RangeError, SyntaxError]
+function failed(error, what, said = false) {
+  if (error instanceof ForgeError) return
+  console.error(error)
+  if (said && !MISTAKES.some((kind) => error instanceof kind)) return
+  const at = /([\w-]+\.m?js):(\d+):\d+\)?$/m.exec(String(error?.stack ?? ''))
+  tellProblem({ message: `${what}: ${error}`, where: at ? `${at[1]}:${at[2]}` : '' })
 }
 
 function flushProblems() {

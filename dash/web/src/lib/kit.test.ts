@@ -190,6 +190,37 @@ describe("the kit's client", () => {
     app.onmessage = was
   })
 
+  it('tells what it catches of the page’s own mistakes, and not what a tool says no with', async () => {
+    const shown = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: { id?: number; method?: string; params?: { message: string; where: string }; error?: { message: string } }[] = []
+    const listen = (event: MessageEvent) => heard.push(event.data as never)
+    app.addEventListener('message', listen)
+    const stop = kit.forge.on('files.changed', ({ gone }: { gone: string[] }) => gone.length)
+    app.postMessage({ jsonrpc: '2.0', method: 'files.changed', params: { paths: ['a.md'] } })
+    kit.forge.pieces.handle('odd', () => {
+      throw new Error('no rows today')
+    })
+    kit.forge.tools.handle('odd', ({ which }: { which: string }) => {
+      if (which === 'no') throw new Error('There is no drawing no.')
+      return (undefined as unknown as string[]).length
+    })
+    app.postMessage({ jsonrpc: '2.0', id: 901, method: 'piece.state', params: { piece: 'odd', rows: [{}] } })
+    app.postMessage({ jsonrpc: '2.0', id: 902, method: 'tool.call', params: { tool: 'odd', input: { which: 'no' } } })
+    app.postMessage({ jsonrpc: '2.0', id: 903, method: 'tool.call', params: { tool: 'odd', input: { which: 'one' } } })
+    await vi.waitFor(() => expect(heard.filter((one) => one.error)).toHaveLength(3))
+    expect(heard.find((one) => one.id === 902)?.error?.message).toBe('There is no drawing no.')
+    const problems = heard.filter((one) => one.method === 'problem').map((one) => one.params!)
+    expect(problems.map((one) => one.message)).toEqual([
+      expect.stringMatching(/^files\.changed: TypeError: /),
+      'the piece odd: Error: no rows today',
+      expect.stringMatching(/^the tool odd: TypeError: /),
+    ])
+    expect(shown).toHaveBeenCalledTimes(4)
+    stop()
+    app.removeEventListener('message', listen)
+    shown.mockRestore()
+  })
+
   describe('talks to a local program', () => {
     let seen = 0
     beforeEach(() => {

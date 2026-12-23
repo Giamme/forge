@@ -281,6 +281,59 @@ describe('a page that does not start', () => {
   })
 })
 
+describe('a page that does not answer any more', () => {
+  const frame = () => screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+  const say = (forge: string) => act(() => void window.dispatchEvent(new MessageEvent('message', { data: { forge }, source: frame().contentWindow })))
+  // The browser gives the pointer to the page in a frame. Here it comes to the frame itself, as when there is no page in it.
+  const crashed = () => {
+    fireEvent.mouseMove(frame())
+    act(() => void vi.advanceTimersByTime(3000))
+    fireEvent.mouseMove(frame())
+  }
+  const rendered = async () => {
+    const h = await renderFrame()
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    say('here')
+    return h
+  }
+
+  it('says so in its place, and a key there puts in a new frame', async () => {
+    const h = await rendered()
+    crashed()
+    expect(screen.getByRole('status')).toHaveTextContent('Pull requests stoppedIts page does not answer any more.')
+    expect(frame()).toHaveClass('invisible')
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
+      { key: 'user:github', method: 'script', kind: 'script', problem: expect.stringMatching(/^prs\.html: it does not answer: /) },
+    ])
+    const was = frame()
+    fireEvent.click(screen.getByRole('button', { name: 'Load it again' }))
+    expect(screen.queryByTitle('Pull requests, GitHub')).toBeNull()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(frame()).not.toBe(was)
+    expect(frame().getAttribute('src')).toBe('/ext/github/KEY/prs.html')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('shows again when it answers after all', async () => {
+    await rendered()
+    crashed()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    say('there')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(frame()).not.toHaveClass('invisible')
+  })
+
+  it('is found when its files change and it does not come again', async () => {
+    const h = await rendered()
+    h.event('extensions', { dir: '/x', extensions: [extension({ hash: 'sha256:saved' })] })
+    act(() => void vi.advanceTimersByTime(9000))
+    expect(screen.queryByRole('status')).toBeNull()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(screen.getByRole('status')).toHaveTextContent('Pull requests stopped')
+  })
+})
+
 // connect does the kit's part: asks for the hello and answers the port, with call() over it.
 function connect() {
   const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement

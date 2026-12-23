@@ -117,7 +117,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	kind := strings.ToLower(path.Ext(name))
 	w.Header().Set("Content-Type", extensions.FileTypes[kind])
 	own := scheme == "" && kind == ".html" && !strings.HasPrefix(name, "~") // a page of the extension
-	if (own || scheme != "" && schemed[kind]) && info.Size() <= mostSchemed {
+	if own || scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
 		data, err := io.ReadAll(file)
 		if err != nil {
 			http.NotFound(w, r)

@@ -7,6 +7,7 @@ import { useExtensions, type Extension } from '@/lib/extensions'
 import { useSocket, useTopic } from '@/lib/live'
 import { BACKGROUND } from './extension-frames'
 import { reportStopped, useFrameBridge } from './frame-bridge'
+import { Renewed } from './Renewed'
 
 function Unseen({ entry, ...frame }: { entry: Extension } & ComponentProps<'iframe'>) {
   return (
@@ -83,7 +84,9 @@ export function BackgroundFrames() {
   return (
     <div inert aria-hidden data-slot="extension-backgrounds" className={UNSEEN}>
       {pages.map((e) => (
-        <BackgroundFrame key={`${e.key} ${checked[e.key] ?? ''}`} entry={e} />
+        <Renewed key={`${e.key} ${checked[e.key] ?? ''}`}>
+          <BackgroundFrame entry={e} />
+        </Renewed>
       ))}
     </div>
   )

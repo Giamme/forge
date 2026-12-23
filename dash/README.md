@@ -85,6 +85,10 @@ get it and exits 127.
   connection when the computer's network changes, those to this computer too, and tells nobody when it is over.
   A read, a setting and a panel's code are asked for again; an extension's page says what of it did not come
   (`internal/server/watch.js`) and is loaded again (`web/src/workbench/whole-page.ts`). A command is never sent twice.
+- **An extension's page that crashed or is stuck** tells nobody either, so the app asks each page twice a minute whether
+  it is there (`web/src/workbench/pulse.ts`), and `watch.js` answers. One that is silent for two minutes, or under the
+  pointer, says so in its place, with a key that loads it again; a background page comes back by itself, three times in
+  an hour. In Chrome all extensions' pages share one process, so they stop and come back together.
 - **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
   keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output

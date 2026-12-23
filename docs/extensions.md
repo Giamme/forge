@@ -96,12 +96,19 @@ A mistake in a module keeps the whole page from running. The page then says so i
 file and the line, such as `main.js:11: SyntaxError: Unexpected token '='`, or `nots.js, which main.js
 imports, is not there`, and **Try again** loads it once more. So does a page that stays empty after an
 error. The same words are printed by `dev` as they come, and stand under **Problems** in Extensions,
-Manage, with every other script error and every call that the app refused, until the files change. A tool
+Manage, with every other script error and every call that the app refused, until the files change. So does
+what goes wrong in a listener, a piece or a tool; what a tool throws on purpose is its answer to the AI. A tool
 whose background page did not start answers with them too, and `ext tools` marks it.
 
 A page that only loses a file on the way is loaded again by the app: a browser drops what it asks for while
 the computer's network changes, as when a laptop wakes. So keep what a page does as it starts such that it
 can start twice.
+
+A page that does not answer for two minutes has stopped: a loop in it never ends, or the browser closed it
+because the memory ran out. A panel says so, with a key that loads it again, and a background page comes
+back by itself, up to three times in an hour and not while you write it, so that it can wait at a breakpoint.
+In Chrome all extensions share one process: a loop in one page holds up the pages of all the others too, and
+work that takes long belongs in a worker (`forge.worker`, with the capability `workers`).
 
 `forge dash ext check --live PATH` loads every page of the extension in the running app, out of sight,
 and exits with 5 when one met a problem.

@@ -10,7 +10,7 @@
 // and only from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a
 // permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings, project and selection changes
 // go to the frame as events, and the frames of an extension reach each other through extension-frames.ts.
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import type { AskFunction } from '@/lib/ask'
 import { brokenOf, helloFor, readyNonce, type Broken } from '@/lib/bridge'
@@ -28,6 +28,7 @@ import { useCommands } from './context'
 import { didNotStart, joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { extensionPanelId } from './registry'
+import { FramePlace, Pulse } from './pulse'
 import { useStrayPresses, type PassedPress } from './stray-press'
 import { WholePage, type PageLoss } from './whole-page'
 
@@ -54,8 +55,10 @@ function report(key: string, method: string, kind: ErrorKind | 'script' | 'stopp
 
 // reportStopped reports what kept the page at an address from starting, under the name the manifest has for the page.
 export function reportStopped(key: string, src: string, problem: string) {
-  report(key, src.replace(/^\/ext\/[^/]+\/[^/]+\//, '').replace(/[?#].*$/, ''), 'stopped', problem)
+  report(key, nameOf(src), 'stopped', problem)
 }
+
+const nameOf = (src: string) => src.replace(/^\/ext\/[^/]+\/[^/]+\//, '').replace(/[?#].*$/, '')
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
 // the Projects panels pick it; whether its folder is there, how to find another by its root, and how to have
@@ -138,6 +141,7 @@ function useHello(
   where: string,
   src: string,
   whole: WholePage,
+  pulse: Pulse,
   broke: (stopped: Stopped | null) => void,
 ) {
   const listening = useRef(new Map<Window, (event: MessageEvent) => void>())
@@ -174,6 +178,7 @@ function useHello(
       const target = element.contentWindow
       if (!target || event.source !== target) return
       whole.heard(event.data)
+      pulse.heard(event.data)
       const problem = brokenOf(event.data)
       if (problem) return wrong(problem)
       const nonce = readyNonce(event.data)
@@ -201,7 +206,7 @@ function useHello(
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connectionRef, disconnect, key, env, latest, src, whole, broke])
+  }, [frameNow, connectionRef, disconnect, key, env, latest, src, whole, pulse, broke])
 
   useEffect(() => {
     const views = listening.current
@@ -263,10 +268,12 @@ function useFrameEvents(connection: RefObject<Connection | null>, entry: Extensi
   }, [hash, reload])
 }
 
-// Stopped is why a page is not there: what kept it from starting, or, with loss, what of it did not come.
+// Stopped is why a page is not there: what kept it from starting, or, with loss, what of it did not come, or, with gone,
+// that it was there and does not answer any more.
 export interface Stopped {
   why: string
   loss?: PageLoss
+  gone?: boolean
 }
 
 const lostWords = ({ file, gone }: PageLoss) => {
@@ -318,6 +325,61 @@ function useWholePage(
     if (back) comeBack()
   }, [back])
   return whole
+}
+
+// usePulse notices that a page does not answer any more (pulse.ts). One that somebody looks at says so in its place, and is
+// shown again when it answers after all. One that nobody sees is loaded again by itself, a few times in an hour, but not
+// while its extension is being written: a page that waits at a breakpoint does not answer either.
+const GONE = 'it does not answer: it is stuck, or the page of another extension is, or the browser closed it because the memory ran out'
+const RESTARTS = 3
+const HOUR = 3_600_000 // ms
+const restarts = new Map<string, number[]>() // when a page was loaded again by itself, by its place
+
+function mayRestart(place: string): boolean {
+  const now = performance.now()
+  const lately = (restarts.get(place) ?? []).filter((at) => at > now - HOUR)
+  if (lately.length >= RESTARTS) return false
+  restarts.set(place, [...lately, now])
+  return true
+}
+
+function usePulse(
+  frameNow: () => HTMLIFrameElement | null,
+  { key, panel, ask }: FrameEnv,
+  latest: RefObject<Latest>,
+  src: string,
+  stoppedNow: () => Stopped | null,
+  broke: (stopped: Stopped | null) => void,
+): Pulse {
+  const seen = !!ask
+  const frame = useContext(FramePlace)
+  const pulse = useMemo(
+    () =>
+      new Pulse({
+        seen,
+        ask: () => frameNow()?.contentWindow?.postMessage({ forge: 'there?' }, '*'),
+        gone: () => {
+          if (stoppedNow()) return false
+          const anew = !seen && latest.current.entry?.source !== 'dev' && mayRestart(`${key}\n${panel}`)
+          report(key, 'script', 'script', `${nameOf(src)}: ${GONE}${anew ? '. It was loaded again' : ''}`)
+          if (!anew) broke({ why: GONE, gone: true })
+          return anew
+        },
+        back: () => {
+          if (stoppedNow()?.gone) broke(null)
+        },
+        frame,
+      }),
+    [seen, frameNow, key, panel, latest, src, frame, stoppedNow, broke],
+  )
+  useEffect(() => pulse.start(), [pulse])
+  useEffect(() => {
+    const element = frameNow()
+    const moved = () => pulse.moved()
+    element?.addEventListener('mousemove', moved)
+    return () => element?.removeEventListener('mousemove', moved)
+  }, [pulse, frameNow])
+  return pulse
 }
 
 // useFrameElement is the frame's element, a getter for it, and reload, which loads its page again.
@@ -476,13 +538,18 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
   const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
-  const again = useCallback(() => whole.again(), [whole])
-  const listen = useHello(frameNow, connection, key, env, latest, where, src, whole, broke)
+  const pulse = usePulse(frameNow, env, latest, src, stoppedNow, broke)
+  const again = useCallback(() => (stoppedNow()?.gone ? Pulse.bringBack() : whole.again()), [stoppedNow, whole])
+  const changed = useCallback(() => {
+    pulse.doubt()
+    whole.again()
+  }, [pulse, whole])
+  const listen = useHello(frameNow, connection, key, env, latest, where, src, whole, pulse, broke)
   useStrayPresses(
     frame,
     useCallback((press: PassedPress) => connection.current?.host.emit('press.passed', press), [connection]),
   )
-  useFrameEvents(connection, extension, again)
+  useFrameEvents(connection, extension, changed)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
