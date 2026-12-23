@@ -10,6 +10,7 @@ import { Pictures } from './hub/pictures.js'
 import { pullsOfRuns } from './hub/marks.js'
 import { openThreads } from './hub/talk.js'
 import { stateWord } from './hub/shapes.js'
+import { Ticks } from './hub/ticks.js'
 import { findingLine, issueFrom } from './hub/ties.js'
 import { firstLine } from './hub/words.js'
 import { openHelp } from './view/help.js'
@@ -30,7 +31,7 @@ const EVERY = { 'every minute': 60_000, 'every 5 minutes': 300_000 }
 
 const desk = new Desk(forge, { readOnly: hello.read_only, draw: () => draw() })
 const pictures = new Pictures(forge, desk, { on: hello.settings.pictures !== false })
-const page = new Page({ forge, desk, pictures, picker: new Picker($('picker')), names: null, looked: new Looked(forge.store), review: $('review-panel'), kept: kept.page, draw: (after) => draw(after), keep: () => keepSoon() })
+const page = new Page({ forge, desk, pictures, picker: new Picker($('picker')), names: null, looked: new Looked(forge.store), ticks: new Ticks(forge.store), review: $('review-panel'), kept: kept.page, draw: (after) => draw(after), keep: () => keepSoon() })
 page.names = new Names(page, $('names'))
 page.help = openHelp
 
@@ -336,8 +337,7 @@ async function begin(project, context = null) {
     desk.section = OF_PANEL[hello.panel] ?? (kept.section in desk.lists ? kept.section : 'pr')
     for (const [kind, own] of Object.entries(kept.orders ?? {})) Object.assign(desk.lists[kind] ?? {}, own)
     if (project && !context && kept.at?.project === project.id && kept.at.shown) desk.wanted = kept.at
-    page.seen = (project && (await keptOf(forge.store, 'seen'))) || {}
-    await page.looked.begin(project)
+    await Promise.all([page.ticks.begin(project), page.looked.begin(project)])
     await start
     if (desk.wanted && !desk.shown && desk.repo) page.open(desk.wanted.shown, { back: false, tab: desk.wanted.tab })
     desk.wanted = null
@@ -351,7 +351,9 @@ forge.on('settings.changed', ({ settings }) => {
   pictures.on = settings.pictures !== false
   every = settings.every
 })
-forge.on('store.changed', ({ key }) => key === 'drafts' && desk.drafts.heard())
+// What was written, ticked or looked at in another window of the page is so here too.
+const HEARD = { drafts: () => desk.drafts.heard(), seen: () => page.ticks.heard().then(() => draw()), looked: () => page.looked.heard().then(() => draw()) }
+forge.on('store.changed', ({ key }) => HEARD[key]?.())
 
 // The background page asks for an AI what the person has before them, and shows them what it wrote. What they are
 // typing stays where it is: they get a notice instead, with a key that opens the rest.

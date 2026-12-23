@@ -23,7 +23,8 @@ export class Place {
       this.at.setStartBefore(target)
       this.at.collapse(true)
     })
-    // Who presses beside everything lets go of it.
+    // Who presses beside it, or leaves it, lets go of it.
+    addEventListener('pointerdown', ({ target }) => (this.had = this.had?.el.contains(target) ? this.had : null), { capture: true })
     document.addEventListener('focusout', () => setTimeout(() => {
       if (document.hasFocus() && document.activeElement === document.body && this.had?.el.isConnected && canStop(this.had.el)) this.had = null
     }))

@@ -21,15 +21,14 @@ export const readingOf = () => document.querySelector('#reading, .home')
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
 
-const SEEN = 40 // pull requests whose files keep their mark
 const PAUSE = 600 // ms after a letter before GitHub is asked for what is typed
 const ROOM = 50 // logs, files and pictures that are kept of what was open before
 export const CHAT = 'maintainer'
 
 export class Page {
   // kept is what the page has from last time: what is folded, how the lines stand and so on.
-  constructor({ forge, desk, pictures, picker, names, looked, review, kept, draw, keep }) {
-    Object.assign(this, { forge, desk, picker, names, looked, reviewPanel: review, kept: { folded: {}, shut: {}, beside: false, tree: true, ...kept }, draw, save: keep, flags: new Map(), logs: new Map(), between: new Map(), seen: {} })
+  constructor({ forge, desk, pictures, picker, names, looked, ticks, review, kept, draw, keep }) {
+    Object.assign(this, { forge, desk, picker, names, looked, ticks, reviewPanel: review, kept: { folded: {}, shut: {}, beside: false, tree: true, ...kept }, draw, save: keep, flags: new Map(), logs: new Map(), between: new Map() })
     this.picture = pictures.of
     this.how = null // the way to merge that the person chose
     this.others = {} // other extensions that can show something of what is here: {ci, architecture}
@@ -296,15 +295,10 @@ export class Page {
 
   // ---- the changes
 
-  seenOf = ({ number }) => this.seen[number] ?? {}
+  seenOf = ({ number }) => this.ticks.of(number)
   see(pull, file, on) {
-    const own = { ...this.seenOf(pull) }
-    if (on) own[file.path] = printOf(file)
-    else delete own[file.path]
-    const rest = Object.entries(this.seen).filter(([number]) => Number(number) !== pull.number)
-    this.seen = Object.fromEntries([...rest, [pull.number, own]].slice(-SEEN))
+    this.ticks.tick(pull.number, file.path, on ? printOf(file) : null)
     this.flags.delete(`file ${pull.number} ${file.path}`) // it folds when it was seen, and opens when it was not
-    keep(this.forge.store, 'seen', this.seen)
     this.draw()
   }
 

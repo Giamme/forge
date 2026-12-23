@@ -9,6 +9,7 @@ import { stageOf, whyOf } from '../../../internal/extensions/builtin/github/hub/
 import { checkOf, eventsOf, issueOf, localBranches, moreOf, pullOf, repoOf, wholePull } from '../../../internal/extensions/builtin/github/hub/shapes.js'
 import { aboutOf, changeOf, partsOf, spotOf, suggestionOf } from '../../../internal/extensions/builtin/github/hub/suggest.js'
 import { quoted, standOf, talkOf } from '../../../internal/extensions/builtin/github/hub/talk.js'
+import { Ticks } from '../../../internal/extensions/builtin/github/hub/ticks.js'
 import { branchesFor, branchesOfRun, findingLine, goalOf, issueFrom, issuesNamed, loneRuns, pullOfRun, runsHere, runsOfPull, runState } from '../../../internal/extensions/builtin/github/hub/ties.js'
 import { ago, due, inBytes, initials, lasted, listed, plural } from '../../../internal/extensions/builtin/github/hub/words.js'
 import { fakeBridge } from './fake-bridge.js'
@@ -479,6 +480,47 @@ describe('a finding', () => {
     const { title, body } = issueFrom({ title: `${'very '.repeat(60)}long\nAnd why.` })
     expect([title.length, title.at(-1), body.startsWith('very very'), body.includes('And why.')]).toEqual([200, '…', true, true])
     expect(issueFrom({ title: 'useCart() forgets.' }).title).toBe('useCart() forgets')
+  })
+})
+
+describe('the files that were ticked as seen', () => {
+  it('stand beside those that another window ticked, however fast', async () => {
+    const { bridge } = fakeBridge()
+    const [one, other] = [new Ticks(bridge.store), new Ticks(bridge.store)]
+    await Promise.all([one.begin({ id: 'shop' }), other.begin({ id: 'shop' })])
+    one.tick(31, 'a.ts', '1')
+    one.tick(31, 'b.ts', '2')
+    await one.work
+    await other.tick(31, 'c.ts', '3')
+    expect([one.of(31), other.of(31)]).toEqual([{ 'a.ts': '1', 'b.ts': '2' }, { 'c.ts': '3' }])
+    await Promise.all([one.heard(), other.heard()])
+    expect(one.of(31)).toEqual({ 'a.ts': '1', 'b.ts': '2', 'c.ts': '3' })
+    expect(other.of(31)).toEqual(one.of(31))
+    one.tick(31, 'a.ts', null)
+    await one.heard()
+    expect(Object.keys(one.of(31))).toEqual(['b.ts', 'c.ts'])
+  })
+
+  it('are kept for the pull requests that were gone through last, whatever their numbers', async () => {
+    const { bridge } = fakeBridge()
+    const ticks = new Ticks(bridge.store)
+    await ticks.begin({ id: 'shop' })
+    for (let n = 1; n <= 41; n++) {
+      vi.setSystemTime(Date.parse('2026-12-22T12:00:00Z') + n)
+      ticks.tick(n === 41 ? 7 : 1000 - n, 'a.ts', '1')
+    }
+    await ticks.work
+    vi.useRealTimers()
+    expect([ticks.of(7), ticks.of(999), ticks.of(998)]).toEqual([{ 'a.ts': '1' }, {}, { 'a.ts': '1' }])
+  })
+
+  it('of another project are not written into this one', async () => {
+    const { bridge } = fakeBridge()
+    const ticks = new Ticks(bridge.store)
+    await ticks.begin({ id: 'shop' })
+    ticks.tick(31, 'a.ts', '1')
+    await ticks.begin({ id: 'blog' })
+    expect([ticks.of(31), await bridge.store.get({ key: 'seen', scope: 'project' })]).toMatchObject([{}, { found: false }])
   })
 })
 

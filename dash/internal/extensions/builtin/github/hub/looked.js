@@ -48,12 +48,16 @@ export class Looked {
     this.open = null
   }
 
-  // save puts it beside what another window of the page kept.
-  async save() {
+  // heard takes in what another window of the page kept. It answers false when another project shows by now.
+  async heard() {
     const { all } = this
     const there = (await keptOf(this.store, 'looked')) ?? {}
-    if (all !== this.all) return // another project shows by now
+    if (all !== this.all) return false
     for (const [id, at] of Object.entries(there)) if (!(all[id] >= at)) all[id] = at
-    await keep(this.store, 'looked', latest(all))
+    return true
+  }
+
+  async save() {
+    if (await this.heard()) await keep(this.store, 'looked', latest(this.all))
   }
 }

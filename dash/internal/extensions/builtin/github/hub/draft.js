@@ -48,7 +48,7 @@ export class Drafts {
   set(id, part) {
     const next = { ...this.all[id], ...part, at: Date.now() }
     const rest = Object.entries(this.all).filter(([key]) => key !== id)
-    this.all = Object.fromEntries(empty(next) ? rest : [...rest, [id, next]].slice(-MOST))
+    this.all = Object.fromEntries((empty(next) ? rest : [...rest, [id, next]]).sort(([, a], [, b]) => (a.at ?? 0) - (b.at ?? 0)).slice(-MOST))
     this.mine.add(id)
     clearTimeout(this.timer)
     this.timer = setTimeout(() => this.save(), this.wait)

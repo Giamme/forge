@@ -766,6 +766,26 @@ describe('what was asked before', () => {
   })
 })
 
+describe('another window', () => {
+  it('has its ticks and its looks here too', async () => {
+    await open()
+    await pull(31, 'changes')
+    const [file] = $$('.file')
+    const ticks = () => $$('.seen input').map((el) => el.checked)
+    expect(ticks()[0]).toBe(false)
+    const { value: before } = await shop.bridge.store.get({ key: 'seen', scope: 'project' })
+    expect(before ?? {}).not.toHaveProperty('31')
+    press($('.seen input', file))
+    await until(async () => expect((await shop.bridge.store.get({ key: 'seen', scope: 'project' })).value).toHaveProperty('31'))
+    const { value } = await shop.bridge.store.get({ key: 'seen', scope: 'project' })
+    await shop.bridge.store.set({ key: 'seen', scope: 'project', value: { 31: { ...value[31], files: { ...value[31].files, 'src/checkout/pay.ts': 'as it was before' } } } })
+    await emit('store.changed', { key: 'seen', scope: 'project' })
+    expect(Object.keys(window.page.seenOf({ number: 31 }))).toHaveLength(2)
+    // One that holds something else by now is to be seen again.
+    await until(() => expect(ticks().filter(Boolean)).toHaveLength(1))
+  })
+})
+
 describe('another project', () => {
   it('leaves nothing of the one before', async () => {
     await open()
