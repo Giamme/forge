@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
 import { DockviewReact, type DockviewApi, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
 import { watchTheme } from '@/lib/bridge-theme'
-import { keysHome } from '@/lib/keys-home'
+import { keysStay } from '@/lib/keys-stay'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
@@ -139,7 +139,7 @@ export function Workbench() {
   const root = useRef<HTMLDivElement>(null)
   useEffect(
     () =>
-      keysHome({
+      keysStay({
         give: () => store.giveKeys(),
         page: () => store.pageKey(),
         holds: (at) => at instanceof HTMLIFrameElement || !!root.current?.contains(at),

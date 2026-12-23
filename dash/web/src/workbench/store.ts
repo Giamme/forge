@@ -373,7 +373,10 @@ export class WorkbenchStore {
       }),
       api.onDidRemovePanel((panel) => {
         const place = this.before.get(panel.id)
-        if (place && !this.loading && !this.silent) this.closing[panel.id] = place
+        if (place && !this.loading && !this.silent) {
+          this.closing[panel.id] = place
+          this.keepKeysSoon()
+        }
         this.hideEmptyDocks()
         changed()
       }),
@@ -578,6 +581,7 @@ export class WorkbenchStore {
     const key = this.arrangementKey(r)
     const other = key !== this.key
     const first = !this.key
+    const front = this.frontPanel()?.id
     if (other) {
       this.adding = false
       this.saveNow()
@@ -589,12 +593,15 @@ export class WorkbenchStore {
       else this.revealNamed(r)
     }
     this.remember(a, r)
-    if (!other) return
+    if (!other) {
+      if (this.frontPanel()?.id !== front) this.keepKeysSoon()
+      return
+    }
     this.openLate()
     // Who goes to a view of terminals goes to type in one. Another page has the keys when what had them went with the
-    // last one: once it is drawn, since its tabs are in the page header.
+    // last one.
     if (r.page.tiles) this.focusActiveTab()
-    else if (!first) setTimeout(() => this.keepKeys())
+    else if (!first) this.keepKeysSoon()
   }
 
   // stay makes the address name what the user picked on the page, which stays as it is: the panel in use
@@ -1980,6 +1987,7 @@ export class WorkbenchStore {
       this.wanted = id
       return
     }
+    this.keepKeysSoon()
     const r = this.resolved
     // On the Terminals page a terminal another panel asks for (showTerminal) is a tile, not the drawer's.
     if (id === 'terminals' && r?.page.tiles) {
@@ -2954,9 +2962,7 @@ export class WorkbenchStore {
     if (!api) return
     for (const group of api.groups) {
       const location = group.api.location
-      if (location.type === 'edge' && group.panels.length === 0 && api.isEdgeGroupVisible(location.position)) {
-        api.setEdgeGroupVisible(location.position, false)
-      }
+      if (location.type === 'edge' && group.panels.length === 0 && api.isEdgeGroupVisible(location.position)) this.closeDock(api, location.position as DockSide)
     }
     this.leaveHidden()
   }
@@ -3185,7 +3191,13 @@ export class WorkbenchStore {
   // of the window.
   keepKeys() {
     const at = document.activeElement
-    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.focusActiveTab()
+    if (!at || at === document.body || at.closest('[data-slot="toast"]')) this.giveKeys()
+  }
+
+  // keepKeysSoon does so once the page is drawn, since its tabs are in the page header: after another panel came to the
+  // front, for the one behind it may be the one that had them, and after one was closed by its own key.
+  private keepKeysSoon() {
+    setTimeout(() => this.keepKeys())
   }
 
   private focusActiveTab() {
