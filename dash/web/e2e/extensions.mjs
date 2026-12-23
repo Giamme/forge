@@ -922,12 +922,12 @@ try {
   const command = page.getByRole('option', { name: /Show the kit gallery/ })
   const commandText = await command.textContent({ timeout: 5_000 }).catch(() => '')
   // macOS names the keys by their signs.
-  const chordText = process.platform === 'darwin' ? '⌥⇧K' : 'Alt Shift K'
+  const chordText = process.platform === 'darwin' ? '⌥⇧G' : 'Alt Shift G'
   if (!commandText.includes('Starter') || !commandText.includes(chordText)) fail(`the starter's command in Ctrl K: "${commandText}"`)
   else step('its command shows in Ctrl K, with its key')
   await page.keyboard.press('Escape')
   await page.locator('body').click({ position: { x: 1, y: 1 } }).catch(() => {})
-  await page.keyboard.press('Alt+Shift+KeyK')
+  await page.keyboard.press('Alt+Shift+KeyG')
   const galleryFrame = await (await page.waitForSelector('iframe[title="Kit gallery, Starter"]')).contentFrame()
   await galleryFrame.waitForFunction(() => window.galleryReady && document.querySelector('fd-diff > div'), null, { timeout: 30_000 })
   const parts = ['fd-lamp', 'fd-plate', 'fd-readout', 'fd-strip', 'fd-button', 'fd-field', 'fd-badge', 'fd-tabs', 'fd-table', 'fd-list', 'fd-empty', 'fd-toolbar', 'fd-log', 'fd-markdown', 'fd-diff', 'fd-icon', 'fd-number', 'fd-slider', 'fd-select', 'fd-segmented', 'fd-color', 'fd-search', 'fd-switch', 'fd-progress', 'fd-tree', 'fd-handle']

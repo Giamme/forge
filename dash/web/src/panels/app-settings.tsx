@@ -329,7 +329,7 @@ function Kind({ id, on }: { id: string; on: boolean }) {
 
 function Layouts() {
   const store = useWorkbench()
-  const [perProject] = usePref('layouts.perProject', false, isBool)
+  const [perProject] = usePref('layouts.per-project', false, isBool)
   usePref<unknown>('layouts.locked', null) // read again when a page is locked or unlocked
   const locked = store.lockedKeys()
   return (
@@ -337,7 +337,7 @@ function Layouts() {
       <SwitchRow
         label="One arrangement per project"
         about="The pages of a run or a project keep one arrangement for each repository."
-        setting="layouts.perProject"
+        setting="layouts.per-project"
         checked={perProject}
         onChange={(on) => store.setPerProject(on)}
       />

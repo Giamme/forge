@@ -1,18 +1,23 @@
-// terminalFor opens a terminal from a page that is not Terminals: in the drawer, which shows it.
+// terminalFor opens a terminal from a page that is not Terminals: in the drawer, which shows it. It has the keys, unless
+// the person went to write somewhere else while it started.
 import { toast } from '@/components/ui/toast'
 import { SHELL, type Launch } from '@/lib/launch'
-import { showTerminal } from '@/lib/terminals'
+import { askEnd } from '@/lib/terminal-asks'
+import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { fromHere } from './from-here'
+import { keysFree } from './panel-focus'
 import type { WorkbenchStore } from './store'
-import { startTerminal, type TerminalLaunch } from './tiles'
+import type { TerminalLaunch } from './tiles'
+import { startToType } from './type-ahead'
 
 export async function terminalFor(store: WorkbenchStore, launch: TerminalLaunch) {
   const way = fromHere(store)
+  const free = keysFree()
   await starting(async () => {
-    const info = await startTerminal(launch)
+    const info = await startToType(launch)
     way.go(() => {
       store.openPanel('terminals')
-      showTerminal(info.id)
+      showTerminal(info.id, free())
     }, `${info.title} is open`)
   })
 }
@@ -22,9 +27,17 @@ export async function terminalFor(store: WorkbenchStore, launch: TerminalLaunch)
 export async function tileFor(store: WorkbenchStore, launch: TerminalLaunch) {
   const way = fromHere(store)
   await starting(async () => {
-    const info = await startTerminal(launch)
+    const info = await startToType(launch)
     way.go(() => store.openInTerminals(info), `${info.title} is open in Terminals`)
   })
+}
+
+// showWhereItIs brings a terminal up where it is: its tile, on whichever view of Terminals has it, else the drawer of
+// the page shown.
+export function showWhereItIs(store: WorkbenchStore, id: string) {
+  if (store.showTile(id)) return
+  showTerminal(id) // before the panel opens: on the Terminals page it becomes a tile (store.ts openPanel)
+  store.openPanel('terminals')
 }
 
 async function starting(open: () => Promise<void>) {
@@ -35,13 +48,20 @@ async function starting(open: () => Promise<void>) {
   }
 }
 
-// didNotStart says why a terminal did not start.
+// didNotStart says why a terminal did not start, once however often one tries.
 export function didNotStart(error: unknown) {
-  toast.add({ title: 'The terminal did not start', description: error instanceof Error ? error.message : String(error), data: { lamp: 'red' } })
+  const why = error instanceof Error ? error.message : String(error)
+  toast.add({ id: 'terminal-did-not-start', title: 'The terminal did not start', description: why.charAt(0).toUpperCase() + why.slice(1), data: { lamp: 'red' } })
 }
 
 // launchFrom is what a choice of the launcher starts: a harness with its model, or a shell, in a folder.
 export function launchFrom({ harness, dir, model }: Launch): TerminalLaunch {
   if (harness === SHELL) return dir ? { dir } : {}
   return { harness, ...(dir ? { dir } : {}), ...(model ? { model } : {}) }
+}
+
+// endTile ends the terminal of a tile, after asking when that stops something, and takes the tile off its view.
+export function endTile(store: WorkbenchStore, panel: string, session: TerminalInfo | undefined, from?: Element | null) {
+  if (session) askEnd(session, () => store.tileEnded(panel), from)
+  else store.tileEnded(panel)
 }

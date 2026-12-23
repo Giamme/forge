@@ -37,6 +37,10 @@ export function ago(ms: number): string {
   return `${Math.floor(seconds / 86400)} d ago`
 }
 
+// A formatter is kept: toLocaleDateString makes a new one for every date, which takes fifty times as long as to use it,
+// and a list of runs writes hundreds.
+const DATE = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
+
 // clock: the local time of day of an epoch second, 10:17; with the date when it is not today.
 export function clock(epoch: number | null | undefined, now = Date.now()): string {
   if (epoch === null || epoch === undefined) return '—'
@@ -44,7 +48,7 @@ export function clock(epoch: number | null | undefined, now = Date.now()): strin
   const time = `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`
   const today = new Date(now)
   if (when.toDateString() === today.toDateString()) return time
-  return `${when.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} ${time}`
+  return `${DATE.format(when)} ${time}`
 }
 
 // useNow is the time, moving every `every` ms: for readouts that count up.

@@ -54,6 +54,9 @@ func TestNotificationsAreReadAndClearedForEveryTab(t *testing.T) {
 	if got := answer("POST", "/app/notifications/read", `{"all": true}`); got.Unread != 0 {
 		t.Fatalf("%+v", got)
 	}
+	if got := answer("POST", "/app/notifications/clear", `{"keep": ["`+list.Notes[1].ID+`"]}`); len(got.Notes) != 1 || got.Notes[0].ID != list.Notes[1].ID {
+		t.Fatalf("what still waits stays: %+v", got)
+	}
 	if got := answer("POST", "/app/notifications/clear", ``); len(got.Notes) != 0 {
 		t.Fatalf("%+v", got)
 	}

@@ -34,12 +34,12 @@ it('has its menu there, and in the app’s window once it is back', async () => 
 
   await act(() => m.store.popout(panel))
   await press()
-  expect(items(windows[0].document)).toContain('The drawer')
+  expect(items(windows[0].document)).toContain('Move to the drawer')
   expect(items(document)).toEqual([])
   fireEvent.keyDown(within(windows[0].document.body).getByRole('menu'), { key: 'Escape' })
   await waitFor(() => expect(items(windows[0].document)).toEqual([]))
 
   act(() => windows[0].close())
   await press()
-  await waitFor(() => expect(items(document)).toContain('The drawer'))
+  await waitFor(() => expect(items(document)).toContain('Move to the drawer'))
 })

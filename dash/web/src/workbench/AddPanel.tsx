@@ -15,16 +15,15 @@ import { isExtensionPanel } from './registry'
 import type { WorkbenchStore } from './store'
 
 export function AddPanel({ store }: { store: WorkbenchStore }) {
-  const [open, setOpen] = useState(false)
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={store.adding} onOpenChange={(open) => store.setAdding(open)}>
       <Tip label="Add a panel to this page">
         <PopoverTrigger render={<Button variant="ghost" size="sm" disabled={!store.canAddPanel()} />}>
           <Icon name="plus" size={13} />
           Add panel
         </PopoverTrigger>
       </Tip>
-      <PanelPicker store={store} onDone={() => setOpen(false)} />
+      <PanelPicker store={store} onDone={() => store.setAdding(false)} />
     </Popover>
   )
 }

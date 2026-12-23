@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, heldByDialog, KEY_GROUPS, KEYMAP, match, sameCommand, words, written, type Command } from './keys'
+import { chordFor, describe as describeChord, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, written, type Command } from './keys'
 
 function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement | null, mac = false) {
   const event = new KeyboardEvent('keydown', {
@@ -27,6 +27,11 @@ describe('the keymap', () => {
       const pair = KEYMAP.filter(([, c]) => JSON.stringify(c) === command).map(([chord]) => chord)
       expect(pair.some((c) => c.ctrl && !c.alt) && pair.some((c) => c.alt && c.shift && !c.ctrl), command).toBe(true)
     }
+  })
+
+  it('goes on while a key is held down only with what goes a step at a time', () => {
+    const on = KEYMAP.map(([, command]) => command).filter(goesOn)
+    expect([...new Set(on.map(({ kind }) => kind))].sort()).toEqual(['focus', 'move', 'next-tab', 'previous-tab', 'redo', 'undo', 'zoom'])
   })
 
   it('goes to the seven areas and the first two views on Ctrl 1 to 9, and on Alt Shift 1 to 9', () => {
@@ -130,6 +135,66 @@ describe('match', () => {
   })
 })
 
+describe('undo and redo', () => {
+  const at = (tag: string) => document.createElement(tag)
+
+  it('are on the keys that every program has them on, and on Alt Shift Z and Y', () => {
+    expect(press('KeyZ', { ctrl: true, key: 'z' })).toEqual({ kind: 'undo' })
+    expect(press('KeyZ', { ctrl: true, shift: true, key: 'Z' })).toEqual({ kind: 'redo' })
+    expect(press('KeyY', { ctrl: true, key: 'y' })).toEqual({ kind: 'redo' })
+    expect(press('KeyZ', { alt: true, shift: true, key: 'Z' })).toEqual({ kind: 'undo' })
+    expect(press('KeyY', { alt: true, shift: true, key: 'Y' })).toEqual({ kind: 'redo' })
+  })
+
+  it('go by the letter that is typed, by its place where the keyboard writes another alphabet', () => {
+    // A German keyboard has Z where others have Y.
+    expect(press('KeyY', { ctrl: true, key: 'z' })).toEqual({ kind: 'undo' })
+    expect(press('KeyZ', { ctrl: true, key: 'y' })).toEqual({ kind: 'redo' })
+    expect(press('KeyZ', { ctrl: true, key: 'я' })).toEqual({ kind: 'undo' }) // a Russian one
+    expect(press('KeyW', { ctrl: true, key: 'z' })).toEqual({ kind: 'undo' }) // a French one
+  })
+
+  it('are a field’s and an extension’s own while one is in it; the Alt Shift ones are the app’s', () => {
+    for (const tag of ['input', 'textarea', 'iframe']) {
+      expect(press('KeyZ', { ctrl: true, key: 'z' }, at(tag)), tag).toBeUndefined()
+      expect(press('KeyY', { ctrl: true, key: 'y' }, at(tag)), tag).toBeUndefined()
+      expect(press('KeyZ', { alt: true, shift: true, key: 'Z' }, at(tag)), tag).toEqual({ kind: 'undo' })
+    }
+    expect(press('KeyZ', { ctrl: true, key: 'z' }, at('button'))).toEqual({ kind: 'undo' })
+  })
+})
+
+describe('a terminal on a Mac', () => {
+  const inTerminal = () => {
+    const box = document.createElement('div')
+    box.setAttribute('data-terminal', '')
+    return box.appendChild(document.createElement('textarea'))
+  }
+
+  it('leaves the app its keys on Cmd, which no program in it gets, but those of its own text size', () => {
+    const on = (code: string, mods: object = {}) => press(code, { meta: true, ...mods }, inTerminal(), true)
+    expect(on('KeyK')).toEqual({ kind: 'palette' })
+    expect(on('Digit2')).toEqual({ kind: 'area', index: 1 })
+    expect(on('KeyJ')).toEqual({ kind: 'region', region: 'drawer' })
+    expect(on('Equal')).toBeUndefined()
+    expect(on('Minus')).toBeUndefined()
+    // Control and a letter are the program's, on a Mac as anywhere.
+    expect(press('KeyK', { ctrl: true }, inTerminal(), true)).toBeUndefined()
+    expect(press('KeyJ', { ctrl: true }, inTerminal(), true)).toBeUndefined()
+  })
+
+  it('has Cmd T, D, Shift D and Shift A in the app’s own window, where the browser keeps none of them', () => {
+    expect(macKeys(true).map(([chord, command]) => [describeChord(chord, true), command])).toEqual([
+      ['⌘T', { kind: 'terminal' }],
+      ['⌘D', { kind: 'split', to: 'right' }],
+      ['⌘⇧D', { kind: 'split', to: 'below' }],
+      ['⌘⇧A', { kind: 'waiting' }], // in a field too, where Option writes
+    ])
+    expect(macKeys(false)).toEqual([])
+    expect(press('KeyT', { meta: true }, null, true)).toBeUndefined() // this is a browser
+  })
+})
+
 describe('the keys sheet key', () => {
   it('is ?, wherever the layout puts it, and never while typing or in a terminal', () => {
     expect(press('Slash', { shift: true, key: '?' })).toEqual({ kind: 'keys' })
@@ -185,6 +250,13 @@ describe('the interface size keys', () => {
     expect(press('NumpadSubtract')).toEqual({ kind: 'zoom', by: -1 })
     expect(press('Minus')).toEqual({ kind: 'zoom', by: -1 })
     expect(press('Digit0')).toEqual({ kind: 'zoom', by: 0 })
+  })
+
+  it('go by their signs, wherever a keyboard has them', () => {
+    const type = (code: string, key: string, shift = false) => match(new KeyboardEvent('keydown', { code, key, ctrlKey: true, shiftKey: shift }))
+    expect(type('BracketRight', '+')).toEqual({ kind: 'zoom', by: 1 }) // an Italian keyboard
+    expect(type('Slash', '-')).toEqual({ kind: 'zoom', by: -1 })
+    expect(type('Digit1', '+', true)).toEqual({ kind: 'zoom', by: 1 }) // a Swiss one
   })
 })
 
