@@ -41,7 +41,7 @@ const REST = 355 // px of the row for its strip, its repository, its tag and its
 export const RunRow = memo(function RunRow({ run, id, selected, now, onPick, onOpen, onClick }: RunRowProps) {
   const state = runState(run)
   const look = RUN_STATES[state]
-  const tag = runTag(run)
+  const tag = runTag(run, { counted: true })
   const row = useRef<HTMLLIElement>(null)
   const placed = useRowSlot('runs.row', aboutRun(run), row)
   return (

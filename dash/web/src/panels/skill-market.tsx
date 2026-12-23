@@ -23,7 +23,6 @@ import {
   type SkillsView,
 } from '@/lib/skills'
 import { agoSaid, useNow } from '@/lib/time'
-import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { Bar, Foot } from './library-parts'
 import { installAsk, updateAsk } from './skill-asks'
@@ -118,7 +117,8 @@ function Card({ entry, view, picked, onOpen, onPress }: { entry: MarketEntry; vi
   return (
     <li
       aria-label={entry.name}
-      className={cn('relative flex min-w-0 flex-col gap-1.5 rounded-panel border bg-module-2 px-3.5 py-3 transition-[background-color] hover:bg-key-hover', picked ? 'border-route bg-key' : 'border-rule')}
+      data-picked={picked || undefined}
+      className="relative card-key flex min-w-0 flex-col gap-1.5 px-3.5 py-3"
     >
       <span className="flex min-h-key-small items-center gap-2">
         <button type="button" aria-pressed={picked} onClick={onOpen} className="min-w-0 flex-1 cursor-pointer truncate rounded-small text-left font-mono text-[13px] font-semibold text-ink-strong after:absolute after:inset-0" title={entry.name}>

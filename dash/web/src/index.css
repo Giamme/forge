@@ -597,6 +597,18 @@ p[aria-busy='true']::before {
   @apply on-in-contrast;
 }
 
+/* A card in a grid of them, which is picked or opened as a whole: a run as a block, a skill or a harness of a
+   marketplace, a workspace. It is an edge on the sheet and nothing more, since a grid of filled boxes hides what is in
+   them. The pointer gives it a shade, and the one picked has the edge of what has the focus. */
+@utility card-key {
+  @apply rounded-panel border border-rule transition-[background-color,border-color,opacity] hover:bg-key-hover;
+  &:is([aria-selected='true'], [data-picked]) {
+    border-color: var(--fd-route);
+    background-color: var(--fd-module-2);
+    @apply on-in-contrast;
+  }
+}
+
 /* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.
    WebKit draws the mark over those too, and leaves it there when nothing is marked any more. */
 @utility bullet-apart {
