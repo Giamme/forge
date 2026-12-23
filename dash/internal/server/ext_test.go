@@ -214,6 +214,7 @@ func TestTheExtensionRoutesHaveTheirOwnHeaders(t *testing.T) {
 	}
 	for name, want := range map[string]string{
 		"X-Frame-Options": "", "Cross-Origin-Opener-Policy": "", "Access-Control-Allow-Origin": "*",
+		"Access-Control-Expose-Headers": "Accept-Ranges, Content-Range",
 		"Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer",
 		"Cache-Control": "no-store",
 	} {
@@ -353,8 +354,11 @@ func TestACapabilityOpensOneLimitOfTheSandbox(t *testing.T) {
 	}
 	// Its model's files, by the manifest's list of them, in parts.
 	status, headers, body := raw(t, l.f, "GET "+maker.Frame+"~models/tiny/weights/tiny.bin", "Range: bytes=2-4")
-	if status != 206 || body != "234" || headers.Get("Content-Type") != "application/octet-stream" {
-		t.Fatalf("a part of the weights: %d %q %q", status, headers.Get("Content-Type"), body)
+	if status != 206 || body != "234" || headers.Get("Content-Type") != "application/octet-stream" || headers.Get("Content-Range") != "bytes 2-4/10" {
+		t.Fatalf("a part of the weights: %d %q %q %q", status, headers.Get("Content-Type"), headers.Get("Content-Range"), body)
+	}
+	if status, headers, _ := raw(t, l.f, "HEAD "+maker.Frame+"~models/tiny/weights/tiny.bin"); status != 200 || headers.Get("Accept-Ranges") != "bytes" || headers.Get("Content-Length") != "10" {
+		t.Fatalf("what an engine asks before it reads the weights in parts: %d %v", status, headers)
 	}
 	if status, headers, _ := raw(t, l.f, "GET "+maker.Frame+"~models/tiny/weights/config.json"); status != 200 || headers.Get("Content-Type") != "application/json" {
 		t.Fatalf("its settings: %d %q", status, headers.Get("Content-Type"))
