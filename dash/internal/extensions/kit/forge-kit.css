@@ -125,13 +125,15 @@ fd-lamp[state="green"] {
   box-shadow: var(--fd-lamp-glow);
 }
 fd-lamp[state="amber"] {
-  position: relative;
   background: var(--fd-lamp-amber);
   color: var(--fd-lamp-amber);
   box-shadow: var(--fd-lamp-glow);
 }
 /* What runs sends out a halo, as in the app. Its time comes from the app's own, which is none where less motion is
    asked for: then it stands still. */
+:where(fd-lamp[state="amber"]) {
+  position: relative;
+}
 :where(fd-lamp[state="amber"])::after {
   position: absolute;
   inset: 0;
