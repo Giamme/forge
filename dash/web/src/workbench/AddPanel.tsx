@@ -19,9 +19,9 @@ export function AddPanel({ store }: { store: WorkbenchStore }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <Tip label="Add a panel to this page">
-        <PopoverTrigger render={<Button variant="ghost" size="sm" disabled={!store.canAddPanel()} />}>
+        <PopoverTrigger render={<Button variant="ghost" size="sm" className="relative @max-[720px]/head:px-2" disabled={!store.canAddPanel()} />}>
           <Icon name="plus" size={13} />
-          Add panel
+          <span className="@max-[720px]/head:sr-only">Add panel</span>
         </PopoverTrigger>
       </Tip>
       <PanelPicker store={store} onDone={() => setOpen(false)} />

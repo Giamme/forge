@@ -198,7 +198,7 @@ function LoadedDesk() {
       ) : (
         <div
           ref={measured}
-          className="relative flex h-full min-w-[720px] overflow-hidden"
+          className="relative flex h-full min-w-[480px] overflow-hidden"
           data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
         >
           <AreaBar waiting={waiting} working={working} />

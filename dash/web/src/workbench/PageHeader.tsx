@@ -91,7 +91,8 @@ export function PageHeader() {
   if (face?.title) trail.push({ label: face.title, href: null })
   return (
     <header data-slot="page-header" className="flex-none bg-desk">
-      <div data-window-drag className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border">
+      {/* Where the row has no room for them, the words of its keys go and the keys stay. */}
+      <div data-window-drag className="@container/head flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border">
         <span className="flex flex-none">
           <Tip label="Back" shortcut={historyKeys().back}>
             <Button variant="ghost" size="icon-sm" aria-label="Back" disabled={!store.history.canBack()} onClick={() => store.back()}>
@@ -166,11 +167,11 @@ export function PageHeader() {
             type="button"
             aria-haspopup="dialog"
             onClick={() => store.setPalette(true)}
-            className="flex h-7 min-w-0 flex-[0_1_230px] cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route"
+            className="relative flex h-7 min-w-0 flex-[0_1_230px] cursor-pointer items-center gap-2 rounded-key border border-rule bg-module px-2.5 text-muted-foreground outline-offset-0 transition-colors box-border hover:border-rule-2 hover:text-ink focus-visible:border-route @max-[720px]/head:flex-none @max-[720px]/head:px-1.5"
           >
             <Icon name="search" size={14} />
-            <span className="flex-1 truncate text-left">Search or go to</span>
-            <Kbd>{shortcut({ kind: 'palette' })}</Kbd>
+            <span className="flex-1 truncate text-left @max-[720px]/head:sr-only">Search or go to</span>
+            <Kbd className="@max-[720px]/head:hidden">{shortcut({ kind: 'palette' })}</Kbd>
           </button>
         </Tip>
         <PieceKeys placed={placed} />
