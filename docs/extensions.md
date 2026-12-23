@@ -368,6 +368,9 @@ screen stays quick meanwhile, and Stop works at once.
 The extension's page under Manage lists its models with the room they take, and deletes them. `forge dash ext models`
 lists those of all extensions in a terminal.
 
+To start from one that works, take Speak's `engine/` for a model on the processor (`dash/extensions/speak`: the worker and
+the page's side of it are 170 lines), and Imagine's or SVG Studio's for one on the graphics card.
+
 ## Programs on your computer
 
 An extension can also talk to a program that you run yourself: [Ollama](https://ollama.com),
@@ -422,6 +425,10 @@ A frame draws with HTML, canvas, WebGL and WebGPU without asking. A canvas is sh
 screen has dots there: `canvas.width = Math.round(canvas.clientWidth * dots())`, with `dots` of `~kit/forge-kit.js`. Do
 not take `devicePixelRatio` for it: WebKit, which draws the app's own window on a Mac, leaves the interface size out of
 that one. Set it again on `theme.changed`, which comes with another interface size too.
+
+For 3D bring the library in the extension's folder, as Model does with three.js (`dash/extensions/model/vendor/`). The
+kit has none, so each extension keeps the version that it was written for. WebGL 2 is there in every window that the app
+opens in, WebGPU [not in all](#models-on-your-computer).
 
 `capabilities` lists what else a frame needs, and each is on the card:
 
