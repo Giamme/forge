@@ -532,7 +532,8 @@ import(${JSON.stringify(url)}).then(
 }
 
 // forge.models.open(id) answers a model that is ready as { url, file(path) }: fetch(model.file('x.onnx'))
-// reads it, with ranges. forge.models.device() says what this frame can run one on.
+// reads it, with ranges. forge.models.device() says what this frame can run one on, and how many GB of memory the
+// computer has: a page cannot ask how much its graphics card has.
 forge.models.open = async (id) => {
   const { models } = await forge.models.list()
   const model = models.find((m) => m.id === id)
@@ -547,6 +548,7 @@ forge.models.device = async () => {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
   const { vendor, architecture, description } = adapter.info ?? {}
+  const { memory } = await forge.models.list().catch(() => ({})) // an extension with no model of its own may not ask
   return {
     gpu: true,
     wasm: true,
@@ -555,6 +557,7 @@ forge.models.device = async () => {
     half: adapter.features.has('shader-f16'),
     buffer: adapter.limits.maxBufferSize,
     binding: adapter.limits.maxStorageBufferBindingSize,
+    ...(memory && { memory }),
   }
 }
 

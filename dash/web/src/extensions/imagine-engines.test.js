@@ -2,7 +2,9 @@
 // library that notes what it is asked; and the picture as it is becoming.
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { HALVES } from '../../../extensions/imagine/engine/about.js'
 import { Bonsai } from '../../../extensions/imagine/engine/bonsai.js'
+import { Card } from '../../../extensions/imagine/engine/card.js'
 import { Comfy } from '../../../extensions/imagine/engine/comfy.js'
 import { answers } from '../../../extensions/imagine/engine/diffusers.js'
 import { filled, plain, sameWay, understand } from '../../../extensions/imagine/engine/graph.js'
@@ -152,33 +154,65 @@ describe('ComfyUI', () => {
 })
 
 describe('its own model', () => {
-  let world, engine, said, pipe
+  let world, engine, notes, cards
+  // The graphics card, as WebGPU has it: `goes` is that the browser takes it away.
+  const card = () => {
+    const device = Object.assign(new EventTarget(), { on: 0, most: 0, reads: 0 })
+    device.lost = new Promise((done) => {
+      device.goes = (message = 'A valid external Instance reference no longer exists.') => done({ reason: 'unknown', message })
+      device.destroy = () => (notes.push('gives the card back'), done({ reason: 'destroyed', message: '' }))
+    })
+    device.wants = (what) => device.dispatchEvent(Object.assign(new Event('uncapturederror'), { error: Object.assign(new GPUOutOfMemoryError(), { message: `No memory for ${what}` }) }))
+    cards.push(device)
+    return new Card(device, { patience: 20 })
+  }
+  // The library: it reads one half of the model at a time, and what it reads and draws is noted. paints is what else happens
+  // while it paints.
+  let paints
+  const library = async () => ({
+    Generator: class {
+      manual_seed = (seed) => (notes.push(`seed ${seed}`), this)
+      randn = (many) => new Float32Array(many)
+    },
+    Flux2KleinPipeline: {
+      from_pretrained: async (_url, { device, progress_callback: tell, ...parts }) => {
+        const half = Object.keys(HALVES).find((one) => Object.keys(HALVES[one]).every((part) => parts[part] !== null))
+        notes.push(`reads ${half}`)
+        for (const [component, size] of Object.entries(HALVES[half])) for (const loaded of [size / 2, size]) tell({ phase: 'download', component, loaded })
+        tell({ phase: 'download', component: 'config', loaded: 900 })
+        device.most = Math.max(device.most, ++device.on)
+        const paint = async ({ prompt_embeds: read, width, height, num_inference_steps: steps, signal, callback_on_step_end: after, latents }) => {
+          await paints?.(device)
+          expect(read.gone).toBe(false)
+          for (let step = 0; step < steps; step++) {
+            signal?.throwIfAborted()
+            after(null, step, null, { latents: new Float32Array(latents.length).fill(0.1) })
+          }
+          return { images: [{ width, height, rgba: () => ({ data: new Uint8ClampedArray(width * height * 4) }) }] }
+        }
+        return Object.assign(paint, {
+          encode_prompt: async (words) => {
+            notes.push(words)
+            const read = { gone: false, destroy: () => (read.gone = true) }
+            return { prompt_embeds: read }
+          },
+          dispose: async () => (device.on--, void notes.push(`drops ${half}`)),
+        })
+      },
+    },
+  })
+  const begin = () => Object.assign(new Bonsai(world.bridge, { library, open: async () => card() }), { id: 'bonsai' })
+  const noted = () => notes.splice(0)
   beforeEach(() => {
     drawing()
-    said = []
-    pipe = Object.assign(
-      vi.fn(async ({ width, height, num_inference_steps: steps, signal, callback_on_step_end: after, latents }) => {
-        for (let step = 0; step < steps; step++) {
-          signal?.throwIfAborted()
-          after(null, step, null, { latents: new Float32Array(latents.length).fill(0.1) })
-        }
-        return { images: [{ width, height, rgba: () => ({ data: new Uint8ClampedArray(width * height * 4) }) }] }
-      }),
-      { encode_prompt: vi.fn(async () => ({ prompt_embeds: { destroy: vi.fn() } })), dispose: vi.fn(async () => {}) },
-    )
-    class Generator {
-      manual_seed = (seed) => (said.push(seed), this)
-      randn = (many) => new Float32Array(many)
-    }
-    const from_pretrained = vi.fn(async (_url, { progress_callback: tell }) => {
-      for (const [component, loaded] of [['text_encoder', 100], ['transformer', 200], ['vae', 100], ['config', 900]]) tell({ phase: 'download', component, loaded })
-      return pipe
-    })
+    vi.stubGlobal('GPUOutOfMemoryError', class extends Error {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    ;[notes, cards, paints] = [[], [], null]
     world = imagineWorld()
-    world.bridge.models.open = async () => ({ url: 'http://127.0.0.1:8766/models/x/', size: 400 })
-    engine = new Bonsai(world.bridge, { library: async () => ({ Flux2KleinPipeline: { from_pretrained }, Generator }) })
-    engine.from = from_pretrained
+    world.bridge.models.open = async () => ({ url: 'http://127.0.0.1:8766/models/x/' })
+    engine = begin()
   })
+  afterEach(() => vi.useRealTimers())
 
   it('says why it cannot draw: the card, or the model', async () => {
     expect(await engine.missing()).toBeNull()
@@ -190,22 +224,109 @@ describe('its own model', () => {
     expect(await dark.missing()).toBe('Imagine’s own model cannot run here. The browser found no graphics card.')
   })
 
+  it('has the weights that the manifest names', () => {
+    const { files } = JSON.parse(readFileSync('../extensions/imagine/forge-extension.json', 'utf8')).models[0]
+    const heavy = files.filter(({ size }) => size > 100_000_000).map(({ size }) => size)
+    expect(Object.values(HALVES).flatMap(Object.values)).toEqual(heavy)
+  })
+
   it('is read once, and reads the same words once', async () => {
     const told = []
-    const tell = ({ stage, share, step, picture }) => told.push([stage, share ?? step, picture && `${picture.width} × ${picture.height}`].filter((one) => one !== undefined).join(' '))
-    const made = await engine.draw(WHAT, { tell })
-    expect(made).toMatchObject({ width: 512, height: 256, model: 'Bonsai Image 4B' })
-    expect(told).toEqual(['reads 0', 'reads 0.25', 'reads 0.75', 'reads 1', 'words', 'draws 0', 'draws 1 64 × 32', 'draws 2 64 × 32', 'draws 3 64 × 32', 'ends'])
-    expect(engine.from).toHaveBeenCalledWith('http://127.0.0.1:8766/models/x', expect.anything())
-    await engine.draw({ ...WHAT, seed: 8 })
-    expect([engine.from.mock.calls.length, pipe.encode_prompt.mock.calls.length, said]).toEqual([1, 1, [7, 8]])
-    await engine.draw({ ...WHAT, words: 'A blue kettle' })
-    expect(pipe.encode_prompt).toHaveBeenCalledTimes(2)
+    const tell = ({ stage, share, step, picture }) => told.push([stage, share?.toFixed(2) ?? step, picture && `${picture.width} × ${picture.height}`].filter((one) => one !== undefined).join(' '))
+    expect(await engine.draw(WHAT, { tell })).toMatchObject({ width: 512, height: 256, model: 'Bonsai Image 4B', turns: false })
+    expect(told.splice(0)).toEqual(['reads 0.00', 'reads 0.29', 'reads 0.59', 'reads 0.77', 'reads 0.96', 'reads 0.98', 'reads 1.00', 'draws 0', 'draws 1 64 × 32', 'draws 2 64 × 32', 'draws 3 64 × 32', 'ends'])
+    expect(noted()).toEqual(['reads words', 'A red kettle', 'reads paints', 'seed 7'])
+    await engine.draw({ ...WHAT, seed: 8 }, { tell })
+    expect([noted(), told.splice(0)[0]]).toEqual([['seed 8'], 'draws 0'])
+    await engine.draw({ ...WHAT, words: 'A blue kettle' }, { tell })
+    expect([noted(), told.splice(0)[0]]).toEqual([['A blue kettle', 'seed 7'], 'words'])
     // It gives the card its memory back, and begins anew.
     await engine.close()
-    expect(pipe.dispose).toHaveBeenCalledOnce()
+    expect(noted()).toEqual(['drops words', 'drops paints', 'gives the card back'])
     await engine.draw(WHAT)
-    expect(engine.from).toHaveBeenCalledTimes(2)
+    expect([noted(), cards.length]).toEqual([['reads words', 'A red kettle', 'reads paints', 'seed 7'], 2])
+  })
+
+  it('keeps what it read of the last six words, and no more', async () => {
+    for (let i = 1; i <= 7; i++) await engine.draw({ ...WHAT, words: `Kettle ${i}` })
+    noted()
+    await engine.draw({ ...WHAT, words: 'Kettle 2' })
+    await engine.draw({ ...WHAT, words: 'Kettle 1' })
+    expect(noted()).toEqual(['seed 7', 'Kettle 1', 'seed 7'])
+  })
+
+  it('has one half on the card at a time where the computer has little memory', async () => {
+    world.memory = 8
+    const shares = []
+    const tell = ({ share }) => share !== undefined && shares.push(share)
+    expect(await engine.draw(WHAT, { tell })).toMatchObject({ turns: true })
+    expect(noted()).toEqual(['reads words', 'A red kettle', 'drops words', 'reads paints', 'seed 7'])
+    expect(shares).toEqual(shares.toSorted((a, b) => a - b))
+    expect(shares.at(-1)).toBe(1)
+    await engine.draw({ ...WHAT, seed: 8 })
+    expect(noted()).toEqual(['seed 8'])
+    await engine.draw({ ...WHAT, words: 'A blue kettle' })
+    expect(noted()).toEqual(['drops paints', 'reads words', 'A blue kettle', 'drops words', 'reads paints', 'seed 7'])
+    await engine.draw(WHAT) // it knows these words
+    expect(noted()).toEqual(['seed 7'])
+    expect([cards.length, cards[0].most]).toEqual([1, 1])
+  })
+
+  it('draws the picture all the same when the card gives up under both halves, and has them take turns for a month', async () => {
+    paints = async (device) => {
+      if (device.most < 2) return
+      device.goes()
+      throw new Error("Failed to execute 'mapAsync' on 'GPUBuffer': [Device] is lost.")
+    }
+    expect(await engine.draw(WHAT)).toMatchObject({ width: 512, turns: true })
+    expect([cards.length, cards[1].most]).toEqual([2, 1])
+    // It knows that when the app is opened again.
+    engine = begin()
+    await engine.draw(WHAT)
+    expect([cards.length, cards[2].most]).toEqual([3, 1])
+    vi.useFakeTimers({ now: Date.now() + 31 * 86_400_000, toFake: ['Date'] })
+    paints = null
+    expect(await begin().draw(WHAT)).toMatchObject({ turns: false })
+  })
+
+  it('does not take a picture that found no memory for one', async () => {
+    paints = async (device) => device.most > 1 && device.wants('the picture')
+    expect(await engine.draw(WHAT)).toMatchObject({ turns: true })
+    expect(cards.map(({ most }) => most)).toEqual([2, 1])
+  })
+
+  it('says so in plain words when the card gives up all the same, and begins anew', async () => {
+    world.memory = 8
+    paints = async (device) => {
+      device.goes()
+      throw new Error('mapAsync: it is lost')
+    }
+    await expect(engine.draw(WHAT)).rejects.toThrow(/^The graphics card gave up while it drew\. Close other programs/)
+    expect(cards).toHaveLength(1)
+    paints = null
+    await engine.draw(WHAT)
+    expect(cards).toHaveLength(2)
+  })
+
+  it('takes the card anew when it went away while the model rested', async () => {
+    await engine.draw(WHAT)
+    cards[0].goes('The computer slept.')
+    await Promise.resolve()
+    noted()
+    expect(await engine.draw({ ...WHAT, seed: 8 })).toMatchObject({ turns: false })
+    expect(noted()).toEqual(['gives the card back', 'reads words', 'A red kettle', 'reads paints', 'seed 8'])
+  })
+
+  it('says any other fault as it is, and stops when nobody waits for the picture any more', async () => {
+    paints = async () => {
+      throw new Error('The model’s file is damaged.')
+    }
+    await expect(engine.draw(WHAT)).rejects.toThrow('The model’s file is damaged.')
+    expect(cards).toHaveLength(1)
+    const stop = new AbortController()
+    paints = async () => stop.abort(new Error('enough'))
+    await expect(engine.draw(WHAT, { signal: stop.signal })).rejects.toThrow('enough')
+    expect(cards).toHaveLength(1)
   })
 
   it('finds what the library asks the net for in its own folder', async () => {

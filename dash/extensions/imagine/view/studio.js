@@ -224,7 +224,7 @@ export class Studio {
   get takes() {
     const { count, width, height } = this.draft
     const pace = this.library.pace[this.engine]
-    return pace ? (pace.draws * count * width * height) / 1e6 : null
+    return pace ? (pace.draws * count * width * height) / 1e6 + (pace.turns ? pace.reads : 0) : null
   }
 
   async order(draft = this.draft) {

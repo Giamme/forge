@@ -335,9 +335,9 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'models.list': async (_params, call) => {
-      const { models } = await listModels()
+      const { models, memory } = await listModels()
       call.keep('models', env.socket?.subscribe(MODELS_TOPIC, (message) => call.emit('models.changed', { models: mine((message as { models?: ModelState[] } | null)?.models) })) ?? null)
-      return { models: mine(models) }
+      return { models: mine(models), ...(memory && { memory }) }
     },
 
     'models.get': async (params, call) => {

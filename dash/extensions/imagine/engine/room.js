@@ -14,8 +14,8 @@ const over = (why) => Object.assign(new Error('Nobody waits for it any more'), {
 
 // share is how much of an order is done, from 0 to 1.
 export function share({ stage, count, n, step = 0, steps = 1, read = 0 }) {
-  const one = stage === 'draws' ? 0.1 + (0.85 * step) / steps : stage === 'ends' ? 0.95 : stage === 'words' ? 0.05 : 0
-  return stage === 'reads' ? 0.02 * read : (n - 1 + one) / count
+  const one = { reads: 0.08 * read, words: 0.08, draws: 0.1 + (0.85 * step) / steps, ends: 0.95 }
+  return (n - 1 + (one[stage] ?? 0)) / count
 }
 
 export class Room {
@@ -110,6 +110,7 @@ export class Room {
       {
         signal,
         tell: ({ picture, share: read, ...how }) => {
+          if (read === 0) for (const mark in marks) delete marks[mark] // it reads the model again, and draws the picture anew
           marks[`${how.stage}${how.step ?? ''}`] ??= performance.now()
           this.set(order, { ...how, ...(read !== undefined && { read }) })
           job.progress(share(order), said(order))
@@ -124,7 +125,7 @@ export class Room {
     const took = Math.round((performance.now() - began) / 100) / 10
     const drawing = { id, words, look: look ?? null, sent, width: own.width, height: own.height, engine: engine.id, model: made.model, by: by ?? null, project: project ?? null, at, took }
     await this.library.add(drawing, picture)
-    await this.paced(engine, order, marks).catch(() => {}) // only the times that it says beforehand
+    await this.paced(engine, order, marks, made).catch(() => {}) // only the times that it says beforehand
     order.refs.push(refOf(drawing, picture))
     this.tell()
   }
@@ -135,14 +136,15 @@ export class Room {
   }
 
   // paced keeps how long the engine took, so that the page can say how long a drawing will take: seconds to read the model,
-  // for the words, and for a million pixels.
-  async paced(engine, { width, height }, marks) {
+  // whether it reads it for all new words (turns), and seconds for a million pixels.
+  async paced(engine, { width, height }, marks, { turns }) {
     const now = performance.now()
-    const drew = (now - (marks.draws0 ?? marks.draws ?? now)) / 1000 / ((width * height) / 1e6)
-    const reads = marks.reads && ((marks.words ?? now) - marks.reads) / 1000
+    const begins = marks.draws0 ?? marks.draws ?? now
+    const drew = (now - begins) / 1000 / ((width * height) / 1e6)
+    const reads = marks.reads && (begins - marks.reads) / 1000
     await this.library.change((all) => {
       const before = all.pace[engine.id]
-      all.pace[engine.id] = { ...before, ...(reads && { reads }), draws: before && Date.now() - before.at < DAY ? (before.draws + drew) / 2 : drew, at: Date.now() }
+      all.pace[engine.id] = { ...before, ...(reads && { reads }), ...(turns !== undefined && { turns }), draws: before && Date.now() - before.at < DAY ? (before.draws + drew) / 2 : drew, at: Date.now() }
     })
   }
 

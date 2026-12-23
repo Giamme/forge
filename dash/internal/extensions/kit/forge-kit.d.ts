@@ -74,7 +74,7 @@ export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boo
 export type PieceCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { signal: AbortSignal }
 export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }
 export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
-export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number }
+export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }
 
 export interface Forge {
   /** The hello: who the page is, the theme, the permissions granted, the settings. */
@@ -231,7 +231,7 @@ export interface Forge {
     open(params?: Params, options?: CallOptions): Promise<any>
   }
   models: {
-    /** The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready. */
+    /** The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}], memory}. memory is how many GB the computer has, where the app knows it; hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again. */
     get(params?: Params, options?: CallOptions): Promise<any>
@@ -239,7 +239,7 @@ export interface Forge {
     pause(params?: Params, options?: CallOptions): Promise<any>
     /** A model that is ready: fetch(model.file(path)) reads one of its files, with ranges. */
     open(id: string): Promise<Model & { url: string; file(path: string): string }>
-    /** What this frame can run a model on, and why not when it cannot. */
+    /** What this frame can run a model on, and why not when it cannot. memory is the computer’s, in GB: how much a graphics card has, no page can ask. */
     device(): Promise<Device>
   }
   jobs: {

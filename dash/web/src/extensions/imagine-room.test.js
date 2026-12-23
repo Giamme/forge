@@ -131,8 +131,9 @@ describe('the line', () => {
 
   it('says how far it is', () => {
     const at = (fields) => Math.round(share({ count: 1, n: 1, ...fields }) * 100) / 100
-    expect([at({ stage: 'waits' }), at({ stage: 'reads', read: 0.5 }), at({ stage: 'words' }), at({ stage: 'draws', step: 2, steps: 4 }), at({ stage: 'ends' })]).toEqual([0, 0.01, 0.05, 0.53, 0.95])
+    expect([at({ stage: 'waits' }), at({ stage: 'reads', read: 0.5 }), at({ stage: 'words' }), at({ stage: 'draws', step: 2, steps: 4 }), at({ stage: 'ends' })]).toEqual([0, 0.04, 0.08, 0.53, 0.95])
     expect(at({ stage: 'ends', count: 2, n: 2 })).toBe(0.98)
+    expect(at({ stage: 'reads', read: 1, count: 2, n: 2 })).toBe(0.54) // it goes on where the first picture ended
     expect([said({ stage: 'waits' }), said({ stage: 'reads' }), said({ stage: 'draws', count: 1, n: 1 }), said({ stage: 'draws', count: 3, n: 2 })]).toEqual(['Waits for its turn', 'Reading the model', 'Drawing', '2 of 3'])
   })
 })
