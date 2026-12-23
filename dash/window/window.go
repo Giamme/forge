@@ -112,6 +112,8 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		Mac: application.MacWindow{
 			TitleBar:                application.MacTitleBarHidden,
 			InvisibleTitleBarHeight: 28,
+			// What an extension says aloud by itself (a run has ended) comes with no click before it.
+			WebviewPreferences: application.MacWebviewPreferences{EnableAutoplayWithoutUserAction: application.Enabled},
 		},
 		BackgroundColour: desk,
 		// The page sends the window its button presses as bare events (eventMinimise and the rest).

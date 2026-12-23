@@ -1,16 +1,21 @@
 // speaker.js: what is heard. It plays the lines of a script one after the other, each sentence as soon as its sound is
 // there, waits where one is not, and knows which word is being said.
+import { Players } from '../~kit/sound.js'
 import { RATE } from '../engine/about.js'
 import { wav } from '../sound/wav.js'
 
 export const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2]
 const AHEAD = 3 // lines after the one that is heard, whose sounds are wanted next
 
+// refused is what to say where the browser does not let the page be heard: nobody has pressed anything in it yet.
+const SILENT = 'The browser lets nothing be heard before you have clicked in this page once'
+export const refused = ({ name }) => (name === 'NotAllowedError' ? Object.assign(new Error(SILENT), { refused: true }) : null)
+
 export class Speaker {
-  // tell is told whenever something else is heard, or nothing any more; fail of what cannot be. audio makes the element that
-  // plays.
-  constructor(sounds, { tell = () => {}, fail = () => {}, audio = () => new Audio() } = {}) {
-    Object.assign(this, { sounds, tell, fail, audio })
+  // tell is told whenever something else is heard, or nothing any more; fail of what cannot be. players are the elements
+  // that play: two for a speaker.
+  constructor(sounds, { tell = () => {}, fail = () => {}, players = new Players({ most: 2 }) } = {}) {
+    Object.assign(this, { sounds, tell, fail, players })
     this.rate = 1 // for the listener alone: the sound itself has the speed that the voice has
     this.state = 'still' // or plays, waits (for a sound that is not there yet), paused
     this.lines = () => [] // the lines as they are now: somebody may change them while they are heard
@@ -76,7 +81,7 @@ export class Speaker {
     } catch (error) {
       if (this.playing !== one || error.name === 'AbortError') return
       this.turn('paused')
-      this.fail(error.name === 'NotAllowedError' ? new Error('The browser lets nothing be heard before you have clicked in the app once') : error)
+      this.fail(refused(error) ?? error)
       return
     }
     if (this.playing !== one) return
@@ -89,7 +94,7 @@ export class Speaker {
 
   ready(piece) {
     const address = URL.createObjectURL(new Blob([wav(piece.samples, RATE)], { type: 'audio/wav' }))
-    const element = this.audio()
+    const element = this.players.take()
     element.preload = 'auto'
     element.src = address
     return { element, piece, address }
@@ -97,9 +102,7 @@ export class Speaker {
 
   drop(one) {
     if (!one) return
-    one.element.onended = null
-    one.element.pause()
-    one.element.removeAttribute?.('src')
+    this.players.give(one.element)
     URL.revokeObjectURL(one.address)
   }
 
