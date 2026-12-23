@@ -471,9 +471,12 @@ The app runs terminals itself: a shell, or a harness session in the folder you p
 keeps running when the page reloads (it keeps its newest 2 MB of output), and ends, with everything
 it started, when you end it or stop the app. Keys go to the terminal, except the app's Alt+Shift
 keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C, V and F elsewhere;
-Ctrl or Cmd and a click opens a link. Shift Enter writes a new line in a harness, without sending. Ctrl +,
-Ctrl − and Ctrl 0 change the text size of the terminals while one has the keys. Settings has the shell, the
-text size, how many lines each terminal keeps, and a screen reader mode.
+Shift Enter writes a new line in a harness, without sending. Ctrl +, Ctrl − and Ctrl 0 change the text size
+of the terminals while one has the keys. Settings has the shell, the text size, how many lines each terminal
+keeps, and a screen reader mode.
+
+A **link** shows where it leads while the pointer rests on it. Ctrl or Cmd and a click opens it in your browser;
+a click alone tells you that, with a key to open it. Right-click a link to open or copy it.
 
 **Find** takes a word that is selected, or the one you looked for last. It starts from the newest match: Enter
 goes to an older one, Shift Enter to a newer one, and Esc gives the keys back to the terminal. It says which

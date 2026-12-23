@@ -59,10 +59,11 @@ func TestAPageThatMissedTheStartGetsWhatTheProgramHadSet(t *testing.T) {
 
 func TestAProgramOnTheFullScreenDrawsAgainForAPageThatMissedItsStart(t *testing.T) {
 	m := newTestManager(t, Options{Scrollback: 64 << 10})
-	// Like a program on Node, it draws only for a size it does not have.
+	// Like a program on Node, it draws only for a size it does not have. It is busy: it looks at its size when each
+	// sleep is over, long after it was told.
 	s := open(t, m, OpenRequest{Cols: 80, Rows: 24, Command: []string{"/bin/sh", "-c",
 		`was=$(stty size); trap 'now=$(stty size); if [ "$now" != "$was" ]; then was=$now; echo "drawn for $now"; fi' WINCH
-printf '\033[?1049h'; seq 1 30000; echo ready; while :; do sleep 0.05; done`}})
+printf '\033[?1049h'; seq 1 30000; echo ready; while :; do sleep 0.3; done`}})
 	p, _ := attach(t, s, -1)
 	p.waitFor("ready")
 	late, _ := attach(t, s, -1)

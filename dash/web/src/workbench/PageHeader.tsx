@@ -410,6 +410,14 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   const found = registry.get(panelId)
   const own = isExtensionPanel(found) ? found : undefined
   const count = useTabCount(panelId)
+  // While it has the keys another one came to the front, by the address or a key: that one has them now.
+  const tab = useRef<HTMLAnchorElement>(null)
+  const front = useRef(current)
+  useEffect(() => {
+    const left = front.current && !current
+    front.current = current
+    if (left && document.activeElement === tab.current) tab.current?.parentElement?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+  }, [current])
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -429,6 +437,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   }
   return (
     <a
+      ref={tab}
       href={to ? format(to) : undefined}
       role="tab"
       aria-selected={current}

@@ -23,8 +23,14 @@ function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
   return <AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />
 }
 
-function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ...props }: AlertDialogPrimitive.Popup.Props & { guarded?: boolean }) {
-  const popup = React.useRef<HTMLDivElement>(null)
+interface AlertDialogContentProps extends Omit<AlertDialogPrimitive.Popup.Props, 'ref'> {
+  guarded?: boolean
+  ref?: React.RefObject<HTMLDivElement | null>
+}
+
+function AlertDialogContent({ className, children, initialFocus, finalFocus, guarded = false, ref, ...props }: AlertDialogContentProps) {
+  const own = React.useRef<HTMLDivElement>(null)
+  const popup = ref ?? own // who opens it may want the box too
   const keys = useDialogKeys(popup, guarded ? popup : initialFocus, finalFocus)
   const held = useHeld(guarded, () => popup.current?.ownerDocument.defaultView)
   return (

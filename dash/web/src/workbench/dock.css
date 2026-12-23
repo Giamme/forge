@@ -343,11 +343,13 @@
   min-width: 0;
 }
 [data-tile] > .label-plate {
-  flex-shrink: 0;
-  max-width: calc(100% - 28px); /* the lamp and the gaps */
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+[data-tile] > [data-slot='tile-about'] {
+  flex-shrink: 1000;
 }
 @container tile-head (max-width: 640px) {
   .dv-tabs-container:has(> .dv-tab:nth-child(4)) [data-slot='tile-about'] {

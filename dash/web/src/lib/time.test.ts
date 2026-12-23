@@ -1,5 +1,5 @@
 // Times as the panels say them: short ones to the second or the minute, long ones in days.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ago, clock, duration, hourOf, span } from './time'
 
 const HOUR = 3600
@@ -37,5 +37,24 @@ describe('clock and hourOf', () => {
 describe('ago', () => {
   it('goes from now to days', () => {
     expect([0, 40_000, 12 * 60_000, 3 * HOUR * 1000, 5 * DAY * 1000].map(ago)).toEqual(['now', '40 s ago', '12 min ago', '3 h ago', '5 d ago'])
+  })
+})
+
+describe('clock', () => {
+  const at = (...when: [number, number, number, number, number]) => new Date(...when).getTime()
+  const now = at(2026, 11, 23, 14, 0)
+
+  it('says the time of day, and the date when it is another day', () => {
+    expect(clock(at(2026, 11, 23, 9, 5) / 1000, now)).toBe('09:05')
+    expect(clock(at(2026, 11, 2, 18, 40) / 1000, now)).toBe(`${new Date(2026, 11, 2).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} 18:40`)
+    expect(clock(null, now)).toBe('—')
+  })
+
+  it('makes no formatter for each date: a list writes hundreds', () => {
+    const slow = vi.spyOn(Date.prototype, 'toLocaleDateString')
+    const made = vi.spyOn(Intl, 'DateTimeFormat')
+    clock(at(2026, 11, 2, 18, 40) / 1000, now)
+    expect(slow.mock.calls.length + made.mock.calls.length).toBe(0)
+    vi.restoreAllMocks()
   })
 })

@@ -551,7 +551,7 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
       group: 'Do',
       title: command.title,
       meta: command.extension,
-      icon: 'puzzle',
+      icon: command.icon,
       keys: command.keys,
       words: 'extension',
       act: (beside) => runExtensionCommand(store, command, { ask, project: root }, beside),
