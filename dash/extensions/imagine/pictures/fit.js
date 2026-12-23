@@ -28,3 +28,8 @@ export async function fit(picture, { shape = null, at, width, height, kind = 'we
   const file = await fileOf(same ? own : await scaled(own, size, box), kind, quality)
   return { file: tool ? await marked(file, size, tool) : file, ...size }
 }
+
+const LITTLE = 0.9 // of its weight: what stays heavier than that is not worth another file
+
+// gains says whether a file is so much lighter than what it would stand for that this is worth doing.
+export const gains = (after, before) => after < before * LITTLE

@@ -4,7 +4,7 @@ const [NARROW, WIDE] = [0.45, 3] // shapes beyond these are shown cut, or they w
 const shapeOf = ({ width, height }) => Math.min(WIDE, Math.max(NARROW, width && height ? width / height : 4 / 3))
 
 // rowsOf answers [{height, items: [{item, width}]}] for a width of so many pixels: no row is higher than `high`, and the
-// last one is not stretched.
+// last one is not stretched, nor higher than the one above it.
 export function rowsOf(items, { width, high = 210, gap = 8 }) {
   const rows = []
   let row = []
@@ -32,7 +32,7 @@ export function rowsOf(items, { width, high = 210, gap = 8 }) {
     const height = (width - gap * (row.length - 1)) / sum
     if (height <= high) close(height)
   }
-  if (row.length) close(Math.min(high, (width - gap * (row.length - 1)) / sum))
+  if (row.length) close(Math.min(high, rows.at(-1)?.height ?? high, (width - gap * (row.length - 1)) / sum))
   return rows
 }
 

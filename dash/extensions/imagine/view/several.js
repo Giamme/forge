@@ -1,6 +1,7 @@
 // several.js: keeping pictures in the project, or making its own lighter, from the wall: for one picture or for many at
 // once, all in the same way.
 import { html, render } from '../~kit/html.js'
+import { gains } from '../pictures/fit.js'
 import { keep, lighten } from './files.js'
 import { Making } from './making.js'
 import { bytes, many } from './words.js'
@@ -26,7 +27,7 @@ export class Several {
     this.making = new Making(this.studio, items, { how: goal === 'lighter' ? { width: items.some(({ width }) => width > WIDE) ? WIDE : null, quality: 0.8 } : {}, changed: () => this.draw() })
     this.draw()
     this.el.ariaLabel = this.title
-    this.el.open(anchor, { side: 'bottom', align: 'end' })
+    this.el.open(anchor, { side: 'bottom', align: anchor instanceof Element ? 'end' : 'start' })
     this.el.querySelector('button')?.focus()
   }
 
@@ -56,7 +57,7 @@ export class Several {
   }
 
   part({ title, small, size }, made) {
-    const less = made?.file && made.file.size < size
+    const less = made?.file && gains(made.file.size, size)
     return html`<li><img src=${small} alt="" loading="lazy"><b>${title}</b><small ?data-old=${this.goal === 'lighter' && !!made && !less}>${made?.wrong ?? (made?.file ? (this.goal === 'keep' || less ? bytes(made.file.size) : 'stays') : '…')}</small></li>`
   }
 

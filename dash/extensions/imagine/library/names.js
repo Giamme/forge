@@ -33,3 +33,14 @@ export function free(path, taken) {
     if (!taken(one)) return one
   }
 }
+
+// made is the name of a file that is made of the picture at a path: the same with its own ending, and with its width when
+// it is smaller. One that stands in the place of the old one may have its very name.
+export function made(path, { kind, width, was, instead = false }, taken) {
+  const bare = path.replace(/\.[^./]+$/, '')
+  const plain = `${bare}.${kind}`
+  if (instead && plain.toLowerCase() === path.toLowerCase()) return path
+  const small = `${bare}-${width}.${kind}`
+  if (!instead && width < was) return free(small, taken)
+  return taken(plain) ? free(small, taken) : plain
+}

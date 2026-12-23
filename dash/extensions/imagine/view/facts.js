@@ -21,7 +21,8 @@ export class Facts {
   draw() {
     const { studio } = this
     const item = studio.item(studio.one)
-    if (this.key !== (item?.key ?? null)) this.about(item)
+    if (this.key !== (item?.key ?? null) || (item?.width && !studio.making)) this.about(item)
+    if (studio.making) studio.making.items = [item] // as it is known now
     render(item ? (item.file ? this.ofFile(item) : this.ofDrawing(item)) : nothing, this.el)
   }
 
@@ -36,7 +37,7 @@ export class Facts {
     if (item.drawing && studio.files) {
       this.name = fileName(item.drawing.words)
       studio.making = new Making(studio, [item], { changed })
-    } else if (item.file && canLighten(item)) {
+    } else if (item.width && canLighten(item)) {
       studio.making = new Making(studio, [item], { how: { width: item.width > 1600 ? 1600 : null, quality: 0.8 }, changed })
       studio.making.goal = 'lighter'
     }
@@ -141,7 +142,7 @@ export class Facts {
           <dt>Changed</dt><dd>${dayOf(file.modified)}, ${timeOf(file.modified)}</dd>
         </dl>
         <button type="button" class="fd-key" @click=${(event) => this.on.placed(event, file.path, item)}>Use it in a page<fd-icon name="chevron-down" size="14"></fd-icon></button></section>
-        ${making && item.width
+        ${making
           ? html`<section class="fd-section">
               <h3>Make it lighter</h3>
               ${making.fields()}

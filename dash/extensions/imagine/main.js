@@ -59,10 +59,10 @@ const on = {
   lighter: (items, at) => several.open(at ?? $('wall'), items.filter(canLighten), 'lighter'),
   placed: (event, path, item) => menu(event.currentTarget, placedMenu(studio, path, item)),
 }
-const more = (event, items) => {
-  // What the menu opens stands where the menu stood.
-  const at = event.type === 'contextmenu' && (event.clientX || event.clientY) ? { x: event.clientX, y: event.clientY } : event.currentTarget
-  return menu(event.type === 'contextmenu' ? event : event.currentTarget, pictureMenu(studio, items, { ...on, keep: (some) => on.keep(some, at), lighter: (some) => on.lighter(some, at) }))
+// more opens the menu of some pictures: where the pointer is, or at an element. What the menu opens stands there too.
+const more = (event, items, el = event.type === 'contextmenu' ? null : event.currentTarget) => {
+  const at = el ?? { x: event.clientX, y: event.clientY }
+  return menu(at, pictureMenu(studio, items, { ...on, keep: (some) => on.keep(some, at), lighter: (some) => on.lighter(some, at) }))
 }
 
 const ask = new Ask(studio, $('ask'), {
@@ -82,7 +82,11 @@ const wall = new Wall(studio, $('wall'), {
 })
 const one = new One(studio, $('one'), { menu: more })
 const facts = new Facts(studio, $('right'), on)
-const left = new Left(studio, $('left'))
+const left = new Left(studio, $('left'), () => {
+  // Where it lies over the pictures, it goes away once one has said which.
+  const key = document.querySelector('fd-pane-key[for="left"]')
+  if (key.over) key.set(false)
+})
 
 let [went, top] = [0, 0]
 function draw() {
@@ -188,7 +192,14 @@ const pickAll = () => {
   for (const { key } of studio.items) studio.picked.add(key)
   studio.draw()
 }
+// panes puts both panes away, or brings them back.
+const panes = () => {
+  const some = [...document.querySelectorAll('fd-pane-key')].filter((key) => key.offsetParent)
+  const open = some.some((key) => key.open)
+  for (const key of some) if (key.open === open) key.set(!open)
+}
 const KEYS = {
+  'Ctrl \\': panes,
   'Ctrl Z': () => studio.back(),
   'Ctrl Shift Z': () => studio.back(false),
   'Ctrl Y': () => studio.back(false),
@@ -212,7 +223,7 @@ document.addEventListener('keydown', (event) => {
     if (studio.picked.size) studio.picked.clear()
     else if (studio.place !== 'made') studio.go('made')
     studio.draw()
-  } else if (studio.one && one.key(keys)) event.preventDefault()
+  } else if (studio.one && one.press(keys)) event.preventDefault()
   else if (KEYS[keys]) {
     event.preventDefault()
     studio.attempt(KEYS[keys])

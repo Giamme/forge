@@ -14,6 +14,7 @@ const AT_ONCE = 6
 
 export const nameOf = (path) => path.split('/').at(-1)
 export const folderOf = (path) => path.split('/').slice(0, -1).join('/')
+export const bare = (path) => path.replace(/\.[^./]+$/, '')
 export const kindOf = (path) => (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? '').toLowerCase().replace('jpeg', 'jpg')
 
 export class Project {

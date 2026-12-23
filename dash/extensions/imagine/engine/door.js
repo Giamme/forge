@@ -3,12 +3,14 @@
 // go through the library's files.
 //   {ask, from, call, data}          a page asks for something: draw, stop, star, kept, remove, back or stands
 //   {to, call, value | wrong}        the answer to it
+//   {tells: 'open'}                  the page that runs unseen is there from now on: what was asked before is asked again
 //   {tells: 'now', orders}           what is being drawn, and what waits
 //   {tells: 'picture', …}            a picture as it is becoming: {id, n, step, src}
 //   {tells: 'wrong', …}              an order that came to nothing: {id, words, wrong}
 // That the library has changed is told by the app, since its files have: files.changed.
 const TOPIC = 'imagine'
-const PATIENCE = 10_000 // ms that a page waits for an answer
+const PATIENCE = 30_000 // ms that a page waits for an answer: with the app just started, the page that draws may come later
+const HEARD = 200 // calls that it remembers
 
 const say = (bridge, data) => bridge.bus.send({ topic: TOPIC, data }).catch(() => {}) // the window is closing
 
@@ -16,10 +18,15 @@ const say = (bridge, data) => bridge.bus.send({ topic: TOPIC, data }).catch(() =
 export class Door {
   constructor(bridge, { room, library }) {
     Object.assign(this, { bridge, room, library })
+    this.heard = [] // the calls that came: one that was asked again is done once
     bridge.on('bus.message', ({ topic, data }) => topic === TOPIC && data.ask && this.hear(data))
+    say(bridge, { tells: 'open' })
   }
 
   async hear({ ask, from, call, data }) {
+    const which = `${from} ${call}`
+    if (this.heard.includes(which)) return
+    this.heard = [...this.heard, which].slice(-HEARD)
     try {
       say(this.bridge, { to: from, call, value: (await this[`do_${ask}`]?.(data)) ?? null })
     } catch (error) {
@@ -71,6 +78,7 @@ export class Bell {
     this.calls = new Map()
     bridge.on('bus.message', ({ topic, data }) => {
       if (topic !== TOPIC) return
+      if (data.tells === 'open') for (const one of this.calls.values()) one.send()
       if (data.tells) hear(data)
       else if (data.to === this.from) this.answered(data)
     })
@@ -91,8 +99,9 @@ export class Bell {
         stop(Object.assign(new Error('The part of Imagine that draws does not answer. Close it and open it again.'), { kind: 'silent' }))
       }, this.patience)
       const end = (how) => (value) => (clearTimeout(timer), how(value))
-      this.calls.set(call, { done: end(done), stop: end(stop) })
-      say(this.bridge, { ask, from: this.from, call, data })
+      const send = () => say(this.bridge, { ask, from: this.from, call, data })
+      this.calls.set(call, { send, done: end(done), stop: end(stop) })
+      send()
     })
   }
 }

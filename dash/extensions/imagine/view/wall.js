@@ -215,11 +215,13 @@ export class Wall {
 
   menu = (event) => {
     const { studio } = this
-    const key = event.target.closest('.cell')?.dataset.key ?? (event.button ? null : studio.at) // the menu key of a keyboard
-    if (!key) return
+    // The menu key of a keyboard means the one that the arrows are at.
+    const cell = event.target.closest('.cell') ?? (event.button || !studio.at ? null : document.getElementById(idOf(studio.at)))
+    if (!cell) return
     event.preventDefault()
+    const { key } = cell.dataset
     if (studio.picked.size && !studio.picked.has(key)) studio.pick(key)
-    this.on.menu(event, studio.picked.size ? studio.chosen : [studio.item(key)])
+    this.on.menu(event, studio.picked.size ? studio.chosen : [studio.item(key)], event.target.closest('.cell') ? undefined : cell)
   }
 
   keys = (event) => {

@@ -4,7 +4,7 @@ import { Bell } from '../engine/door.js'
 import { Library, OWN } from '../library/library.js'
 import { titleOf } from '../library/names.js'
 import { Looks, told } from '../looks/looks.js'
-import { HEAVY, Project } from '../pictures/project.js'
+import { bare, HEAVY, Project } from '../pictures/project.js'
 import { SHAPES, shapeById } from '../pictures/shapes.js'
 import { Model } from './model.js'
 import { many } from './words.js'
@@ -265,7 +265,13 @@ export class Studio {
   // ---- what the page that runs unseen tells
 
   heard({ tells, ...data }) {
-    if (tells === 'now') {
+    if (tells === 'open') {
+      // Another window of the app draws from now on: what the last one was at has ended.
+      if (this.orders.length) this.say('The drawing ended early', 'The window that drew it was closed.', 'amber')
+      this.orders = []
+      this.becoming.clear()
+      this.attempt(() => this.ask())
+    } else if (tells === 'now') {
       this.orders = data.orders
       for (const id of this.becoming.keys()) if (!data.orders.some((one) => one.id === id)) this.becoming.delete(id)
     } else if (tells === 'picture') this.becoming.set(data.id, data)
@@ -326,8 +332,12 @@ export class Studio {
         await this.reload(true)
         if (first && this.one) this.open(first)
       } else {
+        const { one } = this
         await this.files.steps[undo ? 'undo' : 'redo']()
         await this.reload(false)
+        // The picture that was open may have another ending now.
+        const other = one && !this.one && this.files.files.find(({ path }) => bare(path) === bare(one))
+        if (other) this.open(other.path)
       }
     })
 

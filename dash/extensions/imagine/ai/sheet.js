@@ -1,6 +1,6 @@
 // sheet.js: pictures as an AI looks at them: one as it is, several on one sheet with their names, two beside each other with
 // what differs between them.
-import { canvas, canvasOf, within } from '../pictures/canvas.js'
+import { canvas, canvasOf, scaled, within } from '../pictures/canvas.js'
 
 const GAP = 16
 const NAME = 24
@@ -39,15 +39,20 @@ export async function alone({ blob }, long = 1024) {
 export async function sheet(pictures) {
   const [, cell] = CELLS.find(([most]) => pictures.length <= most) ?? CELLS.at(-1)
   const across = Math.min(pictures.length, Math.ceil(Math.sqrt(pictures.length)))
-  const { own, pen } = paper(GAP + across * (cell + GAP), GAP + Math.ceil(pictures.length / across) * (cell + NAME + GAP))
-  for (const [i, { name, blob }] of pictures.entries()) {
-    const [x, y] = [GAP + (i % across) * (cell + GAP), GAP + Math.floor(i / across) * (cell + NAME + GAP)]
-    const picture = await canvasOf({ blob }).catch(() => null)
-    if (picture) {
-      const { width, height } = within(picture, { width: cell, height: cell })
-      pen.drawImage(picture, x + (cell - width) / 2, y + (cell - height) / 2, width, height)
+  const small = []
+  // One at a time: large ones together would take much memory.
+  for (const { name, blob } of pictures) small.push({ name, picture: await canvasOf({ blob }).then((whole) => scaled(whole, within(whole, { width: cell, height: cell })), () => null) })
+  const rows = Array.from({ length: Math.ceil(small.length / across) }, (_, i) => small.slice(i * across, (i + 1) * across))
+  const highs = rows.map((row) => Math.max(...row.map(({ picture }) => picture?.height ?? 0)))
+  const { own, pen } = paper(GAP + across * (cell + GAP), highs.reduce((sum, high) => sum + high + NAME + GAP, GAP))
+  let y = GAP
+  for (const [i, row] of rows.entries()) {
+    for (const [j, { name, picture }] of row.entries()) {
+      const x = GAP + j * (cell + GAP)
+      if (picture) pen.drawImage(picture, x, y + highs[i] - picture.height)
+      write(pen, picture ? name : `${name}: it does not read`, x, y + highs[i] + NAME / 2, cell)
     }
-    write(pen, picture ? name : `${name}: it does not read`, x, y + cell + NAME / 2, cell)
+    y += highs[i] + NAME + GAP
   }
   return own
 }

@@ -246,7 +246,7 @@
   "tools": {
     "draw": {
       "title": "Draw pictures",
-      "description": "Draws pictures from words, with a model on the user's own computer: ComfyUI when it runs, Imagine's own otherwise. One to three plain sentences in English work best: what is on it, how it is seen, the light, the colours. Say what is there; it does not understand what should not be. How it is drawn is said by a look (see looks) or in the words, not by both. A picture takes from some seconds to some minutes: draw one or two, look at them, then change the words, and keep the seed to keep the composition. It answers with the pictures and what each is called; keep puts one into the project, and so does the field of that name here.",
+      "description": "Draws pictures from words, with a model on the user's own computer: ComfyUI when it runs, Imagine's own otherwise. One to three plain sentences in English work best: what is on it, how it is seen, the light, the colours. Say what is there, not what is not. How it is drawn is said by a look (see looks) or in the words, not by both. A picture takes from some seconds to some minutes: draw one or two, look at them, then change the words, and keep the seed to keep the composition. It answers with the pictures and what each is called; keep puts one into the project, and so does the field of that name here.",
       "handler": "page",
       "changes": "document",
       "timeout": 600,
@@ -547,7 +547,7 @@
               "png",
               "jpg"
             ],
-            "description": "webp is small and right for pages, png keeps every pixel, jpg is for what reads no webp. Left out: by the ending of the path, else webp"
+            "description": "webp is small and right for pages, png keeps every pixel, jpg is for what reads no webp. Left out: webp"
           },
           "quality": {
             "type": "integer",
@@ -561,7 +561,7 @@
           },
           "replace": {
             "type": "boolean",
-            "description": "Put each in the place of the old one. Left out: beside it, with -small in its name"
+            "description": "Put each in the place of the old one. Left out: beside it, a smaller one with its width in its name (hero-800.webp)"
           }
         }
       }

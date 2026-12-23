@@ -2,8 +2,9 @@
 import { html, nothing, render } from '../~kit/html.js'
 
 export class Left {
-  constructor(studio, el) {
-    Object.assign(this, { studio, el })
+  // went is told when somebody went to a place.
+  constructor(studio, el, went) {
+    Object.assign(this, { studio, el, went })
     this.shows = 12 // folders, until all are asked for
   }
 
@@ -44,7 +45,7 @@ export class Left {
   entry({ place, folder = null, heavy = false, icon, title, count, path = false }) {
     const { studio } = this
     const on = studio.place === place && studio.folder === folder && studio.heavy === heavy
-    return html`<button type="button" class="entry" title=${path ? title : nothing} aria-current=${on ? 'page' : 'false'} @click=${() => studio.go(place, { folder, heavy })}>
+    return html`<button type="button" class="entry" title=${path ? title : nothing} aria-current=${on ? 'page' : 'false'} @click=${() => (studio.go(place, { folder, heavy }), this.went())}>
       <fd-icon name=${icon} size="16"></fd-icon><b ?data-path=${path}>${path ? shorted(title) : title}</b><small>${count || ''}</small>
     </button>`
   }

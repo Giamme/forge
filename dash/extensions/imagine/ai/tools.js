@@ -3,10 +3,10 @@
 // AI looks at what it drew: every answer with a picture in it has that picture.
 import { engineNames } from '../engine/about.js'
 import { keptIn } from '../engine/door.js'
-import { fileName, titleOf } from '../library/names.js'
+import { fileName, made, titleOf } from '../library/names.js'
 import { told } from '../looks/looks.js'
+import { fit, gains } from '../pictures/fit.js'
 import { HEAVY, nameOf } from '../pictures/project.js'
-import { fit } from '../pictures/fit.js'
 import { shapeById, sized } from '../pictures/shapes.js'
 import { alone, sheet, side } from './sheet.js'
 import { bytes, fileSay, listed, madeSay, many, pixels, quoted, tookSay } from './words.js'
@@ -113,7 +113,7 @@ export function toolsOf(desk, { forge, room, library }) {
       const { pictures, check = false, replace = false, format } = input
       return desk.on(call, async (bench) => {
         const { files, by } = bench
-        const some = [...new Map(pictures.map(bench.file).map((one) => [one.key, one])).values()]
+        const some = [...new Map(pictures.map((one) => bench.file(one)).map((one) => [one.key, one])).values()]
         await files.measure(some.map(({ file }) => file))
         const [pieces, lines] = [[], []]
         const taken = new Set(files.files.map(({ path }) => path.toLowerCase()))
@@ -123,20 +123,16 @@ export function toolsOf(desk, { forge, room, library }) {
             continue
           }
           const kind = format ?? 'webp'
-          const { file: made, width, height } = await fit(await blobOf({ src, name }), howOf(input, kind))
-          const bare = key.replace(/\.[^./]+$/, '')
-          let path = `${bare}.${kind}`
-          // Beside it, the new file has a name of its own.
-          for (let n = 0; (replace ? path !== key : true) && taken.has(path.toLowerCase()); n++) path = `${bare}-${width}${n ? `-${n}` : ''}.${kind}`
-          const gains = made.size < file.size
+          const { file: other, width, height } = await fit(await blobOf({ src, name }), howOf(input, kind))
+          const path = made(key, { kind, width, was: file.width, instead: replace }, (one) => taken.has(one.toLowerCase()))
           const cut = input.shape || input.width || input.height
-          const how = `${fileSay({ ...file, path: key })} → ${pixels({ width, height })}, ${bytes(made.size)}`
-          if (!gains && !cut) {
-            lines.push(`${how}: it would gain nothing, so it stays`)
+          const how = `${fileSay({ ...file, path: key })} → ${pixels({ width, height })}, ${bytes(other.size)}`
+          if (!cut && !gains(other.size, file.size)) {
+            lines.push(`${how}: it would gain ${other.size < file.size ? 'little' : 'nothing'}, so it stays`)
             continue
           }
           taken.add(path.toLowerCase())
-          pieces.push({ path, file: made, was: file.size, ...(replace && { old: key }) })
+          pieces.push({ path, file: other, was: file.size, ...(replace && { old: key }) })
           lines.push(`${how}${check ? '' : path === key ? '' : `, as ${path}`}`)
         }
         const spared = pieces.reduce((sum, { was, file }) => sum + was - file.size, 0)

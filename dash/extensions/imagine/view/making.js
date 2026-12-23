@@ -2,7 +2,7 @@
 // is worked out while one chooses, so that the weight that shows is the weight that is written.
 import { html, nothing } from '../~kit/html.js'
 import { canvas, canvasOf, fileOf, KINDS } from '../pictures/canvas.js'
-import { cropOf, fit, sizeOf } from '../pictures/fit.js'
+import { cropOf, fit, gains, sizeOf } from '../pictures/fit.js'
 import { SHAPES, shapeById } from '../pictures/shapes.js'
 import { rested } from './soon.js'
 import { bytes, many } from './words.js'
@@ -123,6 +123,6 @@ export class Making {
     if (wrong) return html`<p class="wrong"><fd-lamp state="red" label="It failed"></fd-lamp>${wrong}</p>`
     const one = items.length === 1 ? done.get(items[0].key) : null
     const size = one?.file ? `${one.width} × ${one.height}, ` : items.length > 1 ? `${many(items.length, 'picture')}, ` : ''
-    return html`<p class="sum" ?data-old=${!there}>${size}<b>${after ? bytes(after) : '…'}</b>${instead && after ? html` in place of ${bytes(before)}${after >= before ? ', so it gains nothing' : ''}` : nothing}</p>`
+    return html`<p class="sum" ?data-old=${!there}>${size}<b>${after ? bytes(after) : '…'}</b>${instead && after ? html` in place of ${bytes(before)}${gains(after, before) ? '' : `, so it gains ${after < before ? 'little' : 'nothing'}`}` : nothing}</p>`
   }
 }

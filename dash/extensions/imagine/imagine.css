@@ -193,10 +193,13 @@ h3 {
   align-items: center;
   gap: 6px;
 }
-.keys > .fd-spacer {
-  flex: 1;
+.keys > .end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
-.keys > .fd-key {
+.end > .fd-key {
   margin-left: 4px;
 }
 .pill {
@@ -615,7 +618,8 @@ h3 {
   display: flex;
   flex: none;
   align-items: center;
-  justify-content: center;
+  justify-content: safe center;
+  overflow: hidden;
   gap: 12px;
   padding: 10px 16px;
   border-top: 1px solid var(--fd-rule);

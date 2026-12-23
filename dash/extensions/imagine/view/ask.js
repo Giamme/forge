@@ -50,10 +50,11 @@ export class Ask {
           <button type="button" class="pill" aria-haspopup="dialog" aria-expanded=${this.shapes.opened} data-tip="Its shape" @click=${(event) => this.open(this.shapes, event)}>${outline(draft)}${shape?.title ?? `${draft.width} × ${draft.height}`}</button>
           <fd-segmented label="How many pictures" data-tip="How many pictures" .options=${COUNTS} .value=${draft.count} @change=${({ detail }) => this.set({ count: detail.value })}></fd-segmented>
           ${draft.seed === null ? nothing : html`<button type="button" class="pill" aria-label=${`Seed ${draft.seed}, which keeps the picture as it was where the words are the same. Let it go`} data-tip="Keeps the picture as it was where the words are the same. Press to let it go." @click=${() => this.set({ seed: null })}>Seed ${draft.seed}<fd-icon name="x" size="14"></fd-icon></button>`}
-          <span class="fd-spacer"></span>
-          ${draft.words.trim() ? html`<button type="button" class="fd-tool" aria-label="Have the Art director write it out" data-tip="Have the Art director write it out" ?disabled=${studio.locked} @click=${this.on.better}><fd-icon name="sparkles" size="16"></fd-icon></button>` : nothing}
-          ${this.by()}
-          ${can || model.ready || !studio.stands ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${!can || !draft.words.trim()} data-tip=${takes ? `Takes about ${lasts(takes)}` : 'Draw it'} data-keys="Enter" @click=${this.go}>Draw</button>` : nothing}
+          <span class="end">
+            ${draft.words.trim() ? html`<button type="button" class="fd-tool" aria-label="Have the Art director write it out" data-tip="Have the Art director write it out" ?disabled=${studio.locked} @click=${this.on.better}><fd-icon name="sparkles" size="16"></fd-icon></button>` : nothing}
+            ${this.by()}
+            ${can || model.ready || !studio.stands ? html`<button type="button" class="fd-key" data-variant="primary" ?disabled=${!can || !draft.words.trim()} data-tip=${takes ? `Takes about ${lasts(takes)}` : 'Draw it'} data-keys="Enter" @click=${this.go}>Draw</button>` : nothing}
+          </span>
         </div>
         ${this.why()}
       </section>`,

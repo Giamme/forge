@@ -1,12 +1,12 @@
 // files.js: what the page does with the files that were made of pictures: they go into the project, beside what is there
 // or in its place, each time as one step.
-import { fileName, free } from '../library/names.js'
+import { fileName, free, made } from '../library/names.js'
+import { gains } from '../pictures/fit.js'
 import { folderOf, nameOf } from '../pictures/project.js'
 import { bytes, many } from './words.js'
 
 const BY = { by: 'You' }
 const NAMED = 12 // files that a question to the Art director names, at most
-const bare = (path) => path.replace(/\.[^./]+$/, '')
 
 // keep writes the files of pictures that were drawn here, and has the library note where they are now. names are those they
 // get, without an ending; the words of each picture make one otherwise. It answers their paths.
@@ -28,17 +28,17 @@ export async function keep(studio, making, { names = [] } = {}) {
   return pieces.map(({ path }) => path)
 }
 
-// lighten writes lighter files of the project's pictures: in their place, or beside them. One that would gain nothing stays
-// as it is. It answers the paths of what was written, and has the pages changed that name a file which has another name
+// lighten writes lighter files of the project's pictures: in their place, or beside them. Of several, those that would gain
+// little stay as they are. It answers the paths of what was written, and has the pages changed that name a file which has another name
 // now, when the person wants that.
 export async function lighten(studio, making, { replace }) {
   const { files, bridge } = studio
-  const done = (await making.ended()).filter(({ item, file }) => !replace || file.size < item.size)
+  const all = await making.ended()
+  const done = all.filter(({ item, file }) => !replace || (all.length > 1 ? gains(file.size, item.size) : file.size < item.size))
   if (!done.length) throw new Error('None of them would get lighter this way.')
   const taken = new Set(files.files.map(({ path }) => path.toLowerCase()))
-  const pieces = done.map(({ item, file }) => {
-    const wanted = `${bare(item.key)}.${making.how.kind}`
-    const path = replace && wanted.toLowerCase() === item.key.toLowerCase() ? item.key : free(wanted, (one) => taken.has(one.toLowerCase()))
+  const pieces = done.map(({ item, file, width }) => {
+    const path = made(item.key, { kind: making.how.kind, width, was: item.width, instead: replace }, (one) => taken.has(one.toLowerCase()))
     taken.add(path.toLowerCase())
     return { path, file, ...(replace && { old: item.key }) }
   })

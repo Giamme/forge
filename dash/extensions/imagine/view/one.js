@@ -21,7 +21,7 @@ export class One {
     this.view.addEventListener('contextmenu', (event) => {
       event.preventDefault()
       const { item } = this
-      if (item) on.menu(event, [item])
+      if (item) on.menu(event, [item], event.button ? undefined : this.view)
     })
   }
 
@@ -184,8 +184,8 @@ export class One {
     el.addEventListener('pointercancel', up, { once: true })
   }
 
-  // key does what a key says while one picture is open, and answers whether it did.
-  key(keys) {
+  // press does what a key says while one picture is open, and answers whether it did.
+  press(keys) {
     const { studio } = this
     const does = {
       ArrowLeft: () => studio.step(-1),
