@@ -88,6 +88,16 @@ it('gets another name, whether it is open or not, and keeps its folder', async (
   expect(studio.board.title).toBe('Tea')
 })
 
+it('is told to the AI’s tools at once, so that one that asks in the same moment works on that', async () => {
+  const before = async () => (await project.bridge.store.get({ key: 'picked', scope: 'project' })).value
+  await studio.open('tea')
+  expect(await before()).toEqual({ board: 'tea', items: [] })
+  await studio.open('coffee')
+  expect(await before()).toEqual({ board: 'coffee', items: [] })
+  studio.close()
+  expect(await before()).toBeUndefined()
+})
+
 describe('whose folder goes while it is open', () => {
   const away = () => project.bridge.files.remove({ path: 'tea' })
   const page = () => {

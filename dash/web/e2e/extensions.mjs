@@ -721,10 +721,10 @@ try {
   await boardElement.waitFor({ timeout: 10_000 })
   const boardFrame = await (await boardElement.elementHandle()).contentFrame()
   const boardRuns = await boardFrame
-    .waitForFunction((n) => document.querySelectorAll('fd-list li').length === n, runDirs.length, { timeout: 15_000, polling: 100 })
+    .waitForFunction((n) => document.querySelectorAll('#runs li').length === n && (document.querySelector('#commits li') || document.getElementById('said').textContent === 'No commit yet.'), runDirs.length, { timeout: 15_000, polling: 100 })
     .then(() => true, () => false)
-  if (!boardRuns) fail('the new extension\'s panel did not list the runs')
-  else step('from the description to its panel, listing the runs, without leaving the app')
+  if (!boardRuns) fail(`the new extension's panel did not list the runs and the last commits: ${await boardFrame.evaluate(() => document.body.innerText)}`)
+  else step('from the description to its panel, listing the runs and the last commits, without leaving the app')
   const draftMain = join(draftDir, 'main.js')
   writeFileSync(draftMain, `${readFileSync(draftMain, 'utf8')}\nsetTimeout(() => { throw new Error('e2e: send this to the AI') })\n`)
   await manageExtension('Build board')

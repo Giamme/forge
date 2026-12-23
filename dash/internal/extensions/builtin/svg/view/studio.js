@@ -226,7 +226,7 @@ export class Studio {
     this.went++
     this.place = place
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
   }
 
   // open shows a drawing on the canvas, unless the person went somewhere else before it was read.
@@ -241,7 +241,7 @@ export class Studio {
     this.marked = new Set([path])
     this.lead = path
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
     return doc
   }
 
@@ -303,6 +303,7 @@ export class Studio {
   }
 
   // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
+  // Another drawing is said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
   sayPicked() {
     const { project, bridge, doc } = this
     if (!project || !this.loaded) return

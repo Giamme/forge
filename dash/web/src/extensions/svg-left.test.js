@@ -70,3 +70,17 @@ describe('a page that is opened again', () => {
     expect(kept.p13).toEqual({})
   })
 })
+
+describe('what the AI’s tools are told', () => {
+  it('is another drawing at once, so that one that asks in the same moment works on that', async () => {
+    const before = async () => (await disk.bridge.store.get({ key: 'picked', scope: 'project' })).value
+    const studio = studioOn(disk.bridge)
+    await studio.start({ id: 'p', name: 'Shop', root: '/' })
+    await studio.open('icons/kettle.svg')
+    expect(await before()).toMatchObject({ place: 'edit', open: 'icons/kettle.svg' })
+    await studio.open('icons/b.svg')
+    expect(await before()).toMatchObject({ open: 'icons/b.svg' })
+    studio.go('gallery')
+    expect(await before()).toMatchObject({ place: 'gallery', marked: ['icons/b.svg'] })
+  })
+})

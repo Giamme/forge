@@ -91,7 +91,7 @@ export class Studio {
     this.lost = null
     for (const { path } of board.assets) this.elsewhere.of(path) // a menu cannot wait for the answer
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
     return board
   }
 
@@ -102,7 +102,7 @@ export class Studio {
     this.board?.show(null)
     this.clear()
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
   }
 
   // follow takes in what somebody else wrote in the board's folder.
@@ -234,7 +234,8 @@ export class Studio {
     if (this.over && !this.isThere(this.over)) this.over = null
   }
 
-  // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on.
+  // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on. Another board is
+  // said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
   sayPicked() {
     const { board, bridge, project } = this
     if (!project) return
