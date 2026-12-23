@@ -1,12 +1,13 @@
 // An extension's panel: its page in a sandboxed frame, served by frame-bridge.ts, which hears when the
 // panel shows or hides and takes the focus when Tab comes to it.
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useSyncExternalStore, type RefObject } from 'react'
 import type { DockviewApi, DockviewPanelApi } from 'dockview-react'
 import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
+import { useCommands } from './context'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { FOCUS_ENTER } from './frame-tab'
 import { NotStarted } from './NotStarted'
@@ -23,6 +24,31 @@ function useLocation(api: DockviewPanelApi): string {
     },
     () => api.location.type,
   )
+}
+
+// useKeysOnItsPage gives the page of an extension that is an app the keys once it shows, as any program has them that one
+// opens: R draws a box right after one went to Design. Who went elsewhere meanwhile, or writes in a field, keeps them.
+function useKeysOnItsPage(frame: RefObject<HTMLIFrameElement | null>, panel: string) {
+  const store = useCommands()
+  useEffect(() => {
+    const element = frame.current
+    if (!element || !store.appShown()?.tabs.includes(panel)) return
+    const from = document.activeElement
+    const take = () => {
+      const at = document.activeElement
+      if (at === document.body || (at === from && !at?.matches('input, textarea, select, [contenteditable]'))) element.focus({ preventScroll: true })
+    }
+    if (element.hasAttribute('data-dressed')) {
+      take()
+      return
+    }
+    const watch = new MutationObserver(() => {
+      watch.disconnect()
+      take()
+    })
+    watch.observe(element, { attributeFilter: ['data-dressed'] })
+    return () => watch.disconnect()
+  }, [frame, panel, store])
 }
 
 export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef; src: string; api: DockviewPanelApi; dock: DockviewApi }) {
@@ -65,6 +91,8 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
     element.addEventListener(FOCUS_ENTER, entered)
     return () => element.removeEventListener(FOCUS_ENTER, entered)
   }, [frame, connection])
+
+  useKeysOnItsPage(frame, def.id)
 
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (

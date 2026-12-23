@@ -326,6 +326,7 @@ export class Canvas {
       if (!far) {
         far = true
         this.studio.over = null
+        this.studio.now() // the panes show the thing as it is, not as it looks while it is carried
         begin?.()
       }
       soon()

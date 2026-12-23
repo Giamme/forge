@@ -12,7 +12,8 @@ import { mountWorkbench } from '@/test/workbench'
 import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
-import { registry } from './registry'
+import { registry, type ExtensionApp } from './registry'
+import { WorkbenchStore } from './store'
 
 afterEach(() => {
   cleanup()
@@ -102,6 +103,38 @@ describe('an extension’s frame', () => {
     expect(frame.getAttribute('referrerpolicy')).toBe('no-referrer')
     expect(frame.getAttribute('src')).toBe('/ext/github/KEY/prs.html')
     expect(api.setRenderer).toHaveBeenCalledWith('always')
+  })
+
+  it('has the keys once it shows on the page of its own app, unless one went elsewhere meanwhile', async () => {
+    const shown = vi.spyOn(WorkbenchStore.prototype, 'appShown').mockReturnValue({ tabs: ['ext.github.prs'] } as unknown as ExtensionApp)
+    const [tile, field] = [document.createElement('button'), document.createElement('input')]
+    document.body.append(tile, field)
+    onTestFinished(() => (shown.mockRestore(), tile.remove(), field.remove()))
+    const dress = async () => {
+      const frame = screen.getByTitle('Pull requests, GitHub')
+      await act(async () => {
+        frame.setAttribute('data-dressed', '')
+        await Promise.resolve()
+      })
+      return frame
+    }
+    tile.focus()
+    const h = await renderFrame()
+    expect(document.activeElement).toBe(tile)
+    const frame = await dress()
+    expect(document.activeElement).toBe(frame)
+    // Somebody pressed the tile, and then wrote in a field before the page was there.
+    tile.focus()
+    h.comeBack()
+    field.focus()
+    await dress()
+    expect(document.activeElement).toBe(field)
+    // In a panel beside another page the keys stay where they are.
+    shown.mockReturnValue(undefined)
+    tile.focus()
+    h.comeBack()
+    await dress()
+    expect(document.activeElement).toBe(tile)
   })
 
   it('loads its page again when the extension’s files change', async () => {
