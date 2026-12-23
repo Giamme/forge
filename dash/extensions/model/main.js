@@ -39,6 +39,7 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
 const stage = new Stage(studio, $('view'))
+stage.scale = hello.theme?.scale || 1
 studio.stage = stage
 const theirs = new Theirs(studio, { seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
 let visible = true
@@ -356,7 +357,8 @@ for (const key of sides) {
   })
 }
 for (const name of KEPT) if (kept[name] !== undefined) studio[name] = kept[name]
-forge.on('theme.changed', () => {
+forge.on('theme.changed', (theme) => {
+  stage.scale = theme?.scale || 1
   if (stage.painter) stage.dress()
   studio.draw()
   starters.begin()

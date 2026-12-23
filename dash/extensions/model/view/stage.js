@@ -44,6 +44,7 @@ export class Stage {
     this.done = 0 // pictures in the mean that shows
     this.kept = new Map() // how each model was looked at last
     this.width = this.height = 0
+    this.scale = 1 // how much smaller than its own px the app draws the page, where the browser does not say so
     try {
       this.painter = new Painter(this.canvas)
     } catch (error) {
@@ -56,6 +57,7 @@ export class Stage {
     this.hands = new Hands(this, studio)
     this.dress()
     new ResizeObserver(() => this.fitTo()).observe(el)
+    this.dots()
     this.canvas.addEventListener('webglcontextlost', (event) => {
       event.preventDefault()
       cancelAnimationFrame(this.frame)
@@ -92,6 +94,14 @@ export class Stage {
     if (!this.painter) return
     Object.assign(this.painter.colours, coloursOf(this.el))
     this.update()
+  }
+
+  // dots has the picture drawn anew when the window comes to a screen with others.
+  dots() {
+    matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change', () => {
+      this.wake()
+      this.dots()
+    }, { once: true })
   }
 
   // ---- which model
@@ -152,8 +162,10 @@ export class Stage {
     this.wake()
   }
 
+  // ratio is how many dots the picture has for a px of the page: those of the screen, so that it is sharp. That is less than
+  // one at the app's usual interface size on many a screen.
   get ratio() {
-    return this.painter.soft ? 1 : clamp(devicePixelRatio, 1, this.width * this.height > 1_600_000 ? 1.5 : 2)
+    return clamp(devicePixelRatio * this.scale, 0.5, this.painter.soft ? 1 : this.width * this.height > 1_600_000 ? 1.5 : 2)
   }
 
   // ---- the pictures
@@ -218,7 +230,7 @@ export class Stage {
     this.cost = Math.max(this.cost, took)
     if (this.small) return
     if (this.cost > SLUGGISH || !this.after) this.slow = this.cost > SLUGGISH
-    if (this.cost > SLOW) this.heavy = true
+    if (this.cost > SLOW || !this.after) this.heavy = this.cost > SLOW
   }
 
   options() {

@@ -177,6 +177,14 @@ it('gets no finer where one picture takes a quarter of a second, and never draws
   slow.still(300)
   expect(slow.stage.heavy).toBe(true)
   expect(slow.drew()).toEqual([])
+  // It was only busy with something else for a while.
+  for (let i = 0; i < 6; i++) {
+    slow.stage.turn(9, 0)
+    slow.frame()
+  }
+  slow.still()
+  expect(slow.stage.heavy).toBe(false)
+  expect(slow.drew()).toContain('finer')
   const quick = await opened()
   quick.still()
   quick.drew()

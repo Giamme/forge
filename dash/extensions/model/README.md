@@ -171,6 +171,8 @@ What holds it together:
   it takes many pictures, each with the light from another part of the sky, and shows their mean (`painter.js`). What is
   pointed at or picked is an outline over the picture that is there. A computer without a graphics card gets the same
   view: `stage.js` sees that it is slow and draws what moves at half the size.
+- **It is there at once.** The small pictures of the first page are kept (`album.js`), those of the starters for all
+  projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`).
 - **Joining runs beside the page** (`worker.js`), so that a hand is never held up. Of several orders for one object only
   the last counts.
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were

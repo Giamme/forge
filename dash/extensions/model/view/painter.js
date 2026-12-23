@@ -586,11 +586,12 @@ export class Painter {
     return this.renderer.info.programs.length
   }
 
+  // size has the picture of the page be so large, with so many dots for each px.
   size(width, height, ratio) {
-    this.renderer.setPixelRatio(ratio)
-    this.renderer.setSize(width, height, false)
+    this.ratio = ratio
     const [w, h] = [Math.max(1, Math.round(width * ratio)), Math.max(1, Math.round(height * ratio))]
     if (this.film?.width === w && this.film.height === h) return
+    this.renderer.setSize(w, h, false)
     this.film?.dispose()
     this.film = new Film(w, h, this.float && w * h < 3_000_000)
     this.taken = 0
@@ -613,7 +614,7 @@ export class Painter {
   // finish puts the picture of the page on its canvas.
   finish(options, again = false) {
     const { of, camera, film, image } = this.shown
-    this.develop(of, camera, film, image, null, { ...options, again, lines: (1.6 * this.renderer.getPixelRatio() * film.width) / this.film.width })
+    this.develop(of, camera, film, image, null, { ...options, again, lines: (1.6 * this.ratio * film.width) / this.film.width })
   }
 
   // mark draws other outlines over the picture that is there. It is false when that was made of something else.
