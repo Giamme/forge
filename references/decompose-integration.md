@@ -18,7 +18,9 @@ is that plan's directory. See the [plan flags](../docs/commands.md#scriptsforge-
 `plan` writes `<prev>`'s absolute path to `after` and the starting commit to
 `integration.base`, and creates `forge/<run>-integration` at `<prev>`'s
 `accepted.integration`. A branch that already points at that commit is kept. The approval
-table prints `after: <run> (<base>)`, with the first 12 characters of that commit. A later `plan` of the same directory without `--after` keeps the
+table prints `after: <run> (<base>)`, with the first 12 characters of that commit. `auto <dir> --after <prev>` (and
+so `forge run plan --after`) lets its planner read that commit, not your checkout: it is checked out in
+`<dir>/planner.tree` while the planner works. What the list below refuses is refused before the planner is called. A later `plan` of the same directory without `--after` keeps the
 files and the branch. A chained plan skips the warning about uncommitted changes in the
 repository: its worktrees start from the previous plan's accepted tip.
 

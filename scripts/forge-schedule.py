@@ -669,7 +669,8 @@ def live_start(plan: object, names: object, retry_failed: int, infra_retries: in
         refuse_requests(plan, 'left by an earlier run')
         _write_atomic(plan, str(retry_failed), 'retry_budget')
         _write_atomic(plan, str(infra_retries), 'infra_budget')
-        _write_atomic(plan, json.dumps({'pid': os.getpid(), 'started': time.time()}), 'scheduler.live')
+        _write_atomic(plan, json.dumps(dict(pid=os.getpid(), started=time.time(),
+                                            id=forge_proc.process_identity(os.getpid()))), 'scheduler.live')
 
 
 def live_stop(plan: object, names: object) -> None:
@@ -2378,7 +2379,8 @@ def main() -> None:
                 sys.exit(3)
             os.set_inheritable(lock.fileno(), True)
             # Who holds it, for the next command the lock refuses. exec keeps this pid.
-            _write_atomic(plan, json.dumps(dict(pid=os.getpid(), command=command, at=time.time())) + '\n', HOLDER)
+            _write_atomic(plan, json.dumps(dict(pid=os.getpid(), command=command, at=time.time(),
+                                                id=forge_proc.process_identity(os.getpid()))) + '\n', HOLDER)
             env = dict(os.environ, FORGE_PLAN_LOCK=plan)
             forge_proc.exec_or_exit(forge_proc.bash_cmd(script, command, plan, *args), env=env, inherit_fds=True)
         parser = argparse.ArgumentParser(prog='forge-schedule.py')

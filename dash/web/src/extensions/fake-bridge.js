@@ -5,6 +5,9 @@ import { vi } from 'vitest'
 // serveFiles answers what a built-in extension fetches of its own files, from the disk.
 export const serveFiles = () => vi.stubGlobal('fetch', vi.fn(async (url) => new Response(readFileSync(fileURLToPath(url)))))
 
+// addressed is a path as an address says it, which is how the app gives a file's href.
+const addressed = (path) => path.split('/').map(encodeURIComponent).join('/')
+
 // A project's folder and an extension's store in memory, answering as the bridge does (lib/bridge-api.ts), for
 // the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
 // file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
@@ -21,8 +24,13 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
   const gone = (path) => Object.assign(new Error(`there is no ${path} in the folder`), { kind: 'unavailable' })
   const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: now ? now() : ++clock })
   for (const [path, content] of Object.entries(files)) put(path, content)
-  const size = (file) => (file.text ?? file.data).length
+  const size = ({ text, data }) => text?.length ?? data.byteLength ?? data.length
   const root = (folder) => (rooted && folder !== '.' ? `${folder}/` : '')
+  // What a file or a value says is its version here; '' where there is none.
+  const versionOf = (said) => (said === undefined ? '' : `=${said}`)
+  const refuse = (what, there, version) => {
+    if (version !== undefined && version !== versionOf(there)) throw Object.assign(new Error(`somebody else changed ${what} meanwhile: read it again`), { kind: 'changed' })
+  }
   const bridge = {
     files: {
       list: async ({ folder, path = '', deep = false, kinds }) => {
@@ -33,7 +41,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
           const name = whole.slice(root(folder).length)
           // Across the project a listing has files only, wherever they are.
           if (folder === '.') {
-            if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: name })
+            if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: addressed(name) })
             continue
           }
           const parts = name.slice(under.length).split('/')
@@ -41,7 +49,7 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
             const dir = under + parts.slice(0, i).join('/')
             if (i === 1 || deep) entries.set(dir, { path: dir, dir: true, modified: 1 })
           }
-          if (parts.length === 1 || deep) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: whole })
+          if (parts.length === 1 || deep) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: addressed(whole) })
         }
         return { entries: [...entries.values()].sort((a, b) => (a.path < b.path ? -1 : 1)), truncated: false }
       },
@@ -49,12 +57,14 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
         log.push(`read ${path}`)
         const file = disk.get(root(folder) + path)
         if (!file) throw gone(path)
-        return { path, ...file }
+        return { path, ...file, version: versionOf(file.text ?? file.data) }
       },
-      write: async ({ folder, path, text, data }) => {
+      write: async ({ folder, path, text, data, version }) => {
+        const there = disk.get(root(folder) + path)
+        refuse(path, there?.text ?? there?.data, version)
         log.push(`write ${path}`)
         put(root(folder) + path, text ?? data)
-        return { path }
+        return { path, version: versionOf(text ?? data) }
       },
       put: async ({ folder, path, data }) => {
         log.push(`put ${path}`)
@@ -94,9 +104,27 @@ export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
     store: {
       get: async ({ key, scope = 'global' }) => {
         const value = store.get(`${scope} ${key}`)
-        return value === undefined ? { found: false } : { found: true, value: JSON.parse(value) }
+        return value === undefined ? { found: false, version: '' } : { found: true, value: JSON.parse(value), version: versionOf(value) }
       },
-      set: async ({ key, scope = 'global', value }) => void store.set(`${scope} ${key}`, JSON.stringify(value)),
+      set: async ({ key, scope = 'global', value, version }) => {
+        refuse(key, store.get(`${scope} ${key}`), version)
+        store.set(`${scope} ${key}`, JSON.stringify(value))
+        return { version: versionOf(JSON.stringify(value)) }
+      },
+      // As the kit does it.
+      update: async (place, change) => {
+        for (;;) {
+          const { value, version } = await bridge.store.get(place)
+          const next = await change(value)
+          if (next === undefined) return value
+          try {
+            await bridge.store.set({ ...place, value: next, version })
+            return next
+          } catch (error) {
+            if (error.kind !== 'changed') throw error
+          }
+        }
+      },
       remove: async ({ key, scope = 'global' }) => void store.delete(`${scope} ${key}`),
       keys: async ({ scope = 'global', prefix = '' }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(`${scope} ${prefix}`)).map((k) => k.slice(scope.length + 1)) }),
     },

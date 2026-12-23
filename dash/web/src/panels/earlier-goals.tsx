@@ -26,7 +26,7 @@ export function EarlierGoals() {
 
   const start = async (run: RunSummary) => {
     const answer = await api.get<{ request?: string | null }>(`/api/runs/${encodeURIComponent(run.key)}`).catch(() => null)
-    takeGoal(prefs, answer?.request?.trim() || run.goal!.trim(), repoOf(run)) // its first line, when the rest cannot be read
+    takeGoal(prefs, { goal: answer?.request?.trim() || run.goal!.trim(), repo: repoOf(run) }) // its first line, when the rest cannot be read
   }
 
   return (

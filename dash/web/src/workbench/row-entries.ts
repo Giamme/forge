@@ -5,6 +5,7 @@ import { diffURL } from '@/lib/diff'
 import type { RunSummary } from '@/lib/forge'
 import { summaryOf, type Finding, type ProjectRow } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
+import { mayWork } from '@/lib/status'
 import { openFinding } from './open-finding'
 import type { RowEntry } from './RowMenu'
 import type { WorkbenchStore } from './store'
@@ -19,7 +20,7 @@ function copy(text: string, what: string) {
 export function runEntries(store: WorkbenchStore, run: RunSummary): RowEntry[] {
   return [
     { title: 'Open', icon: 'arrow', keys: 'Enter', run: () => store.openRun(run.key) },
-    { title: 'Follow in Terminals', icon: 'term', run: () => store.followRun(run.key, runTitle(run)) },
+    ...(mayWork(run) ? [{ title: 'Follow in Terminals', icon: 'term', run: () => store.followRun(run.key, runTitle(run)) } as const] : []),
     { title: 'Copy its id', icon: 'copy', run: () => copy(run.run_id ?? run.key, 'The run’s id') },
   ]
 }

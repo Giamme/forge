@@ -4,11 +4,13 @@ import { Board, boardsOf, FOLDER, slug } from '../doc/board.js'
 import { hold } from '../doc/box.js'
 import { refreshAll } from '../doc/components.js'
 import { inOrder, nameOf, refOf } from '../doc/edit.js'
-import { inside, isText } from '../doc/markup.js'
+import { elements, inside, isText, texts, wordsOf } from '../doc/markup.js'
 import { ownRule, setStyle } from '../doc/style.js'
 import { tokensOf } from '../doc/tokens.js'
 import { Elsewhere } from './elsewhere.js'
 import { soon } from './soon.js'
+
+const AWAY = 900 // ms a board's folder may be away while git writes it anew
 
 export const sameItem = (a, b) => a?.frame === b?.frame && a?.key === b?.key
 
@@ -29,6 +31,8 @@ export class Studio {
     this.canvas = null // set by the page
     this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.lost = null // the board whose folder went while it was open: {board, went}
+    this.onback = () => {} // set by the page: opens it again when it comes back
     this.clear()
   }
 
@@ -42,6 +46,7 @@ export class Studio {
     this.held = null // what is picked as the board had it before a control began to move (ready), and at which turn of it
     this.editing = null // the words being edited (words.js)
     this.gesture = null // what a drag shows: guides, a line, a box
+    this.twin = null // the copies made last, and what they are copies of: {file, keys, made}
     this.marks = [] // what an AI just changed: {id, frame, key, by}
     this.links = false // whether the links between frames are drawn
     this.looks = new Map() // a step's id -> what was picked before it, and after
@@ -64,9 +69,14 @@ export class Studio {
   // ---- the board
 
   async list() {
-    const { project } = this
+    const { project, lost } = this
     const boards = await boardsOf(this.bridge)
     if (project?.id === this.project?.id) this.boards = boards // else another project was picked meanwhile
+    // The board that went is there again: the person goes on where they were, unless they went somewhere else.
+    if (lost && lost === this.lost && boards.some((one) => one.name === lost.board.name && !one.broken)) {
+      this.lost = null
+      if (lost.went === this.went) this.onback(lost.board.name)
+    }
     this.draw()
     return boards
   }
@@ -78,31 +88,56 @@ export class Studio {
     if (went !== this.went) return null
     this.clear()
     this.board = board
+    this.lost = null
     for (const { path } of board.assets) this.elsewhere.of(path) // a menu cannot wait for the answer
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
     return board
   }
 
   // close goes back to the project's boards.
   close() {
     this.went++
+    this.lost = null
     this.board?.show(null)
     this.clear()
     this.draw()
-    this.tellPicked()
+    this.sayPicked()
   }
 
   // follow takes in what somebody else wrote in the board's folder.
   async follow() {
     const { board } = this
-    const changed = await board?.follow()
+    let changed
+    try {
+      changed = await board?.follow()
+    } catch (error) {
+      if (error.kind !== 'unavailable') throw error
+      changed = await this.miss(board)
+    }
     if (changed?.size && board === this.board) {
       this.held = null
       this.keep()
       this.draw()
     }
     return changed
+  }
+
+  // miss looks once more for the folder of a board that is not there: git takes files away and writes them anew when another
+  // branch is checked out. A board that stays away is closed. lost keeps it as it was, to be put back.
+  async miss(board) {
+    await new Promise((done) => setTimeout(done, AWAY))
+    try {
+      return await board.follow()
+    } catch (error) {
+      if (error.kind !== 'unavailable') throw error
+      if (board === this.board) {
+        this.close()
+        this.lost = { board, went: this.went }
+        await this.list()
+      }
+      return null
+    }
   }
 
   get tokens() {
@@ -154,15 +189,16 @@ export class Studio {
 
   isPicked = (item) => this.picked.some((p) => sameItem(p, item))
 
-  // pick picks these and nothing else; show brings the first into view.
+  // pick picks these and nothing else; show brings the first into view. A page is picked as its frame.
   pick(list, { show = false } = {}) {
-    const unique = list.filter((item, i) => item && list.findIndex((other) => sameItem(other, item)) === i)
+    const all = list.filter(Boolean).map(({ frame, key = null }) => ({ frame, key: this.isGround(frame, key) ? null : key }))
+    const unique = all.filter((item, i) => all.findIndex((other) => sameItem(other, item)) === i)
     if (unique.length !== this.picked.length || unique.some((item, i) => !sameItem(item, this.picked[i]))) {
       if (this.state) this.setState(null)
       this.target = null
     }
     this.held = null
-    this.picked = unique.map(({ frame, key = null }) => ({ frame, key }))
+    this.picked = unique
     if (show && this.picked.length) this.canvas.show(this.picked[0])
     this.draw()
     this.tellPicked()
@@ -181,6 +217,11 @@ export class Studio {
     this.pick([...this.picked.filter(apart), item])
   }
 
+  isGround(id, key) {
+    const page = key && this.board?.page(this.board.frame(id)?.file)
+    return !!page && inside(page.body, page.node(key))
+  }
+
   isThere = ({ frame, key }) => {
     const now = this.board?.frame(frame)
     return !!now && (!key || !!this.board.page(now.file)?.node(key))
@@ -193,7 +234,8 @@ export class Studio {
     if (this.over && !this.isThere(this.over)) this.over = null
   }
 
-  // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on.
+  // sayPicked writes down which board is open and what is picked on it, for the AI's tools to work on. Another board is
+  // said at once, or an AI that asks in the same moment hears of the one before; picks wait a little.
   sayPicked() {
     const { board, bridge, project } = this
     if (!project) return
@@ -267,7 +309,9 @@ export class Studio {
     }
   }
 
+  // fail says what went wrong. The board shows what it holds, and nothing of a change that was half made.
   fail(error) {
+    this.board?.show(null)
     this.draw()
     if (error.kind === 'cancelled') return
     this.bridge.ui.toast({ title: error.message, lamp: 'red' }).catch(() => {})
@@ -324,8 +368,13 @@ export class Studio {
   // board had before, and the last one writes it. work gets a draft and what is picked (ready).
   adjust(title, work, { live = false, join = title } = {}) {
     const items = this.ready
-    if (live) return this.preview((draft) => work(draft, items))
-    return this.act(title, (draft) => work(draft, items), { join: `${join} ${items.map((item) => item.key)}` })
+    try {
+      if (live) return this.preview((draft) => work(draft, items))
+      return this.act(title, (draft) => work(draft, items), { join: `${join} ${items.map((item) => item.key)}` })
+    } catch (error) {
+      // While a control moves there is nothing to say: it may be on its way to something that goes.
+      return live ? this.preview(null) : this.fail(error)
+    }
   }
 
   // style changes how what is picked looks.
@@ -343,8 +392,8 @@ export class Studio {
 const clip = (words) => (words.length > 36 ? `${words.slice(0, 35).trimEnd()}…` : words)
 const isSame = (entry, target) => !entry.inline && entry.selector === target.selector && (entry.sheet.path ?? null) === (target.path ?? null)
 
-// editable says that a double click on an element edits its words.
-export const editable = ({ page, node }) => isText(page.text, node)
+// editable says that an element has words to edit: it is a text, or has them beside a drawing, as a button does.
+export const editable = ({ page, node }) => isText(page.text, node) || (wordsOf(page.text, node).length > 0 && !elements(node).some((kid) => texts(page.text, kid)))
 
 // tops are the elements picked in one frame, in their order, without those inside another of them.
 export function tops(items) {

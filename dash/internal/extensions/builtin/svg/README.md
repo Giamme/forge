@@ -12,7 +12,7 @@ Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows tho
 | Folder | What it is |
 |---|---|
 | `geo/` | Numbers, matrices, paths: their commands, booleans, curves through points, what a line covers. It knows nothing of drawings |
-| `doc/` | A drawing and what can become of it. `xml.js` reads the text, `drawing.js` gives its elements their keys and turns a change into edits of the text, `edit.js` is what a hand or an AI does. On it stand `check.js`, `tidy.js`, `family.js` (what a folder's drawings share), `export.js`, `tile.js` and `pack.js` (an app's icons), `run.js` (what a run changed). `library.js` and `takes.js` are the project's drawings and the results that are no files yet; what was done to them is the kit's `steps.js` |
+| `doc/` | A drawing and what can become of it. `xml.js` reads the text, `drawing.js` gives its elements their keys and turns a change into edits of the text, `edit.js` is what a hand or an AI does, `held.js` knows what must keep its own numbers meanwhile. On it stand `check.js`, `tidy.js`, `family.js` (what a folder's drawings share), `export.js`, `tile.js` and `pack.js` (an app's icons), `run.js` (what a run changed). `library.js` and `takes.js` are the project's drawings and the results that are no files yet; what was done to them is the kit's `steps.js` |
 | `trace/` | The tracer: a picture's pixels in, a drawing out |
 | `model/` | The small model. `room.js` is where it works, `writer.js` how it writes one token after the other, `text.js` what becomes a drawing of that, `door.js` how the page asks for it |
 | `view/` | What is seen. `studio.js` holds what is open and marked and is how everything acts; the gallery, the canvas, the ways to make a drawing and the panes stand beside it. What looks at pixels is here too (`picture.js`, `pixels.js`, `tile.js`), and the AI's tools use it |
@@ -32,6 +32,10 @@ What holds it together:
 - **Each act is one step**, in somebody's name, over as many files as it takes (`acts.js`, the kit's `steps.js`). There is one
   list for the project, and the editor, the gallery and the tools add to it. A person can take back everybody's steps, an
   AI only its own.
+- **An edit changes nothing else that is seen.** An element that a `<use>` draws again, or that is animated, keeps its
+  own numbers: what is done to where it is, is done to a `<g>` around it (`held.js`), and once it is deleted its copies
+  find it in the `<defs>`. What is painted, cut or dashed in a way that its numbers do not carry along takes a transform
+  (`tied` in `edit.js`). A group that says something its elements cannot say themselves stays one around them.
 - **A hand and an AI can be at the same drawing.** What the AI writes waits while a hand holds something (`Doc.hand`),
   and a field that is being typed in keeps its words (`typing` of the kit; `live` only where each key is written).
 - **On the wall a drawing is a picture**: an `<img>` runs and loads nothing. **On the canvas its elements stand in the
@@ -41,7 +45,11 @@ What holds it together:
 - **What takes long is not done on the page.** Checks, tidying and the tracer have workers of their own (`aside.js`,
   `tracing.js`), and an answer that comes too late is thrown away.
 - **What an engine drew is a result first** (`takes.js`), with what it was made from. It becomes a file when a person or
-  an AI puts it somewhere.
+  an AI puts it somewhere. A value of the store holds 1 MB and all of them 5 MB, for every project together: so the list of
+  the results is one value, the text and the picture of each are values of their own, and the oldest make room.
+- **What comes from outside goes through `bring.js`.** It reads old encodings and entities, takes out what runs (the app
+  refuses that, `bringsCode` in `kinds.go`, and `isCode` in `check.js` goes by the same), and lets one bad file keep no
+  other out.
 - **A tool never restyles by itself.** `draw` writes what it was given. Its answer says what sets the drawing apart from
   its folder and which tool mends that, so what an AI wanted is not lost.
 

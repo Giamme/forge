@@ -82,14 +82,16 @@ export function read(text) {
   return all
 }
 
-// write is the shortest attribute that says a transform; '' for none.
-export function write(m, digits = 3) {
+// write is the shortest attribute that says a transform; '' for none. reach is how far from 0 there is something in what
+// it is said of: that much further off, a size or a turn takes more decimals to leave it where it is.
+export function write(m, digits = 3, reach = 0) {
   if (isNone(m)) return ''
   const n = (v) => number(v, digits)
   const [a, b, c, d, e, f] = m
   // What stretches counts for the far end of a drawing: as many decimals as leave that where it is.
   const most = Math.max(Math.abs(a), Math.abs(b), Math.abs(c), Math.abs(d))
-  const s = (v) => number(v, Math.min(9, Math.max(0, Math.ceil(Math.log10(5000 / most)))))
+  const more = (far) => (far > 0 ? Math.ceil(Math.log10(far)) + digits - 1 : 0)
+  const s = (v) => number(v, Math.min(9, Math.max(0, Math.ceil(Math.log10(5000 / most)), more(reach))))
   const move = n(e) !== '0' || n(f) !== '0' ? `translate(${n(e)}${n(f) === '0' ? '' : ` ${n(f)}`})` : ''
   if (Math.abs(b) < TOLERANCE && Math.abs(c) < TOLERANCE) {
     const size = Math.abs(a - 1) < TOLERANCE && Math.abs(d - 1) < TOLERANCE ? '' : `scale(${s(a)}${s(a) === s(d) ? '' : ` ${s(d)}`})`
@@ -97,11 +99,12 @@ export function write(m, digits = 3) {
   }
   if (Math.abs(a - d) < TOLERANCE && Math.abs(b + c) < TOLERANCE && Math.abs(determinant(m) - 1) < 1e-7) {
     // A turn, about a point when it moves too.
-    const degrees = number((Math.atan2(b, a) * 180) / Math.PI, 2)
-    if (!move) return `rotate(${degrees})`
+    const angle = (Math.atan2(b, a) * 180) / Math.PI
+    const degrees = (far) => number(angle, Math.min(9, Math.max(2, more((far * Math.PI) / 180))))
+    if (!move) return `rotate(${degrees(reach)})`
     const k = 2 - 2 * a
     const [cx, cy] = [(e * (1 - a) - f * b) / k, (f * (1 - a) + e * b) / k]
-    return `rotate(${degrees} ${n(cx)} ${n(cy)})`
+    return `rotate(${degrees(Math.hypot(cx, cy) + reach)} ${n(cx)} ${n(cy)})`
   }
   return `matrix(${[a, b, c, d].map(s).join(' ')} ${n(e)} ${n(f)})`
 }

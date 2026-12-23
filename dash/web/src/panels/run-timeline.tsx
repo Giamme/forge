@@ -7,7 +7,7 @@ import { Tip } from '@/components/tooltip-button'
 import type { RunDetail } from '@/lib/forge'
 import { taskLook } from '@/lib/status'
 import { nowText, taskTime } from '@/lib/tasknow'
-import { duration, span } from '@/lib/time'
+import { duration, hourOf, span } from '@/lib/time'
 import { lanesOf, laneWords, spanOf, tickWords, ticksOf, type Bar, type BarKind, type Lane, type Span } from '@/lib/timeline'
 import { cn } from '@/lib/utils'
 
@@ -171,12 +171,10 @@ function LaneRow({ lane, now, picked, critical, share, ticks, line, onPick }: La
   )
 }
 
-const hour = (time: number) => new Date(time * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-
 function BarMark({ bar, share }: { bar: Bar; share: (time: number) => number }) {
   const from = share(bar.start)
   return (
-    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${hour(bar.start)} to ${bar.kind === 'now' ? 'now' : hour(bar.end)}`}>
+    <Tip label={`${bar.words} · ${duration(bar.end - bar.start)} · ${hourOf(bar.start)} to ${bar.kind === 'now' ? 'now' : hourOf(bar.end)}`}>
       <i
         data-bar={bar.kind}
         className={cn('absolute top-1/2 box-border h-3.5 min-w-[3px] -translate-y-1/2 rounded-[3px]', FILL[bar.kind])}

@@ -104,8 +104,8 @@ export function family(all) {
   return Object.keys(shared).length ? { many: known.length, shared } : null
 }
 
-// apart is what sets a drawing apart from its family, as check says what is wrong: [{id, lamp, say, nodes, fix}].
-export function apart(own, set) {
+// differs is what a drawing has another way than its family, as check says what is wrong: [{id, lamp, say, nodes, fix}].
+export function differs(own, set) {
   if (!own || !set) return []
   return Object.entries(set.shared).flatMap(([name, { value }]) => {
     if (own[name] === undefined || own[name] === value || (own[name] === 'none' && name !== 'lines')) return []
@@ -115,11 +115,27 @@ export function apart(own, set) {
   })
 }
 
+// SHAPE is how many times longer or flatter than the others' a page may be for the drawing to be meant as one of them.
+const SHAPE = 1.5
+const shapeOf = (size) => {
+  const [width, height] = size.split(' × ').map(Number)
+  return width / height
+}
+
+// apart is what sets a drawing apart from its family: nothing where they have no size in common, as in a folder of
+// anything, and nothing for one of another shape. The logo among a brand's marks is something else, and nobody has to make
+// a square of it.
+export function apart(own, set) {
+  if (!own || !set?.shared.size) return []
+  const by = shapeOf(own.size) / shapeOf(set.shared.size.value)
+  return by > SHAPE || by < 1 / SHAPE ? [] : differs(own, set)
+}
+
 // joined makes a drawing one of a family. One of another size is drawn anew in the family's: an icon gets the room around
 // it that icons have, and what is drawn fits into that with lines as wide as the others'.
 export function joined(draft, set) {
   const { size, lines } = set.shared
-  const mend = (name) => apart(traits(draft.drawing), set).find((one) => one.id === `set-${name}`)?.fix?.run(draft)
+  const mend = (name) => differs(traits(draft.drawing), set).find((one) => one.id === `set-${name}`)?.fix?.run(draft)
   mend('ends')
   mend('corners')
   if (!size || size.value === traits(draft.drawing).size) mend('lines')

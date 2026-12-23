@@ -366,7 +366,8 @@ class ExecutionTests(FixtureCase):
             'base': 'a' * 40, 'accepted': 'b' * 40,
             'merged': [{'id': 'page', 'at': F.MERGED['page']}, {'id': 'reader', 'at': F.MERGED['reader']}],
             'integrations': [{'name': F.INTEGRATE, 'at': 1760601800.0, 'verification_status': 'PASS',
-                              'final_review': F.INTEGRATE + '/final-review', 'ended': T0 + 1990}]})
+                              'final_review': F.INTEGRATE + '/final-review', 'ended': T0 + 1990,
+                              'state': None, 'branch': None, 'commit': None, 'conflicts': []}]})
         self.assertEqual(self.task(data, 'reader')['merged_at'], F.MERGED['reader'])
         self.assertIsNone(self.task(data, 'docs')['merged_at'])
         self.assertEqual(data['verification']['commit'], 'b' * 40)

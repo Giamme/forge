@@ -2,11 +2,12 @@
 // address shows on hover and can be copied); one click opens the item. Up and Down move between rows,
 // Enter opens, typing goes to the filter field. Groups fold. The width (200 to 420 px), the folds and
 // the scroll are kept per area. Ctrl B hides it; Home has none.
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type PointerEvent as ReactPointerEvent } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon, type IconName } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
@@ -14,18 +15,21 @@ import { extensionIcon } from '@/lib/extension-icons'
 import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
+import { useKeysHome } from '@/lib/keys-home'
 import { useRun, useRuns, useTopic } from '@/lib/live'
-import { PLAN_LOOKS, planHref, planTitle, useUnlistedPlans, type Plan } from '@/lib/plans'
+import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTag, runTitle } from '@/lib/runview'
+import { useSettled } from '@/lib/settled'
 import { SECTIONS, settingAddress, settingId, settingsNamed, TAB_SETTINGS, useSectionRead, type SettingName } from '@/lib/settings'
 import { RUN_STATES, runState, taskLook } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
-import { namesOf, useSaidTitles } from '@/lib/terminal-names'
-import { sessionOf, terminalLamp, type TerminalInfo, type TerminalList } from '@/lib/terminals'
-import { useNow } from '@/lib/time'
+import { namesOf } from '@/lib/terminal-names'
+import { sessionOf, terminalLamp, turnSeconds, type TerminalInfo, type TerminalList } from '@/lib/terminals'
+import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { TerminalEntries } from '@/panels/terminal-entries'
 import { zoomNow } from '@/theme/theme'
 import { format } from './address'
 import { AreaEmpty } from './AreaEmpty'
@@ -33,13 +37,14 @@ import { useWorkbench } from './context'
 import { useNarrow } from './narrow'
 import { shortcut } from './keys'
 import { AREA_BY_ID, PAGE_BY_ID, pageAddress, type AreaId } from './pages'
+import { PointMenu } from './PieceMenu'
 import { isExtensionPanel, useApps, usePanels } from './registry'
 import { useSideBlocks } from './side-blocks'
 import { NewTerminalKey } from './tile-chrome'
 import { NewWorkspaceKey } from './NewWorkspace'
-import { endSessionDrag, SESSION_DRAG_TYPE, startSessionDrag, type Tile } from './tiles'
+import { endSessionDrag, goneNames, SESSION_DRAG_TYPE, startSessionDrag, tileId, type Tile } from './tiles'
+import { pointOf, type Point } from './use-pieces'
 import type { WorkbenchStore } from './store'
-import type { TerminalViewDef } from './terminal-views'
 
 const MIN = 200
 const MAX = 420
@@ -224,9 +229,11 @@ function Resizer({ width, onDrag, onWidth }: { width: number; onDrag: (w: number
       aria-valuenow={width}
       tabIndex={0}
       onPointerDown={down}
+      onMouseDown={(event) => event.preventDefault()} // the keys stay where they are
       onPointerMove={move}
       onPointerUp={up}
       onPointerCancel={up}
+      onDoubleClick={() => onWidth(WIDTH)}
       onKeyDown={(event) => {
         if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
           event.preventDefault()
@@ -255,18 +262,23 @@ interface RowProps {
   onOpen?: () => void
   onDragStart?: (event: DragEvent<HTMLAnchorElement>) => void
   onDragEnd?: () => void
+  onContextMenu?: (event: MouseEvent<HTMLAnchorElement>) => void
 }
 
 // SideRow is one item: a link that goes to its address.
-export function SideRow({ href, label, about, current, lamp, lampLabel, icon, meta, metaLabel, alert, indent, onOpen, onDragStart, onDragEnd }: RowProps) {
+export function SideRow({ href, label, about, current, lamp, lampLabel, icon, meta, metaLabel, alert, indent, onOpen, onDragStart, onDragEnd, onContextMenu }: RowProps) {
   const store = useWorkbench()
+  const row = useRef<HTMLAnchorElement>(null)
+  useKeysHome(row)
   return (
     <a
+      ref={row}
       href={href}
       data-slot="side-row"
       draggable={onDragStart ? true : undefined}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
+      onContextMenu={onContextMenu}
       aria-current={current ? 'page' : undefined}
       data-current={current || undefined}
       title={[label, about, metaLabel].filter(Boolean).join('\n')}
@@ -424,8 +436,7 @@ function RunsList({ store, filter }: { store: WorkbenchStore; filter: string }) 
 function RunRow({ run, href, current, onOpen }: { run: RunSummary; href: string; current: boolean; onOpen?: () => void }) {
   const state = runState(run)
   const tag = runTag(run)
-  const lamp = state === 'planned' && tag?.alert ? PLAN_LOOKS.waiting.lamp : RUN_STATES[state].lamp
-  return <SideRow href={href} label={runTitle(run)} lamp={lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
+  return <SideRow href={href} label={runTitle(run)} lamp={RUN_STATES[state].lamp} lampLabel={RUN_STATES[state].word} current={current} meta={tag?.text} alert={tag?.alert} onOpen={onOpen} />
 }
 
 const planMatches = (plan: Plan, filter: string) => matches(filter, planTitle(plan), plan.repo ? repoName(plan.repo) : null, plan.key)
@@ -439,7 +450,9 @@ function PlanRow({ plan, store, current = false }: { plan: Plan; store: Workbenc
 function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const runs = useRuns()
   const unlisted = useUnlistedPlans().filter((plan) => planMatches(plan, filter))
+  const plans = usePlans()
   const chats = useChats()
+  const settled = useSettled(!runs.loading && !plans.loading && !chats.loading)
   const r = store.resolved
   const a = store.address()
   const planned = (runs.value?.runs ?? []).filter((run) => runState(run) === 'planned' && matches(filter, runTitle(run)))
@@ -448,7 +461,7 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
     <>
       <SideRow href="#/new/describe" label="A new goal" icon="plus" current={r?.page.id === 'new' && r.tab?.id === 'describe' && !a.query.plan} />
       <SideRow href="#/new/chat" label="Talk it through first" icon="chat" current={r?.page.id === 'new' && r.tab?.id === 'chat' && !a.query.chat} />
-      {planned.length + unlisted.length > 0 && (
+      {settled && planned.length + unlisted.length > 0 && (
         <SideGroup id="new.plans" title="Plans" count={planned.length + unlisted.length}>
           {unlisted.map((plan) => (
             <PlanRow key={plan.key} plan={plan} store={store} current={a.query.plan === plan.key} />
@@ -458,7 +471,7 @@ function NewList({ store, filter }: { store: WorkbenchStore; filter: string }) {
           ))}
         </SideGroup>
       )}
-      {talks.length > 0 && (
+      {settled && talks.length > 0 && (
         <SideGroup id="new.chats" title="Chats" count={talks.length}>
           {talks.map((c) => (
             <SideRow
@@ -524,17 +537,22 @@ function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps
 
 // TerminalsList (Z21): the tiles of this view, in their order: terminals, and the tasks of a run it
 // follows; the other sessions the app has; those that ended today. A click shows the tile, or goes to the
-// view that holds it, or tiles the terminal here; a session dragged onto the view tiles it where it lands.
+// view that holds it, or tiles the terminal here; a session dragged onto the view tiles it where it lands. A row
+// says how long its terminal has been at work, or waiting for the person.
 function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useTopic<TerminalList>('terminals')
-  const titles = useSaidTitles()
+  const now = useNow(30_000)
+  const [menu, setMenu] = useState<{ session: TerminalInfo; tile?: Tile; point: Point } | null>(null)
   const href = format(store.address())
   const here = store.tilesHere()
   const focused = store.activePanel()?.id
-  const fits = (t: TerminalInfo) => matches(filter, t.title, t.dir, t.harness, titles.get(t.id))
+  const fits = (t: TerminalInfo) => {
+    const { name, about, folder } = namesOf(t)
+    return matches(filter, name, about, folder, t.said, t.runs, t.title, t.dir)
+  }
   // A tile whose terminal is gone (ended elsewhere, or the app restarted) is still in the view.
   const inView = here
-    .map((tile, index) => ({ tile, meta: `tile ${index + 1}`, session: tile.terminal ? sessionOf(list, tile.terminal) : undefined }))
+    .map((tile) => ({ tile, session: tile.terminal ? sessionOf(list, tile.terminal) : undefined }))
     .filter(({ session, tile }) => (session ? fits(session) : matches(filter, tile.title)))
   const sessions = (list?.sessions ?? []).filter((t) => !here.some((tile) => tile.terminal === t.id) && fits(t))
   const other = sessions.filter((t) => t.running)
@@ -546,23 +564,28 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     event.dataTransfer.effectAllowed = 'copyMove'
   }
   // A view's name can be as long as a goal: it stands after what the session does, where it can be cut.
-  const row = (t: TerminalInfo, meta: string | undefined, tile?: Tile, view?: TerminalViewDef | null) => {
+  const row = (t: TerminalInfo, tile?: Tile) => {
     const lamp = terminalLamp(t)
-    const { name, about: does } = namesOf(t, titles.get(t.id))
-    const about = view ? `${does} · in ${view.name}` : does
+    const { name, about } = namesOf(t)
+    const view = tile ? null : store.viewHolding(t.id)
+    const turn = turnSeconds(t, now)
     return (
       <SideRow
         key={t.id}
         href={href}
         label={name}
-        about={about}
+        about={view ? `${about} · in ${view.name}` : about}
         lamp={lamp.state}
         lampLabel={lamp.word}
-        meta={meta}
+        meta={!t.running ? `exit ${t.exit_code ?? '?'}` : turn === null ? undefined : span(turn)}
         current={!!tile && tile.panel === focused}
         onOpen={() => (tile ? store.focusTile(tile.panel) : store.showSession(t))}
         onDragStart={drag(t)}
         onDragEnd={endSessionDrag}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setMenu({ session: t, tile, point: pointOf(event) })
+        }}
       />
     )
   }
@@ -571,30 +594,38 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
     <>
       <SideGroup id="terminals.view" title="In this view" count={inView.length}>
         {inView.length ? (
-          inView.map(({ tile, meta, session }) => {
-            if (session) return row(session, meta, tile)
+          inView.map(({ tile, session }) => {
+            if (session) return row(session, tile)
             const own = { href, label: tile.title, current: tile.panel === focused, onOpen: () => store.focusTile(tile.panel) }
-            return tile.task ? (
-              <TaskRow key={tile.panel} {...own} {...tile.task} meta={meta} />
-            ) : (
-              <SideRow key={tile.panel} {...own} lamp="off" lampLabel="gone" meta="gone" />
-            )
+            if (tile.task) return <TaskRow key={tile.panel} {...own} {...tile.task} />
+            const { name, about } = goneNames(tile.title, tile.launch)
+            return <SideRow key={tile.panel} {...own} label={name} about={about} lamp="off" lampLabel="gone" meta="gone" />
           })
         ) : (
-          <Say>No tile yet. New terminal, or drag a session here.</Say>
+          <Say>{filter ? 'No tile is named so.' : 'No tile yet.'}</Say>
         )}
       </SideGroup>
       {other.length > 0 && (
         <SideGroup id="terminals.other" title="Other sessions" count={other.length}>
-          {other.map((t) => row(t, undefined, undefined, store.viewHolding(t.id)))}
+          {other.map((t) => row(t))}
+          {!filter && <Say>A click shows a session. Drag one onto the view to tile it there.</Say>}
         </SideGroup>
       )}
       {ended.length > 0 && (
         <SideGroup id="terminals.ended" title="Ended today" count={ended.length}>
-          {ended.map((t) => row(t, t.exit_code !== undefined ? `exit ${t.exit_code}` : undefined))}
+          {ended.map((t) => row(t))}
         </SideGroup>
       )}
-      <Say>Drag a session onto the view to tile it. A click shows it.</Say>
+      {menu && (
+        <PointMenu point={menu.point} onClose={() => setMenu(null)}>
+          {menu.tile && (
+            <DropdownMenuItem disabled={store.locked()} onClick={() => store.api?.getPanel(menu.tile!.panel)?.api.close()}>
+              Take it off this view
+            </DropdownMenuItem>
+          )}
+          <TerminalEntries session={menu.session} onEnded={() => store.tileEnded(tileId(menu.session.id))} />
+        </PointMenu>
+      )}
     </>
   )
 }
@@ -716,7 +747,7 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
   )
 }
 
-const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', consent: 'asks', changed: 'asks again', problems: 'problems' }
+const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', consent: 'asks', changed: 'asks again', problems: 'problems', replaced: 'stands back' }
 
 function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useInstalledExtensions()
@@ -759,6 +790,7 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
       )}
       <SideGroup id="extensions.more" title="Get more">
         <SideRow href="#/extensions/manage?get=index" label="From the index" icon="search" current={get === 'index'} />
+        <SideRow href="#/extensions/manage?get=from" label="From a repository" icon="branch" current={get === 'from'} />
         <SideRow href="#/extensions/manage?get=new" label="New extension" icon="plus" current={get === 'new'} />
       </SideGroup>
     </>

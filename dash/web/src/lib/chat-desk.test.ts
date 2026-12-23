@@ -57,6 +57,18 @@ describe('a message', () => {
     expect(deskAt(HERE)).toMatchObject({ text: '', attached: [], sending: null, chat: 'c1' })
   })
 
+  it('says with each thing which of its pictures shows it, as far as they go', async () => {
+    const fetch = stubFetch({ 'POST /app/chats': CHAT })
+    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 4, height: 4, close: () => {} }))
+    const image = new Blob(['x'], { type: 'image/png' })
+    changeDesk(HERE, { pictures: [1, 2].map((id) => ({ id, name: `${id}.png`, url: 'data:image/png;base64,AA==' })) })
+    attachTo(HERE, [{ ...item('a', 'The home page'), image }, item('b', 'An issue'), { ...item('c'), image }, { ...item('d', 'One too many'), image }])
+    await sendFrom(HERE, { text: 'Look at these', to: null, model: 'opus:high', project: '/src/api' })
+    const body = JSON.parse(String(fetch.mock.calls[0][1]?.body)) as { context: { text?: string }[]; pictures: unknown[] }
+    expect(body.context.map(({ text }) => text)).toEqual(['picture-3 shows it.\nThe home page', 'An issue', 'picture-4 shows it.', 'One too many'])
+    expect(body.pictures).toHaveLength(4)
+  })
+
   it('that does not go out is back on the desk, with the reason', async () => {
     stubFetch({ 'POST /app/chats': () => new Response(JSON.stringify({ error: 'no model answers' }), { status: 503 }) })
     attachTo(HERE, [item('a', 'It fails on Safari')])

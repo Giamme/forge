@@ -1,13 +1,14 @@
 // points.js: the points of the shape that is picked, and their handles: what the points tool shows and takes hold of. A
 // shape stays what it is until a point of it moves another way than it can say; then it becomes a path.
 import { nothing, svg } from '../~kit/html.js'
-import { asPath } from '../doc/edit.js'
+import { asPath, remove } from '../doc/edit.js'
 import { insideOf, isShape, kindOf, pathOf } from '../doc/measure.js'
 import { decimalsOf } from '../doc/decimals.js'
+import { cubic } from '../geo/fit.js'
 import { apply, invert } from '../geo/matrix.js'
 import { number } from '../geo/number.js'
 import { join, near, runs, split, write } from '../geo/path.js'
-import { along, placesOf, spotAt, straight } from './snaps.js'
+import { along, lined, placesOf, spotAt, straight } from './snaps.js'
 
 const REACH = 7 // px around a point where it is taken hold of
 const SIDE = 6 // px beside a side where it is
@@ -49,12 +50,44 @@ export function neighbours({ closed, points }, at) {
   return [at > 0 ? points[at - 1] : closed ? points[n - 1] : null, at < n - 1 ? points[at + 1] : closed ? points[0] : null]
 }
 
-// without is a path less some of its points; what stood on either side is joined, with the handles it had.
+// without is a path less some of its points. What stood on either side is joined: with the handles it had, or as the way
+// went, where it went smoothly through the points that go.
 export function without(all, ids) {
   return all
-    .map((run, r) => ({ ...run, points: run.points.filter((_, at) => !ids.has(`${r}.${at}`)) }))
+    .map((run, r) => {
+      const goes = (at) => ids.has(`${r}.${at}`)
+      const n = run.points.length
+      const stay = run.points.map((_, at) => at).filter((at) => !goes(at))
+      const points = stay.map((at) => ({ ...run.points[at] }))
+      if (points.length > 1)
+        stay.forEach((at, i) => {
+          const gap = (stay[(i + 1) % stay.length] - at + n) % n
+          if (gap < 2 || (!run.closed && i === stay.length - 1)) return
+          const way = Array.from({ length: gap + 1 }, (_, k) => run.points[(at + k) % n])
+          const ends = way.slice(1, -1).every(smoothAt) && asOne(way)
+          if (ends) [points[i].out, points[(i + 1) % points.length].in] = ends
+        })
+      return { ...run, points }
+    })
     .filter((run) => run.points.length > 1)
     .map((run) => (run.closed && run.points.length < 3 && !run.points.some((p) => p.in || p.out) ? { ...run, closed: false } : run))
+}
+
+// asOne is the way through some points as one curve: its two handles.
+const PLACES = 8 // of each side that the curve is fitted to
+function asOne(way) {
+  const places = [[way[0].x, way[0].y]]
+  for (const [i, b] of way.slice(1).entries()) {
+    const a = way[i]
+    const side = [[a.x, a.y], a.out ?? [a.x, a.y], b.in ?? [b.x, b.y], [b.x, b.y]]
+    for (let k = 1; k <= PLACES; k++) places.push(k < PLACES ? split(...side, k / PLACES)[0][2] : side[3])
+  }
+  const towards = (from, to) => {
+    const long = Math.hypot(to[0] - from[0], to[1] - from[1]) || 1
+    return [(to[0] - from[0]) / long, (to[1] - from[1]) / long]
+  }
+  const [first, last] = [places[0], places.at(-1)]
+  return cubic(places, towards(first, way[0].out ?? places[1]), towards(last, way.at(-1).in ?? places.at(-2)))?.c.slice(1, 3)
 }
 
 // put writes runs into a shape: as its points or its two ends where it is one of straight sides and they say it all,
@@ -157,7 +190,7 @@ export class Points {
     const world = this.canvas.stage.world(event)
     const p = apply(back, [world.x, world.y])
     for (const [r, run] of shape.runs.entries()) {
-      const found = near(join([run]), p)
+      const found = near(join([run], { plain: true }), p)
       if (!found) continue
       const [px, py] = this.screen(shape, found.point)
       const away = Math.hypot(px - x, py - y)
@@ -190,8 +223,7 @@ export class Points {
     const found = this.at(event)
     if (!found) {
       const key = canvas.item(event, { deep: true })
-      if (key && key !== studio.picked[0] && isShape(studio.doc.drawing.get(key))) return studio.pick([key])
-      return this.marquee(event)
+      return this.marquee(event, key !== studio.picked[0] && isShape(studio.doc.drawing.get(key) ?? { name: '' }) ? key : null)
     }
     if (studio.readOnly) return undefined
     if (found.side !== undefined) return this.bend(event, found)
@@ -280,7 +312,7 @@ export class Points {
   // straight one bends too. A click puts a point there.
   bend(event, { run, side, t, x, y }) {
     const { canvas } = this
-    const { m } = this.shape(this.studio.doc.drawing)
+    const { key, m } = this.shape(this.studio.doc.drawing)
     const held = this.hold('Bend a side')
     const back = invert([...m.slice(0, 4), 0, 0])
     const { points } = held.from[run]
@@ -290,11 +322,15 @@ export class Points {
     // How much each handle has a say in where the curve is at t.
     const [w1, w2] = [3 * (1 - t) ** 2 * t, 3 * (1 - t) * t * t]
     const both = w1 * w1 + w2 * w2 || 1
+    const [[ax, ay], [bx, by]] = [a, b].map((p) => apply(m, [p.x, p.y]))
+    const box = { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(ax - bx), height: Math.abs(ay - by) }
+    const places = curved ? [] : placesOf(canvas, [key])
     canvas.drag(event, {
       click: () => this.add({ run, side, t }),
-      move: ({ x: dx, y: dy, shift }) => {
-        const by = shift ? straight({ x: 0, y: 0 }, { x: dx, y: dy }) : { x: dx, y: dy }
-        const [ex, ey] = apply(back, [by.x, by.y])
+      move: ({ x: dx, y: dy, shift, free }) => {
+        const far = shift ? straight({ x: 0, y: 0 }, { x: dx, y: dy }) : { x: dx, y: dy }
+        const got = curved || shift ? { x: 0, y: 0, lines: [] } : lined(canvas, { ...box, x: box.x + far.x, y: box.y + far.y }, places, { free, from: box })
+        const [ex, ey] = apply(back, [far.x + got.x, far.y + got.y])
         const third = (p, q) => [p.x + (q.x - p.x) / 3, p.y + (q.y - p.y) / 3]
         held.show(
           held.from.map((one, r) => {
@@ -311,7 +347,7 @@ export class Points {
               }),
             }
           }),
-          { lines: [], at: [x + ex, y + ey] },
+          { lines: got.lines, at: [x + ex, y + ey] },
         )
       },
       drop: held.drop,
@@ -340,12 +376,17 @@ export class Points {
     this.pick([`${run}.${side + 1}`])
   }
 
-  marquee(event) {
+  // marquee picks the points in a rectangle. A click without one goes on to another shape, where there is one.
+  marquee(event, other = null) {
     const { canvas } = this
     const shape = this.shape(this.studio.doc.drawing)
     const had = event.shiftKey ? [...this.on] : []
     canvas.drag(event, {
-      click: () => (this.on.size && shape ? this.pick([]) : event.shiftKey || this.studio.use('select')),
+      click: () => {
+        if (other) this.studio.pick([other])
+        else if (this.on.size && shape) this.pick([])
+        else if (!event.shiftKey) this.studio.use('select')
+      },
       move: ({ start, to }) => {
         const box = { x: Math.min(start.x, to.x), y: Math.min(start.y, to.y), width: Math.abs(to.x - start.x), height: Math.abs(to.y - start.y) }
         const ids = []
@@ -384,7 +425,7 @@ export class Points {
     const { runs: next = all, on } = work(all) ?? {}
     const draft = studio.doc.draft()
     if (next.length) put(draft, key, next)
-    else draft.do((change, drawing) => change.remove(drawing.get(key)))
+    else remove(draft, [key])
     if (on) this.on = new Set(on)
     studio.commit(draft, title, next.length ? {} : { pick: [] })
   }

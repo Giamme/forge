@@ -57,7 +57,7 @@ describe('the goal of a run', () => {
 describe('what goes with a message', () => {
   it('says where a frame and its tokens are', () => {
     expect(aboutFrame(shop, shop.frame('home'))).toBe(
-      'A frame of the design board "Shop", which the picture shows. Home: design/boards/shop/frames/home.html (390 × 844), The first screen\nThe colours, type and spacing it uses are in design/boards/shop/tokens.css.',
+      'A frame of the design board "Shop". Home: design/boards/shop/frames/home.html (390 × 844), The first screen\nThe colours, type and spacing it uses are in design/boards/shop/tokens.css.',
     )
   })
 

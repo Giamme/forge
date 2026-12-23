@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from '@/App'
 import { commandsOf, parseChord, problemsOf, syncContributions } from '@/lib/extension-contributions'
 import { syncPanels, type Extension } from '@/lib/extensions'
+import { faceOf } from '@/lib/panel-face'
 import { PrefsStore } from '@/lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { BackgroundFrames } from './BackgroundFrames'
+import { BackgroundFrames, ProbeFrames } from './BackgroundFrames'
 import { registry } from './registry'
 import { PANELS_VERSION } from './saved-layouts'
 
@@ -98,6 +99,17 @@ describe('an extension’s palette commands', () => {
     expect(second.commands.map((c) => [c.id, c.keys])).toEqual([['ext:ci:jobs', undefined]])
     expect(second.problems).toEqual([{ command: 'Jobs', keys: 'Shift+Alt+G', problem: 'Alt Shift G is GitHub’s already' }])
     expect(commandsOf(extension({ state: 'off', frame: undefined }), new Map()).commands).toEqual([])
+  })
+
+  it('have the icon of the panel they open, or else the extension’s', () => {
+    const e = extension()
+    const icons = (app: string | undefined, panel: string | undefined) => {
+      const panels = e.manifest!.panels!.map((p) => ({ ...p, icon: panel }))
+      return commandsOf({ ...e, manifest: { ...e.manifest!, panels, app: app ? { title: 'GitHub', icon: app, open: 'prs' } : undefined } }, new Map()).commands.map((c) => c.icon)
+    }
+    expect(icons('chat', 'map')).toEqual(['map', 'chat']) // it opens a panel; it acts
+    expect(icons('chat', undefined)).toEqual(['chat', 'chat'])
+    expect(icons(undefined, undefined)).toEqual(['blocks', 'blocks'])
   })
 
   it('show in Ctrl K and run on their key while the extension is on; its layout is a workspace', async () => {
@@ -198,6 +210,54 @@ describe('an extension’s background page', () => {
 
     h.event('extensions', { dir: '/x', extensions: [extension({ state: 'off', frame: undefined }, { background: 'watch.html' })] })
     await waitFor(() => expect(document.querySelector('[data-slot="extension-background"]')).toBeNull())
+  })
+
+  it('is loaded anew by a check of the extension, with its other pages, which have panels of their own', async () => {
+    const entry = extension({}, { background: 'watch.html', pieces: [{ id: 'due', slot: 'run.section', kind: 'section', title: 'Due', page: 'due.html' }] })
+    const h = await renderPanel(
+      <>
+        <BackgroundFrames />
+        <ProbeFrames />
+      </>,
+      { routes: { 'POST /app/extensions/report': {} } },
+    )
+    h.event('extensions-probe', { last: 4 })
+    h.event('background-runner', { on: true })
+    h.event('extensions', { dir: '/x', extensions: [entry] })
+    const before = await screen.findByTitle('GitHub, background')
+    h.event('extensions-probe', { last: 5, key: 'user:github', seconds: 6 })
+    const checked = await waitFor(() => {
+      const found = [...document.querySelectorAll<HTMLIFrameElement>('[data-slot="extension-probe"]')]
+      expect(found.map((f) => f.getAttribute('src'))).toEqual([...(entry.manifest?.panels ?? []).map((p) => `/ext/github/KEY/${p.page}`), '/ext/github/KEY/due.html'])
+      return found
+    })
+    expect(screen.getByTitle('GitHub, background')).not.toBe(before)
+
+    // A panel's page has a panel nobody sees: what it says of it is taken, and shows nowhere.
+    const target = checked[0].contentWindow!
+    const posted = vi.spyOn(target, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'p1' }, source: target })))
+    const port = (posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]])[2][0]
+    const replies: Record<string, unknown>[] = []
+    port.onmessage = (event) => replies.push(event.data as never)
+    const say = (id: number, method: string, params: unknown = {}) => port.postMessage({ jsonrpc: '2.0', id, method, params })
+    say(1, 'panel.set', { title: 'Two' })
+    say(2, 'state.set', { state: { open: 3 } })
+    say(3, 'state.get')
+    await vi.waitFor(() => expect(replies).toHaveLength(3))
+    expect(replies).toMatchObject([{ result: {} }, { result: {} }, { result: { state: { open: 3 } } }])
+    expect(faceOf('ext.github.prs')).toBeUndefined()
+    port.close()
+
+    // A piece's page gets no hello, and says why when it does not start.
+    const piece = checked.at(-1)!.contentWindow!
+    const silent = vi.spyOn(piece, 'postMessage')
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'p2' }, source: piece })))
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'broken', message: 'a mistake', where: 'due.js:1', stopped: true }, source: piece })))
+    expect(silent).not.toHaveBeenCalled()
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
+      { key: 'user:github', method: 'due.html', kind: 'stopped', problem: 'due.js:1: a mistake' },
+    ])
   })
 
   it('stops in a page that is no longer the runner', async () => {

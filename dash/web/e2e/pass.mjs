@@ -9,7 +9,8 @@
 // installed Google Chrome, through Playwright's `chrome` channel), PYTHON another Python,
 // FORGE_DASH_E2E_PAGES the pages to visit and FORGE_DASH_E2E_THEMES the themes (all of each by
 // default), comma-separated, and FORGE_DASH_E2E_SHOTS a folder for a picture of each page, to set
-// beside its board. The pass keeps everything it makes in one temporary folder: its HOME, its
+// beside its board. FORGE_DASH_E2E_SLOW is how many times slower the page runs: with 4 to 6 it shows here what
+// only GitHub's machines show else. The pass keeps everything it makes in one temporary folder: its HOME, its
 // XDG folders and its demo runs.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync, chmodSync } from 'node:fs'
@@ -18,7 +19,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
-import { still } from './hands.mjs'
+import { desk as deskPart } from './desk.mjs'
+import { oneStepBehind, still, until } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -151,6 +153,8 @@ const browser = await chromium.launch({
 // Wide enough that no dock hides a tab behind its overflow menu.
 const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
 page.setDefaultTimeout(30_000)
+const slow = Number(process.env.FORGE_DASH_E2E_SLOW || 1)
+if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow })
 // The page's errors, each with when it came and the address the page was at.
 const pageErrors = []
 const erred = (text) => pageErrors.push(`${text} (after ${((Date.now() - started) / 1000).toFixed(1)}s, at ${page.url().split('#')[1] ?? 'no address'})`)
@@ -162,6 +166,14 @@ page.on('console', (message) => {
   if (/\/api\/projects\/[0-9a-f]+\/triage/.test(where)) return
   erred(`console error: ${message.text().slice(0, 300)} ${where}`)
 })
+// What the page asked for and has no answer to yet: a step that saw too little on a slow machine says so.
+const asked = new Map()
+page.on('request', (request) => asked.set(request, Date.now()))
+for (const over of ['requestfinished', 'requestfailed']) page.on(over, (request) => asked.delete(request))
+const waitsFor = () => {
+  const late = [...asked].map(([request, at]) => `${new URL(request.url()).pathname} (${((Date.now() - at) / 1000).toFixed(1)} s)`)
+  return late.length ? `; still waits for ${late.join(', ')}` : ''
+}
 // What the app said with each answer that is an error of its own: the console tells only its number.
 const refusals = []
 page.on('response', (response) => {
@@ -471,12 +483,14 @@ try {
   // --- A confirm dialog: a handoff note, shown as the command it runs, then cancelled. ---
   step('opening a confirm dialog')
   await page.getByRole('tab', { name: 'Controls' }).click()
-  await page.getByRole('button', { name: 'Handoff', exact: true }).click()
-  await page.getByPlaceholder('What the next session should know').fill('A note from the end-to-end pass')
+  const noteField = page.getByPlaceholder('What the next session should know')
+  await page.getByText('Notes for the next session', { exact: true }).waitFor()
+  if (!(await noteField.isVisible())) await page.getByText('Notes for the next session', { exact: true }).click()
+  await noteField.fill('A note from the end-to-end pass')
   const addNote = page.getByRole('button', { name: 'Add note' })
   await addNote.click()
   const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
-  await dialog.waitFor()
+  await dialog.locator('[data-slot=command-line]').first().waitFor()
   const said = await dialog.textContent()
   if (!said.includes('Leave this note for the next session?') || !said.includes('handoff note')) fail(`the dialog says: ${said.slice(0, 300)}`)
   await axeCheck('the confirm dialog')
@@ -576,6 +590,9 @@ try {
   await page.evaluate(async (ids) => {
     for (const id of ids) await fetch(`/app/terminals/${id}`, { method: 'DELETE', headers: { Accept: 'application/json', 'Content-Type': 'application/json' } })
   }, opened.ids ?? [])
+
+  // --- The desk and its keys: tiles, the palette's dialogs, a locked page, the drawer, an empty workspace. ---
+  await deskPart(page, { step, fail, go, drawn, run: picked.key })
 
   // --- A ready workspace, made from its picture, renamed, pinned to the bar, opened from it (Z24, Z25). ---
   step('a ready workspace, renamed and pinned to the bar')
@@ -680,8 +697,12 @@ try {
       const undo = page.getByRole('menuitem', { name: /^Undo: / })
       await undo.waitFor()
       const label = (await undo.textContent()).trim()
+      // The menu moves the focus in the frame after a key: on a machine that draws none for a while, twenty keys would go
+      // by before the first of them shows.
+      await drawn()
       for (let i = 0; i < 20 && !(await page.evaluate(() => /^Undo: /.test(document.activeElement?.textContent?.trim() ?? ''))); i++) {
         await page.keyboard.press('ArrowDown')
+        await drawn()
       }
       await page.keyboard.press('Enter')
       await pause(400)
@@ -730,9 +751,13 @@ try {
 
   // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
   step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')
-  await go(`#/runs/${picked.key}/changes`)
+  const diffAt = `#/runs/${picked.key}/changes${task ? `?task=${task}` : ''}`
+  await go(diffAt)
   const diffBox = '[data-slot=diff] [role=region]'
-  await page.waitForSelector(diffBox, { timeout: 10_000 }).catch(() => fail('the diff did not show'))
+  await page.waitForSelector(diffBox, { timeout: 10_000 }).catch(async () => {
+    const says = await page.evaluate(() => [...document.querySelectorAll('[data-slot=diff]')].map((panel) => panel.innerText.replace(/\s+/g, ' ').slice(0, 300)).join(' | '))
+    fail(`the diff did not show at ${new URL(page.url()).hash}, which says “${says}”${waitsFor()}`)
+  })
   const scrolled = await page.evaluate((s) => {
     const el = document.querySelector(s)
     if (el) el.scrollTop = 180
@@ -740,10 +765,10 @@ try {
   }, diffBox)
   if (scrolled < 100) fail(`the diff scrolls no further than ${scrolled}`)
   const otherRun = runs.find((r) => r.key !== picked.key)
-  for (const away of [`#/runs/${picked.key}/tasks`, ...(otherRun ? [`#/runs/${otherRun.key}/changes`] : []), '#/home']) {
+  for (const away of [diffAt.replace('/changes', '/tasks'), ...(otherRun ? [`#/runs/${otherRun.key}/changes`] : []), '#/home']) {
     await pause(150) // the page hears that the diff was scrolled
     await go(away)
-    await go(`#/runs/${picked.key}/changes`)
+    await go(diffAt)
     const back = await page
       .waitForFunction(([s, top]) => Math.abs((document.querySelector(s)?.scrollTop ?? 0) - top) <= 1, [diffBox, scrolled], { timeout: 5000 })
       .then(() => true, () => false)
@@ -812,13 +837,39 @@ try {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await showRun()
   const reduced = await looping()
+  const behind = [await oneStepBehind(page, '[data-slot=page-header] *')]
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await put('app.motion', 'less')
   await showRun()
   const less = await looping()
-  await put('app.motion', 'system')
+  behind.push(await oneStepBehind(page, '[data-slot=page-header] *'))
   step(`animations that keep going: ${moving}; with reduced motion ${reduced}; with Less motion ${less}`)
   if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
+  if (behind.some(Boolean)) fail(`with less motion what is set shows one step late: in ${behind[0]} parts of the page (the system's), ${behind[1]} (the app's)`)
+  // The 3D map reads the page's colours: what is done is green there, with less motion too.
+  const green = async () => {
+    const picture = await page.locator('[data-slot=stage]').screenshot()
+    return page.evaluate(async (src) => {
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      const ink = new OffscreenCanvas(image.width, image.height).getContext('2d')
+      ink.drawImage(image, 0, 0)
+      const { data } = ink.getImageData(0, 0, image.width, image.height)
+      let count = 0
+      for (let i = 0; i < data.length; i += 4) if (data[i + 1] > data[i] + 25 && data[i + 1] > data[i + 2] + 15) count++
+      return count
+    }, `data:image/png;base64,${picture.toString('base64')}`)
+  }
+  await page.getByRole('tab', { name: 'Map', exact: true }).click()
+  await page.waitForSelector('[data-slot=stage] canvas')
+  const lit = await until(async () => {
+    const seen = await green()
+    return seen > 1000 && seen
+  }, 150)
+  if (lit) step(`the 3D map has its colours with Less motion: ${lit} points of it are green`)
+  else fail(`the 3D map has no colours with Less motion: ${await green()} points of it are green`)
+  await put('app.motion', 'system')
 
   // --- A setting by its name: the sidebar's filter leads to it. A theme being made. ---
   step('a setting found by another word for it, and the theme editor')

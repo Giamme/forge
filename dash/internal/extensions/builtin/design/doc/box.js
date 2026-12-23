@@ -10,7 +10,7 @@ const AXES = {
 }
 // What of the browser's style is held.
 const HELD = `position display float direction boxSizing width height minWidth minHeight maxWidth maxHeight left top right bottom
-  flexGrow flexShrink flexBasis alignSelf justifySelf marginLeft marginTop
+  flexGrow flexShrink flexBasis alignSelf justifySelf marginLeft marginRight marginTop marginBottom
   paddingLeft paddingRight paddingTop paddingBottom borderLeftWidth borderRightWidth borderTopWidth borderBottomWidth`.split(/\s+/)
 
 const px = (n) => `${Math.round(n * 100) / 100}px`
@@ -170,7 +170,8 @@ export function resize(draft, held, to, target = null) {
 }
 
 // lift takes an element out of the flow, as large as it is; settle then has it stand where it should, once
-// the frame has drawn it: only a drawn page knows what a free element's place is counted from.
+// the frame has drawn it: only a drawn page knows what a free element's place is counted from. whole has the
+// pixels it stands at be whole.
 export function lift(draft, held) {
   write(draft, held, {
     position: 'absolute',
@@ -181,9 +182,26 @@ export function lift(draft, held) {
     height: sizing(held, 'y').mode === 'fixed' ? px(inner(held, 'y', held.box.height)) : null,
   })
 }
-export function settle(draft, view, key, to) {
-  const { style, box, rules } = hold(view, key)
-  setStyle(draft, view, key, { left: px(Math.round(num(style.left) + to.x - box.x)), top: px(Math.round(num(style.top) + to.y - box.y)) }, null, rules)
+export function settle(draft, view, key, to, { whole = false } = {}) {
+  const held = hold(view, key)
+  if (!held.box || !to) return
+  const by = (axis) => {
+    const now = num(held.style[AXES[axis].near])
+    const far = to[axis] - held.box[axis]
+    return whole ? Math.round(now + far) - now : far
+  }
+  shift(draft, held, { x: by('x'), y: by('y') })
+}
+
+// corner is where the place of a free element is counted from: the nearest box around it that holds such, or
+// the frame.
+export function corner(view, key) {
+  for (let node = view.page.node(key)?.parent; node?.type === 'element'; node = node.parent) {
+    const style = view.style(node.key)
+    const box = style && (style.position !== 'static' || !/^(none)?$/.test(style.transform ?? '')) && view.box(node.key)
+    if (box) return { x: box.x + num(style.borderLeftWidth), y: box.y + num(style.borderTopWidth) }
+  }
+  return { x: 0, y: 0 }
 }
 
 // drop puts a free element back in the flow.

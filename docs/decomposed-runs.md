@@ -247,7 +247,12 @@ When it ends, `run` prints each task's status, what it accepted or leaves for yo
 the reports are. A run of one task prints both reports as well, as a solo run does: what the
 implementer built, chose and left open, and what the reviewer found and repaired.
 
-`integrate` refuses without `--approved`, and refuses on a dirty working tree.
+`integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
+`integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:
+`conflict`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it takes in
+(`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files. The one that
+merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
+commit in `accepted.integration`.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:
 see [Splitting a task into subtasks](#splitting-a-task-into-subtasks). `--max-parallel` bounds the
 whole run, subtasks included.
@@ -388,7 +393,8 @@ forge control pin <plan-dir> <task> sol:high:codex        # the model the next f
 forge control unpin <plan-dir> <task>
 ```
 
-And to steer the scheduler itself (each needs a live run, exit 3 otherwise):
+And to steer the scheduler itself. `retry` and `accept` also work once the run stopped, as above; the others need a
+live run and exit 3 without one:
 
 ```bash
 forge control drain <plan-dir>                    # start nothing new; running tasks finish, the run waits for resume
@@ -406,6 +412,9 @@ To tell an implementer something, queue a message for the task's next attempt (n
 forge control steer <plan-dir> docs "keep the old function name; callers outside this repo use it"
 forge control steer <plan-dir> docs --file note.md     # or --file - for stdin; 1 to 8000 characters
 ```
+
+A retry can carry the message with it: `forge control retry <plan-dir> docs --steer "keep the old name"`
+(or `--steer-file FILE`, `-` for stdin).
 
 A message starts nothing. It waits in `tasks/<id>/steer.jsonl` until the task's next implementer
 attempt starts, whatever starts it (the run's own retry, `forge control retry`, a resume), and goes
@@ -435,8 +444,8 @@ first steered attempt on unless given `--include-steered`. forge-ui's leaderboar
 
 A stop skips verification and exits 130, unless every task had merged by then, and a drain
 with nothing left to start lets the run end as usual: both act on work still to do.
-`retry` and `add` only queue a request in `control.requests/`; the scheduler applies or refuses
-it at its next pass and logs the outcome in `control.log` under the same request id (`forge
+On a live run `retry` and `add` only queue a request in `control.requests/`; the scheduler applies or
+refuses it at its next pass and logs the outcome in `control.log` under the same request id (`forge
 control show` lists the log). A retry is prepared exactly as `forge-parallel.sh retry` prepares one,
 so a task the policy stopped needs `--dwarf`; it spends no automatic retry budget. An added row
 may depend only on tasks the run already knows. Neither outlives the run that was live when it
@@ -445,7 +454,19 @@ was queued, and both are refused once the run is stopping.
 needs. It takes a `FAIL`, `UNKNOWN` or `NEEDS_DECISION` task that is neither running nor queued,
 with `--reason` and `--approved`: the findings become known issues, the task merges, and the tasks
 waiting on it start in the same run. `control.log` records who asked (`--actor`) and why, and
-`tasks/<id>/accepted.by` the same. With no live run it is refused and names the plain `accept`.
+`tasks/<id>/accepted.by` the same.
+
+With no run live, `retry` and `accept` act at once instead: `retry` prepares the task as
+`forge-parallel.sh retry --no-dispatch` does (with `--answer`, `--dwarf` or a decision too), `accept`
+merges the work as `forge-parallel.sh accept` does, and `control.log` has one line with `live` false.
+Neither starts a model. `forge handoff resume <plan-dir>` then goes on with the run, with the flags it
+had, so a run that stopped on one task is brought to its end with two commands:
+
+```bash
+forge control retry <plan-dir> docs --dwarf sol:high
+forge handoff resume <plan-dir>
+```
+
 A forge command the plan lock refuses says which command holds it (pid and since when), and on a
 live run which `forge control` command to use instead.
 
@@ -703,7 +724,9 @@ bash scripts/forge-parallel.sh next "$PLAN"   # the new plan dir is <first plan 
 
 `next` refuses unless every task of `$PLAN` is `MERGED`. The new plan starts from `$PLAN`'s
 integration branch (as `plan --after` does), takes its pools, options and limits, and is planned
-by the same planner (`--planner SPEC` names another) from the code as it now is. It stops at the
+by the same planner (`--planner SPEC` names another) from the code as it now is: a checkout of that
+branch, whether or not the work is in yours yet. A stage whose planning failed is planned again by
+the same command. `forge run next "$PLAN"` does the same from outside a session. It stops at the
 table: each plan of a chain is approved on its own, then run. `integrate --approved` on the
 last plan brings the whole chain.
 

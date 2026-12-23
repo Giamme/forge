@@ -98,6 +98,7 @@ const PLACES: [SlotName, string, Place][] = [
 const SECTIONS: [SlotName, string, Place][] = [
   ['run.sections', 'the Inspector', { ui: <InspectorPanel />, about: RUN, values: { ...picked(), 'inspector.tab': 'run' }, send: run }],
   ['run.sections', 'Selected run', { ui: <SelectedRunPanel />, about: RUN, values: picked(), send: run }],
+  ['run.sections', 'Task, while none is picked', { ui: <TaskControlsPanel />, about: RUN, values: picked(), send: (h) => h.send('run:k1', runDetail({ tasks: [task()] })) }],
   ['project.sections', 'a project’s Runs tab', { ui: <ProjectRunsPanel />, about: { project: ROOT }, send: runs }],
 ]
 

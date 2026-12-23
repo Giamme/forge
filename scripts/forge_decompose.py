@@ -758,7 +758,9 @@ def next_stage(plan, new=None) -> Path:
     first = Path(chain['first']) if isinstance(chain.get('first'), str) and chain['first'] else plan
     stage = (chain['stage'] if type(chain.get('stage')) is int else 1) + 1
     target = Path(new).resolve() if new else first.with_name('%s-%d' % (first.name, stage))
-    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+    # One that was made for this very stage and has no plan yet is taken up again: its planning failed, or did not begin.
+    here = target.is_dir() and chain_of(target).get('previous') == str(plan) and not (target / 'tasks.tsv').exists()
+    if target.exists() and not here and (not target.is_dir() or any(target.iterdir())):
         raise Invalid('%s exists and is not empty: name another directory for the next plan' % target)
     try:
         whole = (first / 'request.md').read_text(encoding='utf-8')

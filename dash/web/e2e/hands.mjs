@@ -11,6 +11,13 @@ export const until = async (look, tries = 60) => {
   return null
 }
 
+// runFacts opens what a run's page says of the run itself, whatever task is picked: its facts in the Inspector, with the
+// sections that extensions add to them.
+export async function runFacts(page) {
+  await page.getByRole('tab', { name: 'Inspector', exact: true }).click()
+  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+}
+
 // steadyHands goes on when a press or a key is never answered: 5 seconds after it was sent.
 //
 // Chrome answers the one who drives it once the page that the press went to has taken it in. When that is an
@@ -48,18 +55,32 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // one that came right after the page was scrolled by its whole length on a slow computer (macOS CI). times is 2 for a
 // double press.
 //
+// On a busy computer the browser still gives the app a press now and then that was the page's: the pointer was on a row,
+// and of the press only the way up came. So the page also says whether it heard the press, and one it never heard is
+// made again, as a person would. That is told, for the log.
+//
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1) {
-  const on = await until(async () => {
-    await target.hover({ timeout: 500 }).catch(() => {})
-    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
-    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
-    return false
-  })
-  if (!on) throw new Error(`the pointer never came to ${target}`)
-  for (let clickCount = 1; clickCount <= times; clickCount++) {
-    await page.mouse.down({ clickCount })
-    await page.mouse.up({ clickCount })
+  for (let again = 0; again < 3; again++) {
+    const on = await until(async () => {
+      await target.hover({ timeout: 500 }).catch(() => {})
+      if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
+      await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+      return false
+    })
+    if (!on) throw new Error(`the pointer never came to ${target}`)
+    const ears = await target.evaluateHandle((el) => {
+      const heard = { presses: 0 }
+      el.ownerDocument.addEventListener('pointerdown', () => heard.presses++, { capture: true })
+      return heard
+    }, null, { timeout: 500 }).catch(() => null)
+    for (let clickCount = 1; clickCount <= times; clickCount++) {
+      await page.mouse.down({ clickCount })
+      await page.mouse.up({ clickCount })
+    }
+    // A page that went away with the press heard it.
+    if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return
+    console.log(`  note: the browser lost a press on ${target}: pressed again`)
   }
 }
 
@@ -157,3 +178,19 @@ export async function tabThrough(page, element) {
   }
   return { after: met.last, before: met.first }
 }
+
+// oneStepBehind is how many parts of a page still have the value from before right after one is set. With less motion
+// there must be none: a rule that shortens every transition gives one to each part that had none, and what sets
+// something and measures it at once then measures the step before.
+export const oneStepBehind = (page, parts = 'body *') =>
+  page.evaluate(
+    (parts) =>
+      [...document.querySelectorAll(parts)].filter((part) => {
+        const before = part.style.paddingTop
+        part.style.paddingTop = '13px'
+        const now = getComputedStyle(part).paddingTop
+        part.style.paddingTop = before
+        return now !== '13px'
+      }).length,
+    parts,
+  )

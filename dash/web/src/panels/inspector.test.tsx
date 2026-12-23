@@ -1,4 +1,4 @@
-// The inspector (E6): the picked task's attempt trail, its findings and checks; the run's totals,
+// The inspector (E6): the picked task's tries, its findings and checks; the run's totals,
 // settings and final review; the exact prompts, to copy.
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -70,23 +70,23 @@ async function inspect(values: Record<string, unknown> = {}) {
 }
 
 describe('Inspector', () => {
-  it("shows each attempt with its verdict and every step's model, time, tokens and outcome", async () => {
+  it("shows each try, the newest first, with every step's model, time, tokens and outcome", async () => {
     await inspect()
-    const attempts = screen.getAllByText((_, el) => el?.getAttribute('data-slot') === 'attempt')
-    expect(attempts).toHaveLength(2)
-    expect(attempts[0]).toHaveTextContent('Review failed')
-    expect(attempts[1]).toHaveTextContent('Review passed')
-    const steps = within(attempts[0]).getAllByText((_, el) => el?.getAttribute('data-slot') === 'step')
-    expect(steps.map((s) => within(s).getAllByText(/^(Dwarf|QA)$/)[0].textContent)).toEqual(['Dwarf', 'QA'])
-    expect(steps[0]).toHaveTextContent('1.2k in · 300 cached · 800 out')
+    const tries = [...document.querySelectorAll<HTMLElement>('[data-slot=try]')]
+    expect(tries).toHaveLength(2)
+    expect(tries[0]).toHaveTextContent('Try 2 passed its review')
+    expect(tries[1]).toHaveTextContent('Try 1 failed its review')
+    const steps = within(within(tries[1]).getByRole('list', { name: 'Steps of try 1' })).getAllByRole('button')
+    expect(steps.map((s) => s.textContent?.match(/^(Dwarf|Reviewer)/)?.[0])).toEqual(['Dwarf', 'Reviewer'])
+    expect(steps[0]).toHaveTextContent('1.2k in, 800 out')
     expect(steps[0]).toHaveTextContent('5m00s')
-    expect(steps[1]).toHaveTextContent('gpt-sol · effort clamped from xhigh')
-    expect(steps[1]).toHaveTextContent('failed')
-    expect(attempts[1]).toHaveTextContent('exit 2')
-    expect(screen.getByText('attempt 2 of 8 · wave 1', { exact: false })).toBeInTheDocument()
+    expect(steps[1]).toHaveTextContent('gpt-sol · asked for xhigh')
+    expect(steps[1]).not.toHaveTextContent('failed') // the try says it
+    expect(tries[0]).toHaveTextContent('It ended with an error (exit 2).')
+    expect(screen.getByText('merged · in 2 tries · wave 1', { exact: false })).toBeInTheDocument()
   })
 
-  it("lists every review's findings, and each attempt's checks against the commands its criteria name", async () => {
+  it("lists every review's findings, and each try's checks against the commands its criteria name", async () => {
     await inspect()
     expect(await screen.findByText('Tokens never expire')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open auth/tokens.py:42 in the diff' }).parentElement).toHaveTextContent('confirmed · auth/tokens.py:42')
@@ -116,9 +116,9 @@ describe('Inspector', () => {
     const m = await inspect()
     await userEvent.click(screen.getByRole('tab', { name: 'Run' }))
     const totals = [...screen.getByLabelText('Run totals').querySelectorAll('[data-slot=stat]')].map((stat) => [stat.querySelector('dd')?.textContent, stat.querySelector('dt')?.textContent])
-    expect(totals.slice(0, 3)).toEqual([['2', 'tasks'], ['4', 'attempts'], ['0', 'findings']])
-    expect(screen.getByText('Timeout').parentElement).toHaveTextContent('45m00s')
-    expect(screen.getByText('Gate').parentElement).toHaveTextContent('P2 blocks')
+    expect(totals.slice(0, 3)).toEqual([['2', 'tasks'], ['4', 'tries'], ['0', 'findings']])
+    expect(screen.getByText('Time limit').parentElement).toHaveTextContent('45 min')
+    expect(screen.getByText('Sent back').parentElement).toHaveTextContent('for findings from P2 up')
     expect(screen.getByText('No final review yet.')).toBeInTheDocument()
     act(() => m.store.selection.pickTask('tests'))
     expect(screen.getByRole('tab', { name: 'Task', selected: true })).toBeInTheDocument()
@@ -150,7 +150,7 @@ describe('Inspector', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     await inspect({ 'inspector.tab': 'prompts' })
     expect(await screen.findByText('Add a token table with hashing and expiry.')).toBeInTheDocument()
-    const first = screen.getByRole('heading', { name: /Dwarf · attempt 1/ }).closest('section')!
+    const first = screen.getByRole('heading', { name: /Dwarf of try 1/ }).closest('section')!
     await userEvent.click(within(first).getByRole('button', { name: 'Show' }))
     expect(await within(first).findByText('You are a dwarf. Build the token table.')).toBeInTheDocument()
     await userEvent.click(within(first).getByRole('button', { name: 'Copy the prompt' }))
@@ -173,8 +173,8 @@ describe('Inspector', () => {
     }
     m.send('run:k1', detail)
     expect(screen.getByText('Unit tests')).toBeInTheDocument()
-    expect(screen.getByText('Attempts').parentElement).toHaveTextContent('3')
-    await userEvent.click(screen.getByRole('button', { name: 'Open its sub-plan' }))
+    expect(screen.getByText('Tries').parentElement).toHaveTextContent('3')
+    await userEvent.click(screen.getByRole('button', { name: 'Open its own plan' }))
     expect(m.store.selection.get()).toEqual({ run: 'sub1', task: null })
   })
 

@@ -2,6 +2,7 @@
 // which of them shows and on what ground, and the keys for it.
 import { html, live } from '../~kit/html.js'
 import './compare.js'
+import { Ground } from './ground.js'
 
 export class Compared {
   // modes: [{value, title}], one a key each from 1 on; mode is the one at first
@@ -10,26 +11,14 @@ export class Compared {
     this.modes = modes.map((one, i) => ({ ...one, keys: `${i + 1}` }))
     this.mode = mode
     this.zoom = 1
-    this.lost = null // the ground, light or dark, that what is shown can hardly be seen on
-    this.stays = false // it is to be shown there all the same
+    this.under = new Ground(studio)
   }
 
-  // ground is what it lies on: the one that all drawings are on, or the other where it could hardly be seen there.
   get ground() {
-    const { studio, lost, stays } = this
-    return lost !== studio.ground || stays ? studio.ground : lost === 'dark' ? 'light' : 'dark'
+    return this.under.now
   }
 
-  // turn puts it on the other ground, which is that of all drawings where it is seen on this one.
-  turn() {
-    const { studio, lost } = this
-    if (lost === studio.ground) this.stays = !this.stays
-    else {
-      studio.turn()
-      this.stays = lost === studio.ground
-    }
-    studio.draw()
-  }
+  turn = () => this.under.turn()
 
   get el() {
     return document.querySelector('#make svg-compare')

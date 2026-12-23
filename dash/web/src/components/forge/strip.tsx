@@ -1,7 +1,7 @@
 // The strip: a run at a glance, one block per task in plan order, coloured like its lamp, with the count
 // beside it in mono. Its name for a screen reader says the counts in words.
 import { cn } from '@/lib/utils'
-import { stripLabel, type LampState } from './states'
+import { isIn, stripLabel, type LampState } from './states'
 
 const BLOCK: Record<LampState, string> = {
   off: 'bg-lamp-off',
@@ -16,7 +16,7 @@ const BLOCK: Record<LampState, string> = {
 
 export interface StripProps extends React.ComponentProps<'span'> {
   tasks: LampState[]
-  count?: boolean // show "merged/total" beside it
+  count?: boolean // show "done/total" beside it
   label?: string
   wrap?: boolean // blocks go on to a second row where the strip has no room: a run with many tasks
   room?: number // px for the blocks, in one row: they narrow to fit, and past that share it by state
@@ -40,7 +40,7 @@ function fitted(tasks: LampState[], room: number): { state: LampState; width: nu
 }
 
 export function Strip({ tasks, count = true, label, wrap = false, room, className, ...props }: StripProps) {
-  const done = tasks.filter((t) => t === 'green').length
+  const done = tasks.filter(isIn).length
   const blocks = room ? fitted(tasks, room) : null
   return (
     <span data-slot="strip" className={cn('inline-flex items-center gap-2', wrap && 'min-w-0', className)} {...props}>

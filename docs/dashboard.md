@@ -14,7 +14,7 @@ starts it and opens it in a window of its own. forge works the same without it, 
 <td width="50%" valign="top"><img src="../dash/docs/media/plan.webp" alt="A plan that waits for approval, in the light theme: its six tasks in four waves on the left, the picked task in full in the middle with its approach, prompt and acceptance criteria, the plan's models and settings on the right, and the keys Discard and Approve and run below."><br><b>A plan.</b> Read each task as its dwarf will, change the models, then approve it.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="../dash/docs/media/run.webp" alt="A run's page in the dark theme: the area bar and the Runs sidebar on the left, the run's stages and its eight tasks in the middle, the picked task's attempts, checks and files in the inspector on the right, and its reviewer's session below with a line to steer it."><br><b>A run.</b> Its stages, each task with where it is now, the picked one in full and its session below.</td>
+<td width="50%" valign="top"><img src="../dash/docs/media/run.webp" alt="A run's page in the dark theme: the area bar and the Runs sidebar on the left, the run's stages and its eight tasks in the middle, the picked task's tries, checks and files in the inspector on the right, and its reviewer's session below with a line to steer it."><br><b>A run.</b> Its stages, each task with where it is now, the picked one in full and its session below.</td>
 <td width="50%" valign="top"><img src="../dash/docs/media/terminals.webp" alt="A Terminals view that follows a run, in the dark theme: the sessions of its two tasks at work and a shell in the same repository as three tiles, and the sidebar with what each of them is doing."><br><b>Terminals.</b> A view that follows a run: a tile for each task at work, and a shell of your own beside them.</td>
 </tr>
 <tr>
@@ -202,8 +202,8 @@ puts them under the icons.
 Below the areas sit **your own views**: **+** (or **Pin to the bar** in a page's menu) adds one, with a
 name, what it opens (a workspace, the page as it is, the page's address, a run filter such as **Runs
 that need me**, or a project) and an icon from 28 of the app's own. A view opens the same address every
-time; the first two take Ctrl 8 and Ctrl 9. Drag one to move it; a right click (or the menu key) renames
-it, changes its icon, moves it or takes it off the bar, which deletes nothing it opens.
+time; the first two take Ctrl 8 and Ctrl 9, and the bar holds twelve. Drag one to move it; a right click (or
+the menu key) renames it, changes its icon, moves it or takes it off the bar, which deletes nothing it opens.
 
 Beside the bar, the **sidebar** lists the open area's items: the runs by
 state, the projects, the terminals, the library's pages, the extensions and their panels, your
@@ -236,8 +236,11 @@ it was. Each change of an arrangement (a move, a split, a close, a float, **Add 
 says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu undoes
 the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page goes
 back to the page it is about. A panel's menu also opens it in a window of its own, to keep on another
-screen: that is no change to the page, and the panel is back in its place when the window closes.
-**Lock this page** (in the page's menu) stops a drag, a resize, a float or a close on that page. An
+screen: that is no change to the page, and the panel is back in its place when the window closes. The
+app's keys work in that window too: those about a panel act on the one in it, and any other brings the
+app's window to the front with what it shows.
+**Lock this page** (in the page's menu) stops a drag, a resize, a float or a close on that page; a key
+that would change it says that the page is locked, with **Unlock** beside it. An
 update that gives a page new panels shows them on a page you left as it came, and leaves one you
 arranged alone (**Reset** has them); there, a panel an update took out leaves its place with its name
 and **Remove it**, rather than moving its neighbours.
@@ -267,9 +270,9 @@ for a pick (a run, a task) lists what there is to pick, in place.
 
 | Page | What it holds |
 |---|---|
-| **Home** | no sidebar: a goal for a new run, with its repository, profile and planner; **Needs you**, each item answered in place; the runs and plans at work, with what each agent does now; recent results; how the runs of the last four weeks ended; your projects and harnesses. Before the first run: how a run goes, and what is still to settle |
+| **Home** | no sidebar: a goal for a new run, with its repository, profile and planner; **Needs you**, each item answered in place or put aside; the runs and plans at work, with what each agent does now; recent results; how the runs of the last four weeks ended; your projects and harnesses. Before the first run: how a run goes, and what is still to settle |
 | **Runs: All runs** | Table (every run in rows, or as blocks) and Cloud; the selected run and the filters in the detail pane |
-| **Runs: a run** | a strip with the run and its stage (Goal, Plan, Approval, Work, Review, Shipped); the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation and Controls (with the finish line); the inspector, this task and the change log; the session and terminals below |
+| **Runs: a run** | a strip with the run, its stage (Goal, Plan, Approval, Work, Review, Shipped) and what comes next; the tabs Tasks, Map, Changes (the diff with its files), Verification, Conversation and Controls (with what stays of the run); the picked task, the inspector and the change log; the session and terminals below |
 | **New run** | the steps Describe (the form, or talk it through first), Plan and Approve in the header; a plan being made stays in the Runs sidebar; approved, the app goes to the run's page |
 | **Projects: all of them** | a table: what each one does now, how its last runs ended, its open findings, its memory and its last run |
 | **Projects: a project** | a strip with the folder, the branch, a terminal in that folder and **New run here**; the tabs Runs, Findings, Memory and Worktrees, then the extensions' tabs; what you pick there in full beside it; triage; terminals |
@@ -282,7 +285,8 @@ for a pick (a run, a task) lists what there is to pick, in place.
 Every action has a key. In the app's own window the areas are on Ctrl 1..7; in a browser tab, which
 keeps its Ctrl keys, they are on Alt Shift 1..7 (Option+Shift on a Mac). Both work in both; a
 terminal keeps every Ctrl key for the shell. They work while you write in a field too, except those that
-write there: `?`, and on a Mac the Option ones.
+write there: `?`, and on a Mac the Option ones. On a Mac, Cmd takes the place of Ctrl in this table and
+Option that of Alt, and a terminal leaves the Cmd ones to the app.
 
 | Keys | Action |
 |---|---|
@@ -296,16 +300,26 @@ write there: `?`, and on a Mac the Option ones.
 | Alt Shift R | show or hide the detail pane |
 | Alt Shift ← → ↑ ↓ | go to the next panel that way, the detail pane and the drawer too, and past the last one on the left to the sidebar; the cursor comes back to the field it left. With Ctrl, move the active panel that way |
 | Alt Shift M / F / O / W | maximise, float, open in a window of its own, or close the active panel |
+| Alt Shift Page Up / Page Down | the tab before, the tab after |
+| Ctrl Z / Ctrl Shift Z, or Alt Shift Z / Y | undo the last change of the page's arrangement, or do it again |
+| Ctrl A | mark the words of the panel you are in, to copy them |
 | Alt Shift N | start a run |
+| Alt Shift A | go to what waits for you, one after the other (on a Mac also Cmd Shift A, in the app's own window) |
+| Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
+| Alt Shift D / E | split the terminal in use to the right, or down (on a Mac also Cmd D / Cmd Shift D there) |
 
-The **command palette** (Ctrl K, or **Search or go to** in the page header) is ordered by where things
-are. **Go to** has the areas, the tabs of the run and the project you are on, every sidebar's items, your
-views on the bar and the places you went last; **Do** has the commands, what the extensions offer for the
-run, the task or the project you picked, and **Undo** with what it undoes; then runs, tasks, projects,
-skills, agents, models and harnesses. Each place shows its address, and a name always leads to one place.
-An address or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a
-few words starts a run: it opens in New run, and what you were writing there comes back with Undo. Enter
-goes; Ctrl Enter opens a panel beside the active one.
+The **command palette** (Ctrl K, or **Search or go to** in the page header) opens with a short list: where
+you were last, the commands that fit where you are, and your terminals. Type, and it finds the rest by any
+words of theirs, also with a letter or two wrong: every place (the areas, the tabs of the run and the
+project you are on, each sidebar's items, your views on the bar), the commands under **Do**, then
+settings, terminals, runs, tasks, projects, skills, agents, models and harnesses. **Do** has every key's
+command, what the menus of the page, its view and its terminals do (rename, duplicate, pin, add a panel,
+open a harness in the folder you are in), what the extensions offer for the run, the task or the project
+you picked, and **Undo** with what it undoes. The line at the bottom has the address of the marked place,
+and what Enter does; when Ctrl Enter does something else, such as opening a panel beside the active one,
+it says so. A setting opens on its page, in sight and marked. A name always leads to one place. An address
+or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a few words
+starts a run: it opens in New run, and what you were writing there comes back with Undo.
 
 The app fits a narrow window. Under 1,100 pixels the sidebar lays over the page instead of taking room
 from it: Ctrl B or the page header opens it, and it closes once you pick something, press Esc or click
@@ -317,53 +331,97 @@ an empty workspace) says what goes there, with a way to start.
 
 The sidebar lists the runs that are working (or all of them), with a strip of each one's tasks. **All
 runs** has two tabs. **Table** has a row for each run: its state, its repository, its tasks, the final
-review, the checks after the last merge, its models, how long it took and when it last changed. The rows
-stand under their repository, their state or their day, each heading with its totals. Find runs by the
-words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
-selected run, has the rest (repository, start, kind, model, final review). **Columns** picks what the table
-shows, a heading sorts it, and an edge between two headings can be dragged. The same runs also show as
-blocks by repository, with a lamp for each task. **Cloud** is forge-ui's run cloud in its five layouts.
-Opening a run shows its page.
+review, the checks after the last merge, its models, how long its agents worked and when it last changed.
+The rows stand under their repository, their state or their day, each heading with its totals. Find runs by
+the words of their goal, repository or branch, and keep one state with a press; **Filters**, beside the
+selected run, has the rest (repository, start, kind, model, final review), and each filter that is on stands
+over the table, to take off. **Columns** picks what the table shows, a heading sorts it, and an edge between
+two headings can be dragged. The same runs also show as blocks by repository, with a lamp for each task.
+**Cloud** is forge-ui's run cloud in its five layouts. Opening a run shows its page.
 
-**Tasks** has each task's state in words (what its agent does now and for how long, why it waits, or how
-it ended), its models, tries and findings, and a split task's subtasks as a tree; the counts above keep the
-tasks of one state. **Inspector** has three tabs: **Task** (each attempt with its models, times, tokens and
-verdict, every review's findings, the checks its criteria name), **Run** (the goal, the totals, the critical
-path, the final review and the settings), where it opens until you pick a task, and **Prompts** (the exact
-prompt of the task and of each step, to copy). Going from one run to another keeps the tab you are on and
-what you see until the next run is read.
+### What comes next
+
+Under its stages, a run's page says in one sentence where the run stands and why, with the one key that
+moves it on. What waits for you stands on Home too, under **Needs you**, with the same words and keys. **Not
+now** puts a run aside there until something changes in it.
+
+| The run | The app says | and offers |
+|---|---|---|
+| has a question | the task's question, with what waits for its answer | a field for the answer, or the choices the task gave |
+| has a failed task to decide on | what its review found | more tries, the files it lacks, a lower bar, another model, or its work as it is |
+| waits for a step outside forge | what to do, and where | **It is done** |
+| has a plan to approve | that nothing runs before that | **Review plan** |
+| has tasks that broke | why, in words: a failed review, a conflict and in which files, an error, a time limit | **Try again**, which goes on from the task's own work |
+| was stopped, or its process went away | how much is left | **Go on** |
+| met a usage limit, or a harness that is not signed in | which one, when it lifts, and how to sign in | **Go on**, which waits for the limit |
+| has a review of several tasks that is not clear | what it found | which of the tasks puts it right |
+| has checks that fail, or a final review that asks for changes | how many | **Plan a fix**, with the goal written from what failed |
+| is done | the size of the change, and whether checks and review pass | **Take it into** your branch, a review of the whole, **Plan a follow-up** |
+| is the first part of a larger goal | which part comes next | **Plan the next stage** |
+| is in your branch | the branch | the next stage, if the goal has one |
+
+Each key shows the `forge` command it runs first. A task of a run that has stopped can be tried again,
+answered or taken as it is too: the app then starts the run again with it. **Take it into** merges the run
+with a copy of your branch and runs the checks on both together; your branch moves only when they pass.
+When both changed the same lines, a terminal opens with the merge typed for you. A fix, a follow-up and
+the next stage are new runs that start from the work of this one, and each of the two names the other.
+
+### A run's page
+
+**Tasks** has a line for each task: its state in words (what its agent does now and for how long, why it
+waits, or how it ended), its models, tries and findings, and a split task's subtasks as a tree. The counts
+above keep the tasks of one state, and a plan that has groups shows each under its heading. **Task**, beside
+it, has the picked one: what happened, the ways on (**Try again**, **Another way** with a word to it or
+another model, **Take it as it is**), what its last review found, each try with its session and its review
+to read, what it was asked to do, and how forge runs it (the model of its next try, its retries, which
+findings send it back, its agents and skills). **Inspector** has the numbers: each try with its models,
+times, tokens and verdict, the checks its criteria name, the run's goal, totals and critical path, and the
+exact prompt of each step, to copy. **Change log** lists the run's changes as sentences, each with who made
+it: you, a terminal, or forge.
 
 **Map** draws the run as forge-ui does, on its 3D plate (**3D**), or flat (**2D**). **Plan** shows the
 tasks in their waves; the flat one has a line from each task to what waits for it. **Execution** shows
-them as they ran, one block per attempt; the flat one is a timeline of what ran when. **View** switches
-each part of the 3D drawing, sizes the blocks by duration, tokens or attempts, colours them by status,
+them as they ran, one block per try; the flat one is a timeline of what ran when. **View** switches
+each part of the 3D drawing, sizes the blocks by duration, tokens or tries, colours them by status,
 model, duration or tokens, and lays the critical path, review marks and projected tasks over the plate.
-**Replay** plays the run from its start at ten, sixty or six hundred times its speed; the slider jumps to
-any moment, and **Live** goes back to the run as it is now.
+**Replay** plays the run from its start, faster for a long run than for a short one until you pick a
+speed (ten, sixty or six hundred times its own); the slider jumps to any moment, and **Live** goes back to
+the run as it is now.
 
-**Changes** has the diff and, beside it, the files. The diff is any diff of a task, or the one a reviewer
-read, with each finding under its line and keys that go from file to file and from finding to finding.
-The files are those the run planned and changed, with drift and conflicts. **Verification** shows each
-lane with the failing tests first. **Conversation** shows what a dwarf or a reviewer said and ran, from its
-harness's log.
+**Changes** has the whole of what the run changed, or one task, one try, or what a reviewer read, with the
+changed files beside the diff. Each finding stands under its line, keys go from file to file and from
+finding to finding, and a file says which tasks changed it. **Verification** shows each lane with the
+failing tests first. **Conversation** shows what a dwarf or a reviewer said and ran, from its harness's
+log, to filter and to search, with a key that goes from error to error.
 
-**Controls** changes a live run (drain, stop, retry now, its thresholds and budgets), and **This task**
-one task of it. The **Finish line**, on the same tab, says how the run ended: integration, verification and
-the final review, with the run's retro, its handoff and its details. A run exports as one HTML file, and
-deletes after a dry run. **Session** follows a task's dwarf or reviewer and steers it: with no task picked
-it reads the one at work, and steps to the next. **Change log** lists the run's latest changes, each with
-who made it: the app, a terminal, or the scheduler.
+**Controls** has what can still change. While the run works: **Pause** (tasks at work finish, nothing new
+starts), **Stop after the tasks at work**, or **Stop now**, which cuts them off and keeps what they did. Then
+the rules for what is still to come (which findings send a task back, the tasks at once, how often forge
+tries again by itself, when a stronger model takes over, the time limit) and the models of the tasks that
+have not started. Below, **The run itself**: forge's report on how the run went, notes for the next session,
+where the run lives, **Export** (one HTML file that opens in any browser) and **Delete**, which says first
+what goes, what stays and which work would be lost.
 
-**Needs you** collects what waits for a person: a question to answer, a decision on a failed task
-(retry, lower the bar, another dwarf, accept), a step outside forge to do, a plan to approve.
+**Session**, below the page, follows a task's dwarf or reviewer. With no task picked it reads the one at
+work, and steps to the next. The line under it talks to the task: a word while its dwarf works, the answer to
+its question, or what to do differently on its next try. A message to a task that is in review waits for its
+next try, and the app says so when there was none.
+
+### Needs you
+
+**Needs you**, on Home and as a panel, collects what waits for a person: a question to answer, a decision on
+a failed task, a step outside forge to do, a plan to approve, a planning that failed, and the runs of the
+last days that stopped or whose tasks, checks or final review failed. Each is answered in its own row.
 
 ### New run
 
 Home and the **New run** page start a run with no agent session. Write the goal, pick the repository
-(from the ones runs worked in, or **Browse folders**, which marks the folders that are a git
-repository) and press **Plan it**: the app runs `forge run plan` there. New run also lists the goals of
-earlier runs, to start from one. **Plan settings** beside it has the profile, the planner, how far to
-split the work, the tasks at once and the time limit, and sends only what you change.
+(from the ones runs worked in, or **Browse folders**, which marks the folders that are a git repository and
+takes a path you type) and press **Plan it**: the app runs `forge run plan` there. A folder without git is
+said where you type it, and a repository without a commit is refused before a model is called. New run also
+lists the goals of earlier runs, to start from one. **Plan settings** beside it has the profile, the
+planner, how far to split the work, the tasks at once and the time limit, and sends only what you change. A
+model is picked from those this machine has, with its effort.
 
 While forge plans, the page shows what the planner reads and says. Then it shows the plan, wave by wave,
 as a list or as a map with the lines between the tasks. Pick a task to read what its agent will be told,
@@ -372,6 +430,13 @@ them by difficulty before anything runs (`forge control models`). **Approve and 
 `forge run start` and runs it, **Edit the goal** puts the goal back to change it, **Plan again** plans the same
 goal with the settings beside it, and **Discard** drops the plan. A plan waits as long as you like, and the
 sidebar lists it.
+
+When no plan comes of a goal, the page says why in a sentence: a usage limit and when it lifts, a harness
+that is not signed in, a question the planner asks, a goal it had nothing to do for. What the planner said
+stands below it, the goal is kept, and **Plan again** takes the place of the planning that failed.
+
+A goal can be too large for one plan. The planner then plans its first part and names the rest, and the app
+offers **Plan the next stage** once the run is done.
 
 ### Talk it over first
 
@@ -383,7 +448,12 @@ and while it works the chat shows what it reads and runs, and the answer as it i
 and openclaude stream it; other harnesses show each message once it is whole). On claude, openclaude
 and codex a message goes on with the model's own session, so only the new message is sent; another
 model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
-line, and the square key stops an answer. The model can change between two messages.
+line, and the square key stops an answer: what was written of it stays. The model can change between two
+messages.
+
+When no answer comes, the chat says why in a sentence: a usage limit and when it lifts, a harness that is
+not signed in, an answer cut off. **Try again** asks the same once more, with the model the box has then,
+and **What it said** opens the end of its log.
 
 When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.
 The goal shows as a card: **Plan it** plans it as any goal (the confirm dialog shows `forge run plan`
@@ -401,21 +471,34 @@ The app runs terminals itself: a shell, or a harness session in the folder you p
 keeps running when the page reloads (it keeps its newest 2 MB of output), and ends, with everything
 it started, when you end it or stop the app. Keys go to the terminal, except the app's Alt+Shift
 keys. Copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, and Ctrl Shift C, V and F elsewhere;
-Ctrl or Cmd and a click opens a link. Settings has the shell, the text size, how many lines each
-terminal keeps, and a screen reader mode.
+Shift Enter writes a new line in a harness, without sending. Ctrl +, Ctrl − and Ctrl 0 change the text size
+of the terminals while one has the keys. Settings has the shell, the text size, how many lines each terminal
+keeps, and a screen reader mode.
+
+A **link** shows where it leads while the pointer rests on it. Ctrl or Cmd and a click opens it in your browser;
+a click alone tells you that, with a key to open it. Right-click a link to open or copy it.
+
+**Find** takes a word that is selected, or the one you looked for last. It starts from the newest match: Enter
+goes to an older one, Shift Enter to a newer one, and Esc gives the keys back to the terminal. It says which
+match shows and how many there are, and **Match case** (Aa) tells capitals apart.
 
 The **Terminals** area tiles terminals. A view with no tile offers the ways to one: a card for each
 harness on this machine, with the model it starts with, and one for a shell, all in the folder named above
 them (the repositories runs worked in, or any folder you browse to); then the sessions still running with
 no tile there, and the runs at work to follow. Each terminal is a tile you can drag, split, put as a tab of
-another, float or pop out, like any panel. Its tab, and its row in the sidebar, show what its program says it
-is doing (the window title it sets: Claude Code names its task there, most shells their folder), or else the
-folder it started in. A new terminal (**+** in the sidebar, or **Split right** and
-**Split down** on a tile) takes half of the tile in focus while both halves stay at least 320 by 160
-pixels, and opens as a tab of it after that. Alt+Shift and an arrow moves the keys to the next tile.
-Closing a tile takes the terminal off the view and leaves it running; **End the terminal** in a
-tile's menu ends it, and asks first while it runs. A tile whose terminal ended, or is gone after the
-app restarted, offers **Start again** as it was started.
+another, float or pop out, like any panel; the empty part of a tile's head drags it with all its tabs, and
+what you drop on an edge of the page takes that whole side. Its tab, and its row in the sidebar, show what its
+program says it is doing (the window title it sets: Claude Code names its task there, most shells their
+folder), or else the folder it started in. A lamp beside the name says whose turn it is: a harness works, it
+has finished its turn, or it asks you something. **Rename** in the menu gives the terminal a name of your own.
+
+A new terminal (**+** in the sidebar) takes half of the largest tile, or of the one in focus when that is as
+large, while both halves stay at least 320 by 160 pixels, and opens as a tab after that. **Split right** and
+**Split down** halve the tile they are on. What you type while a terminal opens waits for it, and goes into it.
+Alt+Shift and an arrow moves the keys to the next tile. Closing a tile takes the terminal off the view and
+leaves it running; **End the terminal** in a tile's menu ends it, and asks first while something runs in it. A
+tile whose terminal ended, or is gone after the app restarted, offers **Start again** as it was started; where
+several are gone, one key starts them all in their places. At most sixteen terminals are open at once.
 
 The area's tabs are views: **Scratch**, and the ones you make, rename, duplicate or delete. Each view
 keeps its own tiles at its own address (`#/terminals/<view>`). **Tiles** lays a view's terminals out at
@@ -427,7 +510,8 @@ sidebar lists the tiles in the view, the other sessions with the view that holds
 ended today; drag a session onto the view to tile it there.
 
 On other pages the drawer keeps a small Terminals panel: one terminal with a tab for each, and **Open
-in Terminals** to move it to a view.
+in Terminals** to move it to a view. The drawer's key gives it the keys as it opens, and gives them back to
+where you were as it closes.
 
 ## Harnesses
 
@@ -517,12 +601,18 @@ against your layers and rules.
 
 ## Notifications
 
-The bell lists what happened: a task that needs you, a run that ended, a final review's verdict, a
-failed verification, a plan ready for approval, a newer harness, and forge's data going down. A failed
-task is off by default, since forge often retries it. Each kind has a switch in Settings; a new one
-also shows as a toast, and as a system notification when you allow them. The app tells each thing
-once. With system notifications on, your system also tells you that an AI waits for you to confirm a change,
-while no window of the app is in front.
+The bell has two lists. **Needs you** is what waits for you now: a task that needs an answer or a decision, a
+plan to approve, a harness in a terminal that asks you something or has finished its turn. What is settled
+leaves it by itself, wherever you settled it. **Next** there, and Alt Shift A anywhere, goes to what waits, one
+after the other: to the task, the plan or the very terminal. **What happened** has the rest: a run that ended, a
+final review's verdict, a failed verification, a long command that is done or a program that ended in a terminal
+you were not looking at, a newer harness, and forge's data going down. **Clear** empties that list alone, and
+looking at a terminal reads its note.
+
+Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
+also shows as a toast, and as a system notification when you allow them. The app tells each thing once. With
+system notifications on, your system also tells you that an AI waits for you to confirm a change, while no
+window of the app is in front.
 
 ## Read-only mode
 
@@ -550,7 +640,8 @@ to that very setting.
   updates (daily checks or none; when to update).
 - **Storage**: what takes the space, by kind, by project and by run, with the models that extensions keep.
   **Compact** packs what finished runs keep of their reviews and their logs, after a dry run that says how
-  much each gives back.
+  much each gives back. A run that is at work, or changed in the last hour, is left for later, and the page says
+  how much it holds.
 
 Each group and each setting has an address: `#/settings/terminals`, `#/settings/terminals?setting=text-size`.
 The app keeps its settings in `<config home>/forge/dash/prefs.json`, where a setting has the key that shows when
@@ -664,19 +755,19 @@ in, except the parts the last column names.
 | A run as planned and as it ran, 3D and 2D, replay | A run's Map: Plan and Execution, 3D or flat, Replay | ✓ |
 | Plan and Files views of the run map, overlays, marks | A run's Map: Plan, and View for overlays and marks | ✓ but the map's Files view and its own window: forge-ui only |
 | Task table with the Now column and summaries | Tasks | ✓ |
-| Inspector for a task: attempts, checks, routing | Inspector, Task tab | ✓ |
+| Inspector for a task: attempts, checks, routing | Task, and Inspector's Task tab | ✓ |
 | Inspector for a run: timeline, critical path, scheduler | Inspector, Run tab (critical path); Controls (scheduler); Map, Execution (the flat one is a timeline) | ✓ |
 | The exact prompts of each step | Inspector, Prompts tab | ✓ |
-| The finish line: integration, verification, final review | Finish line | ✓ |
+| The finish line: integration, verification, final review | what comes next, under the run's stages; Verification; Finish line in a workspace | ✓ |
 | Verification lanes, failing tests first | Verification | ✓ |
-| Diffs with each finding under its line | Diff | ✓ |
-| Files heatmap | Files: the files with their counts, drift and conflicts | ✓ but the files-by-tasks grid: forge-ui only |
+| Diffs with each finding under its line | Changes | ✓ |
+| Files heatmap | Changes: the files with their counts and the tasks that changed them; Files in a workspace: drift and conflicts | ✓ but the files-by-tasks grid: forge-ui only |
 | Conversations of a dwarf or a reviewer | Conversation | ✓ |
 | Subtasks of a split task, as a tree | Tasks | ✓ |
 | Brief questions and their answers | Needs you | ✓ |
-| Decisions: retry, switch dwarf, split, accept | Needs you: retry, lower the bar, another dwarf, accept | ✓ (split stays a `forge` command, as in forge-ui) |
-| Controls of a run and of one task | Controls and This task | ✓ |
-| Drain, stop, retry and steer | Controls, This task, and Session's steer line | ✓ |
+| Decisions: retry, switch dwarf, split, accept | Needs you: more tries, the files it lacks, lower the bar, another model, take it as it is | ✓ (split stays a `forge` command, as in forge-ui) |
+| Controls of a run and of one task | Controls, and Task: How forge runs it | ✓ |
+| Drain, stop, retry and steer | Controls (Pause, Stop), Task (Try again, Another way), and the line under Session | ✓ |
 | Open findings: file as issues, dismiss | Projects: Findings | ✓ |
 | Projects: runs, findings, memories | Projects: Runs, Findings and Memory | ✓ |
 | Model leaderboard, implementers and reviewers | Library: Models | ✓ |
@@ -686,7 +777,7 @@ in, except the parts the last column names.
 | Disk: where the space goes | Settings: Storage | ✓ |
 | Deleting a run after a dry run | the Delete dialog | ✓ |
 | Export of a run as one HTML file | the Export dialog | ✓ |
-| Retro, handoff and run details | Finish line's keys | ✓ |
+| Retro, handoff and run details | Controls: The run itself | ✓ |
 | Quick jump | the command palette, Ctrl K | ✓ |
 | Notifications | the bell, toasts and system notifications | ✓ |
 | Settings through forge config | Settings: forge configuration | ✓ |
@@ -694,6 +785,7 @@ in, except the parts the last column names.
 | New: themes (colours, type, shapes, sizes, emphasis), your own, and made with AI | Settings: Themes, `forge dash theme` | ✓ |
 | Read-only mode | Settings: Permissions, `--read-only`, and the banner | ✓ |
 | New: a run started with no agent session | Start a run (a chat first, if you like) and New run | ✓ |
+| New: a run taken to its end and gone on from, with no agent session | what comes next: Go on, Take it into your branch, Plan a fix, a follow-up or the next stage | ✓ |
 | New: terminals inside the app | Terminals | ✓ |
 | New: finding, updating and installing harnesses | the first launch, Harnesses and Marketplace | ✓ |
 | New: areas on a bar, an address for every page, panels you move with Undo, workspaces of your own | the bar, the sidebar, the page header and Workspaces | ✓ |

@@ -1,8 +1,8 @@
 // How runs ended, for the panels that look back: what the final review and the verification said of one,
 // and how many ended on each day.
 import type { LampState } from '@/components/forge/states'
-import type { RunSummary } from './forge'
-import { runState, type RunState } from './status'
+import { finalVerdict, type FindingsSummary, type RunDetail, type RunSummary, type Task } from './forge'
+import { allDone, runState, type RunState } from './status'
 
 export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
 
@@ -24,25 +24,42 @@ export interface Verdict {
 }
 
 // reviewOf is what the final review said of a run, in words.
-export function reviewOf(run: Pick<RunSummary, 'final_review' | 'final_review_outdated'>): Verdict | null {
-  if (!run.final_review) return null
+export function reviewOf(run: Pick<RunSummary, 'final_review_outdated'> & { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): Verdict | null {
+  const verdict = finalVerdict(run)
+  if (!verdict) return null
   if (run.final_review_outdated) return { text: 'Review outdated', word: 'Outdated', lamp: 'off', alert: false }
-  if (run.final_review.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
+  if (verdict.toUpperCase() === 'PASS') return { text: 'Review passed', word: 'Passed', lamp: 'green', alert: false }
   return { text: 'Review asks for changes', word: 'Asks changes', lamp: 'red', alert: true }
 }
 
-// verificationOf is what the checks after the last merge said.
-export function verificationOf(run: Pick<RunSummary, 'verification_status'>): Verdict | null {
+// verificationOf is what the checks after the last merge said. While tasks are left it is about a part of the run, and
+// says so: a run with two of five tasks in is not verified.
+export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'counts' | 'task_count'>): Verdict | null {
+  const whole = allDone(run)
   switch (run.verification_status) {
     case 'PASS':
-      return { text: 'Verified', word: 'Passed', lamp: 'green', alert: false }
+      return whole ? { text: 'Checks pass', word: 'Passed', lamp: 'green', alert: false } : { text: 'Checks pass so far', word: 'So far', lamp: 'hollow-green', alert: false }
     case 'FAIL':
-      return { text: 'Verification failed', word: 'Failed', lamp: 'red', alert: true }
+      return { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
     case 'RUNNING':
-      return { text: 'Verifying', word: 'Running', lamp: 'amber', alert: false }
+      return { text: 'Checks run', word: 'Running', lamp: 'amber', alert: false }
     default:
       return null
   }
+}
+
+// foundIn is what the last review of a task found, null for nothing. The task's own count is of its latest try, which
+// has none when that try changed nothing or broke before its review.
+export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary | null {
+  const last = task.trail.findLast((entry) => entry.findings || entry.verdict === 'PASS')
+  return last ? last.findings : task.findings
+}
+
+// said is what a finding says after its "- [P1][CONFIRMED] path:line —" head (forge-ui's diffview.js).
+export function said(finding: { summary: string; text: string }): string {
+  const line = (finding.summary || finding.text || '').split('\n')[0].replace(/^\s*-\s*\[P\d\]\s*(\[[A-Z]+\]\s*)?/, '')
+  const at = line.indexOf(' — ')
+  return at >= 0 && at < 200 ? line.slice(at + 3) : line
 }
 
 export interface Day {

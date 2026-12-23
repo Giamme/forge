@@ -9,7 +9,7 @@ import type { Live } from './forgedata'
 import { useFresh } from './fresh'
 import { useKept } from './kept'
 import { useFollow, useForgeData, useRead, useRuns } from './live'
-import { needsOf } from './needs'
+import { inAll, needsOf, useAside, type Aside } from './needs'
 import { usePref } from './prefs'
 import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer, type Shape } from './shape'
 import { useNow } from './time'
@@ -244,14 +244,14 @@ export function useTriage(id: string | null, running: boolean, version?: unknown
 export interface ProjectNow {
   lamp: LampState
   word: string
-  waits: number // what waits for you there: questions, decisions, steps and plans to approve
+  waits: number // what waits for you there: questions, decisions, steps, runs that stopped and plans to approve
   alert: boolean // it needs you, or its folder is gone
 }
 
 // projectNow is what a project does now, the first that is true of it: its folder is gone, something there
 // waits for you, a run is at work, or nothing. now is in epoch seconds.
-export function projectNow(project: Pick<ProjectRow, 'root' | 'exists' | 'live'>, runs: readonly RunSummary[], now: number): ProjectNow {
-  const waits = Object.values(needsOf(runsIn(runs, project.root), now)).reduce((sum, n) => sum + n, 0)
+export function projectNow(project: Pick<ProjectRow, 'root' | 'exists' | 'live'>, runs: readonly RunSummary[], now: number, aside?: Aside): ProjectNow {
+  const waits = inAll(needsOf(runsIn(runs, project.root), now, aside))
   if (!project.exists) return { lamp: 'hollow-red', word: 'Folder gone', waits, alert: true }
   if (waits > 0) return { lamp: 'hollow-red', word: waits === 1 ? '1 needs you' : `${waits} need you`, waits, alert: true }
   if (project.live > 0) return { lamp: 'amber', word: project.live === 1 ? '1 run at work' : `${project.live} runs at work`, waits, alert: false }
@@ -262,7 +262,8 @@ export function projectNow(project: Pick<ProjectRow, 'root' | 'exists' | 'live'>
 export function useProjectNow(): (project: ProjectRow) => ProjectNow {
   const runs = useRuns().value?.runs
   const now = useNow(60_000)
-  return useCallback((project) => projectNow(project, runs ?? [], now / 1000), [runs, now])
+  const [aside] = useAside()
+  return useCallback((project) => projectNow(project, runs ?? [], now / 1000, aside), [runs, now, aside])
 }
 
 // ---- the picked project

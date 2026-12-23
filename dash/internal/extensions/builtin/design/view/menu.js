@@ -3,7 +3,8 @@
 import { componentsOf } from '../doc/components.js'
 import { addressOf, isLocked, linkOf, nameOf, outerOf, within } from '../doc/edit.js'
 import { value } from '../doc/markup.js'
-import { allLocked, atSize, command, isHidden, linkTargets, paste, PRESETS, setLink } from './commands.js'
+import { isForeign, paste } from './clipboard.js'
+import { allLocked, atSize, command, isHidden, linkTargets, PRESETS, setLink } from './commands.js'
 import { follow, leave, pickCopies } from './copies.js'
 import { fileOf } from './elsewhere.js'
 import { newFrame } from './gestures.js'
@@ -22,6 +23,13 @@ export const entryOf = (studio, id, more) => {
   return { title, icon, keys, danger, disabled: !when(studio), run: () => studio.attempt(() => run(studio)), ...more }
 }
 
+// pastes are the ways to paste: at the pointer, when the menu was asked there, and what comes from another board also in
+// the colours and the type of this one.
+function pastes(studio, event) {
+  const how = (id, more) => ({ ...entryOf(studio, id), run: () => studio.attempt(() => paste(studio, null, event, more)) })
+  return [{ ...how('paste'), title: event ? 'Paste here' : 'Paste' }, isForeign(studio) && how('paste-match', { match: true })]
+}
+
 const ORDER = ['forward', 'back', null, 'front', 'bottom']
 const ALIGN = ['left', 'center', 'right', null, 'top', 'middle', 'low', null, 'tidy']
 const group = (studio, ids) => ids.map((id) => id && entryOf(studio, id))
@@ -38,10 +46,11 @@ function forElements(studio, event) {
     one && entry('into', { title: one.node.children.length ? 'Go into it, or edit its words' : 'Edit it', icon: 'text-cursor' }),
     ...(picture ? studio.elsewhere.entries(picture) : []),
     under.length > 1 && { title: 'Pick', icon: 'square-mouse-pointer', items: under },
+    entry('alike', items.length > 1 ? { title: 'Pick all like them' } : {}),
     null,
     entry('cut'),
     entry('copy'),
-    { ...entry('paste'), title: event ? 'Paste here' : 'Paste', run: run(() => paste(studio, null, event)) },
+    ...pastes(studio, event),
     entry('duplicate'),
     null,
     entry('group'),
@@ -63,7 +72,7 @@ function forElements(studio, event) {
             { title: 'Follow it no more', icon: 'unlink', disabled: readOnly, run: run(() => leave(studio, one, name)) },
           ],
         }
-      : one && entry('component'),
+      : entry('component', items.length > 1 ? { title: 'Make them one component' } : {}),
     one && { title: 'Leads to', icon: 'link', disabled: readOnly, items: leads(studio, one) },
     { title: 'Style', icon: 'paintbrush', items: [entry('wear'), entry('dress')] },
     entry('hide', items.every(isHidden) ? { title: 'Show', icon: 'eye' } : { title: 'Hide' }),
@@ -111,6 +120,7 @@ function forFrames(studio) {
     entry('cut'),
     entry('copy'),
     entry('paste', { title: 'Paste into it' }),
+    isForeign(studio) && entry('paste-match'),
     entry('duplicate'),
     one && { title: 'The same page at another size', icon: 'monitor-smartphone', disabled: readOnly, items: PRESETS.map(size) },
     null,
@@ -135,7 +145,7 @@ function forGround(studio, event) {
   const size = (p) => ({ title: `${p.title}, ${p.width} × ${p.height}`, icon: p.icon, run: () => studio.attempt(() => newFrame(studio, { ...(at && { x: Math.round(at.x), y: Math.round(at.y) }), width: p.width, height: p.height })) })
   return [
     { title: 'New frame', icon: 'frame', disabled: readOnly, items: PRESETS.map(size) },
-    { ...entry('paste'), title: event ? 'Paste here' : 'Paste', run: () => studio.attempt(() => paste(studio, null, event)) },
+    ...pastes(studio, event),
     entry('all', { title: 'Pick every frame' }),
     null,
     entry('zoom-fit'),

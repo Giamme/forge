@@ -33,6 +33,22 @@ plans_dir_empty() { # plans_dir_empty <dir>: true when it holds nothing at all
 
 plans_run_id() { basename "$1" | sed 's/^forge-//'; }
 
+# A run is named after its plan's folder, and its branches and worktrees after the run.
+plans_name_ok() { # plans_name_ok <run id>
+  [ -n "$1" ] && git check-ref-format "refs/heads/forge/$1-integration" >/dev/null 2>&1 &&
+    git check-ref-format "refs/heads/forge/$1/x" >/dev/null 2>&1
+}
+
+# Refuses (exit 3) a plan folder whose name git cannot use, before the planner is paid for: `run` would
+# only find it out once the plan is approved. A plan that has its run id already keeps it.
+plans_name_check() { # plans_name_check <plan dir>
+  local rid
+  [ ! -s "$1/run_id" ] || return 0
+  rid="$(plans_run_id "$1")"
+  plans_name_ok "$rid" ||
+    die "'$rid' (from '$1') cannot be part of a branch name, and a run's branches carry its plan folder's name; use a folder name of plain letters, digits, '-' and '_'" 3
+}
+
 plans_short() { printf '%s' "${1:0:7}"; }
 
 # What `run` would call this plan's worktree root: beside the repository, never in TMPDIR.
@@ -44,8 +60,7 @@ plans_wt_root_for() { # plans_wt_root_for <repo path as written in a plan> <run 
 plans_target_checks() { # plans_target_checks <repo> <new-plan> <run id> <wt root>
   local repo="$1" new="$2" rid="$3" wtr="$4"
   [ -n "$rid" ] || die "'$new' has no usable name: its run id is the directory name minus a leading 'forge-'" 3
-  git check-ref-format "refs/heads/forge/$rid-integration" >/dev/null 2>&1 &&
-    git check-ref-format "refs/heads/forge/$rid/x" >/dev/null 2>&1 ||
+  plans_name_ok "$rid" ||
     die "'$rid' (from '$new') cannot be part of a branch name; use a plan directory name of plain letters, digits, '-' and '_'" 3
   if [ -e "$new" ] || [ -L "$new" ]; then
     [ -d "$new" ] || die "'$new' exists and is not a directory" 3
@@ -151,10 +166,12 @@ plans_repo_root() { # plans_repo_root <checkout> <plan dir>
 
 # The pid of a plan's live scheduler (scheduler.live names it), else nothing.
 plans_live_pid() { # plans_live_pid <plan dir>
-  local pid
   [ -f "$1/scheduler.live" ] || return 0
-  pid="$(python3 -I -c 'import json, sys; print(int(json.load(open(sys.argv[1]))["pid"]))' "$1/scheduler.live" 2>/dev/null)" || return 0
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && printf '%s\n' "$pid"
+  python3 -I -c 'import json, sys
+sys.path.insert(0, sys.argv[1])
+import forge_proc
+live = json.load(open(sys.argv[2]))
+if forge_proc.still_running(live["pid"], live.get("id")): print(live["pid"])' "$SKILL_DIR/scripts" "$1/scheduler.live" 2>/dev/null
   return 0
 }
 
@@ -308,6 +325,26 @@ plans_chain_store() { # plans_chain_store <plan> <repo> <run id>
   fi
   printf '%s\n' "$CHAIN_PREV" > "$plan/after" || die "could not write $plan/after" 3
   printf '%s\n' "$CHAIN_BASE" > "$plan/integration.base" || die "could not write $plan/integration.base" 3
+}
+
+# `auto` on a chained plan: its planner reads the code the plan starts from, which the user's checkout does not have
+# before the plan it follows was taken in. That is a checkout of CHAIN_BASE in the plan's own directory, there while
+# the planner works. Prints its path.
+plans_chain_tree() { # plans_chain_tree <plan> <repo>
+  local tree="$1/planner.tree" err
+  plans_chain_tree_drop "$1" "$2"
+  err="$(git -C "$2" worktree add --detach "$tree" "$CHAIN_BASE" 2>&1 >/dev/null)" \
+    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s' "$err" | tail -1)" 3
+  populate_submodules "$2" "$tree" "$1" planner >&2
+  rm -f "$1/submodules.txt"
+  printf '%s\n' "$tree"
+}
+
+plans_chain_tree_drop() { # plans_chain_tree_drop <plan> <repo>
+  [ -e "$1/planner.tree" ] || return 0
+  git -C "$2" worktree remove --force "$1/planner.tree" >/dev/null 2>&1 \
+    || { rm -rf "$1/planner.tree"; git -C "$2" worktree prune >/dev/null 2>&1; }
+  return 0
 }
 
 # The table's line for a chained plan. Nothing without `after`.

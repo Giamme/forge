@@ -94,7 +94,9 @@ export async function createStage(host, cb = {}) {
     }
     a.needsUpdate = true;
   }
+  let lampRev = 0;                                           // counts the states that changed: the name tags show them
   function setStatus(el, status, col) {
+    if (el.status !== (status || 'PENDING')) lampRev++;
     el.status = status || 'PENDING';
     el.col = col || E.statusColor(el.status);
     el.pulse = el.status === 'RUNNING';
@@ -517,7 +519,7 @@ export async function createStage(host, cb = {}) {
     const n = { x: it.x, y: it.y, w: it.w, d: it.d, h };
     const id = 'x:' + it.id;
     const el = newEl(id, it.ghost ? 'ghost' : it.kind || 'attempt', g, n, { item: it });
-    setStatus(el, it.status);
+    setStatus(el, st.replay !== null ? replayItemStatus(it) : it.status);
     body(el, { r: Math.min(7, it.w / 4) });
     const lw = Math.max(10, it.w - 10);
     el.roof = label(el, lw, it.d - 14, 4, (cx, s, C, e) => {
@@ -701,9 +703,9 @@ export async function createStage(host, cb = {}) {
       t.mesh.visible = true; t.mesh.position.copy(roofTop(el));
     }
   }
-  // each frame: the tags follow the camera, at most every 120 ms, and once more when it settles
+  // each frame: the tags follow the camera and the states, at most every 120 ms, and once more when they settle
   function tagsTick(now) {
-    const c = E.camera, key = [c.position.x, c.position.y, c.position.z, c.zoom || 1, ...E.size].map(v => v.toFixed(4)).join() + st.view + st.mode + st.hover + JSON.stringify(st.sel) + st.layers.roof + st.rebuilds;
+    const c = E.camera, key = [c.position.x, c.position.y, c.position.z, c.zoom || 1, ...E.size].map(v => v.toFixed(4)).join() + st.view + st.mode + st.hover + JSON.stringify(st.sel) + st.layers.roof + st.rebuilds + '/' + lampRev;
     if (key === tagKey) return false;
     if (now - tagAt < 120) return true;
     tagAt = now; tagKey = key; updateTags(); return false;
@@ -722,7 +724,10 @@ export async function createStage(host, cb = {}) {
     clearWorld(); st.rebuilds++;
     const pg = new THREE.Group(), xg = new THREE.Group(); world.add(pg, xg);
     st.planG = pg; st.execG = xg;
-    buildPlan(pg); buildExec(xg);
+    buildPlan(pg);
+    // the time axis is built when it is first shown: it has a block for each attempt, the most of a run
+    st.execDirty = st.mode !== 'exec';
+    if (st.execDirty) st.execSig = ''; else buildExec(xg);
     pg.visible = st.mode === 'plan'; xg.visible = st.mode === 'exec';
     computeCritical();
     syncBeacons(); applyLayers();
@@ -1401,7 +1406,7 @@ export async function createStage(host, cb = {}) {
     // {cables, beads, lamps, roof, labels, beacons, finish, districts, halos}: what the stage draws
     setLayers(L) { Object.assign(st.layers, L || {}); applyLayers(); if ('beacons' in (L || {}) || 'finish' in (L || {})) syncBeacons(); retarget(); },
     get layers() { return { ...st.layers }; },
-    setOverlay(o) { Object.assign(st.overlay, o || {}); if (st.view === 'run') { if ('ghosts' in (o || {})) rebuildExec(); computeCritical(); for (const el of EL.values()) redraw(el); } retarget(); },
+    setOverlay(o) { Object.assign(st.overlay, o || {}); if (st.view === 'run') { if ('ghosts' in (o || {})) { if (st.mode === 'exec' || st.fade) rebuildExec(); else st.execDirty = true; } computeCritical(); for (const el of EL.values()) redraw(el); } retarget(); },
     setReplay(t) {
       const from = st.replay;
       st.replay = t === null || t === undefined ? null : Number(t);

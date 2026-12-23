@@ -27,7 +27,12 @@
   skills <plan> <task> [+S] [-S] [=S] [--role dwarf|qa] [--clear]
                                                  force (+S) or block (-S) a skill for the task's next attempt, or
                                                  drop that line (=S); without --role for both roles (#234)
-  retry <plan> <task> [--dwarf SPEC]             queue a retry of a stopped or failed task into the live run
+  retry <plan> <task> [--dwarf SPEC] [--steer TEXT]
+                                                 queue a retry of a stopped or failed task into the live run; with no
+                                                 run live, `forge-parallel.sh retry --no-dispatch` prepares it for the
+                                                 next `run`, and `forge handoff resume` starts that; --steer (or
+                                                 --steer-file F, - for stdin) tells its implementer something, as
+                                                 `steer` does
   retry <plan> <task> --answer TEXT              answer a NEEDS_INPUT task's question (or --answer-file F, - for stdin):
                                                  queued into the live run, which writes tasks/<id>/answer.md and
                                                  requeues the task; with no run live, `forge-parallel.sh retry
@@ -39,7 +44,8 @@
                                                  characters): tasks/<id>/steer.jsonl, given to the next dispatch
                                                  whatever starts it; it starts nothing, and control.log keeps no text
   accept <plan> <task> --reason TEXT --approved  queue an accept of a FAIL, UNKNOWN or NEEDS_DECISION task into the
-                                                 live run: its findings become known issues, it merges, its dependents start
+                                                 live run: its findings become known issues, it merges, its dependents
+                                                 start; with no run live it merges now, and the next `run` starts them
   add   <plan> <task>                            queue a row added to tasks.tsv (with its prompt.md) into the live run
   done  <plan> <task> --evidence TEXT [--by NAME]
                                                  mark an external step (#227, a dwarf cell of `external`) done: its
@@ -65,16 +71,17 @@ Every change is validated, written atomically under the plan's control lock (`co
 appended to `control.log` and recorded as a dataset `control` event. This is the only writer of
 human changes to a running plan; forge-ui calls it and never writes run files itself. Some
 controls can only change while a scheduler is live (`scheduler.live` names a live pid):
-retry-budget, infra-retries, max-parallel, drain, resume, stop, retry and add.
+retry-budget, infra-retries, max-parallel, drain, resume, stop and add.
 
-retry and add only queue a request in control.requests/ (one JSON file each): the scheduler
-applies or refuses it at its next pass and logs the outcome in control.log, with the same
-`request` id, as actor `scheduler`. A request never outlives the scheduler that was live
-when it was queued. A task-level change or a pin on a MERGED task is refused.
+On a live run retry, accept and add only queue a request in control.requests/ (one JSON file each):
+the scheduler applies or refuses it at its next pass and logs the outcome in control.log, with the
+same `request` id, as actor `scheduler`. A request never outlives the scheduler that was live when it
+was queued. With no run live, retry and accept act at once, through forge-parallel.sh, and
+control.log has one line with `live` false. A task-level change or a pin on a MERGED task is refused.
 
-`models` rewrites the dwarf and qa columns of tasks.tsv for the PENDING tasks of that tier that have
-never started an attempt (a running, finished, merged or retried task keeps its model: a pin or a retry
-changes that one), and leaves a scripted task's dwarf column alone. It needs no live run, so a plan can
+`models` rewrites the dwarf and qa columns of tasks.tsv for the tasks of that tier that have never
+started an attempt: PENDING, or BLOCKED behind one that failed (a running, finished, merged or retried
+task keeps its model: a pin or a retry changes that one), and leaves a scripted task's dwarf column alone. It needs no live run, so a plan can
 be adjusted before `run`. The file is replaced atomically, and only if no other writer changed it in
 between (an escalation rewrites a started task's row). `show --json` lists each tier's pending tasks
 and their specs (`tiers`), the model each spec of the plan resolves to (`models`) and the registry
@@ -407,12 +414,12 @@ def require_task(rows, task):
 
 
 def is_live(plan):
-    """scheduler.live names a live pid. Nothing probes schedule.lock: a probe could fail a starting run."""
+    """scheduler.live names a live process. Nothing probes schedule.lock: a probe could fail a starting run."""
     try:
-        pid = json.loads(read_file(plan, 'scheduler.live') or '')['pid']
-    except (ValueError, KeyError, TypeError):
+        live = json.loads(read_file(plan, 'scheduler.live') or '')
+        return forge_proc.still_running(live['pid'], live.get('id'))
+    except (ValueError, KeyError, TypeError, AttributeError):
         return False
-    return forge_proc.pid_alive(pid)
 
 
 def task_status(plan, task, strict=False):
@@ -589,8 +596,8 @@ def spec_models(tasks):
 
 
 def not_started(plan, task):
-    """A task `models` may change: PENDING and no attempt ever started."""
-    return task_status(plan, task) == 'PENDING' and not has(plan, f'tasks/{task}/attempt')
+    """A task `models` may change: no attempt ever started. A BLOCKED one starts when what it waits for passes."""
+    return task_status(plan, task) in ('PENDING', 'BLOCKED') and not has(plan, f'tasks/{task}/attempt')
 
 
 def tier_summary(plan, rows, agents=None):
@@ -1295,11 +1302,9 @@ def queue(args, plan, verb, task, dwarf, decision=None, accept_reason=None, answ
     subtasks: a split's checked subtasks (#153), as the name of the file they are stored in under the task."""
     with control_lock(plan):
         probe(plan, 'control.log')
-        if not is_live(plan):
-            if verb == 'accept':
-                raise Refused(f'accept needs a live run (no live scheduler for this plan); with no run going, accept it '
-                              f'directly: forge-parallel.sh accept {plan} {task} --reason TEXT --approved')
-            raise Refused(f'{verb} needs a live run (no live scheduler for this plan)')
+        if not is_live(plan):   # retry and accept come here only while one was: it ended meanwhile
+            raise Refused(f'{verb} needs a live run (no live scheduler for this plan)'
+                          + ('' if verb == 'add' else ': the run ended just now, so try again'))
         if verb == 'retry':
             refuse_task(plan, task)
         name = f'{time.time_ns()}-{os.getpid()}.json'
@@ -1459,13 +1464,13 @@ def forge_script(name):
     return forge_proc.bash_cmd(script) if forge_proc.IS_WINDOWS else ['bash', script]
 
 
-def passed_through(args, command):
+def passed_through(args, command, env=None):
     """Run a forge command for this call. With --json, stdout is the JSON: the command's own words go to stderr."""
     if args.json:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
         sys.stderr.write(done.stdout + done.stderr)
     else:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL)
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, env=env)
     return done.returncode
 
 
@@ -1584,7 +1589,13 @@ def steer_text(args):
     """The message --file or TEXT gives (stripped), checked as an answer is."""
     if (args.text is None) == (args.file is None):
         raise Invalid('give the message as TEXT or with --file FILE (- for stdin), not both')
-    text = args.text if args.file is None else answer_file_text(args.file)
+    return steer_message(args.text, args.file)
+
+
+def steer_message(text, path):
+    """One message for an implementer, given as text or in a file (stripped), checked as an answer is."""
+    if path is not None:
+        text = answer_file_text(path)
     text = text.strip()
     if not text:
         raise Invalid('the message is empty')
@@ -1620,6 +1631,21 @@ def cmd_steer(args):
     text = steer_text(args)
     if args.now:
         return steer_now(args, plan, text)
+    waiting = steer_queue(args, plan, text)
+    live = is_live(plan)
+    if args.json:
+        json.dump(dict(ok=True, queued=True, task=args.task, waiting=waiting, live=live, chars=len(text)), sys.stdout,
+                  indent=2)
+        sys.stdout.write('\n')
+    else:
+        print(f'queued a message for task {args.task}\'s next attempt ({waiting} waiting); it starts nothing: '
+              + ('the run gives it at the task\'s next dispatch' if live else
+                 'the next run, retry or resume of the task gives it'))
+    return 0
+
+
+def steer_queue(args, plan, text):
+    """Puts text among the messages for the task's next implementer attempt, and answers how many wait."""
     rel = f'tasks/{args.task}/{STEER_FILE}'
     with control_lock(plan):
         probe(plan, 'control.log')
@@ -1631,16 +1657,7 @@ def cmd_steer(args):
         waiting = len(steer_entries(plan, rel))
         audit(plan, args.actor, 'steer', args.task, 'steer', 'queued', None, steer_chars=len(text),
               sha256=entry['sha256'], waiting=waiting)
-    live = is_live(plan)
-    if args.json:
-        json.dump(dict(ok=True, queued=True, task=args.task, waiting=waiting, live=live, chars=len(text)), sys.stdout,
-                  indent=2)
-        sys.stdout.write('\n')
-    else:
-        print(f'queued a message for task {args.task}\'s next attempt ({waiting} waiting); it starts nothing: '
-              + ('the run gives it at the task\'s next dispatch' if live else
-                 'the next run, retry or resume of the task gives it'))
-    return 0
+    return waiting
 
 
 def steer_feeder(plan, task):
@@ -1862,9 +1879,20 @@ def cmd_steer_close(args):
     return 0
 
 
+def done_now(args, plan, verb, value, **extra):
+    """The change-log line of a retry or an accept made with no run live. It is done already, so it names no
+    request and no outcome follows it."""
+    try:
+        with control_lock(plan):
+            audit(plan, args.actor, verb, args.task, None, value, None, live=False, **extra)
+    except (Refused, Invalid, OSError) as error:
+        print(f'forge control: {verb} {args.task} is done, but control.log does not say so: {error}', file=sys.stderr)
+
+
 def retry_prepared(args, plan, answer):
     """No scheduler is live: prepare the answered task for the next `run`, as `forge-parallel.sh retry
     --answer-file --no-dispatch` does, and pass its exit code through."""
+    probe(plan, 'control.log')
     fd, tmp = tempfile.mkstemp(dir=plan, prefix='.answer-', suffix='.txt')   # 0600
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
@@ -1874,6 +1902,8 @@ def retry_prepared(args, plan, answer):
     finally:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
+    if rc == 0:
+        done_now(args, plan, 'retry', 'answer', answer_chars=len(answer))
     if rc == 0 and args.json:
         json.dump(dict(queued=False, prepared=True), sys.stdout)
         sys.stdout.write('\n')
@@ -1883,9 +1913,45 @@ def retry_prepared(args, plan, answer):
     return rc
 
 
+def retry_ready(args, plan, dwarf, decision):
+    """No scheduler is live: prepare the retry for the next `run`, as `forge-parallel.sh retry --no-dispatch`
+    does, and pass its exit code through. That command holds the plan lock, so a run that starts meanwhile
+    is never changed under its feet."""
+    probe(plan, 'control.log')
+    command = ['retry', plan, args.task]
+    if decision and decision[0]:
+        command += ['--decide', decision[0]]
+    if dwarf:
+        command += ['--dwarf', dwarf]
+    if decision:
+        command += ['--reason', decision[1], '--approved']
+    rc = passed_through(args, forge_script('forge-parallel.sh') + command + ['--no-dispatch'])
+    if rc == 0:
+        done_now(args, plan, 'retry', dwarf or (decision[0] if decision else None),
+                 **({'reason': decision[1]} if decision else {}))
+    if rc == 0 and args.json:
+        json.dump(dict(queued=False, prepared=True), sys.stdout)
+        sys.stdout.write('\n')
+    elif rc == 0:
+        print(f'no run is live: task {args.task} is prepared; forge handoff resume {shlex.quote(plan)} goes on with the run')
+    return rc
+
+
+def retry_message(args):
+    """What --steer or --steer-file says to the implementer of this retry, None when neither is given."""
+    if args.steer is None and args.steer_file is None:
+        return None
+    if args.steer is not None and args.steer_file is not None:
+        raise Invalid('give --steer or --steer-file, not both')
+    if args.answer is not None or args.answer_file is not None:
+        raise Invalid('--answer is what the implementer is told: it is not combined with --steer')
+    return steer_message(args.steer, args.steer_file)
+
+
 def cmd_retry(args):
     plan, rows = load(args.plan)
     require_task(rows, args.task)
+    message = retry_message(args)
     answer = answer_of(args)
     if answer is not None:
         refuse_task(plan, args.task)
@@ -1902,17 +1968,40 @@ def cmd_retry(args):
     decision = decision_of(plan, args, dwarf)
     if decision and decision[0] and SPLIT.fullmatch(decision[0]):
         return retry_split(args, plan, decision)
+    live = is_live(plan)
+    if not live and task_status(plan, args.task, strict=True) == 'NEEDS_INPUT':
+        raise Refused(f'task {args.task} is waiting for your answer, and only an answer resumes it: '
+                      f'forge control retry {plan} {args.task} --answer TEXT')
     if dwarf:
         doctor(dwarf)
+    if message is not None:   # first: the attempt it is for reads the messages as it starts
+        steer_queue(args, plan, message)
+    if not live:
+        return retry_ready(args, plan, dwarf, decision)
     return queue(args, plan, 'retry', args.task, dwarf, decision)
 
 
 ACCEPTABLE = ('FAIL', 'UNKNOWN', 'NEEDS_DECISION')   # what plain `accept` takes: a verdict to override
 
 
+def accept_now(args, plan, reason):
+    """No scheduler is live: `forge-parallel.sh accept` itself, which holds the plan lock while it merges the
+    work, with who asked for it. Its exit code is passed through."""
+    probe(plan, 'control.log')
+    command = forge_script('forge-parallel.sh') + ['accept', plan, args.task, '--reason', reason, '--approved']
+    rc = passed_through(args, command, env=dict(os.environ, FORGE_ACCEPT_ACTOR=args.actor))
+    if rc == 0:
+        done_now(args, plan, 'accept', None, reason=reason)
+    if rc == 0 and args.json:
+        json.dump(dict(queued=False, accepted=True), sys.stdout)
+        sys.stdout.write('\n')
+    return rc
+
+
 def cmd_accept(args):
     """Queue an accept into the live run (#138): the scheduler holds the plan lock that plain
-    `forge-parallel.sh accept` needs, so it applies the request itself at its next pass."""
+    `forge-parallel.sh accept` needs, so it applies the request itself at its next pass. With no live run
+    nothing holds that lock, and the work is accepted now."""
     plan, rows = load(args.plan)
     require_task(rows, args.task)
     refuse_task(plan, args.task)
@@ -1927,6 +2016,8 @@ def cmd_accept(args):
     if status not in ACCEPTABLE:
         raise Refused(f'task {args.task} is {status}: accept overrides a reviewer\'s verdict, so it takes a FAIL, '
                       'UNKNOWN or NEEDS_DECISION task')
+    if not is_live(plan):
+        return accept_now(args, plan, reason)
     return queue(args, plan, 'accept', args.task, None, accept_reason=reason)
 
 
@@ -2126,7 +2217,7 @@ def parser():
     common(p)
     p.add_argument('task')
     p.set_defaults(func=cmd_unpin)
-    p = sub.add_parser('retry', help='queue a retry of a stopped or failed task into the live run')
+    p = sub.add_parser('retry', help='retry a stopped or failed task: queued into the live run, or prepared for the next one')
     common(p)
     p.add_argument('task')
     p.add_argument('--dwarf', metavar='SPEC', help='the implementer for this retry (an explicit escalation)')
@@ -2135,6 +2226,9 @@ def parser():
     p.add_argument('--subtasks', metavar='FILE', help='with --decide split: the subtasks, a forge-plan block or its JSON')
     p.add_argument('--answer', metavar='TEXT', help="answer a NEEDS_INPUT task's question (1 to 8000 characters)")
     p.add_argument('--answer-file', metavar='FILE', help='the answer, read from FILE (- for stdin)')
+    p.add_argument('--steer', metavar='TEXT', help=f'something to tell its implementer on this retry (1 to {STEER_MAX} '
+                   'characters), as `steer` does')
+    p.add_argument('--steer-file', metavar='FILE', help='that message, read from FILE (- for stdin)')
     p.add_argument('--reason', metavar='TEXT', help='why (a decision needs it)')
     p.add_argument('--approved', action='store_true', help='the decision is the user\'s (a decision needs it)')
     p.set_defaults(func=cmd_retry)
@@ -2165,8 +2259,8 @@ def parser():
     p.add_argument('plan')
     p.add_argument('task')
     p.set_defaults(func=cmd_steer_close)
-    p = sub.add_parser('accept', help="queue an accept of a FAIL or NEEDS_DECISION task into the live run: "
-                       "its findings become known issues and it merges (the user's decision only)")
+    p = sub.add_parser('accept', help="accept a FAIL or NEEDS_DECISION task's work as it is, queued into the live run "
+                       "or now: its findings become known issues and it merges (the user's decision only)")
     common(p)
     p.add_argument('task')
     p.add_argument('--reason', metavar='TEXT', required=False, help='why the work is acceptable despite the reviewer (required)')

@@ -76,6 +76,7 @@ const (
 	HarnessUpdate = "harness-update" // a newer version of a harness is out
 	DataDown      = "data-down"      // the data server stopped and did not come back at once
 	Extension     = "extension"      // an extension's own notification (ui.notify)
+	Terminal      = "terminal"       // a terminal waits for the user, or a long command ended in one
 )
 
 // Kinds are the kinds in the order Settings lists them, each with whether it is on by default.
@@ -84,7 +85,7 @@ var Kinds = []struct {
 	Default bool
 }{
 	{NeedsYou, true}, {RunEnded, true}, {Review, true}, {Verification, true}, {PlanReady, true},
-	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true}, {Extension, true},
+	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true}, {Extension, true}, {Terminal, true},
 }
 
 // SettingPrefix is the settings' prefix: notifications.<kind> is true or false.
@@ -135,8 +136,11 @@ type Note struct {
 	// Offer: an extension's action that a run event's trigger offers (manifest on), which the bell's
 	// note lets the user review in the confirm dialog. Nothing ran.
 	Offer *Offer `json:"offer,omitempty"`
-	Read  bool   `json:"read"`
-	// Waiting: a needs-you note whose task still waits; it turns false once the task moves on.
+	// Terminal: the id of the terminal whose note it is (kind terminal). It leads there while that is open.
+	Terminal string `json:"terminal,omitempty"`
+	Read     bool   `json:"read"`
+	// Waiting: a needs-you note whose task still waits (it turns false once the task moves on), or a terminal's
+	// that waits for the user (it goes once they looked).
 	Waiting bool `json:"waiting,omitempty"`
 }
 
@@ -269,6 +273,8 @@ func Open(opts Options) (*Center, string) {
 	if kept.Notes == nil {
 		kept.Notes = []Note{}
 	}
+	// The terminals ended with the app: none of them waits.
+	kept.Notes = slices.DeleteFunc(kept.Notes, func(n Note) bool { return n.Kind == Terminal && n.Waiting })
 	c.state = kept
 	if kept.Version > Version {
 		c.newer = true
@@ -403,12 +409,14 @@ func (c *Center) MarkRead(ids []string, all bool) List {
 	return c.list(nil)
 }
 
-// Clear forgets every note. What the center saw of the runs stays: nothing is told again.
-func (c *Center) Clear() List {
+// Clear forgets every note but those named in keep: the page keeps what still waits for the user. What the
+// center saw of the runs stays: nothing is told again.
+func (c *Center) Clear(keep []string) List {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.state.Notes) > 0 {
-		c.state.Notes = []Note{}
+	had := len(c.state.Notes)
+	c.state.Notes = slices.DeleteFunc(c.state.Notes, func(n Note) bool { return !slices.Contains(keep, n.ID) })
+	if len(c.state.Notes) != had {
 		c.changed(nil)
 	}
 	return c.list(nil)
