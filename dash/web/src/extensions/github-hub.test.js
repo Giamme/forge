@@ -599,6 +599,10 @@ describe('the files that were ticked as seen', () => {
     one.tick(31, 'a.ts', null)
     await one.heard()
     expect(Object.keys(one.of(31))).toEqual(['b.ts', 'c.ts'])
+    // In the same moment.
+    await Promise.all([one.tick(31, 'd.ts', '4'), other.tick(31, 'e.ts', '5')])
+    await one.heard()
+    expect(Object.keys(one.of(31))).toEqual(['b.ts', 'c.ts', 'd.ts', 'e.ts'])
   })
 
   it('are kept for the pull requests that were gone through last, whatever their numbers', async () => {
@@ -667,6 +671,10 @@ describe('what is new since the person looked', () => {
     await vi.waitFor(async () => expect((await bridge.store.get({ key: 'looked', scope: 'project' })).value).toEqual({ 'pr 31': at(5) }))
     other.look(pull(30, 6))
     await vi.waitFor(async () => expect((await bridge.store.get({ key: 'looked', scope: 'project' })).value).toEqual({ 'pr 31': at(5), 'pr 30': at(6) }))
+    one.all['pr 28'] = at(7)
+    other.all['pr 27'] = at(8)
+    await Promise.all([one.save(), other.save()])
+    expect((await bridge.store.get({ key: 'looked', scope: 'project' })).value).toEqual({ 'pr 31': at(5), 'pr 30': at(6), 'pr 28': at(7), 'pr 27': at(8) })
     for (let n = 0; n < 450; n++) other.all[`issue ${n}`] = at(10 + n)
     await other.save()
     const { value } = await bridge.store.get({ key: 'looked', scope: 'project' })
@@ -715,6 +723,39 @@ describe('what is typed and not sent', () => {
     expect(await there()).toMatchObject({ text: '', lines, review: { text: 'Fine' } })
     await page.drop('31')
     expect(await there()).toEqual({})
+  })
+
+  it('is all there when two frames write in the same moment, and what is typed meanwhile waits for its turn', async () => {
+    const { bridge } = fakeBridge()
+    const [page, tool] = [new Drafts(bridge.store, { wait: 0 }), new Drafts(bridge.store, { wait: 0 })]
+    await Promise.all([page.load(), tool.load()])
+    page.set('12', { text: 'Typed before' })
+    page.set('31', { text: 'Typed by the person' })
+    tool.set('31', { review: { text: 'Fine', verdict: 'APPROVE', by: 'Codex' } })
+    const { set } = bridge.store
+    bridge.store.set = async (what) => {
+      if (page.get('31').text === 'Typed by the person') page.set('31', { text: 'Typed by the person, and more' })
+      return set(what)
+    }
+    expect(await Promise.all([page.save(), tool.save()])).toEqual([true, true])
+    await page.save()
+    const { all } = await new Drafts(bridge.store).load()
+    expect(all).toMatchObject({ 12: { text: 'Typed before' }, 31: { text: 'Typed by the person, and more', review: { text: 'Fine', verdict: 'APPROVE' } } })
+  })
+
+  it('is not written into another project that is picked while it is on its way', async () => {
+    const { bridge } = fakeBridge()
+    const page = await new Drafts(bridge.store, { wait: 0 }).load()
+    page.set('31', { text: 'Typed by the person' })
+    const { get } = bridge.store
+    bridge.store.get = async (what) => {
+      const there = await get(what)
+      page.clear()
+      return there
+    }
+    expect(await page.save()).toBe(false)
+    bridge.store.get = get
+    expect((await new Drafts(bridge.store).load()).all).toEqual({})
   })
 
   it('is not lost when it is written twice at once, nor when it cannot be written', async () => {

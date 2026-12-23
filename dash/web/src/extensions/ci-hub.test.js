@@ -549,6 +549,9 @@ describe('the desk', () => {
     expect(await kept()).toEqual(['9012', '9013'])
     await one.follow(one.run(9012)) // and lets go of it
     expect(await kept()).toEqual(['9013'])
+    // In the same moment, and the one shows what the other has too.
+    await Promise.all([one.follow(one.run(9012)), other.follow(other.run(9011))])
+    expect([await kept(), Object.keys({ ...one.followed, ...other.followed }).sort()]).toEqual([['9011', '9012', '9013'], ['9011', '9012', '9013']])
   })
 
   it('reads the branches again only when they may have changed', async () => {
@@ -591,5 +594,9 @@ describe('the desk', () => {
     expect(Object.keys(await causesOf(bridge.store))).toHaveLength(60)
     await dropCause(bridge.store, '61')
     expect((await causesOf(bridge.store))['61']).toBeUndefined()
+    // Two AIs and the person in the same moment.
+    await Promise.all([addCause(bridge.store, 'a', { cause: 'x', at: 90 }), addCause(bridge.store, 'b', { cause: 'y', at: 91 }), dropCause(bridge.store, '60')])
+    const all = await causesOf(bridge.store)
+    expect([all.a?.cause, all.b?.cause, all['60']]).toEqual(['x', 'y', undefined])
   })
 })

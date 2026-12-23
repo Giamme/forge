@@ -6,7 +6,7 @@ import { readFailed } from '../hub/failed.js'
 import { only } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
 import { bare } from '../hub/hidden.js'
-import { keep, keptOf } from '../hub/kept.js'
+import { update } from '../hub/kept.js'
 import { placed, rangeOf, saysOf } from '../hub/places.js'
 import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
 import { goalOf, workOf } from '../hub/ties.js'
@@ -681,7 +681,7 @@ export class Page {
     await desk.drafts.drop(form)
     if (!number) return this.back()
     if (draft.finding) {
-      await keep(forge.store, 'filed', { ...(await keptOf(forge.store, 'filed')), [draft.finding]: number })
+      await update(forge.store, 'filed', (all) => ({ ...all, [draft.finding]: number })).catch(() => {})
       forge.pieces.changed({}).catch(() => {})
     }
     forge.ui.toast({ title: `#${number} is open`, lamp: 'green' }).catch(() => {})

@@ -3,7 +3,7 @@
 // when to draw again.
 import { Gh, nowhere, troubleIn } from './gh.js'
 import { Heads, isName } from './heads.js'
-import { causesOf, keep, keptOf } from './kept.js'
+import { causesOf, keep, keptOf, update } from './kept.js'
 import { branchesOf, branchOf, newestFirst, passed, sinceOf } from './past.js'
 import { findHeads, readArtifacts, readAttempt, readBefore, readBetween, readCaches, readEnvironments, readFirst, readFlaky, readFlow, readFlows, readHeads, readJobs, readLocal, readLog, readNamed, readOn, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from './read.js'
 import { KINDS, neverBegan } from './shapes.js'
@@ -535,12 +535,15 @@ export class Desk {
   // follow has the bell say when a run has ended, or no longer. It answers whether the bell will. Another page, or the
   // bell itself, may have changed meanwhile what is followed.
   async follow(run) {
+    const { turn } = this
     const wanted = !this.followed[run.id]
-    const { [run.id]: _had, ...rest } = (await this.on(() => keptOf(this.forge.store, 'followed'))) ?? {}
-    this.followed = wanted ? { ...rest, [run.id]: { name: run.name, n: run.n, branch: branchOf(run), at: Date.now() } } : rest
+    const one = { name: run.name, n: run.n, branch: branchOf(run), at: Date.now() }
+    const next = ({ [run.id]: _had, ...rest }) => (wanted ? { ...rest, [run.id]: one } : rest)
+    this.followed = next(this.followed)
     this.draw()
     try {
-      await this.forge.store.set({ key: 'followed', value: this.followed, scope: 'project' })
+      this.followed = await this.on(() => update(this.forge.store, 'followed', (all) => (turn === this.turn ? next(all) : undefined)))
+      this.draw()
       return wanted
     } catch (error) {
       this.fail(error, 'The bell could not be told')

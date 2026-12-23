@@ -8,6 +8,7 @@ import { asShown } from '../../../internal/extensions/builtin/github/hub/shown.j
 import { goalOf } from '../../../internal/extensions/builtin/github/hub/ties.js'
 import { langOf, lineOf } from '../../../internal/extensions/builtin/github/view/code.js'
 import { html, render } from '../../../internal/extensions/kit/html.js'
+import * as app from '../lib/hidden'
 
 const TAGS = [...'ignore'].map((letter) => String.fromCodePoint(0xe0000 + letter.codePointAt(0))).join('')
 
@@ -26,10 +27,14 @@ describe('letters that do not show', () => {
     expect(words.flatMap(oddIn)).toEqual([])
   })
 
-  it('are the same ones for CI, which has them in its logs', () => {
+  it('are the same ones for CI, which has them in its logs, and for the pages of the app', () => {
     const words = ['if (isAdmin\u202e) {', `a\u200bb c\u200dd \u001b[8m a\rb ${TAGS}`, 'x\ufe00\ufe01 😀\ufe0f\ufe01', '👩\u200d💻 1\ufe0f\u20e3 می\u200cخواهم', 'a line\r\nand the next', TAGS.repeat(200), 'a\u200b'.repeat(200)]
-    expect(words.map(ci.spelled)).toEqual(words.map(spelled))
-    expect(words.map(ci.bare)).toEqual(words.map(bare))
+    for (const other of [ci, app]) {
+      expect(words.map(other.spelled)).toEqual(words.map(spelled))
+      expect(words.map(other.bare)).toEqual(words.map(bare))
+    }
+    const lines = [...words, 'const p\u0430y = \u202e1', 'Привет, мир', 'в JSON-файле', 'const \u0391B = 1']
+    expect(lines.map(app.oddIn)).toEqual(lines.map(oddIn))
   })
 
   it('take no time, however many there are, and are spelled out so many times', () => {

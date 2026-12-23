@@ -39,6 +39,8 @@ What holds it together:
   that was asked before the same was asked again.
 - **A change shows everywhere at once.** The app tells every page of the extension when an action has ended
   (`action.ended`), in any window and also when an AI asked for it, and each reads again what that may have changed.
+- **What is kept is changed as it is at that moment** (`update` in `kept.js`), for another window of the page and the tools
+  of an AI write there too. To read it, change it and write it back takes away what they wrote in between.
 - **Nobody is offered what GitHub would refuse.** `desk.may` says whether the person can run, stop and start things, and
   `desk.bound` why not. A key that cannot work is not there, or says why.
 - **What could not be read says so in its own place,** in one quiet line with its key. What was read before stays.
