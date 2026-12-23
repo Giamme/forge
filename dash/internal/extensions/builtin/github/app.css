@@ -760,8 +760,7 @@ button.fact:hover {
 }
 .fresh::after {
   flex: 1;
-  height: 1px;
-  background: var(--fd-route);
+  border-top: 1px solid var(--fd-route);
   content: '';
 }
 .fd-key.to-fresh {

@@ -47,11 +47,10 @@
   padding: 0 44px;
 }
 #bar > hr {
-  width: 1px;
   height: 18px;
   margin: 0 5px;
   border: 0;
-  background: var(--fd-rule-2);
+  border-left: 1px solid var(--fd-rule-2);
 }
 #bar > .fd-spacer {
   flex: 1;

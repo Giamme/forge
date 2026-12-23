@@ -754,10 +754,9 @@ h3 > .more {
   padding: 4px;
 }
 :is(#float, .low) .split {
-  width: 1px;
   height: 18px;
   margin: 0 4px;
-  background: var(--fd-rule);
+  border-left: 1px solid var(--fd-rule);
 }
 :is(#float, .low) .zoom {
   min-width: 58px;

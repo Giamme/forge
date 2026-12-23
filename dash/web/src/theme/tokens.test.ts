@@ -103,6 +103,11 @@ describe('one look for one thing', () => {
   it('no field that filters is made by hand: SearchField is it, but for the small ones in the heads of a table', () => {
     expect(offenders(/type="search"/g, (path) => tested(path) || /\/(?:search-field|data-grid)\.tsx$/.test(path))).toEqual([])
   })
+
+  // On a fine screen a box of one pixel is one dot thick at one place and two at the next. A border is one everywhere.
+  it('a line between two things is a border and no box', () => {
+    expect(offenders(/(?<![\w-])[hw]-px(?![\w-])/g, tested)).toEqual([])
+  })
 })
 
 describe('contrast', () => {

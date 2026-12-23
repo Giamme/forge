@@ -76,7 +76,7 @@ function StepperIndicator() {
 }
 
 function StepperSeparator() {
-  return <li aria-hidden="true" data-slot="stepper-separator" className="h-px w-[18px] bg-rule-2" />
+  return <li aria-hidden="true" data-slot="stepper-separator" className="w-[18px] border-t border-rule-2" />
 }
 
 export { Stepper, StepperItem, useStepItem, type StepperItemProps, type StepperProps }
