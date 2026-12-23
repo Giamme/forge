@@ -125,6 +125,15 @@ describe('All projects', () => {
       .getAllByRole('row')
       .filter((row) => row.hasAttribute('data-row'))
 
+  it('says that findings are still being counted, not that there are none', async () => {
+    const h = await renderPanel(<ProjectsPanel />, {
+      routes: { '/api/projects': { projects: [{ ...PROJECTS.projects[0], open_findings: null }], counting: true } },
+    })
+    h.send('runs', RUNS)
+    const [line] = await lines()
+    expect(within(line).getByTitle('forge still counts them').textContent).toBe('…')
+  })
+
   it('says what each project does now, how its runs ended and what is open there, the ones at work first', async () => {
     const { h } = await render(<ProjectsPanel />)
     h.send('runs', RUNS)

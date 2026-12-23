@@ -41,6 +41,7 @@ ISSUES = Path(__file__).resolve().parents[2] / 'scripts' / 'forge-issues.py'
 SCRIPTS = ISSUES.parent
 CACHE_S = 300
 ONLINE_S = 60                    # the online listing may take this long before the offline one is read instead
+COUNT_S = 0.3                    # how long the page's project list waits for findings nobody has counted yet
 _SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 _STATE = {}
 _LOCK = threading.Lock()
@@ -183,11 +184,9 @@ def _first_line(path):
 
 def _catalog_runs(catalog):
     """Run summaries with their repository fields, identity source and dataset uid."""
-    listed, identities = reader.batch(reader.discover(**catalog.options))
     out = []
-    for path, source, entry in listed:
-        identity = identities[entry[0]]
-        summary = reader._with_repo(reader.summarize(path, source), identity)
+    for path, _source, summary, identity in reader.summaries(reader.discover(**catalog.options)):
+        summary = reader._with_repo(summary, identity)
         summary['identity_source'] = identity['source']
         summary['dataset_uid'] = _first_line(os.path.join(str(path), 'dataset.uid'))
         summary['no_memory'] = os.path.exists(os.path.join(str(path), 'no_memory'))
@@ -292,13 +291,14 @@ def _review_rows(rd, run, owner, reviews, names=None):
 def run_occurrences(run):
     """Every finding of every review of one run dir, oldest review first within each task."""
     rd = reader._Read(run['path'])
+    rd.keep = False
     kind = reader._kind(rd.path)
     out = []
     if kind is None:
         return out
-    task_ids = ['solo'] if kind == 'solo' else [t['id'] for t in reader._tasks(rd)]
-    for task_id in task_ids:
-        ctx = reader._diff_task(rd, task_id)
+    tasks = None if kind == 'solo' else reader._tasks(rd)
+    for task_id in ['solo'] if tasks is None else [t['id'] for t in tasks]:
+        ctx = reader._diff_task(rd, task_id, tasks)
         if ctx:
             out += _review_rows(rd, run, task_id, ctx['reviews'])
     if kind == 'plan':
@@ -446,6 +446,7 @@ class Screen:
     def __init__(self):
         self.lock = threading.Lock()
         self.runs = {}            # run path -> (updated, occurrences)
+        self.counting = False     # a thread reads the findings of runs the list did not wait for
         self.cli = {}             # key -> (time, value)
 
     def _cli_at(self, key, call, refresh, now):
@@ -486,21 +487,55 @@ class Screen:
     def project(self, catalog, pid):
         return self.projects(catalog).get(pid)
 
-    def listing(self, catalog):
+    def listing(self, catalog, patience=None):
+        """The projects, the one with the newest run first.
+
+        A run's findings are read once and kept, but the first time that is every review of every run: seconds, with
+        hundreds of runs. With `patience` (seconds) the list does not wait longer than that: a project with runs not
+        read yet has `open_findings` null, the answer says `counting`, and a thread reads the rest, so that the list
+        asked for again has them. None waits for them all."""
+        until = None if patience is None else time.monotonic() + patience
         with self.lock:
             projects = self.projects(catalog)
-            out = []
-            for p in projects.values():
+            out, later = [], []
+            for p in sorted(projects.values(), key=lambda p: p['last'] or 0, reverse=True):
+                found, known = [], True
+                for run in p['runs']:
+                    hit = self.runs.get(run['path'])
+                    if (hit is None or hit[0] != run['updated']) and until is not None and time.monotonic() > until:
+                        later.append(run)
+                        known = known and hit is not None       # what it had before it changed does until then
+                        found += hit[1] if hit is not None else []
+                    else:
+                        found += self.occurrences(run)
                 # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
                 # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
                 # findings are not known here: the Findings tab's own count can be lower still.
-                open_findings = self._open_findings(p, collapse([o for run in p['runs'] for o in self.occurrences(run)]))
                 out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], runs=len(p['runs']),
                                 live=p['live'], last=p['last'], path_only=p['path_only'],
                                 checkouts=len(checkouts(p)), memory_lines=_memory_lines(p['root']) if p['exists'] else None,
-                                open_findings=open_findings))
-            out.sort(key=lambda p: p['last'] or 0, reverse=True)
-            return dict(projects=out)
+                                open_findings=self._open_findings(p, collapse(found)) if known else None))
+            listed = {run['path'] for p in projects.values() for run in p['runs']}
+            if len(self.runs) > len(listed):
+                self.runs = {path: hit for path, hit in self.runs.items() if path in listed}
+            if later and not self.counting:
+                self.counting = True
+                threading.Thread(target=self._count, args=(later,), daemon=True).start()
+            return dict(projects=out, counting=True) if later else dict(projects=out)
+
+    def _count(self, runs):
+        """Read the findings of these runs, one at a time and without the lock, so that the pages are answered."""
+        try:
+            for run in runs:
+                try:
+                    found = run_occurrences(run)
+                except Exception as exc:    # one odd run dir does not leave the others uncounted
+                    print(f"forge-ui: cannot read the findings of {run['path']}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                    found = []
+                with self.lock:
+                    self.runs[run['path']] = (run['updated'], found)
+        finally:
+            self.counting = False
 
     def _open_findings(self, p, rows):
         record = read_record(p['root']) if p['exists'] else (None, {})

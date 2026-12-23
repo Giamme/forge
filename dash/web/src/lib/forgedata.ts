@@ -64,12 +64,22 @@ interface Read {
   ticket: number // the newest request: older answers are dropped
   pending?: Promise<void> // the request for reading, until it ends
   lost: boolean // nobody was there to answer it: read again once somebody is
+  more?: ReturnType<typeof setTimeout> // the answer was not whole yet: read again after a moment
   listeners: Set<() => void>
   used: number
 }
 
 const NEVER = Symbol('never read')
 const NONE = Symbol('not reading')
+
+// How long a page waits before it asks again for an answer that was not whole yet.
+const MORE = 1500
+
+// unfinished is whether forge answered before it had read everything (counting): the project list does not wait
+// for the findings of hundreds of runs, and has them when it is asked again.
+function unfinished(answer: unknown): boolean {
+  return (answer as { counting?: unknown } | null | undefined)?.counting === true
+}
 
 // nobodyThere is whether a read failed because nobody was there to answer it: the app says 503 while forge's data
 // server is not running and 502 when it went in the middle, and there is no answer at all while the app is away.
@@ -236,6 +246,13 @@ export class ForgeData {
         read.reading = NONE
         read.version = version
         read.lost = false
+        clearTimeout(read.more)
+        if (unfinished(answer)) {
+          read.version = NEVER // nobody may look at it by then: a panel that comes later asks again
+          read.more = setTimeout(() => {
+            if (read.listeners.size && read.reading === NONE && this.reads.get(path) === read) void this.read(path, shape, version, true)
+          }, MORE)
+        }
         const value = share(read.live.value, answer)
         this.note(path, problemsOf(shape, value))
         if (value === read.live.value && read.live.error === undefined && !read.live.loading) return

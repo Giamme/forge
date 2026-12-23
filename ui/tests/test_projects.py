@@ -1,12 +1,16 @@
 """The Projects screen (#126): grouping by repository, every finding of every review with its status and repeats,
 the dataset for runs that are gone, the memories merged from each checkout, and the /api/projects routes."""
+from contextlib import redirect_stderr
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
 from forge_ui import projects as P, reader
 import run_fixture as F
@@ -61,6 +65,66 @@ class GroupingTests(unittest.TestCase):
         detail = P.Screen().detail(catalog, found[0]['id'])
         self.assertEqual([c['path'] for c in detail['checkouts']], [str(root), str(tmp / 'gone-worktree'), str(tmp / 'side')])
         self.assertEqual([c['exists'] for c in detail['checkouts']], [True, False, True])
+
+
+class CountingTests(unittest.TestCase):
+    """The list does not wait for the findings of every run there ever was."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.runs = Path(os.path.realpath(tmp.name))
+        F.make_plan(self.runs / 'rich')
+        plain = plan_dir(self.runs, 'plain', '/example/plain')
+        self.catalog = reader.Catalog(plans=[*self.runs.glob('rich/*'), plain], registry=False)
+        self.screen = P.Screen()
+
+    def settled(self):
+        """The list once its thread has read every run."""
+        for _ in range(500):
+            if not self.screen.counting:
+                break
+            time.sleep(0.01)
+        return self.screen.listing(self.catalog, patience=-1)
+
+    def test_the_list_answers_before_the_findings_are_counted_and_has_them_after(self):
+        whole = P.Screen().listing(self.catalog)
+        self.assertNotIn('counting', whole)
+        self.assertGreater(max(p['open_findings'] for p in whole['projects']), 0)
+        first = self.screen.listing(self.catalog, patience=-1)
+        self.assertIs(first['counting'], True)
+        self.assertEqual([p['open_findings'] for p in first['projects']], [None, None])
+        self.assertEqual([p['id'] for p in first['projects']], [p['id'] for p in whole['projects']])
+        self.assertEqual(self.settled(), whole)
+
+    def test_a_run_that_changed_keeps_its_count_until_it_is_read_again(self):
+        whole = self.screen.listing(self.catalog)
+        plan = next(iter(self.runs.glob('rich/*')))
+        os.utime(plan / 'tasks.tsv')
+        again = self.screen.listing(self.catalog, patience=-1)
+        self.assertIs(again['counting'], True)
+        self.assertEqual({p['id']: p['open_findings'] for p in again['projects']},
+                         {p['id']: p['open_findings'] for p in whole['projects']})
+        self.assertNotIn('counting', self.settled())
+
+    def test_one_run_that_cannot_be_read_does_not_leave_the_others_uncounted(self):
+        real, said = P.run_occurrences, io.StringIO()
+
+        def odd(run):
+            if run['path'].endswith('plain'):
+                raise ValueError('odd')
+            return real(run)
+        with patch.object(P, 'run_occurrences', odd), redirect_stderr(said):
+            self.screen.listing(self.catalog, patience=-1)
+            self.assertNotIn('counting', self.settled())
+        self.assertIn('cannot read the findings of', said.getvalue())
+
+    def test_a_run_that_is_gone_is_forgotten(self):
+        self.screen.listing(self.catalog)
+        self.assertEqual(len(self.screen.runs), 2)
+        shutil.rmtree(self.runs / 'plain')
+        self.screen.listing(self.catalog)
+        self.assertEqual(len(self.screen.runs), 1)
 
 
 class FindingsCase(unittest.TestCase):

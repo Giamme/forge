@@ -23,11 +23,12 @@ export const ProjectRow = obj('project', {
   last: optional(nullable(num)),
   checkouts: optional(num),
   memory_lines: optional(nullable(num)),
-  open_findings: optional(nullable(num)),
+  open_findings: optional(nullable(num)), // null while forge still counts them
 })
 export type ProjectRow = Infer<typeof ProjectRow>
 
-export const ProjectList = obj('the project list', { projects: arr(ProjectRow) })
+// counting: the list came before the findings of every run were read, and is asked for again (forgedata.ts).
+export const ProjectList = obj('the project list', { projects: arr(ProjectRow), counting: optional(bool) })
 export type ProjectList = Infer<typeof ProjectList>
 
 export const Checkout = obj('checkout', { path: str, exists: bool, branch: optional(nullable(str)), runs: num, root: optional(bool) })

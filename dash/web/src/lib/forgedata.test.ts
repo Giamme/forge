@@ -282,6 +282,39 @@ describe('ForgeData reads', () => {
     expect(pending).toHaveLength(3)
   })
 
+  it('asks again for an answer that is still being counted, until it is whole or nobody looks', async () => {
+    const { pending, get } = answers()
+    const data = store({ get })
+    const List = obj('List', { n: int })
+    const stop = data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', List, 1)
+    pending[0].resolve({ n: 1, counting: true })
+    await settled()
+    expect(data.readState('/api/projects').value).toEqual({ n: 1, counting: true }) // shown meanwhile
+    vi.advanceTimersByTime(1499)
+    expect(pending).toHaveLength(1)
+    vi.advanceTimersByTime(1)
+    expect(pending).toHaveLength(2)
+    pending[1].resolve({ n: 1, counting: true }) // the very same: still not whole
+    await settled()
+    vi.advanceTimersByTime(1500)
+    expect(pending).toHaveLength(3)
+    pending[2].resolve({ n: 2 })
+    await settled()
+    vi.advanceTimersByTime(60_000)
+    expect(pending).toHaveLength(3)
+
+    data.read('/api/projects', List, 2)
+    pending[3].resolve({ n: 3, counting: true })
+    await settled()
+    stop()
+    vi.advanceTimersByTime(60_000)
+    expect(pending).toHaveLength(4) // nobody looks
+    data.watchRead('/api/projects', () => {})
+    data.read('/api/projects', List, 2) // the same version, and yet not the whole answer
+    expect(pending).toHaveLength(5)
+  })
+
   it('drops the oldest answers nobody watches past those it keeps', async () => {
     const { pending, get } = answers()
     const data = store({ get, keep: 2 })
