@@ -58,6 +58,27 @@ export function ArrowLeft(props: SVGProps<SVGSVGElement>) {
     expect(text).toContain('android:fillColor="#FF0000"\n        android:fillAlpha="0.5"')
     expect(text).toContain('android:strokeColor="#000000"\n        android:strokeWidth="2"\n        android:strokeLineCap="round"')
     expect(left).toEqual(['words'])
+    expect(text).toMatch(/^<!-- Without its words: Android draws none in a vector -->\n<vector /)
+  })
+
+  it('is Android’s with its gradients, and with what is drawn again', () => {
+    const { text, left } = android(of('<defs><linearGradient id="g" x2="0" y2="1" spreadMethod="reflect"><stop stop-color="#f00"/><stop offset="50%" stop-color="#00f" stop-opacity=".5"/></linearGradient><radialGradient id="r"><stop stop-color="red"/><stop offset="1" stop-color="currentColor"/></radialGradient></defs><rect id="a" x="2" y="4" width="8" height="8" fill="url(#g)"/><use href="#a" x="10"/><circle cx="6" cy="18" r="4" fill="none" stroke="url(#r)"/>'))
+    expect(left).toEqual([])
+    expect(text).toContain('xmlns:aapt="http://schemas.android.com/aapt"')
+    expect(text).toContain(`        android:pathData="M2 4h8v8H2z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="2" android:startY="4" android:endX="2" android:endY="12" android:tileMode="mirror">
+                <item android:offset="0" android:color="#FFFF0000" />
+                <item android:offset="0.5" android:color="#800000FF" />
+            </gradient>
+        </aapt:attr>
+    </path>`)
+    // The copy stands in its own place, and its gradient there with it.
+    expect(text).toContain('android:pathData="M12 4h8v8h-8z"')
+    expect(text).toContain('android:startX="12" android:startY="4" android:endX="12" android:endY="12"')
+    expect(text).toMatch(/<aapt:attr name="android:strokeColor">\n +<gradient android:type="radial" android:centerX="6" android:centerY="18" android:gradientRadius="4">/)
+    expect(new Drawing(text.replace(/vector/g, 'svg')).problem).toBeNull()
+    expect(android(of('<path d="M2 2h9v9H2z" fill="url(#none)" clip-path="url(#c)" filter="blur(2px)"/>')).left).toEqual(['clip paths', 'filters', 'patterns'])
   })
 
   it('is one symbol of many, whose names keep apart', () => {

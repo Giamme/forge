@@ -128,7 +128,9 @@ export const exportMenu = (studio, drawing, path) => [
     icon: code.id === 'svg' ? 'shapes' : 'code',
     run: run(studio, async () => {
       await studio.bridge.ui.copy({ text: code.write(drawing, path) })
-      studio.say(`Copied as ${code.title}`, `${upper(code.about)}.`)
+      const left = code.left?.(drawing) ?? []
+      if (left.length) studio.say(`Copied as ${code.title}`, `Without its ${left.join(', ')}, which cannot be said there.`, 'amber')
+      else studio.say(`Copied as ${code.title}`, `${upper(code.about)}.`)
     }),
   })),
   null,

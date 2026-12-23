@@ -47,6 +47,21 @@ describe('a project’s drawings', () => {
     expect(library.set('')).toBeNull()
   })
 
+  it('are not told twice of one thing, nor of what their set does too', async () => {
+    const small = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 8h8v8"/></svg>'
+    const dark = icon().replace('currentColor', '#111')
+    const { bridge } = fakeBridge({ ...files, 'web/icons/small.svg': small, 'web/icons/dark.svg': dark, 'alone/small.svg': small })
+    const library = new Library(bridge)
+    await library.load()
+    await Promise.all(library.entries.map((entry) => library.facts(entry)))
+    const ids = async (path) => library.problems(library.entry(path), await library.facts(library.entry(path))).map(({ id }) => id)
+    // It has the size of its set, where a cross is smaller than a house; alone it looks small.
+    expect(await ids('web/icons/small.svg')).not.toContain('room')
+    expect(await ids('alone/small.svg')).toContain('room')
+    // It cannot be seen on a dark ground: that says it all.
+    expect(await ids('web/icons/dark.svg')).toEqual(['ground'])
+  })
+
   it('have a home for the next one', async () => {
     const { bridge } = fakeBridge(files)
     const library = new Library(bridge)

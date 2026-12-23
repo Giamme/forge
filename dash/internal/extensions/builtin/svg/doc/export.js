@@ -4,7 +4,9 @@ import { evenScale, isEven } from '../geo/matrix.js'
 import { number } from '../geo/number.js'
 import { transform, write } from '../geo/path.js'
 import { read as readColor, write as writeColor } from './color.js'
-import { Change, Drawing } from './drawing.js'
+import { Change, Draft, Drawing } from './drawing.js'
+import { detach } from './edit.js'
+import { gradientOf, lineOf, stopsOf } from './gradient.js'
 import { insideOf, isGroup, isShape, kindOf, pathOf, viewOf } from './measure.js'
 import { stylesOf } from './style.js'
 import { layout, tidy } from './tidy.js'
@@ -116,50 +118,100 @@ function styleSheet(drawing, path) {
   return mask ? `.${idOf(path)} {\n${size}  background: currentColor;\n  mask: ${url} center / contain no-repeat;\n}\n` : `.${idOf(path)} {\n${size}  background: ${url} center / contain no-repeat;\n}\n`
 }
 
-// android is a drawing as Android takes one: paths only. What it cannot say is listed in left.
-export function android(drawing) {
+// ---- for Android
+
+// unfolded has elements of their own where a drawing shows one again: Android knows no copies.
+function unfolded(drawing) {
+  const draft = new Draft(drawing)
+  for (let round = 0; round < 5; round++) {
+    const keys = []
+    walk(draft.drawing.root, (node) => {
+      if (kindOf(node) === 'use' && draft.drawing.byId(idAt(node))) keys.push(node.key)
+      return node === draft.drawing.root || isGroup(node)
+    })
+    if (!keys.length) break
+    detach(draft, keys)
+  }
+  return draft.drawing
+}
+const idAt = (node) => (attr(node, 'href') ?? attr(node, 'xlink:href') ?? '').slice(1)
+
+const long = (color) => writeColor(color).replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').toUpperCase()
+const clearOf = (share) => Math.round(share * 255).toString(16).padStart(2, '0').toUpperCase()
+
+// android is a drawing as Android takes one: paths only, and their paint. What it cannot say is listed in left.
+export function android(whole) {
+  const drawing = unfolded(whole)
   const styles = stylesOf(drawing)
   const { x, y, width, height } = viewOf(drawing)
   const left = new Set()
   const lines = []
-  const paint = (node, name) => {
+  const n = (v) => number(v, 3).replace(/^(-?)\./, '$10.')
+  // paint is a colour, or the gradient that takes its place: {color} or {gradient: [lines]}.
+  const paint = (node, name, m) => {
     const value = styles.get(node, name)
     if (value === 'none' || value === 'transparent') return null
-    if (/^url\(/.test(value)) left.add('gradients')
-    const color = readColor(/^currentcolor$/i.test(value) ? '#000' : value)
-    return color ? writeColor(color).replace(/^#(.)(.)(.)$/, '#$1$1$2$2$3$3').toUpperCase() : '#000000'
+    const home = gradientOf(drawing, value)
+    const stops = home ? stopsOf(drawing, home) : []
+    const line = stops.length > 1 ? lineOf(drawing, home, node, { around: m }) : null
+    if (line) return { gradient: gradient(home, stops, line) }
+    if (/^url\(/.test(value) && !stops.length) left.add('patterns')
+    const said = stops.at(-1)?.color ?? value
+    const color = readColor(/^currentcolor$/i.test(said) ? '#000' : said)
+    return { color: color ? long(color) : '#000000' }
+  }
+  const gradient = (home, stops, { from, to, side }) => {
+    const far = Math.hypot(to[0] - from[0], to[1] - from[1])
+    if (side && Math.abs(Math.hypot(side[0] - from[0], side[1] - from[1]) - far) > far * 0.02) left.add('gradients that are ovals')
+    const places = side ? { type: 'radial', centerX: from[0], centerY: from[1], gradientRadius: far } : { type: 'linear', startX: from[0], startY: from[1], endX: to[0], endY: to[1] }
+    const mode = { reflect: 'mirror', repeat: 'repeat' }[attr(home, 'spreadMethod')]
+    const says = [...Object.entries(places).map(([name, value]) => `android:${name}="${typeof value === 'number' ? n(value) : value}"`), ...(mode ? [`android:tileMode="${mode}"`] : [])]
+    const items = stops.map(({ at, color, opacity }) => {
+      const read = readColor(/^currentcolor$/i.test(color) ? '#000' : color) ?? [0, 0, 0, 1]
+      return `                <item android:offset="${n(at)}" android:color="#${clearOf(read[3] * opacity)}${long(read).slice(1)}" />`
+    })
+    return [`            <gradient ${says.join(' ')}>`, ...items, '            </gradient>']
   }
   walk(drawing.root, (node) => {
     const kind = kindOf(node)
+    for (const [name, what] of [['clip-path', 'clip paths'], ['mask', 'masks'], ['filter', 'filters']]) if (!/^(none)?$/.test(styles.get(node, name) ?? '')) left.add(what)
     if (isShape(node)) {
-      const m = insideOf(drawing, node)
-      const said = [`android:pathData="${write(transform(pathOf(drawing, node) ?? [], [m[0], m[1], m[2], m[3], m[4] - x, m[5] - y]), 3)}"`]
-      const [fill, stroke] = [kind === 'line' ? null : paint(node, 'fill'), paint(node, 'stroke')]
+      const inside = insideOf(drawing, node)
+      const m = [...inside.slice(0, 4), inside[4] - x, inside[5] - y]
+      const said = [`android:pathData="${write(transform(pathOf(drawing, node) ?? [], m), 3)}"`]
+      const [fill, stroke] = [kind === 'line' ? null : paint(node, 'fill', m), paint(node, 'stroke', m)]
       if (!fill && !stroke) return
       const clear = styles.number(node, 'opacity') ?? 1
       if (fill) {
-        said.push(`android:fillColor="${fill}"`)
+        if (fill.color) said.push(`android:fillColor="${fill.color}"`)
         const alpha = clear * (styles.number(node, 'fill-opacity') ?? 1)
-        if (alpha < 1) said.push(`android:fillAlpha="${number(alpha, 2).replace(/^\./, '0.')}"`)
+        if (alpha < 1) said.push(`android:fillAlpha="${n(Math.round(alpha * 100) / 100)}"`)
         if (styles.get(node, 'fill-rule') === 'evenodd') said.push('android:fillType="evenOdd"')
       }
       if (stroke) {
         if (!isEven(m)) left.add('stretched lines')
-        said.push(`android:strokeColor="${stroke}"`, `android:strokeWidth="${number((Number.parseFloat(styles.get(node, 'stroke-width')) || 1) * evenScale(m), 3).replace(/^\./, '0.')}"`)
+        if (stroke.color) said.push(`android:strokeColor="${stroke.color}"`)
+        said.push(`android:strokeWidth="${n((Number.parseFloat(styles.get(node, 'stroke-width')) || 1) * evenScale(m))}"`)
         const alpha = clear * (styles.number(node, 'stroke-opacity') ?? 1)
-        if (alpha < 1) said.push(`android:strokeAlpha="${number(alpha, 2).replace(/^\./, '0.')}"`)
+        if (alpha < 1) said.push(`android:strokeAlpha="${n(Math.round(alpha * 100) / 100)}"`)
         for (const [name, to, plain] of [['stroke-linecap', 'strokeLineCap', 'butt'], ['stroke-linejoin', 'strokeLineJoin', 'miter']]) if ((styles.get(node, name) ?? plain) !== plain) said.push(`android:${to}="${styles.get(node, name)}"`)
         if ((styles.get(node, 'stroke-dasharray') ?? 'none') !== 'none') left.add('dashes')
       }
-      lines.push(`    <path\n${said.map((one) => `        ${one}`).join('\n')} />`)
-    } else if (/^(text|image|use|foreignObject|clipPath|mask|filter|style)$/.test(kind)) left.add({ text: 'words', image: 'pictures', use: 'copies', clipPath: 'clip paths', mask: 'masks', filter: 'filters', style: 'style sheets' }[kind] ?? kind)
+      const inner = [[fill, 'fillColor'], [stroke, 'strokeColor']].filter(([one]) => one?.gradient).flatMap(([one, name]) => [`        <aapt:attr name="android:${name}">`, ...one.gradient, '        </aapt:attr>'])
+      lines.push(`    <path\n${said.map((one) => `        ${one}`).join('\n')}${inner.length ? `>\n${inner.join('\n')}\n    </path>` : ' />'}`)
+    } else if (/^(text|image|use|foreignObject)$/.test(kind)) left.add({ text: 'words', image: 'pictures', use: 'copies', foreignObject: 'pages' }[kind])
     return node === drawing.root || isGroup(node)
   })
-  const n = (v) => number(v, 3)
-  return { text: `<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="${n(width)}dp"\n    android:height="${n(height)}dp"\n    android:viewportWidth="${n(width)}"\n    android:viewportHeight="${n(height)}">\n${lines.join('\n')}\n</vector>\n`, left: [...left] }
+  const faded = lines.some((line) => line.includes('<aapt:attr'))
+  const without = [...left]
+  return {
+    text: `${without.length ? `<!-- Without its ${without.join(', ')}: Android draws none in a vector -->\n` : ''}<vector xmlns:android="http://schemas.android.com/apk/res/android"${faded ? '\n    xmlns:aapt="http://schemas.android.com/aapt"' : ''}\n    android:width="${n(width)}dp"\n    android:height="${n(height)}dp"\n    android:viewportWidth="${n(width)}"\n    android:viewportHeight="${n(height)}">\n${lines.join('\n')}\n</vector>\n`,
+    left: without,
+  }
 }
 
-// CODES are the ways to have a drawing as text: {id, title, about, ending (of its file), write(drawing, path)}.
+// CODES are the ways to have a drawing as text: {id, title, about, ending (of its file), write(drawing, path), left(drawing):
+// what cannot be said there}.
 export const CODES = [
   { id: 'svg', title: 'SVG', about: 'tidied, in one line', ending: 'svg', write: (drawing) => layout(plainOf(drawing), { lines: false }) },
   { id: 'react', title: 'React', about: 'a component in TypeScript', ending: 'tsx', write: (drawing, path) => react(drawing, path, true) },
@@ -168,7 +220,7 @@ export const CODES = [
   { id: 'svelte', title: 'Svelte', about: 'a component that takes any attribute', ending: 'svelte', write: svelte },
   { id: 'css', title: 'CSS', about: 'a class; an icon takes the text’s colour', ending: 'css', write: styleSheet },
   { id: 'address', title: 'Data address', about: 'for src and url()', ending: 'txt', write: forAddress },
-  { id: 'android', title: 'Android vector', about: 'a drawable in XML', ending: 'xml', write: (drawing) => android(tidy(drawing).drawing).text },
+  { id: 'android', title: 'Android vector', about: 'a drawable in XML', ending: 'xml', write: (drawing) => android(tidy(drawing).drawing).text, left: (drawing) => android(drawing).left },
 ]
 
 // sprite is many drawings in one file, each a symbol with its name: <use href="sprite.svg#arrow-left"/> draws one.

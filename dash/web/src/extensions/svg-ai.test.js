@@ -243,12 +243,23 @@ describe('an AI looks after many', () => {
     expect(await call('recolor', { folder: '', colors: [{ from: 'white', to: '#000' }] })).toMatch(/^2 drawings coloured\. b\.svg: nothing to change\./)
     expect(text('a.svg')).toContain('height="8" fill="#000"')
     expect(await call('recolor', { drawings: ['b'], colors: [{ from: '#abc', to: '#000' }] })).toBe('Nothing changed: no such colour is in it. There are #c33, #00f.')
-    await expect(call('recolor', { drawings: ['b'], colors: [{ from: 'greenish', to: '#000' }] })).rejects.toThrow('greenish is no colour.')
+    await expect(call('recolor', { drawings: ['b'], colors: [{ from: 'greenish', to: '#000' }] })).rejects.toThrow('“greenish” is no colour that a drawing could have')
+    // A word that is no colour would leave it black.
+    for (const [name, input] of [['recolor', { drawings: ['b'], colors: [{ from: '#c33', to: 'brand' }] }], ['match', { drawings: ['b'], color: 'brand' }], ['change', { drawing: 'b', changes: [{ element: 'rect', set: { fill: 'brand' } }] }], ['add_icons', { icons: ['truck'], color: 'brand' }]]) await expect(call(name, input)).rejects.toThrow('“brand” is no colour. Say one as CSS does')
+    expect(await call('recolor', { drawings: ['b'], colors: [{ from: '#c33', to: '#c34' }, { from: 'green', to: 'red' }] })).toMatch(/^1 drawing coloured\. No green was in it\./)
+    await call('undo', {})
     await call('resize', { drawings: ['a', 'b'], width: 32 })
     expect(text('b.svg')).toBe('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle id="disc" cx="16" cy="16" r="15" fill="#c33"/><rect id="bar" x="6" y="14" width="20" height="4" fill="#00f"/></svg>')
     expect(await call('tidy', { drawings: ['c'] })).toMatch(/^1 drawing tidied, and it looks the same: \d+ bytes are now \d+ bytes\.$/)
     expect(text('c.svg')).not.toContain('32.0000')
     expect(await call('tidy', { drawings: ['c'] })).toBe('Tidy already.')
+  })
+
+  it('writes no file again for a character or two', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => `<circle id="dot-${i}" cx="${1 + (i % 30)}" cy="${1 + (i % 7)}" r="1" fill="#c33"/>`).join('')
+    const { call, text } = studio({ 'dots.svg': `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${many}<circle id="last" cx="9.00" cy="9" r="1" fill="#c33"/></svg>` })
+    expect(await call('tidy', { drawings: ['dots'] })).toBe('Tidy already.')
+    expect(text('dots.svg')).toContain('9.00')
   })
 
   it('moves, copies and deletes files, gives them as code, and offers to open one', async () => {
@@ -263,7 +274,18 @@ describe('an AI looks after many', () => {
     expect(await call('export', { folder: 'src/icons', as: 'sprite' })).toContain('<symbol id="check"')
     await call('show', { drawing: 'check' })
     await call('show', { folder: 'art' })
+    await expect(call('show', { folder: 'nowhere' })).rejects.toThrow('There is no drawing in nowhere. The tool drawings lists the folders.')
     expect(opened).toEqual([{ panel: 'studio', context: { file: 'src/icons/check.svg' } }, { panel: 'studio', context: { folder: 'art' } }])
+  })
+
+  it('takes a name with its folder before it', async () => {
+    const { call, paths } = studio()
+    expect(await call('copy', { drawing: 'logo', name: 'web/marks/sign' })).toBe('The copy is web/marks/sign.svg.')
+    expect(await call('move', { drawings: ['sign'], name: 'brand/seal.svg' })).toBe('Now brand/seal.svg. Code that names the old file is not changed.')
+    await expect(call('move', { drawings: ['seal'], name: '../../elsewhere' })).rejects.toThrow('../../elsewhere is not in the project')
+    expect(paths()).toContain('brand/seal.svg')
+    // The folder that is said by itself counts.
+    expect(await call('copy', { drawing: 'seal', name: 'web/other', folder: 'art' })).toBe('The copy is art/other.svg.')
   })
 
   it('takes back its own steps, never the user’s or another’s', async () => {
