@@ -603,7 +603,8 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
       const R = n.getBoundingClientRect();
       if (!R.width || !R.height || R.right <= H.left || R.left >= H.right || R.bottom <= H.top || R.top >= H.bottom) continue;
       const cl = Math.max(R.left, H.left), cr = Math.min(R.right, H.right), ct = Math.max(R.top, H.top), cb = Math.min(R.bottom, H.bottom);
-      if (cb - ct > H.height * .5) { if (cl - H.left < H.right - cr) I.l = Math.max(I.l, cr - H.left); else I.r = Math.max(I.r, H.right - cl); }
+      // tall for the stage, or by its own shape: a slim column of keys covers a side of the highest stage too
+      if (cb - ct > H.height * .5 || cb - ct > 2 * (cr - cl)) { if (cl - H.left < H.right - cr) I.l = Math.max(I.l, cr - H.left); else I.r = Math.max(I.r, H.right - cl); }
       else if (ct - H.top < H.bottom - cb) I.t = Math.max(I.t, cb - H.top); else I.b = Math.max(I.b, H.bottom - ct);
     }
     return I;

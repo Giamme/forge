@@ -299,6 +299,30 @@ describe('a block', () => {
   })
 })
 
+describe('what lies over the stage', () => {
+  const at = (left, top, width, height) => ({ left, top, width, height, right: left + width, bottom: top + height })
+  const over = (...rect) => {
+    const lies = document.body.appendChild(document.createElement('div'))
+    lies.dataset.overlay = ''
+    lies.getBoundingClientRect = () => at(...rect)
+  }
+  afterEach(() => document.body.replaceChildren())
+
+  it('leaves its room to what is framed: a column of keys a side, however high the stage is', () => {
+    host.getBoundingClientRect = () => at(100, 50, 300, 900)
+    over(366, 350, 26, 290)
+    expect(engine.overlayInset()).toEqual({ l: 0, r: 34, t: 0, b: 0 })
+    over(100, 50, 300, 40) // and a bar the top
+    expect(engine.overlayInset()).toEqual({ l: 0, r: 34, t: 40, b: 0 })
+  })
+
+  it('is the column of the stage’s own keys', async () => {
+    const stage = await createStage(host, {})
+    expect(host.querySelector('.stage-ctl')).toHaveAttribute('data-overlay')
+    stage.dispose()
+  })
+})
+
 describe("a run's time axis", () => {
   const T0 = 1_765_900_000
   const attempts = (...ends) => ends.map((ended, i) => execution({ id: `task-${i}`, role: 'task', attempt: i + 1, started: ended - 100, ended }))
