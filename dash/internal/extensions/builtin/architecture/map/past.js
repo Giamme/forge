@@ -152,7 +152,8 @@ export class Past {
     const read = async (stop) => {
       if (stop.state) return
       if (signal?.aborted) throw signal.reason
-      stop.state = await scan({ ...how, git, keep, commit: stop.commit, signal })
+      const like = this.looked.find((one) => one.at > stop.at && one.state)?.commit
+      stop.state = await scan({ ...how, git, keep, commit: stop.commit, like, signal })
       this.choose()
       told()
     }

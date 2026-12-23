@@ -19,11 +19,15 @@ const KINDS = {
   shell: new RegExp(String.raw`"(?:\\[\s\S]|[^"\\])*"|'[^']*'|(?<=^|[\s;(])#[^\n]*`, 'gm'),
   dashes: new RegExp(String.raw`${QUOTED}|--[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|\{-[\s\S]*?(?:-\}|$)`, 'g'),
   markup: /<!--[\s\S]*?(?:-->|$)/g,
+  // Each way to draw a page has marks of its own beside those of HTML: Rails, Laravel, Handlebars, Django, Twig and Java.
+  views: /<!--[\s\S]*?(?:-->|$)|<%#[\s\S]*?(?:%>|$)|<%--[\s\S]*?(?:--%>|$)|\{\{!?--[\s\S]*?(?:--\}\}|$)|\{\{![^}]*\}\}|(?<!\{)\{#[\s\S]*?#\}|\{\{-?\s*\/\*[\s\S]*?\*\/\s*-?\}\}|\{%-?\s*comment\b[\s\S]*?endcomment\s*-?%\}|<#--[\s\S]*?(?:-->|$)/g,
+  // Haml, Slim and Pug: such a line, and those under it that stand further in.
+  indented: /^([ \t]*)(?:-#|\/)[^\n]*(?:\n\1[ \t]+[^\n]*|\n[ \t]*(?=\n))*/gm,
   // PHP has all of them.
   mixed: new RegExp(String.raw`${QUOTED}|#(?!\[)[^\n]*|${COMMENTS}`, 'g'),
 }
 
-const isComment = { slashes: /^\//, go: /^\//, blocks: /^\//, rust: /^\//, hash: /^#/, shell: /^#/, dashes: /^(--|\/\*|\{-)/, markup: /^</, mixed: /^(\/|#)/ }
+const isComment = { slashes: /^\//, go: /^\//, blocks: /^\//, rust: /^\//, hash: /^#/, shell: /^#/, dashes: /^(--|\/\*|\{-)/, markup: /^</, views: /^[<{]/, indented: /^/, mixed: /^(\/|#)/ }
 
 // found lists the comments and strings of a text, in order: {at, words, comment}.
 export function* found(text, kind) {

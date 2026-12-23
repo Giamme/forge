@@ -23,6 +23,7 @@ const HEADLINES = 240 // kept in the store
 const HEADLINE = 2 // the form of them: what an older version kept is told anew
 const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
 const COMMITS = 500 // of which it is counted what changes together
+const FETCHED = 6000 // files git may have to fetch for a film
 const LONG_AGO = 1_350_000 // bytes kept of what files said at earlier commits (map/past.js)
 
 // The branch others start from, by the name most projects give it.
@@ -100,7 +101,7 @@ export class Desk {
       const name = `${commit} ${aka}`
       let asked = this.states.get(name)
       if (!asked) {
-        asked = scan({ ...how, commit })
+        asked = scan({ ...how, commit, like: this.last?.commit })
         asked.catch(() => this.states.delete(name))
       }
       // The one asked for last is the last to go.
@@ -125,9 +126,9 @@ export class Desk {
   }
   // more reads files of some states that were there by their names only. It answers whether there were any.
   async more(states, paths, { work, signal } = {}) {
-    for (const path of paths) this.also.add(path)
     const news = []
     for (const state of states.filter(Boolean)) news.push(await more({ ...this.reading, state, paths, work, signal }))
+    for (const path of paths) this.also.add(path)
     return news.some(Boolean)
   }
   // even has two states read as far as each other, and all that lies between them: else what was not read in one of them
@@ -154,7 +155,8 @@ export class Desk {
     const two = await this.resolve(to)
     const start = await this.resolve(from)
     const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
-    const [before, after, changed] = [await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal }), await this.git.changed(one, two.now ? null : two.commit)]
+    // First what differs: where this clone left old files on its server, git fetches with that all that is needed.
+    const [changed, before, after] = [await this.git.changed(one, two.now ? null : two.commit), await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal })]
     await this.even(before, after, changed, { work, signal })
     const { moved, sizes } = movesOf(changed)
     if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
@@ -170,8 +172,12 @@ export class Desk {
       this.keepsPast.bridge = this.bridge
       const past = new Past({ ...this.reading, keep: this.keepsPast, commit })
       const life = (this.life = { commit, aka })
-      life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, { files, unread }]) => {
-        await past.plan({ refs, size: files.size - unread })
+      life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, state]) => {
+        // Of each stop git fetches what differs from a later one: so what this clone left of the last one on its server
+        // comes first, unless that is very much. Where it can't be had, the film goes by the names of files.
+        const away = [...state.facts.keys()].filter((path) => state.facts.get(path).unread && state.all.get(path)?.away)
+        if (away.length && away.length <= FETCHED) await this.more([state], away).catch(() => {})
+        await past.plan({ refs, size: state.files.size - state.unread })
         return past
       })
       life.past.catch(() => this.life === life && (this.life = null))
@@ -229,7 +235,13 @@ export class Desk {
   }
   // wantsNear tells whether a folder holds such files, and was not looked into.
   wantsNear(state, folder) {
-    return !!state && !state.nearRead?.has(folder) && (this.nearIn(state).get(folder)?.length ?? 0) > 1
+    if (!state || state.nearRead?.has(folder)) return false
+    const files = this.nearIn(state).get(folder) ?? []
+    return files.length > 1 && files.every(({ path }) => this.within(state, path))
+  }
+  // within tells whether a file is to be had: not where this clone left it on a server that did not answer.
+  within(state, path) {
+    return !this.git.alone || !state?.all.get(path)?.away
   }
 
   // texts reads some files of a state: Map(path -> text). Those read last are held for a while: who asks for one soon
@@ -249,10 +261,12 @@ export class Desk {
       const wanted = new Map(missing.map(([blob, [first]]) => [blob, first]))
       let room = Math.min(ALONG, MOST_BYTES - (missing.reduce((sum, [, [{ size }]]) => sum + size, 0) % MOST_BYTES))
       for (const file of next.map((path) => state.all.get(path))) {
-        if (!file?.blob || file.size > room || wanted.has(file.blob) || this.recent.has(file.blob)) continue
+        if (!file?.blob || file.away || file.size > room || wanted.has(file.blob) || this.recent.has(file.blob)) continue
         wanted.set(file.blob, file)
         room -= file.size
       }
+      const away = [...wanted.values()].filter((file) => file.away)
+      if (away.length) await this.git.bring(state.commit, away)
       await this.git.blobs([...wanted.values()], give)
       let size = 0
       for (const text of this.recent.values()) size += text.length
@@ -327,6 +341,11 @@ export class Desk {
     return out.before || out.after ? out : null
   }
 
+  // seek looks for who uses one thing of an opened file by its name, where very many use that file.
+  async seek(atlas, { thing, one, old, was }) {
+    const sides = [was !== 'gone' && [atlas.after, one, thing], was === 'gone' ? [atlas.before, one, thing] : old && [atlas.before, old.one, old.thing]].filter(Boolean)
+    await Promise.all(sides.map(([state, { path }, { id }]) => this.deep(state).usersOf(path, id)))
+  }
   // ties are what a thing of an opened file uses, and what uses it, by their own names (map/ties.js): of a comparison
   // with what came and went.
   ties(atlas, { thing, one, old, was }) {

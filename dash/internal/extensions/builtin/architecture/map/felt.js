@@ -85,7 +85,7 @@ function ownIn({ id, diff }, pairs) {
 export class Felt {
   // of: what it is about, '' for a comparison or the id of a part; from as startsOf answers it
   constructor(atlas, deep, { of = '', starts, lines = new Map(), also = [], some = null }) {
-    Object.assign(this, { of, deep, starts, lines, also, some, busy: false, done: false, left: 0, doors: [], tests: [], untold: [], far: new Map(), links: new Set(), found: new Map(), nodes: new Map(), flows: new Set() })
+    Object.assign(this, { of, deep, starts, lines, also, some, busy: false, done: false, left: 0, unread: 0, doors: [], tests: [], untold: [], far: new Map(), links: new Set(), found: new Map(), nodes: new Map(), flows: new Set() })
     this.news = new Map(doorsOf(atlas).map((door) => [door.id, door]))
     this.had = new Set([...atlas.files.values()].flatMap(({ before }) => (before?.said.offers ?? []).map(([, kind, text]) => `${kind} ${text.replace(/^ANY /, '')}`)))
   }
@@ -119,6 +119,7 @@ export class Felt {
     const compared = !!atlas.before && !this.of
     this.nodes = got.nodes
     this.left = got.left
+    this.unread = got.unread
     this.found = got.doors
     this.doors = [...got.doors.values()]
       .map(({ door, far }) => ({ id: door.id, door, far, was: compared && !this.had.has(`${door.kind} ${door.text}`) ? 'new' : '' }))

@@ -1,11 +1,16 @@
 // How Architecture reads a repository: by git alone, at any commit, in parts that fit through the bridge. The
 // repositories here are real ones in a folder of their own; the actions run as the manifest declares them.
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import manifest from '../../../internal/extensions/builtin/architecture/forge-extension.json'
 import { Git, unquote } from '../../../internal/extensions/builtin/architecture/read/git.js'
 import { hash, Keep, key, pack, unpack } from '../../../internal/extensions/builtin/architecture/read/keep.js'
-import { scan } from '../../../internal/extensions/builtin/architecture/read/scan.js'
+import { more, scan } from '../../../internal/extensions/builtin/architecture/read/scan.js'
+import { Desk } from '../../../internal/extensions/builtin/architecture/desk.js'
 import { piecesOf } from '../../../internal/extensions/builtin/architecture/view/diff.js'
 import { fakeBridge } from './fake-bridge.js'
 import { gitBridge, tinyRepo } from './git-bridge.js'
@@ -70,7 +75,7 @@ describe('a repository', () => {
     expect(small.asked.filter((name) => name === 'blobs').length).toBeGreaterThan(2)
   })
   it('looks at fewer commits where they changed more than an answer holds', async () => {
-    for (let i = 0; i < 40; i++) repo.commit({ [`src/${i}.js`]: `${i}\n`, 'src/all.js': `${i}\n` }, `Step ${i}`)
+    repo.commits(Array.from({ length: 40 }, (_, i) => [{ [`src/${i}.js`]: `${i}\n`, 'src/all.js': `${i}\n` }, `Step ${i}`]))
     const main = await git.commit('main')
     const [all, some] = [await git.together(main), await new Git(gitBridge(repo.folder, manifest, { most: 2600 })).together(main)]
     expect(all).toHaveLength(40)
@@ -213,6 +218,88 @@ describe('git as people set it up', () => {
   })
 })
 
+// git clone --filter: what a commit holds stays on the server until somebody asks for it.
+describe('a clone that left files on its server', () => {
+  let clone
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    rmSync(clone, { recursive: true, force: true })
+  })
+  const cloned = (...how) => {
+    // It is another folder here, and git fetches from those only when it is told that it may.
+    vi.stubEnv('GIT_ALLOW_PROTOCOL', 'file')
+    for (const one of ['allowFilter', 'allowAnySHA1InWant']) repo.git('config', `uploadpack.${one}`, 'true')
+    clone = mkdtempSync(join(tmpdir(), 'forge-architecture-'))
+    repo.git('clone', '-q', '--filter=blob:none', ...how, pathToFileURL(repo.folder).href, clone)
+    bridge = gitBridge(clone, manifest)
+    git = new Git(bridge)
+    return new Keep(fakeBridge({}, { base64: true }).bridge)
+  }
+  const packs = () => readdirSync(join(clone, '.git/objects/pack')).filter((name) => name.endsWith('.pack')).length
+  const alone = () => execFileSync('git', ['remote', 'set-url', 'origin', pathToFileURL(join(clone, 'nowhere')).href], { cwd: clone })
+  const three = () => {
+    const files = { ...FIRST, 'src/old.js': "import './cart.js'\n\nexport const old = 1\n", 'src/older.js': "import './old.js'\n" }
+    return [repo.commit(files), repo.commit({ 'src/cart.js': 'export const cart = 2\n', 'src/old.js': null, 'src/older.js': null }), repo.commit({ 'src/new.js': "import './cart.js'\n\nexport const made = 1\n" })]
+  }
+
+  it('shows an old version with what is here, and by their names what is not', async () => {
+    const [one, , main] = three()
+    const keep = cloned()
+    alone()
+    const before = packs()
+    expect((await git.tree(main)).filter(({ away }) => away)).toEqual([])
+    expect((await git.tree(one)).filter(({ away }) => away).map(({ path }) => path)).toEqual(['src/cart.js', 'src/old.js', 'src/older.js'])
+    const state = await scan({ git, keep, commit: one, like: main })
+    expect([state.unread, state.away]).toEqual([3, 3])
+    expect(linksIn(state)).toEqual(['src/main.js -> src/cart.js'])
+    expect(await git.together(main)).toHaveLength(3)
+    expect(packs()).toBe(before)
+    // Who looks closer hears why it is not to be had.
+    await expect(more({ git, keep, state, paths: ['src/old.js'] })).rejects.toMatchObject({ kind: 'away', message: expect.stringMatching(/^This clone left these files on its server, and git could not fetch them: /) })
+  })
+  it('has all of an old version fetched at once', async () => {
+    const [one, , main] = three()
+    const keep = cloned()
+    const before = packs()
+    const state = await scan({ git, keep, commit: one, like: main })
+    expect([state.unread, state.away]).toEqual([0, 0])
+    expect(linksIn(state)).toEqual(['src/main.js -> src/cart.js', 'src/old.js -> src/cart.js', 'src/older.js -> src/old.js'])
+    expect(packs()).toBe(before + 1)
+  })
+  it('fetches for a film what there is now, and then once for each stop', async () => {
+    const [one, , main] = three()
+    cloned('--no-checkout')
+    const desk = new Desk({ ...bridge, ...fakeBridge({}, { base64: true }).bridge, act: bridge.act })
+    const before = packs()
+    // First what the project says of itself, then its code.
+    const past = await desk.past(main)
+    expect(packs()).toBe(before + 2)
+    await past.read()
+    expect(past.stops.map(({ state }) => [state.files.size, state.unread, linksIn(state).length])).toEqual([[4, 0, 3], [2, 0, 1], [3, 0, 2]])
+    expect(past.stops[0].commit).toBe(one)
+    // The one in the middle holds nothing that the last one does not.
+    expect(packs()).toBe(before + 3)
+  })
+  it('makes a film of the names of files where the server does not answer', async () => {
+    const [, , main] = three()
+    cloned('--no-checkout')
+    alone()
+    const past = await new Desk({ ...bridge, ...fakeBridge({}, { base64: true }).bridge, act: bridge.act }).past(main)
+    await past.read()
+    expect(past.stops.map(({ state }) => [state.files.size, state.away])).toEqual([[4, 4], [2, 2], [3, 3]])
+  })
+  it('reads the rest where somebody looks closer', async () => {
+    const [, , main] = three()
+    const keep = cloned('--no-checkout')
+    const state = await scan({ git, keep, commit: main })
+    expect([state.files.size, state.unread, state.away, linksIn(state)]).toEqual([3, 3, 3, []])
+    const before = packs()
+    await more({ git, keep, state, paths: ['src/new.js', 'src/cart.js'] })
+    expect([state.unread, state.away, linksIn(state)]).toEqual([1, 1, ['src/new.js -> src/cart.js']])
+    expect(packs()).toBe(before + 1)
+  })
+})
+
 describe('what is not committed', () => {
   it('is told with its state, and read from the disk', async () => {
     const commit = repo.commit({ ...FIRST, 'src/gone.js': 'a\n', 'src/was here.js': `${'long line of words\n'.repeat(20)}` })
@@ -257,7 +344,7 @@ describe('the history', () => {
 
     const all = await git.together(main)
     // The first commit brings all there is: it says nothing of what changes together.
-    expect(all.map(({ files }) => files)).toEqual([[['src/login.js', 1], ['src/ü.js', 0]], [['src/login.js', 1]], []])
+    expect(all.map(({ files }) => files)).toEqual([['src/login.js', 'src/ü.js'], ['src/login.js'], []])
   })
   it('reads the odd letters git writes', () => {
     expect([unquote('a.js'), unquote('"caf\\303\\251 \\"x\\".js"'), unquote('"a\\tb"')]).toEqual(['a.js', 'café "x".js', 'a\tb'])

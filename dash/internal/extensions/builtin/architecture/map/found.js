@@ -3,10 +3,10 @@
 // (read/walk.js). Here those places are listed, the ones that say most are chosen, and the way of each is written as a
 // flow, as people and the Architect write them: steps from one to the next, each with what happens there.
 import { breath } from '../read/breath.js'
-import { isTest } from '../read/languages.js'
+import { isView } from '../read/languages.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { doorAt, DOORS, walk } from '../read/walk.js'
-import { nameOfThing, titleOf } from './names.js'
+import { closed, nameOfThing, titleOf } from './names.js'
 
 const BATCH = 8 // ways that are worked out before the next ones show
 const AT_ONCE = 6 // followed side by side: what they ask git for goes in one question
@@ -21,7 +21,7 @@ export function doorsOf(atlas) {
   return atlas.once('doors', () => {
     const out = []
     for (const [path, { after }] of atlas.files) {
-      if (!after || isTest(path)) continue
+      if (!after || atlas.after.files.get(path).test) continue
       for (const [line, kind, said, by] of after.said.offers) {
         const text = said.replace(/^ANY /, '')
         if (DOORS.has(kind)) out.push({ id: `${kind} ${text} ${path}`, kind, text, path, line, ...(by && { by }) })
@@ -78,15 +78,19 @@ export function chosen(doors, leans = () => 0) {
 
 const refer = ({ path, id }) => (id ? `${path}#${id}` : path)
 // What a component shows is that component, by its file. Where a framework takes an address from the names of files, one of
-// them says little without its folder: orders/[id], checkout/+page.svelte.
+// them says little without its folder: orders/[id], checkout/+page.svelte. So does a page that a server draws,
+// orders/index.html.erb.
 const BLAND = /^(?:index|page|layout|route|\+[\w.-]+|[[$_@].*)$/
 const nameOf = ({ path, thing }) => {
   const file = baseOf(path)
-  const own = thing && thing.kind !== 'markup'
+  const own = thing && thing.kind !== 'markup' && thing.kind !== 'text'
   const name = own ? nameOfThing(thing) : file
   const stem = file.replace(/\.[^.]+$/, '')
-  return BLAND.test(stem) && (!own || (thing.given && name === stem)) && dirOf(path) ? `${baseOf(dirOf(path))}/${name}` : name
+  return dirOf(path) && (own ? thing.given && name === stem && BLAND.test(stem) : isView(path) || BLAND.test(stem)) ? `${baseOf(dirOf(path))}/${name}` : name
 }
+
+// drawnWords says what a file that a server draws is to who gets it.
+const drawnWords = (path) => (/mail/i.test(path) ? 'The mail it writes.' : /\.(?:jbuilder|(?:json|xml|js|csv|txt|text|rss|atom)\.\w+)$/.test(path) ? 'The answer it gives.' : 'The page it shows.')
 
 // titleOfDoor is what a way is called by where it begins.
 export const titleOfDoor = (atlas, { kind, text, path }) => (kind === 'start' ? `${titleOf(atlas, path)} starts` : kind === 'page' ? `Page ${text}` : text)
@@ -125,6 +129,7 @@ export function flowOf(atlas, deep, door, way) {
       ...way.steps.map(({ from, to, line, at = { path: from.path, line }, how, text, far, data }) => ({
         from: refer(from),
         ...placeOf(to),
+        ...(isView(to.path) && !isView(from.path) && !to.thing?.about && { about: drawnWords(to.path) }),
         ...dataOf(data),
         code: row(at.path, at.line),
         at,
@@ -168,7 +173,7 @@ const systemsIn = (data) => data.flatMap(({ system }) => system ?? [])
 export function stepWords({ about, via, data }) {
   const words = [via && `${via.kind === 'http' ? 'asks' : 'sends'} ${via.text}`, dataWords(data), systemsIn(data).length && `talks to ${list(systemsIn(data))}`].filter(Boolean).join(', ')
   const said = words && `${words[0].toUpperCase()}${words.slice(1)}.`
-  return [about, said].filter(Boolean).join(' ')
+  return about && said ? `${closed(about)} ${said}` : about || said
 }
 
 // keptOf is a found flow as the project's map file keeps it.

@@ -1,7 +1,7 @@
 // rails.js: the addresses of a Rails application, as config/routes.rb and the files beside it write them. One block
 // stands in another, and each adds to the address and to where the controller is, so they are read line by line. An
 // address says who answers it: 'api/v1/accounts#show' is show in app/controllers/api/v1/accounts_controller.rb.
-import { address, extents } from './each.js'
+import { address, each, extents } from './each.js'
 
 export const isRoutes = (path) => /(^|\/)config\/routes(\/.*)?\.rb$/.test(path)
 // controllerOf is the file of a controller, from the file its address is written in: undefined when that is no such one.
@@ -12,6 +12,24 @@ const MANY = { index: ['GET', ''], create: ['POST', ''], show: ['GET', '/:id'], 
 const ONE = { create: ['POST', ''], show: ['GET', ''], update: ['PATCH', ''], destroy: ['DELETE', ''], new: ['GET', '/new'], edit: ['GET', '/edit'] }
 
 const single = (name) => (/ies$/.test(name) ? name.replace(/ies$/, 'y') : /(s|x|ch|sh)es$/.test(name) ? name.slice(0, -2) : name.replace(/([^s])s$/, '$1'))
+// singles are what one of many may be called, the likeliest first: of statuses, status or statuse. Which it is, the
+// project's own names tell.
+const ODD = { people: 'person', children: 'child', men: 'man', women: 'woman', media: 'medium', criteria: 'criterion', indices: 'index', matrices: 'matrix', vertices: 'vertex', quizzes: 'quiz' }
+export function singles(name) {
+  const [, head = '', last] = /^(.*_)?([^_]*)$/.exec(name)
+  const some = ODD[last]
+    ? [ODD[last]]
+    : /ies$/.test(last)
+      ? [last.replace(/ies$/, 'y'), last.slice(0, -1)]
+      : /ves$/.test(last)
+        ? [last.slice(0, -1), last.replace(/ves$/, 'f'), last.replace(/ves$/, 'fe')]
+        : /(?:ss|sh|ch|x|zz|us|is)es$/.test(last)
+          ? [last.slice(0, -2), last.slice(0, -1)]
+          : /[^s]s$/.test(last)
+            ? [last.slice(0, -1)]
+            : []
+  return [...some, last].map((one) => head + one)
+}
 const plural = (name) => (/s$/.test(name) ? name : name.replace(/([^aeiou])y$/, '$1ie').replace(/(x|ch|sh)$/, '$1e') + 's')
 // option reads one of what stands after the name: only: [:index, :show], controller: 'trends/tags'.
 const option = (said, name) => {
@@ -33,7 +51,21 @@ export function rails(text, lines, out) {
     return address(...parts, more)
   }
   const within = (name) => [...open.flatMap((one) => one.module ?? []), name].join('/')
-  const answer = (line, method, path, by) => out.offer(line, 'route', `${method.toUpperCase()} ${path}`, by)
+  // What answers an address is used where the address is written: once on a line, for all that a resource answers.
+  let last = ''
+  const use = (line, who) => {
+    if (who && last !== `${line} ${who}`) out.use(line, who, 'by')
+    last = `${line} ${who}`
+  }
+  const answer = (line, method, path, by) => {
+    out.offer(line, 'route', `${method.toUpperCase()} ${path}`, by)
+    use(line, by?.replace(/#.*$/, ''))
+  }
+  // devise_for :users, controllers: { sessions: 'auth/sessions' }
+  each(text, lines, /\bcontrollers:\s*\{([^}]*)\}/g, ([all, names], line) => {
+    const from = all.indexOf(names)
+    for (const { index, 1: who } of names.matchAll(/['"]([\w/]+)['"]/g)) use(line + all.slice(0, from + index).split('\n').length - 1, who)
+  })
 
   const read = (said, line) => {
     const [, word, rest] = /^\s*(namespace|scope|resources?|member|collection|get|post|put|patch|delete|match|root|with_options)\b\s*\(?(.*)$/.exec(said) ?? []
