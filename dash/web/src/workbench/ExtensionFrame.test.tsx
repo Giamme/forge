@@ -684,8 +684,8 @@ describe('the page of a document', () => {
   it('hears which one in its hello, and what it was opened with, and stays in its project', async () => {
     openedWith('user:github', 'issues:00000000000000aa', { at: 'comments' }, 'prs')
     const { h } = await opened()
-    const { call, hello } = connect('Issues, GitHub')
-    expect(hello).toMatchObject({ panel: 'issues', document: 'issues/7', context: { at: 'comments' }, from: 'prs' })
+    const { call, hello } = connect('Issue 7, Issues, GitHub')
+    expect(hello).toMatchObject({ panel: 'issues', document: 'issues/7', context: { at: 'comments' }, from: 'prs', visible: true })
     const asksIn = async () => {
       await call('store.get', { key: 'a' })
       const [, init] = h.fetch.mock.calls.findLast(([path]) => path === '/app/extensions/call')!
@@ -698,10 +698,11 @@ describe('the page of a document', () => {
 
   it('gives its tab the document’s name, and says when it shows another one', async () => {
     const { panel } = await opened()
-    const { call } = connect('Issues, GitHub')
+    const { call } = connect('Issue 7, Issues, GitHub')
     await call('state.set', { state: { tab: 2 } })
     expect((await call('panel.set', { title: 'The login page fails', dirty: true })).result).toEqual({})
     expect(panel.title).toBe('The login page fails')
+    expect(screen.getByTitle('The login page fails, Issues, GitHub')).toBeTruthy() // to who goes from page to page
     await call('panel.set', { title: null, document: 'issues/8' })
     expect(panel.title).toBe('The login page fails')
     expect(panel.params).toEqual({ ...about, document: 'issues/8', state: { tab: 2 } })
@@ -719,7 +720,16 @@ describe('the page of a document', () => {
     const { panel } = await opened(false)
     expect(document.querySelector('iframe')).toBeNull()
     act(() => panel.api.setActive())
-    expect(screen.getByTitle('Issues, GitHub').getAttribute('src')).toBe('/ext/github/KEY/pages/issues.html')
+    expect(screen.getByTitle('Issue 7, Issues, GitHub').getAttribute('src')).toBe('/ext/github/KEY/pages/issues.html')
+  })
+
+  it('may be in front of the extension’s own page, which hears that nobody sees it', async () => {
+    const { api: dock, unmount } = mountWorkbench()
+    onTestFinished(unmount)
+    const { api } = dock.addPanel({ id: 'ext.github.issues', component: 'extension', renderer: 'always' })
+    dock.addPanel({ id: TAB, component: 'extension', title: 'Issue 7', params: about, position: { referencePanel: 'ext.github.issues' } })
+    await renderFrame(api, {}, dock)
+    expect(connect('Issues, GitHub').hello).toMatchObject({ panel: 'issues', visible: false })
   })
 })
 
