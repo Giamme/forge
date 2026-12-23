@@ -3,7 +3,7 @@
 The [dashboard app](dashboard.md) takes extensions: panels of your own beside the app's, keys and
 marks inside its own panels, and whole apps, each with a page, a document in your project and an AI
 beside it. They read forge's runs, run the commands they declare, and tell the bell when something
-happens. Four come built in (GitHub, CI, Design and Architecture); you can make your own in a few
+happens. Five come built in (GitHub, CI, Design, SVG Studio and Architecture); you can make your own in a few
 minutes, or have your AI make one.
 
 An extension is a folder with a `forge-extension.json` and plain web files. There is no build step,
@@ -23,7 +23,9 @@ no package to install and no server to run.
 - [Tools for your AI](#tools-for-your-ai)
 - [The kit](#the-kit)
 - [GitHub](#github)
+- [CI](#ci)
 - [Design and its boards](#design-and-its-boards)
+- [SVG Studio, the project's drawings](#svg-studio-the-projects-drawings)
 - [Architecture, the map of a project](#architecture-the-map-of-a-project)
 - [Commands](#commands)
 - [Reference](#reference)
@@ -59,17 +61,18 @@ These hold for every extension, built in or not:
 
 | Extension | What it shows | What it runs |
 |---|---|---|
-| **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. It offers a pull request when a run finishes on a branch such as `feat/login` (in the bell) |
+| **GitHub** | The project's pull requests, issues and milestones as an app of its own: what waits for you, each conversation, the changes with your review on their lines, the checks with their logs, and a maintainer to work with ([more](#github)). In the app's own pages, a run's pull request, **File as an issue** on a finding and **From an issue** in a message | `gh`, which you are already signed in to, and `git`, to read the project's branches and push one. Every change asks first. When a run is finished, the bell offers to open its pull request |
 | **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
 | **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
+| **SVG Studio** | The project's icons, logos and illustrations on one wall, an editor for each, and three ways to make new ones: a tracer, a small model on your computer, and your AI ([more](#svg-studio-the-projects-drawings)). In the app's own pages, the drawings that a run changed, before and after, and **Attach a drawing** in a message | `git`, to read what a run changed. It reads and writes the project's `.svg` files, reads its pictures, and writes an app's icons (`.png`, `.ico`). The small model is a download of 2.5 GB that you start yourself |
 | **Architecture** | What the project is made of, as a map you can zoom from the whole down to a line of code; what a branch or a run does to it, in words and on the map; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
 The app holds no GitHub token anywhere: GitHub and CI both go through `gh`.
 
-All four are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
+All five are apps, each with a page that fills the window. GitHub's pull requests and issues and CI's
 workflows are also tabs of each project's page, after the app's own tabs, and CI's runs and Architecture are
-tabs of each run's page. A project's page shows how its main branch stands and its boards, and a run's page
-its pull request, its checks and the frames it builds.
+tabs of each run's page. A project's page shows how its main branch stands, its boards and its drawings, and a
+run's page its pull request, its checks, the frames it builds and the drawings it changed.
 
 ## Make one
 
@@ -130,7 +133,8 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 | `forge.jobs.start({ title })` | something long in the status bar, with how far it is and a Stop key |
 
 Its pages, and the background page that runs while none is open, tell one another things with
-`forge.bus.send({ topic, data })`.
+`forge.bus.send({ topic, data })`, in every window of the app. With `here: true` it stays in this window
+and may hold a Blob: so a page hands the background page a picture to work on.
 
 Its document is best kept as plain files in the project, in a folder the manifest declares: git keeps
 them, any AI reads them, and the page hears `files.changed` when one changes elsewhere. `history.js` of
@@ -306,6 +310,8 @@ fields:
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
   `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
+- After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
+  it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
 - The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `NO_COLOR=1`,
   `GH_PROMPT_DISABLED=1` and `GIT_TERMINAL_PROMPT=0`: nothing of the app's.
 
@@ -359,7 +365,11 @@ handed to the extension's pages.
 
 - **Events.** With `"runs": true`, a page hears forge's run events as they happen
   (`forge.on('run.ended', fn)`): a plan to approve, a task's status, a task that needs you, a failed
-  verification, a review's verdict, a run that ended. `runs.events` catches up on what it missed.
+  verification, a review's verdict, a run that ended, with the `branch` its work lands on. `runs.events`
+  catches up on what it missed.
+- **Notifications.** With `"notify": true`, `forge.ui.notify({ key, title, meta, panel, context })` puts a note
+  in the bell, once per key, also from the background page. It leads to `panel`, a page of the extension, in the
+  project the call was about; the page hears `opened` with that `context`.
 - **Controls.** `"runs": "control"` with a `controls` list (`control.answer`, `control.retry` and the
   like) lets an extension ask for forge's own control commands; each opens the confirm dialog with the
   exact `forge` line.
@@ -443,15 +453,17 @@ them all. For a panel: `fd-lamp`, `fd-button`, `fd-list`, `fd-table`, `fd-log`, 
 a picker, a search field, a tree that draws ten thousand rows as easily as ten, a bar between two panes,
 tooltips with their keys, and about 380 icons.
 
-Beside it are eight modules, for a page that needs them:
+Beside it are ten modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
 | `~kit/html.js` | templates that redraw only what changed ([lit-html](https://lit.dev/docs/libraries/standalone-templates/)), with no build step |
 | `~kit/history.js` | undo and redo with titles, and who did each step |
+| `~kit/css.js` | a stylesheet with the place of everything in it, to change it as a person would |
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/patch.js` | what a change did to a text, small enough to keep, and how to take it back when the text has changed since |
 | `~kit/stage.js` | a surface that pans and zooms, for a canvas or a map |
+| `~kit/snap.js` | where boxes line up while a person moves them, and the lines to show |
 | `~kit/picture.js` | an element of the page as a picture, to save or for an AI to look at |
 | `~kit/icons.js` | the drawings of the icons |
 | `~kit/lucide.js` | every icon of Lucide, for a page that puts icons in what it makes |
@@ -472,6 +484,16 @@ text.text = 'Fixes #12\n\n- [x] The form\n- [ ] The session'
 `<body class="fd-app">` with `.fd-bar`, `.fd-columns`, `.fd-pane` and `.fd-status` lays a page out as the
 app's own are. A panel can be narrow, with a chat beside it on a laptop: an `<fd-pane-key>` with a `room` has a
 side pane give way there, and lie over the middle when a person asks for it.
+
+A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
+kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes
+its value and what the field is about, so that words typed for one thing are never kept for another:
+
+```js
+html`<input .value=${typing(note.title, note.id)} @change=${({ target }) => rename(note, target.value)}>`
+```
+
+Enter keeps the words, Escape takes them back, and leaving the field keeps them too.
 
 Keys you do not handle go back to the app, so Ctrl K works with the focus in a panel, and Tab goes through
 a panel's page where the panel shows: from its tab into its first control, and on past its last one to the
@@ -509,7 +531,8 @@ and send; what would change something on GitHub at once opens the same dialog. I
 words you picked. Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)).
 
 **In the app's own pages.** A run shows its pull request on its row, as a key in its header and as a section of its
-page, which merges it once nothing is in the way. A run without one offers to push its branch and open one. **File as
+page, which merges it once nothing is in the way. A run without one offers to push its branch and open one, and so
+does the bell when a run is finished (a switch in the extension's settings turns that off). **File as
 an issue** on a finding writes it up with its file and line. The finding then shows its issue, and forge does not file
 it a second time. **From an issue** in a message attaches an issue or a pull request with its text, and **Start a run**
 on an issue makes it the run's goal.
@@ -539,7 +562,7 @@ through the `gh` you signed in to, so it sees what you may see there, and the ap
 
 `?` lists the keys. Its settings say which runs the bell tells you of: yours that fail, all of yours, or only those you
 follow with the bell at their head. A run that waits for your approval is told too, unless you chose the last. They
-also say how often the page looks for news while it is open.
+also say how often the page looks for news while it is open. A press on what the bell tells opens that run.
 
 Nothing is started, stopped, approved or deleted without the app's dialog, which shows the exact `gh` command. When no
 project is picked, `gh` is missing or signed out, the folder has no repository on GitHub or there is no network, the
@@ -588,7 +611,8 @@ design tools share (V, T, R and F, Space to pan, Ctrl D to duplicate).
 - **Tokens and components**: a token you change shows on every frame that uses it. The copies of a component
   follow it, and keep the words, pictures and links that are their own.
 - **Assets**: the board's pictures and fonts, and 2,199 icons to drag in. Drop a picture or a font file on the
-  board, and every page can use it, also with no network.
+  board, and every page can use it, also with no network. **Open in SVG Studio** leads from a drawing of the board
+  to the place where it is drawn.
 - **Play**: the frames as a prototype. Links and forms lead from frame to frame, each in its own size or all
   in one you pick, in the light and the dark. A press beside a link shows where the links are.
 - **Notes**: pinned on a spot, answered by you or your AI, and marked done.
@@ -622,6 +646,57 @@ in a sandboxed window, where its own scripts run: they load only files of the bo
 Design, the app nor the network. Its forms send nothing, and a link out of the board is not followed: Play says
 where it goes. One known limit: full Chrome may open a connection (a DNS lookup and a TLS handshake) to the host
 of an outside page that a press or a script there leads to, before the app stops it; nothing is sent over it.
+
+## SVG Studio, the project's drawings
+
+**SVG Studio** is where a project's icons, logos and illustrations are made and looked after. A drawing is an `.svg`
+file, wherever the project keeps it. There is nothing to import or to export: the studio shows the files that are
+there, and what you or an AI change in it is a small change of that file, as if made by hand.
+
+**The gallery** has every drawing of the project on one wall, by folder, on a light ground, a dark one or a checkered
+one. A folder says what its drawings have in common, such as 24 pixels, lines 2 wide with round ends and the colour of
+the text, and marks the few that stand out: one press makes them as the many are. Mark several to recolour, resize,
+tidy, move or copy them at once, as one step. The pane beside the wall gives a drawing as code: the SVG itself, a
+React, Vue or Svelte component, a CSS class, a data address, an Android drawable, or a sprite of many.
+
+**The editor** opens with a press on **Edit it**: shapes, pen, pencil and text, points and curves, groups and layers,
+fills, gradients and lines, join, subtract, intersect and exclude, on a grid with an icon's keylines. A hand edit
+changes the few characters it is about and leaves the rest of the file as it was. The code of the drawing stands
+beside it when you ask, and either can be changed. Every step can be taken back, over many files too, and also after a
+restart of the app. `?` lists the keys: they are the ones design tools share.
+
+**New drawings** come from a picture, from words, from a set of 2,199 line icons ([Lucide](https://lucide.dev)) in the
+style of the folder they go to, or from an empty page. Three can draw, and **What can draw** says what each is good for:
+
+| | From | How |
+|---|---|---|
+| **Tracer** | a picture | It follows the edges, at once and exactly, on your computer: logos, sketches, ink, pixel art, posters of photos |
+| **Small model** | a picture | [Unlimited-SVG](https://huggingface.co/linoyts/Unlimited-SVG-ONNX) (MIT) draws what it sees as whole shapes in named layers, in a minute or some. It runs on your graphics card, and nothing leaves your computer. You fetch it once, 2.5 GB, under **What can draw**; it needs a card with WebGPU and 16-bit floats, and 4 GB of memory |
+| **Your AI** | words | The Illustrator draws several ideas side by side in the chat, and changes them as you say |
+
+What they draw waits among the results, beside what it was made from, until you put it into the project. What you throw
+away can be had back for a day.
+
+**What is wrong with a drawing** stands beside it: what does not read, parts that are cut off, what loads something from
+elsewhere, words in a font that others lack, what vanishes on a dark ground, what sets it apart from its folder.
+**Mend** puts it right where that can be done without a choice of yours. **Tidy up** takes out what a file holds for
+nothing, and compares the picture before and after.
+
+**An app's icons** come from one drawing: `favicon.ico` and `.svg`, the icon of a phone's home screen, those of an
+installed web app with its manifest, Xcode's in light, dark and tinted, and Android's in their layers. The page shows
+the drawing in a browser's tab, on an iPhone and on Android as you set its ground, its room and its corners, and says
+which files go where before it writes them, as one step.
+
+**With an AI.** The Illustrator, in the chat beside the wall, has 26 tools: it reads and looks at drawings, draws,
+changes, joins and cuts shapes, traces, finds icons, makes a folder one set, checks and mends. Each of its changes shows
+in the studio as it happens, with its name, as one step you can take back. **Follow what an AI does** has the view go
+along. Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)), and the
+`forge-svg-studio` skill tells it how to draw with them, or on the files when the app is closed.
+
+**In the app's own pages.** A run's page shows the drawings that it changed, as they were and as they are, and a press
+opens them side by side, under a slider, or with only what differs. Once the run is merged, **Put the old one back**
+undoes it for one drawing. A project's page shows the drawings that changed last, **Attach a drawing** takes one along
+with a message, with its picture, and a diff of an `.svg` file leads to it.
 
 ## Architecture, the map of a project
 
@@ -884,7 +959,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
 | `runs.get` | runs | the page | One run with its tasks: {run} |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
-| `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked |
+| `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |
 | `selection.pick` | runs | the page | Picks a run, and a task in it: {run, task} |
 | `scope.get` | runs | the page | What a tab with a scope is about: {scope: 'project', project: {id, name, root}} on a project page, {scope: 'run', run} on a run page; {scope: null} for a panel without one |
@@ -894,7 +969,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
 | `ui.toast` | none | the page | A toast: {title, description, lamp} |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
-| `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta} |
+| `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
 | `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
 | `ui.open_url` | none, after a click | the page | Opens an http or https address in the browser: {url} |
 | `ui.copy` | none, after a click | the page | Copies text: {text} |
@@ -906,7 +981,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
 | `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
 | `commands.set` | none | the page | What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run |
-| `bus.send` | none | the page | Tells the extension's other open frames something at once: {topic, data}; they hear bus.message |
+| `bus.send` | none | the page | Tells the extension's other open frames something at once, in every window of the app: {topic, data, here}, 300,000 characters of JSON at most; with here: true only in this window, where data may hold a Blob. They hear bus.message |
 | `state.get` | none | the page | This panel's own small state, kept with the layout |
 | `state.set` | none | the page | Keeps this panel's state: {state}, 64 KB at most |
 | `store.get` | none | the app's server | A stored value: {key, scope}; scope global (the default) or project |
@@ -918,7 +993,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `net.fetch` | hosts | the app's server | A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64} |
 | `secrets.status` | hosts | the app's server | Which of its secrets the user typed in: answers {set: [names]} |
 | `secrets.ask` | hosts, after a click | the page | Opens the app’s dialog where the user types a secret in: {name}; answers {set} |
-| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out |
+| `files.list` | folders | the app's server | A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those |
 | `files.read` | folders | the app's server | Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most |
 | `files.write` | folders | the app's server | Writes a file of a declared folder, making its folders: {folder, path, text} or data (base64). No dot files, only the file types the app serves, 2 MB at most; refused in read-only mode. In the folder ".", only the kinds of permissions.files.write, and an .svg that brings a script is refused |
 | `files.put` | folders | the page | Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files |
@@ -927,7 +1002,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `files.restore` | folders | the app's server | Puts back what files.remove took: {folder, path, trash} |
 | `files.watch` | folders | the app's server | files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often |
 | `terminal.open` | terminal, after a click | the page | Opens a terminal in the picked project (else the home folder) with one line typed in and not run: {line, title}; the user presses Enter. Answers {id} |
-| `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, state, have, size, rate, problem, url}]}. state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
+| `models.list` | none | the page | The models of the manifest, with what of each is here: {models: [{id, title, about, license, home, hosts, files, state, have, size, rate, problem, url}]}. hosts are where it comes from, files its paths; state is missing, waiting, getting, paused, ready or failed; url is the folder its files load from (fetch, with ranges) once it is ready |
 | `models.get` | none | the page | Asks the user, in the app’s dialog, to let the app fetch a model: {model}. Answers {state}; models.changed tells how it goes on. One that was paused or failed goes on without asking again |
 | `models.pause` | none | the page | Stops a model's download and keeps what came: {model} |
 | `jobs.start` | none | the page | Says that something long runs in this frame, such as a model at work: {title, text}. The status bar shows it with a Stop key; one runs at a time in the app, and another answers busy. Answers {id} |
@@ -954,9 +1029,10 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths} |
-| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
+| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
+| `action.ended` | none | An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. The page that asked hears it before its act answers. Show anew what it may have changed |
 | `command.run` | none | The user picked one of the frame’s commands in the palette: {id} |
 | `bus.message` | none | Another frame of the same extension sent something: {topic, data, from} |
 | `models.changed` | none | A model started, came on, ended or went: {models}, as models.list |
@@ -968,7 +1044,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `task.failed` | runs | A task failed; forge may still retry it: data {run, project, task, status} |
 | `run.verification` | runs | A run's verification failed: data {run, project, goal} |
 | `run.review` | runs | A final review gave its verdict: data {run, project, verdict} |
-| `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch} |
+| `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started |
 
 ### What the app asks of a page
 
@@ -1038,15 +1114,17 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | Module | What it has |
 |---|---|
 | `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
-| `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. |
+| `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back. |
 | `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. |
+| `~kit/snap.js` | snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle. |
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
+| `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places. |
 | `~kit/picture.js` | pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture. |
 | `~kit/markdown.js` | markdown(text, options): the elements &lt;fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one. |
 | `~kit/icons.js` | ICONS: the drawings by name. controls.js exports icon(name, size), an &lt;svg>. |
 | `~kit/lucide.js` | icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing). |
-| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours. |
+| `~kit/controls.js` | Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field. |
 
 ### Errors and limits
 

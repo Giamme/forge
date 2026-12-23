@@ -18,6 +18,10 @@ it('finds an icon by its name, or by what people call it', () => {
   expect(findIcons(all, 'Email').slice(0, 3)).toContain('mail')
   expect(findIcons(all, 'close').slice(0, 3)).toContain('x')
   expect(findIcons(all, 'no such thing anywhere')).toEqual([])
+  // What is called so comes before what only stands for it, and what most screens use before the rest.
+  expect(findIcons(all, 'arrow').slice(0, 5).every((name) => name.startsWith('arrow-'))).toBe(true)
+  expect(findIcons(all, 'arrow')[0]).toBe('arrow-left')
+  expect(findIcons(all, 'arrow').indexOf('log-in')).toBeLessThan(findIcons(all, 'arrow').indexOf('circle-arrow-up'))
 })
 
 it('writes an icon as a drawing in the page’s own colour', () => {

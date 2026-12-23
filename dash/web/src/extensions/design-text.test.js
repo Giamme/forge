@@ -1,6 +1,6 @@
 // The design tool's changes to JSON files, and what it keeps of a change to take it back.
 import { describe, expect, it } from 'vitest'
-import { apply } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { apply } from '../../../internal/extensions/kit/css.js'
 import * as json from '../../../internal/extensions/builtin/design/doc/json.js'
 import { diff, patch } from '../../../internal/extensions/kit/patch.js'
 

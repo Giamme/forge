@@ -1,10 +1,11 @@
 // The frames of the extensions open in this window: panels, sections and background pages, each with its
 // bridge. Through here the frames of one extension hear each other (bus.message, store.changed), a panel
 // hears what it was opened with, and the app asks a background page (a live tool's call, the marks of a
-// slot). One of the app's windows runs the background pages; the others hear the frames and ask those pages
-// over a BroadcastChannel: only a page of the app's own origin can open one, and a frame's origin is opaque.
+// slot). One of the app's open pages runs the background pages; the others, in whichever browser, hear the
+// frames and ask those pages through the app (lib/windows.ts).
 import { ERRORS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, type BridgeHost } from '@/lib/bridge-host'
+import { hearWindows, tellWindows } from '@/lib/windows'
 
 // BACKGROUND is the panel name of a background page.
 export const BACKGROUND = 'background'
@@ -15,12 +16,10 @@ export interface OpenFrame {
   host: BridgeHost
 }
 
-const CHANNEL = 'forge-extension-frames'
+const NAME = 'frames' // what the windows say here goes by
 
 const frames = new Map<string, Set<OpenFrame>>()
 const waiting = new Map<string, Set<(frame: OpenFrame) => void>>()
-let channel: BroadcastChannel | null = null
-let open = 0 // the frames open, and what else needs the channel
 
 const place = (key: string, panel: string) => `${key}\n${panel}`
 
@@ -29,7 +28,7 @@ export function joined(frame: OpenFrame): () => void {
   const mine = frames.get(frame.key) ?? new Set<OpenFrame>()
   mine.add(frame)
   frames.set(frame.key, mine)
-  const leave = listening()
+  const leave = hearWindows(NAME, heard)
   const at = place(frame.key, frame.panel)
   for (const tell of [...(waiting.get(at) ?? [])]) tell(frame)
   // A background page that comes, or comes again after its files changed, has new things to say.
@@ -65,22 +64,6 @@ interface Answered {
   error?: { kind: string; message: string }
 }
 
-// listening keeps the channel open until the function it answers is called.
-function listening(): () => void {
-  if (open++ === 0 && typeof BroadcastChannel === 'function') {
-    channel = new BroadcastChannel(CHANNEL)
-    channel.onmessage = (event: MessageEvent) => heard(event.data)
-  }
-  let left = false
-  return () => {
-    if (left) return
-    left = true
-    if (--open > 0) return
-    channel?.close()
-    channel = null
-  }
-}
-
 function heard(data: unknown) {
   const said = data as Partial<Said & Asked & Answered> | null
   if (typeof said?.answer === 'string') return asking.get(said.answer)?.(said as Answered)
@@ -93,7 +76,10 @@ function heard(data: unknown) {
 function answerWindow({ ask, key, method, params, project, timeout }: Asked) {
   const frame = openFrame(key, BACKGROUND)
   if (!frame) return
-  const reply = (answer: Omit<Answered, 'answer'>) => channel?.postMessage({ answer: ask, ...answer } satisfies Answered)
+  const reply = (answer: Omit<Answered, 'answer'>) => {
+    if (tellWindows(NAME, { answer: ask, ...answer } satisfies Answered)) return
+    tellWindows(NAME, { answer: ask, error: { kind: 'too_large', message: 'the answer is too large for another window' } } satisfies Answered)
+  }
   frame.host.ask(method, params, { timeout, scope: { project } }).then(
     (result) => reply({ result }),
     (error: unknown) => reply({ error: { kind: error instanceof BridgeError ? error.kind : 'unavailable', message: error instanceof Error ? error.message : String(error) } }),
@@ -110,11 +96,7 @@ export function tellHere(key: string, event: string, params: unknown, except?: B
 // and in the app's others.
 export function tellFrames(key: string, event: string, params: unknown, except?: BridgeHost) {
   tellHere(key, event, params, except)
-  try {
-    channel?.postMessage({ key, event, params } satisfies Said)
-  } catch {
-    // Something no message can carry: the bridge took it as JSON, so this does not happen for a frame's.
-  }
+  tellWindows(NAME, { key, event, params } satisfies Said)
 }
 
 // ---- what an extension tells the app
@@ -129,13 +111,13 @@ function tellListeners(key: string, event: string, params: unknown) {
 // tellApp says something of an extension's to the app itself, in every window.
 export function tellApp(key: string, event: string, params: unknown) {
   tellListeners(key, event, params)
-  channel?.postMessage({ key, event, params, app: true } satisfies Said)
+  tellWindows(NAME, { key, event, params, app: true } satisfies Said)
 }
 
 // appHears calls listener with what the extensions tell the app; it answers the function that stops it.
 export function appHears(listener: Listener): () => void {
   listeners.add(listener)
-  const leave = listening()
+  const leave = hearWindows(NAME, heard)
   return () => {
     listeners.delete(listener)
     leave()
@@ -180,7 +162,7 @@ export function askBackground(key: string, method: string, params: unknown, { pr
   const found = openFrame(key, BACKGROUND)
   if (found) return here(found)
   // Asked of the other windows, and of a page that opens in this one meanwhile.
-  const leave = listening()
+  const leave = hearWindows(NAME, heard)
   const id = crypto.randomUUID()
   return new Promise<unknown>((resolve, reject) => {
     const nobody = setTimeout(() => reject(new BridgeError('unavailable', 'its background page is not open')), Math.max(LOADING, timeout))
@@ -189,7 +171,7 @@ export function askBackground(key: string, method: string, params: unknown, { pr
       if (error) reject(new BridgeError(error.kind in ERRORS ? (error.kind as ErrorKind) : 'unavailable', error.message))
       else resolve(result)
     })
-    channel?.postMessage({ ask: id, key, method, params, project, timeout } satisfies Asked)
+    tellWindows(NAME, { ask: id, key, method, params, project, timeout } satisfies Asked)
     void frameOf(key, BACKGROUND, LOADING).then((frame) => {
       if (!frame || !asking.has(id)) return
       clearTimeout(nobody)

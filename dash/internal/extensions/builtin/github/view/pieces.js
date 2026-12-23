@@ -59,11 +59,9 @@ async function merge() {
   try {
     const { code, stderr } = await forge.act('pr-merge', { number: String(pull.number), how: method, sha: pull.sha })
     if (code) forge.ui.toast({ title: 'It was not merged', description: stderr.trim().split('\n')[0], lamp: 'red' }).catch(() => {})
-    else forge.bus.send({ topic: 'changed', data: { project: (await forge.project.get())?.id } }).catch(() => {})
   } catch (error) {
     tell(error)
   }
-  again()
 }
 
 // again reads anew what may have changed.
@@ -213,7 +211,7 @@ forge.on('context.changed', (now) => {
   return read()
 })
 forge.on('project.changed', () => onRun || read())
-forge.on('bus.message', ({ topic }) => topic === 'changed' && again())
+forge.on('action.ended', again) // here, in GitHub's own page, or an AI's
 if (onRun) setInterval(() => document.hidden || Date.now() - at < EVERY || read(), 15_000)
 draw()
 await read()

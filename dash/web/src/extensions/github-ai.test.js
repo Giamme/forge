@@ -5,7 +5,7 @@ import { Readers } from '../../../internal/extensions/builtin/github/ai/reader.j
 import { Screen } from '../../../internal/extensions/builtin/github/ai/screen.js'
 import { toolsOf } from '../../../internal/extensions/builtin/github/ai/tools.js'
 import { Drafts } from '../../../internal/extensions/builtin/github/hub/draft.js'
-import { findingsSay, runsSay } from '../../../internal/extensions/builtin/github/hub/marks.js'
+import { findingsSay, offerOf, runsSay } from '../../../internal/extensions/builtin/github/hub/marks.js'
 import { manifestOf, NOW, shopBridge } from './github-world.js'
 
 vi.setSystemTime(NOW)
@@ -192,6 +192,23 @@ describe('what the app shows on its own rows', () => {
     const said = await runsSay(await reader(), rows)
     expect(said.map(({ mark, may }) => [mark?.lamp, mark?.text, may])).toEqual([['green', '#31', false], [undefined, undefined, true], [undefined, undefined, false], ['red', '#29', false]])
     expect(said[0].mark.title).toBe('pull request #31, Keep the cart when a payment fails: open, its checks passed')
+  })
+
+  it('offers a pull request for a run that has just finished, unless it has one or no work of its own', async () => {
+    shop.world.data.local.push({ ...shop.world.data.local[0], here: false, name: 'forge/b-integration' })
+    const goal = 'Say what the bank said\n\nIn the words of the person who pays.'
+    expect(await offerOf(await reader(), { run: 'b', branch: 'forge/b-integration', base: 'main', goal })).toEqual({
+      key: 'offer b',
+      title: 'Open a pull request for "Say what the bank said"',
+      meta: 'The run is finished, and its work is on forge/b-integration',
+      panel: 'github',
+      context: { run: 'b', branch: 'forge/b-integration', base: 'main', goal: 'Say what the bank said' },
+    })
+    for (const run of [{ run: 'a', branch: 'forge/a-integration', base: 'feat/checkout' }, { run: 'gone', branch: 'forge/gone-integration', base: 'main' }, { run: 'solo', base: 'main' }]) {
+      expect(await offerOf(await reader(), { ...run, goal }), run.run).toBeNull()
+    }
+    start({ mode: 'offline' })
+    expect(await offerOf(await reader(), { run: 'b', branch: 'forge/b-integration', base: 'main', goal })).toBeNull()
   })
 
   it('is the issue a finding was filed as, and nothing where GitHub does not answer', async () => {

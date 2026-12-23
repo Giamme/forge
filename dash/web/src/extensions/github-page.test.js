@@ -429,6 +429,25 @@ describe('with nothing to show it says why, and what helps', () => {
     expect(await says({ mode: 'offline' })).toEqual([true, expect.any(String), ['Try again']])
   })
 
+  it('and says of a folder that is gone that it is, until it is back', async () => {
+    const project = { id: 'gone', name: 'shop', root: '/work/shop' }
+    await open({ project: { ...project, missing: true } })
+    const asked = vi.spyOn(app.shop.bridge.project, 'get')
+    // The page looks for news by itself, and so does a person.
+    await emit('settings.changed', { settings: { every: 'every minute' } })
+    await emit('visible.changed', { visible: true })
+    await window.desk.look()
+    press('Try again')
+    await quiet()
+    expect(words($('#nothing h1'))).toBe('The project’s folder is gone')
+    expect(shop.ran).toEqual([])
+    expect(asked).toHaveBeenCalled() // the app looks for it again, and tells when it is there
+    shop.project = project
+    await emit('project.changed', project)
+    await until(() => expect($('#app').hidden).toBe(false))
+    await emit('settings.changed', { settings: { every: 'only when I refresh' } })
+  })
+
   it('and goes on showing what it read last time while there is no network', async () => {
     await open()
     shop.world.data.mode = 'offline'
@@ -465,18 +484,21 @@ describe('an AI at work', () => {
 })
 
 describe('a change', () => {
-  it('is told to the other pages of GitHub, and one made there shows here', async () => {
+  it('made here is read again once, and one that another page or an AI made shows here', async () => {
     await open()
     await pull(31)
+    const refresh = vi.spyOn(window.desk, 'refresh')
     await type($('#comment'), 'Looks right.')
     await key($('#comment'), 'Enter', { ctrlKey: true })
-    await until(() => expect(shop.bridge.bus.send).toHaveBeenCalledWith({ topic: 'changed', data: { project: shop.project.id } }))
+    await until(() => expect($$('fd-markdown').at(-1).text).toBe('Looks right.'))
     await quiet()
+    expect(refresh).not.toHaveBeenCalled()
     shop.world.run('gh', ['pr', 'close', '31', '--comment', ''])
-    await emit('bus.message', { topic: 'changed', data: { project: 'another' } })
+    const ended = { action: 'pr-close', fields: { number: '31', comment: '' }, code: 0, tool: 'github__close' }
+    await emit('action.ended', { ...ended, project: '/work/another' })
     await quiet()
     expect(words($('.top .pill'))).toBe('Open')
-    await emit('bus.message', { topic: 'changed', data: { project: shop.project.id } })
+    await emit('action.ended', { ...ended, project: shop.project.root })
     await until(() => expect(words($('.top .pill'))).toBe('Closed'))
   })
 
@@ -485,7 +507,7 @@ describe('a change', () => {
     await pull(31)
     await emit('visible.changed', { visible: false })
     shop.world.run('gh', ['pr', 'close', '31', '--comment', ''])
-    await emit('bus.message', { topic: 'changed', data: { project: shop.project.id } })
+    await emit('action.ended', { action: 'pr-close', fields: { number: '31', comment: '' }, code: 0, project: shop.project.root })
     const before = shop.ran.length
     await quiet()
     expect(shop.ran.length).toBe(before)

@@ -209,6 +209,8 @@ def detect(text):
         if kind == 'result' and seen == 1 and 'session_id' in value:
             rest = [v for v, _ in _lines(text) if v is not None]
             return 'claude-result' if len(rest) == 1 else 'claude'
+        if kind != 'result' and 'session_id' in value and 'uuid' in value:
+            return 'claude'         # what it says of itself before its first message
         if seen >= 50:
             break
     if not seen and (_whole(text) or {}).get('type') == 'result':

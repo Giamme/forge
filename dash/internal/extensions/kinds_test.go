@@ -72,6 +72,12 @@ func TestFilesOfAKindAreOpenedWhereverTheyAre(t *testing.T) {
 	tracked(t, l.project)
 	put(t, filepath.Join(l.project, "new.svg"), square)
 	put(t, filepath.Join(l.project, "dist", "b.svg"), square)
+	if got := list(`{"folder": ".", "kinds": ["svg"]}`); got != "icons/a.svg,new.svg,web/Logo.SVG" {
+		t.Fatalf("the drawings are %s", got)
+	}
+	if _, err := l.call(e.Key, "files.list", `{"folder": ".", "kinds": ["svg", "go"]}`); err == nil || err.Kind != KindPermission {
+		t.Fatalf("another kind: %v", err)
+	}
 	if got := list(`{"folder": "."}`); got != "icons/a.svg,new.svg,shot.png,web/Logo.SVG" {
 		t.Fatalf("listed in a repository: %s", got)
 	}

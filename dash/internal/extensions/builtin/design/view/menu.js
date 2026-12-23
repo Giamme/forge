@@ -5,6 +5,7 @@ import { addressOf, isLocked, linkOf, nameOf, outerOf, within } from '../doc/edi
 import { value } from '../doc/markup.js'
 import { allLocked, atSize, command, isHidden, linkTargets, paste, PRESETS, setLink } from './commands.js'
 import { follow, leave, pickCopies } from './copies.js'
+import { fileOf } from './elsewhere.js'
 import { newFrame } from './gestures.js'
 import { frameIcon, iconOf } from './layers.js'
 
@@ -32,8 +33,10 @@ function forElements(studio, event) {
   const under = event ? around(studio, event) : []
   const name = one && value(one.node, 'data-component')
   const there = name && componentsOf(board).some((c) => c.name === name)
+  const picture = fileOf(board, one)
   return [
     one && entry('into', { title: one.node.children.length ? 'Go into it, or edit its words' : 'Edit it', icon: 'text-cursor' }),
+    ...(picture ? studio.elsewhere.entries(picture) : []),
     under.length > 1 && { title: 'Pick', icon: 'square-mouse-pointer', items: under },
     null,
     entry('cut'),

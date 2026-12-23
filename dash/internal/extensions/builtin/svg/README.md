@@ -1,0 +1,80 @@
+# SVG Studio
+
+A built-in extension of the dashboard app: the project's icons, logos and illustrations on one wall, an editor for each
+of them, and three that can draw new ones: a tracer, a small model on this computer, and the person's AI. Its guide is
+in [docs/extensions.md](../../../../../docs/extensions.md#svg-studio-the-projects-drawings); this page is for who
+changes it.
+
+## How it is built
+
+Plain ES modules with no build step, on the kit (`~kit/`). Each folder knows those above it:
+
+| Folder | What it is |
+|---|---|
+| `geo/` | Numbers, matrices, paths: their commands, booleans, curves through points, what a line covers. It knows nothing of drawings |
+| `doc/` | A drawing and what can become of it. `xml.js` reads the text, `drawing.js` gives its elements their keys and turns a change into edits of the text, `edit.js` is what a hand or an AI does. On it stand `check.js`, `tidy.js`, `family.js` (what a folder's drawings share), `export.js`, `tile.js` and `pack.js` (an app's icons), `run.js` (what a run changed). `library.js`, `steps.js` and `takes.js` are the project's drawings, what was done to them, and the results that are no files yet |
+| `trace/` | The tracer: a picture's pixels in, a drawing out |
+| `model/` | The small model. `room.js` is where it works, `writer.js` how it writes one token after the other, `text.js` what becomes a drawing of that, `door.js` how the page asks for it |
+| `view/` | What is seen. `studio.js` holds what is open and marked and is how everything acts; the gallery, the canvas, the ways to make a drawing and the panes stand beside it. What looks at pixels is here too (`picture.js`, `pixels.js`, `tile.js`), and the AI's tools use it |
+| `ai/` | The AI's 26 tools (`tools.js`), at work on the same drawings out of sight (`desk.js`), what they say in words (`words.js`) and as pictures (`look.js`) |
+
+`index.html` is the app's page. `background.html` answers the tools, has the model, and says where a piece shows.
+`pieces.html` is the page of the pieces in the app's own panels: a run's drawings, a project's, the drawings to attach.
+`agents/` and `skills/` are the Illustrator's. `dash/skills/forge-svg-studio` is for an AI in a terminal, and its
+references are those skills: after a change of one, `UPDATE_SKILLS=1 go test ./skills` in `dash` writes them again.
+`vendor/` holds ONNX Runtime for browsers, as its npm package has it (`dash/THIRD_PARTY_NOTICES.md`).
+
+What holds it together:
+
+- **The files are the truth.** A drawing is what its file says. An edit is a range of that text and what comes in its
+  place, in the spelling the file has, so the rest stays to the byte. A key goes with an element from one version to the
+  next, also when somebody else wrote the next one, and no file ever says it.
+- **Each act is one step**, in somebody's name, over as many files as it takes (`acts.js`, `steps.js`). There is one
+  list for the project, and the editor, the gallery and the tools add to it. A person can take back everybody's steps, an
+  AI only its own.
+- **A hand and an AI can be at the same drawing.** What the AI writes waits while a hand holds something (`Doc.hand`),
+  and a field that is being typed in keeps its words (`typing` of the kit; `live` only where each key is written).
+- **On the wall a drawing is a picture**: an `<img>` runs and loads nothing. **On the canvas its elements stand in the
+  studio's own page**, so `scene.js` makes them one by one and leaves out scripts, handlers, pages in the page and where
+  links lead. What would load something from elsewhere stays without it: the rules of an extension's page allow none of
+  that. `public/hostile.svg` in `dash/web/e2e/svg.mjs` tries all of it.
+- **What takes long is not done on the page.** Checks, tidying and the tracer have workers of their own (`aside.js`,
+  `tracing.js`), and an answer that comes too late is thrown away.
+- **What an engine drew is a result first** (`takes.js`), with what it was made from. It becomes a file when a person or
+  an AI puts it somewhere.
+- **A tool never restyles by itself.** `draw` writes what it was given. Its answer says what sets the drawing apart from
+  its folder and which tool mends that, so what an AI wanted is not lost.
+
+**The small model** is [Unlimited-SVG](https://huggingface.co/linoyts/Unlimited-SVG-ONNX), 2.5 GB in half numbers. The
+manifest names its files with their hashes, the app fetches and checks them when a person asks for it, and
+`model/about.js` has the numbers it was made with. It works on the page that runs unseen, because WebGPU is there for
+pages and not for workers, and each window of the app has one of its own. A window whose graphics card has no 16-bit
+floats is told so: the build for such cards is 3.5 GB, and is not offered. To take another build, change its files in the
+manifest and in `about.js` together.
+
+**From elsewhere.** Another extension opens the studio with `ui.open {extension: 'svg', panel: 'studio', context}`, and
+the app itself does when a person opens an `.svg` file, from a diff for example. Others may count on these:
+
+| Context | What shows |
+|---|---|
+| `{file: 'src/icons/cup.svg'}` | The drawing in the editor |
+| `{folder: 'src/icons'}` | The wall, with that folder |
+| `{run, task, file}` | What a run of forge changed, before and after, or one task of it, beginning with a drawing. Only `run` has to be there |
+| `{make: 'words'}` | A way to make new ones: `words`, `picture`, `icons`, or `pack` for the icons of an app |
+
+**One more** check is a function in `CHECKS` (`doc/check.js`) that answers what is wrong, where, and what mends it. One
+more kind of code is an entry in `CODES` (`doc/export.js`), and one more place for an app's icons begins in `TARGETS`
+(`doc/pack.js`).
+
+## What it does not do
+
+- The tracer turns soft shadows and blurs into bands of colour, and lines finer than half a pixel can break up.
+- Words on the canvas are as this browser sets them. A drawing with a font that others lack says so among its checks.
+- It does not turn lines or words into shapes.
+
+## Trying it
+
+- `npx vitest run src/extensions/svg` in `dash/web`: the geometry, the document, the tracer, the tools and the pages.
+- `node e2e/extensions.mjs` in `dash/web`: the studio in a real browser, on a project of 309 drawings.
+- `forge dash ext dev dash/internal/extensions/builtin/svg` loads this folder in the running app and reloads it on every
+  save.

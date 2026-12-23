@@ -1,6 +1,7 @@
 // Design's page: the project's boards, and the one that is open on a canvas, between what is on it and what a
 // person can say of the thing they picked. The board itself is doc/, what draws and changes it view/; the
 // AI's tools are in background.js.
+import { chord, isTyping } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
 import { html, live, nothing, render } from './~kit/html.js'
 import { pictureOf, toBlob } from './~kit/picture.js'
@@ -11,7 +12,7 @@ import { boardIn } from './doc/goal.js'
 import { Assets, bringPictures, placePictures, swapPicture } from './view/assets.js'
 import { Boards } from './view/boards.js'
 import { Canvas } from './view/canvas.js'
-import { chord, command, COMMANDS, copy, paste, pictures, press, PRESETS, remove, TOOLS } from './view/commands.js'
+import { command, COMMANDS, copy, paste, pictures, press, PRESETS, remove, TOOLS } from './view/commands.js'
 import { ofComponent } from './view/copies.js'
 import { bringFonts } from './view/fonts.js'
 import { newFrame, placeAt } from './view/gestures.js'
@@ -148,7 +149,7 @@ const tools = () => {
   return html`<div class="fd-float" role="toolbar" aria-label="Tools">
     ${TOOLS.filter((tool) => !readOnly || /^(move|hand)$/.test(tool.id)).map((tool) => html`<button type="button" class="fd-tool" aria-label=${tool.title} data-tip=${tool.title} data-keys=${tool.keys} aria-pressed=${studio.tool === tool.id} @click=${() => { studio.tool = tool.id; studio.draw() }}><fd-icon name=${tool.icon} size="17"></fd-icon></button>`)}
     <i class="split"></i>
-    <button type="button" class="fd-tool zoom" aria-label=${`Zoom, now ${Math.round(canvas.stage.at.zoom * 100)} per cent`} @click=${(event) => zoom(event.currentTarget)}>${Math.round(canvas.stage.at.zoom * 100)}%</button>
+    <button type="button" class="fd-tool zoom" aria-label=${`Zoom, now ${Math.round(canvas.stage.at.zoom * 100)}%`} @click=${(event) => zoom(event.currentTarget)}>${Math.round(canvas.stage.at.zoom * 100)}%</button>
   </div>`
 }
 
@@ -220,7 +221,6 @@ forge.on('store.changed', ({ key }) => {
 
 // ---- keys, the clipboard and files from outside
 
-const isTyping = (el) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
 const busy = () => !studio.board || !!studio.editing || !!play.at || !!document.querySelector('dialog[open]')
 // In the panes these keys are the control's that has the focus.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|Arrow\w+)$/
@@ -324,7 +324,7 @@ async function openBoard(name, { frame: id = null, file = null, element = null }
   play.close()
   return studio.attempt(async () => {
     if (studio.board?.name !== name) {
-      await studio.open(name)
+      if (!(await studio.open(name))) return
       layers.fresh()
       studio.now()
       const at = kept.views[`${studio.project.id}/${name}`]
@@ -354,21 +354,27 @@ async function begin(project, context = null) {
   }
   studio.project = project ?? null
   // The project may be told again before the board is there: it is the board of this project from now on.
-  if (project && (wanted || home)) kept.boards[project.id] = wanted ?? null
+  if (project && (wanted || home)) {
+    kept.boards[project.id] = wanted ?? null
+    studio.went++
+  }
+  const { went } = studio
   studio.draw()
   if (!project || project.missing) return
+  let stayed // whether the person is still where they were once the boards are read
   beginning++
   try {
     const list = await studio.list()
     await forge.files.watch({ folder: FOLDER })
+    stayed = went === studio.went
     const name = project.id in kept.boards ? kept.boards[project.id] : list.length === 1 ? list[0].name : null
-    if (list.some((one) => one.name === name && !one.broken)) await openBoard(name, where)
-    else if (home) studio.close()
+    if (stayed && list.some((one) => one.name === name && !one.broken)) await openBoard(name, where)
+    else if (stayed && home) studio.close()
   } finally {
     beginning--
   }
   keepSoon()
-  if (fresh) boards.ask()
+  if (stayed && fresh) boards.ask()
 }
 
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))

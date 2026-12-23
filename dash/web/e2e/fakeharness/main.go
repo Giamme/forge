@@ -1,6 +1,7 @@
 // A stand-in AI harness for the extensions' end-to-end pass (#374): built as claude and codex first on
 // PATH, so New extension opens it and never a real harness. It answers --version, says it is ready, and
-// writes each line it is sent to harness-input.log beside it. It reaches no network and calls no model.
+// writes each line it is sent to harness-input.log beside it. As claude in a chat it answers what it was
+// told to beforehand, and calls the chat's tools (chat.go). It reaches no network and calls no model.
 package main
 
 import (
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 )
 
 func main() {
@@ -16,9 +18,20 @@ func main() {
 		fmt.Println("1.0.0 (stand-in)")
 		return
 	}
+	if slices.Contains(os.Args[1:], "--help") {
+		fmt.Println(flags)
+		return
+	}
 	self, err := os.Executable()
 	if err != nil {
 		os.Exit(2)
+	}
+	if slices.Contains(os.Args[1:], "-p") {
+		if err := chat(filepath.Dir(self), os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	log := filepath.Join(filepath.Dir(self), "harness-input.log")
 	// A real harness reads its terminal key by key. The terminal's own line editing would hold a typed

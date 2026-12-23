@@ -9,7 +9,7 @@ import { tellHere } from './extension-frames'
 
 interface Going extends Answering {
   owner: string // the extension's key
-  ended: () => void
+  ended: ReturnType<typeof atWork>
 }
 
 export function ChatsAtWork() {
@@ -23,7 +23,7 @@ export function ChatsAtWork() {
     for (const [key, a] of [...mine]) {
       if (now.some((b) => b.key === key)) continue
       mine.delete(key)
-      a.ended()
+      a.ended('Answered')
       tell(a, false)
     }
     for (const a of now) {

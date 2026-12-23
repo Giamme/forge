@@ -41,15 +41,19 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // An extension's page is a page of its own to the browser, which goes by what is on the screen to find whose a
 // press is. What has only just been drawn, or moved, is not there yet: a press on a menu 40 ms after it opened
 // over an extension's page went to that page, the app never heard of it, and the menu stayed open. So it is the
-// other way round: a press in an extension's page that had only just opened over the app went to the app.
-export async function pressOn(page, target) {
+// other way round: a press in an extension's page that had only just opened over the app went to the app, and so did
+// one that came right after the page was scrolled by its whole length on a slow computer (macOS CI). times is 2 for a
+// double press.
+export async function pressOn(page, target, times = 1) {
   const on = await until(async () => {
     await target.hover({ timeout: 500 }).catch(() => {})
     return target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)
   })
   if (!on) throw new Error(`the pointer never came to ${target}`)
-  await page.mouse.down()
-  await page.mouse.up()
+  for (let clickCount = 1; clickCount <= times; clickCount++) {
+    await page.mouse.down({ clickCount })
+    await page.mouse.up({ clickCount })
+  }
 }
 
 // onScreen waits until Chrome has an extension's page that has just opened on the screen: with the pointer in its
@@ -65,6 +69,34 @@ export async function onScreen(element) {
 
 // drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
 export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
+
+// pace measures how fast an extension's page draws while work goes on in it: the median time between two drawings, which
+// may be 50 ms at most. It answers {words}, and {wrong} where that is not kept or nothing was drawn.
+//
+// macOS runners draw with no GPU on a shared machine and measured 33 to 67 ms on the same code (Windows: 16.7 each time),
+// so they get 100 ms.
+export async function pace(frame, work) {
+  await frame.evaluate(() => {
+    const times = (window.frameTimes = [])
+    let last = performance.now()
+    const tick = (now) => {
+      times.push(now - last)
+      last = now
+      if (window.frameTimes === times && times.length < 600) requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await work()
+  const times = await frame.evaluate(() => {
+    const measured = window.frameTimes.slice(1)
+    window.frameTimes = null
+    return measured.sort((a, b) => a - b)
+  })
+  const [median, slow] = [0.5, 0.95].map((share) => times[Math.floor(times.length * share)] ?? 999)
+  const budget = process.platform === 'darwin' ? 100 : 50
+  const words = `${median.toFixed(1)} ms a drawing at the median, 95% under ${slow.toFixed(1)} ms (headless, no GPU)`
+  return median > budget ? { words, wrong: `${words}, and ${budget} ms are the most` } : { words }
+}
 
 // tabThrough goes out of an extension's page with the Tab key, at its last control and at its first, and back in
 // each time. It answers what in the app came after the page and before it, or what went wrong. What is on the page is

@@ -108,15 +108,23 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	}
 	code, out, _ = runCLI("ext", "list", "--json")
 	var list extensions.List
-	if code != 0 || json.Unmarshal([]byte(out), &list) != nil || len(list.Extensions) != 5 {
-		t.Fatalf("list: %d %q", code, out)
+	if code != 0 || json.Unmarshal([]byte(out), &list) != nil {
+		t.Fatalf("list: %d %.400q", code, out)
 	}
-	// The one added, and the built-in GitHub, CI, Design and Architecture extensions: each waits for its card.
-	builtIn := map[string]bool{"built-in:github": true, "built-in:ci": true, "built-in:design": true, "built-in:architecture": true}
+	// The one added, and those that come with the app: each waits for its card.
+	var added, builtIn int
 	for _, e := range list.Extensions {
-		if e.State != extensions.StateConsent || (!builtIn[e.Key] && e.ID != "github-viewer") {
+		if e.State != extensions.StateConsent {
 			t.Fatalf("listed %s in state %s", e.Key, e.State)
 		}
+		if strings.HasPrefix(e.Key, "built-in:") {
+			builtIn++
+		} else if e.ID == "github-viewer" {
+			added++
+		}
+	}
+	if added != 1 || builtIn < 5 || added+builtIn != len(list.Extensions) {
+		t.Fatalf("listed %d of the app's and %d added, of %d", builtIn, added, len(list.Extensions))
 	}
 	if code, _, errOut := runCLI("ext", "enable", "github-viewer"); code != launcher.ExitState || !strings.Contains(errOut, "accept its card") {
 		t.Fatalf("enable: %d %q", code, errOut)

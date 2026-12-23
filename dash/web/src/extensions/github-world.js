@@ -44,7 +44,7 @@ export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/wor
   const act = vi.fn(async (action, fields) => {
     const { line, args, stdin, changes } = lineOf(manifest, action, fields)
     if (changes && fake.refuse) throw Object.assign(new Error('the user said no'), { kind: 'cancelled' })
-    if (!fake.project) throw Object.assign(new Error('this action runs in the picked project, and none is picked'), { kind: 'unavailable' })
+    if (!fake.project || fake.project.missing) throw Object.assign(new Error('this action runs in the picked project, and none is picked'), { kind: 'unavailable' })
     fake.ran.push(line)
     if (changes) fake.asked.push(stdin ? `${line} <<< ${stdin}` : line)
     const [program, ...rest] = args

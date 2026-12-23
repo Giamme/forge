@@ -53,6 +53,16 @@ describe('Home', () => {
     expect(within(needs).getByText(/forge's skill is not in openclaude yet/)).toBeInTheDocument()
   })
 
+  it('does not say that there is no default profile where forge did not say', async () => {
+    const h = await renderPanel(<HomePanel />, { routes: { 'GET /app/setup': new Response('{"error":"unavailable","detail":"no answer within 2m0s"}', { status: 503 }) } })
+    h.send('runs', { runs: [] })
+    h.event('harnesses', report())
+    const needs = await screen.findByRole('region', { name: 'What a run stands on' })
+    expect(needs).toHaveTextContent('forge did not say whether there is one: no answer within 2m0s')
+    expect(within(needs).getByRole('link', { name: 'Look again: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
+    expect(within(needs).queryByRole('link', { name: 'Pick one: A default profile' })).not.toBeInTheDocument()
+  })
+
   it('lists the runs at work and the recent results, each a link to its page', async () => {
     const h = await renderPanel(<HomePanel />)
     h.send('runs', { runs: [runSummary(), finished({ final_review: 'PASS', verification_status: 'PASS' })] })

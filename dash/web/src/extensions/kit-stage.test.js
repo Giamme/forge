@@ -64,12 +64,21 @@ describe('when the view gets another size', () => {
     expect(at()).toEqual([10, 0, 2])
   })
   it('keeps whole what was fitted into it, until somebody moves it', () => {
+    expect(s.fitted).toBe(false)
     s.fit({ x: 0, y: 0, width: 1000, height: 300 }, { smooth: false })
     expect(at()).toEqual([50, 125, 0.5])
     becomes(0, 40, 800, 400)
     expect(at()).toEqual([50, 95, 0.7])
+    expect(s.fitted).toBe(true)
     s.set({ x: 40 })
+    expect(s.fitted).toBe(false)
     becomes(200, 40, 600, 400)
     expect(at()).toEqual([-160, 95, 0.7])
+  })
+  it('keeps clear of what lies over its lower end', () => {
+    s.fit({ x: 0, y: 0, width: 200, height: 400 }, { smooth: false, foot: 100 })
+    expect(at()).toEqual([250, 50, 0.5]) // in the middle of the upper 300 px
+    becomes(200, 40, 600, 700)
+    expect(at()).toEqual([200, 100, 1])
   })
 })

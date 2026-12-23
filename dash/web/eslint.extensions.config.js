@@ -6,8 +6,8 @@ import globals from 'globals'
 // finds a name that is not there. ESLint reads only below the folder it runs in: `npm run lint` runs it in
 // dash/.
 export default defineConfig([
-  // What others wrote and generated files: lit-html, the icons, the bridge's description.
-  globalIgnores(['internal/extensions/kit/{html,icons,api}.js', 'web', 'site']),
+  // What others wrote and generated files: lit-html, the icons, the bridge's description, what the SVG studio brings.
+  globalIgnores(['internal/extensions/kit/{html,icons,api}.js', 'internal/extensions/builtin/svg/geo/path-bool.js', 'internal/extensions/builtin/svg/vendor', 'web', 'site']),
   {
     files: ['internal/extensions/**/*.js'],
     extends: [js.configs.recommended],

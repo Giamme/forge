@@ -39,6 +39,7 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
     return from[value(node, 'id')] ?? from[node.tag]
   }
   view.style = (key) => (view.el(key) ? { ...FIRST, ...of(styles, key) } : null)
+  view.shows = (key, name) => view.style(key)?.[name.replace(/-(\w)/g, (_, letter) => letter.toUpperCase())] ?? ''
   const order = [...view.page.keys.keys()]
   view.box = (key) => {
     const [x, y, wide, high] = of(boxes, key) ?? [0, order.indexOf(key) * 30, 100, 24]
@@ -52,11 +53,11 @@ export function drawnFrame(board, name, { styles = {}, boxes = {} } = {}) {
 // key names an element by its id or its tag, pick picks some.
 export async function studioOf(pages, said = {}, files = {}) {
   const { project, board } = await boardOf(pages, files)
-  const studio = new Studio({ ...project.bridge, ui: { toast: async () => {}, copy: async () => {} } })
+  const studio = new Studio({ ...project.bridge, ui: { ...project.bridge.ui, toast: async () => {}, copy: async () => {} } })
   studio.board = board
   studio.canvas = { el: document.createElement('div'), viewOf: (id) => drawnFrame(board, id, said[id]).view, show() {} }
   const key = (name, frame = 'home') => [...walk(board.page(board.frame(frame).file).root)].find((n) => n.type === 'element' && (value(n, 'id') === name || n.tag === name)).key
   const pick = (names, frame = 'home') => studio.pick(names.map((name) => ({ frame, key: name && key(name, frame) })))
-  const text = async (frame = 'home') => (await board.saved, project.text(`shop/${board.frame(frame).file}`))
+  const text = async (frame = 'home') => (await board.busy, project.text(`shop/${board.frame(frame).file}`))
   return { studio, board, project, key, pick, text, said }
 }

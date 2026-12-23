@@ -42,7 +42,8 @@ function boxesOf(api: DockviewApi): [DockviewGroupPanel, Box][] {
     const { left, top, right, bottom } = group.element.getBoundingClientRect()
     return right > left && bottom > top ? [[group, { left, top, right, bottom }]] : [] // what a maximised panel hides has no size
   })
-  // In a narrow window the detail pane lies over the page (detail-over.ts): what it covers ends where it begins.
+  // In a narrow window the detail pane lies over the page (detail-over.ts): what it covers ends where it begins, and
+  // a group it covers whole has no width left.
   const pane = boxes.find(([group]) => group.api.location.type === 'edge' && group.api.location.position === 'right')
   if (pane) for (const each of boxes) if (each !== pane) each[1].right = Math.min(each[1].right, pane[1].left)
   return boxes
@@ -60,5 +61,6 @@ export function neighbour(api: DockviewApi, from: DockviewGroupPanel, direction:
     return beside ?? boxes.sort((a, b) => area(b) - area(a))[0]?.[0]
   }
   const own = boxes.find(([group]) => group.id === from.id)?.[1]
-  return own && boxThatWay(own, boxes.filter(([group]) => group.id !== from.id && (!grid || group.api.location.type === 'grid')), direction)
+  const others = boxes.filter(([group, box]) => group.id !== from.id && box.right > box.left && (!grid || group.api.location.type === 'grid'))
+  return own && boxThatWay(own, others, direction)
 }

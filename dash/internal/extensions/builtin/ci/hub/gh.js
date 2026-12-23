@@ -54,6 +54,9 @@ export function troubleOf({ code, stderr = '', stdout = '' }) {
   return new Trouble(kind, said(text) || `the command ended with ${code}`)
 }
 
+// nowhere is why there is nothing to ask gh about: no project is picked, or its folder is gone. Null when there is.
+export const nowhere = (project) => (!project ? new Trouble('unpicked') : project.missing ? new Trouble('folder', project.root) : null)
+
 // troubleIn turns an error of the bridge into a Trouble.
 export function troubleIn(error) {
   if (error instanceof Trouble) return error

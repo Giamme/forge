@@ -392,6 +392,8 @@ function DiffView({ url, detail, pick, onReached, onAt, ref }: DiffViewProps) {
     frame.current = requestAnimationFrame(() => {
       const top = topRow(scroller.current, virtual ? virtualizer.getVirtualItems() : null)
       if (top === null) return
+      // At its end the diff scrolls no further: a file one went to there is the one in view, though it is not at the top.
+      if (model.fileRow[spot.file] > top && atEnd(scroller.current)) return
       const file = model.rows[top]?.file
       if (file !== null && file !== undefined && file !== spot.file) setSpot((s) => ({ ...s, file }))
     })
@@ -487,6 +489,8 @@ function Warnings({ detail }: { detail: DiffDetail }) {
     </details>
   )
 }
+
+const atEnd = (box: HTMLDivElement | null) => !!box && box.scrollTop + box.clientHeight >= box.scrollHeight - 2
 
 // topRow is the first row in view: from TanStack's items, else from the drawn rows' offsets.
 function topRow(box: HTMLDivElement | null, items: { index: number; end: number }[] | null): number | null {

@@ -12,6 +12,9 @@ export function fakeBridge(files = {}) {
   const store = new Map()
   const trash = new Map()
   const log = []
+  const told = [] // what was said on the bus
+  const opened = [] // what was asked to be opened
+  const listeners = new Map() // of what the app says: an event -> Set
   let clock = 1000
   const gone = (path) => Object.assign(new Error(`there is no ${path} in the folder`), { kind: 'unavailable' })
   const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: ++clock })
@@ -19,11 +22,16 @@ export function fakeBridge(files = {}) {
   const size = (file) => (file.text ?? file.data).length
   const bridge = {
     files: {
-      list: async ({ path = '', deep = false }) => {
+      list: async ({ folder, path = '', deep = false, kinds }) => {
         const under = path ? `${path}/` : ''
         const entries = new Map()
         for (const [name, file] of disk) {
           if (!name.startsWith(under)) continue
+          // Across the project a listing has files only, wherever they are.
+          if (folder === '.') {
+            if (!kinds || kinds.some((kind) => name.toLowerCase().endsWith(`.${kind}`))) entries.set(name, { path: name, dir: false, size: size(file), modified: file.modified, href: name })
+            continue
+          }
           const parts = name.slice(under.length).split('/')
           for (let i = 1; i < parts.length; i++) {
             const dir = under + parts.slice(0, i).join('/')
@@ -47,6 +55,14 @@ export function fakeBridge(files = {}) {
         log.push(`put ${path}`)
         put(path, data)
         return { path }
+      },
+      move: async ({ path, to }) => {
+        log.push(`move ${path} ${to}`)
+        if (!disk.has(path)) throw gone(path)
+        if (disk.has(to)) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
+        disk.set(to, disk.get(path))
+        disk.delete(path)
+        return { path: to }
       },
       // A folder goes and comes back with all that is in it.
       remove: async ({ path }) => {
@@ -76,11 +92,21 @@ export function fakeBridge(files = {}) {
       remove: async ({ key, scope = 'global' }) => void store.delete(`${scope} ${key}`),
       keys: async ({ scope = 'global', prefix = '' }) => ({ keys: [...store.keys()].filter((k) => k.startsWith(`${scope} ${prefix}`)).map((k) => k.slice(scope.length + 1)) }),
     },
+    project: { get: async () => ({ id: 'shop', name: 'Shop', root: '/home/ada/shop' }) },
+    bus: { send: async (message) => void told.push(message) },
+    ui: { open: async (what) => (opened.push(what), { offered: true }), openers: async () => ({ openers: [] }) },
+    on: (event, listener) => {
+      if (!listeners.has(event)) listeners.set(event, new Set())
+      listeners.get(event).add(listener)
+      return () => listeners.get(event).delete(listener)
+    },
   }
+  // emit has the app say something to the page.
+  const emit = (event, data) => Promise.all([...(listeners.get(event) ?? [])].map((listener) => listener(data)))
   // text is a file's words, also one that was put as bytes.
   const text = (path) => {
     const file = disk.get(path)
     return file ? (file.text ?? new TextDecoder().decode(file.data)) : null
   }
-  return { bridge, put, log, trash, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
+  return { bridge, put, emit, log, trash, told, opened, text, has: (path) => disk.has(path), paths: () => [...disk.keys()].sort() }
 }

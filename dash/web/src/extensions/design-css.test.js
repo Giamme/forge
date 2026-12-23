@@ -1,6 +1,6 @@
 // The design tool's CSS module (dash/internal/extensions/builtin/design/doc/css.js).
 import { describe, expect, it } from 'vitest'
-import { apply } from '../../../internal/extensions/builtin/design/doc/markup.js'
+import { apply } from '../../../internal/extensions/kit/css.js'
 import * as css from '../../../internal/extensions/builtin/design/doc/css.js'
 
 const SHEET = `/* tokens { } */

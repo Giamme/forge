@@ -32,8 +32,8 @@ const follow = () => forge.files.watch({ folder: FOLDER }).catch(() => {}) // no
 forge.on('project.changed', follow)
 follow()
 
-// What a run does to the architecture is told when it ends, if somebody ought to look: once for each run. A press on
-// that note opens the map, but does not say of which run, so the map finds it in the store (main.js).
+// What a run does to the architecture is told when it ends, if somebody ought to look: once for each run. The note leads
+// to the run on the map. A map that is open, or is opened another way, finds in the store what to offer (main.js).
 forge.on('run.ended', async ({ data: { run, project, goal } }) => {
   try {
     const [here, { settings }] = await Promise.all([forge.project.get(), forge.settings.get()])
@@ -45,7 +45,7 @@ forge.on('run.ended', async ({ data: { run, project, goal } }) => {
     if (!said?.bad) return
     const title = `${(goal ?? 'The run').split('\n')[0].slice(0, 120)} goes against the architecture`
     await forge.store.set({ key: 'ended', scope: 'project', value: { run, title } })
-    await forge.ui.notify({ key: `run ${run}`, title, meta: `${said.words}${said.first ? `: ${said.first}` : ''}`.slice(0, 200) })
+    await forge.ui.notify({ key: `run ${run}`, title, meta: `${said.words}${said.first ? `: ${said.first}` : ''}`.slice(0, 200), panel: 'map', context: { run } })
   } catch (error) {
     console.error(error) // the run's own page still says it
   }

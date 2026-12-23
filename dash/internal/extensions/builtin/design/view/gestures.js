@@ -1,5 +1,6 @@
 // gestures.js: what a drag on the canvas does: it moves, resizes, draws, links and picks. While one goes on,
 // the board shows a draft made from where it started (studio.show); the drag's end writes it, as one step.
+import { inside as holds, snap, spread, touch, union } from '../~kit/snap.js'
 import { flowOf, isFree, lift, resize as sizeTo, settle, shift } from '../doc/box.js'
 import { SIDE } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
@@ -7,7 +8,7 @@ import { addFrame, addressOf, copyFrame, copyOf, insertHtml, isLocked, linkTo, m
 import { elements, inside, isText, takes } from '../doc/markup.js'
 import { setStyle } from '../doc/style.js'
 import { rulesOf } from './rulers.js'
-import { inside as holds, snap, spotIn, spread, touch, union } from './snap.js'
+import { spotIn } from './spot.js'
 import { tops } from './studio.js'
 
 const REACH = 6 // px from which a thing snaps to another

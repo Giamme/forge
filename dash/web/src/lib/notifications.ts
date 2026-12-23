@@ -24,6 +24,8 @@ export const Note = obj('notification', {
   task: optional(str),
   harness: optional(str),
   extension: optional(str), // the id of the extension whose note it is
+  // The page of that extension the note leads to (ui.notify), what it is told, and the project it is about.
+  opens: optional(obj('opens', { panel: str, context: optional(unknown), project: optional(str) })),
   // An action a run event's trigger offers: the bell opens the confirm dialog with it. Nothing ran.
   offer: optional(
     obj('offer', {

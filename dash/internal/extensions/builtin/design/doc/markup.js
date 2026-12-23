@@ -3,6 +3,8 @@
 // where they start and end; the functions below it say what to replace for a change (edits); Page keeps a
 // text, its tree and a key per element, which an element keeps through every change of the file.
 
+import { apply, ordered } from '../~kit/css.js'
+
 const VOID = new Set('area base br col embed hr img input link meta param source track wbr'.split(' '))
 // Their content is text up to their end tag, whatever is in it.
 const RAW = new Set(['script', 'style', 'textarea', 'title'])
@@ -254,22 +256,6 @@ export function indented(html, indent) {
 
 // An edit replaces text[start..end] by its text. moved names the node whose HTML it brings, so that the
 // node and what is in it keep their keys.
-export function apply(text, edits) {
-  let out = ''
-  let at = 0
-  for (const edit of ordered(edits)) {
-    out += text.slice(at, edit.start) + edit.text
-    at = edit.end
-  }
-  return out + text.slice(at)
-}
-
-function ordered(edits) {
-  const list = edits.map((edit, i) => ({ ...edit, i })).sort((a, b) => a.start - b.start || a.end - b.end || a.i - b.i)
-  for (let i = 1; i < list.length; i++) if (list[i].start < list[i - 1].end) throw new Error('two changes of the same place at once')
-  return list
-}
-
 export function setAttr(text, node, name, to) {
   const has = attr(node, name)
   if (to === null || to === undefined || to === false) {
