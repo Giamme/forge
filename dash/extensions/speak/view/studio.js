@@ -50,8 +50,7 @@ export class Studio {
 
   clear() {
     this.went++
-    this.speaker.stop()
-    this.tape.stop()
+    this.hush()
     this.library = null
     this.steps = null
     this.loaded = false
@@ -96,7 +95,8 @@ export class Studio {
     this.project = project
     this.draw()
     if (!project || project.missing) return
-    const [library, steps] = [new Library(this.bridge, { docs: true }), new Steps(this.bridge, { folder: FOLDER })]
+    const own = this.bridge.for(project) // what is still on its way when another one is picked goes to this one
+    const [library, steps] = [new Library(own, { docs: true }), new Steps(own, { folder: FOLDER })]
     await Promise.all([library.load(), steps.load()])
     if (this.project !== project) return
     Object.assign(this, { library, steps, loaded: true })
@@ -149,10 +149,14 @@ export class Studio {
     this.draw()
   }
 
-  leave() {
-    this.doc?.flush().catch((error) => this.fail(error))
+  hush() {
     this.speaker.stop()
     this.tape.stop()
+  }
+
+  leave() {
+    this.doc?.flush().catch((error) => this.fail(error))
+    this.hush()
     Object.assign(this, { doc: null, reading: null, at: null, hands: null, seen: [], made: null })
     this.picked.clear()
     this.marks.clear()
@@ -161,7 +165,7 @@ export class Studio {
   // open shows a script, unless the person went somewhere else before it was read.
   async open(path) {
     const went = ++this.went
-    const doc = await Doc.open(this.steps, path)
+    const doc = await Doc.open(this.steps, path, (error) => (error ? this.fail(error) : this.draw()))
     if (went !== this.went) return
     this.leave()
     this.begun(doc)
@@ -494,9 +498,15 @@ export class Studio {
     }
   }
 
+  // unwritten says why the file of a script did not get what was written in it, for as long as it does not have it.
+  get unwritten() {
+    return this.steps?.owing[0]?.owed.why ?? null
+  }
+
   fail(error) {
     this.draw()
-    if (error?.kind === 'cancelled') return
+    // What a file did not get stands in a line of its own.
+    if (error?.kind === 'cancelled' || this.steps?.owing.some((doc) => doc.owed.why === error)) return
     this.bridge.ui.toast({ title: error?.message ?? String(error), lamp: 'red' }).catch(() => {})
   }
 

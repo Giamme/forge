@@ -14,6 +14,7 @@
 // reach each other through extension-frames.ts.
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
+import { toast } from '@/components/ui/toast'
 import type { AskFunction } from '@/lib/ask'
 import { brokenOf, helloFor, isKey, isPress, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
@@ -32,8 +33,10 @@ import { typedIn } from '@/lib/unasked'
 import { useCommands } from './context'
 import { frameName } from './documents'
 import { didNotStart, joined, tellFrames } from './extension-frames'
-import { appKeys, frameMethods, helloParams, openersNow, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
+import { appKeys, frameMethods, helloParams, openersNow, stateOf, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { PAGE_HERE } from './frame-tab'
+import { lastMoment } from './last-moment'
+import { PastProjects } from './past-projects'
 import { FramePlace, Pulse } from './pulse'
 import { extensionPanelId, registry } from './registry'
 import { useStrayPresses, type PassedPress } from './stray-press'
@@ -101,7 +104,7 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
   exists ? { id, name, root } : { id, name, root, missing: true }
 
-export type Connection = { host: BridgeHost; nonce: string; leave: () => void }
+export type Connection = { host: BridgeHost; nonce: string; leave: () => void; past: PastProjects }
 type Latest = { entry?: Extension; project: FrameProject | null; there: boolean; readOnly: boolean }
 
 // useLatest keeps what the methods read as this render saw it last, and tells the frame's listeners
@@ -164,6 +167,7 @@ function useHello(
     const was = connectionRef.current
     connectionRef.current = null
     was?.leave()
+    was?.past.leave()
     was?.host.close()
     clearFace(env.face ?? extensionPanelId(env.id, env.panel))
   }, [connectionRef, env.id, env.panel, env.face])
@@ -207,6 +211,7 @@ function useHello(
       broke(null)
       const channel = new MessageChannel()
       const folders = new WatchedFolders(env)
+      const past = new PastProjects(env)
       if (env.extension()?.manifest?.capabilities?.includes('sound')) hearPresses()
       const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
@@ -218,6 +223,7 @@ function useHello(
           if (method === 'files.watch' && !answer.error) return { result: folders.add(root, answer.result) }
           return answer
         },
+        scopeOf: (project) => past.scopeOf(project),
         report: (method, kind, problem) => report(key, method, kind, problem),
         methods: frameMethods(env),
         activated: () => !!env.ask && clickedIn(element),
@@ -231,7 +237,7 @@ function useHello(
         left()
         folders.leave()
       }
-      connectionRef.current = { host, nonce, leave }
+      connectionRef.current = { host, nonce, leave, past }
       window.setTimeout(dress, QUIET, element)
     }
     view.addEventListener('message', receive)
@@ -313,11 +319,12 @@ function useFrameEvents(connection: RefObject<Connection | null>, entry: Extensi
 }
 
 // Stopped is why a page is not there: what kept it from starting, or, with loss, what of it did not come, or, with gone,
-// that it was there and does not answer any more.
+// that it was there and does not answer any more, or, with ended, that the app ended it for what it did.
 export interface Stopped {
   why: string
   loss?: PageLoss
   gone?: boolean
+  ended?: boolean
 }
 
 const lostWords = ({ file, gone }: PageLoss) => {
@@ -533,7 +540,8 @@ export interface FrameSpec {
 }
 
 // useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load. stopped is why its page
-// did not start, when it did not, and again loads it once more.
+// did not start, when it did not, and again loads it once more. stop ends its page, for what it does. leave is for just
+// before the place of the frame goes: its page finishes what it has begun.
 export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, document, ask, project: at, where = '' }: FrameSpec) {
   const name = (api && frameName(api.id)) ?? panel // among the extension's frames
   const { frame, frameNow, reload } = useFrameElement(src)
@@ -590,7 +598,36 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     pulse.doubt()
     whole.again()
   }, [pulse, whole])
-  const listen = useHello(frameNow, connection, key, name, env, latest, where, src, whole, pulse, broke)
+  const hello = useHello(frameNow, connection, key, name, env, latest, where, src, whole, pulse, broke)
+  const listen = useCallback(() => void (stoppedNow()?.ended || hello()), [hello, stoppedNow])
+  const stop = useCallback(
+    (why: string) => {
+      const element = frameNow()
+      if (!element || stoppedNow()) return
+      report(key, 'script', 'script', `${nameOf(src)}: ${why}`)
+      broke({ why, ended: true })
+      whole.stop()
+      element.src = 'about:blank'
+    },
+    [frameNow, stoppedNow, key, src, broke, whole],
+  )
+  const leave = useCallback(() => {
+    const element = frameNow()
+    const was = connection.current
+    if (!element || !was || stoppedNow()) return
+    const late = () =>
+      toast.add({
+        title: `${latest.current.entry?.name ?? id} has work that is not saved`,
+        description: 'Its page stays open in the background for ten minutes, and may still save it. It ends with this window.',
+        data: { lamp: 'amber' },
+      })
+    const page = store.key
+    const place = api?.id ?? extensionPanelId(id, panel)
+    const keep = (params: Record<string, unknown>) => (store.keepState(page, place, stateOf(params)), {})
+    if (!lastMoment(element, was.host, late, { 'state.set': keep })) return
+    connection.current = null
+    was.leave()
+  }, [frameNow, stoppedNow, latest, store, api, id, panel])
   useStrayPresses(
     frame,
     useCallback((press: PassedPress) => connection.current?.host.emit('press.passed', press), [connection]),
@@ -599,5 +636,5 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
-  return { frame, connection, listen, stopped, again }
+  return { frame, connection, listen, stopped, stop, again, leave }
 }

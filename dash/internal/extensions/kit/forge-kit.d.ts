@@ -2,7 +2,7 @@
 // The kit every extension page gets at ./~kit/: import { forge } from "./~kit/forge-kit.js".
 
 export type Method = 'hello' | 'runs.list' | 'runs.get' | 'runs.follow' | 'project.get' | 'selection.get' | 'selection.pick' | 'scope.get' | 'runs.events' | 'runs.control' | 'ui.open' | 'ui.openers' | 'ui.toast' | 'ui.status' | 'ui.notify' | 'ui.start_run' | 'ui.open_url' | 'ui.copy' | 'ui.menu' | 'ui.confirm' | 'ui.prompt' | 'ui.save' | 'ui.key' | 'panel.set' | 'panel.actions' | 'commands.set' | 'bus.send' | 'state.get' | 'state.set' | 'store.get' | 'store.set' | 'store.remove' | 'store.keys' | 'settings.get' | 'act' | 'net.fetch' | 'secrets.status' | 'local.status' | 'local.fetch' | 'local.stream' | 'secrets.ask' | 'files.list' | 'files.read' | 'files.write' | 'files.put' | 'files.move' | 'files.remove' | 'files.restore' | 'files.watch' | 'terminal.open' | 'models.list' | 'models.get' | 'models.pause' | 'jobs.start' | 'jobs.progress' | 'jobs.end' | 'sound.play' | 'sound.stop' | 'chat.open' | 'chat.send' | 'chat.context' | 'pieces.changed' | 'pieces.pick' | 'pieces.resize'
-export type EventName = 'theme.changed' | 'keys.changed' | 'openers.changed' | 'visible.changed' | 'focus.entered' | 'press.passed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
+export type EventName = 'theme.changed' | 'keys.changed' | 'openers.changed' | 'visible.changed' | 'page.left' | 'focus.entered' | 'press.passed' | 'runs.changed' | 'project.changed' | 'selection.changed' | 'scope.changed' | 'settings.changed' | 'store.changed' | 'files.changed' | 'opened' | 'context.changed' | 'panel.action' | 'action.ended' | 'command.run' | 'bus.message' | 'local.changed' | 'local.answer' | 'local.part' | 'models.changed' | 'jobs.stop' | 'sound.over' | 'chat.changed' | 'plan.ready' | 'task.status' | 'task.needs_you' | 'task.failed' | 'run.verification' | 'run.review' | 'run.ended'
 export type ErrorKind = 'invalid' | 'unavailable' | 'permission' | 'cancelled' | 'too_large' | 'timeout' | 'busy' | 'changed'
 export type Params = Record<string, unknown>
 export type Lamp = 'off' | 'green' | 'amber' | 'red' | 'hollow-green' | 'hollow-amber' | 'hollow-red' | 'route'
@@ -91,6 +91,8 @@ export interface Forge {
   menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>
   /** A canvas, a Blob or a data: address as a picture a tool may answer with. */
   picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>
+  /** The bridge for one project, as project.get answers it: files and stored values go there, also what is still on its way when another project is picked, for ten minutes. */
+  for(project: Project | null): Omit<Forge, 'hello' | 'call' | 'on' | 'for' | 'menu' | 'picture' | 'worker' | 'tools'>
   /** Starts a Web Worker from a module of the extension (the capability workers). */
   worker(path: string, options?: { name?: string }): Worker
   /** On the background page: answers the live tools (handler page), by name. An error thrown is what the AI reads. */
@@ -131,7 +133,7 @@ export interface Forge {
     open(params?: Params, options?: CallOptions): Promise<any>
     /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
     openers(params?: Params, options?: CallOptions): Promise<any>
-    /** A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them. */
+    /** A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them. */
     toast(params?: Params, options?: CallOptions): Promise<any>
     /** The extension's status bar item: {text, lamp}; an empty text takes it away. */
     status(params?: Params, options?: CallOptions): Promise<any>

@@ -53,7 +53,7 @@ import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-s
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital, tryName } from '@/lib/transcript'
-import { begun, ended } from '@/lib/words'
+import { begun, ended, saysMore } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -169,7 +169,7 @@ function TaskPage({ run, task, controls, again }: Props) {
               </span>
             )}
           </div>
-          {task.title !== task.id && <p className="m-0 text-body text-ink">{task.title}</p>}
+          {saysMore(task.id, task.title) && <p className="m-0 text-body text-ink">{task.title}</p>}
         </div>
         <Told run={run} task={task} story={story} now={now}>
           {!done && changed && !(busy && tries.length === 1) && (
@@ -267,7 +267,7 @@ function Findings({ findings, onOpen }: { findings: Finding[]; onOpen: (index: n
               title="Show it in the diff"
               className="flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-small border-0 bg-transparent px-1 py-1 text-left hover:bg-module-2 focus-visible:-outline-offset-2"
             >
-              {finding.severity ? <Severity p={RANK[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
+              <Severity p={finding.severity ? RANK[finding.severity] : null} className="flex-none" />
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="line-clamp-3 text-body text-ink">
                   <Said text={said(finding)} />

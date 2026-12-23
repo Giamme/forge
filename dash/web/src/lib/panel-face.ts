@@ -50,6 +50,9 @@ export function faceOf(panel: string): PanelFace | undefined {
   return faces.get(panel)
 }
 
+// someUnsaved is whether a page says of its panel that it is not saved.
+export const someUnsaved = () => [...faces.values()].some((face) => face.dirty)
+
 // clearFace takes the panel's face away, when it still is the one given.
 export function clearFace(panel: string, face?: PanelFace) {
   if (!faces.has(panel) || (face && faces.get(panel) !== face)) return

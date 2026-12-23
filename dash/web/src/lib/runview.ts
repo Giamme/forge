@@ -25,14 +25,15 @@ export function runAge(run: Parameters<typeof tookOf>[0], working: boolean, now:
   return run.updated ? ago(now - run.updated * 1000) : ''
 }
 
-// The tag a run's row carries: what it waits for, or how it ended.
-export function runTag(run: RunSummary): { text: string; alert: boolean } | null {
+// The tag a run's row carries: what it waits for, or how it ended. A row that has the strip with its count beside the tag
+// is counted: "3 of 4" would say again what stands there.
+export function runTag(run: RunSummary, { counted = false }: { counted?: boolean } = {}): { text: string; alert: boolean } | null {
   const waiting = runWaitingWord(run)
   if (waiting) return { text: waiting, alert: true }
   const state = runState(run)
   if (run.approval) return run.approval === 'waiting' ? { text: 'Plan waiting', alert: true } : { text: 'No plan', alert: true }
   if (state === 'running') return null
-  if (!allDone(run)) return { text: `${countTasks(run).done} of ${countTasks(run).total}`, alert: false }
+  if (!allDone(run)) return counted ? null : { text: `${countTasks(run).done} of ${countTasks(run).total}`, alert: false }
   if (run.landed) return { text: run.landed.branch ? `In ${run.landed.branch}` : 'Taken in', alert: false }
   if (goesOn(run)) return { text: 'Goes on', alert: false }
   if (run.verification_status === 'FAIL') return { text: 'Checks fail', alert: true }

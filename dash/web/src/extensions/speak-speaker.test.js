@@ -96,6 +96,41 @@ describe('the player', () => {
     expect(speaker.state).toBe('still')
   })
 
+  it('tells a sound where to begin once the browser knows it', async () => {
+    const { speaker, played } = start({ a: sound(2) })
+    const { take } = speaker.players
+    speaker.players.take = () => Object.assign(take(), { readyState: 0 })
+    speaker.play([line('a')], { at: 1.4 })
+    await tick()
+    const [element] = played
+    expect(element).toMatchObject({ currentTime: 0, runs: true })
+    expect([speaker.place.at, speaker.word.at]).toEqual([expect.closeTo(1.4), 10]) // it shows there from the start
+    Object.assign(element, { readyState: 1 }).onloadedmetadata()
+    expect([element.currentTime, speaker.place.at]).toEqual([expect.closeTo(0.4), expect.closeTo(1.4)])
+    // The next sound that plays in the same element begins where that one does.
+    speaker.players.take = () => Object.assign(element, { readyState: 0, currentTime: 0 })
+    speaker.play([line('a')])
+    await tick()
+    expect(element.onloadedmetadata).toBeNull()
+    expect(speaker.place).toEqual({ id: 'a', at: 0 })
+  })
+
+  it('goes on with what comes next when it was paused in the last moment of a sound', async () => {
+    const { speaker, played } = start({ a: sound(2) })
+    speaker.play([line('a')])
+    await tick()
+    Object.assign(played[0], { currentTime: 0.97, duration: 1 })
+    speaker.pause()
+    speaker.resume()
+    await tick()
+    expect(played[0].play).toHaveBeenCalledTimes(1)
+    expect(speaker).toMatchObject({ state: 'plays', place: { id: 'a', at: 1 }, playing: { element: played[1] } })
+    Object.assign(played[1], { currentTime: 0.5, duration: 1 })
+    speaker.pause()
+    speaker.resume()
+    expect(played[1].play).toHaveBeenCalledTimes(2)
+  })
+
   it('is paused and goes on, in a line and between two', async () => {
     const { speaker, over } = start({ a: sound(1), b: sound(1) })
     speaker.play([line('a'), line('b')])

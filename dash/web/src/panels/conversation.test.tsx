@@ -150,11 +150,11 @@ describe('Conversation', () => {
     // A failed command shows its exit, its time and its output; times run from the first event.
     const failed = rows()[4]
     expect(within(failed).getByRole('img', { name: 'failed' })).toBeInTheDocument()
-    expect(within(failed).getByText('exit 1')).toBeInTheDocument()
+    expect(within(failed).getByText('Exit 1')).toBeInTheDocument()
     expect(within(failed).getByText('+0:20')).toBeInTheDocument()
     expect(within(failed).getByText(/assert 403 == 401/)).toBeInTheDocument()
     // The final answer repeats the last message: that message is marked, the answer only counts tokens.
-    expect(within(rows()[8]).getByText('final answer')).toBeInTheDocument()
+    expect(within(rows()[8]).getByText('Final answer')).toBeInTheDocument()
     expect(within(rows()[9]).queryByText('Understood, asserting 403.')).toBeNull()
     // An edit names its files as the diff does, with what it changed, and opens the diff there.
     const edit = rows()[3]
@@ -167,6 +167,23 @@ describe('Conversation', () => {
     expect(openPanel).toHaveBeenCalledWith('diff')
   })
 
+  it('shows a thought of one line as it is, and says once that a command runs', async () => {
+    const events: TranscriptEvent[] = [
+      { kind: 'reasoning', text: 'The test never checks a revoked token.\n' },
+      { kind: 'command', command: 'git status', output: 'clean', exit: 0 },
+      { kind: 'command', command: 'pytest -q', running: true },
+    ]
+    await panel('tests', { routes: { '/api/runs/k1/executions/tests-dwarf-2/transcript': transcript({ events }) } })
+    await shows('pytest -q')
+    expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Thinking', 'Ran', 'Runs'])
+    expect(rows()[0].querySelector('details')).toBeNull()
+    expect(rows()[0]).toHaveTextContent('The test never checks a revoked token.')
+    expect(within(rows()[1]).getByRole('img', { name: 'passed' })).toBeInTheDocument()
+    expect(rows()[1]).not.toHaveTextContent(/exit/i)
+    expect(within(rows()[2]).getByRole('img', { name: 'running' })).toBeInTheDocument()
+    expect(rows()[2]).not.toHaveTextContent('running')
+  })
+
   it('folds a long output, and opens a failed one', async () => {
     await panel('tests')
     await shows('pytest tests/auth -v')
@@ -176,7 +193,7 @@ describe('Conversation', () => {
     await userEvent.click(within(long).getByText('Output · 30 lines'))
     expect(long.querySelector('details')!.open).toBe(true)
     // A tool call that failed keeps its output in view.
-    expect(within(rows()[7]).getByText('failed')).toBeInTheDocument()
+    expect(within(rows()[7]).getByText('Failed')).toBeInTheDocument()
     expect(within(rows()[7]).getByText('tests/conftest.py')).toBeInTheDocument()
   })
 

@@ -6,7 +6,7 @@ import { forge } from './~kit/forge-kit.js'
 import { html, live, render } from './~kit/html.js'
 import { nameOf } from './doc/library.js'
 import { selectorOf } from './doc/names.js'
-import { Bar } from './view/bar.js'
+import { Bar, owed } from './view/bar.js'
 import { Canvas } from './view/canvas.js'
 import { Code } from './view/code.js'
 import { COMMANDS, command, copy, paste, press, removePicked } from './view/commands.js'
@@ -172,7 +172,7 @@ function draw(part) {
     else {
       gallery.draw()
       details.draw()
-      render(theirs.line(), $('told'))
+      render(studio.unwritten ? owed(studio.unwritten) : theirs.line(), $('told'))
     }
     shelves.draw()
   }
@@ -235,7 +235,7 @@ function about() {
 const tellChat = () => once('chat', { chat: 'illustrator', items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
   const { doc } = studio
-  once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null) }, forge.panel.set)
+  once('title', { title: doc ? nameOf(doc.path) : ((studio.place === 'make' && making.now.tab) || null), dirty: !!studio.unwritten }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const fresh = () => [...Object.entries(WAYS).map(([id, { title }]) => ({ id: `new-${id}`, title: `New drawing: ${title.toLowerCase()}` })), { id: 'new-pack', title: 'Make an app’s icons' }]
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? fresh() : []

@@ -73,6 +73,22 @@ describe('a page that the person is not at', () => {
   })
 })
 
+describe('ui.toast', () => {
+  it('shows an error of any length, cut, and refuses only what is no text', () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const say = (params: Record<string, unknown>) => frameMethods({ ...env('/work/shop').value, id: `long-${told.mock.calls.length}` })['ui.toast'](params, call)
+    const long = `${'a/long/path '.repeat(30)}could not be written`
+    say({ title: long, description: `why: ${long}${long}` })
+    const { title, description } = told.mock.calls[0][0] as { title: string; description: string }
+    expect([title.length <= 200, title.startsWith('a/long/path a/long/path'), title.endsWith('…'), description.length <= 420]).toEqual([true, true, true, true])
+    // No half of a letter that takes two stays at the end.
+    say({ title: `${'a'.repeat(198)}\u{1f600}\u{1f600}` })
+    expect((told.mock.calls[1][0] as { title: string }).title).toBe(`${'a'.repeat(198)}…`)
+    for (const title of [7, '', undefined]) expect(() => say({ title })).toThrow('title is a text of 200 characters at most')
+    told.mockRestore()
+  })
+})
+
 describe('runs.get and runs.follow', () => {
   it('give what forge says now, not what the page had of the run the last time', async () => {
     const handlers = new Map<string, (data: unknown) => void>()

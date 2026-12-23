@@ -7,6 +7,7 @@ import * as json from './json.js'
 import { Page } from './markup.js'
 import { apply } from '../~kit/css.js'
 import { Changes, diff, merge, patch } from '../~kit/patch.js'
+import { noted } from '../~kit/steps.js'
 
 export const FOLDER = 'design/boards'
 
@@ -514,20 +515,20 @@ export class Board {
     const saved = this.queue(async () => {
       await this.here()
       const done = []
+      let wrong = null
       try {
         await this.write(changes, done)
         for (const file of assets) if (file.gone) await this.toTrash(file)
       } catch (error) {
+        wrong = error
         this.takeBack(changes, error)
         if (this.last?.step === step) this.last = null
         const stay = assets.filter(({ gone, asset }) => gone && asset === HERE)
         assets = assets.filter((file) => !stay.includes(file))
         this.assets = [...this.assets, ...goes.filter(({ path }) => stay.some((file) => file.path === path))]
-        throw error
-      } finally {
-        step.files = [...done.filter(Boolean), ...assets]
-        await this.keep(step)
       }
+      step.files = [...done.filter(Boolean), ...assets]
+      await noted(() => this.keep(step), wrong)
     })
     return { step, saved }
   }

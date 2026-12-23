@@ -3,6 +3,7 @@
 // view/, and the AI's tools are in background.js.
 import { chord, isTyping, steady } from './~kit/controls.js'
 import { forge } from './~kit/forge-kit.js'
+import { html, nothing, render } from './~kit/html.js'
 import { isAloud } from './aloud/settings.js'
 import { FOLDER, nameOf } from './doc/library.js'
 import { empty, tidyText } from './doc/script.js'
@@ -103,6 +104,7 @@ function draw() {
   else if (place === 'words') saying.draw()
   else if (place === 'aloud') aloud.draw()
   else if (project !== undefined) home.draw()
+  render(studio.unwritten ? html`<p class="wrong"><fd-lamp state="red" label="It failed"></fd-lamp>${studio.unwritten.message}. What you wrote is kept here, and tried again.</p>` : nothing, $('owed'))
   player.draw()
   shelf.draw()
   who.draw()
@@ -173,7 +175,7 @@ function before() {
 
 const tell = soon(() => {
   const { doc, reading, place, loaded } = studio
-  once('title', { title: doc ? doc.script.title || nameOf(doc.path) : reading ? reading.script.title : ({ words: 'Pronunciations', aloud: 'Announcements' }[place] ?? null) }, forge.panel.set)
+  once('title', { title: doc ? doc.script.title || nameOf(doc.path) : reading ? reading.script.title : ({ words: 'Pronunciations', aloud: 'Announcements' }[place] ?? null), dirty: !!studio.unwritten }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   once('commands', { commands: loaded ? Object.entries(COMMANDS).filter(([, { when }]) => when()).map(([id, { title }]) => ({ id, title })) : [] }, forge.commands.set)
   once('chat', { chat: 'narrator', items: about() }, async (of) => {
@@ -264,6 +266,7 @@ forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running }) => {
   if (chat === 'narrator') studio.running = running
 })
+forge.on('page.left', () => studio.hush())
 // What Forge says by itself waits for what is heard here.
 forge.on('bus.message', ({ topic, data }) => topic === 'listens?' && (studio.speaker.runs || studio.tape.element) && forge.bus.send({ topic: 'listens', data }).catch(() => {}))
 forge.on('store.changed', (change) => {

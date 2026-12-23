@@ -16,6 +16,7 @@ import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { frameThatFills } from './frame-size'
 import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
 import { NotStarted } from './NotStarted'
+import { staysOut } from './out-of-sight'
 import { onPanelFocus } from './panel-focus'
 import type { ExtensionPanelDef } from './registry'
 
@@ -46,7 +47,7 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
   // A document's page is about the project that the document is in, whichever is picked.
   const [project] = useState(() => (def.instances && about()?.project) || undefined)
   const own = def.instances ? { face: api.id, document: named, project } : {}
-  const { frame, connection, listen, stopped, again } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where, ...own })
+  const { frame, connection, listen, stopped, stop, again, leave } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where, ...own })
 
   // Which of the extension's pages is in use: a chat with its agent is about that one.
   useEffect(() => {
@@ -70,15 +71,30 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
     }
   }, [key])
 
+  // The dock says so while the panel's element is still in the app's page: when it closes, and when another page comes.
+  useEffect(() => {
+    const removed = dock.onDidRemovePanel((panel) => panel.id === api.id && leave())
+    return () => removed.dispose()
+  }, [dock, api, leave])
+
   // The frame must not move in the page once it has loaded: see rendererOf.
   useEffect(() => {
     if (api.renderer !== 'always') api.setRenderer('always')
   }, [api])
 
+  // A page behind another tab leaves the keys to what is in front.
   useEffect(() => {
-    const visibility = api.onDidVisibilityChange((event) => connection.current?.host.emit('visible.changed', { visible: event.isVisible }))
-    return () => visibility.dispose()
-  }, [api, connection])
+    let inSight: (() => void) | undefined
+    const visibility = api.onDidVisibilityChange(({ isVisible }) => {
+      connection.current?.host.emit('visible.changed', { visible: isVisible })
+      inSight?.()
+      inSight = isVisible || !frame.current ? undefined : staysOut(frame.current, () => stop('it went on taking the keys while its panel was behind another one'))
+    })
+    return () => {
+      visibility.dispose()
+      inSight?.()
+    }
+  }, [api, connection, frame, stop])
 
   // Tab brought the focus into the frame (frame-tab.ts): its page puts it on its first or last control.
   useEffect(() => {

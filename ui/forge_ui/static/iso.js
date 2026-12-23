@@ -137,6 +137,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
 
   /* ---------- materials ---------- */
   const accent = new THREE.Color('#ff9d3c');
+  const picked = accent.clone();                             // the edge and the name of what is picked: the accent, or a page's own (--stage-picked)
   const devRes = () => renderer.getDrawingBufferSize(new THREE.Vector2());
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: .9, metalness: .05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const LINE_COL = new THREE.Color(0x4f5357), MAJOR_COL = new THREE.Color(0x393c3f), EDGE_COL = new THREE.Color(0x27292c), BG_COL = new THREE.Color(0x121314);
@@ -308,9 +309,10 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   let PALC = null;
   const lineMats = new Set();
   function palette(named = () => null) {
-    const C = { ...PAL[theme] }, light = theme === 'light', hi = TMPC.copy(accent).lerp(new THREE.Color(light ? 0x000000 : 0xffffff), light ? .3 : .42);
+    const C = { ...PAL[theme] }, light = theme === 'light', far = new THREE.Color(light ? 0x000000 : 0xffffff);
+    const hex = (c, up = 0) => '#' + TMPC.copy(c).lerp(far, up).getHexString(), up = light ? .3 : .42;
     for (const [k, name] of Object.entries(PRINT)) { const c = named(name); if (c) C[k] = '#' + c.getHexString(); }
-    PALC = { ...C, acc: '#' + accent.getHexString(), accHi: '#' + hi.getHexString(), light };
+    PALC = { ...C, acc: hex(accent), accHi: hex(accent, up), pick: hex(picked), pickHi: hex(picked, up), light };
     INKHI.set(C.inkHi); DETAIL.set(C.detail); GLASSON.set(C.glassOn);
   }
   palette();
@@ -496,19 +498,36 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   // a finding severity's colour (--sev on .sev-P0…P3): a ramp of its own, never a status lamp
   const sevColor = p => cssColor('sev-' + String(p).replace(/[^A-Za-z0-9]/g, ''), '--sev') || statusColor('unknown');
   const sevHex = p => '#' + sevColor(p).getHexString();
+  // A state whose lamp is hollow (--st-fill: transparent) waits for somebody, or was cut short. On a page that sets
+  // --stage-hollow its part in 3D is hollow too: an edge in the state's colour, and a body without a tint.
+  const HOLLOW = new Map();
+  let hollows = false;
+  function isHollow(s) {
+    const name = stClass(s);
+    if (hollows && !HOLLOW.has(name)) { probe.className = 'stage-probe ' + name; HOLLOW.set(name, getComputedStyle(probe).getPropertyValue('--st-fill').trim() === 'transparent'); }
+    return hollows && HOLLOW.get(name);
+  }
+  // a state's lamp printed on a label: a disc, or a ring for a hollow one
+  function lamp(x, s, X, Y, r, state) {
+    x.beginPath();
+    if (isHollow(state)) { x.arc(X * s, Y * s, r * .75 * s, 0, 7); x.strokeStyle = statusHex(state); x.lineWidth = r * .5 * s; x.stroke(); }
+    else { x.arc(X * s, Y * s, r * s, 0, 7); x.fillStyle = statusHex(state); x.fill(); }
+  }
 
   /* ---------- theme: follows the page (prefers-color-scheme), colours from style.css ---------- */
   const themeHooks = new Set();
   let appliedKey = '';
   function setTheme(t) {
     theme = t; const T = THEMES[t], light = t === 'light';
-    COLORS.clear();
+    COLORS.clear(); HOLLOW.clear();
     const styles = getComputedStyle(host);
+    hollows = styles.getPropertyValue('--stage-hollow').trim() !== '';
     mono = styles.getPropertyValue('--stage-mono').trim() || MONO3;
     prose = styles.getPropertyValue('--stage-words').trim();
     const bg = cssColor('', '--stage-bg'), acc = cssColor('', '--stage-accent');
     BG_COL.set(bg || T.bg); scene.background.copy(BG_COL);
     if (acc) accent.copy(acc);
+    picked.copy(cssColor('', '--stage-picked') || accent);
     const tok = (name, d) => cssColor('', name) || new THREE.Color(d);
     bodyMat.color.copy(tok('--stage-body', T.body));
     LINE_COL.copy(tok('--stage-line', T.line)); MAJOR_COL.copy(tok('--stage-major', T.major)); EDGE_COL.copy(tok('--stage-edge', T.edge)); appliedKey = '';
@@ -916,11 +935,11 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   return {
     THREE, W, TS, CW, scene, renderer, canvas, controls, host,
     get camera() { return camera; }, get theme() { return theme; }, get PALC() { return PALC; }, get size() { return [VW, VH]; }, get hover() { return hoverAt; },
-    accent, BG_COL, INKHI, DETAIL, GLASSON, bodyMat, lineMat, majorMat, outlineMat, recessMat, accentLineMat,
+    accent, picked, BG_COL, INKHI, DETAIL, GLASSON, bodyMat, lineMat, majorMat, outlineMat, recessMat, accentLineMat,
     glowPoints, softMat, fat, loopL, noRay, rbox, inset, seg, polyLine, cumLen, alongPts, moveGlow, roundRect,
     mats, lmat, paint, lineCol, setOp, solid, loopAt, roofPlate, cone,
     tplane, release, roofAt, frontAt, lines, rr, font, advance, fitWords, line, heading, hung, fit, wrap, ellipsis, pxIn,
-    ends, curve, arc, statusColor, statusHex, sevColor, sevHex, cssColor,
+    ends, curve, arc, statusColor, statusHex, isHollow, lamp, sevColor, sevHex, cssColor,
     frameBox, fitFor, zoomBy, cancelCam, settleCam, setOrtho, overlayInset, isOrtho: () => camera === ortho, invalidate, breathe, tickers, themeHooks, weightHooks,
     pick, pickHit, rayAt, project, pxPerUnit, handlers, disposeGroup, dispose, reduceMotion, now: () => NOW,
     setProfile, get profile() { return profile; }, unitSolid, solidFrom, disposeShared, sprite, outlineInstanced, mixColor,

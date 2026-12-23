@@ -1,7 +1,8 @@
 // Quit, and the first close of the desktop window (workbench/Quit.tsx shows both questions).
 import { useSyncExternalStore } from 'react'
 import { windowCommand } from './desktop'
-import { usePref } from './prefs'
+import { useSocketState } from './live'
+import { usePref, usePrefsLoaded } from './prefs'
 import type { TerminalInfo } from './terminals'
 
 // The setting that says the first close of the window was explained.
@@ -21,10 +22,13 @@ export function askQuit() {
 }
 
 // useCloseWindow is what the window's close key does: the first time, it says that the app keeps
-// running and offers Quit; afterwards it closes the window.
+// running and offers Quit; afterwards it closes the window. It closes it at once, too, while nobody knows whether that
+// was said (the settings are still on their way) or whether the app runs at all (it does not answer).
 export function useCloseWindow(): () => void {
   const [noticed] = usePref(CLOSE_NOTICED_KEY, false, (v): v is boolean => typeof v === 'boolean')
-  return () => (noticed ? windowCommand('close') : setAsked('close'))
+  const loaded = usePrefsLoaded()
+  const connection = useSocketState()
+  return () => (noticed || !loaded || connection !== 'open' ? windowCommand('close') : setAsked('close'))
 }
 
 // terminalWords names the running terminals: "2 terminals (claude, bash)".

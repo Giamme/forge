@@ -226,7 +226,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
   const times = f.count ?? 1
   return (
     <div ref={cell} className="@container relative flex min-w-0 items-start gap-2">
-      {p === null ? <span className="w-7 flex-none text-center mono-meta text-muted-foreground">—</span> : <Severity p={p} className="flex-none" />}
+      <Severity p={p} className="flex-none" />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate text-body font-semibold text-ink-strong" title={summaryOf(f)}>

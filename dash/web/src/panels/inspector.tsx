@@ -10,7 +10,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
-import { Severity } from '@/components/forge/severity'
+import { Severity, SeverityCounts } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
 import { Reading } from '@/components/say'
@@ -38,7 +38,7 @@ import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
-import { said } from '@/lib/results'
+import { bySeverity, said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
@@ -50,7 +50,7 @@ import { triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { begun, listed } from '@/lib/words'
+import { begun, listed, saysMore } from '@/lib/words'
 import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -145,18 +145,7 @@ function Model({ spec }: { spec: string | null | undefined }) {
 
 function FindingCounts({ findings }: { findings: FindingsSummary | null }) {
   if (!findings || !findings.confirmed) return null
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {(['P0', 'P1', 'P2', 'P3'] as const).map((p, i) =>
-        findings[p] ? (
-          <span key={p} className="inline-flex items-center gap-0.5">
-            <Severity p={i as 0 | 1 | 2 | 3} />
-            {findings[p] > 1 && <span className="mono-meta">{findings[p]}</span>}
-          </span>
-        ) : null,
-      )}
-    </span>
-  )
+  return <SeverityCounts counts={bySeverity(findings)} className="flex-wrap" />
 }
 
 // ---- Task
@@ -169,6 +158,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
   const openConversation = useOpenConversation(run.key)
   const tries = triesOf(task, now)
   const read = (execution: string) => openConversation(task.id, execution)
+  const about = task.summary?.text ?? saysMore(task.id, task.title)
   return (
     <div data-slot="inspector-task">
       <div className="flex flex-col gap-0.5 px-3 pt-3 pb-2.5">
@@ -180,7 +170,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         <div className="pl-[17px] mono-meta text-muted-foreground">
           {[state.word, tryOf(task), task.wave !== null && `wave ${task.wave}`].filter(Boolean).join(' · ')}
         </div>
-        <p className="m-0 mt-1 pl-[17px] text-body text-ink">{task.summary?.text ?? task.title}</p>
+        {about && <p className="m-0 mt-1 pl-[17px] text-body text-ink">{about}</p>}
       </div>
       <Section title="Tries">
         {tries.length === 0 && <span className="mono-meta text-muted-foreground">No try yet.</span>}
@@ -356,7 +346,7 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
       {findings.map((finding, i) => (
         <li key={i} className="flex items-start gap-2">
-          {finding.severity ? <Severity p={SEVERITY_INDEX[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
+          <Severity p={finding.severity ? SEVERITY_INDEX[finding.severity] : null} className="flex-none" />
           <span className="flex min-w-0 flex-col">
             <span className="text-[13px] text-ink-strong">
               <Said text={said(finding)} />

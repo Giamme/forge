@@ -65,7 +65,8 @@ there when the run ends.
 - It draws from words only. It changes no photograph, and copies nobody's face.
 - It needs a graphics card that the window can use. Where there is none, it says so, and draws with ComfyUI.
 - Pictures have no transparent parts. For logos, icons and diagrams there is SVG Studio.
-- Safari writes no WebP. There Imagine offers JPEG and PNG.
+- Safari writes no WebP, and neither does forge's own window on a Mac and on Linux. There Imagine offers JPEG and PNG, to
+  you and to an AI.
 
 Every file says in its metadata that a model made it (`trainedAlgorithmicMedia`, the term of the IPTC). Please do not pass
 one off as a photograph of something real.

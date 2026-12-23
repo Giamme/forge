@@ -47,6 +47,7 @@ import { look, taskLook } from '@/lib/status'
 import { duration, useNow } from '@/lib/time'
 import { currentStep, sessionSteps, stepOption, stepWords, taskToRead } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
+import { begun } from '@/lib/words'
 import { useCommands, useConvoPick, usePickToDraw, useSelection } from '@/workbench/context'
 import type { ConvoPick, Picked } from '@/workbench/selection'
 import { Bar, Choices, Model } from './library-parts'
@@ -435,7 +436,11 @@ function Meta({ transcript, events }: { transcript: Transcript; events: number }
       {words.map((word) => (
         <span key={word}>{word}</span>
       ))}
-      {transcript.session && <span className="text-muted-foreground">session {transcript.session}</span>}
+      {transcript.session && (
+        <span>
+          session <span className="mono-code">{transcript.session}</span>
+        </span>
+      )}
     </p>
   )
 }
@@ -519,7 +524,7 @@ function Tag({ children, bad }: { children: ReactNode; bad?: boolean }) {
   return (
     <span
       className={cn(
-        'inline-flex h-[18px] items-center rounded-small border px-1.5 font-mono text-[11px]',
+        'inline-flex h-[18px] items-center rounded-small border px-1.5 text-[11px]',
         bad ? 'border-lamp-red/60 text-alert-ink' : 'border-rule-2 text-muted-foreground',
       )}
     >
@@ -593,16 +598,23 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
           </Fold>
         ),
       }
-    case 'reasoning':
+    case 'reasoning': {
+      const thought = text.trim()
+      const look = 'text-[13px] break-words whitespace-pre-wrap text-ink-2 italic'
       return {
         label: 'Thinking',
         tone: 'muted',
-        body: (
-          <Fold summary={`${lineCount(text)} ${lineCount(text) === 1 ? 'line' : 'lines'}`} peek={firstLine(text)}>
-            <div className="mt-1 text-[13px] break-words whitespace-pre-wrap text-ink-2 italic">{text}</div>
-          </Fold>
-        ),
+        // A thought of one line stands there: folded, it would be its count and its own first words.
+        body:
+          lineCount(thought) === 1 ? (
+            <span className={look}>{thought}</span>
+          ) : (
+            <Fold summary={`${lineCount(thought)} lines`} peek={firstLine(thought)}>
+              <div className={cn('mt-1', look)}>{thought}</div>
+            </Fold>
+          ),
       }
+    }
     case 'message':
       return {
         label: 'Said',
@@ -612,7 +624,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
             <span className="break-words whitespace-pre-wrap text-ink-strong">{text}</span>
             {final && (
               <span className="ml-2">
-                <Tag>final answer</Tag>
+                <Tag>Final answer</Tag>
               </span>
             )}
             <span className="sr-only">{role === 'qa' ? ' (the reviewer)' : ''}</span>
@@ -627,7 +639,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
           <>
             <span className="break-words whitespace-pre-wrap text-ink-strong">{text}</span>
             <span className="ml-2">
-              <Tag>sent live</Tag>
+              <Tag>Sent live</Tag>
             </span>
           </>
         ),
@@ -636,14 +648,15 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
       const lamp = commandLamp(event)
       const took = typeof event.t === 'number' && typeof event.ended === 'number' ? event.ended - event.t : null
       return {
-        label: 'Ran',
+        label: event.running ? 'Runs' : 'Ran',
         tone: lamp.state === 'red' ? 'red' : event.running ? 'amber' : 'muted',
         body: (
           <>
             <div className="flex flex-wrap items-center gap-2">
               <Lamp state={lamp.state} label={lamp.word} />
               <code className="font-mono text-[12px] wrap-anywhere text-ink">{event.command || '(no command)'}</code>
-              {event.exit !== undefined && event.exit !== null ? <Tag bad={event.exit !== 0}>exit {event.exit}</Tag> : event.running ? <Tag>running</Tag> : null}
+              {/* The lamp says that it passed, and the word before it that it still runs. */}
+              {event.exit ? <Tag bad>Exit {event.exit}</Tag> : null}
               {took !== null && took >= 0 && <span className="mono-meta text-muted-foreground">{duration(took)}</span>}
             </div>
             <Output text={event.output} open={isError(event)} />
@@ -683,8 +696,8 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
                   <span className="mono-meta text-del-ink">−{counts.del}</span>
                 </>
               )}
-              {changes.length > 0 && <Tag>{changes.join(', ')}</Tag>}
-              {event.error && <Tag bad>failed</Tag>}
+              {changes.length > 0 && <Tag>{begun(changes.join(', '))}</Tag>}
+              {event.error && <Tag bad>Failed</Tag>}
             </div>
             {event.patch ? <Patch patch={event.patch} /> : <Output text={event.input} title="Input" />}
             <Output text={event.output} open={isError(event)} />
@@ -701,7 +714,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[12px] text-ink">{event.tool || '?'}</span>
               {event.target && <span className="font-mono text-[12px] wrap-anywhere text-ink-2"><PathWords text={relPath(event.target, repo, base)} /></span>}
-              {event.error && <Tag bad>failed</Tag>}
+              {event.error && <Tag bad>Failed</Tag>}
             </div>
             <Output text={event.input} title="Input" />
             <Output text={event.output} open={isError(event)} />

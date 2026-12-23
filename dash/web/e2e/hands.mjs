@@ -50,6 +50,14 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
   keyboard.type = async (text, ...how) => void (await answered(type(text, ...how), most + 100 * text.length))
 }
 
+// comesTo brings the pointer to something, as often as it is asked to, and gives each try more time than the last: half a
+// second first, then twice as long, 4 seconds at most. Playwright waits until a thing has stood still for two pictures of
+// the screen. Where few are drawn (macOS CI) that takes over a second, and no number of tries of half a second gets there.
+export function comesTo(target, how = {}) {
+  let patience = 250
+  return () => target.hover({ ...how, timeout: (patience = Math.min(2 * patience, 4000)) }).catch(() => {})
+}
+
 // pressOn presses something once the pointer is on it: its own page says so. It is also the way to press what closes
 // the page it stands in (steadyHands).
 //
@@ -67,12 +75,13 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1, meanwhile = null) {
   for (let again = 0; again < 3; again++) {
+    const come = comesTo(target)
     const on = await until(async () => {
-      await target.hover({ timeout: 500 }).catch(() => {})
+      await come()
       if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
       await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
       return false
-    })
+    }, 16)
     if (!on) throw new Error(`the pointer never came to ${target}`)
     const ears = await target.evaluateHandle((el) => {
       const heard = { presses: 0 }
@@ -95,10 +104,11 @@ export async function pressOn(page, target, times = 1, meanwhile = null) {
 export async function onScreen(element) {
   const frame = await (await element.elementHandle?.())?.contentFrame()
   if (!frame) return
+  const come = comesTo(element, { position: { x: 8, y: 8 } })
   await until(async () => {
-    await element.hover({ position: { x: 8, y: 8 }, timeout: 500 }).catch(() => {})
+    await come()
     return frame.evaluate(() => document.documentElement.matches(':hover')).catch(() => true)
-  })
+  }, 16)
 }
 
 // astray presses something in an extension's page as Chrome does it for a moment while another one comes or goes: the
@@ -126,19 +136,27 @@ export async function astray(page, element, selector, split) {
 // drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
 export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
 
-// still waits until nothing on a page comes in or fades any more: axe takes a text that is half there for too faint a
-// text, and on a slow computer a fade of 100 ms lasts longer than any pause. What moves for as long as it shows, such as
-// the lamp of a run at work, does not count.
-export const still = (page) =>
-  page
-    .waitForFunction(
-      () =>
-        !document.querySelector('[data-starting-style], [data-ending-style]') &&
-        document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().iterations === Infinity),
-      null,
-      { timeout: 8000, polling: 50 },
-    )
-    .catch(() => {})
+// moving is what comes in, fades or slides on a page right now, by name. What moves for as long as it shows, such as the
+// lamp of a run at work, does not count, nor does what only follows a scroll, such as the fade of the bar of areas.
+const moving = () => [
+  ...[...document.querySelectorAll('[data-starting-style], [data-ending-style]')].map((one) => one.dataset.slot ?? one.tagName),
+  ...document
+    .getAnimations()
+    .filter((one) => one.playState === 'running' && one.timeline instanceof DocumentTimeline && one.effect?.getComputedTiming().iterations !== Infinity)
+    .map((one) => one.animationName ?? one.transitionProperty ?? one.id),
+]
+
+// still waits until nothing on a page moves any more: axe takes a text that is half there for too faint a text, and on a
+// slow computer a fade of 100 ms lasts longer than any pause. After 8 seconds it goes on, and says what still moved: one
+// thing that never stands still makes a pass of ten minutes last an hour.
+export async function still(page) {
+  const names = () => page.evaluate(moving).catch(() => ['the page']) // it is just being loaded
+  for (const end = Date.now() + 8000; ; await new Promise((done) => setTimeout(done, 50))) {
+    const now = await names()
+    if (!now.length) return
+    if (Date.now() > end) return console.log(`  note: after 8 seconds this still moves: ${[...new Set(now)].join(', ')}`)
+  }
+}
 
 // pace measures how fast an extension's page draws while work goes on in it: the median time between two drawings, which
 // may be 50 ms at most. It answers {words}, and {wrong} where that is not kept or nothing was drawn.

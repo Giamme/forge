@@ -17,7 +17,7 @@ import type { Socket } from '@/lib/socket'
 import { hearPresses, playSound, pressedInFrame } from '@/lib/sounds'
 import { talkOver } from '@/lib/windows'
 import { pressIn, pressOnPage } from '@/test/frames'
-import { renderPanel, type PanelHarness } from '@/test/panel'
+import { noDock, renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
 import { appHears, contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
@@ -129,8 +129,8 @@ beforeEach(async () => {
   syncPanels([extension()])
   h = await renderPanel(
     <>
-      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={undefined as never} params={{}} />
-      <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={undefined as never} params={{}} />
+      <ExtensionPanel api={fakeApi('ext.draw.canvas')} containerApi={noDock} params={{}} />
+      <ExtensionPanel api={fakeApi('ext.draw.layers')} containerApi={noDock} params={{}} />
       <BackgroundFrames />
       <LiveTools />
       <HeaderKeys panel="ext.draw.canvas" />
@@ -392,6 +392,25 @@ describe('the app’s menus and dialogs, for a frame', () => {
     expect((await answer()).result).toEqual({ picked: 'dup' })
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect((await p.call('ui.menu', { x: 1, y: 1, items: [{ title: 'No id' }] })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+
+  it('put the titles of their menu in a line: a tick and an icon share a place, until one entry has both', async () => {
+    const p = page(canvas(), 'mt')
+    pressIn(canvas())
+    // What stands before each title: a place kept free is a dot.
+    const before = async (items: object[]) => {
+      const answer = p.send('ui.menu', { x: 1, y: 1, items })
+      const menu = await screen.findByRole('menu')
+      const signs = [...menu.querySelectorAll('[role^=menuitem]')].map((entry) => [...entry.children].slice(0, -1).map((sign) => (sign.matches('svg') ? 'icon' : sign.firstElementChild ? 'sign' : '·')).join(' '))
+      fireEvent.click(menu.querySelector('[role^=menuitem]')!)
+      await answer()
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+      return signs
+    }
+    expect(await before([{ id: 'a', title: 'Large', checked: true }, { id: 'b', title: 'Small', checked: false }, { id: 'c', title: 'Back', icon: 'rotate-ccw' }])).toEqual(['sign', '·', 'sign'])
+    expect(await before([{ id: 'a', title: 'Map', checked: true, icon: 'map' }, { id: 'b', title: 'List', checked: false, icon: 'list' }, { id: 'c', title: 'Back' }])).toEqual(['sign sign', '· sign', '· ·'])
+    expect(await before([{ id: 'a', title: 'Copy', icon: 'copy' }, { id: 'b', title: 'Paste' }])).toEqual(['icon', ''])
     p.close()
   })
 

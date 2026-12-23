@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fileName, free, made, titleOf } from '../../../extensions/imagine/library/names.js'
-import { canvas, canvasOf, fileOf, smallOf, within } from '../../../extensions/imagine/pictures/canvas.js'
+import { canvas, canvasOf, fileOf, smallOf, usual, within, writable } from '../../../extensions/imagine/pictures/canvas.js'
 import { cropOf, fit, gains, sizeOf } from '../../../extensions/imagine/pictures/fit.js'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
 import { marked } from '../../../extensions/imagine/pictures/mark.js'
@@ -99,9 +99,18 @@ describe('a file for its purpose', () => {
 
   it('is not another kind than what was asked for, where a browser cannot write that', async () => {
     browser.writes = ['image/png', 'image/jpeg']
-    await expect(fileOf(canvas(8, 8), 'webp')).rejects.toMatchObject({ kind: 'cannot', message: 'This browser cannot write WebP.' })
+    await expect(fileOf(canvas(8, 8), 'webp')).rejects.toMatchObject({ kind: 'cannot', message: 'This browser cannot write WebP: take JPEG or PNG.' })
     // The wall does with the next best.
     expect((await smallOf(canvas(8, 8))).type).toBe('image/jpeg')
+  })
+
+  it('is of the kind next to WebP where a browser writes none and nobody names one', async () => {
+    const [clear, full] = [canvas(600, 40), canvas(600, 40)]
+    full.getContext('2d').fillRect(0, 0, 600, 40)
+    expect(await Promise.all([usual(), usual(full), usual(clear)])).toEqual(['webp', 'webp', 'webp'])
+    browser.writes = ['image/png', 'image/jpeg']
+    expect(await writable()).toEqual(['jpg', 'png'])
+    expect(await Promise.all([usual(), usual(full), usual(clear)])).toEqual(['jpg', 'jpg', 'png'])
   })
 
   it('stands on white where a kind has nothing to see through', async () => {
