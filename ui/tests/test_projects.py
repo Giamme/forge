@@ -8,6 +8,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
@@ -65,6 +66,30 @@ class GroupingTests(unittest.TestCase):
         detail = P.Screen().detail(catalog, found[0]['id'])
         self.assertEqual([c['path'] for c in detail['checkouts']], [str(root), str(tmp / 'gone-worktree'), str(tmp / 'side')])
         self.assertEqual([c['exists'] for c in detail['checkouts']], [True, False, True])
+
+
+class MemoryLinesTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        (self.root / '.forge').mkdir()
+        self.memory = self.root / '.forge' / 'memory.md'
+
+    def test_the_learnings_of_a_project_are_counted(self):
+        self.assertIsNone(P._memory_lines(str(self.root)))
+        self.memory.write_text('# Memory\n\n## Review findings\n- 2x: one\n- two\n  - under it\n\ntext\n')
+        self.assertEqual(P._memory_lines(str(self.root)), 2)
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_link_to_what_is_no_file_is_not_read(self):
+        # A cloned repository can bring a link to /dev/zero under this name; a pipe stands in for it.
+        os.mkfifo(str(self.root / 'device'))
+        os.symlink(str(self.root / 'device'), str(self.memory))
+        found = []
+        reading = threading.Thread(target=lambda: found.append(P._memory_lines(str(self.root))), daemon=True)
+        reading.start()
+        reading.join(20)
+        self.assertEqual(found, [None], 'it waits for the other end of the pipe')
 
 
 class CountingTests(unittest.TestCase):

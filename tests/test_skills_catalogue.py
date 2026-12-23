@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 import dataset_isolation  # noqa: F401  (throwaway config and data homes for this process)
@@ -389,6 +390,19 @@ class FrontmatterTests(unittest.TestCase):
             self.assertFalse(info['frontmatter'])
             (folder / 'SKILL.md').write_text('---\nname: s\n')
             self.assertIn('closing', forge_skills.read_skill(str(folder))['problem'])
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_link_to_what_is_no_file_is_not_read(self):
+        # A cloned repository can bring a link to a device, whose reading never ends; a pipe stands in for it.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, found = skill(Path(tmp) / 's', 's'), []
+            os.mkfifo(str(Path(tmp) / 'device'))
+            os.symlink(str(Path(tmp) / 'device'), str(folder / forge_skills.MANIFEST))
+            reading = threading.Thread(target=lambda: found.append(forge_skills.read_skill(str(folder))), daemon=True)
+            reading.start()
+            reading.join(20)
+            self.assertTrue(found, 'it waits for the other end of the pipe')
+            self.assertEqual((found[0]['name'], found[0]['manifest'], found[0]['problem']), ('s', None, None))
 
     def test_hash_ignores_forge_files_and_line_ends(self):
         with tempfile.TemporaryDirectory() as tmp:

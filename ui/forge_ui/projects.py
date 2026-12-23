@@ -42,6 +42,7 @@ SCRIPTS = ISSUES.parent
 CACHE_S = 300
 ONLINE_S = 60                    # the online listing may take this long before the offline one is read instead
 COUNT_S = 0.3                    # how long the page's project list waits for findings nobody has counted yet
+_MEMORY_MAX = 32 << 20           # a memory file over this is not read, as forge_memory_list has it
 _SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 _STATE = {}
 _LOCK = threading.Lock()
@@ -172,14 +173,6 @@ def _isdir(path):
         return False
 
 
-def _first_line(path):
-    try:
-        with open(path, encoding='utf-8', errors='replace') as stream:
-            return stream.readline(4096).strip() or None
-    except (OSError, ValueError):
-        return None
-
-
 # ---- runs and projects ---------------------------------------------------------------------------
 
 def _catalog_runs(catalog):
@@ -188,7 +181,7 @@ def _catalog_runs(catalog):
     for path, _source, summary, identity in reader.summaries(reader.discover(**catalog.options)):
         summary = reader._with_repo(summary, identity)
         summary['identity_source'] = identity['source']
-        summary['dataset_uid'] = _first_line(os.path.join(str(path), 'dataset.uid'))
+        summary['dataset_uid'] = repos._read_line(os.path.join(str(path), 'dataset.uid')) or None
         summary['no_memory'] = os.path.exists(os.path.join(str(path), 'no_memory'))
         out.append(summary)
     out.sort(key=lambda r: r['updated'] if r['updated'] is not None else float('-inf'), reverse=True)
@@ -207,11 +200,8 @@ def _names(projects):
 
 
 def _memory_lines(root):
-    try:
-        with open(os.path.join(root, '.forge', 'memory.md'), encoding='utf-8', errors='replace') as stream:
-            return sum(1 for line in stream if line.startswith('- '))
-    except (OSError, ValueError):
-        return None
+    text = repos._read_file(os.path.join(root, '.forge', 'memory.md'), _MEMORY_MAX)
+    return None if text is None else sum(1 for line in text.splitlines() if line.startswith('- '))
 
 
 def group(runs):

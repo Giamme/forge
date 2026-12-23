@@ -729,16 +729,16 @@ func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
 		if err != nil {
 			return nil, fs.ErrNotExist
 		}
-		real, ierr := Inside(root, filepath.FromSlash(rest))
-		if ierr != nil {
+		file, missing := OpenInside(root, filepath.FromSlash(rest))
+		if missing != nil {
 			return nil, fs.ErrNotExist
 		}
-		return os.Open(real)
+		return file, nil
 	}
 	// A file of a kind it opens wherever it is.
 	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
-		if real, err := Inside(project, filepath.FromSlash(name)); err == nil {
-			return os.Open(real)
+		if file, err := OpenInside(project, filepath.FromSlash(name)); err == nil {
+			return file, nil
 		}
 	}
 	return nil, fs.ErrNotExist

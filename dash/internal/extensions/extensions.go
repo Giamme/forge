@@ -901,7 +901,7 @@ func (m *Manager) hash(key string, fsys fs.FS, dir string) (string, string) {
 			fmt.Fprintf(h, "link\x00%s\x00", target)
 			continue
 		}
-		if file, err := fsys.Open(f.name); err == nil {
+		if file, err := openPlain(fsys, f.name); err == nil {
 			_, _ = io.Copy(h, io.LimitReader(file, MaxBytes))
 			file.Close()
 		}

@@ -624,11 +624,13 @@ func fileProblem(fsys fs.FS, root, name string) string {
 	if info.IsDir() {
 		return "is a folder, not a file"
 	}
-	if root == "" {
-		return ""
+	if root != "" {
+		if _, err := Inside(root, filepath.FromSlash(name)); err != nil {
+			return "leads outside the folder through a link"
+		}
 	}
-	if _, err := Inside(root, filepath.FromSlash(name)); err != nil {
-		return "leads outside the folder through a link"
+	if !info.Mode().IsRegular() {
+		return "is not a plain file"
 	}
 	return ""
 }
@@ -657,8 +659,42 @@ func Inside(root, name string) (string, error) {
 	return real, nil
 }
 
+// OpenInside opens a file under root, following symbolic links as Inside does.
+func OpenInside(root, name string) (*os.File, error) {
+	real, err := Inside(root, name)
+	if err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(real)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errNotPlain
+	}
+	return os.Open(real)
+}
+
+// errNotPlain says that a name of a folder is a device's or a pipe's, or a link to one. A repository can hold such a
+// link, and to open what it leads to is to wait for its other end, for ever.
+var errNotPlain = errors.New("it is not a plain file")
+
+// openPlain opens a file of a folder that somebody else filled: never a device, a pipe or a folder.
+func openPlain(fsys fs.FS, name string) (fs.File, error) {
+	info, err := fs.Stat(fsys, name)
+	switch {
+	case err != nil:
+		return nil, err
+	case info.IsDir():
+		return nil, errors.New("it is a folder, not a file")
+	case !info.Mode().IsRegular():
+		return nil, errNotPlain
+	}
+	return fsys.Open(name)
+}
+
 func readLimited(fsys fs.FS, name string, limit int64) ([]byte, error) {
-	f, err := fsys.Open(name)
+	f, err := openPlain(fsys, name)
 	if err != nil {
 		return nil, err
 	}

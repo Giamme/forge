@@ -206,6 +206,9 @@ func Run(ctx context.Context, cfg Config) error {
 	if note != "" {
 		logger.Print(note)
 	}
+	if !cfg.ReadOnly && !locked() {
+		go installed.Tidy()
+	}
 
 	// The extensions' triggers: a run event fires them with no page open (X31). The runner and the log
 	// are made below; a batch that comes before waits in the queue.

@@ -5,7 +5,6 @@ import (
 	"io"
 	"io/fs"
 	"net/http"
-	"os"
 	"path"
 	"regexp"
 	"strings"
@@ -86,10 +85,7 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(name, "~"):
 		err = fs.ErrNotExist
 	case e.Dir != "":
-		var real string
-		if real, err = extensions.Inside(e.Dir, name); err == nil {
-			file, err = os.Open(real)
-		}
+		file, err = extensions.OpenInside(e.Dir, name)
 	default:
 		file, err = e.FS().Open(name)
 	}

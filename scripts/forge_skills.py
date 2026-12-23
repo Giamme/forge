@@ -343,12 +343,7 @@ def read_skill(folder: str) -> dict:
         info.update(frontmatter=True, name=_text(data.get('name')), description=_text(data.get('description')),
                     version=_text(data.get('version')) or _text(meta.get('version')),
                     license=_text(data.get('license')), yaml_problems=problems[:5])
-    try:
-        manifest = json.loads(Path(folder, MANIFEST).read_text(encoding='utf-8'))
-        if isinstance(manifest, dict):
-            info['manifest'] = manifest
-    except (OSError, ValueError):
-        pass
+    info['manifest'] = _read_json(Path(folder, MANIFEST)) or None
     info['hash'], info['hash_partial'] = content_hash(folder)
     return info
 
@@ -493,7 +488,11 @@ def harness_roots(env=None, home=None, repo=None) -> list:
 
 
 def _read_json(file: Path) -> dict:
+    """The object in a JSON file, else {}. A repository can bring a link to a device under any name: reading
+    one never ends, or takes all memory."""
     try:
+        if not Path(file).is_file():
+            return {}
         data = json.loads(Path(file).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
