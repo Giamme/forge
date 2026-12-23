@@ -3,7 +3,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
 import { DockviewReact, type DockviewApi, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
 import { watchTheme } from '@/lib/bridge-theme'
-import { keysHome } from '@/lib/keys-home'
 import { keysStay } from '@/lib/keys-stay'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
@@ -138,18 +137,15 @@ export function Workbench() {
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
   const root = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const stay = keysStay()
-    const end = keysHome({
-      give: () => void (stay.back() || store.giveKeys()),
-      page: () => store.pageKey(),
-      holds: (at) => at instanceof HTMLIFrameElement || !!root.current?.contains(at),
-    })
-    return () => {
-      end()
-      stay.end()
-    }
-  }, [store])
+  useEffect(
+    () =>
+      keysStay({
+        give: () => store.giveKeys(),
+        page: () => store.pageKey(),
+        holds: (at) => at instanceof HTMLIFrameElement || !!root.current?.contains(at),
+      }),
+    [store],
+  )
   // A narrow window's detail pane lays over the main area (Z28).
   useDockFillsItsBox(root)
   useNarrow()

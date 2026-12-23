@@ -3,10 +3,10 @@
 // time, and a screen reader falls silent. So they come back: to the same key once it is there again, else to what stands
 // beside it in what is left around it. A dialog or a menu whose opener went gives them there too, before the panel in
 // front has them (lib/keys-home.ts).
-import { pageNow } from './keys-home'
+import { keysHome, pageNow, type Home } from './keys-home'
 import { tabbables } from './tabbables'
 
-const PANEL = '.dv-content-container > *'
+const PANEL = '.dv-content-container > *, [data-slot="setup"] main'
 const POPUP = '[data-base-ui-portal]'
 const DIALOG = '[role="dialog"]' // one that is worked in: the one that asks first (alertdialog) says itself who has them
 const OWN = 'iframe, .xterm *' // these keep their keys their own way
@@ -76,12 +76,8 @@ function beside({ at, name, keys, around }: Press, now: HTMLElement[]): HTMLElem
   return undefined
 }
 
-export interface KeysStay {
-  back(): boolean // gives the keys to what had them last in the page, or beside it; false when none of that is left
-  end(): void
-}
-
-export function keysStay(): KeysStay {
+// keysStay watches over the keys of a page. home says who has them when nothing is left of where they were.
+export function keysStay(home: Home): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   let last: Press | undefined // what had them last in the page: a menu or a dialog that it opened is gone sooner
   let mouse = false // who points takes them where they go next
@@ -148,28 +144,26 @@ export function keysStay(): KeysStay {
     stop()
     if (!(target instanceof Element && target.closest(POPUP))) last = undefined
   }
-  document.addEventListener('keydown', onKey, true)
-  document.addEventListener('keyup', onUp, true)
-  window.addEventListener('blur', onUp)
-  document.addEventListener('click', onClick, true)
-  document.addEventListener('focusin', onFocus, true)
-  document.addEventListener('pointerdown', onPointer, true)
-  return {
-    back() {
-      if (!last?.place.isConnected || last.page !== pageNow() || isOff(last.at)) return false
-      const now = tabbables(last.place)
-      const to = again(last, now) ?? beside(last, now)
-      to?.focus({ preventScroll: true })
-      return !!to
-    },
-    end() {
-      stop()
-      document.removeEventListener('keydown', onKey, true)
-      document.removeEventListener('keyup', onUp, true)
-      window.removeEventListener('blur', onUp)
-      document.removeEventListener('click', onClick, true)
-      document.removeEventListener('focusin', onFocus, true)
-      document.removeEventListener('pointerdown', onPointer, true)
-    },
+  // back gives them to what had them last in the page, or to what is beside it, for a menu or a dialog that closed.
+  const back = () => {
+    if (!last?.place.isConnected || last.page !== pageNow() || isOff(last.at)) return false
+    const now = tabbables(last.place)
+    const to = again(last, now) ?? beside(last, now)
+    to?.focus({ preventScroll: true })
+    return !!to
+  }
+  const leave = keysHome({ ...home, give: () => void (back() || home.give()) })
+  const ends = new AbortController()
+  const early = { capture: true, signal: ends.signal }
+  document.addEventListener('keydown', onKey, early)
+  document.addEventListener('keyup', onUp, early)
+  document.addEventListener('click', onClick, early)
+  document.addEventListener('focusin', onFocus, early)
+  document.addEventListener('pointerdown', onPointer, early)
+  window.addEventListener('blur', onUp, { signal: ends.signal })
+  return () => {
+    stop()
+    leave()
+    ends.abort()
   }
 }

@@ -1,11 +1,11 @@
 // Whoever works by the keyboard still has the keys when what had them went, or was off for a while.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { keysHome } from './keys-home'
-import { keysStay, type KeysStay } from './keys-stay'
+import { byKey } from './keys-home'
+import { keysStay } from './keys-stay'
 
-let stay: KeysStay
 let leave: () => void
 let page: string
+const give = vi.fn() // to the panel in front
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -14,11 +14,10 @@ beforeEach(() => {
     return (this.closest('[hidden]') ? [] : [new DOMRect(0, 0, 10, 10)]) as unknown as DOMRectList
   })
   page = 'one'
-  leave = keysHome({ give: () => {}, page: () => page, holds: () => true })
-  stay = keysStay()
+  give.mockReset()
+  leave = keysStay({ give, page: () => page, holds: () => true })
 })
 afterEach(() => {
-  stay.end()
   leave()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -227,6 +226,14 @@ describe('a dialog or a menu whose opener went', () => {
     return portal
   }
 
+  // closes is what a dialog does as it goes: nothing has the keys, and somebody has to.
+  function closes(asks?: HTMLElement) {
+    asks?.remove()
+    ;(document.activeElement as HTMLElement).blur()
+    byKey(() => {})
+    wait(1)
+  }
+
   it('gives them to what stands there now, also after a press of the mouse in it', () => {
     for (const mouse of [false, true]) {
       panel(rows)
@@ -236,9 +243,10 @@ describe('a dialog or a menu whose opener went', () => {
       if (mouse) named('Really').dispatchEvent(new Event('pointerdown', { bubbles: true }))
       else named('Really').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
       el('#a').remove()
-      asks.remove()
-      expect(stay.back()).toBe(true)
+      closes(asks)
       expect(document.activeElement).toBe(el('#b button:last-child'))
+      expect(give).not.toHaveBeenCalled()
+      up()
     }
   })
 
@@ -256,20 +264,22 @@ describe('a dialog or a menu whose opener went', () => {
   })
 
   it('leaves them to the panel in front on another page, after a press elsewhere, and when the opener is only off', () => {
-    panel(rows)
-    press(el('#a button:last-child'), goes)
-    page = 'two'
-    expect(stay.back()).toBe(false)
-    page = 'one'
-    expect(stay.back()).toBe(true)
-    named('Bar').focus()
-    expect(stay.back()).toBe(false)
-    const off = el('#b button:last-child') as HTMLButtonElement
-    off.focus()
-    off.disabled = true
-    expect(stay.back()).toBe(false)
-    off.disabled = false
-    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-    expect(stay.back()).toBe(false)
+    const opener = () => el('#b button:last-child') as HTMLButtonElement
+    const cases: Record<string, () => void> = {
+      'another page': () => void (page = 'two'),
+      'a press in the bar': () => named('Bar').focus(),
+      'a press of the mouse on nothing': () => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+      'the opener is off': () => void (opener().disabled = true),
+    }
+    for (const [name, happens] of Object.entries(cases)) {
+      page = 'one'
+      give.mockReset()
+      panel(rows)
+      press(opener(), () => {})
+      happens()
+      closes()
+      expect(give, name).toHaveBeenCalledOnce()
+      expect(has(), name).toBeNull()
+    }
   })
 })

@@ -7,6 +7,7 @@ import { Icon } from '@/components/icons'
 import { Brand } from '@/components/forge/mark'
 import { Button } from '@/components/ui/button'
 import { useHarnesses } from '@/lib/harnesses'
+import { keysStay } from '@/lib/keys-stay'
 import { useSharedScan } from '@/lib/model-scan'
 import { usePrefsStore } from '@/lib/prefs'
 import { SETUP_DONE_KEY, useSetup, type Profile } from '@/lib/setup'
@@ -33,6 +34,7 @@ export function SetupPage() {
   const [added, setAdded] = useState<string[]>([]) // the harnesses installed here, which nobody signed in to yet
   const page = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLElement>(null)
+  const had = useRef<Element>(null) // the key that had the focus last
   // Read from the first step on, so that the next ones are there at once.
   const report = useHarnesses()
   const setup = useSetup()
@@ -53,19 +55,23 @@ export function SetupPage() {
   const next = () => (step < LAST ? go(step + 1) : leave())
 
   // Enter goes on while no key has the focus: on the step's heading, where one lands, and before one touched anything.
+  // Not while the key that was pressed last is off, a scan at work: a second press was meant for it.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const at = document.activeElement
       if (event.key !== 'Enter' || event.repeat || event.defaultPrevented || !(at === document.body || (at?.tagName === 'H1' && page.current?.contains(at)))) return
       event.preventDefault()
-      next()
+      if (at !== document.body || !had.current?.isConnected || !had.current.matches(':disabled')) next()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  // That key has the keyboard again once it is on again.
+  useEffect(() => keysStay({ give: () => {}, page: () => 'setup', holds: () => true }), [step])
+
   return (
-    <div ref={page} data-slot="setup" className="flex h-full flex-col bg-desk">
+    <div ref={page} data-slot="setup" onFocus={({ target }) => (had.current = target)} className="flex h-full flex-col bg-desk">
       <header data-window-drag className="flex min-h-11 flex-none items-center gap-3.5 px-3.5">
         <Brand />
         <span className="flex-1" />
