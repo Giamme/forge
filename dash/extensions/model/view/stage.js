@@ -287,7 +287,7 @@ export class Stage {
     const programs = painter?.programs
     if (painter) painter.show(world, eye, { ...this.options(), small }, this.moved)
     else this.camera()
-    this.after = !first && painter?.programs === programs ? 3 : 0
+    this.after = painter && !first && painter.programs === programs ? 3 : 0
     this.moved = false
     this.over.draw()
   }

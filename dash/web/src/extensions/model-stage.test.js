@@ -23,7 +23,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 // opened is a model in the view of a machine: frame(ms) has the browser come round after so long, still(ms) lets it come
 // round until the view asks for no more, and drew() is what was drawn since it was asked last.
-async function opened({ soft = false } = {}) {
+async function opened({ soft = false, webgl = true } = {}) {
   let [now, asked, log] = [0, [], []]
   vi.stubGlobal('requestAnimationFrame', (run) => asked.push(run))
   vi.stubGlobal('cancelAnimationFrame', () => {})
@@ -53,7 +53,7 @@ async function opened({ soft = false } = {}) {
     settle: (_world, _eye, _options, _budget, most) => (log.push('finer'), (taken = Math.min(taken + 4, most))),
     warming: () => ['light', 'programs', 'picture'].map((what) => async () => void log.push(`warm: ${what}`)),
   }
-  Object.assign(stage, { painter, problem: null })
+  if (webgl) Object.assign(stage, { painter, problem: null })
   studio.stage = stage
   await studio.start(SHOP)
   await studio.open('models/lamp')
@@ -79,6 +79,23 @@ async function opened({ soft = false } = {}) {
   return { studio, stage, painter, frame, still, drew }
 }
 const finer = (list) => list.filter((one) => one === 'finer').length
+
+it('lets a model be worked on where there is no WebGL: only the picture is missing', async () => {
+  const { studio, stage, frame, still, drew } = await opened({ webgl: false })
+  expect(stage.problem).toBeTruthy() // jsdom has none
+  still()
+  expect(stage.told.far).toBeGreaterThan(2) // the eye is where all of it would be seen
+  studio.pick(['Shade'])
+  still()
+  studio.commit(change(studio.doc.scene, 'Shade', { position: [0, 2, 0] }), 'Move it up')
+  still()
+  expect(stage.world.matrixOf('Shade')[13]).toBe(2)
+  studio.play(true)
+  for (let i = 0; i < 6; i++) frame(200)
+  studio.play(false)
+  still()
+  expect(drew()).toEqual([])
+})
 
 it('has something new fit where the view will be in a moment: in a model that opens, and while the eye flies', async () => {
   const { studio, stage, still } = await opened()

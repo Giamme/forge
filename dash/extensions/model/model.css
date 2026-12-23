@@ -135,7 +135,7 @@
 }
 #wrong:has(> *) {
   position: absolute;
-  inset: 44px 0 0;
+  inset: 44px 0 var(--below, 0);
   z-index: 2;
   display: grid;
   background: var(--fd-stage-bg);
