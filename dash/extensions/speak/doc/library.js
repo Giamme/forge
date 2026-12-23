@@ -6,6 +6,9 @@ export const FOLDER = 'voice'
 export const SOUNDS = ['ogg', 'wav', 'mp3', 'm4a']
 export const DOCS = ['md', 'txt']
 const WORDS = 'words.json'
+// Texts that hardly anybody wants to listen to come last: licences, lists for programs, what tests and other people's
+// code bring.
+const ASIDE = /(^|\/)(tests?|__tests__|e2e|fixtures?|testdata|snapshots?|vendor|third[-_]party)\/|(^|[/_.-])(licen[cs]es?|ofl|copying|notices?|requirements|constraints|robots|cmakelists)([_.-][^/]*)?\.\w+$/i
 
 const inFolder = (path) => ({ folder: FOLDER, path })
 
@@ -79,7 +82,8 @@ export class Library {
   async listDocs() {
     const { entries } = await this.bridge.files.list({ folder: '.', kinds: DOCS })
     const docs = entries.filter(({ path }) => !path.startsWith(`${FOLDER}/`))
-    return docs.map(({ path, size, modified }) => ({ path, name: path.split('/').at(-1), size, modified })).sort((a, b) => b.modified - a.modified || a.path.localeCompare(b.path))
+    const last = ({ path }) => Number(ASIDE.test(path))
+    return docs.map(({ path, size, modified }) => ({ path, name: path.split('/').at(-1), size, modified })).sort((a, b) => last(a) - last(b) || b.modified - a.modified || a.path.localeCompare(b.path))
   }
 
   async readWords() {

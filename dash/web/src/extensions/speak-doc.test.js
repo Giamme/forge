@@ -112,6 +112,14 @@ describe('what a project has to say', () => {
     await library.load()
     expect(library.docs.map(({ path }) => path).sort()).toEqual(['docs/notes.txt', 'docs/plan.md', 'readme.md'])
     expect(library.docs[0]).toMatchObject({ path: 'docs/plan.md', name: 'plan.md' }) // the newest first
+    // What nobody listens to is newer, and comes last.
+    const aside = ['LICENSE.md', 'site/fonts/Fraunces-OFL.txt', 'requirements-dev.txt', 'THIRD_PARTY_NOTICES.txt', 'tests/README.md', 'vendor/a/readme.md']
+    for (const path of aside) put(path, 'Text.\n')
+    put('docs/licensing.md', '# How we license it\n')
+    await library.load()
+    const [first, ...others] = library.docs.map(({ path }) => path)
+    expect(first).toBe('docs/licensing.md')
+    expect(others.slice(3).sort()).toEqual(aside.sort())
     const without = new Library(bridge)
     await without.load()
     expect(without.docs).toEqual([])
