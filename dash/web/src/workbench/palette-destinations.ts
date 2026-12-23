@@ -1,14 +1,14 @@
 // The palette's places and items (Z27, "palette by destination"): every result here goes to one address. Go to
 // holds the areas, the tabs of the run and the project picked, the items of the sidebars, the user's own views on
 // the bar and the addresses visited last; Runs, Tasks, Projects, Skills, Agents, Models and Harnesses hold the
-// items. One name leads to one address (distinct in palette-search.ts tells same-named results apart). Terminals,
-// which are in a tile or in the drawer, are shown where they are. The commands are Palette.tsx's: they do something
-// rather than go somewhere.
+// items, and Settings each setting. One name leads to one address (distinct in palette-search.ts tells same-named
+// results apart). Terminals, which are in a tile or in the drawer, are shown where they are. The commands are
+// Palette.tsx's: they do something rather than go somewhere.
 import type { LampState } from '@/components/forge/states'
 import type { IconName } from '@/components/icons'
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { runTitle } from '@/lib/runview'
-import { SECTIONS } from '@/lib/settings'
+import { SECTIONS, settingAddress, settingId, TAB_SETTINGS, type SettingName } from '@/lib/settings'
 import { shortPath } from '@/lib/short-path'
 import { RUN_STATES, runState, runWaitingWord, taskLook } from '@/lib/status'
 import { clock } from '@/lib/time'
@@ -71,6 +71,8 @@ const TASK_NOTES: Record<string, string> = {
 const RECENT = 6 // recent addresses offered
 const BESIDE = 'open beside' // what Ctrl Enter does with a place that has a panel
 const PICK = 'pick it and stay here' // with a run or a task
+// No results of their own: what a command does too, and forge's version, whose name many a project has.
+const LEFT_OUT = new Set(['take-the-tour', 'what-moved', 'quit-the-app', 'forge'])
 
 function runMeta(run: RunSummary): string {
   const merged = (run.counts.MERGED ?? 0) + (run.counts.PASS ?? 0)
@@ -215,12 +217,18 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
       }),
     )
   }
-  for (const s of SECTIONS) {
-    items.push(place({ id: `settings:${s.id}`, title: s.title, icon: 'sliders', address: `#/settings/${s.id}`, qualifier: 'Settings', meta: 'settings', words: `settings ${s.settings.map(({ name, also }) => `${name} ${also ?? ''}`).join(' ')}` }))
+  const settings = (page: { id: string; title: string }, all: readonly SettingName[] = []) => {
+    const address = `#/settings/${page.id}`
+    items.push(place({ id: `settings:${page.id}`, title: page.title, icon: 'sliders', address, qualifier: 'Settings', meta: 'settings', words: 'settings' }))
+    for (const { name, also } of all) {
+      const id = settingId(name)
+      if (LEFT_OUT.has(id)) continue
+      const at = settingAddress(page.id, name)
+      items.push({ id: `setting:${page.id}:${id}`, group: 'Settings', title: name, meta: page.title, icon: 'sliders', words: 'settings', also, byName: true, address: at, qualifier: page.title, act: () => nav.go(at) })
+    }
   }
-  for (const t of PAGE_BY_ID.settings.tabs.slice(1)) {
-    items.push(place({ id: `settings:${t.id}`, title: t.title, icon: 'sliders', address: `#/settings/${t.id}`, qualifier: 'Settings', meta: 'settings', words: 'settings' }))
-  }
+  for (const section of SECTIONS) settings(section, section.settings)
+  for (const tab of PAGE_BY_ID.settings.tabs.slice(1)) settings(tab, TAB_SETTINGS[tab.id])
 
   data.terminals.forEach((terminal, index) =>
     items.push({

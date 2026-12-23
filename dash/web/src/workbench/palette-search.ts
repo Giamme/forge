@@ -1,7 +1,7 @@
 // What the command palette finds (#309, board 19; by destination since Z27): where to go (the areas,
 // the tabs of the run and the project picked, the sidebars' items, the user's own views, the addresses
 // visited last), what to do (commands, the extensions' too), and the items (terminals, runs, their tasks,
-// projects, skills, agents, models, harnesses). The search matches every word typed, anywhere in a result's
+// projects, skills, agents, models, harnesses, settings). The search matches every word typed, anywhere in a result's
 // words; a result whose name starts with the query comes first. A word that nothing has is looked for once
 // more with a letter or two wrong. Words enough for a goal can start a run. Before anything is typed only a few
 // results show: where the person was last, what they are likely to do, and their terminals.
@@ -9,11 +9,11 @@ import type { IconName } from '@/components/icons'
 import type { LampState } from '@/components/forge/states'
 import { format, parse } from './address'
 
-export type PaletteGroup = 'On this page' | 'Recent' | 'Go to' | 'Do' | 'Terminals' | 'Runs' | 'Tasks' | 'Projects' | 'Skills' | 'Agents' | 'Models' | 'Harnesses' | 'New run'
+export type PaletteGroup = 'On this page' | 'Recent' | 'Go to' | 'Do' | 'Settings' | 'Terminals' | 'Runs' | 'Tasks' | 'Projects' | 'Skills' | 'Agents' | 'Models' | 'Harnesses' | 'New run'
 
 // The groups in the order they show where none has a better match: what an extension's open panel offers now, then
 // places, then commands, then items.
-export const GROUPS: PaletteGroup[] = ['On this page', 'Go to', 'Do', 'Terminals', 'Runs', 'Tasks', 'Projects', 'Skills', 'Agents', 'Models', 'Harnesses']
+export const GROUPS: PaletteGroup[] = ['On this page', 'Go to', 'Do', 'Settings', 'Terminals', 'Runs', 'Tasks', 'Projects', 'Skills', 'Agents', 'Models', 'Harnesses']
 
 export interface PaletteItem {
   id: string // unique among the results
@@ -25,6 +25,7 @@ export interface PaletteItem {
   note?: { text: string; alert?: boolean } // on the right: "Needs decision"
   keys?: string // its shortcut, on the right
   words?: string // more words the search matches (the title and meta always do)
+  also?: string // other names it is looked for by, as good as its own for byName
   address?: string // where it goes: shown at the palette's foot while it is the one marked, and searched
   qualifier?: string // what tells it from another result of the same name (a run's, a project's folder)
   byName?: boolean // found by its own name: what it is part of (a tab's run) finds that alone
@@ -45,10 +46,10 @@ const USED = 3 // commands used last that are offered again
 const ENOUGH = 3 // with fewer places visited, the areas are offered too
 
 // Found is what a search reads of a result.
-type Found = Pick<PaletteItem, 'title' | 'meta' | 'words' | 'address' | 'byName'>
+type Found = Pick<PaletteItem, 'title' | 'meta' | 'words' | 'also' | 'address' | 'byName'>
 
 function haystack(item: Found): string {
-  return `${item.title} ${item.meta ?? ''} ${item.words ?? ''}`.toLowerCase()
+  return `${item.title} ${item.meta ?? ''} ${item.words ?? ''} ${item.also ?? ''}`.toLowerCase()
 }
 
 const GAPS = /[\s·/:_#.()-]+/
@@ -88,7 +89,8 @@ export function rank(item: Found, query: string): number | null {
   const parts = title.split(GAPS).filter(Boolean)
   const words = q.split(/\s+/)
   const all = haystack(item)
-  if (words.every((word) => matches(all, word)) && (!item.byName || words.some((word) => matches(title, word)))) {
+  const own = `${title} ${item.also?.toLowerCase() ?? ''}`
+  if (words.every((word) => matches(all, word)) && (!item.byName || words.some((word) => matches(own, word)))) {
     if (title.startsWith(q)) return 0
     if (parts.some((part) => part.startsWith(q))) return 1
     return words.every((word) => matches(title, word)) ? 2 : 3

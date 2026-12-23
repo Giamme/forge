@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { runSummary } from '@/test/runs'
 import { destinations, nameOf, runAddress, type PaletteData, type PaletteNav } from './palette-destinations'
-import { clashes } from './palette-search'
+import { clashes, search } from './palette-search'
 import { RecentAddresses } from './recent'
 
 const LOGIN = runSummary()
@@ -102,6 +102,22 @@ describe('the palette by destination', () => {
     expect(byId['area:projects'].beside).toBe('open beside')
     expect(byId['run:k1'].beside).toBe('pick it and stay here')
     expect(byId['settings:terminals'].beside).toBeUndefined()
+  })
+
+  it('finds a setting by its name or by another word for it, and goes to it on its page', () => {
+    const n = nav()
+    const items = destinations(data(), n)
+    const first = (query: string) => search(items, query).sections[0]
+    expect(first('text size')).toMatchObject({ value: 'Settings', items: [{ title: 'Text size', meta: 'Terminals', address: '#/settings/terminals?setting=text-size' }] })
+    expect(first('zoom').items[0]).toMatchObject({ title: 'Interface size', meta: 'Appearance' })
+    expect(first('largest runs').items[0]).toMatchObject({ meta: 'Storage', address: '#/settings/storage?setting=largest-runs' })
+    first('text size').items[0].act(false)
+    expect(n.go).toHaveBeenCalledWith('#/settings/terminals?setting=text-size')
+    // The word alone finds the pages of Settings, not every setting on them.
+    expect(first('settings').items[0].title).toBe('Settings')
+    expect(search(items, 'settings').sections.flatMap((s) => s.items).filter((i) => i.group === 'Settings').map((i) => i.title)).toEqual(['Settings file'])
+    // What a command does too is found once.
+    expect(items.filter((i) => i.title === 'Quit the app')).toEqual([])
   })
 
   it('holds the tabs of the run and of the project picked, and opens one beside on Ctrl Enter', () => {

@@ -295,17 +295,18 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
 | Alt Shift D / E | split the terminal in use to the right, or down (on a Mac also Cmd D / Cmd Shift D there) |
 
-The **command palette** (Ctrl K, or **Search or go to** in the page header) opens with a short list: where you
-were last, the commands that fit where you are, and your terminals. Type, and it finds the rest by any words
-of theirs, also with a letter or two wrong: every place (the areas, the tabs of the run and the project you are
-on, each sidebar's items, your views on the bar), the commands under **Do**, then terminals, runs, tasks,
-projects, skills, agents, models and harnesses. **Do** has every key's command, what the menus of the page, its
-view and its terminals do (rename, duplicate, pin, add a panel, open a harness in the folder you are in), what
-the extensions offer for the run, the task or the project you picked, and **Undo** with what it undoes. The
-line at the bottom has the address of the marked place, and what Enter does; when Ctrl Enter does something
-else, such as opening a panel beside the active one, it says so. A name always leads to one place. An address
-or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a few words starts a
-run: it opens in New run, and what you were writing there comes back with Undo.
+The **command palette** (Ctrl K, or **Search or go to** in the page header) opens with a short list: where
+you were last, the commands that fit where you are, and your terminals. Type, and it finds the rest by any
+words of theirs, also with a letter or two wrong: every place (the areas, the tabs of the run and the
+project you are on, each sidebar's items, your views on the bar), the commands under **Do**, then
+settings, terminals, runs, tasks, projects, skills, agents, models and harnesses. **Do** has every key's
+command, what the menus of the page, its view and its terminals do (rename, duplicate, pin, add a panel,
+open a harness in the folder you are in), what the extensions offer for the run, the task or the project
+you picked, and **Undo** with what it undoes. The line at the bottom has the address of the marked place,
+and what Enter does; when Ctrl Enter does something else, such as opening a panel beside the active one,
+it says so. A setting opens on its page, in sight and marked. A name always leads to one place. An address
+or a whole link to the app, typed or pasted, goes to what it shows. A goal written there in a few words
+starts a run: it opens in New run, and what you were writing there comes back with Undo.
 
 The app fits a narrow window. Under 1,100 pixels the sidebar lays over the page instead of taking room
 from it: Ctrl B or the page header opens it, and it closes once you pick something, press Esc or click
