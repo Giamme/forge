@@ -5,7 +5,7 @@ import { Atlas, LIBRARIES } from '../../../internal/extensions/builtin/architect
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { score, search } from '../../../internal/extensions/builtin/architecture/map/find.js'
 import { layered } from '../../../internal/extensions/builtin/architecture/map/layered.js'
-import { aboutOf, briefly, isCalled, labelOf, many, packOf, titleOf } from '../../../internal/extensions/builtin/architecture/map/names.js'
+import { aboutOf, briefly, closed, isCalled, labelOf, many, packOf, titleOf } from '../../../internal/extensions/builtin/architecture/map/names.js'
 import { layerOf } from '../../../internal/extensions/builtin/architecture/map/rules.js'
 import { aroundOf, glanceOf, sketch } from '../../../internal/extensions/builtin/architecture/map/sketch.js'
 import { iconOf, languagesOf, sortOf } from '../../../internal/extensions/builtin/architecture/map/sorts.js'
@@ -149,6 +149,9 @@ describe('names', () => {
       { text: '', from: '' },
     ])
     expect([packOf(atlas, 'web'), packOf(atlas, 'core/src')]).toEqual(['@shop/web', ''])
+  })
+  it('end a sentence of others before the next one', () => {
+    expect(['Sells tea', 'Sells tea.', 'Sells what? ', 'See "Tea."', 'Sells tea (and more)', '茶を売る。'].map(closed)).toEqual(['Sells tea.', 'Sells tea.', 'Sells what?', 'See "Tea."', 'Sells tea (and more).', '茶を売る。'])
   })
   it('and from the papers that list it, the nearest first', () => {
     const papers = {

@@ -36,13 +36,18 @@ export class Place {
   }
 
   // mend gives the keyboard to what had it, where that lost it only for a while: to a menu of the app, or as long as the
-  // key could not be used. Where it is gone, the same one in another place has it, or the next one after it, or with
-  // anew, once something else is open, the pane itself.
-  mend(pane, anew = false) {
+  // key could not be used. One that sent what was written cannot be used before there is more: its field has it then.
+  // Where the key is gone, the same one in another place has it, or the next one after it, or with anew, once something
+  // else is open, the pane itself. A pane that is still being read has it once it stands.
+  mend(pane, now = false) {
     const { had } = this
-    if (!had || document.activeElement !== document.body || !document.hasFocus()) return
+    const { activeElement: here, body } = document
+    // The browser takes it from a key that cannot be used any more only with its next picture.
+    const isLost = here === body || (here === had?.el && here.disabled)
+    if (!had || !isLost || !document.hasFocus()) return
+    const anew = (had.anew ||= now)
     if (had.el.isConnected && !anew) {
-      if (canStop(had.el)) give(had.el, had.ring)
+      give(canStop(had.el) ? had.el : had.el.closest('.write')?.querySelector('textarea'), had.ring)
       return
     }
     const moved = !anew && had.el.id ? document.getElementById(had.el.id) : null
@@ -52,6 +57,7 @@ export class Place {
       if (typeof from === 'number') moved.setSelectionRange(from, to)
       return
     }
+    if (!pane) return
     this.had = null
     give((!anew && this.next(pane)) || pane, had.ring)
   }

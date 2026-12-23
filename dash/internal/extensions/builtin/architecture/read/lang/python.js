@@ -20,6 +20,8 @@ export function python(text, lines, out) {
   each(text, lines, /@([\w.]+)\.(get|post|put|patch|delete|route|websocket|api_route)\(\s*r?(['"])(\/?[^'"\n]*)\3([^)]*)/g, ([, router, method, , path, more], line) => {
     const methods = /route$/.test(method) ? (/methods\s*=\s*[[(]([^\])]*)/.exec(more)?.[1].match(/\w+/g) ?? ['GET']) : [method === 'websocket' ? 'WS' : method]
     const at = stands.get(router)
+    // mock.patch('shop.orders.pay') puts something in the place of another for a test.
+    if (method === 'patch' && at === undefined && /^[\w.]+$/.test(path)) return
     for (const one of methods) out.offer(line, 'route', at === undefined ? `${one.toUpperCase()} ${path.startsWith('/') ? path : `/${path}`}` : answers(one, at, path))
   })
   if (/(^|\/)urls\.py$/.test(out.path)) each(text, lines, /\b(?:re_)?path\(\s*r?(['"])([^'"\n]*)\1\s*,(?!\s*include\b)/g, ([, , path], line) => out.offer(line, 'route', `ANY /${path.replace(/^\^|\$$/g, '')}`))
@@ -27,5 +29,4 @@ export function python(text, lines, out) {
   each(text, lines, /\bos\.(?:environ(?:\.get)?\s*[[(]|getenv\()\s*['"](\w+)/g, ([, name], line) => out.offer(line, 'setting', name))
   each(text, lines, /\.add_parser\(\s*(['"])([\w-]+)\1|@\w+\.command\(\s*(?:(?:name\s*=\s*)?(['"])([\w-]+)\3)?[^)\n]*\)\s*(?:@[^\n]*\s*)*(?:async\s+)?def\s+(\w+)/g, (m, line) => out.offer(line, 'command', m[2] ?? m[4] ?? m[5].replaceAll('_', '-')))
   each(text, lines, NAMED, ([, , spec], line) => out.use(line, spec, 'name'))
-  each(text, lines, /(['"])((?:[\w.-]+\/)*[\w-]+\.html)\1/g, ([, , spec], line) => out.use(line, spec, 'name'))
 }

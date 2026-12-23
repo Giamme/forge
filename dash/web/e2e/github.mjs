@@ -64,14 +64,17 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   else step('picked in the list, a pull request shows with its tables, boxes and lists, and its name is in the header')
   await picture('conversation')
 
-  // ---- An answer, sent with the keyboard: the dialog has the exact line and the text that goes on its input.
-  await frame.getByRole('textbox', { name: 'A comment on #31' }).fill('Thanks, I look at it **today**.')
-  await page.keyboard.press('Control+Enter')
+  // ---- An answer, sent with the keyboard: the dialog has the exact line and the text that goes on its input. Its key is
+  // of no use then, so the field has the keyboard for the next one.
+  const answer = frame.getByRole('textbox', { name: 'A comment on #31' })
+  await answer.fill('Thanks, I look at it **today**.')
+  await frame.getByRole('button', { name: 'Comment', exact: true }).press('Enter')
   const first = await ask.shown('gh pr comment 31 --body-file -')
   await picture('comment')
   await ask.run('the comment')
   const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira .*Thanks, I look at it today\./)
-  if (!first.includes('Thanks, I look at it **today**.') || !(await called('pr comment 31 --body-file - <<< Thanks, I look at it **today**.')) || !said) fail(`the comment: the dialog ${first}; gh ${ghCalls()}; the page ${said}`)
+  const nextOne = await until(() => answer.evaluate((el) => el === document.activeElement && !el.value))
+  if (!first.includes('Thanks, I look at it **today**.') || !(await called('pr comment 31 --body-file - <<< Thanks, I look at it **today**.')) || !said || !nextOne) fail(`the comment: the dialog ${first}; gh ${ghCalls()}; the page ${said}; the keyboard in the field ${!!nextOne}`)
   else step('a comment asks first with its line and its text, and stands in the conversation once it ran')
 
   // ---- A review: a comment on a line, pressed at its number, waits until the review goes. Cancelled, nothing is lost.

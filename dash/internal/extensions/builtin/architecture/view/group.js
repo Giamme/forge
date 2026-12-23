@@ -3,7 +3,7 @@
 import { html, nothing } from '../~kit/html.js'
 import { summed } from '../map/atlas.js'
 import { refOf, titleOf } from '../map/names.js'
-import { number, partKey, plural, sizes, talkKey, unreadOf } from './words.js'
+import { linesOf, number, partKey, plural, sizes, talkKey, unreadOf } from './words.js'
 
 const WHY = {
   '': (folder) => `They have more to do with each other than with the rest of ${folder}.`,
@@ -19,11 +19,12 @@ export function groupPane(inspector, id) {
   const { atlas, compare, scene } = studio
   const part = atlas.get(id)
   const folder = titleOf(atlas, part.over)
+  const lines = linesOf(studio, part)
   return html`
     <header class="who"><span class="picture"><fd-icon name="group" size="18"></fd-icon></span><b class="name">${part.name}</b><small class="where words">${number(part.parts.length)} of the ${number(atlas.get(part.over).parts.length)} parts of ${folder}</small></header>
     <div class="pad">
       <p>${WHY[part.title](folder)}</p>
-      <p class="facts"><span>${plural(part.files, 'file')}</span><span>${plural(part.lines, 'line')}</span></p>
+      <p class="facts"><span>${plural(part.files, 'file')}</span>${lines ? html`<span>${lines}</span>` : nothing}</p>
       ${inspector.languages(part)}
       ${unreadOf(studio, id)}
       ${compare ? inspector.counts(part) : nothing}
@@ -32,11 +33,11 @@ export function groupPane(inspector, id) {
         ${talkKey(studio, 'Ask about them', together(atlas, id))}
       </div>
     </div>
-    ${inspector.section('In it', inspector.some(`in ${id}`, part.first, (one) => partKey(studio, one, { note: noteOf(atlas.get(one), compare) }), 12), { count: part.parts.length })}
+    ${inspector.section('In it', inspector.some(`in ${id}`, part.first, (one) => partKey(studio, one, { note: noteOf(studio, atlas.get(one)) }), 12), { count: part.parts.length })}
     ${inspector.uses(id, 'from', 'Uses', scene.atlas)}
     ${inspector.uses(id, 'to', 'Used by', scene.atlas)}`
 }
-const noteOf = (part, compare) => (compare ? (part.changed ? sizes(part) : '') : plural(part.lines, 'line'))
+const noteOf = (studio, part) => (studio.compare ? (part.changed ? sizes(part) : '') : linesOf(studio, part))
 
 // pairs are who of two groups uses whom: a list of roads, the widest first.
 export function pairs(inspector, { from, to, links }) {

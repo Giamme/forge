@@ -38,7 +38,7 @@ export function runPane(page) {
 function attempts(page, run, newest) {
   if (newest.attempt < 2) return nothing
   const all = Array.from({ length: newest.attempt }, (_, i) => newest.attempt - i)
-  return html`<button type="button" class="fd-key" data-variant="ghost" data-size="small" aria-haspopup="menu" @click=${(event) => page.forge.menu(event.currentTarget, all.map((n) => ({ title: `Attempt ${n}`, checked: n === run.attempt, run: () => page.attempt(n) })))}>attempt ${run.attempt} of ${newest.attempt}${icon('chevron-down', 13)}</button>`
+  return html`<button type="button" class="fd-key" data-variant="ghost" data-size="small" aria-haspopup="menu" @click=${(event) => page.menu(event.currentTarget, all.map((n) => ({ title: `Attempt ${n}`, checked: n === run.attempt, run: () => page.attempt(run, n) })))}>attempt ${run.attempt} of ${newest.attempt}${icon('chevron-down', 13)}</button>`
 }
 
 function keys(page, run, newest) {
@@ -79,7 +79,7 @@ function summary(page, run, newest, jobs) {
   const refused = bad.length > 0 && bad.every((job) => neverBegan(job) && page.desk.why(job).value?.refused)
   return html`<div class="reading" id="reading" tabindex="0" role="tabpanel" aria-labelledby="tab-sum">
     <div class="column">
-      ${run.attempt < newest.attempt ? html`<p class="notice">${bare(newest.state)}<span>This is attempt ${run.attempt}. Attempt ${newest.attempt} ${newest.state.live ? 'is' : 'has'} ${newest.state.word}.</span>${key('Show it', () => page.attempt(newest.attempt))}</p>` : nothing}
+      ${run.attempt < newest.attempt ? html`<p class="notice">${bare(newest.state)}<span>This is attempt ${run.attempt}. Attempt ${newest.attempt} ${newest.state.live ? 'is' : 'has'} ${newest.state.word}.</span>${key('Show it', () => page.attempt(run, newest.attempt))}</p>` : nothing}
       ${gates(page, run)}
       ${idle(run, all)}
       ${run.state.bad || bad.length ? failures(page, run, bad, jobs) : nothing}
@@ -226,7 +226,7 @@ function elsewhere(page, run) {
 
 function history(page, run) {
   const { desk } = page
-  if (!run.state.bad) return run.attempt > 1 && passed(run) ? html`<section class="part"><h2>Before that</h2><ul class="since"><li>${lamp({ lamp: 'red', word: 'failed' })}<span>It failed at first, and passed on attempt ${run.attempt} with the same code.</span>${key('Show attempt 1', () => page.attempt(1), { variant: 'ghost' })}</li></ul></section>` : nothing
+  if (!run.state.bad) return run.attempt > 1 && passed(run) ? html`<section class="part"><h2>Before that</h2><ul class="since"><li>${lamp({ lamp: 'red', word: 'failed' })}<span>It failed at first, and passed on attempt ${run.attempt} with the same code.</span>${key('Show attempt 1', () => page.attempt(run, 1), { variant: 'ghost' })}</li></ul></section>` : nothing
   const { same, green, first, n, whole, later, base, entry } = desk.story(run)
   const link = (one, words = html`${when(one.made)}`) => html`<button type="button" class="words" @click=${() => page.open({ kind: 'run', id: one.id })}>${words}</button>`
   const between = green && !run.fork ? desk.between(green.sha, run.sha) : null

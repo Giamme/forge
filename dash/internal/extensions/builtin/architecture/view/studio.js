@@ -205,6 +205,7 @@ export class Studio {
     }
     const book = await desk.book.read()
     await desk.refs({ fresh: true })
+    if (said) desk.git.alone = false
     let same = !book
     // What was is over: only what people say of it is new.
     if (this.film.on) {
@@ -361,9 +362,21 @@ export class Studio {
     atlas.once(`asked ${path}`, () => desk.look(atlas, [path]).then(() => atlas === this.atlas && this.draw(), () => {}))
     return null
   }
-  // ties are what a function, a class or a type uses, and what uses it (map/ties.js).
+  // ties are what a function, a class or a type uses, and what uses it (map/ties.js). Where its file is used by more than
+  // are read, those that say its name are looked for, and then it is told anew.
   ties(id) {
-    return this.atlas.once(`ties ${id}`, () => this.desk.ties(this.atlas, this.atlas.get(id)))
+    const { atlas, desk } = this
+    const ties = atlas.once(`ties ${id}`, () => desk.ties(atlas, atlas.get(id)))
+    if (ties.left) {
+      atlas.once(`seek ${id}`, () =>
+        this.attempt(async () => {
+          await desk.seek(atlas, atlas.get(id))
+          atlas.kept.delete(`ties ${id}`)
+          if (atlas === this.atlas) this.draw()
+        }),
+      )
+    }
+    return ties
   }
   // into goes to something in a file, by its name there or by a line, so that its code can be read on the map. The file is
   // opened for it. Where the map has no such file its code is shown alone.
@@ -448,7 +461,7 @@ export class Studio {
     const { desk, compare, state, states } = this
     if (!desk || this.looking || this.work || this.film.on) return
     const parts = folders.map((folder) => this.atlas.get(folder))
-    const late = state?.unread || compare ? this.unread(parts.flatMap((part) => part.parts)).slice(0, NEAR) : []
+    const late = state?.unread || compare ? this.unread(parts.flatMap((part) => part.parts)).filter((path) => states.every((one) => desk.within(one, path))).slice(0, NEAR) : []
     const wanted = states.map((one) => [one, parts.map(({ path }) => path).filter((path) => desk.wantsNear(one, path)).slice(0, 12)]).filter(([, some]) => some.length)
     if (!wanted.length && !late.length) return
     this.looking = true
@@ -520,8 +533,9 @@ export class Studio {
     if (older) return this.attempt(() => this.compareWith(older))
     return this.draw()
   }
+  // canLeave says whether there is something to go back from: not where nothing is shown yet, or the folder is gone.
   get canLeave() {
-    return this.home ? this.compare?.id !== this.home.id : !!this.compare || this.film.on
+    return this.home ? !!this.atlas && this.compare?.id !== this.home.id : !!this.compare || this.film.on
   }
   leaveCompare() {
     if (!this.canLeave) return undefined

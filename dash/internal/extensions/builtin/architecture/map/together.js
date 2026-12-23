@@ -10,9 +10,9 @@ export function turnsOf(commits) {
   const turns = new Map()
   const pairs = new Map()
   for (const { files } of commits) {
-    for (const [path] of files) turns.set(path, (turns.get(path) ?? 0) + 1)
+    for (const path of files) turns.set(path, (turns.get(path) ?? 0) + 1)
     if (files.length > MOST_FILES) continue
-    const paths = files.map(([path]) => path).sort()
+    const paths = files.toSorted()
     for (let i = 0; i < paths.length; i++) for (let j = i + 1; j < paths.length; j++) pairs.set(`${paths[i]}\n${paths[j]}`, (pairs.get(`${paths[i]}\n${paths[j]}`) ?? 0) + 1)
   }
   return { turns, pairs, commits: commits.length, since: commits.length ? commits[commits.length - 1].time : 0 }

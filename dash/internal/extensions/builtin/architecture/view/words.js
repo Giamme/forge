@@ -1,7 +1,7 @@
 // words.js: the small pieces the panes are written with: a sentence with its parts, the lines that prove it, numbers
 // and times.
 import { html, nothing } from '../~kit/html.js'
-import { labelOf, titleOf } from '../map/names.js'
+import { labelOf, many, titleOf } from '../map/names.js'
 import { dayOf as day } from '../map/past.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
@@ -61,7 +61,7 @@ const handKey = (studio, title, icon, run, variant) =>
 export const talkKey = (studio, title, words, { variant = 'ghost' } = {}) => handKey(studio, title, 'sparkles', () => studio.talk(words), variant)
 export const mendKey = (studio, title, words, what, { variant = 'ghost', icon = 'rocket' } = {}) => handKey(studio, title, icon, () => studio.mend(words, what), variant)
 
-const KIND_WORDS = { type: 'type', late: 'when needed', call: 'address', sent: 'message', name: 'by name', const: 'text only', said: 'written on the map', near: '' }
+const KIND_WORDS = { type: 'type', late: 'when needed', call: 'address', sent: 'message', name: 'by name', const: 'value', said: 'written on the map', near: '' }
 
 // evidence lists lines of files, each a key that opens it: at as changes and findings have them. A line that has
 // something to say of its own, such as the address it calls, stands alone; the others of a file stand together.
@@ -116,12 +116,15 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
   </button>`
 }
 
+// linesOf says how many lines a part has: nothing where all of it is still on the server this clone is from.
+export const linesOf = (studio, { files, unread, lines }) => (files && unread === files && studio.state?.away ? '' : many(lines, 'line'))
+
 // unreadOf says how much of a part was read, where a project is too large to read all of it at once, with a key for the
-// rest. What is in a file is read as soon as one picks it.
-export function unreadOf(studio, id) {
+// rest. What is in a file is read as soon as one picks it. why is what else there is to say of it.
+export function unreadOf(studio, id, why = '') {
   const { files, unread, kind } = studio.atlas.get(id)
   if (!unread || kind === 'file') return nothing
-  return html`<p class="fd-line"><span class="fd-caption fd-grow">${unread === files ? 'None of its files is read yet.' : `${number(files - unread)} of its files ${files - unread === 1 ? 'is' : 'are'} read.`}</span><button type="button" class="fd-key" data-size="small" ?disabled=${!!studio.work} @click=${() => studio.attempt(() => studio.readRest(id))}>Read the rest</button></p>`
+  return html`<p class="fd-line"><span class="fd-caption fd-grow">${unread === files ? 'None of its files is read yet.' : `${number(files - unread)} of its files ${files - unread === 1 ? 'is' : 'are'} read.`} ${why}</span><button type="button" class="fd-key" data-size="small" ?disabled=${!!studio.work} @click=${() => studio.attempt(() => studio.readRest(id))}>Read the rest</button></p>`
 }
 
 // shares is a bar of parts with their colours: [{share, colour, title}]

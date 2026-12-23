@@ -6,7 +6,7 @@ import { countsOf, storyOf } from '../map/past.js'
 import { fileOf } from '../map/things.js'
 import { heightsOfPast } from './heights.js'
 import { Scene } from './scene.js'
-import { day, plural } from './words.js'
+import { day, number, plural } from './words.js'
 
 const BEAT = 1500 // ms, how long a stop stays while it plays
 const STILL = 900 // and after so long nothing moves any more
@@ -281,7 +281,7 @@ export class Film {
         <div class="marks">${marksOf(stops).map(({ i, title }) => html`<span style=${`left: ${(i / stops.length) * 100}%`}>${title}</span>`)}</div>
       </div>
       <p class="when">${stop
-        ? html`<b>${day(stop.time)}</b>${markOf(stops, at) ? html`<span>${markOf(stops, at)}</span>` : nothing}<small>${ready ? html`${plural(past.files('')[at], 'file')}, ${plural(all[at], 'line')}` : stop.state ? plural(stop.state.files.size, 'file') : nothing}</small>`
+        ? html`<b>${day(stop.time)}</b>${markOf(stops, at) ? html`<span>${markOf(stops, at)}</span>` : nothing}<small>${ready ? html`${plural(past.files('')[at], 'file')}, ${stop.state.away ? `${number(stop.state.away)} not read` : plural(all[at], 'line')}` : stop.state ? plural(stop.state.files.size, 'file') : nothing}</small>`
         : html`<b>${plural(past.line.length, 'commit')}</b><small>since ${day(past.line[0].time)}</small>`}</p>
       <div class="ends">
         <button type="button" class="fd-tool" aria-label="Compare it with now" data-tip="Compare it with now" ?disabled=${!this.shown || this.at === stops.length - 1} @click=${() => this.compare()}><fd-icon name="git-compare" size="15"></fd-icon></button>

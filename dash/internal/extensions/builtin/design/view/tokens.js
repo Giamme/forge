@@ -7,6 +7,7 @@ import { dropToken, nameColor, rawColors, renameToken, resolve, setToken, usesOf
 
 const KINDS = [
   { id: 'color', title: 'Colours', name: '--accent-2', value: '#7a5af0' },
+  { id: 'gradient', title: 'Gradients and pictures', name: '--gradient', value: 'linear-gradient(180deg, #ffffff, #e8e8ec)' },
   { id: 'font', title: 'Typefaces', name: '--font-display', value: 'ui-serif, Georgia, serif' },
   { id: 'size', title: 'Text sizes', name: '--text-2xl', value: '40px' },
   { id: 'weight', title: 'Weights', name: '--weight-bold', value: '700' },
@@ -158,6 +159,7 @@ function sample({ kind }, value) {
   if (kind === 'radius') return html`<i class="sample" style="border-radius: min(${value}, 11px) 0 0 0" data-kind="corner"></i>`
   if (kind === 'space') return html`<i class="sample" data-kind="space"><b style="width: min(${value}, 22px)"></b></i>`
   if (kind === 'shadow') return html`<i class="sample" data-kind="shadow" style="box-shadow: ${value}"></i>`
+  if (kind === 'gradient' && !/url\(/i.test(value)) return html`<i class="sample" data-kind="paint" style="background: ${value}"></i>`
   if (kind === 'font') return html`<i class="sample" data-kind="words" style="font-family: ${value}">Ag</i>`
   if (kind === 'weight') return html`<i class="sample" data-kind="words" style="font-weight: ${value}">Ag</i>`
   if (kind === 'size') return html`<i class="sample" data-kind="words" style="font-size: clamp(8px, calc(${value} * 0.6), 22px)">Ag</i>`

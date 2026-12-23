@@ -4,10 +4,14 @@
 import { bring, needs, sent, tokenRules } from './abroad.js'
 import * as css from './css.js'
 import { slug, unique } from './board.js'
-import { around, classesIn, dressing, find, handed, isMotion, lasting, lasts, madeOf, markOf, moves, renamed, rulesIn, written } from './dress.js'
+import { dressing, find, handed, isMotion, lasts, madeOf, markOf, moves, rulesIn, written } from './dress.js'
 import { does, inOrder, kindOf } from './edit.js'
+import { ownIds } from './ids.js'
+import { ownOf } from './lean.js'
 import { linkSheet, SHEET, sheetsFor } from './links.js'
+import { keepLook } from './looks.js'
 import { classes, insert, outer, Page, setAttr, value, walk } from './markup.js'
+import { around, classesIn, classNamed, lasting, renamed } from './selector.js'
 import { addBlock, addRule, rulesOf, said as saidOf } from './style.js'
 import { namesIn } from './tokens.js'
 
@@ -27,7 +31,7 @@ export function pack(view, keys) {
     const mine = rulesOf(view, node.key)
     return Object.fromEntries(Object.entries(handed(all, view.el(node.parent.key), names)).filter(([name]) => !saidOf(mine, name)))
   })
-  const sizes = nodes.map((node) => view.box(node.key))
+  const sizes = nodes.map((node) => ownOf(view, node.key))
   return { board: board.name, file, html, rules, own, motion, handed: has, sizes, ...needs(board, file, html + JSON.stringify([rules, own, motion, has])) }
 }
 
@@ -36,7 +40,7 @@ export function pack(view, keys) {
 const isElement = (node) => node.type === 'element'
 // calls are the names to try for a class of an element: its own first, then with a number.
 const calls = ({ node, names }) => {
-  const own = names[0]?.replace(/-\d+$/, '') || slug(value(node, 'id') || kindOf(node))
+  const own = names[0]?.replace(/-\d+$/, '') || classNamed(slug(value(node, 'id') || kindOf(node)), node.tag)
   return (n) => [n > 1 ? `${own}-${n}` : own]
 }
 
@@ -99,14 +103,19 @@ export function unpack(draft, file, parentKey, index, said, { match = false } = 
     return insert(page.text, page.node(parentKey) ?? page.body, index, html)
   }
   const home = said.board === draft.board.name
-  if (home && said.file === file) return does(draft, file, into(said.html))
+  if (home && said.file === file) {
+    const keys = does(draft, file, into(ownIds(draft, file, said.html)))
+    const needs = said.handed.map((one) => Object.fromEntries(Object.entries(one).filter(([name]) => isLocal(said, name))))
+    keepLook(draft, file, { own: said.own, needs }, { keys })
+    return keys
+  }
   const packed = sent(said, file)
   if (home && /\sdata-component=/.test(packed.html)) linkSheet(draft, file, SHEET)
   const others = home ? [] : bring(draft, file, packed)
   const { html, rules, motion } = dressed(packed, new Host(draft, file, packed.html), { home, others: !home && !match && others, put: (text) => css.apply(draft.page(file).text, into(text)) })
   const keys = does(draft, file, into(html))
   for (const text of motion) addBlock(draft, file, () => text, null, [])
-  for (const { selector, wraps, decls } of rules) addRule(draft, file, selector, Object.fromEntries(decls.map((decl) => [decl.name, written(decl)])), null, wraps)
+  for (const { selector, wraps, decls } of rules) addRule(draft, file, selector, Object.fromEntries(decls.map((decl) => [decl.name, written(decl)])), null, wraps, { inTurn: true })
   return keys
 }
 

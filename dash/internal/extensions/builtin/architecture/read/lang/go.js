@@ -32,10 +32,10 @@ export function go(text, lines, out) {
     const from = block.index + block[0].indexOf('\n') + 1
     for (const one of block[1].matchAll(/^\t([A-Z]\w*)/gm)) out.name(lines.at(from + one.index), one[1])
   }
-  // Groups of gin and echo have a name, those of chi a block: r.Route("/orders", func(r chi.Router) { ... }).
+  // Groups of gin and echo have a name, those of chi and its like a block: r.Route("/orders", func(r chi.Router) { ... }).
   const groups = new Map()
   each(text, lines, /\b(\w+)\s*:?=\s*(\w+)\.(?:Group|PathPrefix)\(\s*"([^"\n]*)"/g, ([, name, over, prefix]) => groups.set(name, address(groups.get(over) ?? '', prefix)), /\.(?:Group|PathPrefix)\(/)
-  const openers = [...text.matchAll(/\.Route\(\s*"([^"\n]*)"\s*,\s*func\(/g)].map((one) => [lines.at(one.index), one[1]])
+  const openers = [...text.matchAll(/\.(?:Route|Group)\(\s*"([^"\n]*)"\s*,\s*func\(/g)].map((one) => [lines.at(one.index), one[1]])
   const at = under(text, openers)
   each(text, lines, /\b(\w+)\.(?:HandleFunc|Handle|Get|Post|Put|Patch|Delete|GET|POST|PUT|PATCH|DELETE)\(\s*"((?:[A-Z]+ )?\/[^"\n]*|)"\s*,/g, (match, line) => {
     const verb = /^\w+\.(\w+)/.exec(match[0])[1]

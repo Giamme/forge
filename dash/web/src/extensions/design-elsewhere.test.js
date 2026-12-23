@@ -1,14 +1,12 @@
 // A picture of a board in the extension that opens such files: a drawing in SVG Studio.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Assets } from '../../../internal/extensions/builtin/design/view/assets.js'
 import { fileOf } from '../../../internal/extensions/builtin/design/view/elsewhere.js'
 import { Inspector } from '../../../internal/extensions/builtin/design/view/inspector.js'
 import { menuOf } from '../../../internal/extensions/builtin/design/view/menu.js'
 import { nothing } from '../../../internal/extensions/kit/html.js'
 import { studioOf } from './drawn-frame.js'
 import { serveFiles } from './fake-bridge.js'
-
-vi.stubGlobal('IntersectionObserver', class { observe() {} }) // jsdom has none, and the assets make theirs at once
-const { Assets } = await import('../../../internal/extensions/builtin/design/view/assets.js')
 
 const HOME = '<img id="bell" src="../assets/two%20bells.svg" alt="" />\n    <img id="photo" src="../assets/shop.jpg" alt="" />\n    <img id="far" src="https://shop.example/a.svg" alt="" />\n    <img id="lost" src="../assets/lost.svg" alt="" />'
 const FILES = { 'shop/assets/two bells.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>', 'shop/assets/shop.jpg': { data: new Uint8Array([1]) } }
@@ -31,7 +29,6 @@ beforeEach(async () => {
 })
 afterEach(() => {
   document.body.replaceChildren()
-  vi.useRealTimers()
 })
 
 describe('a picture of the board', () => {
@@ -60,19 +57,18 @@ describe('a picture of the board', () => {
     expect(asked).toEqual(['assets/two bells.svg', 'assets/shop.jpg']) // once for each kind
   })
 
-  it('leaves that extension out once it is off', async () => {
-    vi.useFakeTimers({ toFake: ['performance'] })
+  it('leaves that extension out once the app says that it is off, and asks no sooner', async () => {
     on.pick(['bell'])
     paints = 0
     entries()
     await said()
     openers = []
-    expect(entries()).toHaveLength(1)
-    vi.advanceTimersByTime(20_000)
     entries()
     await said()
-    expect(entries()).toEqual([])
-    expect(paints).toBe(2)
+    expect([entries().length, asked.length]).toEqual([1, 1])
+    on.studio.elsewhere.changed()
+    await said()
+    expect([entries(), asked.length, paints]).toEqual([[], 2, 2])
   })
 
   it('has the way there in the right pane and among the assets too', async () => {
@@ -112,7 +108,6 @@ it('icons that do not load are asked for once in a while, not without end', asyn
   await said()
   expect(failed).toHaveBeenCalledTimes(1)
   vi.unstubAllGlobals()
-  vi.stubGlobal('IntersectionObserver', class { observe() {} })
 })
 
 it('the project’s own pictures and typefaces stand among the assets', async () => {

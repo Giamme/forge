@@ -855,7 +855,7 @@ export class Painter {
     const { uses, used } = atlas.once(`ends ${id}`, () => endsOf(atlas, id))
     ctx.font = font(colours, 11.5)
     ctx.fillStyle = colours.muted
-    ctx.fillText(cut(ctx, [many(part.lines, 'line'), used && `used by ${count(used)}`, uses && `uses ${count(uses)}`].filter(Boolean).join(' · '), width), x, y + row * 17 + 1)
+    ctx.fillText(cut(ctx, [part.unread ? 'not read' : many(part.lines, 'line'), used && `used by ${count(used)}`, uses && `uses ${count(uses)}`].filter(Boolean).join(' · '), width), x, y + row * 17 + 1)
   }
 
   // code writes the lines of a function under its name.
@@ -1217,7 +1217,7 @@ function filedFacts(part, mode, short) {
     const said = [fresh && `${count(fresh)} new`, gone && `${count(gone)} gone`, changed && `${count(changed)} changed`].filter(Boolean)
     if (said.length) return said.join(' · ')
   }
-  if (!part.most) return many(part.lines, 'line')
+  if (!part.most) return part.unread ? 'not read' : many(part.lines, 'line')
   const [what, n] = part.most
   return short ? many(n, ...THINGS[what]) : `${many(n, ...THINGS[what])} · ${many(part.lines, 'line')}`
 }

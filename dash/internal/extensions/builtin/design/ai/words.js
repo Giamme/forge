@@ -2,22 +2,36 @@
 // check finds. Each line begins with what to call the thing by in the next tool call.
 import { FOLDER } from '../doc/board.js'
 import { flowOf } from '../doc/box.js'
-import { componentsOf, copiesOf } from '../doc/components.js'
+import { componentsOf, copiesOf, nameIn } from '../doc/components.js'
 import { labelOf, linksOf, locksOf, nameOf, refOf } from '../doc/edit.js'
 import { facesSay, fontsOf, looseFonts } from '../doc/fonts.js'
+import { columnsOf, gridOf } from '../doc/grid.js'
 import { guidesOf } from '../doc/guides.js'
+import { componentOf, rootOf } from '../doc/home.js'
+import { ownOf, turnOf } from '../doc/lean.js'
 import { classes, decode, elements, isText, texts, value } from '../doc/markup.js'
 import { notesOf } from '../doc/notes.js'
 import { rulesOf, selectorOf } from '../doc/style.js'
 import { rawColors, tokensOf, usesOf } from '../doc/tokens.js'
+import { variantRules } from '../doc/variants.js'
+import { elsewhere } from '../doc/within.js'
 import { missing } from '../view/fonts.js'
 import { leadsTo } from '../view/frame.js'
+import { copySay, guiseSay, variantsSay } from './variants.js'
+import { pageSay, whenSay } from './widths.js'
 
 export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
 const round = Math.round
 const tidy = (text) => text.replace(/\s+/g, ' ').trim()
 export const quoted = (text, most = 60) => `"${clip(tidy(text), most)}"`
 export const count = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
+
+// lostSay tells what a copy said that has no place in the component name, which it became a copy of (doc/swap.js).
+const SORTS = { picture: 'a picture', field: 'a field', icon: 'an icon' }
+export function lostSay(name, lost) {
+  const said = [...new Set(lost.map(({ sort, said: html }) => (sort === 'words' ? quoted(decode(html.replace(/<[^>]*>/g, ''))) : SORTS[sort])))]
+  return said.length ? `${name} has no place for ${said.slice(0, 8).join(', ')}${said.length > 8 ? ` and ${said.length - 8} more` : ''}, so that is gone from there. undo takes it back.` : ''
+}
 
 const PIXELS = /^(-?[\d.]+)px$/
 const px = (value) => (PIXELS.test(value) ? String(round(parseFloat(value) * 10) / 10) : value)
@@ -29,10 +43,13 @@ const sides = (style, name) => {
 
 // ---- a frame
 
-// boxOf is an element's size and place on its frame.
+// boxOf is an element's size and place on its frame, before anything turns it.
 export function boxOf(view, key) {
-  const box = view.box(key)
-  return box ? `${round(box.width)}×${round(box.height)} at ${round(box.x)},${round(box.y)}` : 'not shown'
+  const box = ownOf(view, key)
+  if (!box) return 'not shown'
+  const own = turnOf(view.style(key))
+  const turned = own ? `, turned ${own}°` : box.turn ? `, turned ${round(box.turn)}° with what it is in` : ''
+  return `${round(box.width)}×${round(box.height)} at ${round(box.x)},${round(box.y)}${turned}`
 }
 
 // layoutOf says how an element lays out what it holds, in the words of CSS.
@@ -86,7 +103,10 @@ export function lineOf(view, node, { board = null, within = null } = {}) {
   const says = saysOf(page, node)
   if (says) words.push(says)
   const more = [boxOf(view, node.key)]
-  if (own) more.push(`a copy of the component ${own}`)
+  if (own) {
+    const as = componentOf(view.board, own) ? copySay(view.board, own, node) : ''
+    more.push(`a copy of the component ${own}${as ? ` (${as})` : ''}`)
+  }
   if (name && name !== own) more.push(`called ${quoted(name)}`)
   // What stands in a locked element is told so only where the line of that one does not come before.
   const locks = locksOf(node)
@@ -155,10 +175,16 @@ export function dressOf(view, node, { board = null } = {}) {
   const rules = rulesOf(view, node.key)
   for (const entry of rules) {
     const decls = entry.rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}${d.important ? ' !important' : ''}`)
+    const when = entry.inline ? '' : whenSay(entry.rule)
     if (entry.inline) lines.push(`  its style attribute { ${decls.join('; ')} }`)
-    else lines.push(`  ${entry.sheet.path ?? 'the page'}: ${tidy(selectorOf(entry.rule))} { ${clip(decls.join('; '), 600)} }${entry.count > 1 ? `, for ${entry.count} elements` : ''}`)
+    else lines.push(`  ${entry.sheet.path ?? 'the page'}${when ? `, ${when}` : ''}: ${tidy(selectorOf(entry.rule))} { ${clip(decls.join('; '), 600)} }${entry.count > 1 ? `, for ${entry.count} elements` : ''}`)
   }
   if (!rules.length) lines.push('  none of its own')
+  const away = elsewhere(view, node.key)
+  if (away.length) lines.push('', 'At other widths:', ...away.map(({ rule, sheet }) => `  ${sheet.path ?? 'the page'}, ${whenSay(rule)}: ${tidy(selectorOf(rule))} { ${clip(rule.items.filter((item) => item.kind === 'decl').map((d) => `${d.name}: ${d.value}`).join('; '), 600)} }`))
+  const own = nameIn(view.file)
+  const variants = own && rootOf(view.page) === node ? variantRules(view.board, own) : []
+  if (variants.length) lines.push('', 'The rules of its variants:', ...variants.map(({ guise, path, selector, text }) => `  ${guiseSay(guise)}: ${path ?? 'the page'}: ${tidy(selector)} { ${clip(text, 600)} }`))
   const style = view.style(node.key)
   const comes = LOOK.map((name) => [name, view.shows(node.key, name)]).filter(([name, to]) => to && !USUAL.test(to) && !(name === 'display' && to === 'block') && !(name === 'border' && /^0px/.test(to)))
   if (style) lines.push('', `It comes to: ${comes.map(([name, to]) => `${name}: ${clip(to, 160)}`).join('; ')}`)
@@ -167,20 +193,24 @@ export function dressOf(view, node, { board = null } = {}) {
 
 // ---- a board
 
-const KINDS = { color: 'colours', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', other: 'others' }
+const KINDS = { color: 'colours', gradient: 'gradients and pictures', font: 'typefaces', size: 'text sizes', weight: 'weights', line: 'line heights', space: 'spacing', radius: 'corners', shadow: 'shadows', length: 'lengths', number: 'numbers', time: 'times', other: 'others' }
 
 const HOW = `How to work on it:
 - Take colours, type, space and corners from the tokens, as var(--name). set_tokens adds what is missing.
 - Write plain HTML with real words, and dress it by class in css. No scripts, and nothing from the network.
 - An icon is <svg data-icon="truck"></svg>, by its name in Lucide: its lines are drawn for you.
-- What comes back on more than one screen is a component: make_component, then write with component.
+- What comes back on more than one screen is a component: make_component, then write with component. Its variants, such as a quiet button, are rules of its page: .button[data-kind="quiet"] { … }; write and change take variant.
 - Lay out with flex and grid, with gap: absolute positions only for what lies over something else.
 - After a change, look at the frame. When you are done, check says what is left to see to.`
 
-// guidesSay tells the guides of a frame, or nothing.
+// guidesSay tells what a frame has for things to stand on, its columns and its guides, or nothing.
 export function guidesSay(frame) {
   const said = Object.entries(guidesOf(frame)).filter(([, list]) => list.length)
-  return said.length ? `guides at ${said.map(([way, list]) => `${way} ${list.join(', ')}`).join(' and ')}` : ''
+  const all = columnsOf(frame)
+  return [
+    all.length && `${count(all.length, 'column')} of ${round(all[0].width)} px, ${gridOf(frame).gap} apart, from x ${round(all[0].x)} to ${round(all.at(-1).x + all.at(-1).width)}`,
+    said.length && `guides at ${said.map(([way, list]) => `${way} ${list.join(', ')}`).join(' and ')}`,
+  ].filter(Boolean).join(', ')
 }
 
 // fontsSay tells the typefaces a board brings, and the font files that no page can use yet.
@@ -217,18 +247,22 @@ export function overview(board, { open = false, library = null } = {}) {
   for (const frame of frames) {
     const page = board.page(frame.file)
     const to = page ? [...new Set(linksOf(page).map(({ address }) => leadsTo(board, frame, address)?.id).filter(Boolean))] : []
-    const same = frames.find((other) => other !== frame && other.file === frame.file)
+    const same = pageSay(board, frame)
     lines.push([
       `- ${frame.id} ${quoted(frame.title ?? frame.id)}: ${frame.width}×${frame.height} at ${frame.x},${frame.y}, ${frame.file}`,
       page ? '' : ', which is not there',
       board.start === frame ? ', where the prototype starts' : '',
-      same ? `, the same page as ${same.id}` : '',
+      same ? `, ${same}` : '',
       to.length ? `, leads to ${to.join(', ')}` : '',
       frame.note ? `. ${clip(tidy(String(frame.note)), 200)}` : '',
     ].join(''))
   }
   const components = componentsOf(board)
-  lines.push('', components.length ? `Components: ${components.map(({ name }) => `${name} (${count(copiesOf(board, name).length, 'copy', 'copies')})`).join(', ')}` : 'No components yet.')
+  const about = ({ name }) => {
+    const variants = variantsSay(board, name)
+    return `${count(copiesOf(board, name).length, 'copy', 'copies')}${variants ? `; variants: ${variants}` : ''}`
+  }
+  lines.push('', components.length ? `Components: ${components.map((one) => `${one.name} (${about(one)})`).join(', ')}` : 'No components yet.')
   const tokens = tokensOf(board)
   if (tokens.list.length) {
     lines.push(`Tokens, in ${tokens.path}${tokens.dark ? ', some with another value in the dark' : ''}:`)

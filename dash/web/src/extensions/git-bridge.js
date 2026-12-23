@@ -48,10 +48,23 @@ export function tinyRepo() {
       }
     }
   }
+  // commits makes many at once, on top of what is there, each of them with no more than it puts: [[files, about]].
+  // Two programs for each, as commit starts them, take seconds on a computer that has much to do.
+  const commits = (all) => {
+    const data = (text) => `data ${Buffer.byteLength(text)}\n${text}\n`
+    const from = git('for-each-ref', 'refs/heads/main') && 'from refs/heads/main^0\n'
+    const words = all.map(([files, about], i) => {
+      const put = Object.entries(files).map(([path, text]) => `M 100644 inline ${path}\n${data(text)}`)
+      return `commit refs/heads/main\ncommitter Tester <tester@example.test> ${1_790_000_000 + clock++ * 60} +0000\n${data(about)}${i ? '' : from}${put.join('')}\n`
+    })
+    execFileSync('git', ['fast-import', '--quiet', '--force'], { cwd: folder, input: words.join(''), stdio: ['pipe', 'pipe', 'pipe'] })
+    git('reset', '-q', '--hard', 'main')
+  }
   return {
     folder,
     git,
     write,
+    commits,
     commit: (files, about = 'A change') => {
       write(files)
       git('add', '-A')

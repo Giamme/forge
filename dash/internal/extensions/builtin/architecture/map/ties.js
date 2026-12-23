@@ -1,6 +1,5 @@
 // ties.js: what one function, class or type uses, and what uses it, by their own names, whether the other files are
 // open on the map or not: for the pane that tells of it, for a way through the code, and for an AI.
-import { isTest } from '../read/languages.js'
 
 // ownOf are the places of a thing and of all it holds.
 function ownOf(things, place) {
@@ -67,11 +66,12 @@ export function tiesOf(deep, one, id) {
     if (own.has(i)) return
     for (const use of one.uses[i]) if (use.own !== undefined && own.has(use.own)) add(all.used, `${path}#${thing.id}`, there(path, thing.id), use)
   })
-  const found = deep.found.get(path)
+  const everybody = deep.found.get(path)
+  const found = everybody?.of?.get(id) ?? everybody
   const tests = new Set()
   for (const i of own) {
     for (const use of found?.by.get(things[i].id) ?? []) {
-      if (isTest(use.path)) tests.add(use.path)
+      if (deep.isTest(use.path)) tests.add(use.path)
       else if (use.path !== path || !own.has(one.places.get(use.id))) add(all.used, `${use.path}#${use.id}`, () => ({ ...there(use.path, use.id)(), ...(use.through && { through: use.through }) }), use)
     }
   }
