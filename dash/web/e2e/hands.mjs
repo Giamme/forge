@@ -1,5 +1,5 @@
 // What a person's hands do, for the end-to-end passes: a press that lands where it should, and Tab through an
-// extension's page.
+// extension's page. And how a pass waits, and ends.
 
 // until asks until there is an answer: 6 seconds, unless it is given more.
 export const until = async (look, tries = 60) => {
@@ -10,6 +10,11 @@ export const until = async (look, tries = 60) => {
   }
   return null
 }
+
+// closing ends the browser, and waits a minute for it at most: one that left a program behind is never told to be closed,
+// since that program holds its output open. Nor does it keep the pass from its end, with soonOver.
+export const closing = (browser) => Promise.race([browser.close(), new Promise((done) => setTimeout(done, 60_000).unref())])
+export const soonOver = () => void setTimeout(() => process.exit(), 5_000).unref()
 
 // runFacts opens what a run's page says of the run itself, whatever task is picked: its facts in the Inspector, with the
 // sections that extensions add to them.
