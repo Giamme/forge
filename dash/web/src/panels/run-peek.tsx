@@ -14,6 +14,7 @@ import { RUN_STATES, runState, stripOf, taskLook } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { PieceSections } from '@/workbench/PieceSections'
 import { RunChain } from './chain-parts'
@@ -91,7 +92,7 @@ function TaskLine({ task, now, onOpen }: { task: Task; now: number; onOpen: () =
       <Lamp state={look.lamp} label={look.word} />
       <span className="min-w-0 truncate mono-code text-ink-strong">{task.id}</span>
       <span className={cn('min-w-0 flex-1 truncate text-right mono-meta', words.tone === 'stop' || words.quiet ? 'text-warn-ink' : 'text-muted-foreground')}>
-        {words.quiet ?? ([words.text, words.tasks?.map((t) => t.id).join(', ')].filter(Boolean).join(' '))}
+        {(words.quiet && upper(words.quiet)) ?? ([words.text, words.tasks?.map((t) => t.id).join(', ')].filter(Boolean).join(' '))}
       </span>
       {words.tone === 'live' && since && !words.quiet ? <span className="flex-none mono-meta text-muted-foreground">{duration(now - since)}</span> : null}
     </button>

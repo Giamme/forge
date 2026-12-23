@@ -66,8 +66,8 @@ export default function ReviewersPanel() {
         <span>
           {reviewed} {reviewed === 1 ? 'review' : 'reviews'}
         </span>
-        <span>{filtered ? 'counted with the filters of the Models panel' : 'every review forge knows'}</span>
-        {outcomes.error && <span>how passed work held up is not known: forge could not read its dataset</span>}
+        <span>{filtered ? 'Counted with the filters of the Models panel' : 'Every review forge knows'}</span>
+        {outcomes.error && <span>How passed work held up is not known: forge could not read its dataset</span>}
         <span className="flex-1" />
         <span className="-my-1">
           <GridColumnsMenu table={table} id="reviewers" />

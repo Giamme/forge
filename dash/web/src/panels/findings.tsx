@@ -114,7 +114,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
         <label className="flex items-center gap-1.5">
           <span className="label-small text-muted-foreground">Severity</span>
           <NativeSelect size="sm" value={filter.severity} onChange={(e) => setFilter({ ...filter, severity: e.target.value as FindingFilter['severity'] })}>
-            <NativeSelectOption value="all">all</NativeSelectOption>
+            <NativeSelectOption value="all">All</NativeSelectOption>
             {SEVERITIES.map((s) => (
               <NativeSelectOption key={s} value={s}>
                 {s}

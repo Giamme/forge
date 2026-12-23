@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { manageAddress, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { useAppStatus } from '@/lib/live'
+import { upper } from '@/lib/words'
 import { useAddress, useWorkbench } from '@/workbench/context'
 import { useApps, usePanels } from '@/workbench/registry'
 import { FromRepository } from './extension-from'
@@ -128,7 +129,7 @@ function Way({ href, icon, title, text }: { href: string; icon: IconName; title:
 
 // Row is one extension. The whole row goes to its page; its keys, on top of it, act here.
 function Row({ extension: e, href, readOnly }: { extension: Extension; href: string; readOnly: boolean }) {
-  const adds = addsLine(e)
+  const adds = upper(addsLine(e))
   return (
     <li className="relative flex items-start gap-3.5 border-b border-rule px-1.5 py-3 last:border-b-0 hover:bg-module-2">
       <ExtensionPlate extension={e} />

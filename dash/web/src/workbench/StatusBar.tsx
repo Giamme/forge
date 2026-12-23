@@ -212,7 +212,7 @@ function Freshness() {
   const now = useNow(5000)
   const at = data.updatedAt('runs')
   if (at === undefined || now - at < STALE) return null
-  return <span data-slot="freshness">read {ago(now - at)}</span>
+  return <span data-slot="freshness">Read {ago(now - at)}</span>
 }
 
 // Mismatches names the answers from forge that do not have the shape this app expects: a forge newer

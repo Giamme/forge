@@ -11,6 +11,7 @@ import { RUN_STATES, runState, stripOf } from '@/lib/status'
 import { nowText } from '@/lib/tasknow'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { upper } from '@/lib/words'
 import { useCommands } from '@/workbench/context'
 import { runHref } from '@/workbench/pages'
 import { AddressLink, More, ROW, Section } from './home-parts'
@@ -111,7 +112,7 @@ function Agent({ run, task }: { run: string; task: Task }) {
           {words.text}
           {words.detail && <span className="text-muted-foreground"> {words.detail}</span>}
         </span>
-        {words.quiet && <span className="flex-none label-small text-warn-ink">{words.quiet}</span>}
+        {words.quiet && <span className="flex-none label-small text-warn-ink">{upper(words.quiet)}</span>}
       </span>
       {words.code && <span className="truncate mono-code text-muted-foreground">{words.code}</span>}
     </AddressLink>

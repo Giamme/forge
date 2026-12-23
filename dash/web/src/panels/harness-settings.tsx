@@ -81,7 +81,7 @@ function HarnessRow({ found, readOnly }: { found: Found; readOnly: boolean }) {
       was="its own default"
     >
       <NativeSelect aria-label={`Model of a new ${found.id} session`} className={cn('max-w-[240px]', picked && 'font-mono')} value={picked} onChange={(event) => setModel(found.id, event.target.value)}>
-        <NativeSelectOption value="">its own default</NativeSelectOption>
+        <NativeSelectOption value="">Its own default</NativeSelectOption>
         {rows.map((row) => (
           <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
             {row.alias}

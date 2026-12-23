@@ -112,7 +112,7 @@ export function IndexBrowser({ extensions, readOnly, onClose, onInstalled }: { e
 const short = (commit: string) => commit.slice(0, 7)
 
 // standing says how the extension of this name that is installed stands to the index's.
-const standing = (entry: IndexEntry) => (entry.current ? 'installed' : entry.elsewhere ? 'installed from elsewhere' : 'installed, and the index has an update')
+const standing = (entry: IndexEntry) => (entry.current ? 'Installed' : entry.elsewhere ? 'Installed from elsewhere' : 'Installed, and the index has an update')
 
 const isExample = (entry: IndexEntry) => entry.tags?.includes('example') ?? false
 

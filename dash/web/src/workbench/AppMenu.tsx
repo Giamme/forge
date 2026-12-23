@@ -25,6 +25,7 @@ import { usePref } from '@/lib/prefs'
 import { askQuit } from '@/lib/quit'
 import { cn } from '@/lib/utils'
 import { SETUP_DONE_KEY } from '@/lib/setup'
+import { upper } from '@/lib/words'
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_SCROLLBACK,
@@ -94,7 +95,7 @@ export function ForgeAbout({ className }: { className?: string }) {
             {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
           </span>
           <span className="mono-code wrap-anywhere text-ink-2">{forge.root}</span>
-          {forge.source && FOUND_BY[forge.source] && <span className="mono-meta text-muted-foreground">{FOUND_BY[forge.source]}</span>}
+          {forge.source && FOUND_BY[forge.source] && <span className="mono-meta text-muted-foreground">{upper(FOUND_BY[forge.source])}</span>}
         </>
       )}
     </div>

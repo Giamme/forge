@@ -589,7 +589,7 @@ function TerminalsList({ store, filter }: { store: WorkbenchStore; filter: strin
             const own = { href, label: tile.title, current: tile.panel === focused, onOpen: () => store.focusTile(tile.panel) }
             if (tile.task) return <TaskRow key={tile.panel} {...own} {...tile.task} />
             const { name, about } = goneNames(tile.title, tile.launch)
-            return <SideRow key={tile.panel} {...own} label={name} about={about} lamp="off" lampLabel="gone" meta="gone" />
+            return <SideRow key={tile.panel} {...own} label={name} about={about} lamp="off" lampLabel="gone" meta="Gone" />
           })
         ) : (
           <Say>{filter ? 'No tile is named so.' : 'No tile yet.'}</Say>
@@ -738,7 +738,7 @@ function ExtensionViews({ store, filter }: { store: WorkbenchStore; filter: stri
   )
 }
 
-const EXT_STATE: Record<Extension['state'], string> = { on: 'on', off: 'off', consent: 'asks', changed: 'asks again', problems: 'problems', replaced: 'stands back' }
+const EXT_STATE: Record<Extension['state'], string> = { on: 'On', off: 'Off', consent: 'Asks', changed: 'Asks again', problems: 'Problems', replaced: 'Stands back' }
 
 function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: string }) {
   const list = useInstalledExtensions()
@@ -758,7 +758,7 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
       label={e.name}
       icon={lamp ? undefined : extensionIcon(e)}
       lamp={lamp}
-      meta={e.draft ? 'draft' : EXT_STATE[e.state]}
+      meta={e.draft ? 'Draft' : EXT_STATE[e.state]}
       alert={e.state === 'problems' || e.state === 'consent' || e.state === 'changed'}
       current={slug !== undefined && extensionBySlug(all, slug)?.key === e.key}
     />
@@ -770,7 +770,7 @@ function ExtensionManage({ store, filter }: { store: WorkbenchStore; filter: str
           row(e),
           ...workspaces
             .filter((w) => w.extension === e.name)
-            .map((w) => <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" meta="workspace" indent />),
+            .map((w) => <SideRow key={w.id} href={`#/workspaces/${w.id}`} label={w.name} icon="layout" meta="Workspace" indent />),
         ])}
         {!installed.length && <Say busy={!list}>{!list ? 'Reading the extensions.' : filter ? 'No extension is named so.' : 'None yet.'}</Say>}
       </SideGroup>

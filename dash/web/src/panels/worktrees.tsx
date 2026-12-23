@@ -149,7 +149,7 @@ export default function WorktreesPanel() {
           </Button>
         )}
         <span className="flex-1" />
-        {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">read {ago(now - answer.computed * 1000)}</span>}
+        {answer.computed !== undefined && <span className="mono-meta text-muted-foreground">Read {ago(now - answer.computed * 1000).replace(/^now$/, 'just now')}</span>}
         <GridColumnsMenu table={table} id="worktrees" />
         <Tip label="Read git and the run dirs again now">
           <Button variant="ghost" size="icon-sm" aria-label="Read the worktrees again" disabled={reading} onClick={() => void readAgain()}>

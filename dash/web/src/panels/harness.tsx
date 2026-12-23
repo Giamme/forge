@@ -121,7 +121,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           label={label[0].toUpperCase() + label.slice(1)}
           tone={ready ? 'warn' : undefined}
           title={`${found.id} ${ready && newest?.version ? newest.version : (found.version ?? '')}`.trim()}
-          meta={ready ? `installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'installed another way' : `installed with ${found.channel.name}`}
+          meta={ready ? `Installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'Installed another way' : `Installed with ${found.channel.name}`}
         />
         <Problem text={!found.version && found.broken} />
         {found.state === 'off-path' && (
@@ -167,7 +167,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           </KeyValue>
           <KeyValue name="Installed">
             <span className="text-body">
-              {found.channel.name}
+              {found.channel.id === 'other' ? 'Another way' : found.channel.name}
               {found.channel.package ? ` · ${found.channel.package}` : ''}
               {found.channel.moved_to ? ` (now ${found.channel.moved_to})` : ''}
             </span>

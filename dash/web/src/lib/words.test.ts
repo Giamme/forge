@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { listed, quoted, sentence, upper } from './words'
+import { begun, listed, quoted, sentence, upper } from './words'
 
 describe('upper', () => {
   it('begins a sentence', () => {
     expect(['', 'a', 'one of these'].map(upper)).toEqual(['', 'A', 'One of these'])
+  })
+})
+
+describe('begun', () => {
+  it('begins a phrase that stands by itself', () => {
+    expect(['quiet for 7 min', 'not installed', ''].map(begun)).toEqual(['Quiet for 7 min', 'Not installed', ''])
+  })
+
+  it('leaves a program and a file as they are typed', () => {
+    expect(['forge is missing', 'config.toml', 'gh'].map(begun)).toEqual(['forge is missing', 'config.toml', 'gh'])
   })
 })
 

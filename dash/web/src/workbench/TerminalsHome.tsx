@@ -123,7 +123,7 @@ function OpenOne({ store }: { store: WorkbenchStore }) {
                     onChange={(event) => setModels({ ...models, [found.id]: event.target.value })}
                     className="font-mono"
                   >
-                    <NativeSelectOption value="">its default model</NativeSelectOption>
+                    <NativeSelectOption value="">Its default model</NativeSelectOption>
                     {found.models.map((row) => (
                       <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
                         {row.alias}

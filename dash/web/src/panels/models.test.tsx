@@ -218,7 +218,7 @@ describe('Reviewers', () => {
     const s = row('Reviewers', 'sonnet')
     expect(within(s).getByText('2 shadow')).toBeInTheDocument()
     expect(within(s).getByText('50%')).toBeInTheDocument() // agreed with the primary
-    expect(screen.getByText('every review forge knows')).toBeInTheDocument()
+    expect(screen.getByText('Every review forge knows')).toBeInTheDocument()
   })
 
   it("counts with the Models panel's filters", async () => {
@@ -226,7 +226,7 @@ describe('Reviewers', () => {
     await renderPanel(<ReviewersPanel />, { routes, values })
     await screen.findByLabelText('Reviewers', { selector: 'table' })
     expect(screen.getByText('No review with a recorded model matches these filters.')).toBeInTheDocument()
-    expect(screen.getByText('counted with the filters of the Models panel')).toBeInTheDocument()
+    expect(screen.getByText('Counted with the filters of the Models panel')).toBeInTheDocument()
   })
 })
 

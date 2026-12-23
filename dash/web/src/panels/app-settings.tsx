@@ -30,6 +30,7 @@ import {
   type Shell,
 } from '@/lib/terminals'
 import { SETUP_DONE_KEY } from '@/lib/setup'
+import { upper } from '@/lib/words'
 import { DEFAULT_UI_SCALE, isMotion, isUIScale, MOTION_KEY, UI_SCALE_KEY, UI_SCALES, useTheme, type Motion, type UIScale } from '@/theme/theme'
 import { FOUND_BY } from '@/workbench/blockers'
 import { useCommands, useWorkbench } from '@/workbench/context'
@@ -380,18 +381,18 @@ function About() {
   return (
     <Group id="about">
       {forge && (
-        <Fact name="forge" path={forge.root} what="the path of forge" meta={forge.source ? FOUND_BY[forge.source] : undefined}>
+        <Fact name="forge" path={forge.root} what="the path of forge" meta={forge.source && upper(FOUND_BY[forge.source] ?? '')}>
           {forge.state === 'missing' ? 'Not found' : `forge ${forge.version}`}
           {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
         </Fact>
       )}
       {status && (
-        <Fact name="This app" path={status.state} what="the path of the app’s folder" meta="what it remembers: notes, commands, extensions’ data">
+        <Fact name="This app" path={status.state} what="the path of the app’s folder" meta="What it remembers: notes, commands, extensions’ data">
           forge-dash {status.version}
         </Fact>
       )}
       {status?.settings && (
-        <Fact name="Settings file" path={status.settings} what="the settings file’s path" meta="point at a setting to see its key in it; layouts.json beside it has your pages">
+        <Fact name="Settings file" path={status.settings} what="the settings file’s path" meta="Point at a setting to see its key in it. layouts.json beside it has your pages">
           prefs.json
         </Fact>
       )}

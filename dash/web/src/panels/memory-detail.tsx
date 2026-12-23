@@ -49,7 +49,7 @@ export function MemoryPeek({ project }: { project: ProjectRow }) {
                 <span>
                   {n} {n === 1 ? 'line' : 'lines'}
                 </span>
-                <span className="text-[12.5px] leading-[17px] text-muted-foreground">{kinds.map((category) => CATEGORY_HEAD[category].toLowerCase()).join(', ')}</span>
+                <span className="text-[12.5px] leading-[17px] text-muted-foreground">{kinds.map((category, i) => (i ? CATEGORY_HEAD[category].toLowerCase() : CATEGORY_HEAD[category])).join(', ')}</span>
               </span>
             </KeyValue>
           )

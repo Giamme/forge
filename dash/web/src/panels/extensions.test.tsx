@@ -90,7 +90,7 @@ describe('from the index', () => {
     expect(asks).toHaveTextContent('Ask you first, with its exact command, before: tag')
     expect(screen.getByText('Nothing: it shows its panels and nothing else')).toBeInTheDocument() // the other one
     expect(screen.getByText(/Giamme\/forge\/examples\/tagger at ccccccc · MIT/)).toBeInTheDocument()
-    expect(screen.getByText('installed')).toBeInTheDocument()
+    expect(screen.getByText('Installed')).toBeInTheDocument()
     expect(screen.queryByLabelText('Find in the index')).toBeNull() // two need no field to find one
     fireEvent.click(screen.getByRole('button', { name: 'Install…' }))
     await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ id: 'tagger' }]))
@@ -106,9 +106,9 @@ describe('from the index', () => {
       at,
       routes: { 'GET /app/extensions/index': index([listed('same', { current: true }), listed('older', {}), listed('mine', { elsewhere: true })]) },
     })
-    expect(await screen.findByText('installed')).toBeInTheDocument()
-    expect(screen.getByText('installed, and the index has an update')).toBeInTheDocument()
-    expect(screen.getByText('installed from elsewhere')).toBeInTheDocument()
+    expect(await screen.findByText('Installed')).toBeInTheDocument()
+    expect(screen.getByText('Installed, and the index has an update')).toBeInTheDocument()
+    expect(screen.getByText('Installed from elsewhere')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Go to older' }))
     expect(h.store.address().path).toEqual(['extensions', 'manage', 'older'])
   })

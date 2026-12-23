@@ -15,14 +15,19 @@ export const quoted = (title: string, most = 72): string => `“${title.length >
 // Programs are written as they are typed, at the start of a sentence too.
 const TYPED = new Set(['brew', 'claude', 'codex', 'forge', 'gh', 'git', 'node', 'npm', 'npx', 'pip', 'uv'])
 
+// begun is a phrase that stands by itself, such as a state at the end of a row: it begins with a capital, but for a
+// program, a file or a name of code, which are written as they are typed.
+export function begun(text: string): string {
+  const first = /^[a-z][a-z'’]*(?=[\s,;]|$)/.exec(text)?.[0]
+  return first && !TYPED.has(first.replace(/['’]s$/, '')) ? upper(text) : text
+}
+
 // sentence sets what a program said as a sentence: a capital first, a full stop last. What has its stop was written as
-// one and stays as it is. A program, a file or a name of code at the start is written as it is typed, and no stop follows
-// a path or an address at the end, which are there to be copied.
+// one and stays as it is, and no stop follows a path or an address at the end, which are there to be copied.
 export function sentence(text: string): string {
   const said = text.trim()
   if (/\.["'”’)]*$/.test(said)) return said
-  const first = /^[a-z][a-z'’]*(?=[\s,;]|$)/.exec(said)?.[0]
-  const line = first && !TYPED.has(first.replace(/['’]s$/, '')) ? upper(said) : said
+  const line = begun(said)
   return !line || /([!?…]|[\\/]\S*)$/.test(line) ? line : `${line}.`
 }
 
