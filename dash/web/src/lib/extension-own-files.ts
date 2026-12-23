@@ -5,9 +5,10 @@ import { api } from './api'
 import { useTopic } from './live'
 
 export interface OwnFiles {
-  id: string
+  id: string // what removeOwnFiles knows them by
   extension?: string // its key; none once the extension was removed
   name?: string
+  project?: string // the root of the project whose own extension it is
   files: number
   bytes: number
 }
@@ -17,7 +18,7 @@ export interface OwnFilesList {
   read_only: boolean
 }
 
-// removeOwnFiles deletes everything that the extension with this id keeps for itself.
+// removeOwnFiles deletes everything that one extension keeps for itself: the one with this id in the list.
 export function removeOwnFiles(id: string): Promise<OwnFilesList> {
   return api.post<OwnFilesList>('/app/extensions/own-files', { id })
 }
