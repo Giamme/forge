@@ -57,6 +57,7 @@ export default function WorktreesPanel() {
   // What can go by forge's rules, and what of it stays ticked: a row that is not shown is not removed.
   const can = useMemo(() => (view ? shown.filter((row) => view.removable(row)).map((row) => row.path) : NONE), [view, shown])
   const chosen = useMemo(() => ticked.filter((path) => can.includes(path)), [can, ticked])
+  const allTicked = chosen.length === can.length
   const toggle = useCallback((path: string) => setTicked((list) => (list.includes(path) ? list.filter((p) => p !== path) : [...list, path])), [setTicked])
   const columns = useMemo(
     () =>
@@ -143,8 +144,8 @@ export default function WorktreesPanel() {
           </label>
         )}
         {can.length > 0 && (
-          <Button size="sm" variant="outline" disabled={chosen.length === can.length} onClick={() => setTicked(can)}>
-            Tick all that can go
+          <Button size="sm" variant="outline" onClick={() => setTicked(allTicked ? NONE : can)}>
+            {allTicked ? 'Untick them all' : 'Tick all that can go'}
             <span className="mono-meta text-muted-foreground">{can.length}</span>
           </Button>
         )}

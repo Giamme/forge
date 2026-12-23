@@ -25,15 +25,18 @@ export const roomFor = ({ light = 'studio', strength = 1 }) => (light === 'night
 
 // sheet takes pictures of a scene, all on one canvas. tools is { painter, builder, pictures }, with all ready for the
 // scene. Each shot is { caption, view: { turn, lift, … } or the name of a camera, clip, time, fit }. fit are the objects
-// that fill a picture, of one shot or of all, only has just those shown, and names writes the objects' names beside them.
-export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, room = roomFor(scene.world) } = {}) {
+// that fill a picture, of one shot or of all, only has just those shown, names writes the objects' names beside them, and
+// clear leaves out what is behind them.
+export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'material', fit = null, only = false, names = false, width, height, grid = false, clear = false, room = roomFor(scene.world) } = {}) {
   const [, wide, high, across] = TILES.find(([most]) => shots.length <= most) ?? TILES.at(-1)
   const [w, h] = [width ?? wide, height ?? high]
   const rows = Math.ceil(shots.length / across)
   const canvas = Object.assign(document.createElement('canvas'), { width: w * Math.min(across, shots.length) + GAP * (Math.min(across, shots.length) - 1), height: h * rows + GAP * (rows - 1) })
   const paper = canvas.getContext('2d')
-  paper.fillStyle = room.ink
-  paper.fillRect(0, 0, canvas.width, canvas.height)
+  if (!clear) {
+    paper.fillStyle = room.ink
+    paper.fillRect(0, 0, canvas.width, canvas.height)
+  }
   const world = new World(builder, { patch: painter.patch, picture: (map) => pictures.texture(map) })
   const worn = { ...painter.colours }
   Object.assign(painter.colours, room)
@@ -47,7 +50,7 @@ export function sheet({ painter, builder, pictures }, scene, shots, { mode = 'ma
     shots.forEach((shot, i) => {
       world.pose(poseOf(scene, shot))
       const eye = new Eye(stateOf(world, shot, { points: points ?? world.pointsOf(there(world, shot.fit ?? fit)), shape: w / h, names }))
-      const picture = painter.picture(world, eye, { width: w, height: h, samples, grid })
+      const picture = painter.picture(world, eye, { width: w, height: h, samples, grid, clear })
       const [x, y] = [(i % across) * (w + GAP), Math.floor(i / across) * (h + GAP)]
       paper.drawImage(picture, x, y)
       paper.save()

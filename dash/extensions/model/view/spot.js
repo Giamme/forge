@@ -10,7 +10,8 @@ import { Eye } from './eye.js'
 // of one size, also when the view drew back a little for the last.
 const sizes = new WeakMap() // of a model, the last
 export function newSize({ stage, doc }) {
-  const wide = stage.eye.state.far / 3
+  if (stage.fresh) stage.bring()
+  const wide = stage.goal.far / 3
   const last = sizes.get(doc)
   if (last && last < wide * 1.3 && last > wide / 3.2) return last
   const ten = 10 ** Math.floor(Math.log10(wide))
@@ -34,6 +35,7 @@ export function pointed(stage, x, y) {
 // points (see pointed), taken where the one before it stands there already; without a spot it is where the view looks.
 export function standing(studio, object, spot = null) {
   const { stage, builder, doc } = studio
+  stage.bring()
   const box = boxAround(placed({ ...EMPTY, objects: [object] }, builder))
   const middle = stage.middle()
   if (isNothing(box)) return rounded(spot?.at ?? middle, 5)
@@ -49,15 +51,14 @@ export function standing(studio, object, spot = null) {
     at = spot.at.map((n, k) => (k === 1 ? n : even(n + (out[k] > 0 ? out[k] * -own.min[k] : out[k] * own.max[k]) * 1.05, stage.step)))
     if (!spot.out && !spot.taken) return rounded(at.map((n, k) => n - foot[k]), 5)
   }
-  stage.bring()
-  const eye = Eye.at(stage.eye.state)
-  const { target } = stage.eye.state
+  const { goal } = stage
+  const eye = Eye.at(goal)
   const things = placed(doc.scene, builder)
     .filter(({ made }) => made && !isNothing(made.box))
     .map((one) => ({ name: one.object.name, box: boxAround([one]) }))
   const { world } = stage
   // Beside what was let go of on a table is still the table, and after its edge the ground.
   const floorAt = spot?.taken ? (x, z) => world.under([x, at[1] + stage.step / 10, z]) ?? 0 : (x, z, floors) => (floors.size ? world.under([x, eye[1], z], floors) : null)
-  at = roomFor(own, at, things, { square: stage.step * 10, toward: [eye[0] - target[0], eye[2] - target[2]], floorAt })
+  at = roomFor(own, at, things, { square: stage.step * 10, toward: [eye[0] - goal.target[0], eye[2] - goal.target[2]], floorAt })
   return rounded(at.map((n, k) => n - foot[k]), 5)
 }

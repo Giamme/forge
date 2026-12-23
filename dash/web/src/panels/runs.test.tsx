@@ -303,6 +303,10 @@ describe('Selected run', () => {
     // Its tasks, each with what it does now, open it at that task.
     const tasks = within(screen.getByRole('region', { name: 'Tasks of this run' })).getAllByRole('button')
     expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*Merged/), expect.stringMatching(/^tests.*Thinks/)])
+    expect(tasks.map((b) => b.tabIndex)).toEqual([0, -1]) // one stop, and the arrow keys go through them
+    tasks[0].focus()
+    await userEvent.keyboard('{ArrowDown}')
+    expect(tasks[1]).toHaveFocus()
     await userEvent.click(tasks[1])
     expect(openRun).toHaveBeenLastCalledWith('k1', 'tasks', 'tests')
     await userEvent.click(screen.getByRole('button', { name: 'Open' }))

@@ -211,6 +211,14 @@ export const IN_PALETTE: [string, string][] = [
   ['Esc', 'Close the palette'],
 ]
 
+// IN_LIST are the keys of what is one stop of Tab (lib/one-stop.ts) and of the tables, for the keys sheet.
+export const IN_LIST: [string, string][] = [
+  ['↑ ↓', 'Go from row to row'],
+  ['Home End', 'Go to the first or the last'],
+  ['← →', 'Fold or open a group; in the heads of a table, go from column to column'],
+  ['Enter', 'Open what is picked'],
+]
+
 export function sameCommand(a: Command, b: Command): boolean {
   return JSON.stringify(a) === JSON.stringify(b)
 }
@@ -258,6 +266,12 @@ export function describe(chord: Chord, mac = isMac()): string {
   const key = KEY_NAMES[chord.code] ?? chord.code.replace(/^Key|^Digit/, '')
   if (mac) return `${chord.ctrl ? '⌘' : ''}${chord.alt ? '⌥' : ''}${chord.shift ? '⇧' : ''}${key}`
   return [chord.ctrl && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join(' ')
+}
+
+// written is a chord as an extension's page writes it, "Ctrl Shift G", in the way of describe: "⌘⇧G" on a Mac.
+export function written(keys: string, mac = isMac()): string {
+  if (!mac) return keys
+  return keys.replace(/\bCtrl /, '⌘').replace(/\bAlt /, '⌥').replace(/\bShift /, '⇧').replace(/\b(Delete|Del|Backspace)$/, '⌫')
 }
 
 // available says whether command works where the page is: a panel opens in a window of its own only

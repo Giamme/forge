@@ -641,7 +641,7 @@
     },
     "export": {
       "title": "Export a model",
-      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; or a .png. It lies beside the model, <name>.glb, unless you say another file.",
+      "description": "Writes a .glb with all objects, materials and movements, which browsers, game engines and other modellers open; an .stl for a 3D printer; a .png; or a .gif of a movement, or of one way round the model, for a README or a message. It lies beside the model, <name>.glb, unless you say another file.",
       "handler": "page",
       "changes": "document",
       "timeout": 300,
@@ -654,16 +654,24 @@
             "minLength": 1,
             "maxLength": 200
           },
-          "as": { "description": "glb when left out", "enum": ["glb", "stl", "png"] },
+          "as": { "description": "glb when left out", "enum": ["glb", "stl", "png", "gif"] },
           "file": {
             "type": "string",
             "description": "Another place: a .glb goes anywhere in the project, all else into the model’s folder",
             "minLength": 1,
             "maxLength": 300
           },
-          "view": { "type": "string", "description": "For a .png: the side, as look takes it; corner when left out", "minLength": 1, "maxLength": 100 },
-          "width": { "type": "integer", "description": "For a .png: pixels", "minimum": 64, "maximum": 4096 },
-          "height": { "type": "integer", "description": "For a .png: pixels", "minimum": 64, "maximum": 4096 }
+          "view": { "type": "string", "description": "For a .png or a .gif: the side, as look takes it; corner when left out", "minLength": 1, "maxLength": 100 },
+          "clip": {
+            "type": "string",
+            "description": "For a .gif: the movement. Left out: the first there is, or once round a model that has none",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "round": { "type": "boolean", "description": "For a .gif: once round the model, in place of a movement" },
+          "clear": { "type": "boolean", "description": "For a .png or a .gif: nothing behind the model. One that moves is then a .png too, since a .gif has hard edges" },
+          "width": { "type": "integer", "description": "For a .png or a .gif: pixels; a .gif has 480 when left out, and at most 1000", "minimum": 64, "maximum": 4096 },
+          "height": { "type": "integer", "description": "For a .png or a .gif: pixels", "minimum": 64, "maximum": 4096 }
         }
       }
     },

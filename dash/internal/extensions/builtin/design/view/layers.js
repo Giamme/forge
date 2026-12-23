@@ -195,13 +195,15 @@ export class Layers {
     return { frame, key, page, node: page.node(key), file: frame.file, view: canvas.viewOf(name) }
   }
 
-  pick({ id, add, range }) {
+  pick({ id, add, range, from }) {
     const { studio } = this
     const item = itemOf(id)
     if (add) studio.toggle(item)
     else if (range && studio.picked.length) {
       const ids = (this.find ? this.found() : this.rows()).map((row) => row.id)
-      const [a, b] = [ids.indexOf(idOf(studio.picked[0])), ids.indexOf(id)].sort((x, y) => x - y)
+      // It begins at the row that was picked last on its own, where that still shows.
+      const start = [from, idOf(studio.picked[0]), id].map((one) => ids.indexOf(one)).find((at) => at >= 0)
+      const [a, b] = [start, ids.indexOf(id)].sort((x, y) => x - y)
       const all = ids.slice(a, b + 1).map(itemOf).filter((one) => !!one.key === !!studio.picked[0].key)
       // Of a thing and what stands in it, the thing.
       const page = item.key && studio.board.page(studio.board.frame(item.frame).file)

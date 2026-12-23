@@ -282,12 +282,13 @@ const atFocus = (scope) =>
     return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) || (node.matches('table') && !!grid && shows(grid, '::after')) }
   }, scope)
 
-// walkRings presses Tab from where the focus is and fails for each stop that shows no ring: a keyboard user must see
-// where the focus is. It stops where the focus leaves `scope`, comes round, or enters a terminal, which keeps Tab.
-async function walkRings(where, scope, most) {
+// walkRings presses Tab, or another key, from where the focus is and fails for each stop that shows no ring: a keyboard
+// user must see where the focus is. It stops where the focus leaves `scope`, comes round, or enters a terminal, which
+// keeps Tab.
+async function walkRings(where, scope, most, key = 'Tab') {
   const seen = new Set()
   for (let i = 0; i < most; i++) {
-    await page.keyboard.press('Tab')
+    await page.keyboard.press(key)
     let stop = await atFocus(scope)
     if (!stop || seen.has(stop.name)) break
     if (!stop.visible) {
@@ -301,6 +302,7 @@ async function walkRings(where, scope, most) {
     unringed.add(stop.name)
     fail(`${where}: no focus ring on ${stop.name}`)
   }
+  return seen.size
 }
 
 // focusRings walks a panel, from its tab, or what stands in place of panels: the page of all workspaces.
@@ -325,10 +327,26 @@ async function focusRings(where) {
 }
 
 // frameRings walks what stands around the panels, from the top of the bar: the bar with the open area's tile, the
-// sidebar with the open item's row, the header and its tabs.
+// sidebar with the open item's row, the header and its tabs. The bar and the sidebar's list are one stop of Tab each, at
+// what is open, and the arrow keys go through them.
 async function frameRings(where) {
   await page.evaluate(() => document.querySelector('[data-slot=area-bar] a')?.focus())
   await walkRings(where, '[data-slot=area-bar], [data-slot=sidebar], [data-slot=page-header]', 80)
+  for (const [list, what] of [
+    ['[data-slot=area-bar]', 'the bar'],
+    ['[data-slot=sidebar] nav', "the sidebar's list"],
+  ]) {
+    const stops = await page.evaluate((list) => {
+      const keys = [...document.querySelectorAll(`${list} :is(a[href], button)`)].filter((key) => key.tabIndex === 0)
+      keys[0]?.focus()
+      return keys.map((key) => key.getAttribute('aria-label') || key.textContent.trim().slice(0, 40))
+    }, list)
+    if (stops.length !== 1) fail(`${where}: Tab stops ${stops.length} times in ${what}, not once: ${stops.join(', ')}`)
+    await page.keyboard.press('Home')
+    const rows = await walkRings(`${where}, ${what}`, list, 60, 'ArrowDown')
+    if (rows < 3) fail(`${where}: the arrow keys do not go through ${what} (${rows + 1} rows)`)
+    else step(`${what} is one stop of Tab, at ${stops[0]}, and the arrow keys go through its ${rows + 1} rows`)
+  }
 }
 
 // go shows an address, as a link or the palette would: the page follows the location's hash.

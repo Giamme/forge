@@ -180,20 +180,24 @@ async function bytes(studio, kind) {
   return glbOf(scene, studio.builder, { title, stamp: stampOf(text), pictures: await picturesOf(scene, (path) => studio.library.bytes(path)) })
 }
 
-// exportInto writes the model as a .glb beside its scene, for whatever uses it.
+// intoProject writes a file that was made of a model beside its scene, for whatever uses it.
+export async function intoProject(studio, doc, name, data) {
+  studio.must()
+  const path = `${doc.folder}/${name}`
+  await studio.act((on) => putFile(on, path, data, YOU, `Export ${name}`))
+  studio.say(`${name} is in the project`, `${path}, ${sized(data.length)}`)
+  return path
+}
+
 export async function exportInto(studio) {
   studio.must()
   const { doc } = studio
-  const path = `${doc.folder}/${doc.name}.glb`
-  const made = await bytes(studio, 'glb')
-  await studio.act((on) => putFile(on, path, made, YOU, `Export ${doc.name}.glb`))
-  studio.say(`${doc.name}.glb is in the project`, `${path}, ${sized(made.length)}`)
-  return path
+  return intoProject(studio, doc, `${doc.name}.glb`, await bytes(studio, 'glb'))
 }
 
 // give saves a file among the person's downloads. The app lets a page do that for some seconds after a press: where the
 // file took longer to make, a line over the view says that it is ready, and the press on its key saves it.
-async function give(studio, file) {
+export async function give(studio, file) {
   try {
     await studio.bridge.ui.save(file)
     studio.ready = null

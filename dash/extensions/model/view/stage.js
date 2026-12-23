@@ -18,8 +18,8 @@ import { World } from './world.js'
 
 const FLIGHT = 420 // ms a flight of the eye takes
 const EDGE = 8 // px that something has to be off the view's edge to be in it
-// Where there is no graphics card, for how many ms a picture may be drawn: above the first, what moves is drawn at half the
-// size, and above the second what is still gets no finer.
+// For how many ms a picture may be drawn: above the first, what moves is drawn at half the size, and above the second what
+// is still gets no finer.
 const SLUGGISH = 70
 const SLOW = 250
 
@@ -42,6 +42,7 @@ export class Stage {
     this.cost = 0 // ms that the last picture took, which shows in the frames right after it: `after` is how many more
     this.after = 0
     this.done = 0 // pictures in the mean that shows
+    this.rests = false // whether the painter has other work, and the view stands still
     this.kept = new Map() // how each model was looked at last
     this.width = this.height = 0
     this.scale = 1 // how much smaller than its own px the app draws the page, where the browser does not say so
@@ -110,7 +111,9 @@ export class Stage {
     this.through = null
     this.flight = null
     this.slow = false // whether the model is too much to draw it whole while it moves
-    this.heavy = false // and to draw it ever finer
+    this.late = 0 // how many pictures in a row were late, on a graphics card
+    this.heavy = false // whether the model is too much to draw it ever finer
+    this.first = true // whether the card has not been given all of it yet
     this.pictures?.forget()
     const kept = this.kept.get(doc.folder)
     this.eye.state = kept ?? START
@@ -181,6 +184,12 @@ export class Stage {
     this.frame = requestAnimationFrame((now) => this.tick(now))
   }
 
+  // rest has the view stand still while the painter has other work.
+  rest(on) {
+    this.rests = on
+    if (!on) this.wake()
+  }
+
   get shows() {
     const { studio } = this
     return studio.place === 'edit' && !!studio.doc && !this.lost && this.width > 0 && this.height > 0
@@ -190,7 +199,7 @@ export class Stage {
     const took = now - this.last
     this.last = now
     this.frame = 0
-    if (!this.shows) return
+    if (!this.shows || this.rests) return
     const { studio, painter } = this
     if (this.flight) this.fly(now)
     if (studio.playing) {
@@ -214,21 +223,27 @@ export class Stage {
         this.draw()
         this.calm = now
       } else {
-        if (painter.soft && this.done > 1 && took > SLOW) this.heavy = true
+        if (this.done > 1 && (painter.soft ? took : painter.pace.each) > SLOW) this.heavy = true
         if (this.heavy || this.done >= most) return
-        this.done = painter.settle(this.world, this.eye, this.options(), painter.soft ? 1 : 10, most)
+        this.done = painter.settle(this.world, this.eye, this.options(), 10, most)
         if (this.done >= most) return
       }
     }
     this.frame ||= requestAnimationFrame((next) => this.tick(next))
   }
 
-  // judge finds out what a machine without a graphics card can do: the first number too many says so, and three good ones
-  // that it is quick enough.
+  // judge finds out what the machine can do. Without a graphics card the first number too many says so, and three good ones
+  // that it is quick enough. With one it is three too many in a row: once, the page may have been at something else.
   judge(took) {
     this.after--
     this.cost = Math.max(this.cost, took)
     if (this.small) return
+    if (!this.painter.soft) {
+      this.late = took > SLUGGISH ? this.late + 1 : 0
+      this.slow = this.late > 2
+      this.heavy = false // it finds out anew each time
+      return
+    }
     if (this.cost > SLUGGISH || !this.after) this.slow = this.cost > SLUGGISH
     if (this.cost > SLOW || !this.after) this.heavy = this.cost > SLOW
   }
@@ -258,19 +273,21 @@ export class Stage {
     painter?.size(this.width, this.height, this.ratio)
     this.bring()
     if (this.fresh && world.count().objects) {
-      const { names, from } = this.fresh
-      this.eye.state = this.fitted(names, { ...from })
+      this.eye.state = this.goal
       if (!this.studio.builder.waiting.size) {
         this.fresh = null
         this.tell()
       }
     }
     this.look()
-    // A picture that needs programs which are not made yet takes longer than the next one will.
+    // The first picture of a model takes longer than the next one will, and so does one that needs programs which are not
+    // made yet.
+    const { first } = this
+    if (world.count().objects && !this.studio.builder.waiting.size) this.first = false
     const programs = painter?.programs
     if (painter) painter.show(world, eye, { ...this.options(), small }, this.moved)
     else this.camera()
-    this.after = painter?.soft && painter.programs === programs ? 3 : 0
+    this.after = painter && !first && painter.programs === programs ? 3 : 0
     this.moved = false
     this.over.draw()
   }
@@ -299,6 +316,19 @@ export class Stage {
       return
     }
     this.eye.state = seenBy(matrix, filled(CAMERA, world.objectOf(through)), this.eye.state.far)
+  }
+
+  // goal is where the eye will be in a moment: where it flies to, or where all of a model that was just opened is seen.
+  get goal() {
+    const { fresh } = this
+    if (fresh && this.world.count().objects) return this.fitted(fresh.names, { ...fresh.from })
+    return this.flight?.to ?? this.eye.state
+  }
+
+  // stay has the view stay as the person has it, also when more comes that would fill it in another way.
+  stay() {
+    if (this.fresh) this.eye.state = this.goal
+    this.fresh = null
   }
 
   fitted(names, state = this.eye.state, margin = names ? 0.3 : 0.16) {
@@ -419,7 +449,7 @@ export class Stage {
 
   // told is how the view stands, for the AI: it can look from there too.
   get told() {
-    const { target, turn, lift, far, fov, flat } = this.flight?.to ?? this.eye.state
+    const { target, turn, lift, far, fov, flat } = this.goal
     const short = (n) => Math.round(n * 1000) / 1000
     return { target: target.map(short), turn: short(turn), lift: short(lift), far: short(far), fov, flat, name: nearestView({ turn, lift }), through: this.through }
   }
@@ -485,7 +515,7 @@ export class Stage {
     this.bring()
     const box = this.world.boxOf(names)
     if (isNothing(box) || !this.shows) return
-    const state = this.flight?.to ?? this.eye.state
+    const state = this.goal
     const whole = this.fitted(names, state, 0.3)
     if (whole.far < state.far * 0.06) return this.go(whole)
     const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => box.min.map((n, k) => ((i >> k) & 1 ? box.max[k] : n)))
@@ -503,12 +533,12 @@ export class Stage {
 
   // step is what things are moved by when they snap: a tenth of the grid's finest square.
   get step() {
-    return 10 ** Math.floor(Math.log10(Math.max(this.eye.state.far, 1e-4) / 7)) / 10
+    return 10 ** Math.floor(Math.log10(Math.max(this.goal.far, 1e-4) / 7)) / 10
   }
 
   // middle is a good place for something new: where the view looks, on the ground, or on what is there.
   middle() {
-    const { target } = this.eye.state
+    const { target } = this.goal
     return [target[0], 0, target[2]].map((n) => Math.round(n / (this.step * 10)) * this.step * 10)
   }
 

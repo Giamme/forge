@@ -1,7 +1,7 @@
 // Agent editor (H4, #343, board 17 centre): the agent picked in Agents, or a new one. Its name, what it
 // is for, the roles it works as, its skills (each with what it is for and the harnesses here that load it) and
 // how it loads them (only its own, or its own and the harness's; and on a harness that cannot hide its own
-// skills, refuse or run with both), the instructions put at the top of each attempt, and where it is kept. Save replaces the agent with exactly these fields
+// skills, refuse or run with both), the instructions put at the top of each try, and where it is kept. Save replaces the agent with exactly these fields
 // (`forge agents create NAME --force`, as forge-ui saves one); Delete removes it. Each asks first.
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Banner } from '@/components/banner'
@@ -354,7 +354,7 @@ function Editor({
               </Field>
             )}
           </div>
-          <Field label="Instructions, put at the top of each attempt" htmlFor="agent-instructions" error={check.errors.instructions} className="min-h-48 flex-1">
+          <Field label="Instructions, put at the top of each try" htmlFor="agent-instructions" error={check.errors.instructions} className="min-h-48 flex-1">
             <textarea
               id="agent-instructions"
               value={draft.instructions}

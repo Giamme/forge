@@ -16,6 +16,7 @@ import { extensionBySlug, manageAddress, useExtensions, useInstalledExtensions, 
 import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses'
 import { useKeysHome } from '@/lib/keys-home'
+import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
 import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
@@ -58,6 +59,11 @@ const isFolds = (value: unknown): value is Record<string, boolean> => !!value &&
 
 // scrolls keeps each area's scroll while the page lives.
 const scrolls = new Map<string, number>()
+
+// The rows and the heads of their groups are one stop of the Tab key.
+const HEAD = '[data-slot="side-head"]'
+const ROWS = `[data-slot="side-row"], ${HEAD}`
+const asOneStop = oneStop(ROWS)
 
 export function Sidebar() {
   const store = useWorkbench()
@@ -110,17 +116,22 @@ export function Sidebar() {
   }
   const title = AREA_BY_ID[area].title
 
+  // The arrow keys go through the list as through a tree: Left goes from a row to the head of its group and folds it,
+  // Right opens it.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="side-row"]')]
-    const index = rows.indexOf(document.activeElement as HTMLElement)
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    if (arrowsGo(event, ROWS)) return
+    if (plain(event) && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const at = document.activeElement
+      const head = at?.closest('[data-slot="side-group"]')?.querySelector<HTMLElement>(HEAD)
+      if (!head) return
       event.preventDefault()
-      const next = index < 0 ? 0 : index + (event.key === 'ArrowDown' ? 1 : -1)
-      rows[Math.max(0, Math.min(rows.length - 1, next))]?.focus()
+      if (at !== head) {
+        if (event.key === 'ArrowLeft') head.focus()
+      } else if ((head.getAttribute('aria-expanded') === 'true') === (event.key === 'ArrowLeft')) head.click()
       return
     }
     // Typing a letter goes to the filter.
-    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && document.activeElement !== field.current && /\S/.test(event.key)) {
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && event.currentTarget.contains(event.target as Node) && /\S/.test(event.key)) {
       field.current?.focus()
     }
   }
@@ -185,7 +196,7 @@ export function Sidebar() {
         onScroll={(event) => scrolls.set(area, event.currentTarget.scrollTop)}
         onKeyDown={onKeyDown}
       >
-        <nav aria-label={`${title}: items`}>
+        <nav ref={asOneStop} aria-label={`${title}: items`}>
           <AreaList area={area} store={store} filter={filter.trim().toLowerCase()} />
         </nav>
       </div>
@@ -325,6 +336,7 @@ export function SideGroup({ id, title, children, count }: { id: string; title: s
     <div role="group" aria-label={title} data-slot="side-group">
       <button
         type="button"
+        data-slot="side-head"
         aria-expanded={!folded}
         onClick={() => setFolds({ ...folds, [id]: !folded })}
         className="flex w-full cursor-pointer items-center gap-1 border-0 bg-transparent px-2 pt-3 pb-1 text-left label-small text-muted-foreground hover:text-ink"

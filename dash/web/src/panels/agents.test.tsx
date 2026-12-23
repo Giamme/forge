@@ -156,7 +156,7 @@ describe('Agent editor', () => {
     fireEvent.change(screen.getByLabelText('Skills'), { target: { value: 'debug' } })
     fireEvent.click(within(screen.getByRole('listbox', { name: 'Skills to add' })).getByText('systematic-debugging'))
     expect(screen.getByRole('button', { name: 'Remove systematic-debugging' })).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Instructions, put at the top of each attempt'), { target: { value: 'Keep the bundle small.' } })
+    fireEvent.change(screen.getByLabelText('Instructions, put at the top of each try'), { target: { value: 'Keep the bundle small.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Make the agent frontend?')).toBeInTheDocument()

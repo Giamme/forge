@@ -43,6 +43,8 @@ import {
   WebGLRenderTarget,
   WebGLRenderer,
 } from '../vendor/three.js'
+import { Pace } from './pace.js'
+import { Programs } from './programs.js'
 import { HIGH, SKIES, WIDE, lampsOf, pictureOf } from './skies.js'
 
 export const SAMPLES = 96 // pictures whose mean is shown when all is still
@@ -267,6 +269,8 @@ export class Painter {
     this.uniforms = { skyShare: { value: 1 }, skyFrom: { value: new Vector3() } }
     this.skies = new Map()
     this.taken = 0
+    this.pace = new Pace(gl)
+    this.card = new Programs(this.renderer.info)
 
     this.rig = new Group()
     this.key = new DirectionalLight('#ffffff', 1)
@@ -583,7 +587,7 @@ export class Painter {
 
   // programs is how many the card has made for this painter so far.
   get programs() {
-    return this.renderer.info.programs.length
+    return this.card.made
   }
 
   // size has the picture of the page be so large, with so many dots for each px.
@@ -609,6 +613,7 @@ export class Painter {
     this.taken = 0
     this.shown = { of, camera, film, image: film.get('live').texture }
     this.finish(options)
+    this.card.keep()
   }
 
   // finish puts the picture of the page on its canvas.
@@ -621,24 +626,30 @@ export class Painter {
   mark(world, options) {
     if (!this.shown || this.last !== world) return false
     this.finish(options, true)
+    this.card.keep()
     return true
   }
 
-  // settle adds pictures to the mean for about `budget` milliseconds and shows it once there are enough. It gives how
-  // many there are: at SAMPLES it is done.
+  // settle adds pictures to the mean, as many as the card has time for in a frame, and shows it once there are enough. It
+  // gives how many there are: at SAMPLES it is done. budget is for how many milliseconds it may keep the page from all else.
   settle(world, eye, options = {}, budget = 12, most = SAMPLES) {
-    const { film } = this
+    const { film, pace, soft, taken } = this
+    if (!taken) pace.begin()
+    else if (!pace.ready()) return taken
     const of = this.ready(world, { grid: options.grid, eye: eye.state })
     const camera = eye.frame(film.width / film.height, world.boxOf())
     const end = performance.now() + budget
+    const last = Math.min(most, taken + (soft ? 1 : pace.many))
     do {
       this.add(of, camera, film, this.taken++)
-    } while (this.taken < most && performance.now() < end)
+    } while (this.taken < last && performance.now() < end)
     if (this.taken >= Math.min(most, 12)) {
       const again = this.shown?.film === film
       this.shown = { of, camera, film, image: this.meanOf(film, this.taken - 1).texture }
       this.finish(options, again)
     }
+    if (!soft && this.taken < most) pace.ask(this.taken - taken)
+    this.card.keep()
     return this.taken
   }
 
@@ -651,19 +662,38 @@ export class Painter {
     this.draw(this.mean, this.meanOf(film, n), { past: this.meanOf(film, n + 1).texture, now: film.get('one').texture, share: 1 / (n + 1) })
   }
 
-  // warming is all that a card has to make before its first picture, in steps, so that the page can answer between them. A
-  // browser that can makes the programs beside the page.
+  // prepared has the programs of a world's looks made before its first picture. A browser that can makes them beside the
+  // page, which answers meanwhile.
+  async prepared(world, eye, options) {
+    this.ready(world, options)
+    // three.js makes them for what does not show, too.
+    const unseen = [this.ground, this.floor, this.grid].filter((one) => !one.visible)
+    for (const one of unseen) this.rig.remove(one)
+    this.renderer.compile(world.three, eye.frame(1.5, world.boxOf()))
+    for (const one of unseen) this.rig.add(one)
+    await this.card.ready()
+  }
+
+  // warming is all that a card has to make before its first picture, in steps, so that the page can answer between them.
   warming = (world, eye) => [
     () => this.ready(world),
-    () => this.renderer.compileAsync(world.three, eye.frame(1.5, world.boxOf())),
+    () => this.prepared(world, eye, { grid: true, eye: eye.state }),
     () => this.picture(world, eye, { width: 48, height: 32, samples: 1 }),
   ]
 
   // ---- pictures ----------------------------------------------------------------------------------------------
 
-  // picture takes a picture of a world as a canvas. clear leaves what is behind the scene see-through. within is for how
-  // many milliseconds it may draw: a slow machine then makes the mean of fewer.
-  picture(world, eye, { width = 960, height = 720, samples = this.soft ? 14 : 48, within = Infinity, ...options } = {}) {
+  // picture takes a picture of a world as a canvas.
+  picture(world, eye, options) {
+    const image = this.shoot(world, eye, options)
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height })
+    canvas.getContext('2d').putImageData(image, 0, 0)
+    return canvas
+  }
+
+  // shoot takes one as an ImageData. clear leaves what is behind the scene see-through. within is for how many milliseconds
+  // it may draw: a slow machine then makes the mean of fewer, and many says of how many it was.
+  shoot(world, eye, { width = 960, height = 720, samples = this.soft ? 14 : 48, within = Infinity, ...options } = {}) {
     const [w, h] = [Math.round(width), Math.round(height)]
     if (this.shots?.width !== w || this.shots.height !== h) {
       this.shots?.dispose()
@@ -673,19 +703,22 @@ export class Painter {
     const of = this.ready(world, { grid: options.grid, eye: eye.state, ground: options.ground })
     const camera = eye.frame(w / h, world.boxOf())
     let image
+    let n = 0
     if (samples > 1) {
       const end = performance.now() + within
-      let n = 0
       do this.add(of, camera, film, n++)
       while (n < samples && (within === Infinity || this.wait(film) < end))
       image = this.meanOf(film, n - 1).texture
     } else {
+      n = 1
       this.pass(of, camera, film.get('live'))
       image = film.get('live').texture
     }
     this.develop(of, camera, film, image, film.get('out'), { ...options, lines: options.lines ?? 2 })
+    this.many = n
     this.taken = 0
     this.last = null // the next picture in the page has to make its shadows anew
+    this.card.keep()
     return this.read(film.get('out'))
   }
 
@@ -704,10 +737,7 @@ export class Painter {
     const image = new ImageData(width, height)
     // A picture of a card has its lowest row first.
     for (let row = 0; row < height; row++) image.data.set(pixels.subarray((height - 1 - row) * width * 4, (height - row) * width * 4), row * width * 4)
-    const canvas = document.createElement('canvas')
-    Object.assign(canvas, { width, height })
-    canvas.getContext('2d').putImageData(image, 0, 0)
-    return canvas
+    return image
   }
 
   dispose() {

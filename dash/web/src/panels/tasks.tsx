@@ -103,8 +103,11 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
   const { lamp } = taskLook(task)
   const names = words.tasks?.map((t) => t.id).join(', ')
   const whole = [[words.text, names].filter(Boolean).join(' '), words.code, words.detail, words.quiet].filter(Boolean).join('. ')
+  // The command a task runs comes last, in the room that is left. With less than twelve letters of room it
+  // wraps out of sight, as the cell is one line high: a command cut to its first letters says nothing.
+  const withCommand = words.code && !words.quiet && 'h-5 flex-wrap overflow-hidden'
   return (
-    <span className="flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5" title={whole}>
+    <span className={cn('flex min-w-0 items-baseline gap-x-1.5 text-[13px] leading-5', withCommand)} title={whole}>
       <span className={cn('flex-none', lamp === 'red' ? 'text-alert-ink' : TONE[words.tone])}>{words.text}</span>{' '}
       {words.tasks && (
         <span className="min-w-0 truncate mono-code text-ink">
@@ -121,8 +124,8 @@ function StateCell({ task, all }: { task: Task; all?: readonly Task[] }) {
         <span className="min-w-0 truncate mono-meta text-warn-ink">{words.quiet}</span>
       ) : (
         <>
-          {words.code && <span className="min-w-0 truncate mono-code text-muted-foreground">{words.code}</span>}{' '}
-          {words.detail && <span className={cn('mono-meta text-muted-foreground', words.code ? 'flex-none' : 'min-w-0 truncate')}>{words.detail}</span>}
+          {words.detail && <span className={cn('mono-meta text-muted-foreground', words.code ? 'flex-none' : 'min-w-0 truncate')}>{words.detail}</span>}{' '}
+          {words.code && <span className="min-w-0 flex-[1_1_12ch] truncate mono-code text-muted-foreground">{words.code}</span>}
         </>
       )}
     </span>

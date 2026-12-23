@@ -4,6 +4,10 @@ An extension of forge's dashboard app for building 3D models, by hand and with y
 props, a logo as a sign. You put them together from shapes, give them materials and light, have them move, and take
 them out as a `.glb` that browsers, game engines and Blender open.
 
+<p align="center">
+  <img src="../../docs/media/model.webp" width="880" alt="Model with a small robot open: its parts on the left, the robot in the middle with the handles on the arm that is picked, the arm's place, turn and size on the right, and the keys of its wave below.">
+</p>
+
 - **A model is a file you can read.** `models/<name>/scene.json` says "a cylinder, 7.5 cm wide, red" and not a million
   numbers. A cylinder stays one: change its radius next week, see the change in a diff, take it back.
 - **You and your AI work on the same thing.** It has your means, in 25 tools. What it does shows before your eyes, in
@@ -26,11 +30,13 @@ bodies, cut one out of another, or have them run into one another like clay. Eac
 still move the hole. Copies in a row, round a circle or in a mirror stay one object.
 
 **Give it a look.** 44 ready materials, from walnut to neon: drag one onto a part. Change its colour, how rough it is,
-how clear, or lay a picture of the project over it. Six kinds of light all around, and lamps, spots and suns of your
-own. Hold still for a moment, and the shadows turn soft.
+how clear, or lay a picture over it: one of the project, or one that Imagine makes from your words, where that extension
+is on. Six kinds of light all around, and lamps, spots and suns of your own. Hold still for a moment, and the shadows
+turn soft.
 
 **Have it move.** Ten ready movements: nod, shake, sway, spin, bob, bounce, pulse, slide, orbit, arrive. Or set keys in
-the timeline, or record: move the time, move the part. A model can have many clips, each with a name.
+the timeline, or record: move the time, move the part. A model can have many clips, each with a name. On the first page
+it plays them while the pointer rests on its picture.
 
 **Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
 A 3D file comes in one piece. Take it apart, and each of its parts is an object that you can move, recolour or leave
@@ -43,6 +49,13 @@ materials and its movements, and writes nothing. "Make a model of it" makes one 
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
 millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
 `.glb` was written, the page says so.
+
+**Show it.** "Picture that moves" writes one turn of a movement, or once round the model, as a `.gif` for a README, a chat
+or a mail, or as a `.png` that moves with nothing behind the model. You see it play before you save it. This is one:
+
+<p align="center">
+  <img src="../../docs/media/model-robot.gif" width="400" alt="The robot leans its head to one side and waves.">
+</p>
 
 **In the rest of the app** a project's page shows its models, a run's page the models that it changed, before and
 after, and a message can take a picture of one along. From a run you open the change itself: what is new, what is gone,
@@ -64,6 +77,8 @@ what is another, in the view and line by line.
 | Ctrl E | export |
 | Ctrl Z | take the last step back, your AI's too |
 | ? | every key |
+
+On a Mac it is Cmd in place of Ctrl, and the page says so.
 
 ## Your AI
 
@@ -132,7 +147,8 @@ not read, the page shows the line where it stops, and goes back to the last text
 - It has no brush to sculpt with, and it does not move single corners of a mesh. Those are for Blender, which opens the
   `.glb`.
 - No bones and no skin that bends with them: groups turn about their joints, as a toy's do.
-- It makes no films. The `.glb` plays in a browser, in a game engine or in Blender, and that is where to film it.
+- Its films are short and silent: one turn of a movement, or once round the model. For a longer one, with cuts and sound,
+  open the `.glb` in Blender.
 - Of a 3D file it takes the bodies, their materials, the lights and cameras, and how the parts move. Bones, bodies that
   change their form, points and lines stay behind, and it says so. A file packed with Draco it does not read.
 - It does not make a mesh out of a photo, and no model guesses a shape: your AI builds it from parts, as you would.
@@ -148,7 +164,7 @@ below:
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
 | `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
 | `anim/` | Where everything is at a moment of a clip, and the ready movements |
-| `out/`, `in/` | `.glb` and `.stl`; files and drawings of others, the parts of a file (`apart.js`) and its movements (`moves.js`) |
+| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |
@@ -169,10 +185,12 @@ What holds it together:
 - **One mesh for everybody** (`build.js`). What you see is what the check measures and what the `.glb` holds.
 - **It draws when something is another**, and then not again. While something moves it draws plainly; when all is still
   it takes many pictures, each with the light from another part of the sky, and shows their mean (`painter.js`). What is
-  pointed at or picked is an outline over the picture that is there. A computer without a graphics card gets the same
-  view: `stage.js` sees that it is slow and draws what moves at half the size.
+  pointed at or picked is an outline over the picture that is there. The graphics card is asked for more pictures only once
+  it has drawn the last ones (`pace.js`), so a hand never waits for a heap of them. A slow one, or a computer that has
+  none, gets the same view: `stage.js` sees that it is slow and draws what moves at half the size.
 - **It is there at once.** The small pictures of the first page are kept (`album.js`), those of the starters for all
-  projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`).
+  projects. While you look at them, the graphics card makes ready what the first model needs (`warm` in `stage.js`). The
+  programs that it made for one picture stay for the next (`programs.js`), and it makes them beside the page where it can.
 - **Joining runs beside the page** (`worker.js`), so that a hand is never held up. Of several orders for one object only
   the last counts.
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were

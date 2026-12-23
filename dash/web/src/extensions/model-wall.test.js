@@ -21,7 +21,7 @@ async function walled(names, { problem, looks = {}, readOnly } = {}) {
   const studio = new Studio(lab.bridge, { readOnly, draw: () => wall.draw() })
   Object.assign(studio, { stage: { problem, changed() {} } })
   const el = document.getElementById('wall')
-  const wall = new Wall(studio, el, { of: ({ name }) => looks[name] ?? null }, { starters: [{ id: 'lamp', title: 'Desk lamp', src: null }], open: (one) => opened.push(one.path), menu: (_, one) => asked.push(one?.path ?? null) })
+  const wall = new Wall(studio, el, { of: ({ name }) => looks[name] ?? null }, { starters: [{ id: 'lamp', title: 'Desk lamp', src: null }], starter: async (id) => `the scene of ${id}`, open: (one) => opened.push(one.path), menu: (_, one) => asked.push(one?.path ?? null) })
   await studio.start(SHOP)
   studio.now()
   for (const one of names) wall.seen.add(`models/${one}`)
@@ -64,6 +64,21 @@ describe('the models by hand', () => {
     expect(opened).toHaveLength(1)
     hand(el.querySelector('h2'))
     expect(studio.marked.size).toBe(0)
+  })
+})
+
+describe('what moves on the first page', () => {
+  it('is a model whose picture says so, by its card, and every starter', async () => {
+    const { studio, wall, el } = await walled(['boat', 'lamp'], { looks: { boat: { src: 'data:,', clips: 2 }, lamp: { src: 'data:,', clips: 0 } } })
+    const [boat, lamp] = ['boat', 'lamp'].map((name) => el.querySelector(`#card-${name}`))
+    const found = wall.moving(boat.querySelector('b'))
+    expect(found).toMatchObject({ at: boat.querySelector('.shot'), key: `models/boat ${studio.library.model('models/boat').modified}` })
+    expect((await found.read()).objects.map((one) => one.name)).toEqual(['Cube'])
+    expect([wall.moving(lamp), wall.moving(el.querySelector('h2')), wall.moving(el.querySelector('.small .card')), wall.moving(null)]).toEqual([null, null, null, null])
+    const starter = el.querySelector('.starter[data-starter]')
+    expect(wall.moving(starter.querySelector('span'))).toMatchObject({ at: starter.querySelector('i'), key: 'lamp' })
+    expect(await wall.moving(starter).read()).toBe('the scene of lamp')
+    expect(wall.moving([...el.querySelectorAll('.starter')].find((one) => one.textContent === 'Empty'))).toBeNull()
   })
 })
 

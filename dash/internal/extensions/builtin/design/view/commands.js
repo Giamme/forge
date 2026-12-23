@@ -1,6 +1,6 @@
 // commands.js: what a person can do to what is picked, by a key, the menu under the right button, the
 // palette or a control: each command once, with the words, the key and when it is there.
-import { chord, steady, undoes } from '../~kit/controls.js'
+import { caps, chord, steady, undoes } from '../~kit/controls.js'
 import { union } from '../~kit/snap.js'
 import { contentHeight, flowOf, holderOf, isFree, setSizing, shift } from '../doc/box.js'
 import { copyFrame, copyFrames, copyOf, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked } from '../doc/edit.js'
@@ -235,7 +235,7 @@ const takeStyle = (studio) => {
   const { view, key } = studio.one
   const rules = rulesOf(view, key)
   worn = Object.fromEntries(STYLES.map((name) => [name, said(rules, name)?.value]).filter(([, to]) => to))
-  studio.bridge.ui.toast({ title: 'Its style is copied', description: 'Pick something and paste it with Ctrl Alt V.' })
+  studio.bridge.ui.toast({ title: 'Its style is copied', description: `Pick something and paste it with ${caps('Ctrl Alt V').join(' ')}.` })
 }
 
 // ---- the commands

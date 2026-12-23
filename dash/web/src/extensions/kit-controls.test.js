@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
+import { caps, chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -254,6 +254,14 @@ describe('a key press', () => {
     expect(chord(event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift ]')
     expect(chord(event('?', { shiftKey: true }))).toBe('?')
     expect(chord(event('Escape'))).toBe('Escape')
+  })
+  it('stands in a tip and in a list of keys as this computer’s keyboard has it', () => {
+    expect(caps('Ctrl Shift G', false)).toEqual(['Ctrl', 'Shift', 'G'])
+    expect(caps('Ctrl Alt Shift G', true)).toEqual(['⌘', '⌥', '⇧', 'G'])
+    expect(caps('Ctrl click', true)).toEqual(['⌘', 'click'])
+    expect(caps('F2', true)).toEqual(['F2'])
+    expect(caps('Ctrl Backspace', true)).toEqual(['⌘', '⌫'])
+    expect(caps('')).toEqual([])
   })
   it('is text in a field, and in what is written over', () => {
     const area = Object.assign(document.createElement('textarea'), {})

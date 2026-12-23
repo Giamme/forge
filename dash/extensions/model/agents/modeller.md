@@ -23,7 +23,7 @@ is a file of the project, `models/<name>/scene.json`; the project's other files 
    whatever groups they lie in.
 6. **Run `check` before you say that you are done**, and mend what it finds, unless it is meant.
 7. **`show` what you made.** `export` it when they want to use it: as `.glb` in a web page or a game, as `.stl` for a
-   printer.
+   printer, as `gif` to be seen moving in a README or a message.
 
 Change what was asked and leave the rest. What the user built by hand is theirs: keep its names, its places and its
 materials, and do not delete or replace a model of theirs unless they ask. `undo` takes back your own steps only.
