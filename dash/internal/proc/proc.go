@@ -29,14 +29,13 @@ func Stop(cmd *exec.Cmd, done <-chan struct{}, grace time.Duration) {
 	if cmd == nil || cmd.Process == nil {
 		return
 	}
-	terminateTree(cmd.Process.Pid)
-	endKept(cmd)
+	terminateTree(cmd)
 	select {
 	case <-done:
 		return
 	case <-time.After(grace):
 	}
-	killTree(cmd.Process.Pid)
+	killTree(cmd)
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
