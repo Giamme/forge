@@ -8,19 +8,20 @@ import { listen } from '../doc/text.js'
 import { Engine } from '../engine/engine.js'
 import { Sounds } from '../engine/sounds.js'
 import { VOICES, voiceById } from '../engine/voices.js'
+import { shown } from '../sound/job.js'
 import { record } from '../sound/record.js'
 import { Model } from './model.js'
 import { rested, soon } from './soon.js'
 import { Speaker } from './speaker.js'
 import { Tape } from './tape.js'
 import { changed } from './text.js'
-import { bytes, clock } from './words.js'
+import { bytes } from './words.js'
 
 export const YOU = 'You'
 const DRAFT = 'draft' // the id of what is written on the first page
 const MARKED = 2400 // ms that what an AI changed is marked
 const WRITES = 450 // ms after the last key that a line's sound is made
-const LONG = 1500 // ms of work that the app shows in its status bar
+const SAID = 6000 // ms that the bar under a script says which file was made
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -39,6 +40,7 @@ export class Studio {
     this.tape = new Tape({ tell: () => this.draw(), fail, audio })
     this.draft = { text: '', voice: VOICES[0].id } // what is written on the first page
     this.saving = null // {path, share, stop}: files that are being made
+    this.made = null // {name, size}: what was just made of the open script
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.drawSoon = soon(() => this.draw(), 80)
     this.wantSoon = rested(() => this.want(), WRITES)
@@ -149,7 +151,7 @@ export class Studio {
     this.doc?.flush().catch((error) => this.fail(error))
     this.speaker.stop()
     this.tape.stop()
-    Object.assign(this, { doc: null, reading: null, at: null, hands: null, seen: [] })
+    Object.assign(this, { doc: null, reading: null, at: null, hands: null, seen: [], made: null })
     this.picked.clear()
     this.marks.clear()
   }
@@ -421,29 +423,37 @@ export class Studio {
     if (this.saving) throw new Error('Another sound is being made: wait for it, or stop it')
     const stop = new AbortController()
     const mine = { path: how.path, share: 0, stop: () => stop.abort() }
-    this.saving = mine
+    const { went } = this
+    Object.assign(this, { saving: mine, made: null })
     this.draw()
-    const { jobs } = this.bridge
-    const job = wait(LONG).then(() => (this.saving === mine ? jobs.start({ title: 'Speak', text: `Making ${how.path.split('/').at(-1)}` }) : null)).catch(() => null) // another is at work: then this one is not shown
-    let told = 0
-    const on = (share) => {
-      mine.share = share
-      this.drawSoon()
-      if (Date.now() - told < 500) return
-      told = Date.now()
-      job.then((one) => one && jobs.progress({ id: one.id, done: share })).catch(() => {})
-    }
     try {
-      const made = await record(this.bridge.files, this.sounds, some, { ...how, on, signal: stop.signal })
-      const [size, length] = [made.reduce((n, one) => n + one.size, 0), made.reduce((n, one) => n + one.seconds, 0)]
-      this.say(made.length > 1 ? `${made.length} sounds are in the project` : `${made[0].path.split('/').at(-1)} is in the project`, `${clock(length)}, ${bytes(size)}`)
+      const made = await shown(this.bridge, `Making ${how.path.split('/').at(-1)}`, ({ on, signal }) => record(this.bridge.files, this.sounds, some, { ...how, on, signal }), {
+        stop,
+        on: (share) => {
+          mine.share = share
+          this.drawSoon()
+        },
+      })
+      const size = made.reduce((n, one) => n + one.size, 0)
+      const name = made.length > 1 ? `${made.length} sounds` : made[0].path.split('/').at(-1)
       await this.reload()
+      // The bar under the script says so where the person looks, and the app where they went on.
+      if (this.doc && went === this.went) this.sayMade({ name, size })
+      else this.say(`${name} ${made.length > 1 ? 'are' : 'is'} in the project`, bytes(size))
       return made
     } finally {
       this.saving = null
-      job.then((one) => one && jobs.end({ id: one.id })).catch(() => {})
       this.draw()
     }
+  }
+
+  sayMade(made) {
+    this.made = made
+    wait(SAID).then(() => {
+      if (this.made !== made) return
+      this.made = null
+      this.draw()
+    })
   }
 
   // attempt runs what a person asked for, and says what went wrong.

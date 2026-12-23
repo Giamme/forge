@@ -594,7 +594,7 @@ speak-wave > .heard {
   padding: 40px 32px 96px;
 }
 .paper[data-reading] > header {
-  padding: 0 0 20px;
+  padding: 0 1px 20px;
 }
 .paper[data-reading] .item {
   display: block;
@@ -680,10 +680,30 @@ speak-wave > .heard {
   min-width: 40px;
   font-variant-numeric: tabular-nums;
 }
-.saving {
+.saving,
+.made {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.made {
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--fd-ink-2);
+  animation: come var(--fd-motion-base, 160ms) var(--fd-ease-out, ease-out);
+}
+@keyframes come {
+  from {
+    opacity: 0;
+  }
+}
+.made > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.made > fd-icon {
+  color: var(--fd-lamp-green);
 }
 .saving > fd-progress {
   width: 96px;
@@ -714,14 +734,15 @@ speak-wave > .heard {
   flex: none;
 }
 .who-pop {
-  width: 340px;
+  width: 372px;
   max-height: calc(100vh - 24px);
   overflow: auto;
 }
 .who-pop > section + section {
   margin-top: 20px;
 }
-.people {
+.people,
+.people > div {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;

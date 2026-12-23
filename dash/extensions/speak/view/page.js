@@ -424,9 +424,9 @@ export class Page {
     const key = event.target.closest('.gutter')
     const ids = studio.picked.has(id) ? [...studio.picked] : [id]
     const { clientY: from } = event
+    key.setPointerCapture(event.pointerId) // a quick hand is off the key before it has moved far
     const moved = (next) => {
       if (!this.over && Math.abs(next.clientY - from) < FAR) return
-      if (!this.over) key.setPointerCapture(event.pointerId)
       const rest = [...this.el.querySelectorAll('.item')].filter((one) => !ids.includes(idOf(one)))
       const before = rest.find((one) => {
         const { top, height } = one.getBoundingClientRect()
@@ -441,9 +441,13 @@ export class Page {
       const { over } = this
       this.over = null
       if (!over) return
-      // The press that ends a drag is no press of the key.
-      key.addEventListener('click', (click) => click.stopImmediatePropagation(), { capture: true, once: true })
-      setTimeout(() => studio.draw())
+      // The press that ends a drag is no press of the key, where one comes of it.
+      const none = (click) => click.stopImmediatePropagation()
+      key.addEventListener('click', none, { capture: true })
+      setTimeout(() => {
+        key.removeEventListener('click', none, { capture: true })
+        studio.draw()
+      })
       if (type === 'pointerup') this.change('Move', (script) => carry(script, ids, over.before))
     }
     key.addEventListener('pointermove', moved)

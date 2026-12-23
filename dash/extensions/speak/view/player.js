@@ -1,7 +1,7 @@
 // player.js: the bar under a script: play and pause, where in the whole it is, how fast, and the key that makes files of it.
 import { html, nothing, render } from '../~kit/html.js'
 import { RATES } from './speaker.js'
-import { clock } from './words.js'
+import { bytes, clock } from './words.js'
 import './wave.js'
 
 const PARTS = 50 // of a second in a shape, as level.js cuts it
@@ -22,7 +22,7 @@ export class Player {
 
   bar() {
     const { studio } = this
-    const { speaker, saving, model } = studio
+    const { speaker, saving, made, model } = studio
     if (!model.ready) return html`<div class="player" data-wants>${model.getting()}</div>`
     const { runs } = speaker
     return html`<div class="player">
@@ -35,6 +35,7 @@ export class Player {
       <speak-wave class="whole" .shape=${this.shape()} role="slider" tabindex="0" aria-label="Where it is" aria-valuemin="0" aria-valuemax=${Math.round(this.length)} aria-valuenow=${Math.round(studio.where)} aria-valuetext=${`${clock(studio.where)} of ${clock(this.length)}`} @seek=${({ detail }) => studio.seek(detail.at * this.length)} @keydown=${this.keys}></speak-wave>
       <span class="time">${clock(this.length)}</span>
       <button type="button" class="fd-tool rate" data-tip="How fast you hear it" aria-label=${`How fast you hear it: ${speaker.rate} times`} aria-haspopup="menu" @click=${this.rates}>${speaker.rate}×</button>
+      ${made ? html`<span class="made" role="status"><fd-icon name="check" size="14"></fd-icon><span>${made.name}, ${bytes(made.size)}</span></span>` : nothing}
       ${studio.doc ? (saving ? this.saving(saving) : html`<button type="button" class="fd-key" ?disabled=${studio.readOnly} @click=${(event) => this.on.save(event.currentTarget)}><fd-icon name="download" size="14"></fd-icon>Save</button>`) : nothing}
     </div>`
   }

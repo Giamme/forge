@@ -42,8 +42,8 @@ export class Who {
     render(
       html`<section>
           <h3>Who says ${this.ids.length > 1 ? `these ${many(this.ids.length, 'line')}` : 'this line'}</h3>
-          <div class="people" role="radiogroup" aria-label="Who speaks">
-            ${people(script).map((name) => html`<button type="button" class="person" role="radio" aria-checked=${name === item.who} @click=${() => this.by(name)}>${sign(voiceOfName(script, name), 12)}${name}</button>`)}
+          <div class="people">
+            <div role="radiogroup" aria-label="Who speaks" @keydown=${this.arrows}>${people(script).map((name) => html`<button type="button" class="person" role="radio" aria-checked=${name === item.who} tabindex=${name === item.who ? 0 : -1} @click=${() => this.by(name)}>${sign(voiceOfName(script, name), 12)}${name}</button>`)}</div>
             <button type="button" class="person" @click=${() => this.by(someone(script))}><fd-icon name="user-plus" size="14"></fd-icon>Somebody else</button>
           </div>
         </section>
@@ -102,12 +102,14 @@ export class Who {
     if (event.key === 'Enter') event.target.blur()
   }
 
+  // arrows takes the next one of the people, or of the voices.
   arrows = (event) => {
-    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key]
     if (!by) return
     event.preventDefault()
-    const i = VOICES.indexOf(voiceOfName(this.studio.script, this.item.who))
-    this.voice(VOICES[(i + by + VOICES.length) % VOICES.length])
-    this.el.querySelector('.take[aria-checked="true"]').focus()
+    const all = [...event.currentTarget.querySelectorAll('[role="radio"]')]
+    const next = all[(all.findIndex((one) => one.ariaChecked === 'true') + by + all.length) % all.length]
+    next.click()
+    next.focus()
   }
 }

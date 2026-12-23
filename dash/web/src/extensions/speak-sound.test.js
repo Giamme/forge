@@ -1,11 +1,13 @@
 // Speak's sounds as numbers and files: their loudness, their files and the words that go with them.
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cues, srt, vtt } from '../../../extensions/speak/sound/captions.js'
 import { level, shape } from '../../../extensions/speak/sound/level.js'
 import { mix } from '../../../extensions/speak/sound/mix.js'
+import { shown } from '../../../extensions/speak/sound/job.js'
 import { file, finer } from '../../../extensions/speak/sound/ogg.js'
 import { record } from '../../../extensions/speak/sound/record.js'
 import { wav } from '../../../extensions/speak/sound/wav.js'
+import { speakWorld } from './speak-world.js'
 
 const RATE = 24000
 const tone = (seconds, { loud = 0.5, pitch = 220 } = {}) => Float32Array.from({ length: Math.round(seconds * RATE) }, (_, i) => loud * Math.sin((2 * Math.PI * pitch * i) / RATE))
@@ -150,5 +152,54 @@ describe('lines made into files', () => {
     await expect(record(project(), sounds, [line('a', 'x')], { path: 'a.ogg' })).rejects.toThrow('save it as .wav')
     await expect(record(project(), sounds, [], { path: 'a.wav' })).rejects.toThrow('nothing to say')
     await expect(record(project(), sounds, [line('a', 'x')], { path: 'a.wav', signal: AbortSignal.abort() })).rejects.toMatchObject({ kind: 'cancelled' })
+  })
+})
+
+describe('work that takes a while', () => {
+  let world
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+  beforeEach(() => {
+    vi.useFakeTimers()
+    world = speakWorld()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('shows in the app’s status bar, with how far it is, once it takes long', async () => {
+    const seen = []
+    const quick = shown(world.bridge, 'Quick', () => wait(1000).then(() => 'made'))
+    await vi.advanceTimersByTimeAsync(2000)
+    expect([await quick, world.jobs]).toEqual(['made', []])
+    const long = shown(world.bridge, 'Long', async ({ on }) => {
+      for (const share of [0.1, 0.5, 0.52, 0.9]) {
+        await wait(share === 0.52 ? 100 : 1000)
+        on(share)
+      }
+    }, { on: (share) => seen.push(share) })
+    await vi.advanceTimersByTimeAsync(2150)
+    expect(world.jobs).toEqual([{ text: 'Long', done: 0.5, over: false }]) // not told of every small step
+    await vi.advanceTimersByTimeAsync(1000)
+    await long
+    expect([seen, world.jobs[0].over]).toEqual([[0.1, 0.5, 0.52, 0.9], true])
+  })
+
+  it('is stopped there, and nothing else is', async () => {
+    const work = ({ signal }) => new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('stopped'))))
+    const long = shown(world.bridge, 'Long', work).catch((error) => error.message)
+    await vi.advanceTimersByTimeAsync(1600)
+    await world.emit('jobs.stop', { id: 7 })
+    expect(world.jobs[0].over).toBe(false)
+    await world.emit('jobs.stop', { id: 1 })
+    expect(await long).toBe('stopped')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(world.jobs[0].over).toBe(true)
+  })
+
+  it('is done all the same where the app shows another one', async () => {
+    world.bridge.jobs.start = async () => {
+      throw new Error('busy')
+    }
+    const long = shown(world.bridge, 'Long', ({ on }) => wait(3000).then(() => (on(1), 'made')))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await long).toBe('made')
   })
 })
