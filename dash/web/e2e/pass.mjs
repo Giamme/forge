@@ -472,8 +472,10 @@ try {
   // --- A confirm dialog: a handoff note, shown as the command it runs, then cancelled. ---
   step('opening a confirm dialog')
   await page.getByRole('tab', { name: 'Controls' }).click()
-  await page.getByRole('button', { name: 'Handoff', exact: true }).click()
-  await page.getByPlaceholder('What the next session should know').fill('A note from the end-to-end pass')
+  const noteField = page.getByPlaceholder('What the next session should know')
+  await page.getByText('Notes for the next session', { exact: true }).waitFor()
+  if (!(await noteField.isVisible())) await page.getByText('Notes for the next session', { exact: true }).click()
+  await noteField.fill('A note from the end-to-end pass')
   const addNote = page.getByRole('button', { name: 'Add note' })
   await addNote.click()
   const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog')).first()
@@ -734,7 +736,8 @@ try {
 
   // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
   step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')
-  await go(`#/runs/${picked.key}/changes`)
+  const diffAt = `#/runs/${picked.key}/changes${task ? `?task=${task}` : ''}`
+  await go(diffAt)
   const diffBox = '[data-slot=diff] [role=region]'
   await page.waitForSelector(diffBox, { timeout: 10_000 }).catch(() => fail('the diff did not show'))
   const scrolled = await page.evaluate((s) => {
@@ -744,10 +747,10 @@ try {
   }, diffBox)
   if (scrolled < 100) fail(`the diff scrolls no further than ${scrolled}`)
   const otherRun = runs.find((r) => r.key !== picked.key)
-  for (const away of [`#/runs/${picked.key}/tasks`, ...(otherRun ? [`#/runs/${otherRun.key}/changes`] : []), '#/home']) {
+  for (const away of [diffAt.replace('/changes', '/tasks'), ...(otherRun ? [`#/runs/${otherRun.key}/changes`] : []), '#/home']) {
     await pause(150) // the page hears that the diff was scrolled
     await go(away)
-    await go(`#/runs/${picked.key}/changes`)
+    await go(diffAt)
     const back = await page
       .waitForFunction(([s, top]) => Math.abs((document.querySelector(s)?.scrollTop ?? 0) - top) <= 1, [diffBox, scrolled], { timeout: 5000 })
       .then(() => true, () => false)

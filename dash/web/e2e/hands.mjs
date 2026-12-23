@@ -11,6 +11,13 @@ export const until = async (look, tries = 60) => {
   return null
 }
 
+// runFacts opens what a run's page says of the run itself, whatever task is picked: its facts in the Inspector, with the
+// sections that extensions add to them.
+export async function runFacts(page) {
+  await page.getByRole('tab', { name: 'Inspector', exact: true }).click()
+  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+}
+
 // steadyHands goes on when a press or a key is never answered: 5 seconds after it was sent.
 //
 // Chrome answers the one who drives it once the page that the press went to has taken it in. When that is an

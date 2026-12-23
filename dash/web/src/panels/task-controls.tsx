@@ -38,7 +38,7 @@ import {
   type Role,
 } from '@/lib/controls'
 import { diffURL } from '@/lib/diff'
-import { aboutTask } from '@/lib/extension-pieces'
+import { aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
@@ -54,6 +54,7 @@ import { atWork, capital, tryName } from '@/lib/transcript'
 import { ended } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
+import { PieceSections } from '@/workbench/PieceSections'
 import { usePlaced } from '@/workbench/use-pieces'
 import { Bank, Labelled, Note, SetField, Spec, Why } from './controls-parts'
 import { OneModel } from './one-model'
@@ -93,27 +94,30 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-// RunPage is the run itself: what was asked for, its numbers and what came of it.
+// RunPage is the run itself: what was asked for, its numbers and what came of it, and what extensions say of it.
 function RunPage({ run }: { run: RunDetail }) {
   const now = useNow(60_000) / 1000
   const totals = totalsOf(run, now)
   const more = beyondGoal(run)
   if (!run.tasks.length) return <Note>This run has no task yet: they come with its plan.</Note>
   return (
-    <div data-slot="details-run" className="flex flex-col gap-3 p-3">
-      {more && (
-        <Clamp lines={8} className="text-body">
-          <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
-        </Clamp>
-      )}
-      <RunStats totals={totals} />
-      <div>
-        <RunChain run={run} />
-        <RunVerdicts run={run} />
-        <FindingCounts totals={totals} />
-        <RunModels run={run} />
+    <div data-slot="details-run">
+      <div className="flex flex-col gap-3 p-3">
+        {more && (
+          <Clamp lines={8} className="text-body">
+            <Markdown text={more} className="gap-1.5 leading-[1.55] text-ink-2" />
+          </Clamp>
+        )}
+        <RunStats totals={totals} />
+        <div>
+          <RunChain run={run} />
+          <RunVerdicts run={run} />
+          <FindingCounts totals={totals} />
+          <RunModels run={run} />
+        </div>
+        <p className="m-0 mono-meta text-muted-foreground">Pick a task to see what happened to it.</p>
       </div>
-      <p className="m-0 mono-meta text-muted-foreground">Pick a task to see what happened to it.</p>
+      <PieceSections slot="run.sections" context={aboutRun(run)} />
     </div>
   )
 }
