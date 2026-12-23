@@ -962,6 +962,13 @@ try {
   await put('theme', 'dark')
   await page.keyboard.press('Escape')
   await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+
+  // A press is heard though the icon that it fell on has turned into another before it ends.
+  const tool = galleryFrame.getByRole('button', { name: 'Frame', exact: true })
+  await tool.evaluate((el) => el.addEventListener('click', () => (window.toolHeard = true), { once: true }))
+  await pressOn(page, tool, 1, () => tool.evaluate((el) => el.replaceChildren(...[...el.children].map((icon) => icon.cloneNode(true)))))
+  if (await galleryFrame.waitForFunction(() => window.toolHeard, null, { timeout: 5_000, polling: 100 }).then(() => true, () => false)) step('a press on a key is heard, though its icon turns into another meanwhile')
+  else fail('a press on a key was lost, as its icon turned into another before the mouse let go')
   await galleryFrame.click('h1')
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)

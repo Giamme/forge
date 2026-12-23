@@ -53,14 +53,14 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // over an extension's page went to that page, the app never heard of it, and the menu stayed open. So it is the
 // other way round: a press in an extension's page that had only just opened over the app went to the app, and so did
 // one that came right after the page was scrolled by its whole length on a slow computer (macOS CI). times is 2 for a
-// double press.
+// double press, and meanwhile is done while the button of the mouse is down.
 //
 // On a busy computer the browser still gives the app a press now and then that was the page's: the pointer was on a row,
 // and of the press only the way up came. So the page also says whether it heard the press, and one it never heard is
 // made again, as a person would. That is told, for the log.
 //
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
-export async function pressOn(page, target, times = 1) {
+export async function pressOn(page, target, times = 1, meanwhile = null) {
   for (let again = 0; again < 3; again++) {
     const on = await until(async () => {
       await target.hover({ timeout: 500 }).catch(() => {})
@@ -76,6 +76,7 @@ export async function pressOn(page, target, times = 1) {
     }, null, { timeout: 500 }).catch(() => null)
     for (let clickCount = 1; clickCount <= times; clickCount++) {
       await page.mouse.down({ clickCount })
+      await meanwhile?.()
       await page.mouse.up({ clickCount })
     }
     // A page that went away with the press heard it.
