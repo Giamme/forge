@@ -4,6 +4,7 @@ import { forge } from './~kit/forge-kit.js'
 import { html, render } from './~kit/html.js'
 import { Desk } from './hub/desk.js'
 import { keptOf } from './hub/kept.js'
+import { Looked } from './hub/looked.js'
 import { Pictures } from './hub/pictures.js'
 import { pullsOfRuns } from './hub/marks.js'
 import { openThreads } from './hub/talk.js'
@@ -27,9 +28,11 @@ const EVERY = { 'every minute': 60_000, 'every 5 minutes': 300_000 }
 
 const desk = new Desk(forge, { readOnly: hello.read_only, draw: () => draw() })
 const pictures = new Pictures(forge, desk, { on: hello.settings.pictures !== false })
-const page = new Page({ forge, desk, pictures, picker: new Picker($('picker')), names: null, review: $('review-panel'), kept: kept.page, draw: (after) => draw(after), keep: () => keepSoon() })
+const page = new Page({ forge, desk, pictures, picker: new Picker($('picker')), names: null, looked: new Looked(forge.store), review: $('review-panel'), kept: kept.page, draw: (after) => draw(after), keep: () => keepSoon() })
 page.names = new Names(page, $('names'))
 page.help = openHelp
+
+let visible = true
 
 // ---- drawing
 
@@ -75,10 +78,24 @@ function now() {
     if (page.reviewPanel.opened && item?.kind === 'pr') render(reviewBox(page, item), page.reviewPanel)
     // What is opened begins at its top.
     const at = shown ? `${shown.kind ?? shown.form} ${shown.number} ${desk.tab}` : 'home'
-    if (at !== last) for (const el of document.querySelectorAll('#pane, #reading, .board')) el.scrollTop = 0
+    if (at !== last) {
+      for (const el of document.querySelectorAll('#pane, #reading, .board')) el.scrollTop = 0
+      document.querySelector('.tabs > [aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      if (last) arrive($('pane'))
+    }
     last = at
+    looks(item)
   }
   tell()
+}
+
+// arrive has what was opened come in softly. The app says how long, which is no time at all for who wants less motion.
+const arrive = (el) => el.animate?.({ opacity: [0.35, 1] }, { duration: parseFloat(getComputedStyle(el).getPropertyValue('--fd-motion-base')) || 0, easing: 'ease-out' })
+
+// looks notes what the person has before them, so that what happens to it later is news.
+function looks(item) {
+  if (!item) page.looked.leave()
+  else if (visible && item.kind !== 'milestone' && desk.stateOf(item).whole && page.looked.look(item)) draw()
 }
 
 // ---- what the app shows of it: its tab, the keys in the page's header, the palette, what the chat is about
@@ -189,6 +206,12 @@ const KEYS = {
   t: () => desk.shown?.kind === 'pr' && desk.tab === 'changes' && page.pickFile(desk.changes(desk.item(), page.sha).files),
   n: () => page.turnTo(1),
   p: () => page.turnTo(-1),
+  v: () => desk.shown?.kind === 'pr' && desk.tab === 'changes' && page.seeNext(),
+  l: () => page.change('labels'),
+  a: () => page.change('people'),
+  m: () => page.change('milestone'),
+  q: () => page.change('reviewers'),
+  o: () => COMMANDS.browser.run(),
   r: () => desk.refresh(),
   c: () => COMMANDS.issue.when() && COMMANDS.issue.run(),
   h: () => page.open(null),
@@ -212,6 +235,14 @@ document.addEventListener('reference', (event) => page.followed(event))
 document.addEventListener('picture', ({ detail }) => page.visit(detail.address))
 
 // ---- the panes
+
+const SLIM = 640 // px of the reading pane, below which lines stand in one column
+new ResizeObserver(([{ contentRect }]) => {
+  const slim = contentRect.width > 0 && contentRect.width < SLIM
+  if (slim === !!page.slim) return
+  page.slim = slim
+  draw()
+}).observe($('pane'))
 
 const handle = document.querySelector('fd-handle')
 handle.value = kept.left
@@ -297,6 +328,7 @@ async function begin(project, context = null) {
     for (const [kind, own] of Object.entries(kept.orders ?? {})) Object.assign(desk.lists[kind] ?? {}, own)
     if (project && !context && kept.at?.project === project.id && kept.at.shown) desk.wanted = kept.at
     page.seen = (project && (await keptOf(forge.store, 'seen'))) || {}
+    await page.looked.begin(project)
     await start
     if (desk.wanted && !desk.shown && desk.repo) page.open(desk.wanted.shown, { back: false, tab: desk.wanted.tab })
     desk.wanted = null
@@ -330,7 +362,6 @@ forge.on('bus.message', async ({ topic, data }) => {
 // ---- news, while somebody looks
 
 let every = hello.settings.every
-let visible = true
 let behind = false // something was changed while nobody looked
 const anew = () => {
   behind = !visible

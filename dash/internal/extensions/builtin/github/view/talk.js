@@ -13,14 +13,18 @@ import { writer } from './write.js'
 const LONG = 40 // entries that show without asking
 
 export function talkPane(page, item) {
+  const { me } = page.desk
   const entries = talkOf(item)
   const all = entries.length <= LONG || page.on(`all ${item.kind} ${item.number}`)
   const shown = all ? entries : entries.slice(-LONG + 10)
   const again = () => page.desk.load(item, { again: true })
+  const since = page.looked.since(item)
+  const fresh = since ? shown.filter((entry) => entry.at > since && entry.who !== me) : []
   return html`<div class="talk">
+    ${shown.indexOf(fresh[0]) > 1 ? html`<button type="button" class="fd-key to-fresh" data-size="small" @click=${() => document.getElementById('fresh')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>${icon('arrow-down', 13)}${fresh.length} new since you looked</button>` : nothing}
     ${said(page, item, { id: `body-${item.number}`, who: item.author, at: item.created, body: item.body, likes: item.likes, mine: item.can?.write || item.mine, opening: true })}
     ${all ? earlier(page, item) : html`<button type="button" class="fd-key earlier" data-size="small" @click=${() => page.flag(`all ${item.kind} ${item.number}`, true)}>${icon('chevrons-up-down', 13)}Show the ${entries.length - shown.length} before</button>`}
-    ${repeat(shown, (entry, i) => `${entry.what} ${entry.id ?? entry.at} ${entry.say ?? i}`, (entry) => ENTRIES[entry.what](page, item, entry))}
+    ${repeat(shown, (entry, i) => `${entry.what} ${entry.id ?? entry.at} ${entry.say ?? i}`, (entry) => html`${entry === fresh[0] ? html`<div class="fresh" id="fresh" role="separator"><span>New since you looked</span></div>` : nothing}${ENTRIES[entry.what](page, item, entry)}`)}
     ${item.events === null ? wait([40, 56], 'Reading what happened') : nothing}
     ${item.lacks.threads ? trouble(item.lacks.threads, { title: 'What was said on its lines could not be read', again }) : item.lacks.events ? trouble(item.lacks.events, { title: 'What happened to it could not be read', again }) : nothing}
     ${item.kind === 'pr' ? mergeBox(page, item) : nothing}
@@ -44,12 +48,16 @@ function said(page, item, entry) {
   const editing = page.editing?.id === entry.id
   const ticks = entry.opening && entry.mine && !desk.readOnly && ((event) => page.act('body', { noun: item.kind, number: String(item.number), body: event.detail.text }))
   if (entry.hidden && !page.on(`hidden ${entry.id}`)) return html`<div class="event"><span>${icon('eye-off', 14)}</span><p>A comment of <b>${entry.who}</b> is hidden: ${entry.hidden}. <button type="button" class="words" @click=${() => page.flag(`hidden ${entry.id}`, true)}>Show it</button></p></div>`
+  const more = tool('ellipsis', 'More', (event) => sayMenu(page, item, entry, event.currentTarget), { size: 15 })
+  const words = html`${editing ? editor(page, item, entry) : entry.body.trim() ? prose(page, entry.body, { task: ticks || null }) : html`<p class="fd-caption">${entry.opening ? 'No description.' : 'No words.'}</p>`}
+    ${entry.likes?.length ? html`<div class="likes">${entry.likes.map(({ sign, n }) => html`<span>${sign} ${n}</span>`)}</div>` : nothing}`
+  // Who opened it, and when, stands over the page.
+  if (entry.opening) return html`<article class="opening" id=${`say-${entry.id}`} aria-label="The description">${words}${editing ? nothing : more}</article>`
   return html`<article class="say" id=${`say-${entry.id}`}>
     ${who(entry.who)}
-    <div class="card">
-      <header><b>${entry.who}</b><span>${entry.opening ? 'opened this' : 'said'} ${when(entry.at)}</span>${entry.edited ? html`<span>edited</span>` : nothing}${!entry.opening && entry.who === item.author ? html`<fd-badge>author</fd-badge>` : nothing}<span class="fd-spacer"></span>${tool('ellipsis', 'More', (event) => sayMenu(page, item, entry, event.currentTarget), { size: 15 })}</header>
-      ${editing ? editor(page, item, entry) : entry.body.trim() ? prose(page, entry.body, { task: ticks || null }) : html`<p class="fd-caption">${entry.opening ? 'No description.' : 'No words.'}</p>`}
-      ${entry.likes?.length ? html`<div class="likes">${entry.likes.map(({ sign, n }) => html`<span>${sign} ${n}</span>`)}</div>` : nothing}
+    <div>
+      <header><b>${entry.who}</b><span>${when(entry.at)}</span>${entry.edited ? html`<span>edited</span>` : nothing}${entry.who === item.author ? html`<fd-badge>author</fd-badge>` : nothing}<span class="fd-spacer"></span>${more}</header>
+      ${words}
     </div>
   </article>`
 }
@@ -113,11 +121,15 @@ const VERDICTS = { approved: ['circle-check', 'approved the changes', 'open'], c
 
 function reviewed(page, item, entry) {
   const [name, words, tone] = VERDICTS[entry.state] ?? VERDICTS.comment
-  return html`${line(name, html`<b>${entry.who}</b> ${words}${past(entry.at)}`, tone)}
-    ${entry.body.trim() || entry.threads.length ? html`<div class="review">
-      ${entry.body.trim() ? html`<div class="card">${prose(page, entry.body)}</div>` : nothing}
-      ${entry.threads.map((one) => thread(page, item, one))}
-    </div>` : nothing}`
+  if (!entry.body.trim() && !entry.threads.length) return line(name, html`<b>${entry.who}</b> ${words}${past(entry.at)}`, tone)
+  return html`<article class="say">
+    ${who(entry.who)}
+    <div>
+      <header><b>${entry.who}</b><span class="verdict" data-tone=${tone ?? nothing}>${icon(name, 14)}${words}</span><span>${when(entry.at)}</span></header>
+      ${entry.body.trim() ? prose(page, entry.body) : nothing}
+      ${entry.threads.length ? html`<div class="review">${entry.threads.map((one) => thread(page, item, one))}</div>` : nothing}
+    </div>
+  </article>`
 }
 
 // ---- a conversation on a line
@@ -164,7 +176,7 @@ const ENTRIES = {
   event: happened,
   commits: pushed,
   review: reviewed,
-  threads: (page, item, entry) => html`<div class="review">${entry.threads.map((one) => thread(page, item, one))}</div>`,
+  threads: (page, item, entry) => html`<div class="say"><span></span><div class="review">${entry.threads.map((one) => thread(page, item, one))}</div></div>`,
 }
 
 // ---- the answer

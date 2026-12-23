@@ -57,14 +57,14 @@ export function mergeBox(page, pull) {
   const number = String(pull.number)
   if (pull.state === 'merged') return after(page, pull)
   if (pull.state === 'closed') return nothing
-  if (!pull.threads || !pull.checks) return html`<div class="say"><span></span><div class="card">${wait([40, 52, 36], 'Reading where it stands')}</div></div>`
+  if (!pull.threads || !pull.checks) return html`<div class="say"><span></span><div>${wait([40, 52, 36], 'Reading where it stands')}</div></div>`
   const lines = standing(page, pull)
   const red = lines.some(({ lamp }) => lamp === 'red')
   const how = page.how ?? desk.repo.method
   const words = page.words?.number === pull.number ? page.words : null
   const may = desk.repo.writes && !desk.readOnly
   const later = () => page.act('pr-merge-later', { number, how }, `GitHub merges #${number} when it is ready`)
-  return html`<div class="say" id="merge"><span class="spot">${icon('git-merge', 15)}</span><section class="card stand" aria-label="Where it stands">
+  return html`<div class="say" id="merge"><span class="spot">${icon('git-merge', 15)}</span><section class="stand" aria-label="Where it stands">
     <ul>${lines.map(({ lamp, title, about, does }) => html`<li><fd-lamp state=${lamp} decorative></fd-lamp><div><b>${title}</b>${about ? html`<span>${about}</span>` : nothing}</div>${does ? key(does[0], does[1], { variant: 'ghost' }) : nothing}</li>`)}</ul>
     ${!may ? html`<footer class="fd-caption">${desk.readOnly ? 'The app was started to look only.' : 'Someone who may write to the repository merges it.'}</footer>` : pull.state === 'draft' ? html`<footer><span class="fd-caption">It is a draft: nobody is asked to review it yet.</span><span class="fd-spacer"></span>${key('Ready for review', () => page.act('pr-ready', { number }, 'It is ready for review'), { variant: 'primary' })}</footer>` : pull.auto ? html`<footer><span class="fd-caption">GitHub merges it when the checks have passed and the reviews are there.</span><span class="fd-spacer"></span>${key('Do not', () => page.act('pr-merge-not', { number }, `#${number} waits for you again`))}</footer>` : html`
       ${words ? html`<div class="reword"><input aria-label="The title of the commit" .value=${live(words.title)} @input=${(event) => page.reword({ ...words, title: event.target.value })} /><textarea aria-label="The text of the commit" rows="4" .value=${live(words.body)} @input=${(event) => page.reword({ ...words, body: event.target.value })}></textarea></div>` : nothing}
@@ -91,7 +91,7 @@ function after(page, pull) {
   const { desk } = page
   const gone = pull.events?.some(({ say }) => say === 'deleted the branch')
   if (gone || pull.fork || !desk.repo.writes || desk.readOnly || pull.events === null || pull.lacks.events) return nothing
-  return html`<div class="say"><span class="spot">${icon('git-branch', 15)}</span><section class="card stand"><footer><span class="fd-caption">Its branch <code>${pull.head}</code> is still on GitHub.</span><span class="fd-spacer"></span>${key('Delete the branch', () => page.act('branch-delete', { host: desk.repo.host, repo: desk.repo.slug, branch: pull.head.split('/').map(encodeURIComponent).join('/') }, 'The branch is gone'), { icon: 'trash' })}</footer></section></div>`
+  return html`<div class="say"><span class="spot">${icon('git-branch', 15)}</span><section class="stand"><footer><span class="fd-caption">Its branch <code>${pull.head}</code> is still on GitHub.</span><span class="fd-spacer"></span>${key('Delete the branch', () => page.act('branch-delete', { host: desk.repo.host, repo: desk.repo.slug, branch: pull.head.split('/').map(encodeURIComponent).join('/') }, 'The branch is gone'), { icon: 'trash' })}</footer></section></div>`
 }
 
 // ---- the review a person gives

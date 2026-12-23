@@ -4,7 +4,7 @@ import { html, nothing } from '../~kit/html.js'
 import { stageOf, waitsForMe, whyOf } from '../hub/next.js'
 import { runState, workOf } from '../hub/ties.js'
 import { due, listed, plural } from '../hub/words.js'
-import { checksLamp, headRow, icon, key, mark, titled, tool, wait, when } from './bits.js'
+import { checksLamp, headRow, icon, key, mark, news, titled, tool, wait, when } from './bits.js'
 
 const MOST = 5
 
@@ -34,7 +34,7 @@ export function homePane(page) {
 
 const part = (title, n, body, more = null) => html`<section><h2>${title}${n ? html`<span class="n">${n}</span>` : nothing}</h2>${body}${more ? html`<button type="button" class="words more" @click=${more[1]}>${more[0]}</button>` : nothing}</section>`
 
-const rows = (page, all) => (page.on('home all') ? all : all.slice(0, MOST + 1)).map(({ item, why }) => html`<button type="button" class="todo" @click=${() => page.open(item)}>${mark(item)}<span class="words">${titled(item.title)}<span>#${item.number} · ${item.author} · ${why ?? when(item.at)}</span></span>${item.kind === 'pr' ? checksLamp(item.lamp) : nothing}</button>`)
+const rows = (page, all) => (page.on('home all') ? all : all.slice(0, MOST + 1)).map(({ item, why }) => html`<button type="button" class="todo" @click=${() => page.open(item)}>${mark(item)}<span class="words">${titled(item.title)}<span>#${item.number} · ${item.author} · ${why ?? when(item.at)}</span></span>${page.looked.isNews(item) ? news() : nothing}${item.kind === 'pr' ? checksLamp(item.lamp) : nothing}</button>`)
 
 function finished(page, run) {
   const { title, done, all } = runState(run)

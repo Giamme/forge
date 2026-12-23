@@ -57,8 +57,8 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
 
   // ---- A pull request, picked in the list: its text as GitHub shows it, its name in the app's own header.
   await frame.locator('#row-pr-31').click()
-  const read = await shown(frame.locator('.say fd-markdown').first(), /What happened/)
-  const drawn = await frame.locator('.say fd-markdown').first().evaluate((el) => ['table', 'input[type=checkbox]', 'li li'].map((what) => el.querySelectorAll(what).length))
+  const read = await shown(frame.locator('.opening fd-markdown'), /What happened/)
+  const drawn = await frame.locator('.opening fd-markdown').evaluate((el) => ['table', 'input[type=checkbox]', 'li li'].map((what) => el.querySelectorAll(what).length))
   const named = await shown(page.locator('[data-slot=page-header]'), /#31 Keep the cart when a payment fails/)
   if (!read || drawn.includes(0) || !named) fail(`#31: its text ${JSON.stringify(read)}, tables, boxes and lists in lists ${drawn}, the header ${JSON.stringify(named)}`)
   else step('picked in the list, a pull request shows with its tables, boxes and lists, and its name is in the header')
@@ -70,7 +70,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const first = await ask.shown('gh pr comment 31 --body-file -')
   await picture('comment')
   await ask.run('the comment')
-  const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira said/)
+  const said = await shown(frame.locator('.say').filter({ hasText: 'Thanks, I look at it today.' }), /mira .*Thanks, I look at it today\./)
   if (!first.includes('Thanks, I look at it **today**.') || !(await called('pr comment 31 --body-file - <<< Thanks, I look at it **today**.')) || !said) fail(`the comment: the dialog ${first}; gh ${ghCalls()}; the page ${said}`)
   else step('a comment asks first with its line and its text, and stands in the conversation once it ran')
 

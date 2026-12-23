@@ -34,16 +34,16 @@ export function changesPane(page, pull) {
   const { files } = diff
   const seen = page.seenOf(pull)
   const done = sha ? 0 : files.filter((file) => seen[file.path] === printOf(file)).length
-  const wide = page.kept.beside
+  const wide = page.kept.beside && !page.slim // two columns need room
   const many = files.reduce((n, { hunks }) => n + hunks.reduce((sum, { lines }) => sum + lines.length, 0), 0) > MANY
   return html`<div class="changes">
     <div class="tools">
       <span class="tree-key">${tool('folder-tree', page.kept.tree === false ? 'Show the files' : 'Hide the files', () => page.keep({ tree: page.kept.tree === false }), { on: page.kept.tree !== false })}</span>
       <button type="button" class="fd-key which" data-size="small" aria-haspopup="menu" @click=${(event) => commits(page, pull, event.currentTarget)}>${sha ? html`${commit(sha)}<span>${clip(pull.commits.find((one) => one.sha === sha)?.title ?? '', 40)}</span>` : 'All commits'}${icon('chevron-down', 13)}</button>
-      <button type="button" class="sum" id="go-file" data-tip="Go to a file" data-keys="T" @click=${() => page.pickFile(files)}>${plural(files.length, 'file')} ${delta(files.reduce((n, f) => n + f.plus, 0), files.reduce((n, f) => n + f.minus, 0))}</button>
+      <button type="button" class="sum" id="go-file" data-tip="Go to a file" data-keys="T" @click=${() => page.pickFile(files)}>${plural(files.length, 'file')} ${sha ? delta(files.reduce((n, f) => n + f.plus, 0), files.reduce((n, f) => n + f.minus, 0)) : nothing}</button>
       <span class="fd-spacer"></span>
       ${sha ? nothing : html`<span class="sum" title="Files you marked as seen">${done} of ${files.length} seen</span>`}
-      <fd-segmented label="How the lines stand" .options=${[{ value: 'one', title: 'One column' }, { value: 'two', title: 'Side by side' }]} .value=${live(wide ? 'two' : 'one')} @change=${({ detail }) => page.keep({ beside: detail.value === 'two' })}></fd-segmented>
+      ${page.slim ? nothing : html`<fd-segmented label="How the lines stand" .options=${[{ value: 'one', title: 'One column' }, { value: 'two', title: 'Side by side' }]} .value=${live(wide ? 'two' : 'one')} @change=${({ detail }) => page.keep({ beside: detail.value === 'two' })}></fd-segmented>`}
     </div>
     ${diff.cut ? html`<p class="notice">${icon('alert', 14)} This is more than GitHub gives at once. Some of the changes do not show here. ${key('See them on GitHub', () => page.visit(`${pull.url}/files`), { variant: 'ghost' })}</p>` : nothing}
     <div class="board" ?data-tree=${page.kept.tree !== false}>
@@ -123,8 +123,8 @@ function fileOf(page, pull, file, { seen, wide, sha, many }) {
       ${notes.length + own.length ? html`<span class="talks" title="Comments on its lines">${icon('message', 12)}${notes.length + own.length}</span>` : nothing}
       <span class="fd-spacer"></span>
       ${delta(file.plus, file.minus)}
-      ${sha ? nothing : html`<label class="seen"><input type="checkbox" .checked=${live(seen)} @change=${(event) => page.see(pull, file, event.target.checked)} />Seen</label>`}
-      ${tool('ellipsis', 'More', (event) => fileMenu(page, pull, file, event.currentTarget), { size: 15 })}
+      ${sha ? nothing : html`<label class="seen"><input type="checkbox" .checked=${live(seen)} @change=${(event) => page.see(pull, file, event.target.checked)} /><span>Seen</span></label>`}
+      ${tool('ellipsis', 'More', (event) => fileMenu(page, pull, file, event.currentTarget, sha), { size: 15 })}
     </header>
     ${!open ? nothing : many && !isDrawn(page, file) ? html`<div class="far" style=${`height:${Math.max(LINE, page.near.room(fileId(file.path), 38 + (asked ? lines * LINE : 90)) - 38)}px`}></div>` : html`
       ${file.mode ? html`<p class="fd-caption">Its rights changed from ${file.mode[0]} to ${file.mode[1]}.</p>` : nothing}
@@ -150,12 +150,16 @@ export const named = (path) => {
   return html`<span>${path.slice(0, at)}</span><b>${path.slice(at)}</b>`
 }
 
-function fileMenu(page, pull, file, at) {
+function fileMenu(page, pull, file, at, sha) {
   const { desk } = page
+  const { files } = desk.changes(pull, sha)
   page.forge.menu(at, [
     { title: 'Copy its name', icon: 'copy', run: () => page.copy(file.path) },
     { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`What does #${pull.number} change in ${file.path}, and is it right?`) },
     { title: 'Open it on GitHub', icon: 'external-link', disabled: file.kind === 'deleted', run: () => page.visit(`${desk.repo.url}/blob/${pull.sha}/${file.path.split('/').map(encodeURIComponent).join('/')}`) },
+    null,
+    { title: 'Fold every file', icon: 'chevrons-down-up', run: () => page.foldAll(files, true) },
+    { title: 'Open every file', icon: 'chevrons-up-down', run: () => page.foldAll(files, false) },
   ])
 }
 

@@ -119,6 +119,12 @@ time {
   margin-left: 3px;
   font-style: normal;
 }
+.news {
+  flex: none;
+  color: var(--fd-ink-strong);
+  font-size: 12px;
+  font-weight: 600;
+}
 .label {
   display: inline-flex;
   align-items: center;

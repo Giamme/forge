@@ -9,6 +9,7 @@ import { goalOf, workOf } from '../hub/ties.js'
 import { firstLine, short } from '../hub/words.js'
 import { delta, stateOf } from './bits.js'
 import { fileId, named, printOf } from './changes.js'
+import { change } from './facts.js'
 import { mergeNow, ready } from './merge.js'
 import { Near } from './near.js'
 
@@ -21,8 +22,8 @@ export const CHAT = 'maintainer'
 
 export class Page {
   // kept is what the page has from last time: what is folded, how the lines stand and so on.
-  constructor({ forge, desk, pictures, picker, names, review, kept, draw, keep }) {
-    Object.assign(this, { forge, desk, picker, names, reviewPanel: review, kept: { folded: {}, shut: {}, beside: false, tree: true, ...kept }, draw, save: keep, flags: new Map(), logs: new Map(), between: new Map(), seen: {} })
+  constructor({ forge, desk, pictures, picker, names, looked, review, kept, draw, keep }) {
+    Object.assign(this, { forge, desk, picker, names, looked, reviewPanel: review, kept: { folded: {}, shut: {}, beside: false, tree: true, ...kept }, draw, save: keep, flags: new Map(), logs: new Map(), between: new Map(), seen: {} })
     this.picture = pictures.of
     this.how = null // the way to merge that the person chose
     this.others = {} // other extensions that can show something of what is here: {ci, architecture}
@@ -218,6 +219,13 @@ export class Page {
     this.draw(() => begins && focusOn(document.getElementById('editing')))
   }
 
+  // change opens the picker for the labels, the people, the reviewers or the milestone of what is open.
+  change(what) {
+    const item = this.desk.item()
+    const at = document.querySelector('.top .pill')
+    if (at && item.kind !== 'milestone') change(this, item, what, at)
+  }
+
   // toMerge merges what is ready for it, and shows what holds the rest back.
   toMerge(pull) {
     if (ready(this, pull)) return mergeNow(this, pull)
@@ -335,16 +343,48 @@ export class Page {
     this.draw(then)
   }
 
+  // atFile is the file the person looks at: the one they went to while it is in view, else the first that is. -1 is none.
+  atFile(files) {
+    const box = document.querySelector('.board > .files')?.getBoundingClientRect()
+    if (!box) return -1
+    const inView = (el) => {
+      const { top, bottom } = el.getBoundingClientRect()
+      return bottom > box.top + 40 && top < box.bottom
+    }
+    const own = files.findIndex(({ id }) => id === fileId(this.file))
+    return own >= 0 && inView(files[own]) ? own : this.file || box.top > files[0].getBoundingClientRect().top + 40 ? files.findIndex(inView) : -1
+  }
+
   // turnTo goes to the next file or the one before, and to its first line, from where the arrows go on.
   turnTo(by) {
     const files = [...document.querySelectorAll('.file')]
-    if (!files.length) return
-    const path = files[Math.max(0, Math.min(files.length - 1, files.findIndex(({ id }) => id === fileId(this.file)) + by))].id.slice(fileId('').length)
+    if (files.length) this.standAt(files[Math.max(0, Math.min(files.length - 1, this.atFile(files) + by))].id.slice(fileId('').length))
+  }
+  standAt(path) {
     this.toFile(path, () => {
       const file = document.getElementById(fileId(path))
       file.scrollIntoView({ block: 'start' })
       file.querySelector('.no > button')?.focus({ preventScroll: true })
     })
+  }
+
+  // seeNext marks the file the person looks at as seen, and goes on to the next one that they did not see.
+  seeNext() {
+    const pull = this.desk.item()
+    const { files } = this.desk.changes(pull, this.sha)
+    if (!files?.length || this.sha) return
+    const at = Math.max(0, this.atFile([...document.querySelectorAll('.file')]))
+    this.see(pull, files[at], true)
+    const seen = this.seenOf(pull)
+    const next = [...files.slice(at + 1), ...files.slice(0, at)].find((file) => seen[file.path] !== printOf(file))
+    if (next) this.standAt(next.path)
+    else this.forge.ui.toast({ title: 'You have seen every file', lamp: 'green' }).catch(() => {})
+  }
+
+  // foldAll folds every file of the changes, or opens them.
+  foldAll(files, shut) {
+    for (const { path } of files) this.flags.set(`file ${this.desk.shown.number} ${path}`, !shut)
+    this.draw()
   }
 
   // pickFile goes to a file of the changes by a part of its name.

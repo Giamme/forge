@@ -153,8 +153,8 @@ describe('a pull request', () => {
     await open()
     await pull(31)
     expect(words($('.top-line'))).toContain('tobias wants to put 3 commits into main from feat/checkout')
-    expect($$('.say header b').map(words).slice(0, 1)).toEqual(['tobias'])
-    expect($$('fd-markdown').some((el) => el.text.includes('| What happened |'))).toBe(true)
+    expect($('.opening fd-markdown').text).toContain('| What happened |')
+    expect($$('.say header b').map(words).slice(0, 2)).toEqual(['okan', 'june'])
     expect($$('.stand li b').map(words)).toEqual(['Waits for mira', 'All 5 checks passed', 'No conflicts with main'])
   })
 
@@ -181,6 +181,58 @@ describe('a pull request', () => {
     expect($('#comment').value).toBe('')
     await pull(31)
     expect($('#comment').value).toBe('Wait')
+  })
+
+  it('says what is new since the person looked, until they have seen it', async () => {
+    await open()
+    const row = () => words($('#row-pr-31 .row-meta'))
+    expect(row()).not.toContain('new') // nobody looked at it before
+    await pull(31)
+    expect($('#fresh')).toBeNull()
+    window.page.open(null)
+    const one = shop.world.data.pulls.find(({ number }) => number === 31)
+    one.comments.push({ by: 'okan', at: new Date(NOW + 60_000).toISOString(), body: 'One more thing.' }, { by: 'mira', at: new Date(NOW + 61_000).toISOString(), body: 'Said by the person themselves.' })
+    one.at = new Date(NOW + 61_000).toISOString()
+    window.desk.refresh()
+    await quiet()
+    expect(row()).toMatch(/new/)
+    await pull(31)
+    expect([words($('#fresh')), $('#fresh').nextElementSibling.querySelector('fd-markdown').text, words(button('1 new since you looked'))]).toEqual(['New since you looked', 'One more thing.', '1 new since you looked'])
+    await until(() => expect(row()).not.toMatch(/new/))
+    // It stays marked until they leave, and another window's page knows of it too.
+    window.page.draw()
+    await drawn()
+    expect($('#fresh')).not.toBeNull()
+    expect((await shop.bridge.store.get({ key: 'looked', scope: 'project' })).value['pr 31']).toBe(one.at)
+    await pull(30)
+    await pull(31)
+    expect($('#fresh')).toBeNull()
+  })
+
+  it('has its labels, people, milestone and reviewers changed by keys', async () => {
+    await open()
+    await pull(31)
+    const pick = async (name) => {
+      await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(0))
+      press($$('#picker [role=option]').find((el) => words(el).startsWith(name)))
+    }
+    await key(document.body, 'l')
+    await pick('urgent')
+    press('Apply', $('#picker'))
+    await until(() => expect(last()).toBe('gh pr edit 31 --add-label urgent --remove-label '))
+    await quiet()
+    await key(document.body, 'q')
+    expect(words($('#picker h2'))).toBe('Ask for a review')
+    await key(document.body, 'm')
+    expect(words($('#picker h2'))).toBe('Milestone')
+    await window.page.open({ kind: 'issue', number: 16 })
+    await quiet()
+    await key(document.body, 'q') // nobody reviews an issue
+    expect(words($('#picker h2'))).toBe('Milestone')
+    await key(document.body, 'a')
+    expect(words($('#picker h2'))).toBe('Assigned to')
+    await key(document.body, 'o')
+    expect(shop.bridge.ui.openUrl).toHaveBeenLastCalledWith({ url: 'https://github.com/lantern/shop/issues/16' })
   })
 
   it('is merged once nothing stands between, and shows what does until then', async () => {
@@ -302,6 +354,45 @@ describe('the changes', () => {
     seen.dispatchEvent(new Event('change', { bubbles: true }))
     await until(() => expect(words($('.tools'))).toContain('1 of 6 seen'))
     expect(file('docs/checkout.md').hasAttribute('data-open')).toBe(false)
+  })
+
+  it('are gone through file by file, seen or folded all at once', async () => {
+    await open()
+    await pull(31, 'changes')
+    await until(() => expect($$('.file').length).toBeGreaterThan(3))
+    const files = $$('.file').map(({ id }) => id.slice('file-'.length))
+    // Nothing is laid out in a test: the file that was gone to stands at the top, and the others over and under it.
+    const laid = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      const top = this.matches('.file') ? 500 * (files.indexOf(this.id.slice('file-'.length)) - files.indexOf(window.page.file)) : 0
+      return { top, bottom: top + 480, left: 0, right: 900, width: 900, height: 480 }
+    })
+    const seen = () => Object.keys(window.page.seenOf({ number: 31 }))
+    window.page.toFile(files[1])
+    await key(document.body, 'v')
+    expect([seen(), window.page.file]).toEqual([[files[1]], files[2]])
+    for (let i = 2; i < files.length; i++) await key(document.body, 'v')
+    expect(window.page.file).toBe(files[0]) // the one that was left out
+    await key(document.body, 'v')
+    expect(seen().toSorted()).toEqual(files.toSorted())
+    expect(shop.bridge.ui.toast).toHaveBeenLastCalledWith({ title: 'You have seen every file', lamp: 'green' })
+    press('More', $('.file header'))
+    item('Open every file').run()
+    await until(() => expect($$('.file[data-open]')).toHaveLength(files.length))
+    item('Fold every file').run()
+    await until(() => expect($$('.file[data-open]')).toHaveLength(0))
+    laid.mockRestore()
+  })
+
+  it('stand in one column where there is no room for two', async () => {
+    await open()
+    await pull(31, 'changes')
+    window.page.keep({ beside: true })
+    await until(() => expect($$('.pair').length).toBeGreaterThan(0))
+    window.page.slim = true
+    window.page.draw()
+    await until(() => expect([$$('.pair').length, $$('.line').length > 0, $('.tools fd-segmented')]).toEqual([0, true, null]))
+    window.page.slim = false
+    window.page.keep({ beside: false })
   })
 
   it('show the lines a diff leaves out, and what one commit did', async () => {

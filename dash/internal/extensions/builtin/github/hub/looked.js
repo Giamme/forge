@@ -1,0 +1,59 @@
+// looked.js: which pull requests and issues the person had before them, and how far each had come then. What happened
+// to one since is news. The times are GitHub's own, so that no two clocks are compared.
+import { keep, keptOf } from './kept.js'
+
+const MOST = 400 // that a project keeps, the last ones
+
+const idOf = ({ kind, number }) => `${kind} ${number}`
+const latest = (all) => Object.fromEntries(Object.entries(all).sort(([, a], [, b]) => (a < b ? -1 : 1)).slice(-MOST))
+
+export class Looked {
+  constructor(store) {
+    Object.assign(this, { store, all: {}, open: null })
+  }
+
+  // begin reads what was kept for the project that shows now.
+  async begin(project) {
+    Object.assign(this, { all: {}, open: null })
+    const all = project && (await keptOf(this.store, 'looked'))
+    Object.assign(this.all, all)
+  }
+
+  // isNews says whether something happened to one since. What was never opened is not news.
+  isNews(item) {
+    const at = this.all[idOf(item)]
+    return !!at && item.at > at
+  }
+
+  // since is the time up to which the person knows the one they have open. It stays until they leave it, so that what is
+  // new does not turn old before their eyes.
+  since(item) {
+    const id = idOf(item)
+    return this.open?.id === id ? this.open.since : (this.all[id] ?? null)
+  }
+
+  // look notes that the person has it before them as it is now. It answers whether it was news.
+  look(item) {
+    const id = idOf(item)
+    const news = this.isNews(item)
+    if (this.open?.id !== id) this.open = { id, since: this.all[id] ?? null }
+    if (item.at && !(this.all[id] >= item.at)) {
+      this.all[id] = item.at
+      this.save()
+    }
+    return news
+  }
+
+  leave() {
+    this.open = null
+  }
+
+  // save puts it beside what another window of the page kept.
+  async save() {
+    const { all } = this
+    const there = (await keptOf(this.store, 'looked')) ?? {}
+    if (all !== this.all) return // another project shows by now
+    for (const [id, at] of Object.entries(there)) if (!(all[id] >= at)) all[id] = at
+    await keep(this.store, 'looked', latest(all))
+  }
+}

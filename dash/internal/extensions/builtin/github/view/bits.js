@@ -12,6 +12,8 @@ export const people = (logins, most = 3) => (logins.length ? html`<span class="p
 
 // titled is a title that somebody wrote: it runs the way its own letters do, and one of blanks alone says so.
 export const titled = (title) => html`<b dir="auto">${title.trim() || html`<i>No title</i>`}</b>`
+// news marks what something happened to since the person looked at it.
+export const news = () => html`<span class="news" title="Something happened to it since you looked">new</span>`
 export const label = ({ name, color }) => html`<span class="label"><i style=${`background:#${color}`}></i>${name}</span>`
 
 export const when = (iso, words = ago(iso)) => (iso ? html`<time datetime=${iso} title=${exactly(iso)}>${words}</time>` : nothing)

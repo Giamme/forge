@@ -1,5 +1,5 @@
 // facts.js: what is known of a pull request or an issue beside its conversation: who, labels, milestone, what
-// belongs to it, and forge's runs that worked on it. Each can be changed where it stands.
+// belongs to it, and forge's runs that worked on it. Each can be changed where it stands, or by a key.
 import { html, nothing } from '../~kit/html.js'
 import { runsOfIssue, runsOfPull, runState } from '../hub/ties.js'
 import { due } from '../hub/words.js'
@@ -7,18 +7,32 @@ import { icon, key, label, mark, tool, who } from './bits.js'
 
 const VERDICT = { approved: ['green', 'approved'], changes: ['red', 'asked for changes'], comment: ['off', 'commented'], dismissed: ['off', 'was set aside'], pending: ['amber', 'is writing'] }
 
+// PENS are what can be changed of it, each with its key and the picker for it.
+const PENS = {
+  reviewers: { title: 'Ask for a review', keys: 'Q', pick: (page, item, at) => pickPeople(page, at, { title: 'Ask for a review', picked: item.asked, without: item.author, done: ({ added, removed }) => page.act('pr-reviewers', { number: String(item.number), add: added.join(','), remove: removed.join(',') }, 'The reviewers are changed') }) },
+  people: { title: 'Assign to somebody', keys: 'A', pick: (page, item, at) => pickPeople(page, at, { title: 'Assigned to', picked: item.people, done: changed(page, item, 'assignees', 'The assignees are changed') }) },
+  labels: { title: 'Change the labels', keys: 'L', pick: (page, item, at) => pickLabels(page, at, { picked: item.labels.map(({ name }) => name), done: changed(page, item, 'labels', 'The labels are changed') }) },
+  milestone: { title: 'Change the milestone', keys: 'M', pick: (page, item, at) => pickMilestone(page, at, { picked: item.milestone?.title, done: (title) => (title ? page.act('milestone-set', { noun: item.kind, number: String(item.number), milestone: title }, `It is in ${title}`) : page.act('milestone-none', { noun: item.kind, number: String(item.number) }, 'It is in no milestone')) }) },
+}
+const changed = (page, { kind: noun, number }, action, title) => ({ added, removed }) => page.act(action, { noun, number: String(number), add: added.join(','), remove: removed.join(',') }, title)
+
+const mayChange = ({ desk }) => desk.repo.helps && !desk.readOnly
+
+// change opens the picker for one of them beside an element, where the person may change it.
+export function change(page, item, what, at) {
+  if (mayChange(page) && (what !== 'reviewers' || item.kind === 'pr')) PENS[what].pick(page, item, at)
+}
+
 export function factsPane(page, item) {
-  const { desk } = page
-  const may = desk.repo.helps && !desk.readOnly
+  const may = mayChange(page)
   const noun = item.kind
   const number = String(item.number)
-  const change = (action, title) => ({ added, removed }) => page.act(action, { noun, number, add: added.join(','), remove: removed.join(',') }, title)
-  const pen = (title, press) => (may ? tool('pencil', title, press, { size: 13 }) : nothing)
+  const own = (what, title, body) => part(title, body, may ? tool('pencil', PENS[what].title, (event) => PENS[what].pick(page, item, event.currentTarget), { keys: PENS[what].keys, size: 13 }) : nothing)
   return html`<aside class="facts" aria-label="What is known of it">
-    ${noun === 'pr' ? part('Reviewers', reviewers(page, item), pen('Ask for a review', (event) => pickPeople(page, event.currentTarget, { title: 'Ask for a review', picked: item.asked, without: item.author, done: ({ added, removed }) => page.act('pr-reviewers', { number, add: added.join(','), remove: removed.join(',') }, 'The reviewers are changed') }))) : nothing}
-    ${part('Assigned to', item.people.length ? few(page, item, 'people', item.people, FEW, (login) => html`<div class="fact">${who(login, { name: true, small: true })}</div>`) : html`<p class="fd-caption">Nobody${may ? html`. ${key('Assign to me', () => page.act('assignees', { noun, number, add: '@me', remove: '' }, `#${number} is yours`), { variant: 'ghost' })}` : nothing}</p>`, pen('Assign to somebody', (event) => pickPeople(page, event.currentTarget, { title: 'Assigned to', picked: item.people, done: change('assignees', 'The assignees are changed') })))}
-    ${part('Labels', item.labels.length ? html`<div class="labels">${few(page, item, 'labels', item.labels, 2 * FEW, label)}</div>` : html`<p class="fd-caption">None</p>`, pen('Change the labels', (event) => pickLabels(page, event.currentTarget, { picked: item.labels.map(({ name }) => name), done: change('labels', 'The labels are changed') })))}
-    ${part('Milestone', item.milestone ? html`<button type="button" class="fact" @click=${() => page.open({ kind: 'milestone', number: item.milestone.number })}>${icon('milestone', 14)}<span>${item.milestone.title}</span></button>` : html`<p class="fd-caption">None</p>`, pen('Change the milestone', (event) => pickMilestone(page, event.currentTarget, { picked: item.milestone?.title, done: (title) => (title ? page.act('milestone-set', { noun, number, milestone: title }, `It is in ${title}`) : page.act('milestone-none', { noun, number }, 'It is in no milestone')) })))}
+    ${noun === 'pr' ? own('reviewers', 'Reviewers', reviewers(page, item)) : nothing}
+    ${own('people', 'Assigned to', item.people.length ? few(page, item, 'people', item.people, FEW, (login) => html`<div class="fact">${who(login, { name: true, small: true })}</div>`) : html`<p class="fd-caption">Nobody${may ? html` ${key('Assign to me', () => page.act('assignees', { noun, number, add: '@me', remove: '' }, `#${number} is yours`), { variant: 'ghost' })}` : nothing}</p>`)}
+    ${own('labels', 'Labels', item.labels.length ? html`<div class="labels">${few(page, item, 'labels', item.labels, 2 * FEW, label)}</div>` : html`<p class="fd-caption">None</p>`)}
+    ${own('milestone', 'Milestone', item.milestone ? html`<button type="button" class="fact" @click=${() => page.open({ kind: 'milestone', number: item.milestone.number })}>${icon('milestone', 14)}<span>${item.milestone.title}</span></button>` : html`<p class="fd-caption">None</p>`)}
     ${noun === 'pr' ? closes(page, item) : pulls(page, item)}
     ${runs(page, item)}
   </aside>`
@@ -33,7 +47,7 @@ function few(page, item, name, all, most, draw) {
   return html`${all.slice(0, most).map(draw)}<button type="button" class="words more" @click=${() => page.flag(id, true)}>and ${all.length - most} more</button>`
 }
 
-const part = (title, body, pen = nothing) => html`<section><h3>${title}<span class="fd-spacer"></span>${pen}</h3>${body}</section>`
+const part = (title, body, pen = nothing) => html`<section><h3>${title}</h3>${pen}<div>${body}</div></section>`
 
 function reviewers(page, pull) {
   const all = new Map(pull.asked.map((login) => [login, null]))
@@ -41,7 +55,7 @@ function reviewers(page, pull) {
   if (!all.size) return html`<p class="fd-caption">Nobody was asked.</p>`
   return few(page, pull, 'reviewers', [...all], FEW, ([login, state]) => {
     const [lamp, word] = VERDICT[state] ?? ['hollow-amber', 'was asked']
-    return html`<div class="fact">${who(login, { name: true, small: true })}<span class="fd-spacer"></span><fd-lamp state=${lamp} label=${word} title=${word}></fd-lamp></div>`
+    return html`<div class="fact">${who(login, { name: true, small: true })}<fd-lamp state=${lamp} label=${word} title=${word}></fd-lamp></div>`
   })
 }
 

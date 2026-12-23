@@ -2,7 +2,7 @@
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { facets, GROUPS, SORTS, termText, textOf, withTerm, withTerms } from '../hub/filter.js'
 import { due, few, listed, plural } from '../hub/words.js'
-import { checksLamp, icon, key, label, mark, people, titled, tool, trouble, wait, when } from './bits.js'
+import { checksLamp, icon, key, mark, news, people, titled, tool, trouble, wait, when } from './bits.js'
 import { NONE, pickTerms } from './facts.js'
 
 const TITLES = { pr: 'Pull requests', issue: 'Issues', milestone: 'Milestones' }
@@ -130,17 +130,20 @@ function row(page, item, current) {
   return html`<div class="row" id=${`row-${item.kind}-${item.number}`} role="option" aria-selected=${at} @click=${() => page.open(item)} @contextmenu=${(event) => page.itemMenu(event, item)}>${item.kind === 'milestone' ? milestoneRow(item) : itemRow(page, item)}</div>`
 }
 
+const FEW = 3 // labels of a row, which has one line for them
+
 function itemRow(page, item) {
   const wrote = page.desk.hasDraft(item)
   return html`${mark(item)}
     <div class="row-title">${titled(item.title)}${item.kind === 'pr' ? checksLamp(item.state === 'merged' ? 'off' : item.lamp) : nothing}</div>
     <div class="row-meta">
       <span class="row-by">#${item.number} · ${item.author} · ${when(item.at)}</span>
+      ${page.looked.isNews(item) ? news() : nothing}
       ${wrote ? html`<span class="wrote" title="You wrote something and did not send it">${icon('pencil', 12)}</span>` : nothing}
       ${item.talks ? html`<span class="talks" title=${plural(item.talks, 'comment')}>${icon('message', 12)}${item.talks}</span>` : nothing}
       ${item.kind === 'issue' ? people(item.people, 2) : nothing}
     </div>
-    ${item.labels.length ? html`<div class="row-labels">${item.labels.slice(0, 4).map(label)}${item.labels.length > 4 ? html`<span class="label">+${item.labels.length - 4}</span>` : nothing}</div>` : nothing}`
+    ${item.labels.length ? html`<div class="row-labels" title=${item.labels.map(({ name }) => name).join(', ')}>${item.labels.slice(0, FEW).map(({ name, color }) => html`<span><i style=${`background:#${color}`}></i>${name}</span>`)}${item.labels.length > FEW ? html`<em>+${item.labels.length - FEW}</em>` : nothing}</div>` : nothing}`
 }
 
 function milestoneRow(item) {

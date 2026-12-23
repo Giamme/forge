@@ -349,7 +349,9 @@ export class Desk {
     this.whole.delete(id) // the last one read stays longest
     this.whole.set(id, entry)
     if (this.whole.size > ROOM) this.whole.delete(this.whole.keys().next().value)
-    if (!again && (entry.busy || (entry.item && Date.now() - entry.at < YOUNG))) return entry.work
+    // The list may have learned of something later than what was read of it.
+    const young = entry.item && Date.now() - entry.at < YOUNG && !(this.row(one)?.at > entry.item.at)
+    if (!again && (entry.busy || young)) return entry.work
     entry.trouble = null
     return this.fill(entry, async (on) => {
       await (one.kind === 'milestone' ? this.loadMilestone(one, entry, on) : this.loadItem(one, entry, on))

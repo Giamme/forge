@@ -4,6 +4,7 @@ import { besides, changedWords, linesOn, marksOf, pairsOf, parseDiff, patchOf } 
 import { Drafts, reviewOf } from '../../../internal/extensions/builtin/github/hub/draft.js'
 import { begun, facets, fits, parseQuery, termAt, textOf, toSearch, withTerm, withTerms } from '../../../internal/extensions/builtin/github/hub/filter.js'
 import { Gh, Trouble, troubleIn, troubleOf } from '../../../internal/extensions/builtin/github/hub/gh.js'
+import { Looked } from '../../../internal/extensions/builtin/github/hub/looked.js'
 import { stageOf, whyOf } from '../../../internal/extensions/builtin/github/hub/next.js'
 import { checkOf, eventsOf, issueOf, localBranches, moreOf, pullOf, repoOf, wholePull } from '../../../internal/extensions/builtin/github/hub/shapes.js'
 import { aboutOf, changeOf, partsOf, spotOf, suggestionOf } from '../../../internal/extensions/builtin/github/hub/suggest.js'
@@ -478,6 +479,48 @@ describe('a finding', () => {
     const { title, body } = issueFrom({ title: `${'very '.repeat(60)}long\nAnd why.` })
     expect([title.length, title.at(-1), body.startsWith('very very'), body.includes('And why.')]).toEqual([200, '…', true, true])
     expect(issueFrom({ title: 'useCart() forgets.' }).title).toBe('useCart() forgets')
+  })
+})
+
+describe('what is new since the person looked', () => {
+  const at = (minute) => new Date(Date.UTC(2026, 11, 22, 12, minute)).toISOString()
+  const pull = (number, minute) => ({ kind: 'pr', number, at: at(minute) })
+
+  it('is what happened to one that they opened, by the time of GitHub, until they leave it', async () => {
+    const { bridge } = fakeBridge()
+    const looked = new Looked(bridge.store)
+    await looked.begin({ id: 'shop' })
+    expect([looked.isNews(pull(31, 5)), looked.since(pull(31, 5))]).toEqual([false, null])
+    expect(looked.look(pull(31, 5))).toBe(false)
+    expect([looked.isNews(pull(31, 5)), looked.isNews(pull(31, 6)), looked.isNews({ ...pull(31, 6), kind: 'issue' })]).toEqual([false, true, false])
+    looked.leave()
+    expect(looked.look(pull(31, 9))).toBe(true)
+    // It is known now, and still what the person sees it by.
+    expect([looked.isNews(pull(31, 9)), looked.since(pull(31, 9)), looked.look(pull(31, 12)), looked.since(pull(31, 12))]).toEqual([false, at(5), true, at(5)])
+    looked.leave()
+    expect(looked.since(pull(31, 12))).toBe(at(12))
+    // An answer from before comes late: nothing goes back.
+    looked.look(pull(31, 7))
+    expect(looked.isNews(pull(31, 12))).toBe(false)
+  })
+
+  it('is known to every window, for the last four hundred, and to no other project', async () => {
+    const { bridge } = fakeBridge()
+    const [one, other] = [new Looked(bridge.store), new Looked(bridge.store)]
+    await Promise.all([one.begin({ id: 'shop' }), other.begin({ id: 'shop' })])
+    one.look(pull(31, 5))
+    await vi.waitFor(async () => expect((await bridge.store.get({ key: 'looked', scope: 'project' })).value).toEqual({ 'pr 31': at(5) }))
+    other.look(pull(30, 6))
+    await vi.waitFor(async () => expect((await bridge.store.get({ key: 'looked', scope: 'project' })).value).toEqual({ 'pr 31': at(5), 'pr 30': at(6) }))
+    for (let n = 0; n < 450; n++) other.all[`issue ${n}`] = at(10 + n)
+    await other.save()
+    const { value } = await bridge.store.get({ key: 'looked', scope: 'project' })
+    expect([Object.keys(value).length, 'pr 31' in value, 'issue 449' in value]).toEqual([400, false, true])
+    // Another project was picked while it was written: nothing of the one goes to the other.
+    const writing = one.save()
+    await one.begin(null)
+    await writing
+    expect(one.all).toEqual({})
   })
 })
 
