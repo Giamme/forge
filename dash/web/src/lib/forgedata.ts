@@ -138,6 +138,13 @@ export class ForgeData {
     return this.streams.get(topic)?.live ?? this.last.get(topic) ?? LOADING
   }
 
+  // answer is a topic's answer as forge gave it since it is watched, and undefined until it did: what the page had of
+  // it the last time is for a panel to start from, not for one who acts on it.
+  answer(topic: string): Live<unknown> | undefined {
+    const stream = this.streams.get(topic)
+    return stream?.at === undefined ? undefined : stream.live
+  }
+
   // updatedAt is when the app last read the topic's data from forge, epoch ms.
   updatedAt(topic: string): number | undefined {
     return this.streams.get(topic)?.at
