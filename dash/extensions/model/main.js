@@ -22,6 +22,7 @@ import { Outliner } from './view/outliner.js'
 import { soon } from './view/soon.js'
 import { pointed } from './view/spot.js'
 import { Stage } from './view/stage.js'
+import { Starters } from './view/starters.js'
 import { Studio, YOU } from './view/studio.js'
 import { Theirs } from './view/theirs.js'
 import { Thumbs } from './view/thumbs.js'
@@ -91,12 +92,12 @@ async function askName(model) {
 
 // ---- the wall
 
-const starters = STARTERS.map((one) => ({ ...one, src: null }))
 const thumbs = new Thumbs(studio, () => studio.draw())
+const starters = new Starters(studio, { version: hello.extension?.version, picture: (scene) => thumbs.picture(scene), draw: () => studio.draw() })
 const marked = () => [...studio.marked].map((path) => studio.library.model(path)).filter(Boolean)
 const markAll = () => studio.mark(studio.library.models.map((one) => one.path))
 const wall = new Wall(studio, $('wall'), thumbs, {
-  starters,
+  starters: starters.list,
   fresh: (id) => studio.attempt(() => fresh(id)),
   ask: (words) => studio.attempt(() => send(words)),
   open: (model) => studio.attempt(() => studio.open(model.path)),
@@ -107,15 +108,6 @@ const wall = new Wall(studio, $('wall'), thumbs, {
     return forge.menu(point, item.file ? modelMenu(studio, marked(), { rename: () => studio.attempt(() => askName(item)), ask }) : fileMenu(studio, item))
   },
 })
-
-// The starters are drawn like everything else, once the page has a moment.
-async function drawStarters() {
-  for (const one of starters) {
-    if (one.src || studio.place !== 'wall') continue
-    one.src = (await thumbs.picture(await starterOf(one.id)).catch(() => ({ src: null }))).src
-    studio.draw()
-  }
-}
 
 // fresh makes a new model: an empty one, a starter, or one of a file.
 async function fresh(id) {
@@ -366,9 +358,8 @@ for (const key of sides) {
 for (const name of KEPT) if (kept[name] !== undefined) studio[name] = kept[name]
 forge.on('theme.changed', () => {
   if (stage.painter) stage.dress()
-  for (const one of starters) one.src = null
   studio.draw()
-  drawStarters()
+  starters.begin()
 })
 
 // ---- which project
@@ -382,7 +373,8 @@ async function begin(project, context = null, from = '') {
       await thumbs.begin()
       await Promise.all(['models', '.'].map((folder) => forge.files.watch({ folder })))
       studio.draw()
-      drawStarters()
+      // The card makes its programs while one still looks at the wall: then the first model opens at once.
+      starters.begin().then(() => stage.warm())
     }
   }
   if (!studio.loaded || !context) return

@@ -429,9 +429,14 @@ async function fromTerminal({ step, fail, picture, bin, env, dir, read, frame, s
   await studio(() => window.model.studio.open('models/crane'))
   const crane = 'models/crane/scene.json'
   const was = read(crane)
-  const [models, wrong] = await Promise.all([call('models', {}), call('change', { model: 'crane', objects: [{ name: 'Towr', material: 'steel' }] })])
-  const listed = ['- crane: 5 objects; clip turn; the user has it open', '- broken: does not read', '1 3D file beside them, which look and read take by their path, and bring puts into a model: assets/crate.obj'].every((words) => models.text.includes(words))
-  if (models.code || !listed || !wrong.code || !wrong.text.includes('there is no object called Towr: there are Foot, Tower, Jib, Beam, Hook') || read(crane) !== was) fail(`an AI in a terminal looks around: ${models.code} ${models.text}; a wrong name: ${wrong.code} ${wrong.text}`)
+  const wrong = await call('change', { model: 'crane', objects: [{ name: 'Towr', material: 'steel' }] })
+  const wanted = ['- crane: 5 objects; clip turn; the user has it open', '- broken: does not read', '1 3D file beside them, which look and read take by their path, and bring puts into a model: assets/crate.obj']
+  let models = null
+  const listed = await until(async () => { // the page writes down what it has open a moment after it opened it
+    models = await call('models', {})
+    return !models.code && wanted.every((words) => models.text.includes(words))
+  })
+  if (!listed || !wrong.code || !wrong.text.includes('there is no object called Towr: there are Foot, Tower, Jib, Beam, Hook') || read(crane) !== was) fail(`an AI in a terminal looks around: ${models.code} ${models.text}; a wrong name: ${wrong.code} ${wrong.text}`)
   // It hangs a lamp under the hook, where the numbers are Model's to find.
   const add = await call('add', { objects: [{ name: 'Lantern', shape: 'cylinder', radius: 0.08, height: 0.16, material: 'warm light' }] })
   const place = await call('place', { objects: ['Lantern'], beside: 'Hook', side: 'bottom' })

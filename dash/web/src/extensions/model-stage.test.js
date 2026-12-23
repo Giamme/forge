@@ -48,6 +48,7 @@ async function opened({ soft = false } = {}) {
       return true
     },
     settle: (_world, _eye, _options, _budget, most) => (log.push('finer'), (taken = Math.min(taken + 4, most))),
+    warming: () => ['light', 'programs', 'picture'].map((what) => async () => void log.push(`warm: ${what}`)),
   }
   Object.assign(stage, { painter, problem: null })
   studio.stage = stage
@@ -184,4 +185,31 @@ it('gets no finer where one picture takes a quarter of a second, and never draws
     quick.frame(300)
   }
   expect(quick.drew()).toEqual(Array(4).fill('whole, turned'))
+})
+
+it('has the card made ready while the wall shows, step by step, and leaves it when a model is opened or it is ready', async () => {
+  vi.stubGlobal('requestIdleCallback', (run) => run())
+  const { studio, stage, painter, frame, drew } = await opened()
+  const step = async () => {
+    frame()
+    await new Promise((done) => setTimeout(done))
+  }
+  studio.go('wall')
+  frame()
+  drew()
+  let done = stage.warm()
+  for (let i = 0; i < 3; i++) await step()
+  await done
+  expect(drew()).toEqual(['warm: light', 'warm: programs', 'warm: picture'])
+  done = stage.warm()
+  await step()
+  await studio.open('models/lamp')
+  await step()
+  await done
+  expect(drew().filter((one) => one.startsWith('warm'))).toEqual(['warm: light'])
+  studio.go('wall')
+  painter.programs = 7
+  await stage.warm()
+  await step()
+  expect(drew().filter((one) => one.startsWith('warm'))).toEqual([])
 })

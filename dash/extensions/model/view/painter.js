@@ -224,6 +224,28 @@ const halton = (i, base) => {
   return r
 }
 
+// slowly tries a card: WebKit calls every one "Apple GPU", also on Linux, where there may be none. What takes a card a
+// moment then takes many.
+const [TRIED, SLOWLY] = [256, 8] // px of what is drawn, and ms that it may take
+const TRY = 'varying vec2 vUv;\nvoid main() { vec2 v = vUv; for ( int i = 0; i < 256; i ++ ) v = fract( sin( v.yx * 1.7 + 0.3 ) * 43.7 ); gl_FragColor = vec4( v, 0.0, 1.0 ); }'
+function slowly(renderer) {
+  const target = new WebGLRenderTarget(TRIED, TRIED)
+  const quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({ vertexShader: QUAD, fragmentShader: TRY }))
+  const [scene, eye] = [new Scene().add(quad), new OrthographicCamera(-1, 1, 1, -1, 0, 1)]
+  const time = () => {
+    const from = performance.now()
+    renderer.setRenderTarget(target)
+    renderer.render(scene, eye)
+    renderer.readRenderTargetPixels(target, 0, 0, 1, 1, new Uint8Array(4)) // it waits for the picture
+    return performance.now() - from
+  }
+  time() // the first has the program made
+  const took = Math.min(time(), time(), time())
+  renderer.setRenderTarget(null)
+  for (const one of [target, quad.geometry, quad.material]) one.dispose()
+  return took > SLOWLY
+}
+
 export class Painter {
   constructor(canvas = document.createElement('canvas')) {
     this.canvas = canvas
@@ -232,7 +254,8 @@ export class Painter {
     this.float = Boolean(gl.getExtension('EXT_color_buffer_float'))
     // How fast it is: a card without hardware behind it takes fewer pictures.
     const info = gl.getExtension('WEBGL_debug_renderer_info')
-    this.soft = /swiftshader|llvmpipe|software|basic render/i.test(String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : ''))
+    const name = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : '')
+    this.soft = /swiftshader|llvmpipe|software|basic render/i.test(name) || (name === 'Apple GPU' && !/^(Mac|iP)/.test(navigator.platform) && slowly(this.renderer))
     Object.assign(this.renderer, { toneMapping: NoToneMapping, autoClear: false })
     this.renderer.outputColorSpace = LinearSRGBColorSpace
     this.renderer.setClearColor(0x000000, 0)
@@ -626,6 +649,14 @@ export class Painter {
     camera.clearViewOffset()
     this.draw(this.mean, this.meanOf(film, n), { past: this.meanOf(film, n + 1).texture, now: film.get('one').texture, share: 1 / (n + 1) })
   }
+
+  // warming is all that a card has to make before its first picture, in steps, so that the page can answer between them. A
+  // browser that can makes the programs beside the page.
+  warming = (world, eye) => [
+    () => this.ready(world),
+    () => this.renderer.compileAsync(world.three, eye.frame(1.5, world.boxOf())),
+    () => this.picture(world, eye, { width: 48, height: 32, samples: 1 }),
+  ]
 
   // ---- pictures ----------------------------------------------------------------------------------------------
 

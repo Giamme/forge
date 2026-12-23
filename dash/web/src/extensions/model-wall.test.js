@@ -41,6 +41,32 @@ async function walled(names, { problem, looks = {}, readOnly } = {}) {
   return { ...lab, studio, wall, el, opened, asked, cards, at, act, press, stops: () => wall.cards().filter((one) => one.tabIndex === 0).map((one) => one.dataset.path.slice('models/'.length)) }
 }
 
+// hand presses on something as a person's hand does, which the wall hears of twice.
+const hand = (el, more) => {
+  el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0, ...more }))
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...more }))
+}
+
+describe('the models by hand', () => {
+  it('are marked by a press and opened by another, are several with Ctrl, and none with a press beside them', async () => {
+    const { studio, wall, el, opened } = await walled(['boat', 'crane', 'lamp'])
+    const [first, second] = wall.cards()
+    hand(first)
+    expect([[...studio.marked], opened]).toEqual([[first.dataset.path], []])
+    hand(second, { ctrlKey: true })
+    expect([...studio.marked]).toEqual([first.dataset.path, second.dataset.path])
+    hand(second)
+    expect([[...studio.marked], opened]).toEqual([[second.dataset.path], []])
+    hand(second)
+    expect(opened).toEqual([second.dataset.path])
+    hand(first)
+    hand(first, { detail: 2 }) // the second half of a double press, which opens it by itself
+    expect(opened).toHaveLength(1)
+    hand(el.querySelector('h2'))
+    expect(studio.marked.size).toBe(0)
+  })
+})
+
 describe('the models by keyboard', () => {
   it('have one stop for Tab, which is where the keyboard was last, and the arrows mark as they go', async () => {
     const { studio, wall, at, cards, press, stops, opened } = await walled(['boat', 'crane', 'lamp'])
@@ -92,7 +118,7 @@ describe('the models by keyboard', () => {
     const [first, second, third] = cards()
     const click = (i, more) => {
       wall.cards()[i].focus()
-      wall.cards()[i].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...more }))
+      hand(wall.cards()[i], more)
       studio.now()
     }
     click(0)

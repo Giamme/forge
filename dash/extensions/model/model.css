@@ -428,7 +428,7 @@
   border-radius: 50%;
   background: var(--tone);
   color: #0e1210;
-  font: 600 10px / 1 var(--fd-font-sans);
+  font: 600 10px / normal var(--fd-font-sans);
   cursor: pointer;
   place-items: center;
 }
@@ -653,7 +653,7 @@ input.title:focus:not([readonly]) {
   align-items: center;
   height: 30px;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   list-style: none;
   cursor: pointer;
 }
@@ -845,7 +845,7 @@ input.title:focus:not([readonly]) {
 .step-head > b {
   flex: 1;
   color: var(--fd-ink);
-  font: 500 12px / 1 var(--fd-font-sans);
+  font: 500 12px / normal var(--fd-font-sans);
 }
 .letters > .fd-tool {
   font-size: 12px;
@@ -942,7 +942,7 @@ i.ball.mixed {
   border-radius: var(--fd-radius-small);
   background: var(--fd-field);
   color: var(--fd-ink-strong);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   text-align: left;
   cursor: pointer;
 }
@@ -1118,7 +1118,7 @@ i.ball.mixed {
   border-radius: var(--fd-radius-small);
   background: transparent;
   color: var(--fd-ink-2);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   text-align: left;
   white-space: nowrap;
   cursor: pointer;
@@ -1153,7 +1153,7 @@ i.ball.mixed {
   align-items: center;
   gap: 6px;
   color: var(--fd-ink-strong);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
 }
 .transport .now {
@@ -1275,7 +1275,7 @@ i.ball.mixed {
   border: 0;
   background: transparent;
   color: var(--fd-ink-2);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   text-align: left;
   cursor: pointer;
 }

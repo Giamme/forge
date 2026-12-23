@@ -12,5 +12,6 @@ export function soon(work, ms) {
   }
 }
 
-// idle runs work when the page has nothing else to do.
-export const idle = (work) => (globalThis.requestIdleCallback ? requestIdleCallback(work, { timeout: 400 }) : setTimeout(work, 16))
+// idle runs work when the page has nothing else to do, and not before what is new in it was drawn. A browser that does not
+// say when that is, as WebKit, gets a moment for it.
+export const idle = (work) => requestAnimationFrame(() => (globalThis.requestIdleCallback ? requestIdleCallback(work, { timeout: 400 }) : setTimeout(work, 16)))

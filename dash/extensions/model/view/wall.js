@@ -74,7 +74,7 @@ export class Wall {
     const files = library.others.filter(fits)
     const many = library.models.length + library.others.length
     const stop = [this.stop, ...studio.marked].find((path) => models.some((one) => one.path === path)) ?? models[0]?.path
-    return html`<div class="wall" @pointerdown=${(event) => event.button === 0 && !event.target.closest('button, input, textarea, fd-search') && studio.marked.size && studio.mark([])} @contextmenu=${(event) => this.menu(event)}>
+    return html`<div class="wall" @pointerdown=${(event) => event.button === 0 && !event.target.closest('.card, button, input, textarea, fd-search') && studio.marked.size && studio.mark([])} @contextmenu=${(event) => this.menu(event)}>
       ${readOnly ? nothing : this.begin(!library.models.length)}
       ${many
         ? html`<header class="wall-head"><h2>Models</h2><small>${library.models.length || ''}</small><span class="fd-spacer"></span>${many > 6 || studio.find ? html`<fd-search placeholder="Find a model" .value=${live(studio.find)} @input=${({ detail }) => ((studio.find = detail.value), studio.draw())}></fd-search>` : nothing}</header>

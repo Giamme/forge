@@ -3,7 +3,8 @@
 // is drawn with it.
 import { placeIn } from '../anim/clip.js'
 import { filled } from '../doc/fields.js'
-import { CAMERA } from '../doc/scene.js'
+import { CAMERA, EMPTY } from '../doc/scene.js'
+import { Builder } from '../geo/build.js'
 import { RAD, SAME, anglesOf, clamp, inverse, isNothing, partsOf, product, rounded } from '../geo/vec.js'
 import { Vector3 } from '../vendor/three.js'
 import { Eye, START, VIEWS, fitting, nearestView, seenBy, turned, way } from './eye.js'
@@ -12,6 +13,7 @@ import { Over } from './over.js'
 import { Painter, SAMPLES } from './painter.js'
 import { Pictures } from './pictures.js'
 import { coloursOf } from './room.js'
+import { idle } from './soon.js'
 import { World } from './world.js'
 
 const FLIGHT = 420 // ms a flight of the eye takes
@@ -65,6 +67,24 @@ export class Stage {
       this.painter.taken = 0
       this.update()
     })
+  }
+
+  // warm has the card make ready what every picture needs, before the first model is opened.
+  async warm() {
+    const { painter, studio } = this
+    if (!painter || painter.programs) return
+    const world = new World(new Builder(), { patch: painter.patch, picture: () => null })
+    const eye = new Eye()
+    try {
+      world.show({ ...EMPTY, objects: [{ name: 'It', shape: 'box' }] }, { mode: 'material' })
+      for (const step of painter.warming(world, eye)) {
+        await new Promise(idle)
+        if (studio.place !== 'wall' || this.lost) return // what is opened has it all made now
+        await step()
+      }
+    } finally {
+      world.dispose()
+    }
   }
 
   // dress takes the colours of the theme.
