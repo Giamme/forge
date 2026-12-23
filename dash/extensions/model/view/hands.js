@@ -3,6 +3,7 @@
 // The right button, the middle one or Shift slides the view, the wheel comes nearer to what is under the pointer; two
 // fingers do both. After G, R or S what is picked follows the pointer with no button held.
 import { find } from '../doc/scene.js'
+import { clamp } from '../geo/vec.js'
 import { Gesture } from './gesture.js'
 
 const SLACK = 4 // px a press may wander and still be a click
@@ -14,6 +15,8 @@ export class Hands {
     this.down = new Map() // the pointers that are held down, by their ids
     this.drag = null // what a held pointer is doing: 'turn', 'pan', 'gesture', 'box'
     this.at = null // where the pointer was last, over the view
+    this.pad = true // whether it was a touchpad that scrolled last
+    this.scrolled = -Infinity // when that was
     this.boxing = false // whether the next drag picks with a box
     const { el } = stage
     el.addEventListener('pointerdown', (event) => this.press(event))
@@ -243,6 +246,8 @@ export class Hands {
 
   // ---- the wheel
 
+  // wheel comes nearer with a mouse's wheel and with a pinch, and turns the eye with two fingers on a touchpad. With Shift
+  // either slides the view.
   wheel(event) {
     if (!this.free) return
     event.preventDefault()
@@ -250,11 +255,25 @@ export class Hands {
     const { x, y } = this.place(event)
     const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 100 : 1
     const [dx, dy] = [event.deltaX * lines, event.deltaY * lines]
-    // A touchpad scrolls both ways in small steps, which turns the eye; a wheel goes up and down in large ones.
-    const pad = !event.ctrlKey && (Math.abs(dx) > 0 || !Number.isInteger(dy) || Math.abs(dy) < 40) && event.deltaMode === 0
-    if (pad && event.shiftKey) stage.pan(-dx, -dy)
-    else if (pad) stage.turn(-dx, -dy)
-    else stage.zoom(Math.exp(Math.min(Math.max(dy, -240), 240) * (event.ctrlKey ? 0.01 : 0.0016)), x, y)
+    // A pinch comes as a wheel with Ctrl, in steps far smaller than those of a real one.
+    if (event.ctrlKey || event.metaKey) stage.zoom(Math.exp(lines === 1 && Math.abs(dy) < 50 ? dy * 0.01 : clamp(dy, -240, 240) * 0.0025), x, y)
+    else if (event.shiftKey) stage.pan(-dx, -dy)
+    else if (this.fingered(event)) stage.turn(-dx, -dy)
+    else stage.zoom(Math.exp(Math.sign(dy) * clamp(Math.abs(dy), 40, 240) * 0.0016), x, y)
+  }
+
+  // fingered says whether fingers on a touchpad scroll, which no browser tells. They go both ways and begin in small steps;
+  // a wheel goes up and down in large ones, or in lines. On a Mac the steps of a wheel are small too, but they are tenths
+  // of a line as it counts them: 4.00024 px, as no finger does. What says nothing by itself belongs to the movement before.
+  fingered({ deltaX, deltaY, deltaMode, timeStamp }) {
+    const begins = timeStamp - this.scrolled > 300
+    this.scrolled = timeStamp
+    const step = Math.abs(deltaY)
+    const off = Math.abs(step - Math.round(step))
+    if (deltaMode || (!deltaX && off > 0 && off < 1e-3)) this.pad = false
+    else if (deltaX || (begins && step < 20)) this.pad = true
+    else if (begins && step >= 40) this.pad = false
+    return this.pad
   }
 
   // ---- after a key
