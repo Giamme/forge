@@ -429,6 +429,9 @@ Some in it are forge's own, too large or too particular for everybody to have. T
 - [Imagine](../dash/extensions/imagine/README.md) draws pictures from words, with a model of its own on your graphics
   card or with ComfyUI while you run it, puts them into the project in the right shape and weight, and makes the
   project's heavy pictures light.
+- [Model](../dash/extensions/model/README.md) is a small 3D modeller for you and your AI: shapes, joins and cuts,
+  materials, light and movement, kept as one readable file per model and written out as `.glb` for browsers, game
+  engines and Blender.
 
 The extensions live in the `extensions` folder beside the app's settings (`forge dash ext dir`
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
@@ -489,6 +492,31 @@ Your function is asked again when somebody else was faster, and gets `undefined`
 answer of `undefined` changes nothing. Underneath, `store.get` and `files.read` answer a `version`, and
 `store.set` and `files.write` with that version are refused as `changed` once there is another.
 
+**Another project may be picked at any moment**, here or in another window. A call goes to the project that is picked
+when the app takes it, so the last part of a change would end up in a file of the same name in the other project. Give
+`forge.for(project)` to whatever changes the files of a project, or keeps something with it. It is the bridge for that
+one:
+
+```js
+const shop = forge.for(await forge.project.get())
+await shop.files.update({ folder: 'notes', path: 'todo.md' }, add)
+```
+
+What it asks still goes there for ten minutes after another project was picked, and is refused as `cancelled` later.
+
+**Your page may be left at any moment**, such as right after the last letter was typed. Nobody sees it any more, but it
+lives on until it has written: the field in use loses the focus, what you begin to write within a second after the last
+key still arrives, and a change that has begun comes to its end. That may take five seconds, or ten minutes while the
+page says that it is not saved (`forge.panel.set({ dirty: true })`), so that it can try again. While a page says so, the
+browser also asks before the window closes. A page that was left can only call `files.*`, `store.*` and `ui.toast`, the
+rest is refused as `cancelled`. Stop there what makes a sound:
+
+```js
+forge.on('page.left', () => player.pause())
+```
+
+A browser that cannot move a frame without loading it again ends the page at once.
+
 An extension that is for a kind of file, whatever folder it is in, names the kind instead:
 
 ```json
@@ -498,9 +526,10 @@ An extension that is for a kind of file, whatever folder it is in, names the kin
 `files.*` then takes those files under the folder `"."`, with their path from the project's root, one file at a
 time. A listing has what git knows or would take in, so nothing that git ignores. In a project that takes longer
 than ten seconds to look through it has what git knows, and says `late: true`: tell your user that some may be
-missing. The kinds are pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt`
-to read only: never one that is run, built from or taken as instructions. An `.svg` written this way may not
-bring a script, a handler or a `javascript:` address that the file did not have.
+missing. The kinds are pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`. To read only there are
+`md` and `txt`, and `bin` and `mtl`, where a 3D model has its numbers and its colours. None that it may write is run,
+built from or taken as instructions. An `.svg` written this way may not bring a script, a handler or a `javascript:`
+address that the file did not have.
 
 **Files of its own.** What an extension made or fetched and no project has yet, such as a picture that nobody has
 chosen, goes into the folder `~own`, with the capability `own-files`:
@@ -703,6 +732,10 @@ text field keeps all that writes or edits in it, Ctrl and an arrow or Backspace 
 Option or Control. Tab goes through a panel's page where the panel shows: from its tab into its first control, and on
 past its last one to the rest of the app. What stands in an `<fd-popover>` comes right after the key that opened it, and
 in a dialog Tab goes round. When a menu or a question of the app is closed, the focus is back where it was.
+
+What somebody types belongs where they are. So `focus()` does nothing while your panel is behind another tab, and a field
+that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
+takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
 
 The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
 with the next key. Where you draw one of your own, on a canvas say, begin its rule with
@@ -1118,7 +1151,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions` | object |  |  | Everything not listed is refused. |
 | `permissions.controls` | list of string |  | each `^(control\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\|handoff\.note)$`; at most 16 | With runs: "control", forge's control commands the extension may ask for; each goes through the app's confirm dialog. |
 | `permissions.files` | object |  |  | Kinds of files it opens wherever the picked project keeps them, such as svg: files.* takes them under the folder ".". What git ignores is not listed. |
-| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
+| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `bin`, `obj`, `mtl`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
 | `permissions.files.write` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf` | Kinds it reads and changes. An .svg it writes brings no script. |
 | `permissions.folders` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 16 | Folders of the picked project, relative to its root. |
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
@@ -1255,7 +1288,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
 | `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it |
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
-| `ui.toast` | none | the page | A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them |
+| `ui.toast` | none | the page | A toast: {title, description, lamp}, cut at 200 and 400 characters. Three of an extension show or wait at a time, and the next takes the place of one of them |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
 | `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
@@ -1316,6 +1349,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `keys.changed` | none | The app's keys, after an extension with keys of its own came or went: {keys}, each {code, letter, ctrl, alt, shift}, as hello.keys. The kit hands the app these, and leaves every other to the browser |
 | `openers.changed` | none | Another extension was turned on or off, or one of its pages came or went: ask ui.openers again |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
+| `page.left` | none | Nobody sees the page any more: its panel was closed, or another page of the app came in its place. It lives on until it has written what the person did last, a few seconds at most, and can only call files.*, store.* and ui.toast. The kit does what that takes: it leaves the field in use, and waits for what was typed. So this is for what has to stop, such as a sound |
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
 | `press.passed` | none | The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
@@ -1420,8 +1454,8 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/snap.js` | snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle. |
 | `~kit/history.js` | history(options): undo and redo with titles, one step after the other. |
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
-| `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change). |
-| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. An undo takes back what the step did, not what others wrote since. |
+| `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
+| `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |
 | `~kit/sound.js` | Players: the &lt;audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them. |
 | `~kit/desk.js` | Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project. |

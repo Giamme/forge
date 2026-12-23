@@ -9,7 +9,7 @@ import { count, headOf } from '../ai/words.js'
 import { Library, wordsOf } from '../doc/library.js'
 import { HOW, changesOf, textsOf } from '../doc/run.js'
 import { readScene } from '../doc/scene.js'
-import { Album, asImage, keyFor, leftOf } from './album.js'
+import { Album, asImage, drawn, keyFor } from './album.js'
 import { coloursOf } from './room.js'
 import { soon } from './soon.js'
 
@@ -40,34 +40,36 @@ const attempt = async (work) => {
 class Shots {
   constructor(album) {
     this.album = album
-    this.known = new Map() // key -> { src, wrong }, or null while it is drawn
+    this.known = new Map() // the id of each that was drawn here -> { key, of, src, wrong }
+    this.wanted = new Map() // the id of each that is to be drawn -> its key
     this.line = Promise.resolve()
   }
 
   // of answers a picture, or the one before it until it is there; read gives { scene, problems }, as readScene does.
   of(id, key, read, size) {
-    if (this.known.has(key)) return this.known.get(key) ?? this.album.of(id)
-    const kept = this.album.of(id)
-    this.known.set(key, kept?.key === key ? kept : null)
-    if (kept?.key !== key) this.line = this.line.then(() => this.take(id, key, read, size))
-    return kept
+    const made = this.known.get(id) ?? this.album.of(id)
+    if (made?.key === key && library.same(made.of)) return made
+    if (this.wanted.get(id) !== key) {
+      this.wanted.set(id, key)
+      this.line = this.line.then(() => this.take(id, key, read, size))
+    }
+    return made
   }
 
   async take(id, key, read, size) {
-    try {
-      const { scene, problems } = await read()
-      const made = { ...asImage(await (await brushes()).small(scene, size)), ...leftOf(problems), key }
-      this.known.set(key, made)
-      if (made.src) this.album.put(id, made)
-    } catch (error) {
-      this.known.set(key, { wrong: error.message })
-    }
+    if (this.wanted.get(id) !== key) return // it changed once more, and is drawn as it is by then
+    const made = await drawn(key, { read, small: async (scene) => asImage(await (await brushes()).small(scene, size)), library, shelf: async () => (await brushes()).shelf })
+    if (this.wanted.get(id) === key) this.wanted.delete(id)
+    this.known.set(id, made)
+    if (made.src) this.album.put(id, made)
     drawSoon()
   }
 }
 
-let brush = null
-const brushes = () => (brush ??= import('./small.js').then(({ Brush }) => new Brush(library, forge)))
+let brush = null // once a picture was wanted
+let coming = null
+const brushes = () => (coming ??= import('./small.js').then(({ Brush }) => (brush = new Brush(library, forge))))
+library.heard = (paths) => brush?.forget(paths)
 const ground = () => coloursOf(document.body).back
 
 // face is one picture; one that cannot be drawn is a sign of what it is.
@@ -247,11 +249,7 @@ forge.on('project.changed', async () => {
   await page.begin()
   return read()
 })
-forge.on('files.changed', async () => {
-  again()
-  if (brush) (await brush.catch(() => null))?.forget()
-})
-forge.on('runs.changed', again)
+for (const event of ['files.changed', 'runs.changed']) forge.on(event, again)
 forge.on('theme.changed', draw)
 await page.begin()
 await read()

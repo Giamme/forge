@@ -1,7 +1,7 @@
 // How runs ended: the words of a review and a verification, and the count of each day.
 import { describe, expect, it } from 'vitest'
 import { runSummary, task } from '@/test/runs'
-import { countWords, endedByDay, endingOf, foundIn, foundWords, reviewOf, said, sumOf, verificationOf } from './results'
+import { bySeverity, countWords, endedByDay, endingOf, foundIn, foundWords, reviewOf, said, sumOf, verificationOf } from './results'
 
 const NOW = new Date(2026, 11, 22, 15, 0).getTime()
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime() / 1000
@@ -18,6 +18,12 @@ describe('how a run ended', () => {
     expect(verificationOf(runSummary({ verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass so far', word: 'So far' })
     expect(verificationOf(runSummary({ verification_status: 'FAIL' }))).toMatchObject({ alert: true })
     expect(verificationOf(runSummary({ verification_status: null }))).toBeNull()
+  })
+
+  it('counts what a review confirmed by severity, also what its reviewer gave none', () => {
+    expect(bySeverity({ P0: 0, P1: 2, P2: 0, P3: 11, confirmed: 13 })).toEqual([[1, 2], [3, 11]])
+    expect(bySeverity({ P0: 1, P1: 0, P2: 0, P3: 0, confirmed: 3 })).toEqual([[0, 1], [null, 2]])
+    expect(bySeverity({ P0: 0, P1: 0, P2: 0, P3: 0, confirmed: 0 })).toEqual([])
   })
 
   it('counts the runs that ended on each day, today last, and none that is at work', () => {

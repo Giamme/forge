@@ -104,6 +104,10 @@ describe('Inspector', () => {
     detail.tasks[0].trail[1].findings = { P0: 0, P1: 0, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 2, confirmed: 0, worst: null }
     m.send('run:k1', detail)
     expect(await screen.findByText('2 for you to decide')).toBeInTheDocument()
+    const both = run()
+    both.tasks[0].trail[1].findings = { P0: 0, P1: 1, P2: 0, P3: 0, unlabelled: 0, plausible: 0, decision: 1, confirmed: 1, worst: 'P1' }
+    m.send('run:k1', both)
+    expect((await screen.findByText('1 for you to decide')).parentElement).toHaveTextContent(/^severity P1\s*1 for you to decide$/)
   })
 
   it("says so when forge cannot give a task's details", async () => {

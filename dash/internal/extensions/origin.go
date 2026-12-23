@@ -142,12 +142,12 @@ func gitOutput(ctx context.Context, dir string, args ...string) (string, error) 
 	proc.Group(cmd)
 	err := ctx.Err()
 	if err == nil {
-		err = cmd.Start()
+		err = proc.Start(cmd)
 	}
 	if err == nil {
 		done := make(chan struct{})
 		go func() {
-			err = cmd.Wait()
+			err = proc.Wait(cmd)
 			close(done)
 		}()
 		select {

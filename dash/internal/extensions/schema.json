@@ -131,7 +131,7 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "read": { "description": "Kinds it reads.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } },
+            "read": { "description": "Kinds it reads.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "bin", "obj", "mtl", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } },
             "write": { "description": "Kinds it reads and changes. An .svg it writes brings no script.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf"] } }
           }
         }

@@ -364,6 +364,13 @@ export const easeOk = (ease) => (typeof ease === 'string' ? ease in EASES : Arra
 
 // ---- finding -------------------------------------------------------------------------------------------------
 
+// filesOf lists the files that a scene is made of: its 3D files, and the pictures of its materials.
+export function filesOf(scene) {
+  const out = new Set(Object.values(scene.materials).map((look) => look.map))
+  walk(scene, ({ file }) => void out.add(file))
+  return [...out].filter((one) => typeof one === 'string')
+}
+
 // walk visits every object before those within it: visit(object, parent, depth). A visit that gives false goes no deeper.
 export function walk(scene, visit) {
   const go = (list, parent, depth) => {

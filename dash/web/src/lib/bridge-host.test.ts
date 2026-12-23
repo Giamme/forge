@@ -1,7 +1,7 @@
 // The app's end of the bridge (#362): JSON-RPC over the frame's port, the limits, the broker asked for
 // whatever needs a permission, and the page's refusals reported.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BridgeHost, type BrokerAnswer, type HostOptions, type PageMethods } from './bridge-host'
+import { BridgeError, BridgeHost, type BrokerAnswer, type HostOptions, type PageMethods } from './bridge-host'
 
 interface Reply {
   id?: number | string
@@ -274,6 +274,22 @@ describe('the bridge host', () => {
     expect(broker).toHaveBeenCalledTimes(1)
   })
 
+  it('has a call that names its project work there, or says why it cannot', async () => {
+    const broker = vi.fn(async (): Promise<BrokerAnswer> => ({ result: {} }))
+    const scopeOf = vi.fn((project: string) => {
+      if (project === 'gone') throw new BridgeError('cancelled', 'the project is not the picked one any more')
+      return project === 'left' ? { project: '/src/left' } : undefined
+    })
+    const t = setup({ broker, scopeOf })
+    const what = { folder: 'notes', path: 'a.md', text: 'a' }
+    for (const [i, project] of ['left', 'picked', undefined, 7].entries()) t.send({ jsonrpc: '2.0', id: i, method: 'files.write', params: what, project })
+    await t.answer(3)
+    expect(broker.mock.calls.map((call) => (call as unknown[])[3])).toEqual([{ project: '/src/left' }, undefined, undefined, undefined])
+    t.send({ jsonrpc: '2.0', id: 9, method: 'files.write', params: what, project: 'gone' })
+    expect((await t.answer(9)).error).toMatchObject({ message: 'the project is not the picked one any more', data: { kind: 'cancelled' } })
+    expect([broker.mock.calls.length, scopeOf.mock.calls]).toEqual([4, [['left'], ['picked'], ['gone']]])
+  })
+
   it('gives up on a request the frame does not answer, and says why it failed', async () => {
     const t = setup()
     await expect(t.host.ask('tool.call', {}, { timeout: 30 })).rejects.toMatchObject({ kind: 'timeout' })
@@ -285,6 +301,38 @@ describe('the bridge host', () => {
     const left = t.host.ask('tool.call', {})
     t.host.close()
     await expect(left).rejects.toMatchObject({ kind: 'unavailable' })
+  })
+
+  it('lets a page that is left write what it has begun, and ends the rest', async () => {
+    let written: (answer: BrokerAnswer) => void = () => {}
+    const broker = vi.fn((method: string): Promise<BrokerAnswer> => {
+      if (method === 'net.fetch') return new Promise(() => {})
+      return method === 'files.write' ? new Promise((done) => (written = done)) : Promise.resolve({ result: {} })
+    })
+    const undo = vi.fn()
+    const t = setup({ broker }, { 'state.get': (_params, call) => (call.keep('x', undo), {}) })
+    t.call('state', 'state.get')
+    await t.answer('state')
+    t.call('write', 'files.write', { folder: 'notes', path: 'a.md', text: 'tea' })
+    t.call('fetch', 'net.fetch', { url: 'https://example.com' })
+    await vi.waitFor(() => expect(broker).toHaveBeenCalledTimes(2))
+
+    const told = vi.fn()
+    t.host.leave(told)
+    expect((await t.answer('fetch')).error?.data.kind).toBe('cancelled')
+    expect(undo).toHaveBeenCalledTimes(1)
+    expect(t.replies.filter((r) => r.method === 'page.left')).toHaveLength(1)
+    written({ result: { version: 'v2' } })
+    expect((await t.answer('write')).result).toEqual({ version: 'v2' })
+    const late = ['files.read', 'store.set', 'ui.toast', 'files.watch', 'runs.list', 'state.get']
+    for (const method of late) t.call(method, method, {})
+    const how = await Promise.all(late.map(async (method) => (await t.answer(method)).error?.data.kind))
+    expect(how).toEqual([undefined, undefined, undefined, 'cancelled', 'cancelled', 'cancelled'])
+    expect(t.report).not.toHaveBeenCalled()
+
+    for (const params of [{ more: true, unsaved: true }, { more: 'yes' }]) t.send({ jsonrpc: '2.0', method: 'left', params })
+    await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(2))
+    expect(told.mock.calls).toEqual([[{ more: true, unsaved: true }], [{ more: false, unsaved: false }]])
   })
 
   it('sends events, and undoes what a method kept when it closes', async () => {

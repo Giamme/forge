@@ -6,7 +6,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
-import { Severity } from '@/components/forge/severity'
+import { SeverityCounts } from '@/components/forge/severity'
 import { DataGrid } from '@/components/data-grid/data-grid'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
@@ -21,7 +21,7 @@ import { useKept } from '@/lib/kept'
 import { useRun } from '@/lib/live'
 import { groupReview, inGroups } from '@/lib/plan-groups'
 import { usePref } from '@/lib/prefs'
-import { foundIn } from '@/lib/results'
+import { bySeverity, foundIn } from '@/lib/results'
 import { look, taskLook } from '@/lib/status'
 import { countGroups, nowRank, nowText, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
@@ -61,8 +61,6 @@ function modelSpec(spec: string | null | undefined) {
   const [alias, effort] = spec.split(':')
   return <ModelPlate model={alias} effort={effort} title={spec.replace(':', ' ')} />
 }
-
-const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const
 
 // Where is the run the rows are of: its key, and its project's root folder.
 interface Where {
@@ -147,7 +145,15 @@ const stateRank = (row: TaskRow) => (row.task ? nowRank(row.task) : 9)
 // What the rows have something to say of: a run whose tasks all took one try and left no finding has no column for either.
 interface Says {
   tries: boolean
-  findings: boolean
+  findings: number // px that they take in the row with the most of them, 0 without any
+}
+
+// roomOf is what a task's findings take side by side: a badge for each severity, and how many where there is more than one.
+function roomOf(task: Task): number {
+  const f = foundIn(task)
+  if (!f?.confirmed) return 0
+  const found = bySeverity(f)
+  return found.reduce((px, [, n]) => px + 26 + (n > 1 ? 2 + 7.5 * String(n).length : 0), 4 * (found.length - 1))
 }
 
 const HIDDEN = ['qa', 'wave'] // shown from Columns: what one looks up, not what one follows a run by
@@ -227,30 +233,19 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       sortFn: 'basic',
       meta: { align: 'end', drop: 4 },
     },
-    says.findings && {
+    says.findings > 0 && {
       id: 'findings',
       header: 'Findings',
       accessorFn: (row) => {
         const f = row.task && foundIn(row.task)
-        return f ? f.P0 * 1000 + f.P1 * 100 + f.P2 * 10 + f.P3 : 0
+        // One of a severity weighs more than any number of the next.
+        return f ? ((f.P0 * 1e4 + f.P1) * 1e4 + f.P2) * 1e4 + f.P3 + (f.confirmed ? 0.5 : 0) : 0
       },
       cell: ({ row }) => {
         const f = row.original.task && foundIn(row.original.task)
-        if (!f || !f.confirmed) return null
-        return (
-          <span className="flex items-center gap-1">
-            {SEVERITIES.map((p, i) =>
-              f[p] ? (
-                <span key={p} className="inline-flex items-center gap-0.5">
-                  <Severity p={i as 0 | 1 | 2 | 3} />
-                  {f[p] > 1 && <span className="mono-meta">{f[p]}</span>}
-                </span>
-              ) : null,
-            )}
-          </span>
-        )
+        return f?.confirmed ? <SeverityCounts counts={bySeverity(f)} /> : null
       },
-      size: 96,
+      size: Math.max(96, Math.ceil(says.findings) + 20),
       sortFn: 'basic',
       meta: { drop: 2 },
     },
@@ -328,7 +323,7 @@ export default function TasksPanel() {
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
   const tries = tasks?.some((task) => triesOn(task) > 1) ?? false
-  const findings = tasks?.some((task) => foundIn(task)?.confirmed) ?? false
+  const findings = Math.max(0, ...(tasks ?? []).map(roomOf))
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
   // The groups of its plan, for a run that has some. A folded one stays folded while the window lives.
   const parts = useMemo(() => inGroups(tasks ?? [], run?.groups), [tasks, run?.groups])

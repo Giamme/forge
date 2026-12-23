@@ -78,6 +78,19 @@ export { typing } from ${JSON.stringify(at('typing.js'))}
 `,
   },
   { file: 'extensions/model/vendor/manifold.wasm', copy: 'manifold-3d/manifold.wasm' },
+  {
+    file: 'extensions/model/vendor/draco.js',
+    copy: 'three-0188/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js',
+    head: `// draco.js: unpacks bodies that were packed with Draco; draco.wasm beside it does the work.
+//
+// This is the decoder of Draco (https://github.com/google/draco) as three.js ${versionOf('three-0188')} has it for glTF, taken from its package
+// by dash/web/scripts/kit.mjs, which makes a module of it: the next line and the last are its own. Do not edit.
+// Apache-2.0. Copyright 2016 The Draco Authors. THIRD_PARTY_NOTICES.md has the text.
+let exports, module
+`,
+    foot: `\nexport default DracoDecoderModule\n`,
+  },
+  { file: 'extensions/model/vendor/draco.wasm', copy: 'three-0188/examples/jsm/libs/draco/gltf/draco_decoder.wasm' },
 ]
 
 // bundled is a module of an entry with all it imports.
@@ -100,10 +113,10 @@ async function bundled(entry, conditions = ['default']) {
 }
 
 let stale = false
-for (const { file, entry, copy, conditions, head } of MODULES) {
+for (const { file, entry, copy, conditions, head, foot = '' } of MODULES) {
   const target = at(`../../${file}`)
   const taken = copy && readFileSync(at(`../node_modules/${copy}`))
-  const whole = head === undefined ? taken : Buffer.from(head + (taken ? taken.toString('utf8') : await bundled(entry, conditions)))
+  const whole = head === undefined ? taken : Buffer.from(head + (taken ? taken.toString('utf8') : await bundled(entry, conditions)) + foot)
   if (!process.argv.includes('--check')) {
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, whole)

@@ -5,7 +5,7 @@ import { write } from '../../../extensions/model/doc/format.js'
 import { $, $$, button, drawn, type, until, words } from './page-app.js'
 import { project, sceneOf } from './model-kit.js'
 
-const stand = vi.hoisted(() => ({ forge: null, drawn: [], fails: false }))
+const stand = vi.hoisted(() => ({ forge: null, drawn: [], fails: false, waits: null }))
 vi.mock('../../../internal/extensions/kit/forge-kit.js', () => ({
   get forge() {
     return stand.forge
@@ -15,10 +15,12 @@ vi.mock('../../../internal/extensions/kit/picture.js', () => ({ toBlob: async (c
 vi.mock('../../../extensions/model/view/room.js', () => ({ coloursOf: () => ({ back: '#101412' }) })) // jsdom has no canvas to read a colour with
 vi.mock('../../../extensions/model/view/small.js', () => ({
   Brush: class {
+    shelf = { partsOf: (path) => [path] }
     async small(scene, how) {
       if (stand.fails) throw new Error('no WebGL here')
       const [{ name }] = scene.objects
       stand.drawn.push(how ? `${name} ${how.width}` : name)
+      await stand.waits
       return { canvas: { toDataURL: () => `data:image/webp;base64,${name}` }, count: scene.objects.length, clips: 0, wrong: null }
     }
     forget() {}
@@ -33,7 +35,7 @@ const emit = async (event, detail) => Promise.all((heard[event] ?? []).map((does
 async function begin(piece, { files = {}, context = {}, act, read_only = false, keeps } = {}) {
   if (!keeps) lab = project(files)
   for (const event of Object.keys(heard)) delete heard[event]
-  Object.assign(stand, { drawn: [], fails: false })
+  Object.assign(stand, { drawn: [], fails: false, waits: null })
   stand.forge = {
     ...lab.bridge,
     files: { ...lab.bridge.files, watch: vi.fn(async () => {}) },
@@ -131,9 +133,24 @@ describe('on a project', () => {
     const kept = async () => (await lab.bridge.store.get({ key: 'thumbs', scope: 'project' })).value ?? {}
     await until(async () => expect(Object.keys(await kept())).toHaveLength(2))
     const all = await kept()
-    expect(all['models/cup']).toEqual({ src: 'data:image/webp;base64,cup', count: 1, clips: 0, key: expect.stringMatching(/^models\/cup \d+ #101412$/) })
+    expect(all['models/cup']).toEqual({ src: 'data:image/webp;base64,cup', count: 1, clips: 0, key: expect.stringMatching(/^models\/cup \d+ #101412$/), of: {} })
     expect(all['models/quay'].left).toMatch(/Wall.*bix/)
   }, 30_000)
+
+  it('draws a model that goes on changing as it is by then, and not as it was in between', async () => {
+    await begin(piece, { files: some('cup') })
+    await done(1)
+    let go
+    stand.waits = new Promise((done) => (go = done))
+    for (const name of ['one', 'two', 'three']) {
+      lab.put('models/cup/scene.json', model(name))
+      await emit('files.changed', {})
+      await new Promise((later) => setTimeout(later, 400))
+    }
+    go()
+    await until(() => expect(pictures()).toEqual(['three']))
+    expect(stand.drawn).toEqual(['cup', 'one', 'three'])
+  })
 
   it('offers nothing to make where nothing may be changed', async () => {
     await begin(piece, { files: some('cup'), read_only: true })

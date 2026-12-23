@@ -54,6 +54,14 @@ export function project(files = {}) {
   return { ...lab, scene: (name) => JSON.parse(lab.text(`models/${name}/scene.json`)) }
 }
 
+// slow has the app take too long to look through a project from now on: it lists no file outside of models/, and says so. What
+// it answers ends that.
+export function slow({ bridge: { files } }) {
+  const { list } = files
+  files.list = async (what) => (what.folder === '.' ? { entries: [], truncated: true, late: true } : list(what))
+  return () => void (files.list = list)
+}
+
 // serve answers what the extension fetches: its own files from the disk, and those of a project from memory.
 export function serve(lab) {
   vi.stubGlobal('fetch', async (url) => {

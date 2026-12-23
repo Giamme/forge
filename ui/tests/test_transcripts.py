@@ -67,16 +67,28 @@ class Formats(unittest.TestCase):
                 self.assertEqual(result['tokens'], tokens)
 
     def test_json_nested_too_deep_to_read_is_text(self):
-        # json.loads raises RecursionError for it, which is no ValueError.
-        deep = '{"a":' + '[' * 40_000 + ']' * 40_000 + '}'
+        # json.loads raises RecursionError for it, which is no ValueError: past 1,000 levels in Python 3.9, 65,000 in 3.15.
+        self.assertEqual(self.deep(400_000), ['text'])
+
+    def test_json_too_deep_to_be_indented_is_shown_all_the_same(self):
+        # Python 3.12 reads 10,000 levels of it, and raises RecursionError where it indents more than 1,000.
+        for levels in (900, 2_000, 8_000):
+            with self.subTest(levels):
+                self.assertEqual(len(self.deep(levels)), 1)
+
+    def deep(self, levels):
+        """The kinds of the events of a log that is one JSON object of so many levels. As a line of its own, a tool's
+        input and a tool's answer it leaves the rest of a session as it is."""
+        deep = '{"a":' + '[' * levels + ']' * levels + '}'
         log = self.home / 'deep.jsonl'
-        said = {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': deep}]}}
         ran = {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Bash', 'input': {'command': 'cat deep.json'}}]}}
-        log.write_text('\n'.join([deep, json.dumps(ran), json.dumps(said), '{"type":"result","result":"Done."}']) + '\n')
+        said = {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': deep}]}}
+        used = '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Look","input":%s}]}}' % deep
+        log.write_text('\n'.join([json.dumps(ran), deep, json.dumps(said), used, '{"type":"result","result":"Done."}']) + '\n')
         events = transcripts.transcript(log, 'claude', home=self.home, environ={})['events']
-        self.assertIn('cat deep.json', [ev.get('command') for ev in events])
+        self.assertEqual((events[0]['command'], events[-1]['text']), ('cat deep.json', 'Done.'))
         log.write_text(deep)
-        self.assertEqual(transcripts.transcript(log, 'claude', home=self.home, environ={})['events'][0]['kind'], 'text')
+        return [ev['kind'] for ev in transcripts.transcript(log, 'claude', home=self.home, environ={})['events']]
 
     def test_outputs_and_edits_are_kept_readable(self):
         events = self.read('grok.jsonl')['events']

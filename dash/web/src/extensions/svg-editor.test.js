@@ -1,6 +1,7 @@
 // The SVG studio's editor, without its pictures: what the keys and commands do to the open drawing, where a hand's
 // places line up, and how code is read.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Bar } from '../../../internal/extensions/builtin/svg/view/bar.js'
 import { command, paste, press, TOOLS } from '../../../internal/extensions/builtin/svg/view/commands.js'
 import { Code, elementAt, tokens } from '../../../internal/extensions/builtin/svg/view/code.js'
 import { copyFor } from '../../../internal/extensions/builtin/svg/view/files.js'
@@ -71,6 +72,24 @@ describe('the open drawing', () => {
     expect(body()).toContain('<rect id="a" x="-2" y="2.5" width="4" height="4"/>')
     await studio.back(true)
     expect(body()).toBe(shapes)
+  })
+
+  it('says in its line for as long as it lasts, and in no notice, that the file did not get a change', async () => {
+    const [float, strip] = [document.createElement('div'), document.createElement('div')]
+    const bar = new Bar(studio, float, strip)
+    const { files } = studio.bridge
+    const { write } = files
+    files.write = async () => Promise.reject(Object.assign(new Error('art.svg could not be written: the disk is full'), { kind: 'unavailable' }))
+    pick('a')
+    key('ArrowRight')
+    key('g', { ctrl: true })
+    await vi.waitFor(() => expect(studio.unwritten).toBeTruthy())
+    bar.draw()
+    expect(strip.textContent.trim()).toBe('art.svg could not be written: the disk is full. The change is kept here, and tried again.')
+    files.write = write
+    await studio.steps.owing[0].owed.again()
+    bar.draw()
+    expect([studio.unwritten, strip.textContent.trim(), studio.bridge.ui.toast.mock.calls]).toEqual([null, '', []])
   })
 
   it('is copied as it is, right after a change and right after Undo', async () => {

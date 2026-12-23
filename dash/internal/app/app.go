@@ -678,13 +678,13 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return "", "", err
 	}
 	done := make(chan struct{})
 	var err error
 	go func() {
-		if err = cmd.Wait(); errors.Is(err, exec.ErrWaitDelay) {
+		if err = proc.Wait(cmd); errors.Is(err, exec.ErrWaitDelay) {
 			err = nil // it ended well, and all it said is there
 		}
 		close(done)
