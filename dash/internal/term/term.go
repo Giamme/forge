@@ -535,7 +535,8 @@ type Session struct {
 	redrawer int    // redraws asked for, so that only the last one sets the size back
 
 	resizing   sync.Mutex
-	cols, rows int // guarded by mu; changed under resizing
+	cols, rows int         // guarded by mu; changed under resizing
+	sizeCheck  *time.Timer // guarded by mu
 
 	input     chan []byte
 	inputSize atomic.Int64
@@ -772,6 +773,9 @@ func (s *Session) Write(p []byte) error {
 	}
 }
 
+// sizeAgain is how long after a resize the terminal's size is looked at again.
+const sizeAgain = 250 * time.Millisecond
+
 // Resize sets the terminal's size; the program is told when it changes.
 func (s *Session) Resize(cols, rows int) error {
 	cols, rows = clampSize(cols, rows)
@@ -781,12 +785,39 @@ func (s *Session) Resize(cols, rows int) error {
 	same := s.closing || (cols == s.cols && rows == s.rows)
 	if !same {
 		s.cols, s.rows = cols, rows
+		if s.sizeCheck == nil {
+			s.sizeCheck = time.AfterFunc(sizeAgain, s.keepSize)
+		} else {
+			s.sizeCheck.Reset(sizeAgain)
+		}
 	}
 	s.mu.Unlock()
 	if same {
 		return nil
 	}
 	return s.prog.Resize(cols, rows)
+}
+
+// keepSize sets the terminal's size again where the program undid it: a shell reads the size and writes it back as it
+// draws its prompt (readline does), and a resize that came between the two was lost.
+func (s *Session) keepSize() {
+	prog, says := s.prog.(interface {
+		size() (cols, rows int, err error)
+	})
+	if !says {
+		return // Windows does not say it
+	}
+	s.resizing.Lock()
+	defer s.resizing.Unlock()
+	s.mu.Lock()
+	cols, rows, gone := s.cols, s.rows, s.exited || s.closing
+	s.mu.Unlock()
+	if gone {
+		return
+	}
+	if hasCols, hasRows, err := prog.size(); err == nil && (hasCols != cols || hasRows != rows) {
+		_ = s.prog.Resize(cols, rows)
+	}
 }
 
 // Attach starts sending the session's output to a page, from offset from when the session still
@@ -830,6 +861,9 @@ func (s *Session) redraw() {
 	full := s.all.fullScreen()
 	s.redrawer++
 	mine := s.redrawer
+	if s.sizeCheck != nil {
+		s.sizeCheck.Reset(sizeAgain) // not while it has the other size
+	}
 	s.mu.Unlock()
 	if !full {
 		s.prog.Redraw()
