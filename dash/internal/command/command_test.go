@@ -367,6 +367,54 @@ func TestAnAnswerIsWrittenToForgesInput(t *testing.T) {
 	}
 }
 
+func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
+	ended := 0
+	h := newHarness(t, "echo", func(o *Options) { o.Ended = func() { ended++ } })
+	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","go_on":true,"take_over":true}`)
+	want := []string{
+		`forge control retry '/work/runs/plan one' t1 --answer-file - --actor ui`,
+		`forge handoff resume '/work/runs/plan one' --harness forge-dash --take-over`,
+	}
+	if !slices.Equal(state.Steps, want) || state.Line != strings.Join(want, "\n") {
+		t.Fatalf("steps %q, line %q", state.Steps, state.Line)
+	}
+	if state.Copy != "printf '%s' cents | "+want[0]+" && "+want[1] {
+		t.Errorf("the copy is %q", state.Copy)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	last := h.finished(state.ID)
+	if last.State != Done || last.Step != 1 || ended != 1 {
+		t.Fatalf("%s at step %d, %d ends told", last.State, last.Step, ended)
+	}
+	var read []string // what each of the two read
+	for _, segment := range last.Output {
+		if segment.Stream == "out" {
+			_, stdin := fakeSaw(t, State{Output: []Segment{segment}})
+			read = append(read, stdin)
+		}
+	}
+	if !slices.Equal(read, []string{"cents", ""}) {
+		t.Errorf("the two commands read %q", read)
+	}
+	_, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"control.retry","run":"p1","task":"t1","take_over":true}`))
+	if err == nil || !strings.Contains(err.Error(), "take_over goes with go_on") {
+		t.Errorf("take_over alone: %v", err)
+	}
+}
+
+func TestAChangeThatFailsDoesNotGoOn(t *testing.T) {
+	h := newHarness(t, "fail")
+	state := h.prepare(`{"kind":"control.retry","run":"p1","task":"t1","go_on":true}`)
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	if last := h.finished(state.ID); last.State != Failed || last.Step != 0 || last.Exit == nil || *last.Exit != 3 {
+		t.Fatalf("%+v", last)
+	}
+}
+
 func TestReadOnlyPreparesButNeverRuns(t *testing.T) {
 	h := newHarness(t, "echo", func(o *Options) { o.ReadOnly = true })
 	state := h.prepare(`{"kind":"control.stop","run":"p1","now":true}`)

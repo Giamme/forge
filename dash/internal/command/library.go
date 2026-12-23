@@ -233,25 +233,7 @@ func (r *Runner) prepareLibrary(ctx context.Context, kind string, body []byte) (
 	if p.gate != "" {
 		c.gate = "library\x00" + kind + "\x00" + p.gate
 	}
-	var lines []string
-	for _, args := range p.steps {
-		argv := append(append([]string{}, r.opts.Program...), args...)
-		line := Line(append([]string{r.opts.Shown}, args...))
-		c.steps = append(c.steps, step{argv: argv, line: line})
-		lines = append(lines, line)
-	}
-	if len(c.steps) == 1 {
-		c.steps = nil // one command: no steps to show
-		c.argv = append(append([]string{}, r.opts.Program...), p.steps[0]...)
-	} else {
-		c.argv = c.steps[0].argv
-	}
-	c.line = strings.Join(lines, "\n")
-	c.copy = strings.Join(lines, " && ")
-	if p.input != "" {
-		c.stdin = []byte(p.input)
-		c.copy = "printf '%s' " + Quote(p.input) + " | " + c.copy
-	}
+	r.carry(c, p.steps, true)
 	return r.keep(c)
 }
 

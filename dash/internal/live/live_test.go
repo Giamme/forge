@@ -257,6 +257,62 @@ func TestAnIdleRunIsReadAgainOnlyWhenTheListSaysItChanged(t *testing.T) {
 	}
 }
 
+func TestAForgeCommandAtWorkIsFollowedAndItsSuddenEndIsSeen(t *testing.T) {
+	run := func(counts, work string) string {
+		return `{"key":"k1","updated":100,"counts":{` + counts + `}` + work + `}`
+	}
+	list := func(counts, work string) string { return `{"runs":[` + run(counts, work) + `]}` }
+	reviewed, paused := `,"at_work":{"command":"review","at":90}`, `,"at_work":{"command":"run","at":90}`
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1, "run:k1": 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": list(`"MERGED":2`, reviewed), "/api/runs/k1": run(`"MERGED":2`, reviewed)}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	if wait := p.Tick(ctx); wait != 2*time.Second {
+		t.Fatalf("a run under review is read every %v", wait)
+	}
+	// It waits out a usage limit: nothing changes for hours.
+	data.answers["/api/runs"], data.answers["/api/runs/k1"] = list(`"INFRA":1`, paused), run(`"INFRA":1`, paused)
+	*clock = clock.Add(2 * time.Second)
+	if wait := p.Tick(ctx); wait != 5*time.Second {
+		t.Fatalf("a run that waits out a pause is read every %v", wait)
+	}
+	before := strings.Count(strings.Join(data.requests, " "), "/api/runs/k1")
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if n := strings.Count(strings.Join(data.requests, " "), "/api/runs/k1"); n != before {
+		t.Fatalf("an unchanged run was read again: %v", data.requests)
+	}
+	// Its process was killed: no file changed, and nothing works on it any more.
+	data.answers["/api/runs"] = list(`"INFRA":1`, "")
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if data.requests[len(data.requests)-1] != "/api/runs/k1" {
+		t.Fatalf("a run whose process was killed was not read again: %v", data.requests)
+	}
+}
+
+func TestAfterACommandEverythingIsReadAtOnceAndOften(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	if wait := p.Tick(ctx); wait != 5*time.Second {
+		t.Fatal(wait)
+	}
+	*clock = clock.Add(time.Second)
+	p.Again()
+	if wait := p.Tick(ctx); wait != 2*time.Second || len(data.requests) != 2 {
+		t.Fatalf("after a command: the next read in %v, %d requests", wait, len(data.requests))
+	}
+	for i := 0; i < 10; i++ {
+		*clock = clock.Add(2 * time.Second)
+		p.Tick(ctx)
+	}
+	if wait := p.Tick(ctx); wait <= 2*time.Second {
+		t.Fatalf("20 seconds later it still reads every %v", wait)
+	}
+}
+
 func TestHiddenPagesSlowItDownAndAGoneRunIsSaid(t *testing.T) {
 	hub := &fakeHub{subs: map[string]int{"run:gone": 1}, hidden: true}
 	data := &fakeData{answers: map[string]string{}}
