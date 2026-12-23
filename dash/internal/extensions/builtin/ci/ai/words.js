@@ -158,7 +158,8 @@ export function goesText(runs) {
   return all ? said([`${good} of the last ${all} passed${again ? `, ${again} of them only when tried again` : ''}.`, ms && `It takes ${about(ms)} as a rule.`]) : 'It did not run of late.'
 }
 
-const inputText = ({ id, title, type, options, value, needed }) => `- ${id}${title && title !== id ? ` ("${title}")` : ''}: ${type}${options.length ? `, one of ${options.join(', ')}` : ''}${value === '' || value === null ? '' : `, ${value} when left out`}${needed ? ', has to be given' : ''}`
+// places are the repository's environments: what an input of that type may be.
+const inputText = ({ id, title, type, options, value, needed }, places) => `- ${id}${title && title !== id ? ` ("${title}")` : ''}: ${type}${options.length || (type === 'environment' && places.length) ? `, one of ${(options.length ? options : places).join(', ')}` : ''}${value === '' || value === null ? '' : `, ${value} when left out`}${needed ? ', has to be given' : ''}`
 
 export function flowRow(flow, file, runs) {
   return said([
@@ -169,13 +170,13 @@ export function flowRow(flow, file, runs) {
   ])
 }
 
-export function flowText(flow, { file, trouble, ref, runs, flaky }) {
+export function flowText(flow, { file, trouble, ref, runs, flaky, places }) {
   const jobs = (all) => all.map(({ id, name, needs, machine, size, gate, uses, most }) => `- ${id}${name === id ? '' : ` ("${name}")`}: ${[uses ? `calls ${uses}` : `on ${machine || 'a machine it does not name'}`, size === null ? 'as many as its list has' : size > 1 && `${size} at once`, needs.length && `waits for ${listed(needs)}`, gate && `goes to ${gate}`, most && `${most} min at most`].filter(Boolean).join(', ')}`).join('\n')
   return cut([
     `# ${flow.name}`,
     said([`Workflow ${flow.id}, ${flow.path}, ${flow.on ? 'on' : flow.idle ? 'turned off by GitHub, as nothing happened for 60 days' : 'turned off'}.`, goesText(runs), flow.url]),
     file?.on.length && `## When it runs\n\n${file.on.map(({ title }) => `- ${title}`).join('\n')}`,
-    file && !file.problem && `## Started by hand\n\n${file.inputs ? `${file.inputs.length ? `It asks for:\n\n${file.inputs.map(inputText).join('\n')}` : 'It asks for nothing.'}\n\nstart_workflow takes workflow ${flow.id}, a branch as ref, and inputs as a JSON object of strings.` : 'It cannot be: its file has no workflow_dispatch under on.'}`,
+    file && !file.problem && `## Started by hand\n\n${file.inputs ? `${file.inputs.length ? `It asks for:\n\n${file.inputs.map((one) => inputText(one, places)).join('\n')}` : 'It asks for nothing.'}\n\nstart_workflow takes workflow ${flow.id}, a branch as ref, and inputs as a JSON object of strings.` : 'It cannot be: its file has no workflow_dispatch under on.'}`,
     file?.jobs.length && `## Its jobs\n\n${jobs(file.jobs)}`,
     flaky.length && `## Jobs that failed and then passed with the same code\n\n${flaky.map(({ name, runs: own }) => `- ${name}, ${plural(own.length, 'time')} of late: ${own.slice(0, 5).map(called).join(', ')}`).join('\n')}`,
     runs.length && `## Its last runs\n\n${runs.slice(0, 10).map((run) => rowOf(run)).join('\n')}`,

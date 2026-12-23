@@ -34,10 +34,11 @@ function family(page, run, one, how) {
   const ran = jobs.filter(hasRun)
   const [from, to] = [Math.min(...ran.map((job) => job.from)), Math.max(...ran.map((job) => job.to ?? now))]
   const left = jobs.filter((job) => job.state.live).length
-  const says = bad.length ? `${bad.length} of ${jobs.length} failed` : left ? `${jobs.length - left} of ${jobs.length} ended` : `${jobs.length}`
+  const says = left ? `${bad.length ? `${bad.length} failed, ` : ''}${jobs.length - left} of ${jobs.length} ended` : bad.length ? `${bad.length} of ${jobs.length} failed` : `${jobs.length}`
+  const lit = left ? 'amber' : state.lamp // the lamp says already that one failed: the bar says that the others go on
   return html`<div class="gantt-row" role="listitem" data-family>
       <button type="button" class="gantt-name" aria-expanded=${!shut} aria-label=${`${name}, ${says}`} @click=${() => page.foldFamily(run, name, !shut)}>${icon(shut ? 'chevron-right' : 'chevron-down', 13)}${lamp(state)}<span>${name}</span><span class="n">${says}</span></button>
-      <div class="track">${ran.length ? html`<span class="ran" data-lamp=${state.lamp} style=${`left:${at(from)}%;width:max(3px, ${at(to) - at(from)}%)`}><i style="flex-grow:1" data-lamp=${state.lamp}></i></span>` : html`<span class="gantt-says">${state.word}</span>`}</div>
+      <div class="track">${ran.length ? html`<span class="ran" data-lamp=${lit} style=${`left:${at(from)}%;width:max(3px, ${at(to) - at(from)}%)`}><i style="flex-grow:1" data-lamp=${lit}></i></span>` : html`<span class="gantt-says">${state.word}</span>`}</div>
       <span class="took">${ran.length ? took(to - from) : ''}</span>
     </div>
     ${repeat(shown, ({ id }) => id, (job) => row(page, run, job, how, true))}

@@ -5,7 +5,7 @@ import { Gh, Trouble, troubleIn } from '../hub/gh.js'
 import { isName } from '../hub/heads.js'
 import { keptOf } from '../hub/kept.js'
 import { merged, sinceOf } from '../hub/past.js'
-import { readArtifacts, readAttempt, readBefore, readBetween, readFirst, readFlaky, readFlow, readFlows, readHeads, readJob, readJobs, readLocal, readLog, readNamed, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from '../hub/read.js'
+import { readArtifacts, readAttempt, readBefore, readBetween, readEnvironments, readFirst, readFlaky, readFlow, readFlows, readHeads, readJob, readJobs, readLocal, readLog, readNamed, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from '../hub/read.js'
 import { KINDS, neverBegan } from '../hub/shapes.js'
 import { runsHere } from '../hub/ties.js'
 import { inShort, reasonOf, together } from '../hub/why.js'
@@ -198,5 +198,8 @@ class Reader {
   }
   async flaky(runs) {
     return readFlaky(this.gh, await this.repo(), runs)
+  }
+  async environments() {
+    return readEnvironments(this.gh, await this.repo(), { age: SLOW })
   }
 }

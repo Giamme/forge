@@ -200,6 +200,9 @@ export async function readArtifacts(gh, repo, run, options) {
   return all.map((one) => ({ ...one, until: Date.parse(one.until) || null, url: `${repo.url}/actions/runs/${run}/artifacts/${one.id}` }))
 }
 
+// readEnvironments are the names of all environments, for an input that takes one.
+export const readEnvironments = (gh, repo, options) => gh.read('environments', at(repo), options)
+
 // readWaits are the environments a run waits for: [{id, name, may, who}].
 export async function readWaits(gh, repo, run, options) {
   const raw = await gh.read('waits', { ...at(repo), run }, options)

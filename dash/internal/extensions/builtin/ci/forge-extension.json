@@ -355,6 +355,15 @@
       },
       "cwd": "project"
     },
+    "environments": {
+      "title": "List the environments",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/environments?per_page=100", "--jq", "[.environments[].name]"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" }
+      },
+      "cwd": "project"
+    },
     "reviews": {
       "title": "Read who let a run in, or refused to",
       "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/runs/{run}/approvals", "--jq", "[.[] | {state, comment, by: .user.login, into: [.environments[].name]}]"],

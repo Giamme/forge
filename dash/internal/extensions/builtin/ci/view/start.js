@@ -5,6 +5,8 @@ import { queueOf } from '../hub/shapes.js'
 import { icon, trouble, wait } from './bits.js'
 import { Picker } from './picker.js'
 
+const PICKS = new WeakMap() // an input -> what it can be picked from: {all, picks}
+
 export class Starter {
   constructor(page, el) {
     Object.assign(this, { page, el, flow: null, ref: null, values: {}, busy: false })
@@ -91,11 +93,28 @@ export class Starter {
     )
   }
 
+  // picksOf are what an input can be picked from: its own list, or the repository's environments, none while they are
+  // read. The same ones come back while nothing changed, as a list that is open closes when it gets new ones.
+  picksOf(one) {
+    const { type, options, value, needed } = one
+    const places = type === 'environment' ? this.page.desk.environments() : null
+    if (places?.busy && !places.value) return []
+    const all = (places ? places.value : type === 'choice' && options) || []
+    if (!all.length) return null
+    if (PICKS.get(one)?.all !== all) {
+      const picks = [...(value && !all.includes(String(value)) && type === 'environment' ? [String(value)] : []), ...all].map((pick) => ({ value: pick, title: pick }))
+      if (type === 'environment' && !needed) picks.unshift({ value: '', title: 'None' })
+      PICKS.set(one, { all, picks })
+    }
+    return PICKS.get(one).picks
+  }
+
   field(one) {
-    const { id, title, type, options, needed } = one
+    const { id, title, type, needed } = one
     const value = this.valueOf(one)
+    const picks = this.picksOf(one)
     if (type === 'boolean') return html`<fd-switch label=${title} ?checked=${String(value) === 'true'} @change=${({ detail }) => this.set(id, detail.value)}></fd-switch>`
-    if (type === 'choice') return html`<div class="field"><b>${title}</b><fd-select label=${title} .options=${options.map((option) => ({ value: option, title: option }))} .value=${live(String(value))} @change=${({ detail }) => this.set(id, detail.value)}></fd-select></div>`
+    if (picks) return html`<div class="field"><b>${title}</b><fd-select label=${title} placeholder=${picks.length ? 'Pick one' : 'Reading the environments'} ?disabled=${!picks.length} .options=${picks} .value=${live(String(value))} @change=${({ detail }) => this.set(id, detail.value)}></fd-select></div>`
     return html`<div class="field"><b>${title}${needed ? nothing : html`<span>, may stay empty</span>`}</b><input class="fd-input" aria-label=${title} type=${type === 'number' ? 'number' : 'text'} .value=${live(String(value ?? ''))} @input=${({ target }) => this.set(id, target.value)} @keydown=${(event) => event.key === 'Enter' && !this.lacks(this.entry.value.inputs).length && this.start(this.entry.value.inputs)} /></div>`
   }
 }

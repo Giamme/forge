@@ -416,6 +416,35 @@ describe('a workflow', () => {
     await until(() => expect(words($('.top h1'))).toBe('Release 1.4.0'))
   })
 
+  it('asks for an environment with those the repository has, or with a field where that is not known', async () => {
+    const file = (needed) => `name: Prices\non:\n  workflow_dispatch:\n    inputs:\n      where:\n        description: Where to\n        type: environment\n        required: ${needed}\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps: [{run: "true"}]\n`
+    const start = async (needed, environments) => {
+      await open({ before: ({ world: { data } }) => Object.assign(data, { environments, flows: { ...data.flows, prices: file(needed) } }) })
+      await show({ kind: 'flow', id: '103' })
+      press('Start', $('.head-row'))
+      await until(() => expect(words($('#start'))).toContain('Where to'))
+      await quiet()
+    }
+    const picks = () => $$('#start fd-select option').map((one) => one.textContent)
+    await start(true, ['staging', 'production'])
+    await until(() => expect(picks()).toEqual(['Pick one', 'staging', 'production']))
+    expect(button('Start', $('#start')).disabled).toBe(true)
+    const [select, { options }] = [$('#start select'), $('#start fd-select')]
+    window.page.draw()
+    await drawn()
+    expect($('#start fd-select').options).toBe(options)
+    select.value = 'production'
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    await drawn()
+    press('Start', $('#start'))
+    await until(() => expect(last()).toBe('gh workflow run 103 --ref main --json <<< {"where":"production"}'))
+    await start(false, ['staging', 'production'])
+    await until(() => expect(picks()).toEqual(['None', 'staging', 'production']))
+    expect(button('Start', $('#start')).disabled).toBe(false)
+    await start(true, [])
+    await until(() => expect($('#start input')?.getAttribute('aria-label')).toBe('Where to'))
+  })
+
   it('is turned off and on, and what they keep between runs is thrown away', async () => {
     await open()
     await show({ kind: 'flow', id: '103' })

@@ -312,6 +312,16 @@ describe('a run of 256 jobs', () => {
     await until(() => expect(inside()).toHaveLength(0))
   })
 
+  it('that still goes says how many have ended, and keeps in sight that one failed', async () => {
+    let id
+    await open((data) => ([id] = add(data, { title: 'A large matrix', at: ago(0.25), jobs: own(...many(256, (i) => [`test (${i})`, 1 + i * 10, i === 3 ? bad('It is wrong') : good])) })))
+    await run(id)
+    await until(() => expect($$('.gantt-row[data-family]')).toHaveLength(1))
+    const [family] = $$('.gantt-row[data-family]')
+    expect(words(family)).toMatch(/^test ?1 failed, (8\d) of 256 ended/)
+    expect([$('fd-lamp', family).getAttribute('state'), $('.ran', family).dataset.lamp]).toEqual(['red', 'amber'])
+  })
+
   it('has a field that finds one of them, beside the log', async () => {
     let id
     await open((data) => ([id] = add(data, { title: 'A large matrix', jobs: matrix() })))

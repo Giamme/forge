@@ -323,6 +323,7 @@ POST /orders 402
       { name: 'feat/search', sha: '89e6b28a840e6067bc444b4b6ec160d4f24592c8', at: ago('7h'), upstream: 'origin/feat/search', title: 'Search as the person types' },
     ],
     workflows: WORKFLOWS.map((one) => ({ ...one })),
+    environments: ['production', 'staging'],
     flows,
     trunk: trunk(MAIN).map(({ days, ...one }) => ({ ...one, at: ago(`${days}d`) })),
     runs: runsOf(ago, MAIN),

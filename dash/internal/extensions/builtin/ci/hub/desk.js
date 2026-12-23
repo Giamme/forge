@@ -5,7 +5,7 @@ import { Gh, nowhere, troubleIn } from './gh.js'
 import { Heads, isName } from './heads.js'
 import { causesOf, keep, keptOf } from './kept.js'
 import { branchesOf, branchOf, newestFirst, passed, sinceOf } from './past.js'
-import { findHeads, readArtifacts, readAttempt, readBefore, readBetween, readCaches, readFirst, readFlaky, readFlow, readFlows, readHeads, readJobs, readLocal, readLog, readNamed, readOn, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from './read.js'
+import { findHeads, readArtifacts, readAttempt, readBefore, readBetween, readCaches, readEnvironments, readFirst, readFlaky, readFlow, readFlows, readHeads, readJobs, readLocal, readLog, readNamed, readOn, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from './read.js'
 import { KINDS, neverBegan } from './shapes.js'
 import { runsHere } from './ties.js'
 import { reasonOf } from './why.js'
@@ -195,6 +195,7 @@ export class Desk {
   file = (path, ref) => this.ask(`file ${path} ${ref}`, () => readFlow(this.gh, this.repo, path, ref))
   between = (base, head) => this.ask(`between ${base} ${head}`, () => readBetween(this.gh, this.repo, base, head))
   caches = () => this.ask('caches', () => readCaches(this.gh, this.repo))
+  environments = () => this.ask('environments', () => readEnvironments(this.gh, this.repo, SOON))
   first = (run, job) => this.ask(`first ${job.id}`, () => readFirst(this.gh, this.repo, run, job.name, SOON))
   // flaky are the jobs of a workflow that failed and then passed with the same code: [{name, runs}].
   flaky = (id) => {

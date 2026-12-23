@@ -308,6 +308,7 @@ export const ACTION_ROUTES = [
     w.data.caches = all.filter((one) => String(one.id) !== id)
     w.change()
   }],
+  ['GET', /^environments$/, ({ data }) => JSON.stringify({ total_count: data.environments?.length ?? 0, environments: (data.environments ?? []).slice(0, 100).map((name, i) => ({ id: i + 1, name, protection_rules: [] })) })],
   ['GET', /^actions\/caches$/, (w, _at, { page }) => {
     const all = [...cachesOf(w)].sort((a, b) => b.size - a.size)
     return JSON.stringify({ total_count: all.length, actions_caches: pageOf(all, page).map(({ id, key, ref, size, at }) => ({ id, key, ref, version: 'v1', size_in_bytes: size, last_accessed_at: at, created_at: at })) })

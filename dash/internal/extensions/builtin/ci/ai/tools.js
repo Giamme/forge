@@ -206,7 +206,8 @@ export function toolsOf(readers, screen) {
       const at = ref ?? repo.base
       const [read, { runs }] = await Promise.all([flow.own ? reader.file(flow.path, at).catch((error) => ({ trouble: troubleIn(error) })) : { trouble: { message: 'GitHub writes this workflow itself: it has no file' } }, reader.runs({ flow: flow.id })])
       const flaky = await reader.flaky(runs.filter((run) => passed(run) && run.attempt > 1).slice(0, TRIED)).catch(() => [])
-      return flowText(flow, { ...(read.trouble ? { file: null, trouble: read.trouble } : { file: read }), ref: at, runs, flaky })
+      const places = read.inputs?.some(({ type }) => type === 'environment') ? await reader.environments().catch(() => []) : []
+      return flowText(flow, { ...(read.trouble ? { file: null, trouble: read.trouble } : { file: read }), ref: at, runs, flaky, places })
     }),
 
     selection: on(async (reader) => (await screen.where(reader.project)) ?? 'The person does not have the CI page of this project before them.'),

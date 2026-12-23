@@ -113,6 +113,12 @@ describe('reading', () => {
     for (const part of ['# Release', 'version', 'stable', 'start_workflow takes workflow 102', 'run-name: Release']) expect(one).toContain(part)
     expect(await call('workflow', { workflow: 'browser.yml' })).toMatch(/- browser \(firefox\), 3 times of late: Browser #/)
   })
+
+  it('names the environments a workflow may go to', async () => {
+    shop.world.data.environments = ['staging', 'production']
+    shop.world.data.flows.prices = 'name: Prices\non:\n  workflow_dispatch:\n    inputs:\n      where:\n        type: environment\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps: [{run: "true"}]\n'
+    expect(await call('workflow', { workflow: 'prices' })).toContain('- where: environment, one of staging, production')
+  })
 })
 
 describe('reading a repository of any size', () => {
