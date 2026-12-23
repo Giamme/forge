@@ -608,7 +608,7 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
   }
   const theme = (await app('GET', '/app/prefs/theme')).body?.value
   const wrong = []
-  await page.mouse.move(800, 990) // on nothing: a page may come up with a key under the pointer, whose tip then fades in
+  await page.mouse.move(800, 990) // on nothing
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((mode) => document.documentElement.dataset.theme === mode, mode, { polling: 50 })
@@ -620,6 +620,8 @@ async function looks({ page, step, fail, app, frame, studio, view, keys, axe }) 
           await keys(way)
         }
       }
+      // What comes to lie where the pointer was last seen in the page tells after a moment what it is: a wheel ends that.
+      await frame.evaluate(() => window.dispatchEvent(new Event('wheel')))
       await frame.waitForFunction(() => document.getAnimations().every((moving) => moving.playState !== 'running'), null, { polling: 50 })
       await drawn(frame)
       wrong.push(...(await serious(frame, axe)).map((found) => `${name}, ${mode}: ${found}`))
