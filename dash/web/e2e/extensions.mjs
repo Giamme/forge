@@ -27,7 +27,7 @@ import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { astray, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { lostOnTheWay } from './lost.mjs'
@@ -953,6 +953,15 @@ try {
   await put('theme', 'dark')
   await page.keyboard.press('Escape')
   await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+  // A press that Chrome gave to the app (workbench/stray-press.ts) is done in the page all the same.
+  for (const split of [false, true]) {
+    const what = split ? 'a press whose way down went to the app and whose way up came to the page' : 'a press in a page that went to the app'
+    await astray(page, page.locator('iframe[title="Kit gallery, Starter"]'), 'fd-color > .fd-chip', split)
+    const done = await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).then(() => true, () => false)
+    if (!done) fail(`${what} did nothing`)
+    else step(`${what} is done at its place`)
+    await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+  }
   await galleryFrame.click('h1')
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)

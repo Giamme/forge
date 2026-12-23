@@ -121,6 +121,7 @@ function receive(message) {
   if (typeof message.method === 'string') {
     if (message.method === 'theme.changed') applyTheme(message.params)
     if (message.method === 'focus.entered') enterFocus(message.params?.from)
+    if (message.method === 'press.passed') passPress(message.params)
     if (message.method === 'panel.action' || message.method === 'opened') leaveField()
     if (message.method === 'cancel') asked.get(message.params?.id)?.abort()
     // A section whose page does not follow what it is about starts again, about the new thing.
@@ -134,9 +135,14 @@ function receive(message) {
 // header leaves the focus where it is, and is about what the person sees. What opens something else in the page
 // would have their words be about that.
 function leaveField() {
+  const el = focused()
+  if (el?.matches('input, textarea, [contenteditable]')) el.blur()
+}
+
+function focused() {
   let el = document.activeElement
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
-  if (el?.matches('input, textarea, [contenteditable]')) el.blur()
+  return el
 }
 
 // pump sends queued calls while fewer than the app's limit are on their way: a page that asks for many
@@ -586,6 +592,75 @@ function enterFocus(from) {
   const stops = tabbables()
   const target = from === 'end' ? stops[stops.length - 1] : stops[0]
   target?.focus()
+}
+
+// ---- a press that the browser gave to the app
+
+// Chrome gives the app a press that was in this page now and then, or only its way down, and makes no click of the way up
+// that comes here (workbench/stray-press.ts). The app says what it heard, and the press is done at its place: once the app
+// heard all of it, or once both its ways are known.
+const NEAR = 4 // px between them: a pointer that went further dragged something
+let down = null // its way down, which the app heard
+let up = null // its way up, which came here alone
+let ours = false // the way down of the press came here
+
+window.addEventListener('mousedown', (event) => event.isTrusted && (ours = true), true)
+window.addEventListener('mouseup', ({ isTrusted, button, clientX, clientY }) => {
+  if (!isTrusted) return
+  if (!ours && !button) {
+    up = { clientX, clientY, at: performance.now() }
+    meet()
+  }
+  ours = false
+}, true)
+
+function passPress({ type, button, times, x, y, ctrl, alt, shift, meta }) {
+  const how = { button, detail: times, clientX: x * innerWidth, clientY: y * innerHeight, ctrlKey: ctrl, altKey: alt, shiftKey: shift, metaKey: meta }
+  const press = { ...how, type, at: performance.now() }
+  if (type === 'mousedown') {
+    down = press
+    return meet()
+  }
+  const dragged = type === 'click' && down && !near(down, press)
+  down = null
+  if (!dragged) doPress(press)
+}
+
+const near = (one, other) => Math.hypot(one.clientX - other.clientX, one.clientY - other.clientY) <= NEAR
+
+// meet does a press whose ways went apart. On a busy computer the way down is heard after the way up.
+function meet() {
+  if (!down || !up || down.button || !near(down, up) || Math.abs(down.at - up.at) > 1000) return
+  const press = down
+  down = up = null
+  doPress({ ...press, type: 'click' })
+  if (press.detail === 2) doPress({ ...press, type: 'dblclick' })
+}
+
+function doPress({ type, at: _, ...how }) {
+  const { clientX, clientY, button } = how
+  let el = document.elementFromPoint(clientX, clientY)
+  for (let inner = el; inner?.shadowRoot; el = inner) {
+    inner = inner.shadowRoot.elementFromPoint(clientX, clientY)
+    if (!inner || inner === el) break
+  }
+  if (!el || el.closest(':disabled:not(fieldset)')) return
+  const tell = (Kind, name, more) => el.dispatchEvent(new Kind(name, { ...how, bubbles: true, cancelable: true, composed: true, view: document.defaultView, ...more }))
+  if (type !== 'dblclick') {
+    const [held, mouse] = [{ buttons: button || 1 }, { detail: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }]
+    tell(PointerEvent, 'pointerdown', { ...held, ...mouse })
+    if (tell(MouseEvent, 'mousedown', held)) focusAt(el)
+    tell(PointerEvent, 'pointerup', mouse)
+    tell(MouseEvent, 'mouseup')
+  }
+  tell(MouseEvent, type)
+}
+
+// focusAt puts the focus where a press on el does: on the control that it is in, or nowhere.
+function focusAt(el) {
+  while (el && !el.matches(TABBABLE)) el = el.parentElement ?? el.getRootNode().host
+  if (el) el.focus({ preventScroll: true })
+  else focused()?.blur()
 }
 
 window.addEventListener('keydown', (event) => {

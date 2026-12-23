@@ -290,6 +290,7 @@ export const EVENTS: EventDef[] = [
   { name: 'theme.changed', permission: '', about: 'The theme again, after the user changed it or the system went dark or light' },
   { name: 'visible.changed', permission: '', about: 'The panel was shown or hidden: {visible}' },
   { name: 'focus.entered', permission: '', about: "Tab brought the focus into the frame: {from: 'start' | 'end'}; the kit puts it on the page's first or last control" },
+  { name: 'press.passed', permission: '', about: 'The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there' },
   { name: 'runs.changed', permission: 'runs', about: 'The run list, or the run followed: {runs} or {run, detail}' },
   { name: 'project.changed', permission: 'runs', about: 'The picked project, as project.get answers it' },
   { name: 'selection.changed', permission: 'runs', about: 'The picked run and task' },

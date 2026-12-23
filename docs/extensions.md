@@ -1163,6 +1163,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
+| `press.passed` | none | The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
 | `project.changed` | runs | The picked project, as project.get answers it |
 | `selection.changed` | runs | The picked run and task |

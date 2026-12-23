@@ -28,6 +28,7 @@ import { useCommands } from './context'
 import { joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { extensionPanelId } from './registry'
+import { useStrayPresses, type PassedPress } from './stray-press'
 import { WholePage, type PageLoss } from './whole-page'
 
 // RUN_EVENTS_TOPIC is the app's topic of the run events (internal/notify EventsTopic).
@@ -417,6 +418,10 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   )
   const { whole, lost } = useWholePage(src, reload, frameNow, connection, key)
   const listen = useHello(frameNow, connection, key, env, latest, where, whole)
+  useStrayPresses(
+    frame,
+    useCallback((press: PassedPress) => connection.current?.host.emit('press.passed', press), [connection]),
+  )
   useFrameEvents(connection, extension, reload)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
