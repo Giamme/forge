@@ -1708,7 +1708,7 @@
   "capabilities": [
     "wasm",
     "workers",
-    "large-files",
+    "large-files", "own-files",
     "clipboard"
   ]
 }

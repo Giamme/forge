@@ -233,6 +233,20 @@ def _git_dir_of(root):
     return os.path.join(root, lines[0]) if lines and lines[0] else None
 
 
+def branch_now(root):
+    """``(known, branch)``: the branch the working tree ``root`` is on, read from its HEAD file, so
+    git does not run. branch is None on a detached HEAD; known is False when there is no HEAD to read
+    or it does not name the branch (a repository with the reftable format keeps it elsewhere)."""
+    git_dir = _git_dir_of(root)
+    head = _read_line(os.path.join(git_dir, 'HEAD')) if git_dir else None
+    if not head:
+        return False, None
+    if not head.startswith('ref: '):
+        return True, None
+    branch = head[len('ref: refs/heads/'):] if head.startswith('ref: refs/heads/') else ''
+    return (True, branch) if branch and branch != '.invalid' else (False, None)
+
+
 def _legacy_identity(repo):
     """``(ran, identity)`` from line-separated porcelain output, for a git without ``-z``.
 

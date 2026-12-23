@@ -217,8 +217,8 @@ export function ProfileChip({ profile, onPick, disabled }: { profile: string; on
   const profiles = useProfiles()
   const rows = profiles.value ?? []
   const standard = rows.find((p) => p.default)
-  const missing = profiles.value !== undefined && !profile && !standard && !profiles.routed
-  const label = profile || standard?.name || (missing ? 'Pick a profile' : profiles.routed ? 'forge config' : 'Default')
+  const missing = profiles.value !== undefined && !profile && (!!profiles.stops || (!standard && !profiles.routed))
+  const label = profile || (missing ? 'Pick a profile' : standard?.name || (profiles.routed ? 'forge config' : 'Default'))
   const pick = (name: string) => {
     onPick(name)
     setOpen(false)
@@ -239,6 +239,7 @@ export function ProfileChip({ profile, onPick, disabled }: { profile: string; on
             {profiles.error ? "forge's profiles could not be read." : 'forge has no profile yet: one says which model plans, writes and reviews.'}
           </p>
         )}
+        {profiles.stops && <p className="m-0 px-1 pb-1 text-[12px] text-warn-ink">{profiles.stops}</p>}
         {profiles.routed && !standard && (
           <button type="button" aria-pressed={profile === ''} onClick={() => pick('')} className={row}>
             <span className="truncate">None: forge config routes the models</span>
@@ -249,8 +250,8 @@ export function ProfileChip({ profile, onPick, disabled }: { profile: string; on
         {rows.map((p) => {
           const picked = p.name === (profile || standard?.name)
           return (
-            <button key={p.name} type="button" aria-pressed={picked} onClick={() => pick(p.default ? '' : p.name)} className={row}>
-              <span className="min-w-0 truncate">{p.name}</span>
+            <button key={p.name} type="button" disabled={p.odd} aria-pressed={picked} onClick={() => pick(p.default ? '' : p.name)} className={cn(row, p.odd && 'pointer-events-none text-muted-foreground')}>
+              <span className="min-w-0 truncate">{p.odd ? `${p.name} (cannot be used)` : p.name}</span>
               {p.default && <span className="mono-meta text-muted-foreground">default</span>}
               <span className="flex-1" />
               {p.routing?.planner && <Spec spec={p.routing.planner} />}

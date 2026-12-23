@@ -47,7 +47,7 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
     <section aria-label={`Skill ${entry.name}`} data-slot="skill-detail" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-3 py-3" data-scroll-key="skill">
         <header className="flex flex-col gap-1.5">
-          <h3 className="m-0 font-mono text-[15px] font-semibold wrap-anywhere text-ink-strong">{entry.name}</h3>
+          <h2 className="m-0 font-mono text-[15px] font-semibold wrap-anywhere text-ink-strong">{entry.name}</h2>
           {look && look.kind !== 'skipped' && (
             <span className="flex items-start gap-1.5 text-[12px] text-warn-ink">
               <Lamp className="mt-[3px]" state="hollow-amber" decorative />
@@ -184,7 +184,7 @@ function Part({ title, action, children }: { title: string; action?: ReactNode; 
   return (
     <div className="flex flex-col gap-1.5">
       <span className="flex min-h-5 items-center justify-between gap-2">
-        <span className="label-small text-muted-foreground">{title}</span>
+        <h3 className="m-0 label-small text-muted-foreground">{title}</h3>
         {action}
       </span>
       {children}

@@ -219,11 +219,14 @@ type Manager struct {
 	firedHour map[string][]time.Time
 	fired     map[string][]FiredRecord
 	// The project files: the project each extension's frames were last given (by its Key), every
-	// project it was given by id (projectID), the folders watched, and whether a goroutine looks at them.
+	// project it was given by id (projectID), the folders watched, whether a goroutine looks at them, and
+	// the extensions that watch their own files.
 	projectOf  map[string]string
 	projectsOf map[string]map[string]string
 	watches    map[string]*folderWatch
 	watching   bool
+	ownWatched map[string]bool
+	ownMost    int64 // OwnMax; less in a test
 	// models keeps the files of the extensions' models; nil without a folder for them.
 	models *modelStore
 	// local is what the app knows of the local programs extensions talk to.
@@ -283,7 +286,7 @@ func Open(opts Options) (*Manager, string) {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
 	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
-		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet()}
+		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet(), ownMost: OwnMax}
 	if opts.Models != "" {
 		m.models = newModelStore(opts.Models, func() netConfig { return m.net }, func() {
 			if opts.ModelsChanged != nil {

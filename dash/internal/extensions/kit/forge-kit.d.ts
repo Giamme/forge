@@ -211,7 +211,7 @@ export interface Forge {
     (program: string): LocalProgram
   }
   files: {
-    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. Needs the permission folders. */
+    /** A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most. Needs the permission folders. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, version, href, text} or data (base64) for one that is not text; 2 MB at most. Needs the permission folders. */
     read(params?: Params, options?: CallOptions): Promise<any>
@@ -221,11 +221,11 @@ export interface Forge {
     put(params?: Params, options?: CallOptions): Promise<any>
     /** Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go. Needs the permission folders. */
     move(params?: Params, options?: CallOptions): Promise<any>
-    /** Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. Needs the permission folders. */
+    /** Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good. Needs the permission folders. */
     remove(params?: Params, options?: CallOptions): Promise<any>
     /** Puts back what files.remove took: {folder, path, trash}. Needs the permission folders. */
     restore(params?: Params, options?: CallOptions): Promise<any>
-    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often. Needs the permission folders. */
+    /** files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files. Needs the permission folders. */
     watch(params?: Params, options?: CallOptions): Promise<any>
     /** Changes a text file as it is at that moment, as store.update does a value: change gets its text, undefined where there is no file yet. */
     update(place: { folder: string; path: string }, change: (text: string | undefined) => string | undefined | Promise<string | undefined>): Promise<string | undefined>

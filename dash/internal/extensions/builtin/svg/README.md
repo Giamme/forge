@@ -56,8 +56,9 @@ What holds it together:
 **The small model** is [Unlimited-SVG](https://huggingface.co/linoyts/Unlimited-SVG-ONNX), 2.5 GB in half numbers. The
 manifest names its files with their hashes, the app fetches and checks them when a person asks for it, and
 `model/about.js` has the numbers it was made with. It works on the page that runs unseen, because WebGPU is there for
-pages and not for workers, and each window of the app has one of its own. A window whose graphics card has no 16-bit
-floats is told so: the build for such cards is 3.5 GB, and is not offered. To take another build, change its files in the
+pages and not for workers. The app has one such page, in the window that was opened first, so the graphics card has the
+model once, and every window asks there (`model/door.js`, on the kit's `background.js`). One whose graphics card has no
+16-bit floats says so: the build for such cards is 3.5 GB, and is not offered. To take another build, change its files in the
 manifest and in `about.js` together.
 
 **From elsewhere.** Another extension opens the studio with `ui.open {extension: 'svg', panel: 'studio', context}`, and

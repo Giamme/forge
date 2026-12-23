@@ -10,6 +10,7 @@ import { finished, loops } from './text.js'
 const REST = 5 * 60_000 // ms
 const OFTEN = 350 // ms between two times that it tells how far it is
 const EACH = 50 // tokens after which it looks whether the model goes round in circles
+const STOPPED = { text: null, tokens: 0, seconds: 0, why: 'stopped' } // before its turn came
 
 export class Room {
   // tell is told of what it is at whenever that changed: see `now`.
@@ -39,11 +40,13 @@ export class Room {
 
   // draw answers the drawing of a picture, {bitmap, width, height}, once it is its turn: {text, tokens, seconds, why}. why
   // says what ended it before the model did: stopped (by the signal), late (at `until`, a time as performance.now() has it)
-  // or loops. After the first two there may be no text yet.
+  // or loops. After the first two there may be no text yet. One that is stopped before its turn ends at once.
   draw(picture, how = {}) {
-    const run = this.line.then(() => this.work(picture, how))
+    let begun = false
+    const run = this.line.then(() => ((begun = true), this.work(picture, how)))
     this.line = run.catch(() => {})
-    return run
+    const early = new Promise((end) => how.signal?.addEventListener('abort', () => begun || end(STOPPED), { once: true }))
+    return Promise.race([run, early])
   }
 
   set(fields) {
@@ -54,6 +57,7 @@ export class Room {
   }
 
   async work(picture, { id = null, name = '', from = name, freedom = 0, signal, until = Infinity } = {}) {
+    if (signal?.aborted) return STOPPED
     const began = performance.now()
     clearTimeout(this.rest)
     this.now = { id, name, from, text: '', tokens: 0 }

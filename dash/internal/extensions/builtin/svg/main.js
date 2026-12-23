@@ -441,7 +441,7 @@ forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
 // Extensions are turned on and off elsewhere in the app.
 forge.on('visible.changed', ({ visible }) => visible && findDesign(studio))
-forge.on('bus.message', ({ topic, data }) => studio.attempt(() => (topic === 'done' ? theirs.take(data) : studio.model.heard(topic, data))))
+forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
 forge.on('runs.changed', () => making.ways.run.follow())
@@ -452,5 +452,5 @@ forge.on('store.changed', ({ key }) => {
 studio.draw()
 findDesign(studio)
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))
-await studio.attempt(() => studio.model.load())
 Object.assign(window, { studio, gallery, making }) // for the pass that drives the app in a browser
+studio.attempt(() => studio.model.load()) // the page that has it may start later than this one

@@ -760,8 +760,8 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	snapshot := c.snapshot(r.readOnly())
 	r.mu.Unlock()
 
-	if r.opts.Plans != nil && strings.HasPrefix(c.kind, "run.") {
-		// Before the end goes out: the page learns from it which plan a run.plan made.
+	if r.opts.Plans != nil && (strings.HasPrefix(c.kind, "run.") || c.kind == "triage.apply") {
+		// Before the end goes out: the page learns from it which plan a run.plan or an approved proposal made.
 		if key := r.opts.Plans.Ended(c.kind, c.plan, snapshot); key != c.plan {
 			r.mu.Lock()
 			c.plan = key

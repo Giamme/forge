@@ -46,7 +46,10 @@ func newExtLab(t *testing.T) *extLab {
 		"maker/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "maker", "name": "Maker", "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
 		  "capabilities": ["wasm", "workers", "fullscreen", "pointer-lock", "clipboard"],
 		  "models": [{"id": "tiny", "title": "Tiny", "license": "MIT", "files": [{"path": "weights/tiny.bin"}, {"path": "weights/config.json"}]}]}`,
-		"maker/index.html":          `<!doctype html><title>maker</title>`,
+		"maker/index.html": `<!doctype html><title>maker</title>`,
+		"keeper/" + extensions.ManifestName: `{"forge_dash_extension": 1, "id": "keeper", "name": "Keeper", "panels": [{"id": "main", "title": "Main", "page": "index.html"}],
+		  "capabilities": ["own-files"]}`,
+		"keeper/index.html":         `<!doctype html><title>keeper</title>`,
 		"maker/weights/tiny.bin":    `0123456789`,
 		"maker/weights/config.json": `{"layers": 2}`,
 	}
@@ -69,7 +72,7 @@ func newExtLab(t *testing.T) *extLab {
 		}
 	}
 	l.manager, _ = extensions.Open(extensions.Options{Dir: extensions.Dir(prefsPath), Consent: extensions.ConsentPath(prefsPath)})
-	for _, key := range []string{"user:hello", "user:other", "user:filer", "user:maker"} {
+	for _, key := range []string{"user:hello", "user:other", "user:filer", "user:maker", "user:keeper"} {
 		e, _ := l.manager.Find(key, "")
 		if _, err := l.manager.Allow(key, "", e.Digest); err != nil {
 			t.Fatal(err)
@@ -395,5 +398,57 @@ func TestAFrameWritesAFileAsItIs(t *testing.T) {
 	}
 	if status, body := send(strings.Replace(at, "dot.png", "dot.exe", 1), "application/octet-stream", "MZ"); status != 200 || !strings.Contains(body, `"error"`) {
 		t.Fatalf("a type the app does not serve: %d %s", status, body)
+	}
+}
+
+func TestAnExtensionsOwnFilesAreServedToItAlone(t *testing.T) {
+	l := newExtLab(t)
+	keeper, _ := l.manager.Find("user:keeper", "")
+	filer, _ := l.manager.Find("user:filer", "")
+	write := func(name, text string) {
+		t.Helper()
+		params, _ := json.Marshal(map[string]string{"folder": "~own", "path": name, "text": text})
+		if _, err := l.manager.Call(extensions.Call{Key: keeper.Key, Method: "files.write", Params: params}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status, _, _ := raw(t, l.f, "GET "+keeper.Frame+"~own/made/a.svg"); status != 404 {
+		t.Fatalf("before the first file: %d", status)
+	}
+	write("made/a.svg", "<svg/>")
+	status, headers, body := raw(t, l.f, "GET "+keeper.Frame+"~own/made/a.svg")
+	own := "http://127.0.0.1:" + strconv.Itoa(l.f.port) + keeper.Frame + "~own/"
+	if status != 200 || body != "<svg/>" || headers.Get("Content-Type") != "image/svg+xml" {
+		t.Fatalf("its file: %d %q %q", status, headers.Get("Content-Type"), body)
+	}
+	// What it kept may come from anywhere: as a document it runs in a sandbox, and connects nowhere.
+	if csp := headers.Get("Content-Security-Policy"); !strings.Contains(csp, "sandbox allow-scripts allow-forms; default-src 'none'; script-src "+own+" ") || !strings.Contains(csp, "connect-src 'none'") {
+		t.Errorf("CSP: %s", csp)
+	}
+	for _, address := range []string{keeper.Frame + "~own/made", keeper.Frame + "~own/", keeper.Frame + "~own/../store.json", keeper.Frame + "~own/made/none.svg", filer.Frame + "~own/made/a.svg"} {
+		if status, _, _ := raw(t, l.f, "GET "+address); status != 404 {
+			t.Errorf("%s: %d", address, status)
+		}
+	}
+
+	// The app says what each keeps, and deletes it when the user says so.
+	var kept struct {
+		Own      []extensions.OwnFiles `json:"own"`
+		ReadOnly bool                  `json:"read_only"`
+	}
+	l.f.json(t, "GET", "/app/extensions/own-files", nil, 200, &kept)
+	if len(kept.Own) != 1 || kept.Own[0].Name != "Keeper" || kept.Own[0].Bytes != 6 {
+		t.Fatalf("what is kept: %+v", kept)
+	}
+	l.f.json(t, "POST", "/app/extensions/own-files", "not an object", 400, nil)
+	for _, id := range []string{"../keeper", "filer"} {
+		l.f.json(t, "POST", "/app/extensions/own-files", map[string]string{"id": id}, 404, nil)
+	}
+	l.f.json(t, "POST", "/app/extensions/own-files", map[string]string{"id": "keeper"}, 200, &kept)
+	if len(kept.Own) != 0 {
+		t.Fatalf("still kept: %+v", kept)
+	}
+	if status, _, _ := raw(t, l.f, "GET "+keeper.Frame+"~own/made/a.svg"); status != 404 {
+		t.Fatalf("after it was deleted: %d", status)
 	}
 }

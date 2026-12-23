@@ -87,7 +87,7 @@ function Install({
   return (
     <div data-slot="skill-install" className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
-        <span className="font-mono text-[18px] font-semibold text-ink-strong">{entry.name}</span>
+        <h2 className="m-0 font-mono text-[18px] font-semibold wrap-anywhere text-ink-strong">{entry.name}</h2>
         <span className="mono-meta text-muted-foreground">
           {[entry.repo, entry.version ?? entry.commit?.slice(0, 12), entry.license].filter(Boolean).join(' · ')}
         </span>

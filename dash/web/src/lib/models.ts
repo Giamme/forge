@@ -3,10 +3,11 @@
 // counting: forge-ui's modelstats.js, loaded as it is (like the stage), so a rate here is forge-ui's to
 // the last bit and one change to the counting reaches both pages.
 import { useMemo } from 'react'
+import { working } from './forge'
 import { useForgeUI } from './forge-ui'
 import { useRead, useRuns } from './live'
 import { usePref } from './prefs'
-import { arr, bool, nullable, num, obj, optional, unknown, type Infer } from './shape'
+import { arr, bool, nullable, num, obj, optional, unknown, type Infer, type Shape } from './shape'
 import { useNow } from './time'
 
 export const ModelFacts = obj('the model facts', {
@@ -127,13 +128,14 @@ export function useModelStats(): { stats: ModelStats | null; failure: string | n
   return { stats: module, failure }
 }
 
-export function useModelFacts() {
-  return useRead('/api/models', ModelFacts)
+// How the models did, and what became of what reviewers found: read again when a run is added, starts or ends.
+function useOfRuns<T>(path: string, shape: Shape<T>) {
+  const runs = useRuns().value?.runs
+  return useRead(path, shape, runs && `${runs.length} ${runs.filter(working).length}`)
 }
 
-export function useReviewerOutcomes() {
-  return useRead('/api/models/reviewers', ReviewerOutcomes)
-}
+export const useModelFacts = () => useOfRuns('/api/models', ModelFacts)
+export const useReviewerOutcomes = () => useOfRuns('/api/models/reviewers', ReviewerOutcomes)
 
 // The filters the board offers: project, difficulty, period and exploratory picks. Kept in the settings,
 // shared by the Models, Reviewers and Model panels.

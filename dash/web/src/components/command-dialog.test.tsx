@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { useAsk, type Ask } from '@/lib/ask'
 import type { CommandState } from '@/lib/commands'
+import { useLookAgain } from '@/lib/fresh'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 
 function command(over: Partial<CommandState> = {}): CommandState {
@@ -147,6 +148,42 @@ describe('the confirm dialog', () => {
     expect(goOn).not.toHaveBeenCalled() // the person may be anywhere by now
     fireEvent.click(show)
     expect(goOn).toHaveBeenCalledTimes(1)
+  })
+
+  it('has what is on screen read again once a change ended, well or not, here or after the dialog was closed', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60)) // what the changes of the tests before still have to tell
+    const looks = vi.fn()
+    function Looker() {
+      useLookAgain(looks)
+      return null
+    }
+    const h = await renderPanel(
+      <Toaster>
+        <Asker ask={threshold} />
+        <Looker />
+      </Toaster>,
+      { routes: { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) } },
+    )
+    const slow = { timeout: 3000 }
+    const start = async () => {
+      const before = runs(h).length
+      fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+      await press('Apply', slow)
+      await waitFor(() => expect(runs(h)).toHaveLength(before + 1), slow)
+      h.event('command:c1', command({ state: 'running', started: 2 }))
+      return screen.findByRole('button', { name: 'Close' }, slow)
+    }
+    const close = await start()
+    expect(looks).toHaveBeenCalledTimes(1) // it opened
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3 }))
+    await waitFor(() => expect(looks).toHaveBeenCalledTimes(2))
+    fireEvent.click(close)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), slow)
+
+    fireEvent.click(await start())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), slow)
+    h.event('command:c1', command({ state: 'failed', exit: 1, started: 2, ended: 3 })) // it may have changed a part
+    await waitFor(() => expect(looks).toHaveBeenCalledTimes(3))
   })
 
   it('runs nothing on Cancel or Escape', async () => {

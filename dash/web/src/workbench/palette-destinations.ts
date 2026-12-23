@@ -210,7 +210,7 @@ export function destinations(data: PaletteData, nav: PaletteNav): PaletteItem[] 
     )
   }
   for (const s of SECTIONS) {
-    items.push(place({ id: `settings:${s.id}`, title: s.title, icon: 'sliders', address: `#/settings/${s.id}`, qualifier: 'Settings', meta: 'settings', words: `settings ${s.words.join(' ')}` }))
+    items.push(place({ id: `settings:${s.id}`, title: s.title, icon: 'sliders', address: `#/settings/${s.id}`, qualifier: 'Settings', meta: 'settings', words: `settings ${s.settings.map(({ name, also }) => `${name} ${also ?? ''}`).join(' ')}` }))
   }
   for (const t of PAGE_BY_ID.settings.tabs.slice(1)) {
     items.push(place({ id: `settings:${t.id}`, title: t.title, icon: 'sliders', address: `#/settings/${t.id}`, qualifier: 'Settings', meta: 'settings', words: 'settings' }))
