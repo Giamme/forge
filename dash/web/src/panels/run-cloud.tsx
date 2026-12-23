@@ -259,7 +259,7 @@ function RunCard({
         </Button>
       </div>
       <h2 className="m-0 text-[14px] leading-5 font-semibold text-ink-strong">{runTitle(run).split('\n')[0]}</h2>
-      <span className="mono-meta text-muted-foreground">{run.run_id ?? run.key}</span>
+      <span className="mono-code text-muted-foreground">{run.run_id ?? run.key}</span>
       <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
         <dt className="text-muted-foreground">Tasks</dt>
         <dd className="m-0 text-ink">

@@ -166,7 +166,7 @@ function taskColumns(summaries: boolean, where: Where): GridColumn<TaskRow>[] {
       id: 'wave',
       header: 'Wave',
       accessorFn: (row) => row.task?.wave ?? null,
-      cell: ({ getValue }) => <span className="mono-value text-ink">{(getValue() as number | null) ?? ''}</span>,
+      cell: ({ getValue }) => <span className="text-[13px] tabular-nums text-ink">{(getValue() as number | null) ?? ''}</span>,
       size: 58,
       sortFn: 'basic',
       sortDescFirst: false,
@@ -197,7 +197,7 @@ function taskColumns(summaries: boolean, where: Where): GridColumn<TaskRow>[] {
         const task = row.original.task
         const tries = task?.attempts_total ?? row.original.node?.attempts ?? 0
         return (
-          <span className="mono-value text-ink">
+          <span className="text-[13px] tabular-nums text-ink">
             {tries}
             {task?.attempt_cap ? <span className="text-muted-foreground">/{task.attempt_cap}</span> : ''}
           </span>
@@ -275,7 +275,7 @@ function TaskBank({ tasks, which, onChange }: { tasks: Task[]; which: Which; onC
   )
 }
 
-const Count = ({ n }: { n: number }) => <span className="font-mono text-[11px] text-muted-foreground">{n}</span>
+const Count = ({ n }: { n: number }) => <span className="mono-meta text-muted-foreground">{n}</span>
 
 export default function TasksPanel() {
   const [picked, selection] = usePickToDraw()

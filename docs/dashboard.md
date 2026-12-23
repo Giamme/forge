@@ -526,10 +526,10 @@ file the link leads to. When it cannot read the file, it says so and leaves the 
 ### Themes
 
 The app comes with four themes, each in light and dark, and each its own shape as well as its own
-colours: **Forge** (green-black steel with a cream accent), **Slate** (cool blue-grey, rounder and
-flatter, details in the body face, filled tabs), **Ember** (warm charcoal and sand, square corners,
-strong frames, capital labels, glowing lamps, roomier rows) and **Quiet** (a calm chat-app look:
-neutral greys, soft round corners, no frames, one plain font, a white or black primary key). Pick one in
+colours: **Forge** (green-black steel with a cream accent), **Slate** (cool blue-grey with a blue accent,
+rounder corners, bolder titles), **Ember** (warm charcoal and sand with an orange accent, square corners,
+strong frames, capital labels, glowing lamps, roomier rows) and **Quiet** (a calm chat-app look: neutral
+greys, the roundest corners, models' names in the plain face too, a white or black primary key). Pick one in
 Settings: Themes, where each shows as a small picture of the app in it, or from the command palette ("Use
 the Slate theme"). Light or dark stays its own choice, so every theme follows it.
 
@@ -538,8 +538,9 @@ shows each change as you make it:
 
 - **Colours**, for dark and for light apart: surfaces, text, lines, the accent, lamps and warnings,
   finding severities, the diff, charts, the terminal and the 3D map.
-- **Type**: the three faces, and for every type style (screen and panel titles, item titles, rows,
-  body text, labels, key captions, tabs, readouts, code values, details) its size, weight, line
+- **Type**: the three faces (as the app comes, Inter for words, JetBrains Mono for code and terminals, and
+  D-DIN Condensed for models' names: it brings all three), and for every type style (screen and panel titles, item titles, rows,
+  body text, labels, key captions, tabs, clocks, code values, details) its size, weight, line
   height and tracking, and for labels and mono text its face and whether it is in capitals.
 - **Shapes and sizes**: the header, rail, panel head, status bar, keys, rows and lamps; the corners;
   the spacing unit every padding is a multiple of (density) and the gap between panels; the shadows.

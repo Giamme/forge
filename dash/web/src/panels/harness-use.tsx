@@ -68,7 +68,7 @@ export default function HarnessUsePanel(_props: PanelProps) {
             const here = uses.filter((use) => use.harness === harness)
             return (
               <section key={harness} aria-label={harness}>
-                <h3 className="m-0 flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5 font-mono text-[12px] font-normal text-ink-strong">
+                <h3 className="m-0 flex items-baseline gap-2 border-b border-rule bg-module-2 px-3 py-1.5 text-row text-ink-strong">
                   {harness}
                   <span className="text-[11px] text-muted-foreground">{here.length}</span>
                 </h3>

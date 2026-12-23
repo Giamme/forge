@@ -63,7 +63,7 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
               return (
                 <li key={h} className="grid grid-cols-[auto_88px_minmax(0,1fr)] items-start gap-x-2 text-[12px] leading-[18px]">
                   <Lamp className="mt-[5px]" state={cell.state === 'none' ? 'off' : cell.state === 'skip' || cell.clash ? 'hollow-amber' : 'green'} decorative />
-                  <span className={cn('font-mono', cell.state === 'none' ? 'text-muted-foreground' : 'text-ink')}>{h}</span>
+                  <span className={cn(cell.state === 'none' ? 'text-muted-foreground' : 'text-ink')}>{h}</span>
                   <span className={cn('min-w-0 break-words', cell.state === 'skip' ? 'text-warn-ink' : 'text-muted-foreground')}>
                     {cell.state === 'yes' ? (cell.clash ? 'loads it, but another skill has its name' : 'loads it') : cell.state === 'skip' ? skips(cell.title, h) : 'not in a folder it reads'}
                   </span>

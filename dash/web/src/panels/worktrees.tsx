@@ -148,7 +148,7 @@ export default function WorktreesPanel() {
         {can.length > 0 && (
           <Button size="sm" variant="outline" disabled={chosen.length === can.length} onClick={() => setTicked(can)}>
             Tick all that can go
-            <span className="font-mono text-[11px] text-muted-foreground">{can.length}</span>
+            <span className="mono-meta text-muted-foreground">{can.length}</span>
           </Button>
         )}
         <span className="flex-1" />
@@ -277,7 +277,7 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
           )}
           <span className="flex min-w-0 flex-col">
             <span className="truncate text-body font-semibold text-ink-strong">{worktreeName(w)}</span>
-            <span className="truncate mono-meta text-muted-foreground">{w.branch ?? view.shortPath(w.path)}</span>
+            <span className="truncate mono-code text-muted-foreground">{w.branch ?? view.shortPath(w.path)}</span>
           </span>
         </span>
       ),

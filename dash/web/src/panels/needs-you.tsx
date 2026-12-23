@@ -34,7 +34,7 @@ export function NeedKinds({ counts, value, onChange }: { counts: Record<Need, nu
       <ToggleGroupItem value="all">All</ToggleGroupItem>
       {there.map(({ need, many }) => (
         <ToggleGroupItem key={need} value={need}>
-          {many} <span className="font-mono text-[11px] text-muted-foreground">{counts[need]}</span>
+          {many} <span className="mono-meta text-muted-foreground">{counts[need]}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>

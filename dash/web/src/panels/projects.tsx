@@ -124,7 +124,7 @@ function NameCell({ project }: { project: Row }) {
         </AddressLink>
         <RowPieces placed={placed} beside={NAME} className="ml-auto" />
       </div>
-      <div className="truncate mono-meta text-muted-foreground" title={project.root}>
+      <div className="truncate mono-code text-muted-foreground" title={project.root}>
         {shortPath(project.root)}
       </div>
     </div>
@@ -152,7 +152,7 @@ function endedWords(runs: RunSummary[]): string {
   return `Its last ${runs.length === 1 ? 'run' : `${runs.length} runs`}: ${countWords(counts)}`
 }
 
-const number = (n: number | null | undefined) => (n ? <span className="font-mono text-[13px] text-ink">{n}</span> : <span className="mono-meta text-muted-foreground">0</span>)
+const number = (n: number | null | undefined) => (n ? <span className="text-[13px] tabular-nums text-ink">{n}</span> : <span className="mono-meta text-muted-foreground">0</span>)
 
 const COLUMNS: GridColumn<Row>[] = [
   {
