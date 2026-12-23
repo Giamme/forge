@@ -53,6 +53,7 @@ const connected = connect().then(async ({ hello, port }) => {
   window.parent.postMessage({ forge: 'pressed' }, { targetOrigin: '*', includeUserActivation: true })
   await refused('a link with no click', 'ui.open_url', { url: 'https://example.com/' })
   await refused('a copy with no click', 'ui.copy', { text: 'from the probe' })
+  await refused('a menu with no click', 'ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] }, 'unavailable')
   await works('bridge: hello again', 'hello', {}, (r) => r.extension?.id === 'hostile' && r.theme?.tokens)
   await works('bridge: store', 'store.set', { key: 'seen', value: { at: 1 } }, () => true)
   await works('bridge: store read back', 'store.get', { key: 'seen' }, (r) => r.found && r.value?.at === 1)

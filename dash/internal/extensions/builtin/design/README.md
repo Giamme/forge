@@ -56,10 +56,11 @@ A board's folder can go while it is open, as when another branch is checked out.
 board as it was held; `Studio.miss` looks once more, closes it, keeps it to be put back, and opens it again when the
 folder returns. Nothing is written where there is no `board.json`.
 
-One known limit of Play: when a page there has a link to another host pressed, or its script goes to one,
-Chrome's connection predictor may look that host up and open a connection to it before the app stops it. The
-host's name leaves the machine; no request is sent, and nothing comes back. `forge dash board check` warns of
-every link that leaves a board.
+One known limit of Play: when a page there has a link to another host pressed, or its script goes to one, the
+browser may look that host up and open a connection to it before the app stops it. The host's name leaves the
+machine; no request is sent, and nothing comes back. Chrome and browsers like it do not, from version 152 on: the app
+names the one address that such a page may reach (`Connection-Allowlist`). `forge dash board check` warns of every
+link that leaves a board.
 
 ## Trying it
 
