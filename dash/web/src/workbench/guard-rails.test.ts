@@ -1,5 +1,5 @@
-// Guard rails (Z26): one Undo history for arrangement changes, 20 deep, in a notice and the page menu;
-// navigation and the app's own changes make no step; a panel the app no longer has leaves its place.
+// Guard rails (Z26): one Undo history for arrangement changes, 20 deep, in a notice, the page menu and its keys, with
+// Redo; navigation and the app's own changes make no step; a panel the app no longer has leaves its place.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
 import type { TerminalInfo } from '@/lib/terminals'
@@ -349,6 +349,125 @@ describe('Undo (Z26)', () => {
     m.store.go('#/runs/k1/tasks')
     await settled()
     expect(m.store.undoLabel()).toBe('Moved Change log to the drawer')
+  })
+
+  it('does again what was undone, one by one, until the page changes', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const at = () => where(m.api, 'change-log')
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    m.store.moveTo(m.api.getPanel('change-log')!, 'main')
+    await settled()
+    expect(m.store.canRedo()).toBe(false)
+    m.store.run({ kind: 'undo' })
+    m.store.run({ kind: 'undo' })
+    await settled()
+    expect([at(), m.store.isChanged(), m.store.redoLabel()]).toEqual(['right', false, 'Moved Change log to the drawer'])
+    m.store.run({ kind: 'redo' })
+    await settled()
+    expect([at(), m.store.isChanged(), m.store.undoLabel(), m.store.redoLabel()]).toEqual(['bottom', true, 'Moved Change log to the drawer', 'Moved Change log into the tabs of Tasks'])
+    m.store.redo()
+    await settled()
+    expect([at(), m.store.canRedo()]).toEqual(['grid', false])
+    m.store.undo()
+    expect(at()).toBe('bottom')
+    await settled()
+    // Another change: what was undone is over.
+    m.store.moveTo(m.api.getPanel('inspector')!, 'drawer')
+    await settled()
+    expect(m.store.canRedo()).toBe(false)
+    m.store.redo()
+    expect(at()).toBe('bottom')
+  })
+
+  it('has one notice for the changes of a page, whose key is about the last, and is Redo once pressed', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const last = () => add.mock.lastCall![0] as unknown as { id: string; title: string; actionProps: { children: string; onClick: () => void } }
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    const { id } = last()
+    m.store.moveTo(m.api.getPanel('inspector')!, 'drawer')
+    await settled()
+    expect(last()).toMatchObject({ id, title: 'Moved Inspector to the drawer', actionProps: { children: 'Undo' } })
+    last().actionProps.onClick()
+    await settled()
+    expect(last()).toMatchObject({ id, title: 'Undone: Moved Inspector to the drawer', actionProps: { children: 'Redo' } })
+    expect([where(m.api, 'inspector'), where(m.api, 'change-log')]).toEqual(['right', 'bottom'])
+    last().actionProps.onClick()
+    await settled()
+    expect(last()).toMatchObject({ id, title: 'Moved Inspector to the drawer', actionProps: { children: 'Undo' } })
+    expect(where(m.api, 'inspector')).toBe('bottom')
+  })
+
+  it('undoes a change and all since from its notice, and Redo does them again one by one', async () => {
+    const notice = notices()
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.resetPage()
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    const { undo } = notice()
+    m.store.moveTo(m.api.getPanel('inspector')!, 'drawer')
+    await settled()
+    undo()
+    await settled()
+    expect(notice().title).toBe('Undone: 2 changes')
+    expect([where(m.api, 'change-log'), where(m.api, 'inspector')]).toEqual(['right', 'right'])
+    m.store.redo()
+    await settled()
+    expect([where(m.api, 'change-log'), where(m.api, 'inspector')]).toEqual(['bottom', 'right'])
+    m.store.redo()
+    await settled()
+    expect([where(m.api, 'change-log'), where(m.api, 'inspector')]).toEqual(['bottom', 'bottom'])
+  })
+
+  it('takes the notice of a move away when the app opens a panel by itself, which its key would close too', async () => {
+    vi.spyOn(toast, 'add').mockReturnValue('')
+    const close = vi.spyOn(toast, 'close')
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.store.moveTo(m.api.getPanel('change-log')!, 'drawer')
+    await settled()
+    m.store.openPanel('chats')
+    await settled()
+    expect(close).toHaveBeenCalledOnce()
+    // That of a close brings back what was closed and nothing else, so it stays.
+    close.mockClear()
+    m.api.getPanel('change-log')!.api.close()
+    await settled()
+    m.store.openPanel('worktrees')
+    await settled()
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('brings no tile back whose terminal the user ended, with Undo, Redo or the notice of its close', async () => {
+    const notice = notices()
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    for (const n of [4, 5, 6]) m.store.openTile(shell(`t${n}`, `shell ${n}`), { focus: false })
+    await settled()
+    m.api.getPanel(tileId('t4'))!.api.close()
+    await settled()
+    const { undo } = notice()
+    m.store.tileEnded(tileId('t4')) // ended from the sidebar
+    m.store.tileEnded(tileId('t5')) // and one that the view shows
+    const tiles = () => m.api.panels.map((panel) => panel.id)
+    expect(tiles()).toEqual([tileId('t6')])
+    undo()
+    await settled()
+    expect(tiles()).toEqual([tileId('t6')])
+    while (m.store.canUndo()) m.store.undo()
+    await settled()
+    while (m.store.canRedo()) m.store.redo()
+    await settled()
+    expect(tiles().filter((id) => id !== tileId('t6'))).toEqual([])
   })
 
   it('names a move beside another panel and into its tabs', () => {

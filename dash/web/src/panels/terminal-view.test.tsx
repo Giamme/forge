@@ -1,12 +1,11 @@
 // One terminal view (F2) with xterm.js stood in for: output from the app is drawn and acknowledged,
 // typing goes back, the app-wide keys go on to the workbench, an exit shows the ended bar, and the
 // view leaves nothing behind when it goes.
-import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useSaidTitles } from '@/lib/terminal-names'
 import type { TerminalInfo } from '@/lib/terminals'
-import { TerminalView, type TerminalViewProps } from './terminal-view'
+import { TerminalView, type TerminalHandle, type TerminalViewProps } from './terminal-view'
 
 const xterm = vi.hoisted(() => {
   type Handler<T> = (value: T) => void
@@ -20,7 +19,10 @@ const xterm = vi.hoisted(() => {
     disposed = false
     keys: ((event: KeyboardEvent) => boolean) | null = null
     data: Handler<string>[] = []
-    titles: Handler<string>[] = []
+    selected = ''
+    pasted: string[] = []
+    clears = 0
+    textarea = document.createElement('textarea')
     unicode = { activeVersion: '' }
     constructor(options: Record<string, unknown>) {
       this.options = { ...options }
@@ -28,7 +30,7 @@ const xterm = vi.hoisted(() => {
     }
     loadAddon() {}
     open(element: HTMLElement) {
-      element.append(document.createElement('textarea'))
+      element.append(this.textarea)
     }
     write(data: Uint8Array | string, done?: () => void) {
       if (data.length) this.written.push(typeof data === 'string' ? data : new TextDecoder().decode(data))
@@ -42,10 +44,20 @@ const xterm = vi.hoisted(() => {
         return { dispose() {} }
       },
       registerDcsHandler: () => ({ dispose() {} }),
-      registerOscHandler: () => ({ dispose() {} }),
+      registerOscHandler: (id: number, handler: (...args: unknown[]) => boolean) => {
+        this.handlers.set(`OSC ${id}`, handler)
+        return { dispose() {} }
+      },
     }
     reset() {
       this.resets++
+      this.written.push('[reset]')
+    }
+    clear() {
+      this.clears++
+    }
+    paste(text: string) {
+      this.pasted.push(text)
     }
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) {
       this.keys = handler
@@ -60,19 +72,21 @@ const xterm = vi.hoisted(() => {
     onResize() {
       return { dispose() {} }
     }
-    onTitleChange(handler: Handler<string>) {
-      this.titles.push(handler)
-      return { dispose() {} }
-    }
     hasSelection() {
-      return false
+      return !!this.selected
     }
     getSelection() {
-      return ''
+      return this.selected
     }
-    clearSelection() {}
-    selectAll() {}
-    focus() {}
+    clearSelection() {
+      this.selected = ''
+    }
+    selectAll() {
+      this.selected = 'all of it'
+    }
+    focus() {
+      this.textarea.focus()
+    }
     dispose() {
       this.disposed = true
     }
@@ -138,6 +152,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(navigator, 'clipboard')
 })
 
 const SESSION: TerminalInfo = {
@@ -155,7 +171,7 @@ const SESSION: TerminalInfo = {
 }
 
 function view({ answer = true, ...props }: Partial<TerminalViewProps> & { answer?: boolean } = {}) {
-  const handlers = { onFocus: vi.fn(), onSearch: vi.fn(), onSearchClose: vi.fn(), onRestart: vi.fn(), onClose: vi.fn() }
+  const handlers = { onFocus: vi.fn(), onSearch: vi.fn(), onSearchClose: vi.fn(), onZoom: vi.fn(), onRestart: vi.fn(), onClose: vi.fn() }
   const result = render(<TerminalView session={SESSION} fontSize={13} scrollback={5000} searching={false} {...handlers} {...props} />)
   const wire = Wire.all[0]
   act(() => {
@@ -183,9 +199,9 @@ describe('a terminal view', () => {
   })
 
   it('turns the screen reader mode on and off as the setting says', () => {
-    const { term, rerender, onFocus, onSearch, onSearchClose, onRestart, onClose } = view({ screenReader: true })
+    const { term, rerender, onFocus, onSearch, onSearchClose, onZoom, onRestart, onClose } = view({ screenReader: true })
     expect(term.options.screenReaderMode).toBe(true)
-    const handlers = { onFocus, onSearch, onSearchClose, onRestart, onClose }
+    const handlers = { onFocus, onSearch, onSearchClose, onZoom, onRestart, onClose }
     rerender(<TerminalView session={SESSION} fontSize={13} scrollback={5000} searching={false} screenReader={false} {...handlers} />)
     expect(term.options.screenReaderMode).toBe(false)
   })
@@ -228,11 +244,97 @@ describe('a terminal view', () => {
     expect(onClose).toHaveBeenCalledOnce()
   })
 
-  it('hears what its program calls its window', () => {
+  it('starts afresh after output it missed, and has again what the program had set', () => {
+    const { wire, term } = view()
+    wire.receive(new TextEncoder().encode('a sequence that breaks o').buffer)
+    wire.receive(JSON.stringify({ type: 'reset', offset: 9000, state: '\x1b[?2004h' }))
+    wire.receive(new TextEncoder().encode('$ ').buffer)
+    // What broke off ends first (CAN); the cursor shows, and the modes are back, before the output goes on.
+    expect(term.written).toEqual(['a sequence that breaks o', '\x18', '[reset]', '\x1b[?25h\x1b[?2004h', '$ '])
+  })
+
+  const clipboard = () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    return writeText
+  }
+
+  // press gives xterm's own handler a key, as pressed in its textarea.
+  const press = (term: InstanceType<typeof xterm.FakeTerminal>, init: KeyboardEventInit) => {
+    const event = createEvent.keyDown(term.textarea, init) as KeyboardEvent
+    Object.defineProperty(event, 'target', { value: term.textarea })
+    return term.keys!(event)
+  }
+
+  it('starts a new line in a harness with Shift Enter, and leaves the key to a shell', () => {
+    const harness = view({ session: { ...SESSION, harness: 'claude' } })
+    expect(press(harness.term, { key: 'Enter', code: 'Enter', shiftKey: true })).toBe(false)
+    expect(harness.wire.sent).toContain('\x1b\r')
+    cleanup()
+    Wire.all = []
+    xterm.FakeTerminal.all = []
+    const shell = view()
+    expect(press(shell.term, { key: 'Enter', code: 'Enter', shiftKey: true })).toBe(true)
+    expect(shell.wire.sent).not.toContain('\x1b\r')
+  })
+
+  it('has its text bigger, smaller and as usual by its own keys', () => {
+    const { term, onZoom } = view()
+    for (const key of ['+', '-', '0']) expect(press(term, { key, code: 'Slash', ctrlKey: true })).toBe(false)
+    expect(onZoom.mock.calls).toEqual([[1], [-1], [0]])
+  })
+
+  it('copies what is selected, and then has nothing selected, so that the next Ctrl C stops the program', async () => {
+    const copied = clipboard()
     const { term } = view()
-    const { result } = renderHook(() => useSaidTitles())
-    act(() => term.titles.forEach((tell) => tell('✳ Fix the login tests')))
-    expect(result.current.get('t1')).toBe('Fix the login tests')
+    expect(press(term, { key: 'c', code: 'KeyC', ctrlKey: true })).toBe(true)
+    term.selected = 'npm test'
+    expect(press(term, { key: 'c', code: 'KeyC', ctrlKey: true })).toBe(false)
+    await waitFor(() => expect(copied).toHaveBeenCalledWith('npm test'))
+    expect(term.selected).toBe('')
+  })
+
+  it('takes what a program copies for the person, only while they are in it and only from what it says now', async () => {
+    const copied = clipboard()
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const { term, wire } = view()
+    const copies = (text: string) => term.handlers.get('OSC 52')!(`c;${btoa(text)}`)
+    expect(copies('not here')).toBe(true) // taken by the page, and dropped
+    act(() => term.focus())
+    await act(async () => {})
+    copies('from the program')
+    await waitFor(() => expect(copied.mock.calls).toEqual([['from the program']]))
+    // Output drawn again after a reload copies nothing again.
+    wire.receive(JSON.stringify({ type: 'hello', session: 't1', offset: 0, answered: 50, answer: true }))
+    copies('an hour ago')
+    await act(async () => {})
+    expect(copied).toHaveBeenCalledOnce()
+  })
+
+  it('has a menu at a right click, with what its panel adds', async () => {
+    const user = userEvent.setup()
+    const { term, onSearch } = view({ menu: <span>Split right</span> })
+    const box = document.querySelector('[data-terminal]')!
+    fireEvent.contextMenu(box)
+    expect(await screen.findByRole('menuitem', { name: /Copy/ })).toHaveAttribute('aria-disabled', 'true') // nothing selected
+    expect(screen.getByText('Split right')).toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: 'Select all' }))
+    expect(term.selected).toBe('all of it')
+    fireEvent.contextMenu(box)
+    expect(await screen.findByRole('menuitem', { name: /Copy/ })).not.toHaveAttribute('aria-disabled', 'true')
+    await user.click(screen.getByRole('menuitem', { name: 'Clear' }))
+    expect(term.clears).toBe(1)
+    fireEvent.contextMenu(box)
+    await user.click(await screen.findByRole('menuitem', { name: /Find/ }))
+    expect(onSearch).toHaveBeenCalledOnce()
+  })
+
+  it('says whether it has the keys', () => {
+    const ref = { current: null as TerminalHandle | null }
+    const { term } = view({ ref })
+    expect(ref.current!.focus()).toBe(true)
+    term.textarea.remove() // as when its tab is still behind
+    expect(ref.current!.focus()).toBe(false)
   })
 
   it('shows a notice from the app for a while', () => {

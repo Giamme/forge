@@ -73,7 +73,6 @@ describe('the move from today’s shell (Z24)', () => {
       'layout.home': todays('home'),
       'rail.labels': true,
       'layouts.locked': true,
-      'layouts.byProject': { shop: 'review' },
       'layouts.places': { run: { inspector: { at: 'edge', side: 'right', index: 0 } }, 'runs/run': { verification: { at: 'edge', side: 'right', index: 1 } } },
     })
     await settled()
@@ -90,7 +89,7 @@ describe('the move from today’s shell (Z24)', () => {
     expect(m.prefs.get('layouts.places')).toEqual({ 'runs/run': { verification: { at: 'edge', side: 'right', index: 1 } } })
     const v1 = m.prefs.get(V1_KEY) as Record<string, unknown>
     expect(Object.keys(v1.shapes as object).sort()).toEqual(['home', 'run'])
-    expect(v1).toMatchObject({ current: 'run', changed: ['run'], locked: true, railLabels: true, byProject: { shop: 'review' } })
+    expect(v1).toMatchObject({ current: 'run', changed: ['run'], locked: true, railLabels: true })
     expect((m.prefs.get(MOVED_KEY) as Moved).layouts).toEqual([{ from: 'Run', name: 'Run', address: `#/workspaces/${id}` }])
 
     // The workspace is the layout as the user left it: left dock and all.
@@ -219,6 +218,25 @@ describe('workspaces (Z24)', () => {
     expect(m.store.hasPanel('inspector')).toBe(false)
     expect(m.store.locked()).toBe(true)
     expect(m.store.undoLabel()).toBe('Closed Inspector')
+  })
+
+  it('takes its pins off the bar along with it, and puts them back where they were', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    const id = await m.store.newWorkspace('Desk', { blank: true })
+    m.store.addBarView({ name: 'Runs', icon: 'pulse', address: '#/runs/all' })
+    m.store.addBarView({ name: 'My desk', icon: 'star', address: `#/workspaces/${id}?run=k1` })
+    m.store.addBarView({ name: 'Skills', icon: 'book', address: '#/library/skills' })
+    await m.store.deleteWorkspace(id)
+    expect(m.store.barViews().map((v) => v.name)).toEqual(['Runs', 'Skills'])
+    const notice = add.mock.lastCall![0]
+    expect(notice).toMatchObject({ title: 'Deleted Desk', description: 'It is off the bar too.' })
+    ;(notice.actionProps as { onClick: () => void }).onClick()
+    await settled()
+    expect(m.store.barViews().map((v) => v.name)).toEqual(['Runs', 'My desk', 'Skills'])
+    // One without a pin says nothing of pins.
+    await m.store.deleteWorkspace(await m.store.newWorkspace('Other', { blank: true }))
+    expect(add.mock.lastCall![0].description).toBeUndefined()
   })
 
   describe('draws the tab strip of every group, since the page header shows no tabs there', () => {

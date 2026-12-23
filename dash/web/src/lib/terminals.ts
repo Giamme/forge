@@ -13,7 +13,7 @@ export interface TerminalInfo {
   title: string
   command: string[]
   dir: string
-  harness?: string // the agent harness it runs, when it runs one (codex, claude...)
+  harness?: string // the agent harness it runs, itself or in its shell now (codex, claude...)
   opener: string // "you": opened from a page
   cols: number
   rows: number
@@ -23,7 +23,19 @@ export interface TerminalInfo {
   ended?: string
   exit_code?: number
   attached: number // pages showing it
+  name?: string // the person's own name for it
+  nth?: number // tells it from the others with its title: 2, 3 and so on
+  said?: string // the title its program gave its window, without the sign in front of it
+  turn?: Turn
+  turn_since?: string
+  unseen?: boolean // it had something to say since the person was last in it
+  runs?: string // the command its shell runs now, "npm run dev"
+  folder?: string // where it is now, when it went elsewhere than dir
 }
+
+// Turn is whose turn it is, when its program says so or a command runs: it works, it did its part and waits
+// for the person, or it stopped on a question.
+export type Turn = 'work' | 'you' | 'asks'
 
 // GET /app/terminals and the "terminals" topic.
 export interface TerminalList {
@@ -64,6 +76,11 @@ export function closeTerminal(id: string): Promise<unknown> {
   return api.delete(`/app/terminals/${encodeURIComponent(id)}`)
 }
 
+// renameTerminal gives a terminal the person's own name; '' takes it back.
+export function renameTerminal(id: string, name: string): Promise<TerminalInfo> {
+  return api.post<TerminalInfo>(`/app/terminals/${encodeURIComponent(id)}/name`, { name })
+}
+
 // Terminals this page opened that the app's list does not have yet: a tile shows one at once. Once the
 // list has had a terminal, only the list says whether it is still there.
 const opened = new Map<string, TerminalInfo>()
@@ -82,34 +99,55 @@ export function sessionOf(list: TerminalList | undefined, id: string): TerminalI
   return opened.get(id)
 }
 
-// terminalLamp is a terminal's lamp and its word: unlit while it runs, green when it ended well, red
-// when it did not.
-export function terminalLamp(session: Pick<TerminalInfo, 'running' | 'exit_code'>): { state: 'off' | 'green' | 'red'; word: string } {
-  if (session.running) return { state: 'off', word: 'running' }
-  return session.exit_code === 0 ? { state: 'green', word: 'ended' } : { state: 'red', word: `ended with exit ${session.exit_code ?? '?'}` }
+// busyWith is what ending a terminal would stop: the harness in it, or the command its shell runs. A shell
+// that waits at its prompt stops nothing.
+export function busyWith(session: TerminalInfo): string | null {
+  return session.running ? (session.harness ?? session.runs ?? null) : null
 }
 
-// showTerminal asks the Terminals panel to show a terminal in its focused pane: another panel opened
-// it, or lists it. The panel takes the request once it is open and the terminal is on its list.
-const SHOW = 'forge:show-terminal'
-let wanted: string | null = null
+// terminalLamp is a terminal's lamp and its word: lit while its program works, hollow red while it waits for
+// the person and they were not in it since, or asks them something; unlit else, until it ends.
+export function terminalLamp(session: Pick<TerminalInfo, 'running' | 'exit_code' | 'turn' | 'unseen'>): { state: 'off' | 'amber' | 'hollow-red' | 'green' | 'red'; word: string } {
+  if (!session.running) return session.exit_code === 0 ? { state: 'green', word: 'ended' } : { state: 'red', word: `ended with exit ${session.exit_code ?? '?'}` }
+  if (session.turn === 'work') return { state: 'amber', word: 'at work' }
+  if (session.turn === 'asks') return { state: 'hollow-red', word: 'asks you something' }
+  if (session.turn === 'you') return { state: session.unseen ? 'hollow-red' : 'off', word: 'waits for you' }
+  return { state: 'off', word: 'open' }
+}
 
-export function showTerminal(id: string) {
-  wanted = id
-  window.dispatchEvent(new CustomEvent(SHOW, { detail: id }))
+// turnSeconds is how long it has been whose turn it is, or null when nobody's is told.
+export function turnSeconds(session: Pick<TerminalInfo, 'running' | 'turn' | 'turn_since'>, now: number): number | null {
+  const since = session.running && session.turn ? Date.parse(session.turn_since ?? '') : NaN
+  return Number.isFinite(since) ? Math.max(0, (now - since) / 1000) : null
+}
+
+// showTerminal asks the Terminals panel to show a terminal and to give it the keys (not with keys: false): another
+// panel opened it, or lists it. The panel takes the request once it is open and the terminal is on its list.
+const SHOW = 'forge:show-terminal'
+
+export interface WantedTerminal {
+  id: string
+  keys: boolean
+}
+
+let wanted: WantedTerminal | null = null
+
+export function showTerminal(id: string, keys = true) {
+  wanted = { id, keys }
+  window.dispatchEvent(new CustomEvent(SHOW, { detail: wanted }))
 }
 
 // wantedTerminal is the terminal last asked for and not shown yet.
-export function wantedTerminal(): string | null {
+export function wantedTerminal(): WantedTerminal | null {
   return wanted
 }
 
 export function terminalShown(id: string) {
-  if (wanted === id) wanted = null
+  if (wanted?.id === id) wanted = null
 }
 
-export function onShowTerminal(listener: (id: string) => void): () => void {
-  const handle = (event: Event) => listener((event as CustomEvent<string>).detail)
+export function onShowTerminal(listener: (asked: WantedTerminal) => void): () => void {
+  const handle = (event: Event) => listener((event as CustomEvent<WantedTerminal>).detail)
   window.addEventListener(SHOW, handle)
   return () => window.removeEventListener(SHOW, handle)
 }
@@ -130,20 +168,32 @@ export type Bytes = Uint8Array<ArrayBuffer>
 export interface StreamSink {
   // write draws output; done is called once it is drawn, and only then is it acknowledged.
   write(data: Uint8Array, done: () => void): void
-  // reset clears the screen: the output that follows starts afresh.
-  reset(): void
+  // reset clears the screen: the output that follows starts afresh. state comes before it: what the program had
+  // set in its terminal by then.
+  reset(state: string): void
   exited(code: number): void
   // closed: the terminal was closed, here or elsewhere; nothing follows.
   closed(): void
   notice(text: string): void
   state(state: StreamState): void
-  // answer: from the output written so far on, the terminal answers the program's questions, or not.
-  answer(on: boolean): void
+  // answer: from the output written so far on, the terminal answers the program's questions, or not; and that
+  // output is what the program says now, or has been drawn before.
+  answer(on: boolean, live: boolean): void
+}
+
+// Sight is how the page shows a terminal: not at all, where the person sees it (its window is the one in front),
+// and with their keys. A hidden page never slows the program; what a terminal has to say is told to a person who
+// does not see it.
+export interface Sight {
+  hidden: boolean
+  looked: boolean
+  held: boolean
 }
 
 interface Message {
   type: string
   offset?: number
+  state?: string
   code?: number
   detail?: string
   answered?: number
@@ -172,12 +222,12 @@ export class TerminalStream {
   // what the sink has drawn. A new socket asks for the output from received on.
   private received = 0
   private drawn = 0
-  private hidden = false
+  private sight: Sight = { hidden: false, looked: false, held: false }
   // The page answers the program's questions when the app says so (answerer), in the output from
   // replayed on: other pages drew what came before and answered it.
   private answerer = false
   private replayed = 0
-  private answering: boolean | null = null // as the sink was last told
+  private answering: string | null = null // as the sink was last told
   private size: { cols: number; rows: number } | null = null
   private pending: Bytes[] = []
   private pendingBytes = 0
@@ -226,11 +276,14 @@ export class TerminalStream {
     this.send({ type: 'resize', cols, rows })
   }
 
-  // setHidden says whether the page shows the terminal: a hidden page never slows its program.
-  setHidden(hidden: boolean) {
-    if (this.hidden === hidden) return
-    this.hidden = hidden
-    this.send({ type: 'visibility', hidden })
+  // see says how the page shows the terminal now. One shown in two windows has the size of the one that the person
+  // types in.
+  see(sight: Sight) {
+    if (this.sight.hidden === sight.hidden && this.sight.looked === sight.looked && this.sight.held === sight.held) return
+    const taken = sight.held && !this.sight.held
+    this.sight = { ...sight }
+    this.send({ type: 'visibility', ...this.sight })
+    if (taken && this.size) this.send({ type: 'resize', ...this.size })
   }
 
   private isOpen(): boolean {
@@ -273,14 +326,14 @@ export class TerminalStream {
         case 'hello':
           hello = true
           this.attempts = 0
-          this.started(message.offset ?? 0, message.answered ?? 0, message.answer ?? false)
+          this.started(message.offset ?? 0, message.state ?? '', message.answered ?? 0, message.answer ?? false)
           break
         case 'answer':
           this.answerer = message.on ?? false
           this.tellAnswering()
           break
         case 'reset':
-          this.restart(message.offset ?? 0)
+          this.restart(message.offset ?? 0, message.state ?? '')
           break
         case 'exit':
           this.sink.exited(message.code ?? 0)
@@ -307,15 +360,15 @@ export class TerminalStream {
   }
 
   // started: the socket is up, and its output starts at offset.
-  private started(offset: number, answered: number, answer: boolean) {
-    if (offset !== this.received) this.restart(offset)
+  private started(offset: number, state: string, answered: number, answer: boolean) {
+    if (offset !== this.received) this.restart(offset, state)
     this.answerer = answer
     this.replayed = answered
     this.tellAnswering()
     this.setState('open')
     // A new socket knows nothing of this page: its size, whether it shows the terminal, what waited.
     if (this.size) this.send({ type: 'resize', ...this.size })
-    if (this.hidden) this.send({ type: 'visibility', hidden: true })
+    if (this.sight.hidden || this.sight.looked) this.send({ type: 'visibility', ...this.sight })
     const pending = this.pending
     this.pending = []
     this.pendingBytes = 0
@@ -323,8 +376,8 @@ export class TerminalStream {
   }
 
   // restart: what the page had is not what follows; it clears its screen and goes on from offset.
-  private restart(offset: number) {
-    this.sink.reset()
+  private restart(offset: number, state: string) {
+    this.sink.reset(state)
     this.received = offset
     this.drawn = offset
     this.tellAnswering()
@@ -354,10 +407,11 @@ export class TerminalStream {
   }
 
   private tellAnswering() {
-    const on = this.answerer && this.received >= this.replayed
-    if (on === this.answering) return
-    this.answering = on
-    this.sink.answer(on)
+    const live = this.received >= this.replayed
+    const on = this.answerer && live
+    if (this.answering === `${on} ${live}`) return
+    this.answering = `${on} ${live}`
+    this.sink.answer(on, live)
   }
 
   private retry() {
@@ -378,9 +432,9 @@ export class TerminalStream {
 // The terminal settings (Settings in the header): the font size in pixels, how many lines a terminal
 // keeps above its screen, and whether a screen reader is told what it prints (xterm.js's screen
 // reader mode, off by default: it keeps a copy of the screen in the page for the reader).
-export const FONT_SIZE_KEY = 'terminal.fontSize'
+export const FONT_SIZE_KEY = 'terminal.font-size'
 export const SCROLLBACK_KEY = 'terminal.scrollback'
-export const SCREEN_READER_KEY = 'terminal.screenReader'
+export const SCREEN_READER_KEY = 'terminal.screen-reader'
 export const isScreenReader = (value: unknown): value is boolean => typeof value === 'boolean'
 export const FONT_SIZES = [11, 12, 13, 14, 16] as const
 export const SCROLLBACKS = [1000, 5000, 10000, 50000] as const

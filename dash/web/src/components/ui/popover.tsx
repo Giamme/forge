@@ -2,6 +2,7 @@
 // to what opened it. Unlike a menu it holds any controls (board 3's layouts and panels); Escape and a
 // click outside close it, and the focus returns to its trigger.
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
+import { KeysGoHome } from '@/lib/keys-home'
 import { cn } from '@/lib/utils'
 import { usePopupHome } from './popup-home'
 
@@ -24,6 +25,7 @@ function PopoverContent({
 }: PopoverPrimitive.Popup.Props & Pick<PopoverPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'>) {
   return (
     <PopoverPrimitive.Portal container={usePopupHome()}>
+      <KeysGoHome />
       <PopoverPrimitive.Positioner className="isolate z-50 outline-none" anchor={anchor} align={align} alignOffset={alignOffset} side={side} sideOffset={sideOffset}>
         <PopoverPrimitive.Popup
           data-slot="popover-content"

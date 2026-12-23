@@ -6,7 +6,13 @@
 // bytes ahead of what the page says it has drawn. While a page shows a session, the session reads
 // its program's output no faster than that page draws it, so fast output slows the program, as in
 // any terminal, and nothing is lost; a page that hides the session does not hold it back, and when
-// it falls behind the scrollback it starts again from what is kept (a reset).
+// it falls behind the scrollback it starts again from what is kept (a reset). What the program had set
+// in its terminal before that (its modes, a colour) comes first, so the terminal is as the program left
+// it (follower).
+//
+// A session reads along: the title its program gives its terminal, whose turn that says it is (turn.go),
+// the command a shell runs and the folder it is in (inside.go). What it has to say while no page shows it
+// to the person is told once (News).
 //
 // Closing a session, and stopping the app, ends every process the session started: see Hangup.
 package term
@@ -18,6 +24,7 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -67,6 +74,11 @@ type Options struct {
 	// closed, or a page attached or left. It is never called under a lock of this package, and
 	// calls do not overlap.
 	OnChange func([]Info)
+	// OnNews, when set, is told what a session has to say that no page shows to the person: its program
+	// waits for them, a long command ended. OnSeen: they look at the session now, or its program went
+	// on, so what was told of it is old. Neither is called under a lock of this package.
+	OnNews func(News)
+	OnSeen func(id string)
 	// Harness names the agent harness a program is, from the path it was found at: a session that
 	// runs one uses it (an update of that harness waits for it to end). Nil: none is named.
 	Harness func(path string) string
@@ -105,8 +117,24 @@ type Info struct {
 	Ended    *time.Time `json:"ended,omitempty"`
 	ExitCode *int       `json:"exit_code,omitempty"`
 	Attached int        `json:"attached"` // pages showing it
-	// Harness is the agent harness the session runs, when its program is one.
+	// Harness is the agent harness the session runs: its program, or the command its shell runs now.
 	Harness string `json:"harness,omitempty"`
+	// Name is the name the person gave the session.
+	Name string `json:"name,omitempty"`
+	// Nth tells it from the others with its title: 2, 3 and so on. None is the first.
+	Nth int `json:"nth,omitempty"`
+	// Said is the title the program gave its terminal, without the sign in front of it.
+	Said string `json:"said,omitempty"`
+	// Turn is whose turn it is, when the program says so or a command runs, and TurnSince since when.
+	Turn      Turn       `json:"turn,omitempty"`
+	TurnSince *time.Time `json:"turn_since,omitempty"`
+	// Unseen: it has had something to say since the person was last in it.
+	Unseen bool `json:"unseen,omitempty"`
+	// Runs is the command that runs in the session's shell now, "npm run dev"; none when its own program is a
+	// harness.
+	Runs string `json:"runs,omitempty"`
+	// Folder is where the program is now, when it went elsewhere than Dir.
+	Folder string `json:"folder,omitempty"`
 }
 
 // program is a process on a pseudo-terminal: pty_unix.go and pty_windows.go.
@@ -115,6 +143,8 @@ type program interface {
 	Write(p []byte) (int, error)
 	Resize(cols, rows int) error
 	Pid() int
+	// Foreground is the process group in front: Pid when it is the program itself, 0 when unknown.
+	Foreground() int
 	// Wait waits for the program's own process to exit and returns its code (128 + the signal for
 	// a process a signal ended).
 	Wait() int
@@ -137,6 +167,7 @@ type Manager struct {
 	order    []*Session // oldest first
 	starting int        // sessions being started, counted against the cap
 	closed   bool
+	telling  bool           // a change is about to be told (soon)
 	sweeps   sync.WaitGroup // closed sessions still ending their processes
 
 	publishing sync.Mutex
@@ -241,6 +272,7 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 		return Info{}, err
 	}
 	s := newSession(m, spec, prog, m.opts.Scrollback)
+	s.nth = m.nth(s.title)
 	m.sessions[s.id] = s
 	m.order = append(m.order, s)
 	m.mu.Unlock()
@@ -257,6 +289,25 @@ func (m *Manager) Open(req OpenRequest) (Info, error) {
 		time.AfterFunc(promptDelay, func() { _ = s.Write(prompt) })
 	}
 	return s.Info(), nil
+}
+
+// nth is the lowest number that no session with the title has: 0 for the first of them, else 2 and on. A session
+// keeps its number when others end. Called with m.mu held.
+func (m *Manager) nth(title string) int {
+	taken := map[int]bool{}
+	for _, s := range m.order {
+		if s.title == title {
+			taken[max(s.nth, 1)] = true
+		}
+	}
+	n := 1
+	for taken[n] {
+		n++
+	}
+	if n == 1 {
+		return 0
+	}
+	return n
 }
 
 // ErrNotTyped says a line to type is not one line of printable characters.
@@ -303,6 +354,25 @@ func TypedLine(text string) bool {
 		}
 	}
 	return true
+}
+
+// ErrName says a name is not one a session can have.
+var ErrName = errors.New("a terminal's name is one line of 80 characters at most")
+
+// Rename gives a session a name of the person's own; none takes it back.
+func (m *Manager) Rename(id, name string) (Info, error) {
+	s, ok := m.Get(id)
+	if !ok {
+		return Info{}, ErrNotFound
+	}
+	if clean := cleanTitle(name); clean != strings.TrimSpace(name) {
+		return Info{}, ErrName
+	}
+	s.mu.Lock()
+	s.name = strings.TrimSpace(name)
+	s.mu.Unlock()
+	m.changed()
+	return s.Info(), nil
 }
 
 // Get finds a session by its id.
@@ -386,6 +456,23 @@ func (m *Manager) changed() {
 	m.opts.OnChange(m.List())
 }
 
+// soon tells OnChange in a moment, once for all that changes until then: a program can change its title many
+// times a second.
+func (m *Manager) soon() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.telling || m.closed {
+		return
+	}
+	m.telling = true
+	time.AfterFunc(soonDelay, func() {
+		m.mu.Lock()
+		m.telling = false
+		m.mu.Unlock()
+		m.changed()
+	})
+}
+
 // Session is one program on a terminal.
 type Session struct {
 	m       *Manager
@@ -393,6 +480,8 @@ type Session struct {
 	title   string
 	command []string
 	dir     string
+	real    string // dir with its links followed, as the system names it
+	nth     int    // its number among those of its title (Info.Nth)
 	opener  string
 	harness string
 	started time.Time
@@ -401,6 +490,8 @@ type Session struct {
 	mu       sync.Mutex
 	changed  chan struct{} // closed and replaced at each change: waiters select on it
 	ring     *ring
+	lost     follower // the output the ring forgot: where a terminal is before the oldest output kept
+	all      follower // all of it: where the program's terminal is now
 	attached map[*Attachment]struct{}
 	seq      uint64 // attachments so far
 	// A program asks its terminal things (its colours, where the cursor is) and reads the answer as
@@ -415,6 +506,25 @@ type Session struct {
 	eof      bool // nothing can write to the terminal any more
 	closing  bool
 
+	name     string    // the person's own name for it
+	said     string    // the words of the program's title
+	sign     Turn      // what the title says of whose turn it is
+	titler   int       // the process group in front when it was given, 0 when unknown
+	busy     bool      // the program shows a progress
+	worked   bool      // it was at work before: a still sign means it did its part, not that it just started
+	turn     Turn      // whose turn it is
+	turned   time.Time // since when
+	turns    int       // how often that changed
+	unseen   bool      // it had something to say since the person was last in it
+	noted    bool      // OnNews was told of it, and OnSeen was not since
+	told     time.Time // when a message or the bell was last told
+	looking  bool      // a look at what runs is on its way
+	front    int       // the process group in front, and since when
+	fronted  time.Time
+	runs     string // the command it is, once it has run a moment
+	folder   string // where the program is
+	redrawer int    // redraws asked for, so that only the last one sets the size back
+
 	resizing   sync.Mutex
 	cols, rows int // guarded by mu; changed under resizing
 
@@ -427,11 +537,13 @@ type Session struct {
 
 func newSession(m *Manager, spec spec, prog program, scrollback int) *Session {
 	return &Session{
+		front:    prog.Pid(),
 		m:        m,
 		id:       newID(),
 		title:    spec.title,
 		command:  spec.argv,
 		dir:      spec.dir,
+		real:     sameFile(spec.dir),
 		opener:   spec.opener,
 		harness:  spec.harness,
 		started:  time.Now(),
@@ -492,13 +604,19 @@ func (s *Session) readOutput() {
 // terminal.
 func (s *Session) append(p []byte) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	for {
 		cut := s.ring.cutFor(len(p))
 		if s.closing || !s.holdsBack(cut) {
+			s.ring.each(cut, func(old []byte) { s.lost.write(old) })
 			s.ring.drop(cut)
 			s.ring.write(p)
+			changed := s.hear(s.all.write(p))
+			s.stir(lookDelay)
 			s.notify()
+			s.mu.Unlock()
+			if changed {
+				s.m.soon()
+			}
 			return
 		}
 		wait := s.changed
@@ -555,6 +673,11 @@ func (s *Session) wait() {
 	s.exited = true
 	s.code = code
 	s.ended = time.Now()
+	s.sign, s.busy, s.runs = "", false, ""
+	s.takeTurn()
+	if !s.closing {
+		s.tellNow(News{Kind: NewsEnded})
+	}
 	s.notify()
 	s.mu.Unlock()
 	s.m.changed()
@@ -591,7 +714,18 @@ func (s *Session) Info() Info {
 	info := Info{
 		ID: s.id, Title: s.title, Command: slices.Clone(s.command), Dir: s.dir, Opener: s.opener,
 		Cols: s.cols, Rows: s.rows, Pid: s.prog.Pid(), Started: s.started, Running: !s.exited,
-		Attached: len(s.attached), Harness: s.harness,
+		Attached: len(s.attached), Harness: s.harness, Name: s.name, Nth: s.nth, Said: s.said, Turn: s.turn, Unseen: s.unseen, Runs: s.runs,
+	}
+	if s.turn != "" {
+		since := s.turned
+		info.TurnSince = &since
+	}
+	if s.folder != "" && s.folder != s.dir && s.folder != s.real {
+		info.Folder = s.folder
+	}
+	if info.Harness == "" && s.runs != "" && s.m.opts.Harness != nil {
+		name, _, _ := strings.Cut(s.runs, " ")
+		info.Harness = s.m.opts.Harness(name)
 	}
 	if s.exited {
 		code, ended := s.code, s.ended
@@ -619,6 +753,9 @@ func (s *Session) Write(p []byte) error {
 	}
 	select {
 	case s.input <- slices.Clone(p):
+		s.mu.Lock()
+		s.stir(lookDelay)
+		s.mu.Unlock()
 		return nil
 	default:
 		s.inputSize.Add(-size)
@@ -645,17 +782,20 @@ func (s *Session) Resize(cols, rows int) error {
 
 // Attach starts sending the session's output to a page, from offset from when the session still
 // has it, else from the oldest output it kept. It returns the offset the output starts at: when that
-// is not from, the page clears its screen first.
-func (s *Session) Attach(from int64, hidden bool) (*Attachment, int64) {
+// is not from, the page clears its screen first, and draws state before the output.
+func (s *Session) Attach(from int64, hidden bool) (a *Attachment, offset int64, state string) {
 	s.mu.Lock()
-	offset := s.ring.start
+	offset = s.ring.start
 	if from >= s.ring.start && from <= s.ring.end {
 		offset = from
 	}
 	missed := offset == s.ring.start && s.ring.start > 0 && from != offset
+	if missed {
+		state = s.lost.state()
+	}
 	running := !s.exited && !s.closing
 	s.seq++
-	a := &Attachment{s: s, seq: s.seq, sent: offset, acked: offset, hidden: hidden, answered: s.answered}
+	a = &Attachment{s: s, seq: s.seq, sent: offset, acked: offset, hidden: hidden, answered: s.answered}
 	s.attached[a] = struct{}{}
 	if s.answerer == nil {
 		s.answerer = a
@@ -664,10 +804,55 @@ func (s *Session) Attach(from int64, hidden bool) (*Attachment, int64) {
 	s.notify()
 	s.mu.Unlock()
 	if missed && running {
-		s.prog.Redraw()
+		s.redraw()
 	}
 	s.m.changed()
-	return a, offset
+	return a, offset, state
+}
+
+// redrawFor is how long a program on the full screen has another size when it is asked to draw again.
+const redrawFor = 80 * time.Millisecond
+
+// redraw asks the program to draw its screen again, for a page that has not all of its output. One on the
+// full screen gets another size for a moment: many (each that runs on Node, say) do not draw for a size
+// they have.
+func (s *Session) redraw() {
+	s.mu.Lock()
+	full := s.all.fullScreen()
+	s.redrawer++
+	mine := s.redrawer
+	s.mu.Unlock()
+	if !full {
+		s.prog.Redraw()
+		return
+	}
+	s.sized(func(cols, rows int) (int, int) {
+		if rows > 2 {
+			return cols, rows - 1
+		}
+		return cols, rows + 1
+	})
+	time.AfterFunc(redrawFor, func() {
+		s.mu.Lock()
+		last := s.redrawer == mine
+		s.mu.Unlock()
+		if last {
+			s.sized(func(cols, rows int) (int, int) { return cols, rows })
+		}
+	})
+}
+
+// sized gives the program a size made of the one the pages see.
+func (s *Session) sized(size func(cols, rows int) (int, int)) {
+	s.resizing.Lock()
+	defer s.resizing.Unlock()
+	s.mu.Lock()
+	cols, rows := size(s.cols, s.rows)
+	gone := s.exited || s.closing
+	s.mu.Unlock()
+	if !gone {
+		_ = s.prog.Resize(cols, rows)
+	}
 }
 
 // Attachment is one page showing a session.
@@ -679,6 +864,8 @@ type Attachment struct {
 	sent      int64 // the offset of the next byte to send
 	acked     int64 // the page has drawn everything before this offset
 	hidden    bool
+	looked    bool // the person sees it: it is on screen, in the window in front
+	held      bool // and it has their keys
 	answering bool // as the page was last told
 	exitSent  bool
 	gone      bool
@@ -706,6 +893,7 @@ const (
 type Event struct {
 	Kind   EventKind
 	Offset int64
+	State  string // Reset only: what puts a cleared terminal where the program left it
 	Data   []byte // Output only: a part of the buffer Next was given
 	Code   int    // Exit only
 	On     bool   // Answer only
@@ -729,8 +917,13 @@ func (a *Attachment) Next(ctx context.Context, buf []byte) (Event, error) {
 		if a.sent < s.ring.start {
 			// A hidden page fell behind what the session keeps: it starts again from there.
 			a.sent, a.acked = s.ring.start, s.ring.start
+			event := Event{Kind: Reset, Offset: a.sent, State: s.lost.state()}
+			running := !s.exited
 			s.mu.Unlock()
-			return Event{Kind: Reset, Offset: a.sent}, nil
+			if running {
+				s.redraw()
+			}
+			return event, nil
 		}
 		if a.sent < s.ring.end {
 			if room := Window - (a.sent - a.acked); room > 0 {
@@ -794,15 +987,46 @@ func (a *Attachment) Write(p []byte) error {
 	return s.Write(p)
 }
 
-// SetHidden says whether the page shows the session now. A hidden page never holds the program back.
-func (a *Attachment) SetHidden(hidden bool) {
+// Sight is how a page shows a session.
+type Sight struct {
+	Hidden bool // not at all: such a page never holds the program back
+	Looked bool // the person sees it: its window is the one in front
+	Held   bool // and it has their keys
+}
+
+// See says how the page shows the session now.
+func (a *Attachment) See(sight Sight) {
 	s := a.s
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if a.hidden != hidden {
-		a.hidden = hidden
+	if a.hidden != sight.Hidden {
+		a.hidden = sight.Hidden
 		s.notify()
 	}
+	a.looked = sight.Looked && !sight.Hidden
+	a.held = sight.Held && a.looked
+	been, old := a.held && s.unseen, a.looked && s.noted
+	if been {
+		s.unseen = false
+	}
+	if old {
+		s.noted = false
+	}
+	s.mu.Unlock()
+	if been {
+		s.m.changed()
+	}
+	if old && s.m.opts.OnSeen != nil {
+		s.m.opts.OnSeen(s.id)
+	}
+}
+
+// looked says whether the person sees the session on a page, and held whether they are in it; called with mu
+// held.
+func (s *Session) looked() (looked, held bool) {
+	for a := range s.attached {
+		looked, held = looked || a.looked, held || a.held
+	}
+	return looked, held
 }
 
 // Detach stops the attachment.

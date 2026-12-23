@@ -1,18 +1,10 @@
 // A workspace's own controls (Z24): in the page header the run it shows; in the page's menu, and in its card's on the
 // page of all of them, Rename, Duplicate, Keep as it is, Export and Delete with Undo; and the dialog that names one.
-import { useMemo, useState, type FormEvent } from 'react'
-import { Lamp } from '@/components/forge/lamp'
+import { useState } from 'react'
 import { Icon } from '@/components/icons'
+import { NameForm } from '@/components/name-form'
 import { Tip } from '@/components/tooltip-button'
-import {
-  AlertDialog,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+import { AlertDialog, AlertDialogContent } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -20,19 +12,15 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { FieldError } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { toast } from '@/components/ui/toast'
-import { repoName, repoOf, working } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
 import { runTitle } from '@/lib/runview'
 import { saveText } from '@/lib/save'
-import { RUN_STATES, runState } from '@/lib/status'
 import { useSelection } from './context'
 import { failed } from './new-workspace'
+import { RunItems } from './RunItems'
 import { fileName, NAME_MAX } from './saved-layouts'
 import type { WorkbenchStore } from './store'
 
@@ -112,12 +100,6 @@ export function WorkspaceMenu({ store, id, className }: { store: WorkbenchStore;
 export function WorkspaceShows({ store }: { store: WorkbenchStore }) {
   const runs = useRuns()
   const [{ run: shown }] = useSelection()
-  const list = useMemo(() => {
-    const all = runs.value?.runs ?? []
-    const busy = all.filter((r) => working(r))
-    const rest = all.filter((r) => !working(r)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
-    return [...busy, ...rest].slice(0, 12)
-  }, [runs.value])
   const current = runs.value?.runs.find((r) => r.key === shown)
   if (!store.holdsRunPanel()) return null
   return (
@@ -132,17 +114,10 @@ export function WorkspaceShows({ store }: { store: WorkbenchStore }) {
           </span>
           <Icon name="chev-d" size={12} />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-96">
+        <DropdownMenuContent align="end" className="w-[440px]">
           <DropdownMenuGroup>
             <DropdownMenuLabel>The run this workspace's panels show</DropdownMenuLabel>
-            {list.length === 0 && <DropdownMenuItem disabled>{runs.loading ? 'Reading the runs.' : 'forge lists no run.'}</DropdownMenuItem>}
-            {list.map((run) => (
-              <DropdownMenuItem key={run.key} onClick={() => store.showRunHere(run.key)}>
-                <Lamp state={RUN_STATES[runState(run)].lamp} label={RUN_STATES[runState(run)].word} />
-                <span className="min-w-0 flex-1 truncate">{runTitle(run)}</span>
-                <DropdownMenuShortcut>{repoName(repoOf(run))}</DropdownMenuShortcut>
-              </DropdownMenuItem>
-            ))}
+            <RunItems onPick={(run) => store.showRunHere(run.key)} />
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -153,64 +128,26 @@ export function WorkspaceShows({ store }: { store: WorkbenchStore }) {
 export function NameDialog({ store, naming, onDone }: { store: WorkbenchStore; naming: Naming; onDone(): void }) {
   return (
     <AlertDialog open={naming !== null} onOpenChange={(open) => !open && onDone()}>
-      <AlertDialogContent>{naming && <NameForm key={JSON.stringify(naming)} store={store} naming={naming} onDone={onDone} />}</AlertDialogContent>
+      <AlertDialogContent>{naming && <NameWorkspace key={JSON.stringify(naming)} store={store} naming={naming} onDone={onDone} />}</AlertDialogContent>
     </AlertDialog>
   )
 }
 
-function NameForm({ store, naming, onDone }: { store: WorkbenchStore; naming: NonNullable<Naming>; onDone(): void }) {
-  const first = naming.kind === 'rename' ? store.workspaceName(naming.id) : naming.kind === 'copy' ? store.copyNameOf(naming.id) : ''
-  const [name, setName] = useState(first)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+function NameWorkspace({ store, naming, onDone }: { store: WorkbenchStore; naming: NonNullable<Naming>; onDone(): void }) {
+  const own = naming.kind === 'rename' ? naming.id : undefined
   const words = {
-    blank: ['New workspace', 'An empty page of your own: add any panel with Add panel, and arrange it as you like.', 'Make the workspace'],
-    copy: ['Duplicate', 'A copy as it is now, kept under its own name.', 'Duplicate'],
-    rename: ['Rename', 'It keeps its arrangement, its address and its pins.', 'Rename'],
+    blank: { title: 'New workspace', about: 'An empty page of your own: add any panel with Add panel, and arrange it as you like.', action: 'Make the workspace' },
+    copy: { title: 'Duplicate', about: 'A copy as it is now, kept under its own name.', action: 'Duplicate' },
+    rename: { title: 'Rename', about: 'It keeps its arrangement, its address and its pins.', action: 'Rename' },
   }[naming.kind]
-  const submit = async (event: FormEvent) => {
-    event.preventDefault()
-    const wrong = store.nameProblem(name, naming.kind === 'rename' ? naming.id : undefined)
-    if (wrong) return setProblem(wrong)
-    setBusy(true)
-    try {
-      if (naming.kind === 'rename') await store.renameWorkspace(naming.id, name)
-      else await store.newWorkspace(name, naming.kind === 'blank' ? { blank: true } : { copy: naming.id })
-      onDone()
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : String(error))
-      setBusy(false)
-    }
-  }
   return (
-    <form onSubmit={(event) => void submit(event)} className="contents">
-      <AlertDialogBody>
-        <AlertDialogTitle>{words[0]}</AlertDialogTitle>
-        <AlertDialogDescription>{words[1]}</AlertDialogDescription>
-        <label className="label-small text-muted-foreground" htmlFor="workspace-new-name">
-          Name
-        </label>
-        <Input
-          id="workspace-new-name"
-          autoFocus
-          value={name}
-          maxLength={NAME_MAX}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? 'workspace-new-name-problem' : undefined}
-          onChange={(event) => {
-            setName(event.target.value)
-            setProblem(null)
-          }}
-        />
-        {problem && <FieldError id="workspace-new-name-problem">{problem}</FieldError>}
-      </AlertDialogBody>
-      <AlertDialogFooter>
-        <span className="flex-1" />
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
-        <Button type="submit" disabled={busy}>
-          {words[2]}
-        </Button>
-      </AlertDialogFooter>
-    </form>
+    <NameForm
+      {...words}
+      name={naming.kind === 'rename' ? store.workspaceName(naming.id) : naming.kind === 'copy' ? store.copyNameOf(naming.id) : ''}
+      longest={NAME_MAX}
+      problem={(name) => store.nameProblem(name, own)}
+      onName={(name) => (own ? store.renameWorkspace(own, name) : store.newWorkspace(name, naming.kind === 'copy' ? { copy: naming.id } : { blank: true }))}
+      onDone={onDone}
+    />
   )
 }

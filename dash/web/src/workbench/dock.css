@@ -168,19 +168,23 @@
   border: 0;
 }
 
-/* Where a dragged panel would land. What is there still shows through, and the zone says in words what comes of it
-   (landing.ts, which also sets right where dockview draws it). From one place to the next it goes as everything goes
-   that crosses the page. */
+/* Where a dragged panel would land. Its layer is placed and sized in the window's pixels (drop-zones.ts), so it takes the
+   interface size back, and the words on it are drawn in that size again. What is there still shows through, and the
+   zone says in words what comes of it (landing.ts). From one place to the next it goes as everything goes that crosses
+   the page. */
+.dv-drop-target-container {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
 .dockview-theme-forge .dv-drop-target-anchor {
-  translate: var(--landing-off, 0 0);
   border-radius: var(--fd-radius-panel);
   transition: var(--fd-motion-base) var(--fd-ease-out);
-  transition-property: opacity, translate, top, left, width, height;
+  transition-property: opacity, top, left, width, height;
 }
 .dockview-theme-forge :is(.dv-drop-target-content, .dv-drop-target-edge)::after {
   content: var(--landing, none);
   position: absolute;
   inset: 0;
+  zoom: var(--fd-zoom, 0.9);
   width: fit-content;
   max-width: calc(100% - 2 * var(--fd-gutter));
   height: fit-content;
@@ -321,4 +325,48 @@
 [data-tour-mark] {
   outline: var(--ring-line);
   outline-offset: -2px;
+}
+
+/* A tile's head. Its keys show on the tile in use and on the one under the pointer; a tile that fills the page keeps
+   them. They take no room else, so its tabs have it: many tiles, and each says what runs in it. */
+.dockview-theme-forge .dv-tabs-and-actions-container:has([data-slot='tile-actions']) {
+  container: tile-head / inline-size;
+}
+.dockview-theme-forge .dv-groupview:not(:hover, .dv-active-group, :focus-within) [data-slot='tile-keys']:not([data-filling]) {
+  display: none;
+}
+[data-slot='tile-folder'] {
+  display: none;
+}
+@container tile-head (min-width: 460px) {
+  [data-slot='tile-folder'] {
+    display: inline;
+  }
+}
+@container tile-head (max-width: 260px) {
+  [data-slot='split-key'] {
+    display: none;
+  }
+}
+
+/* The tabs of tiles give way to each other before the row of them scrolls: a name can be cut, and what a program says
+   it is doing goes first. */
+.dockview-theme-forge .dv-tabs-container:has([data-tile]) {
+  min-width: 0;
+}
+.dockview-theme-forge .dv-tab:has([data-tile]) {
+  min-width: 96px;
+  flex: 0 1 auto;
+}
+.dockview-theme-forge .dv-tab:has([data-tile]):only-child {
+  min-width: 0;
+}
+[data-tile] > .label-plate {
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-tile] > [data-slot='tile-about'] {
+  flex-shrink: 1000;
 }

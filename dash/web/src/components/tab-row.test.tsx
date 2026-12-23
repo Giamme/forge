@@ -1,0 +1,61 @@
+// A row of tabs with more of them than it has room for.
+import { fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { useTabRow } from './tab-row'
+
+afterEach(() => vi.restoreAllMocks())
+
+const TAB = 100
+function Row({ tabs, chosen }: { tabs: number; chosen: number }) {
+  const row = useTabRow<HTMLDivElement>(`${chosen} ${tabs}`)
+  return (
+    <div {...row} role="tablist">
+      {Array.from({ length: tabs }, (_, i) => (
+        <span key={i} role="tab" data-chosen={i === chosen || undefined} data-at={i}>
+          {i}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+// The page has no layout here: a tab is 100 wide, the row 250.
+function laidOut() {
+  const at = (element: HTMLElement) => Number(element.dataset.at ?? 0)
+  vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+    return at(this) * TAB
+  })
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(TAB)
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(250)
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+    return this.children.length * TAB
+  })
+}
+
+describe('a row of tabs', () => {
+  it('keeps the chosen tab in sight, and says where it goes on', () => {
+    laidOut()
+    const { rerender } = render(<Row tabs={6} chosen={0} />)
+    const row = screen.getByRole('tablist')
+    expect(row).toHaveAttribute('data-more', 'end')
+    rerender(<Row tabs={6} chosen={3} />)
+    expect(row.scrollLeft).toBe(150)
+    expect(row).toHaveAttribute('data-more', 'both')
+    rerender(<Row tabs={6} chosen={5} />)
+    expect(row.scrollLeft).toBe(350)
+    expect(row).toHaveAttribute('data-more', 'start')
+    rerender(<Row tabs={2} chosen={0} />)
+    expect(row).toHaveAttribute('data-more', '')
+  })
+
+  it('scrolls with the wheel, and leaves the wheel to the page when all its tabs show', () => {
+    laidOut()
+    const { rerender } = render(<Row tabs={6} chosen={0} />)
+    const row = screen.getByRole('tablist')
+    expect(fireEvent.wheel(row, { deltaY: 80 })).toBe(false)
+    expect(row.scrollLeft).toBe(80)
+    expect(fireEvent.wheel(row, { deltaX: 30, deltaY: 5 })).toBe(true) // the browser scrolls it by itself
+    rerender(<Row tabs={2} chosen={0} />)
+    expect(fireEvent.wheel(row, { deltaY: 80 })).toBe(true)
+  })
+})

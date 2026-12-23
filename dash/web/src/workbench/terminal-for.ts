@@ -1,18 +1,22 @@
-// terminalFor opens a terminal from a page that is not Terminals: in the drawer, which shows it.
+// terminalFor opens a terminal from a page that is not Terminals: in the drawer, which shows it. It has the keys, unless
+// the person went to write somewhere else while it started.
 import { toast } from '@/components/ui/toast'
 import { SHELL, type Launch } from '@/lib/launch'
-import { showTerminal } from '@/lib/terminals'
+import { askEnd } from '@/lib/terminal-asks'
+import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { fromHere } from './from-here'
+import { keysFree } from './panel-focus'
 import type { WorkbenchStore } from './store'
 import { startTerminal, type TerminalLaunch } from './tiles'
 
 export async function terminalFor(store: WorkbenchStore, launch: TerminalLaunch) {
   const way = fromHere(store)
+  const free = keysFree()
   await starting(async () => {
     const info = await startTerminal(launch)
     way.go(() => {
       store.openPanel('terminals')
-      showTerminal(info.id)
+      showTerminal(info.id, free())
     }, `${info.title} is open`)
   })
 }
@@ -44,4 +48,10 @@ export function didNotStart(error: unknown) {
 export function launchFrom({ harness, dir, model }: Launch): TerminalLaunch {
   if (harness === SHELL) return dir ? { dir } : {}
   return { harness, ...(dir ? { dir } : {}), ...(model ? { model } : {}) }
+}
+
+// endTile ends the terminal of a tile, after asking when that stops something, and takes the tile off its view.
+export function endTile(store: WorkbenchStore, panel: string, session: TerminalInfo | undefined, from?: Element | null) {
+  if (session) askEnd(session, () => store.tileEnded(panel), from)
+  else store.tileEnded(panel)
 }

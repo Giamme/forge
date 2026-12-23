@@ -3,34 +3,35 @@
 // are the term-* tokens. The view lives as long as its session has a tab, shown or not, so switching
 // tabs keeps its screen and scrollback; while it is not on screen the app does not wait for it.
 //
-// Keys go to the terminal, except the app's global ones (workbench/keys.ts), and copy, paste and find:
-// Cmd C, Cmd V and Cmd F on a Mac; elsewhere Ctrl Shift C (or Ctrl C with text selected), Ctrl Shift V
-// (Ctrl V too on Windows) and Ctrl Shift F. A link opens with Ctrl or Cmd and a click.
+// Keys go to the terminal, except the app's global ones (workbench/keys.ts), and copy, paste, find and the text
+// size: Cmd C, Cmd V, Cmd F and Cmd + − 0 on a Mac; elsewhere Ctrl Shift C (or Ctrl C with text selected), Ctrl
+// Shift V (Ctrl V too on Windows), Ctrl Shift F and Ctrl + − 0. In a harness Shift Enter starts a new line. A link
+// opens with Ctrl or Cmd and a click; a right click opens the terminal's menu.
 import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { Terminal } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
-import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Icon } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
-import { saidTitle } from '@/lib/terminal-names'
+import { DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
+import { copyFromProgram, copyText } from '@/lib/clipboard'
 import { TerminalStream, type StreamState, type TerminalInfo } from '@/lib/terminals'
 import { cn } from '@/lib/utils'
 import { platform } from '@/workbench/keys'
-import { binaryBytes, holdAnswers, keyAction, monoFont, openLink, readTheme, searchDecorations } from './terminal-parts'
-import { copyText } from '@/lib/clipboard'
+import { PointMenu } from '@/workbench/PieceMenu'
+import { pointOf, type Point } from '@/workbench/use-pieces'
+import { followBox, noteDrawn, watchSight } from './terminal-box'
+import { binaryBytes, copiedText, holdAnswers, keyAction, KEYS_HERE, monoFont, NEW_LINE, openLink, readTheme, searchDecorations } from './terminal-parts'
 
 export interface TerminalHandle {
-  focus(): void
+  focus(): boolean // whether it has the keys now: not while its tab is only coming to the front
   size(): { cols: number; rows: number }
-  copy(): void
-  paste(): void
-  selectAll(): void
-  clear(): void
+  element(): HTMLElement | null
 }
 
 export interface TerminalViewProps {
@@ -42,9 +43,11 @@ export interface TerminalViewProps {
   scrollback: number
   screenReader?: boolean // a screen reader reads what the terminal prints (Settings › Terminals)
   searching: boolean
+  menu?: ReactNode // what its panel adds to the terminal's menu
   onFocus(): void
   onSearch(): void // the find keys: the panel opens the search
   onSearchClose(): void
+  onZoom(by: -1 | 0 | 1): void // the text a step smaller or bigger, or its usual size
   onRestart(): void
   onClose(): void
 }
@@ -57,9 +60,11 @@ export function TerminalView({
   scrollback,
   screenReader = false,
   searching,
+  menu,
   onFocus,
   onSearch,
   onSearchClose,
+  onZoom,
   onRestart,
   onClose,
 }: TerminalViewProps) {
@@ -70,9 +75,12 @@ export function TerminalView({
   const [gone, setGone] = useState(false) // closed, here or in another window
   const [notice, setNotice] = useState<string | null>(null)
   const [results, setResults] = useState<{ index: number; count: number } | null>(null)
+  const [asked, setAsked] = useState<{ point: Point; selected: boolean } | null>(null) // its menu, at a right click
 
   const focused = useEffectEvent(onFocus)
   const find = useEffectEvent(onSearch)
+  const zoomed = useEffectEvent(onZoom)
+  const inHarness = useEffectEvent(() => !!session.harness)
   const initial = useEffectEvent(() => ({ fontSize, scrollback, screenReaderMode: screenReader }))
 
   useEffect(() => {
@@ -96,20 +104,36 @@ export function TerminalView({
     term.loadAddon(new Unicode11Addon())
     term.unicode.activeVersion = '11'
     term.open(element)
-    // The program's questions are answered once the stream says this page answers them.
+    // The program's questions are answered once the stream says this page answers them. What it copies for the
+    // user is taken when it says so now, not in output drawn again, and while they are in the terminal.
     let answering = false
-    const held = holdAnswers(term.parser, () => answering)
+    let live = false
+    let held = false
+    const handlers = [
+      ...holdAnswers(term.parser, () => answering),
+      term.parser.registerOscHandler(52, (data) => {
+        const text = live && held ? copiedText(data) : null
+        if (text) void copyFromProgram(text).catch(() => undefined)
+        return true
+      }),
+    ]
 
     const stream = new TerminalStream(session.id, {
       write: (data, done) => term.write(data, done),
-      reset: () => term.reset(),
+      // In xterm's order, after the output it still has to draw: a sequence that broke off there ends (CAN), and
+      // the cursor, which xterm's own reset leaves hidden, shows.
+      reset: (state) => {
+        term.write('\x18', () => term.reset())
+        term.write(`\x1b[?25h${state}`)
+      },
       exited: (code) => setExit(code),
       closed: () => setGone(true),
       notice: (text) => setNotice(text),
       state: (state) => setConnection(state),
       // After the output written before it, in xterm's order.
-      answer: (on) => term.write('', () => {
+      answer: (on, now) => term.write('', () => {
         answering = on
+        live = now
       }),
     })
     parts.current = { term, fit, search, stream }
@@ -120,9 +144,20 @@ export function TerminalView({
     }
     term.attachCustomKeyEventHandler((event) => {
       if (event.type !== 'keydown') return true
-      switch (keyAction(event, term.hasSelection())) {
+      const action = keyAction(event, { selected: term.hasSelection(), harness: inHarness() })
+      switch (action) {
         case 'app':
           return false // it goes on to the workbench
+        case 'new-line':
+          event.preventDefault()
+          stream.input(NEW_LINE)
+          return false
+        case 'bigger':
+        case 'smaller':
+        case 'usual':
+          event.preventDefault()
+          zoomed(action === 'bigger' ? 1 : action === 'smaller' ? -1 : 0)
+          return false
         case 'copy':
           event.preventDefault()
           copy()
@@ -145,33 +180,24 @@ export function TerminalView({
       term.onData((data) => stream.input(data)),
       term.onBinary((data) => stream.input(binaryBytes(data))),
       term.onResize(({ cols, rows }) => stream.resize(cols, rows)),
-      term.onTitleChange((title) => saidTitle(session.id, title)),
       search.onDidChangeResults(({ resultIndex, resultCount }) => setResults({ index: resultIndex, count: resultCount })),
     ]
 
-    // The terminal fills its box; the box has no size while it is hidden.
-    let frame = 0
-    const refit = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (element.clientWidth > 0 && element.clientHeight > 0) fit.fit()
-      })
-    }
-    const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(refit)
-    resizes?.observe(element)
+    const leaveBox = followBox(element, () => {
+      fit.fit()
+      noteDrawn(element, term.cols, term.rows)
+    })
+    const leaveSight = watchSight(element, (sight) => {
+      held = sight.held
+      stream.see(sight)
+    })
 
-    // On screen: shown in its pane, its panel's tab in front, and the page's tab too.
-    let intersecting = typeof IntersectionObserver === 'undefined'
-    const tell = () => stream.setHidden(!intersecting || document.visibilityState === 'hidden')
-    const sight =
-      typeof IntersectionObserver === 'undefined'
-        ? null
-        : new IntersectionObserver((entries) => {
-            intersecting = entries.some((entry) => entry.isIntersecting)
-            tell()
-          })
-    sight?.observe(element)
-    document.addEventListener('visibilitychange', tell)
+    // A right press is for the terminal's menu, not for a program that listens to the mouse.
+    const pressed = (event: MouseEvent) => {
+      if (event.button === 2 || (event.ctrlKey && platform() === 'mac')) event.stopPropagation()
+    }
+    element.addEventListener('mousedown', pressed, true)
+    element.addEventListener('mouseup', pressed, true)
 
     // The theme: glass changes a shade between dark and light.
     const retheme = () => {
@@ -183,19 +209,17 @@ export function TerminalView({
     scheme?.addEventListener('change', retheme)
 
     element.addEventListener('focusin', focused)
-    tell()
     stream.start()
-    refit()
 
     return () => {
-      cancelAnimationFrame(frame)
       element.removeEventListener('focusin', focused)
-      document.removeEventListener('visibilitychange', tell)
+      element.removeEventListener('mousedown', pressed, true)
+      element.removeEventListener('mouseup', pressed, true)
       scheme?.removeEventListener('change', retheme)
       themes.disconnect()
-      sight?.disconnect()
-      resizes?.disconnect()
-      for (const subscription of [...subscriptions, ...held]) subscription.dispose()
+      leaveSight()
+      leaveBox()
+      for (const subscription of [...subscriptions, ...handlers]) subscription.dispose()
       stream.stop()
       parts.current = null
       term.dispose()
@@ -220,20 +244,27 @@ export function TerminalView({
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => parts.current?.term.focus(),
+      focus: () => {
+        const term = parts.current?.term
+        term?.focus()
+        return !!term?.textarea && term.textarea.ownerDocument.activeElement === term.textarea
+      },
       size: () => ({ cols: parts.current?.term.cols ?? 80, rows: parts.current?.term.rows ?? 24 }),
-      copy: () => {
-        const text = parts.current?.term.getSelection()
-        if (text) void copyText(text).catch(() => undefined)
-      },
-      paste: () => {
-        void navigator.clipboard?.readText().then((text) => parts.current?.term.paste(text))
-      },
-      selectAll: () => parts.current?.term.selectAll(),
-      clear: () => parts.current?.term.clear(),
+      element: () => host.current,
     }),
     [],
   )
+  const copy = () => {
+    const text = parts.current?.term.getSelection()
+    if (text) void copyText(text).catch(() => setNotice('The clipboard refused the text'))
+  }
+  const paste = () => {
+    const read = navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard'))
+    read.then(
+      (text) => parts.current?.term.paste(text),
+      () => setNotice(`This window may not read the clipboard: press ${KEYS_HERE().paste} to paste`),
+    )
+  }
 
   const code = exit ?? session.exit_code ?? null
   const ended = !session.running || exit !== null
@@ -258,9 +289,36 @@ export function TerminalView({
         />
       )}
       {/* The padding is outside the terminal's box: xterm's fit takes the box's whole height. */}
-      <div className="min-h-0 flex-1 py-1.5 pr-1 pl-2.5">
+      <div
+        className="min-h-0 flex-1 py-1.5 pr-1 pl-2.5"
+        onContextMenu={(event) => {
+          event.preventDefault()
+          parts.current?.term.focus() // which has the keys again once the menu has closed
+          setAsked({ point: pointOf(event), selected: !!parts.current?.term.hasSelection() })
+        }}
+      >
         <div ref={host} data-terminal="" className="h-full w-full overflow-hidden" style={zoom === 1 ? undefined : { zoom: 1 / zoom }} />
       </div>
+      {asked && (
+        <PointMenu point={asked.point} onClose={() => setAsked(null)}>
+          <DropdownMenuItem disabled={!asked.selected} onClick={copy}>
+            Copy
+            <DropdownMenuShortcut>{KEYS_HERE().copy}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={ended} onClick={paste}>
+            Paste
+            <DropdownMenuShortcut>{KEYS_HERE().paste}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => parts.current?.term.selectAll()}>Select all</DropdownMenuItem>
+          <DropdownMenuItem onClick={onSearch}>
+            Find…
+            <DropdownMenuShortcut>{KEYS_HERE().find}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => parts.current?.term.clear()}>Clear</DropdownMenuItem>
+          {menu && <DropdownMenuSeparator />}
+          {menu}
+        </PointMenu>
+      )}
       {connection !== 'open' && !ended && !gone && (
         <span data-slot="terminal-connection" className="absolute top-2 right-3 mono-meta text-glass-dim">
           {connection === 'closed' ? 'reconnecting…' : 'connecting…'}

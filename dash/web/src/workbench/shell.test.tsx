@@ -160,6 +160,11 @@ describe('the sidebar', () => {
     fireEvent.pointerDown(edge, { clientX: 400 })
     fireEvent.pointerUp(edge, { clientX: 400 })
     expect(widths()).toEqual([{ runs: 220, settings: 314 }, { runs: 220, settings: 420 }, { runs: 220, settings: 404 }])
+    // Its usual width at a double click; no press on it takes the keys from where one types.
+    expect(fireEvent.mouseDown(edge)).toBe(false)
+    fireEvent.doubleClick(edge)
+    expect(widths().at(-1)).toEqual({ runs: 220, settings: 264 })
+    expect(side).toHaveStyle({ width: '264px' })
   })
 })
 

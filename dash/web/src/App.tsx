@@ -44,6 +44,7 @@ import { Brand } from '@/components/forge/mark'
 import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
+import { TerminalAsks } from '@/panels/terminal-asks'
 import { Palette } from '@/workbench/Palette'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
@@ -138,6 +139,8 @@ function LoadedDesk() {
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
       // the palette).
       if (heldByDialog(event.target) && command.kind !== 'palette') return
+      // With nothing of the page's to undo, the key is the browser's.
+      if ((command.kind === 'undo' && !store.canUndo()) || (command.kind === 'redo' && !store.canRedo())) return
       event.preventDefault()
       root.dataset.keyboard = 'on'
       store.run(command)
@@ -167,7 +170,9 @@ function LoadedDesk() {
   }, [store, list])
   const projects = useProjects()[0].value?.projects
   useEffect(() => {
-    if (projects) store.setProjects(newestFirst(projects).map((project) => project.id))
+    if (!projects) return
+    const folders = projects.flatMap((project) => (project.exists ? [[project.id, project.root]] : []))
+    store.setProjects(newestFirst(projects).map((project) => project.id), Object.fromEntries(folders))
   }, [store, projects])
 
   // Not when the settings could not be read: the setup would come back on every load.
@@ -222,6 +227,7 @@ function LoadedDesk() {
       {blocker ? null : <Tour />}
       {blocker ? null : <BackgroundFrames />}
       {blocker ? null : <ProbeFrames />}
+      <TerminalAsks />
       <ExtensionPrompts />
       <ExtensionMenu />
       {blocker ? null : <ToolAsks />}

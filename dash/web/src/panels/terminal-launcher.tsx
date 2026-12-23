@@ -2,15 +2,16 @@
 // plain shell, in a repository forge has run in, with a model from forge's registry: the harness's own
 // CLI in a terminal of the app, as it would run in any terminal. The session list groups what runs:
 // forge's agents at work (they open in Session), the terminals opened here (harness sessions and
-// shells), and those that ended. A click shows a terminal in the focused pane.
+// shells), and those that ended. A click shows a terminal in the panel.
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useHarnesses, useHarnessUsage, type Use } from '@/lib/harnesses'
 import { SHELL, useLaunchHarness, useLaunchModels, type Launch } from '@/lib/launch'
-import { folderOf, modelOf, namesOf, useSaidTitles } from '@/lib/terminal-names'
-import type { TerminalInfo } from '@/lib/terminals'
+import { useScrollFocus } from '@/lib/scroll-focus'
+import { namesOf } from '@/lib/terminal-names'
+import { terminalLamp, turnSeconds, type TerminalInfo } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
@@ -131,23 +132,37 @@ function Item({
 // SessionList is board 6's left column: forge's agents at work, the terminals opened here, those ended.
 export function SessionList({ sessions, current, onShow }: { sessions: TerminalInfo[]; current?: string; onShow: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null)
+  const scroller = useScrollFocus(box)
   const usage = useHarnessUsage(box)
   const commands = useCommands()
   const now = useNow(30_000)
-  const titles = useSaidTitles()
   const agents = (usage.uses ?? []).filter((use) => use.kind === 'agent')
   const open = sessions.filter((session) => session.running)
   const ended = sessions.filter((session) => !session.running)
   const follow = (use: Use) => {
     if (use.run) commands.openSession(use.run, use.task ?? null)
   }
-  const age = (session: TerminalInfo) => {
-    const started = Date.parse(session.started)
-    return Number.isFinite(started) ? span((now - started) / 1000) : ''
+  // row is a terminal: how long it has been at work or waiting, else what it ended with.
+  const row = (session: TerminalInfo) => {
+    const lamp = terminalLamp(session)
+    const { name, about } = namesOf(session)
+    const turn = turnSeconds(session, now)
+    const end = session.running ? (turn === null ? null : span(turn)) : `exit ${session.exit_code ?? '?'}`
+    return (
+      <Item
+        key={session.id}
+        lamp={<Lamp state={lamp.state} label={lamp.word} />}
+        title={name}
+        meta={[about, end].filter(Boolean).join(' · ')}
+        current={session.id === current}
+        hint={`${name}\n${about}\n${session.folder ?? session.dir}`}
+        onClick={() => onShow(session.id)}
+      />
+    )
   }
   return (
-    <div ref={box} data-slot="session-list" className="h-full min-h-0 overflow-auto">
-      <ul aria-label="Sessions" className="m-0 list-none p-0">
+    <div ref={scroller} data-slot="session-list" role="region" aria-label="Sessions" className="h-full min-h-0 overflow-auto outline-offset-[-2px]">
+      <ul className="m-0 list-none p-0">
         {agents.length > 0 && (
           <Group title="At work">
             {agents.map((use, index) => (
@@ -167,33 +182,12 @@ export function SessionList({ sessions, current, onShow }: { sessions: TerminalI
           {open.length === 0 ? (
             <li className="px-3 py-1.5 text-body text-muted-foreground">Nothing open.</li>
           ) : (
-            open.map((session) => (
-              <Item
-                key={session.id}
-                lamp={<Lamp state="off" label="open" />}
-                title={session.harness ?? session.title}
-                meta={`${namesOf(session, titles.get(session.id)).about} · ${age(session)}`}
-                model={modelOf(session)}
-                current={session.id === current}
-                hint={`${session.title}\n${session.dir}`}
-                onClick={() => onShow(session.id)}
-              />
-            ))
+            open.map(row)
           )}
         </Group>
         {ended.length > 0 && (
           <Group title="Ended">
-            {ended.map((session) => (
-              <Item
-                key={session.id}
-                lamp={<Lamp state={session.exit_code === 0 ? 'green' : 'red'} label={`ended with exit ${session.exit_code ?? '?'}`} />}
-                title={session.harness ?? session.title}
-                meta={`${folderOf(session.dir)} · exit ${session.exit_code ?? '?'}`}
-                current={session.id === current}
-                hint={`${session.title}\n${session.dir}`}
-                onClick={() => onShow(session.id)}
-              />
-            ))}
+            {ended.map(row)}
           </Group>
         )}
       </ul>
