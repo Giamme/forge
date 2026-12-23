@@ -207,7 +207,7 @@ export function aboutPanel({ kind }: Command): boolean {
 export const IN_PALETTE: [string, string][] = [
   ['↑ ↓', 'Move through the results'],
   ['Enter', 'Open the result'],
-  ['Ctrl Enter', 'Open it beside: a panel next to the active one, a run or task without leaving the layout'],
+  ['Ctrl Enter', 'Open it beside what the page shows, or do what the foot of the list says'],
   ['Esc', 'Close the palette'],
 ]
 
