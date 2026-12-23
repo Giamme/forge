@@ -28,7 +28,7 @@ export function usesOf(links, most = 3) {
   const lines = links.flatMap((link) => (link.after.length ? link.after : link.before).map((use) => `${use.from}${use.line > 0 ? `:${use.line} ` : ': '}${use.names?.length ? list(use.names, 4) : (use.text ?? '')}`.replace(/:? $/, '')))
   return `${lines.slice(0, most).join('; ')}${lines.length > most ? `; ${lines.length - most} more` : ''}`
 }
-const KINDS = { type: 'types only', call: 'over its addresses', said: 'written on the map', late: 'loaded when needed', name: 'by name in a text', const: 'text only' }
+const KINDS = { type: 'types only', call: 'over its addresses', sent: 'by messages', said: 'written on the map', late: 'loaded when needed', name: 'by name in a text', const: 'text only' }
 const roadLine = (atlas, { part, links, kind }, most) => `- ${nameOf(atlas, part)}${KINDS[kind] ? `, ${KINDS[kind]}` : ''}: ${usesOf(links, most)}`
 
 // partWords tells all of one part.
@@ -51,7 +51,7 @@ export function partWords(atlas, id, { most = 12, lines = 3, history = null } = 
   // What its files say of themselves.
   const files = atlas.under(id)
   const said = files.flatMap((path) => (atlas.files.get(path).after ?? atlas.files.get(path).before).said.offers.map(([line, kind, text]) => ({ kind, text, at: `${path}:${line}` })))
-  for (const [kind, title] of [['route', 'Answers'], ['rpc', 'Offers the calls'], ['table', 'Stores'], ['setting', 'Reads the settings']]) section(title, said.filter((one) => one.kind === kind).map((one) => `- ${one.text} ${one.at}`))
+  for (const [kind, title] of [['route', 'Answers'], ['page', 'Shows the pages'], ['command', 'Has the commands'], ['rpc', 'Offers the calls'], ['take', 'Takes the messages'], ['table', 'Stores'], ['setting', 'Reads the settings']]) section(title, said.filter((one) => one.kind === kind).map((one) => `- ${one.text} ${one.at}`))
   if (part.kind === 'file') section('Defines', (atlas.files.get(id).after ?? atlas.files.get(id).before).said.names.map(([line, name]) => `- ${name} :${line}`))
   const talks = [...(state?.wires.systems.values() ?? [])].map(({ title, at }) => ({ title, at: at.filter(([path]) => files.includes(path)) })).filter(({ at }) => at.length)
   section('Talks to', talks.map(({ title, at }) => `- ${title}: ${at.slice(0, 3).map(([path, line]) => `${path}:${line}`).join(', ')}`))
@@ -138,7 +138,10 @@ export function digestWords(atlas, id) {
     ['others ask it for', list(wanted, 10)],
     ['defines', list([...new Set(defined)].filter((name) => !asked.has(name)), wanted.length ? 8 : 14)],
     ['answers', list(offers('route'), 8)],
+    ['shows the pages', list(offers('page'), 8)],
+    ['has the commands', list(offers('command'), 8)],
     ['offers the calls', list(offers('rpc'), 8)],
+    ['takes the messages', list([...new Set(offers('take'))], 8)],
     ['stores', list([...new Set(offers('table'))], 8)],
     ['reads the settings', list([...new Set(offers('setting'))], 6)],
     ['uses', list(near('from'), 8)],

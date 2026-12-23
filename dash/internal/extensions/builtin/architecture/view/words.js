@@ -50,7 +50,7 @@ const handKey = (studio, title, icon, run, variant) =>
 export const talkKey = (studio, title, words, { variant = 'ghost' } = {}) => handKey(studio, title, 'sparkles', () => studio.talk(words), variant)
 export const mendKey = (studio, title, words, what, { variant = 'ghost', icon = 'rocket' } = {}) => handKey(studio, title, icon, () => studio.mend(words, what), variant)
 
-const KIND_WORDS = { type: 'type', late: 'when needed', call: 'address', name: 'by name', const: 'text only', said: 'written on the map', near: '' }
+const KIND_WORDS = { type: 'type', late: 'when needed', call: 'address', sent: 'message', name: 'by name', const: 'text only', said: 'written on the map', near: '' }
 
 // evidence lists lines of files, each a key that opens it: at as changes and findings have them. A line that has
 // something to say of its own, such as the address it calls, stands alone; the others of a file stand together.

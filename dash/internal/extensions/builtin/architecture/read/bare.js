@@ -35,8 +35,69 @@ export function bare(text, kind) {
   return text.replace(KINDS[kind], (found) => {
     if (comments.test(found)) return blank(found)
     // The words of a long text: a shell's strings hold its commands and stay.
-    return kind !== 'shell' && found.includes('\n') ? blank(found) : found
+    if (kind === 'shell' || !found.includes('\n')) return found
+    // An address may be put together over some lines: `/orders/${id}${query({ ... })}`.
+    const [head] = /^`(?:https?:\/|\$\{\w+\})?\/[^\s`]*/.exec(found) ?? ['']
+    return head ? `${head}${blank(found.slice(head.length, -1))}\`` : blank(found)
   })
+}
+
+// bareScript does the same for JavaScript where the code is read more closely: what a text in backticks fills in,
+// `${price(order)}`, is code, however deep such texts stand in each other, and only its words are blanked out. A tag
+// that takes such a text, html`...`, is left as what it is, a function that is called: html(...).
+const TOKEN = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|(?<=(?:^|[(,=:[!&|?{;\n]|=>|\breturn|\bcase)[ \t]*)\/(?![*/>])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*|[`{}]/g
+export function bareScript(text) {
+  let out = ''
+  let done = 0
+  const deep = [] // for each text in backticks that is open: how many braces stand open in what it fills in
+  const take = (to, how = (some) => some) => {
+    out += how(text.slice(done, to))
+    done = to
+  }
+  // words goes over the words of a text, to where it ends or fills something in, and answers where to read on.
+  const words = (from) => {
+    let i = from
+    while (i < text.length && text[i] !== '`' && !(text[i] === '$' && text[i + 1] === '{')) i += text[i] === '\\' ? 2 : 1
+    take(Math.min(i, text.length), blank)
+    if (text[i] !== '`') {
+      take(i + 2, blank)
+      return i + 2
+    }
+    const { call } = deep.pop()
+    out += call ? ')' : ' '
+    done = i + 1
+    return i + 1
+  }
+  TOKEN.lastIndex = 0
+  for (let match = TOKEN.exec(text); match; match = TOKEN.exec(text)) {
+    const [found] = match
+    const { index } = match
+    if (found === '`') {
+      take(index)
+      const call = /[\w$)>\]]$/.test(text.slice(Math.max(0, index - 1), index))
+      out += call ? '(' : ' '
+      done = index + 1
+      deep.push({ call, braces: 0 })
+      TOKEN.lastIndex = words(done)
+    } else if (found === '{') deep.length && deep.at(-1).braces++
+    else if (found === '}') {
+      if (deep.length && deep.at(-1).braces-- === 0) {
+        deep.at(-1).braces = 0
+        take(index)
+        take(index + 1, blank)
+        TOKEN.lastIndex = words(done)
+      }
+    } else if (found.startsWith('//') || found.startsWith('/*')) {
+      take(index)
+      take(index + found.length, blank)
+    } else if (found[0] === '/') {
+      // What a pattern looks for is no code either.
+      take(index + 1)
+      take(index + found.length, blank)
+    }
+  }
+  take(text.length)
+  return out
 }
 
 // linesOf answers which line of a text a place is on, for places asked in any order.

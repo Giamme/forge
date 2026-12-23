@@ -4,17 +4,29 @@
 import { layered } from '../map/layered.js'
 import { layerOf } from '../map/rules.js'
 import { cameraOf } from './camera.js'
-import { GROUND, HEIGHT } from './heights.js'
+import { GROUND, HEIGHT, tall } from './heights.js'
 import { place } from './layout.js'
+import { sizeOf } from './written.js'
 
 const FLAT = cameraOf()
 
 const FILE = { width: 172, height: 48 }
 const SYSTEM = { width: 176, height: 52 }
 // What a card keeps free around its inside, as a share of itself: the name stands at the top.
-const FREE = { top: 0.17, side: 0.03, bottom: 0.045 }
+const FREE = { top: 0.17, file: 0.115, side: 0.03, bottom: 0.045 }
 const HIGH = 0.62 // a folder's card, for each one it is wide
+// A class keeps its methods in the size of the functions beside it: what is free around them, in their own units.
+export const ROOM = { top: 40, side: 16, bottom: 16 }
+// A file one looked into takes the room of a small folder, the more the more is in it.
+const FILED = { least: 236, most: 640, share: 0.27 }
 const AIR = 0.6 // of the usual room between two rows, where all cards are small
+const CLOSE = 0.72 // the same between functions
+// The size of a function's units at which its code is read, that at which it can be read at all, and that at which one
+// looks over several.
+const READ = 2.75
+const LEGIBLE = 2.1
+const SKIM = 1.7
+const CARDS = 264 // how wide a class is at least: its name has to find room
 // How much wider than high the inside of a card is: what is in it is laid out for that.
 const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
 
@@ -36,12 +48,24 @@ export class Scene {
 
   // size is a card's own, by how much of its folder it is: a large part looks large.
   size(id, share) {
-    const { kind } = this.atlas.get(id)
+    const part = this.atlas.get(id)
+    const { kind } = part
     if (this.card) return this.card(id)
+    if (kind === 'thing') return part.parts.length ? this.around(id) : sizeOf(part)
+    if (kind === 'file' && part.parts.length) {
+      const width = Math.round(Math.min(FILED.most, Math.max(FILED.least, this.inside(id).width * FILED.share)))
+      return { width, height: Math.round(width * HIGH) }
+    }
     if (kind === 'file') return FILE
     if (kind === 'system' || kind === 'package') return SYSTEM
     const width = Math.round(196 + 344 * Math.sqrt(share))
     return { width, height: Math.round(width * HIGH) }
+  }
+
+  // around is the size of a class: that of its methods as they are laid out, and what is free around them.
+  around(id) {
+    const { width, height } = this.inside(id)
+    return { width: Math.round(Math.max(CARDS, width + ROOM.side * 2)), height: Math.round(height + ROOM.top + ROOM.bottom) }
   }
 
   // inside lays a folder out: {width, height, boxes, roads, rows, own}, own the roads of the atlas by id.
@@ -62,8 +86,8 @@ export class Scene {
     })
     const { roads } = atlas.inside(id)
     // Who stands over whom is for the code to say: types, addresses and what people wrote down only help.
-    const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'said' ? 0.2 : 1) }))
-    const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE, air: this.card ? AIR : 1 }), own: new Map(roads.map((road) => [road.id, road])) }
+    const drawn = roads.map((road) => ({ id: road.id, from: road.from, to: road.to, weight: road.weight * (road.soft || road.kind === 'call' || road.kind === 'sent' || road.kind === 'said' ? 0.2 : 1) }))
+    const map = { ...place(items, drawn, { aspect: id === '' ? this.shape : INSIDE, air: this.card ? AIR : part.kind === 'folder' ? 1 : CLOSE }), own: new Map(roads.map((road) => [road.id, road])) }
     // The narrowest of its folders: what a card shows beside its name is the same for all that stand together.
     map.least = Math.min(...items.filter((item) => atlas.get(item.id).kind === 'folder').map((item) => item.width))
     if (banded) map.bands = new Map(items.map((item) => [item.id, item.band]))
@@ -79,9 +103,15 @@ export class Scene {
   // hold is where a card keeps its inside, in the card's own units: {x, y, scale} of the inside's corner.
   hold(id, box) {
     const { width, height } = this.inside(id)
-    const [w, h] = [box.width * (1 - FREE.side * 2), box.height * (1 - FREE.top - FREE.bottom)]
+    if (this.atlas.get(id).kind === 'thing') return { x: (box.width - width) / 2, y: ROOM.top, scale: 1 }
+    const top = this.free(id)
+    const [w, h] = [box.width * (1 - FREE.side * 2), box.height * (1 - top - FREE.bottom)]
     const scale = Math.min(w / width, h / height, 1)
-    return { x: box.width * FREE.side + (w - width * scale) / 2, y: box.height * FREE.top + (h - height * scale) / 2, scale }
+    return { x: box.width * FREE.side + (w - width * scale) / 2, y: box.height * top + (h - height * scale) / 2, scale }
+  }
+  // free is the share of an open card over what is in it, where its name stands. A file has less to say there.
+  free(id) {
+    return this.atlas.get(id).kind === 'file' ? FREE.file : FREE.top
   }
 
   // at is a part's place on the sheet: {x, y, width, height, scale}, scale the size of its card's own units there.
@@ -114,7 +144,7 @@ export class Scene {
     const part = this.atlas.get(id)
     if (open) return HEIGHT.floor
     if (part.outside && part.kind !== 'folder') return HEIGHT.system
-    return HEIGHT.least + (HEIGHT.most - HEIGHT.least) * (heights?.of(id) ?? 0.2)
+    return tall(part, heights?.of(id) ?? 0.2)
   }
   // groundOf is how high over the sheet the ground lies that a part stands on, and floorOf that of an open folder.
   groundOf(id) {
@@ -214,26 +244,39 @@ export class Scene {
     const y = Math.min(...boxes.map((box) => box.y))
     const width = Math.max(...boxes.map((box) => box.x + box.width)) - x
     const height = Math.max(...boxes.map((box) => box.y + box.height)) - y
-    const small = ids.every((id) => this.atlas.get(id).kind !== 'folder')
     const pad = Math.min(28, clear.width * 0.04)
     // One card alone does not fill the view: it is as large as one reads it.
-    const most = small ? (ids.length === 1 ? 420 / width : 190 / Math.max(...boxes.map((box) => box.width))) : Infinity
+    const most = this.nearest(ids, { one: 420, some: 190 })
     // A small project is not blown up.
     const own = ids.includes('') ? 1.25 : Infinity
-    const zoom = Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most, own)
-    const middle = { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
+    const zoom = Math.max(this.least(ids), Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most, own))
+    // What is too long to be shown whole begins at the top left, as one reads it.
+    const from = (start, room, at, long) => (long * zoom > room - pad ? start + pad - at * zoom : start + room / 2 - (at + long / 2) * zoom)
+    const middle = { zoom, x: from(clear.x, clear.width, x, width), y: from(clear.y, clear.height, y, height) }
     const tops = ids.includes('') ? this.atlas.root.parts : ids
     return this.layers && tops.every((id) => this.atlas.get(id).over === '') ? this.beside(middle, tops, { x, y, width, height }, clear, pad) : middle
+  }
+
+  // nearest is how near one goes to some cards on which there is nothing to look into: as near as it takes to read
+  // them. one is how wide a card is then that stands alone, some that of several. Code is read letter by letter.
+  nearest(ids, { one, some }) {
+    if (ids.some((id) => this.atlas.opens(id) || this.atlas.get(id).kind === 'folder')) return Infinity
+    return Math.min(...ids.map((id) => (this.atlas.get(id).kind === 'thing' ? (ids.length === 1 ? READ : SKIM) / this.at(id).scale : (ids.length === 1 ? one : some) / this.at(id).width)))
+  }
+
+  // least is how near one goes at least: to a function as near as it takes to read it, however long it is.
+  least(ids) {
+    const [id] = ids
+    const { kind, parts } = this.atlas.get(id)
+    return ids.length === 1 && kind === 'thing' && !parts.length ? LEGIBLE / this.at(id).scale : 0
   }
 
   // seenFrom is that view for a camera that looks from the side: what the blocks take up of the window counts.
   seenFrom(ids, clear, camera) {
     const { x, y, width, height } = this.bounds(ids, camera)
-    const small = ids.every((id) => this.atlas.get(id).kind !== 'folder')
     const pad = Math.min(34, clear.width * 0.05)
-    const widest = Math.max(...ids.map((id) => this.at(id).width))
-    const most = small ? (ids.length === 1 ? 420 : 230) / widest : ids.includes('') ? 1.7 : Infinity
-    const zoom = Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most)
+    const most = ids.includes('') ? 1.7 : this.nearest(ids, { one: 420, some: 230 })
+    const zoom = Math.max(this.least(ids), Math.min((clear.width - pad * 2) / width, (clear.height - pad * 2) / height, most))
     return { zoom, x: clear.x + clear.width / 2 - (x + width / 2) * zoom, y: clear.y + clear.height / 2 - (y + height / 2) * zoom }
   }
 
@@ -246,16 +289,17 @@ export class Scene {
       if (id === '' && this.layers) return this.floors.map(({ from, to, under }) => camera.around({ x: -names, y: from, width: wide + names + edge, height: to - from }, 0, (under * this.apart + 0.6) * HEIGHT.step))
       if (id === '') return [camera.around({ x: -edge, y: -edge, width: wide + edge * 2, height: high + edge * 2 }, 0, 0)]
       const [box, low] = [this.at(id), this.groundOf(id)]
-      const inner = this.atlas.get(id).kind === 'folder' ? this.innerAt(id).scale : box.scale
+      const inner = this.atlas.opens(id) ? this.innerAt(id).scale : box.scale
       return [camera.around(box, low, low + HEIGHT.most * 0.7 * inner)]
     })
     const [x, y] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))]
     return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y }
   }
 
-  // door is where a road leaves a card or comes to it, as a share of the card: {x, y, low}. Streets inside lead there:
-  // low says that they do so at the foot of the card, as those to a road that leads back up. A road that joins two
-  // folders further out has its door on the side where the street of the folder over this one comes to it.
+  // door is where a road leaves a card or comes to it, as a share of the card: {x, y, low, beside}. Streets inside lead
+  // there: low says that they do so at the foot of the card, as those to a road that leads back up, and beside that it is
+  // at its left or right. A road that joins two folders further out has its door on the side where the street of the
+  // folder over this one comes to it.
   door(id, road, way) {
     const key = `${id}\n${road}\n${way}`
     const known = this.doors.get(key)
@@ -269,9 +313,10 @@ export class Scene {
       const [x, y] = way === 'out' ? line.points[0] : line.points[line.points.length - 1]
       door = { x: (x - box.x) / box.width, y: (y - box.y) / box.height }
       door.low = door.y > 0.98 || (door.y > 0.02 && way === 'out')
+      door.beside = door.y > 0.02 && door.y < 0.98
     } else {
-      const low = over ? this.door(over, road, way).low : way === 'out'
-      door = { x: 0.5, y: low ? 1 : 0, low }
+      const { low, beside, x } = over ? this.door(over, road, way) : { low: way === 'out' }
+      door = beside ? { x: x < 0.5 ? 0 : 1, y: 0.5, low, beside } : { x: 0.5, y: low ? 1 : 0, low, beside: false }
     }
     this.doors.set(key, door)
     return door

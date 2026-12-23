@@ -29,6 +29,7 @@ function plainTitle(atlas, id) {
     const part = atlas.get(id)
     if (!part) return id
     if (part.outside) return part.name
+    if (part.kind === 'thing') return thingTitle(part)
     const name = nameOf(part)
     return part.over && (isCommon(name) || namesakes(atlas).get(`${part.kind} ${name}`) > 1) ? `${labelOf(atlas, part.over)}/${name}` : name
   })
@@ -47,12 +48,33 @@ export function plainLabel(atlas, id) {
     const part = atlas.get(id)
     if (!part) return id
     if (part.outside) return part.name
+    if (part.kind === 'thing') return thingLabel(part)
     const name = nameOf(part)
     // Two in one folder may be called the same: one of them is in its src.
     const twin = atlas.get(part.over).parts.some((other) => other !== id && !atlas.get(other).outside && nameOf(atlas.get(other)) === name)
     // One that stands among its layer says where it is from (layered.js).
     return part.from ? `${labelOf(atlas.base, part.from)}/${name}` : twin ? part.name : name
   })
+}
+
+// thingLabel is the name of what is in a file, on its card: of small values that stand together the first two.
+// thingTitle says its class with it, as one does in a sentence: OrderStore.save.
+export function thingLabel({ name, thing }) {
+  const names = thing.names ?? [name]
+  return names.length > 1 ? `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` and ${names.length - 2} more` : ''}` : name.replace(/^['"](.*)['"]$/, '$1')
+}
+const thingTitle = (part) => {
+  const { of, kind } = part.thing
+  return of && kind !== 'start' && kind !== 'test' && kind !== 'markup' ? `${of.split('.').pop()}.${thingLabel(part)}` : thingLabel(part)
+}
+
+// nameOfThing is that of one that is not on the map, by what the reader says of it (read/inside.js).
+export const nameOfThing = (thing) => thingTitle({ name: thing.name, thing })
+
+// refOf names a part to an AI: by its path, and what is in a file by the line where it begins.
+export function refOf(atlas, id) {
+  const part = atlas.get(id)
+  return part?.kind === 'thing' ? `\`${titleOf(atlas, id)}\` in \`${part.path}:${part.thing.line}\`` : `\`${id}\``
 }
 
 // isCalled says whether a part goes by a name, whoever gave it.
@@ -96,6 +118,7 @@ export function aboutOf(atlas, id) {
   if (said) return { text: said, from: 'map' }
   const part = atlas.get(id)
   if (!part || part.outside) return { text: '', from: '' }
+  if (part.kind === 'thing') return { text: part.thing.about ?? '', from: part.thing.about ? part.path : '', line: part.thing.top }
   return atlas.once(`about ${id}`, () => {
     let own = null
     if (part.kind === 'folder') {

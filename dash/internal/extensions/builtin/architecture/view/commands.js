@@ -1,5 +1,6 @@
 // commands.js: what one can do on the page, by a key, a menu, the palette or a control: each once, with its words,
 // its keys and when it is there.
+import { fileOf } from '../map/things.js'
 import { toExplain } from './goal.js'
 
 const compared = (studio) => !!studio.compare
@@ -58,9 +59,10 @@ export const COMMANDS = [
   { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => compared(studio) && !studio.readOnly, run: (studio) => studio.talk(toExplain(studio.compare)) },
   { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: (studio) => studio.canLeave, run: (studio) => studio.leaveCompare() },
 
-  { id: 'read', title: 'Read its code', icon: 'file-code', keys: 'Shift Enter', group: 'What is picked', when: (studio) => one(studio) && studio.atlas.get(studio.picked[0]).kind === 'file', run: (studio) => studio.peek({ path: studio.picked[0] }) },
-  { id: 'copy', title: 'Copy its path', icon: 'copy', keys: 'Ctrl C', group: 'What is picked', when: (studio) => studio.picked.length > 0, run: (studio) => studio.copy(studio.picked.map((id) => studio.atlas.get(id).path || '.').join('\n')) },
-  { id: 'hide', title: 'Leave it off the map', icon: 'eye-off', group: 'What is picked', when: (studio) => written(studio) && studio.picked.length > 0 && studio.picked.every((id) => id !== '' && !studio.atlas.get(id).outside), run: (studio) => studio.say('Leave a part off the map', studio.picked.map((id) => [['hidden', studio.atlas.get(id).path], studio.atlas.get(id).path])) },
+  { id: 'read', title: 'Read its code', icon: 'file-code', keys: 'Shift Enter', group: 'What is picked', when: (studio) => one(studio) && /file|thing/.test(studio.atlas.get(studio.picked[0]).kind), run: (studio) => studio.read(studio.picked[0]) },
+  { id: 'fold', title: 'Close the file', icon: 'chevrons-down-up', group: 'What is picked', when: (studio) => shown(studio) && studio.picked.some((id) => studio.opened.includes(fileOf(id))), run: (studio) => studio.leave(studio.picked.map(fileOf)) },
+  { id: 'copy', title: 'Copy its path', icon: 'copy', keys: 'Ctrl C', group: 'What is picked', when: (studio) => studio.picked.length > 0, run: (studio) => studio.copy(studio.picked.map((id) => studio.atlas.get(id)).map(({ path, thing }) => (thing ? `${path}:${thing.line}` : path || '.')).join('\n')) },
+  { id: 'hide', title: 'Leave it off the map', icon: 'eye-off', group: 'What is picked', when: (studio) => written(studio) && studio.picked.length > 0 && studio.picked.map((id) => studio.atlas.get(id)).every(({ id, kind, outside }) => id !== '' && kind !== 'thing' && !outside), run: (studio) => studio.say('Leave a part off the map', studio.picked.map((id) => [['hidden', studio.atlas.get(id).path], studio.atlas.get(id).path])) },
 
   { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canUndo, run: async (studio) => studio.tell(await studio.undo(), 'Undone') },
   { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', group: 'The words on the map', when: (studio) => written(studio) && studio.desk.book.canRedo, run: async (studio) => studio.tell(await studio.redo(), 'Done again') },
@@ -116,13 +118,13 @@ export function press(studio, event) {
     return true
   }
   if (said === 'Enter' && one(studio)) {
-    const part = atlas.get(picked[0])
-    if (part.kind === 'folder' && part.parts.length) {
-      const inner = map.firstIn(part.id)
-      studio.go(part.id)
-      if (map.lookedAt === part.id) studio.pick([inner])
-      map.lookedAt = part.id
-    } else if (part.kind === 'file') studio.peek({ path: part.id })
+    // The first time it goes to the part, the second into it.
+    const { id, kind, parts, outside } = atlas.get(picked[0])
+    const again = map.lookedAt === id
+    map.lookedAt = id
+    if (again && parts.length) studio.pick([map.firstIn(id)], { show: true })
+    else if (again && kind === 'thing') studio.read(id)
+    else if (parts.length || !outside) studio.attempt(() => studio.go(id))
     return true
   }
   if (said === 'Escape') return studio.escape()

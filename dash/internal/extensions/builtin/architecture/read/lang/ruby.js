@@ -1,5 +1,6 @@
 // ruby.js: Ruby, where Rails finds a file by the names in it, with no word of it in the code.
-import { address, each, under } from './each.js'
+import { each } from './each.js'
+import { isRoutes, rails } from './rails.js'
 
 export function ruby(text, lines, out) {
   each(text, lines, /^\s*require_relative\s+['"]([^'"\n]+)/gm, ([, spec], line) => out.use(line, `./${spec}`))
@@ -15,11 +16,9 @@ export function ruby(text, lines, out) {
     seen.add(name)
     out.use(line, name, 'const')
   })
-  if (/routes(\/.*)?\.rb$/.test(out.path)) {
-    const at = under(text, [...text.matchAll(/^[ \t]*(?:namespace\s+[:'"]([\w/-]+)|scope\s+(?:path:\s*)?['"]([^'"\n]+)|resources?\s+:(\w+)[^\n]*\bdo\b)/gm)].map((one) => [lines.at(one.index), one[1] ?? one[2] ?? one[3]]))
-    each(text, lines, /^\s*(get|post|put|patch|delete)\s+(?:['"]([^'"\n]+)|:(\w+))/gm, ([, method, path, name], line) => out.offer(line, 'route', `${method.toUpperCase()} ${address(at(line), path ?? name)}`))
-    each(text, lines, /^\s*resources?\s+:(\w+)/gm, ([, name], line) => out.offer(line, 'route', `ANY ${address(at(line), name)}`))
-  }
+  if (isRoutes(out.path)) rails(text, lines, out)
+  // What a controller answers with is public; its helpers stand after the word private.
+  if (/(^|\/)app\/controllers\//.test(out.path)) each(text.replace(/^\s*(?:private|protected)\s*$[\s\S]*/m, ''), lines, /^\s+def\s+(\w+)/gm, ([, name], line) => out.offer(line, 'action', name))
   each(text, lines, /\bcreate_table\s+[:"'](\w+)/g, ([, name], line) => out.offer(line, 'table', name))
   each(text, lines, /\bENV(?:\.fetch\(|\[)\s*['"](\w+)/g, ([, name], line) => out.offer(line, 'setting', name))
   if (/\.rake$|(^|\/)Rakefile$/.test(out.path)) each(text, lines, /^\s*task\s+:?['"]?(\w+)/gm, ([, name], line) => out.offer(line, 'command', name))

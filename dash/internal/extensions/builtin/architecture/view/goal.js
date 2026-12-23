@@ -1,6 +1,6 @@
 // goal.js: what the map hands on in words: the goal of a run that starts from it, with what is picked or what is to be
 // mended and the lines that show it, and what the Architect is asked to explain.
-import { titleOf } from '../map/names.js'
+import { refOf, titleOf } from '../map/names.js'
 
 const LINES = 14
 
@@ -20,8 +20,8 @@ export function goalOf(studio, { text = '', one = null } = {}) {
     const why = one.kind === 'rule' && (one.broken?.rule?.why ?? one.why)
     return `Mend this in the architecture, without changing what the program does: ${[text, ...(why ? [why.replace(/\.$/, '')] : [])].join('. ')}.${mend ? ` ${mend}` : ''}${listed(one.at ?? [])}`
   }
-  if (road) return `In what \`${road.from}\` uses of \`${road.to}\`: `
+  if (road) return `In what ${refOf(atlas, road.from)} uses of ${refOf(atlas, road.to)}: `
   const parts = picked.filter((id) => id !== '' && !atlas.get(id).outside)
-  if (parts.length) return `In ${parts.map((id) => (titleOf(atlas, id) === id ? `\`${id}\`` : `${titleOf(atlas, id)} (\`${id}\`)`)).join(' and ')}: `
+  if (parts.length) return `In ${parts.map((id) => (titleOf(atlas, id) === id || atlas.get(id).kind === 'thing' ? refOf(atlas, id) : `${titleOf(atlas, id)} (\`${id}\`)`)).join(' and ')}: `
   return compare ? `After ${compare.title}: ` : ''
 }

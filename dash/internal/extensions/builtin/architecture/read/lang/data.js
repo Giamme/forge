@@ -78,10 +78,45 @@ export function tables(language, raw, text, lines, out, comments) {
 const NAME = String.raw`([A-Za-z][\w]*(?:[.:/-][\w.:/-]*\w|(?<=[a-z])[A-Z]\w*|_\w+))`
 const SENDS = new RegExp(String.raw`(?:\.|\b)(?:emit|emitAsync|publish|Publish|PublishAsync|produce|enqueue|sendToQueue|basicPublish|send_message|broadcast|convertAndSend|send)\(\s*(?:\{\s*topic\s*:\s*)?(?:['"\x60])${NAME}['"\x60]|\bnew\s+Queue(?:<[^>\n]*>)?\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]|@InjectQueue\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]`, 'g')
 const TAKES = new RegExp(String.raw`(?:\.)(?:on|once|addListener|subscribe|Subscribe|consume|listen|process)\(\s*(?:\{\s*topics?\s*:\s*\[?\s*)?['"\x60]${NAME}['"\x60]|\bnew\s+Worker(?:<[^>\n]*>)?\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]|@(?:OnEvent|SubscribeMessage|EventPattern|MessagePattern|Processor|OnQueue\w*)\(\s*(?:\{\s*\w+\s*:\s*)?['"\x60]([\w.:/-]{3,80})['"\x60]|@(?:KafkaListener|RabbitListener|JmsListener|SqsListener)\([^)]*?\b(?:topics|queues|destination|value)?\s*=?\s*\{?\s*"([\w.:/-]{3,80})"`, 'g')
+// A message may be an object of its own class: whoever makes one sends it, and who takes it says so by the class.
+const CLASS = String.raw`(?:\w+\.)*([A-Z]\w*(?:Event|Command|Query|Message|Notification|Job|Request|Mail)(?:V\d+)?)`
+const MAKES = new RegExp(String.raw`\bnew\s+${CLASS}\s*(?:<[^<>()\n]*>)?\s*[({]|\b${CLASS}(?:::|\.)(?:dispatch\w*|publish|create|of|builder|newBuilder|perform_later|perform_async)\s*\(|(?:publish\w*|emit|dispatch|send|raise|handle|execute)\(\s*${CLASS}\(`, 'g')
+const HANDLES = new RegExp(
+  [
+    // C#: IRequestHandler<CreateOrder, bool>, IConsumer<OrderPaid>; Java: ApplicationListener<OrderPaidEvent>
+    String.raw`\b(?:I\w*(?:Handler|Consumer|Subscriber|Listener|Handle|HandleMessages)|(?:Application|Message|Event|Command|Query)(?:Listener|Handler|Consumer))(?:Async)?\s*<\s*${CLASS}\s*[,>]`,
+    // Nest: @CommandHandler(CreateOrderCommand), @EventsHandler(OrderPaidEvent)
+    String.raw`@(?:CommandHandler|EventsHandler|QueryHandler)\(\s*${CLASS}\s*[,)]`,
+    // Spring, Axon: @EventListener void paid(OrderPaidEvent event)
+    String.raw`@(?:\w*(?:EventListener|EventHandler|CommandHandler|QueryHandler|EventSourcingHandler|Subscribe)|ApplicationModuleListener)\b(?:\([^)]*\))?\s+(?:@\w+(?:\([^)]*\))?\s+)*(?:[\w<>?]+\s+)*?(?:fun\s+)?\w+\(\s*(?:final\s+)?(?:\w+\s*:\s*)?${CLASS}\b`,
+    // Laravel: public function handle(OrderPaid $event)
+    String.raw`\bfunction\s+(?:handle|__invoke)\(\s*${CLASS}\s+\$`,
+  ].join('|'),
+  'g',
+)
+// A name out of a list of them: queue({ name: JobName.Resize }) and @OnJob({ name: JobName.Resize }).
+const LISTED = /(@\w+\(\s*)?\{\s*(?:name|type|pattern|event|topic)\s*:\s*(\w*(?:Job|Event|Topic|Queue|Message)\w*\.\w+)/g
+// One that wraps another: new IdentifiedCommand<CancelOrderCommand, bool>(command, id).
+const WRAPS = new RegExp(String.raw`\bnew\s+\w+(?:Event|Command|Query|Message|Notification|Job|Request|Envelope)<\s*${CLASS}\s*[,>]`, 'g')
+// One that is handed on: bus.Send(command), where the command is an argument with its class before it, or after it.
+const HANDED = /\b(?:[sS]end|[pP]ublish|dispatch|execute|emit)(?:Async|Sync|Event)?\(\s*\$?(\w+)\s*[,)]/g
+const typeOf = (text, name, end) => [...text.slice(Math.max(0, end - 4000), end).matchAll(new RegExp(String.raw`\b${CLASS}\??\s+[$@]?${name}\b|\b${name}\??\s*:\s*${CLASS}`, 'g'))].at(-1)?.slice(1).find(Boolean)
 // What a browser, Node or a library sends by itself.
 const THEIRS = /^(uncaughtException\w*|unhandledRejection|rejectionHandled|DOMContentLoaded|before\w+|aria-\w+|data-\w+|utf-?8|page(show|hide)|app\.(use|get)|SIG\w+)$|\.(js|ts|css|json|html|png|svg|md|txt|ya?ml)$|^https?:/
 
-export function messages(text, lines, out) {
+export function messages(language, text, lines, out) {
+  if (/\b[A-Z]\w*(?:Event|Command|Query|Message|Notification|Job|Request|Mail)(?:V\d+)?\b/.test(text)) {
+    const names = (m) => m.slice(1).filter(Boolean)
+    each(text, lines, HANDLES, (m, line) => names(m).forEach((name) => out.offer(line, 'take', name)))
+    if (language !== 'go' && language !== 'rs') {
+      for (const pattern of [MAKES, WRAPS]) each(text, lines, pattern, (m, line) => names(m).forEach((name) => out.offer(line, 'send', name)))
+      each(text, lines, HANDED, (m, line) => {
+        const name = typeOf(text, m[1], m.index)
+        if (name) out.offer(line, 'send', name)
+      })
+    }
+  }
+  if (/@\w+\(\s*\{|\bqueue\w*\(/i.test(text)) each(text, lines, LISTED, ([, mark, name], line) => out.offer(line, mark ? 'take' : 'send', name))
   if (/\b(emit|publish|Publish|produce|enqueue|Queue|broadcast|send)/.test(text)) {
     each(text, lines, SENDS, (m, line) => {
       const name = m[1] ?? m[2] ?? m[3]

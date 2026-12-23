@@ -13,8 +13,6 @@ export function jvm(text, lines, out) {
   const all = /@RequestMapping\(\s*(?:(?:value|path)\s*=\s*)?\{?\s*"([^"\n]*)"[^)]*\)\s*(?:@\w+(?:\([^)]*\))?\s*)*(?:public\s+|open\s+)*class/.exec(text)?.[1] ?? /@Path\(\s*"([^"\n]*)"\s*\)\s*(?:@\w+(?:\([^)]*\))?\s*)*(?:public\s+|open\s+)*class/.exec(text)?.[1] ?? ''
   each(text, lines, /@(Get|Post|Put|Patch|Delete)Mapping(?:\(\s*(?:(?:value|path)\s*=\s*)?\{?\s*(?:"([^"\n]*)")?)?/g, ([, method, path = ''], line) => out.offer(line, 'route', answers(method, all, path)))
   if (/\bja(?:karta|vax)\.ws\.rs\b/.test(text)) each(text, lines, /@(GET|POST|PUT|PATCH|DELETE)\b(?:\s*@(?!Path\b)\w+(?:\([^)]*\))?)*(?:\s*@Path\(\s*"([^"\n]*)")?/g, ([, method, path = ''], line) => out.offer(line, 'route', answers(method, all, path)))
-  // Retrofit asks with the same words: @GET("orders/{id}").
-  each(text, lines, /@(GET|POST|PUT|PATCH|DELETE)\(\s*(?:value\s*=\s*)?"([^"\n]+)"/g, ([, method, path], line) => out.call(line, method, address(path)))
   if (/\bio\.ktor\b/.test(text)) {
     const at = under(text, [...text.matchAll(/\broute\(\s*"([^"\n]*)"[^{\n]*\{/g)].map((one) => [lines.at(one.index), one[1]]))
     each(text, lines, /(?<![.\w])(get|post|put|patch|delete)(?:<[^>\n]*>)?(?:\(\s*"([^"\n]*)"\s*\))?\s*\{/g, ([, method, path = ''], line) => {

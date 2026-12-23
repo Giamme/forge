@@ -3,12 +3,13 @@
 // and rules. Names, words, layers and rules are written here.
 import { html, nothing, render } from '../~kit/html.js'
 import { idFor } from '../map/book.js'
-import { aboutOf, labelOf, packOf, plainLabel, titleOf } from '../map/names.js'
+import { aboutOf, labelOf, packOf, plainLabel, refOf, titleOf } from '../map/names.js'
 import { brokenRules, layerOf, ruleWords } from '../map/rules.js'
-import { languagesOf } from '../map/sorts.js'
+import { languagesOf, OFFERS } from '../map/sorts.js'
 import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
+import { insideList, thingPane } from './thing.js'
 import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
 
 const FEW = 8
@@ -53,6 +54,7 @@ export class Inspector {
     const { atlas, readOnly, compare, history } = studio
     const part = atlas.get(id)
     if (part.outside) return this.outside(id, part)
+    if (part.kind === 'thing') return thingPane(this, id)
     const said = atlas.said(id)
     const key = atlas.keyOf(id)
     const about = aboutOf(atlas, id)
@@ -62,6 +64,7 @@ export class Inspector {
     const findings = compare ? [] : studio.findings.filter((one) => one.parts.some((other) => atlas.holds(id, other)))
     const pack = packOf(atlas, id)
     const turns = history && (file ? (history.turns.get(id) ?? 0) : 0)
+    const inner = file ? insideList(studio, id) : []
     return html`
       <header class="who">
         <button type="button" class="picture" aria-label="Choose its picture" data-tip="Choose its picture" ?disabled=${readOnly || file} @click=${(event) => studio.ask('icon', event.currentTarget, { id })}><fd-icon name=${pictureOf(atlas, id)} size="18"></fd-icon></button>
@@ -74,15 +77,16 @@ export class Inspector {
         ${this.languages(part)}
         ${compare ? this.counts(part) : nothing}
         <div class="keys">
-          ${file ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: id })}><fd-icon name=${part.was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${part.was === 'changed' ? 'See what changed' : 'Read it'}</button>` : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>`}
+          ${file ? html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.peek({ path: id })}><fd-icon name=${part.was === 'changed' ? 'file-diff' : 'file-code'} size="14"></fd-icon>${part.was === 'changed' ? 'See what changed' : 'Read it'}</button>${atlas.opens(id) ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.go(id))}><fd-icon name="maximize" size="14"></fd-icon>Open it</button>`}` : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.go(id)}><fd-icon name="maximize" size="14"></fd-icon>Look inside</button>`}
           ${talkKey(studio, 'Explain it', `Explain \`${id}\` to me: what it does, what it leans on, and what to know before changing it.`)}
         </div>
       </div>
       ${file ? nothing : html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick([id], said.layer, layer)}</h3></div>`}
       ${compare && (part.was || part.changed) ? this.changes(id) : nothing}
+      ${inner.length ? this.section('In it', html`<div class="tos">${this.some(`in ${id}`, inner, (row) => row, 14)}</div>`, { count: studio.inside(id).length }) : nothing}
       ${this.uses(id, 'from', 'Uses')}
       ${this.uses(id, 'to', 'Used by')}
-      ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class="line" title=${one.text} @click=${() => studio.peek({ path: one.path, line: one.line })}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small></li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
+      ${offers.map(({ title, list }) => this.section(title, html`<ul class="proof short">${this.some(`${title} ${id}`, list, (one) => html`<li ?data-long=${one.text.length > 25}><button type="button" class="line" title=${one.text} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))}>${one.text}</button><small title=${`${one.path}:${one.line}`}>${file ? '' : baseOf(one.path)}:${one.line}</small></li>`, 10)}</ul>`, { count: list.length, open: list.length < 30 }))}
       ${findings.length ? this.section('Worth a look', html`<ul class="proof">${this.some(`findings ${id}`, findings, (one) => html`<li><button type="button" class="line words" @click=${() => { studio.set({ tab: 'health' }); studio.pickFinding(one.id) }}>${sentence(studio, one.say)}</button></li>`, 5)}</ul>`, { count: findings.length }) : nothing}
       ${file ? this.friends(id) : nothing}`
   }
@@ -139,8 +143,9 @@ export class Inspector {
     const size = (files) => files.reduce((sum, file) => sum + file.more + file.less, 0)
     const rows = [...groups]
       .sort((a, b) => size(b[1]) - size(a[1]))
-      .flatMap(([over, files]) => [...(over === id ? [] : [{ part: over, note: plural(files.length, 'file') }]), ...files.sort((a, b) => size([b]) - size([a])).map((file) => ({ part: file.id, note: sizes(file), deep: over !== id, on: () => studio.peek({ path: file.id }) }))])
-    return this.some(`touched ${id}`, rows, ({ part, ...how }) => partKey(studio, part, how), 24)
+      .flatMap(([over, files]) => [...(over === id ? [] : [{ part: over, note: plural(files.length, 'file') }]), ...files.sort((a, b) => size([b]) - size([a])).map((file) => ({ part: file.id, note: sizes(file), deep: over !== id, on: () => studio.pick([file.id], { show: true }) }))])
+    // What changed in a file stands under it, by its name.
+    return this.some(`touched ${id}`, rows, ({ part, ...how }) => html`${partKey(studio, part, how)}${atlas.get(part).kind === 'file' ? html`<div class="tos">${this.some(`changed ${part}`, insideList(studio, part, { only: true }), (row) => row, 6)}</div>` : nothing}`, 24)
   }
 
   // ---- a comparison, while nothing of it is picked
@@ -167,26 +172,27 @@ export class Inspector {
     )
   }
 
-  // offers are what the files of a part answer, store, ask and define.
+  // offers are what the files of a part answer, show, take, store and ask.
   offers(id) {
     const { atlas } = this.studio
-    const out = { route: [], table: [], rpc: [], setting: [], call: [], name: [] }
+    const out = { ...Object.fromEntries(Object.keys(OFFERS).map((kind) => [kind, []])), call: [] }
     for (const path of atlas.under(id)) {
       const { after, before } = atlas.files.get(path)
       const { said } = after ?? before
       // An address this project answers itself is told as it is written there.
       const calls = new Map((atlas.from.get(path) ?? []).flatMap((link) => (link.after.length ? link.after : link.before)).filter((use) => use.kind === 'call').map((use) => [use.line, use.text]))
       for (const [line, kind, text] of said.offers) out[kind]?.push({ path, line, text: kind === 'call' ? (calls.get(line) ?? address(text)) : text.replace(/^ANY /, '') })
-      if (path === id) for (const [line, text] of said.names) out.name.push({ path, line, text })
     }
     const once = (list) => [...new Map(list.map((one) => [one.text, one])).values()]
     return [
       { title: 'Answers', list: once(out.route) },
+      { title: 'Shows', list: once(out.page) },
+      { title: 'Has the commands', list: once(out.command) },
       { title: 'Can be called for', list: once(out.rpc) },
+      { title: 'Takes the messages', list: once(out.take) },
       { title: 'Stores', list: once(out.table) },
       { title: 'Asks', list: once(out.call) },
       { title: 'Reads settings', list: once(out.setting) },
-      { title: 'Defines', list: out.name },
     ].filter(({ list }) => list.length)
   }
 
@@ -255,9 +261,9 @@ export class Inspector {
         ${names.size ? html`<p class="names">${[...names].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([name, times]) => html`<code>${name}${times > 1 ? html`<i>${times}</i>` : nothing}</code>`)}${names.size > 14 ? html`<small>and ${names.size - 14} more</small>` : nothing}</p>` : nothing}
         ${evidence(studio, uses, { side })}
         <div class="keys">
-          ${readOnly || ruled ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.forbid(from, to)}><fd-icon name="ban" size="13"></fd-icon>Never allow it</button>`}
+          ${readOnly || ruled || [from, to].some((id) => atlas.get(id).kind === 'thing') ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.forbid(from, to)}><fd-icon name="ban" size="13"></fd-icon>Never allow it</button>`}
           ${mendKey(studio, 'Take it out with a run', `${titleOf(atlas, from)} uses ${titleOf(atlas, to)}`, { kind: 'cut', parts: [from, to], at: uses }, { icon: 'scissors' })}
-          ${talkKey(studio, 'Ask why', `Why does \`${from}\` need \`${to}\`? Could it do without?`)}
+          ${talkKey(studio, 'Ask why', `Why does ${refOf(atlas, from)} need ${refOf(atlas, to)}? Could it do without?`)}
         </div>
         ${ruled ? html`<p class="ruled"><fd-icon name="shield-alert" size="14"></fd-icon><span>${sentence(studio, ruleWords(atlas, ruled))}${ruled.why ? `: ${ruled.why}` : ''}</span></p>` : nothing}
       </div>`
@@ -296,7 +302,7 @@ export class Inspector {
         ${ids.map((id) => partKey(studio, id, { note: atlas.get(id).lines ? plural(atlas.get(id).lines, 'line') : '' }))}
         <div class="keys">
           <button type="button" class="fd-key" data-size="small" @click=${() => studio.map.go(studio.map.viewOf(ids))}><fd-icon name="maximize" size="14"></fd-icon>Look at them</button>
-          ${talkKey(studio, 'Ask about them', `How do ${ids.map((id) => `\`${id}\``).join(' and ')} work together?`)}
+          ${talkKey(studio, 'Ask about them', `How do ${ids.map((id) => refOf(atlas, id)).join(' and ')} work together?`)}
         </div>
       </div>
       ${folders.length === ids.length && !readOnly ? html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick(ids, ids.every((id) => atlas.said(id).layer === atlas.said(ids[0]).layer) ? atlas.said(ids[0]).layer : undefined, null)}</h3></div>` : nothing}
@@ -401,5 +407,6 @@ function noteOf({ links, kind, soft, was }) {
   if (was === 'new' || was === 'gone') return was
   if (kind === 'said') return 'written down'
   if (kind === 'call') return links.length === 1 ? 'by its address' : `${links.length} by address`
+  if (kind === 'sent') return links.length === 1 ? 'by a message' : `${links.length} by messages`
   return soft ? 'types only' : links.length === 1 ? '' : `${links.length} links`
 }

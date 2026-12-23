@@ -3,7 +3,10 @@
 import { Atlas } from './map/atlas.js'
 import { Book } from './map/book.js'
 import { changesOf, headline, wordsOf } from './map/compare.js'
+import { tiesBoth } from './map/ties.js'
+import { joinsOf } from './map/things.js'
 import { turnsOf } from './map/together.js'
+import { Deep } from './read/deep.js'
 import { Git } from './read/git.js'
 import { hash, Keep } from './read/keep.js'
 import { isNear, nearLinks } from './read/near.js'
@@ -141,13 +144,7 @@ export class Desk {
     const name = `near ${files.every(({ blob }) => blob) ? hash(files.map(({ path, blob }) => `${path.slice(folder.length)} ${blob}`).join()) : ''}`
     let links = name.length > 5 ? this.keep.get(name) : null
     if (!links) {
-      const texts = new Map()
-      const blobs = files.filter(({ blob }) => blob)
-      const plain = files.filter(({ blob }) => !blob).map(({ path }) => path)
-      const paths = new Map()
-      for (const { path, blob } of blobs) paths.get(blob)?.push(path) ?? paths.set(blob, [path])
-      await this.git.blobs([...new Map(blobs.map((file) => [file.blob, file])).values()], (blob, text) => paths.get(blob).forEach((path) => texts.set(path, text)))
-      if (plain.length) for (const [path, text] of await this.git.now(plain)) texts.set(path, text)
+      const texts = await this.texts(state, files.map(({ path }) => path))
       links = nearLinks([...texts].map(([path, text]) => ({ path: path.slice(folder ? folder.length + 1 : 0), text })))
       if (name.length > 5) {
         this.keep.set(name, links)
@@ -164,6 +161,78 @@ export class Desk {
     let count = 0
     for (const { path } of state.files.values()) if (dirOf(path) === folder && isNear(path) && ++count > 1) return true
     return false
+  }
+
+  // texts reads some files of a state: Map(path -> text).
+  async texts(state, paths) {
+    const out = new Map()
+    const files = paths.map((path) => state.all.get(path)).filter(Boolean)
+    const blobs = Map.groupBy(files.filter(({ blob }) => blob), ({ blob }) => blob)
+    if (blobs.size) await this.git.blobs([...blobs.values()].map(([first]) => first), (blob, text) => blobs.get(blob).forEach(({ path }) => out.set(path, text)))
+    const plain = files.filter(({ blob }) => !blob).map(({ path }) => path)
+    if (plain.length) for (const [path, text] of await this.git.now(plain)) out.set(path, text)
+    return out
+  }
+  // deep is what is in the files of a state, and how one gets from a function to the next (read/deep.js).
+  deep(state) {
+    return (state.deep ??= new Deep(state, {
+      texts: (of, paths) => this.texts(of, paths),
+      near: async (of, folder) => void (this.wantsNear(of, folder) && (await this.near(of, folder))),
+    }))
+  }
+
+  // insides reads what some files of a map hold, before and after, as the map takes it (map/things.js). With users it
+  // also finds which functions of the project use what is in them; without, that is told by the names files take.
+  async insides(atlas, paths, how) {
+    await this.look(atlas, paths, how)
+    return this.insidesNow(atlas, paths)
+  }
+  async look(atlas, paths, { users = false } = {}) {
+    for (const side of ['before', 'after']) {
+      if (!atlas[side]) continue
+      const deep = this.deep(atlas[side])
+      const own = paths.map((path) => atlas.files.get(path)?.[side]?.path).filter(Boolean)
+      await deep.read(own)
+      if (!users) continue
+      for (const path of own) {
+        await deep.led((deep.all.get(path)?.uses ?? []).flat().filter((use) => use.path))
+        await deep.users(path)
+        await deep.offspring(path)
+      }
+    }
+  }
+  // insidesNow is the same for those that were read already; the others are left out.
+  insidesNow(atlas, paths) {
+    const out = new Map()
+    for (const path of paths) {
+      const sides = this.sides(atlas, path)
+      if (!sides) continue
+      for (const [side, { one, deep }] of Object.entries(sides)) sides[side].joins = joinsOf(deep, one, deep.found.get(one.path))
+      out.set(path, sides)
+    }
+    return out
+  }
+  // sides are a file's insides before and after, { one, deep }; null while one of them was not read.
+  sides(atlas, path) {
+    const out = {}
+    for (const side of ['before', 'after']) {
+      const own = atlas[side] && atlas.files.get(path)?.[side]?.path
+      if (!own) continue
+      const deep = this.deep(atlas[side])
+      const one = deep.all.get(own)
+      if (one) out[side] = { one, deep }
+      else if (!deep.all.has(own)) return null
+    }
+    return out.before || out.after ? out : null
+  }
+
+  // ties are what a thing of an opened file uses, and what uses it, by their own names (map/ties.js): of a comparison
+  // with what came and went.
+  ties(atlas, { thing, one, old, was }) {
+    const side = (state, own, id) => ({ deep: this.deep(state), one: own, id })
+    const now = was === 'gone' ? null : side(atlas.after, one, thing.id)
+    const then = was === 'gone' ? side(atlas.before, one, thing.id) : old ? side(atlas.before, old.one, old.thing.id) : null
+    return tiesBoth(now, then, (path) => atlas.nowAt(path))
   }
 
   // history says how often each file changed in the last commits, and which change together.

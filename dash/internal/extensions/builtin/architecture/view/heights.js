@@ -2,9 +2,13 @@
 // often it changes, or in a comparison how much of it did. Of the parts of one folder the first has all the height
 // there is, and the others stand beside it.
 
-// In the units of the folder a part stands in, where a file's card is 48 high: the lowest and the highest block, one
-// that stands for something outside the project, the floor of an open folder, and how far one layer lies under the next.
-export const HEIGHT = { least: 10, most: 74, system: 18, floor: 8, step: 70 }
+// In the units of the folder a part stands in, where a file's card is 48 high: the lowest and the highest block, the
+// highest function, one that stands for something outside the project, the floor of an open folder, and how far one layer
+// lies under the next.
+export const HEIGHT = { least: 10, most: 74, thing: 12, system: 18, floor: 8, step: 70 }
+// tall is the height of a block for a share of the most. Functions are flat: it is their code one looks at, and the name of
+// their file stands behind them.
+export const tall = ({ kind }, share) => (kind === 'thing' ? HEIGHT.thing * (0.4 + 0.6 * share) : HEIGHT.least + (HEIGHT.most - HEIGHT.least) * share)
 // How far the ground reaches past the parts, and how much room the names of the layers have on it.
 export const GROUND = { edge: 44, names: 236 }
 

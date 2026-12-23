@@ -23,7 +23,6 @@ export function python(text, lines, out) {
     for (const one of methods) out.offer(line, 'route', at === undefined ? `${one.toUpperCase()} ${path.startsWith('/') ? path : `/${path}`}` : answers(one, at, path))
   })
   if (/(^|\/)urls\.py$/.test(out.path)) each(text, lines, /\b(?:re_)?path\(\s*r?(['"])([^'"\n]*)\1\s*,(?!\s*include\b)/g, ([, , path], line) => out.offer(line, 'route', `ANY /${path.replace(/^\^|\$$/g, '')}`))
-  each(text, lines, /\b(?:requests|httpx|client|session|http)\.(get|post|put|patch|delete)\(\s*f?(['"])([^'"\n]*\/[^'"\n]*)\2/g, ([, method, , path], line) => out.call(line, method, path))
   each(text, lines, /__tablename__\s*=\s*['"](\w+)|^class\s+(\w+)\(\s*(?:models\.Model|\w*TimeStampedModel)\b|^class\s+(\w+)\([^)\n]*\btable\s*=\s*True/gm, ([, table, model, other], line) => out.offer(line, 'table', table ?? model ?? other))
   each(text, lines, /\bos\.(?:environ(?:\.get)?\s*[[(]|getenv\()\s*['"](\w+)/g, ([, name], line) => out.offer(line, 'setting', name))
   each(text, lines, /\.add_parser\(\s*(['"])([\w-]+)\1|@\w+\.command\(\s*(?:(?:name\s*=\s*)?(['"])([\w-]+)\3)?[^)\n]*\)\s*(?:@[^\n]*\s*)*(?:async\s+)?def\s+(\w+)/g, (m, line) => out.offer(line, 'command', m[2] ?? m[4] ?? m[5].replaceAll('_', '-')))

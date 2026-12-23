@@ -19,8 +19,6 @@ const JS = {
   answers: /@(Get|Post|Put|Patch|Delete|All|Sse|MessagePattern|EventPattern)\(\s*(?:(['"`])([^'"`\n]*)\2)?/g,
   // What a person opens: the routes of React Router, Vue Router, Angular and TanStack Router.
   opened: /<Route\b[^>\n]*?\bpath\s*=\s*\{?\s*(['"])([^'"\n]*)\1|\{\s*path\s*:\s*(['"])([^'"\n]*)\3\s*,[^{}]{0,200}?\b(?:component|element|loadComponent|loadChildren|lazy|Component)\b|\bcreate(?:Lazy)?FileRoute\(\s*(['"])([^'"\n]*)\5/g,
-  call: /\b(?:axios|api|client|http|request|ky|got|\w+(?:Api|Client|Http))\s*\.\s*(get|post|put|patch|delete)\s*(?:<[^>\n]*>)?\(\s*(['"`])([^'"`\n]*\/[^'"`\n]*)\2/g,
-  fetch: /\b(?:\$?fetch|axios|request)\s*(?:<[^>\n]*>)?\(\s*(['"`])([^'"`\n]*\/[^'"`\n]*)\1(\s*,(?:(?:(?!\bfetch\b)[^;]){0,160}?\bmethod\s*:\s*['"](\w+)['"])?)?/g,
   table: /\b(?:pgTable|mysqlTable|sqliteTable)\(\s*(['"])([\w.]+)\1|\b\w*[tT]able\(\s*(['"])([\w.]+)\3\s*,\s*\{|@(?:Entity|Table)\(\s*(?:\{\s*(?:name|tableName)\s*:\s*)?(['"])([\w.]+)\5|\bmongoose\.model(?:<[^>\n]*>)?\(\s*(['"])(\w+)\7/g,
   setting: /\b(?:process\.env|import\.meta\.env|Deno\.env\.get|Bun\.env)(?:\.|\(\s*['"]|\[\s*['"])([A-Z][A-Z0-9_]+)/g,
   command: /\.command\(\s*(['"`])([a-z][\w:-]*)(?=[\s'"`<[])/g,
@@ -69,9 +67,6 @@ export function script(text, lines, out) {
     // TanStack Router names a layout with a mark before it, and that is not in the address.
     if (path !== '*' && path !== '**') out.offer(line, 'page', address(m[6] === undefined ? path : path.replace(/(^|\/)(_\w+|\(\w+\))(?=\/|$)/g, '')))
   })
-  each(text, lines, JS.call, ([, method, , path], line) => out.call(line, method, path))
-  // What a second argument says of the method may stand somewhere else.
-  each(text, lines, JS.fetch, ([, , path, more, method], line) => out.call(line, method ?? (more ? 'any' : 'get'), path))
   each(text, lines, JS.table, (m, line) => out.offer(line, 'table', m[2] ?? m[4] ?? m[6] ?? m[8]))
   each(text, lines, JS.setting, ([, name], line) => out.offer(line, 'setting', name))
   each(text, lines, JS.command, ([, , name], line) => out.offer(line, 'command', name))

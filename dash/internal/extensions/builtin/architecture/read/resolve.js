@@ -266,6 +266,11 @@ const NAMES = {
       return names.get(name) ?? (languageOf(from) === 'razor' ? pages.get(name) : undefined)
     }
   },
+  // A C file calls the functions of any other it is linked with.
+  c() {
+    const { names } = this.called(['c', 'cpp'])
+    return (word) => names.get(word)
+  },
   // A Swift file sees all types of its module, and of those it imports: the targets of a package, or all of an app.
   swift(from) {
     const { names } = this.called(['swift'])

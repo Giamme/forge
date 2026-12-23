@@ -149,7 +149,12 @@ export class SvgPen {
   write(shape) {
     this.out.push(this.clipped ? `<g${this.clipped}>${shape}</g>` : shape)
   }
-  fill() {
+  fill(strips) {
+    // The lines of code from afar (written.js) come as one shape that knows its bars.
+    if (strips?.bars) {
+      this.write(`<path d="${strips.bars.map(([x, y, w, h]) => `M${round(x)} ${round(y)}h${round(w)}v${round(h)}h${round(-w)}z`).join('')}" fill="${this.fillStyle}"${this.seen}${this.place}/>`)
+      return
+    }
     const { d, place } = this.drawn()
     this.write(`<path d="${d}" fill="${this.paint(this.fillStyle)}"${this.seen}${place}/>`)
   }

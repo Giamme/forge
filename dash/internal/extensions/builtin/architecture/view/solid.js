@@ -9,9 +9,10 @@ import { labelOf } from '../map/names.js'
 import { turned } from './camera.js'
 import { mix } from './colours.js'
 import { cut, fitted, font, glyph, widthOf } from './glyphs.js'
-import { GROUND, HEIGHT } from './heights.js'
+import { GROUND, HEIGHT, tall } from './heights.js'
 import { bent, bowed, factsOf, opens, Painter, smooth, widthFor } from './paint.js'
 import { pictureOf } from './pictures.js'
+import { ROOM } from './scene.js'
 
 const QUARTER = Math.PI / 2
 const SMALL = 5.5 // the smallest letters: a name that is whole is worth more here than one that is large, as one can go near
@@ -57,7 +58,8 @@ export class Solid extends Painter {
     return [this.at.x + px, this.at.y + py]
   }
   seen(x, y, width, height, room = 0) {
-    const { at, size, z } = this
+    const { at, size, z, flip } = this
+    if (flip) [x, y] = [flip[0] - x - width, flip[1] - y - height]
     const box = this.camera.around({ x, y, width, height }, z, z + Math.max(24, height * 1.2))
     const [left, top] = [at.x + box.x, at.y + box.y]
     return left < size.width + room && top < size.height + room && left + box.width > -room && top + box.height > -room
@@ -222,7 +224,7 @@ export class Solid extends Painter {
     for (const child of parts) {
       const box = map.boxes.get(child)
       const at = { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }
-      if (this.seen(at.x, at.y, at.width, at.height, 40) && this.isShown(child)) all.push([child, at, this.riseOf(child, at) * unit * this.grown])
+      if (this.seen(at.x, at.y, at.width, at.height, 40) && this.isShown(child)) all.push([child, at, this.riseOf(child, at, unit) * unit * this.grown])
     }
     ctx.save()
     if (frame) {
@@ -269,37 +271,38 @@ export class Solid extends Painter {
 
   // ---- a block
 
-  opens({ width, height }) {
-    return opens(width, height, this.camera.near)
+  opens(part, at, unit) {
+    return opens(part, at, unit, this.camera.near)
   }
 
   // riseOf is how high a part stands in the units of its folder, now: on the way to where it belongs.
-  riseOf(id, at) {
+  riseOf(id, at, unit) {
     const { look, atlas, rises, turn } = this
     const known = rises.get(id)
     if (known?.turn === turn) return known.now
     const part = atlas.get(id)
     const solid = part.outside && part.kind !== 'folder'
-    const to = solid ? HEIGHT.system : HEIGHT.least + (HEIGHT.most - HEIGHT.least) * (look.heights?.of(id) ?? 0.2)
+    const to = solid ? HEIGHT.system : tall(part, look.heights?.of(id) ?? 0.2)
     let high = to
     if (known && known.turn === turn - 1 && !look.calm) {
       high = known.high + (to - known.high) * (1 - Math.exp(-this.passed / 80))
       if (Math.abs(to - high) < 0.2) high = to
       else this.fading = true
     }
-    const open = part.kind === 'folder' && part.parts.length ? this.share(id, this.opens(at)) : 0
+    const open = part.parts.length ? this.share(id, this.opens(part, at, unit)) : 0
     const now = high + (HEIGHT.floor - high) * open
     rises.set(id, { high, now, turn })
     return now
   }
 
-  inside(id, ...how) {
-    this.opened.push(id)
-    super.inside(id, ...how)
+  inside(id, x, y, unit, alpha, ...how) {
+    // Blocks that only come or go now are none a bow leads to: see card.
+    this.opened.push(alpha > 0.5 ? id : `${id} `)
+    super.inside(id, x, y, unit, alpha, ...how)
   }
   // card notes where each block stands, also one that is out of sight: a bow may lead there.
   card(id, box, at, unit, alpha, state, least) {
-    if (alpha > 0.5) this.cards.set(id, { at, low: this.z, high: this.z + this.riseOf(id, at) * unit * this.grown })
+    if (alpha > 0.5) this.cards.set(id, { part: this.atlas.get(id), at, low: this.z, high: this.z + this.riseOf(id, at, unit) * unit * this.grown })
     super.card(id, box, at, unit, alpha, state, least)
   }
 
@@ -308,7 +311,7 @@ export class Solid extends Painter {
     const { id, part, at, unit, was, open, alpha, dim } = card
     this.dimmed = dimmed * dim
     if (part.kind === 'system') card.round = Math.min(at.height / 2, at.width / 2)
-    const high = (card.high = low + this.riseOf(id, at) * unit * grown)
+    const high = (card.high = low + this.riseOf(id, at, unit) * unit * grown)
     card.low = low
     const picked = card.bright
     const tint = picked ? colours.uses : was === 'changed' && !open ? colours.amber : null
@@ -333,6 +336,22 @@ export class Solid extends Painter {
       Object.assign(this, { dimmed, grown })
       this.level(low)
     }
+  }
+  // ground has the name of an open folder lie on its floor, behind what stands there.
+  ground(card) {
+    const { at, open } = card
+    if (at.width < 34 || at.height < 13) return
+    this.ctx.save()
+    this.ctx.globalAlpha = this.strength(card) * open
+    this.sign(card)
+    this.ctx.restore()
+  }
+  folderName({ id, part, at, open }, least) {
+    if (open >= 1 || at.width < 34 || at.height < 13) return
+    this.ctx.save()
+    this.ctx.globalAlpha *= 1 - open
+    this.shut(id, part, at, least)
+    this.ctx.restore()
   }
   strength({ alpha }) {
     return alpha * this.dimmed
@@ -483,9 +502,9 @@ export class Solid extends Painter {
           ctx.fillStyle = colours.strong
           this.name(name.rows, pad, pad + (name.size * (1 + 1.12 * (name.rows.length - 1))) / 2, name, { lead: 1.12 })
           if (!pic) return
-          glyph(ctx, pictureOf(atlas, id), pad, high - pad - pic, pic, colours.muted)
+          glyph(ctx, pictureOf(atlas, id), pad, high - pad - pic, pic, this.faint)
           ctx.font = font(colours, Math.max(7.5, Math.min(13, pic * 0.66)))
-          ctx.fillStyle = colours.muted
+          ctx.fillStyle = this.faint
           ctx.textBaseline = 'middle'
           ctx.fillText(cut(ctx, factsOf(part, this.look.mode, wide < 190), room - pic * 1.45), pad + pic * 1.45, high - pad - pic / 2 + 0.5)
         })
@@ -565,16 +584,31 @@ export class Solid extends Painter {
     ctx.restore()
   }
 
-  // sign is the name of an open folder, on its floor behind what stands there.
-  sign(id, part, at) {
-    const { ctx, colours, atlas } = this
-    const free = at.height * 0.17
+  // thingName: code reads in rows, so it lies on a roof as it does on its card, or upside down where one looks from
+  // behind.
+  thingName(id, part, at, was, unit) {
+    const { ctx, camera } = this
+    ctx.save()
+    if (!camera.down) {
+      this.flip = [at.x * 2 + at.width, at.y * 2 + at.height]
+      ctx.transform(-1, 0, 0, -1, ...this.flip)
+    }
+    super.thingName(id, part, at, was, unit)
+    this.flip = null
+    ctx.restore()
+  }
+
+  // sign is the name of an open folder, at the edge of its floor.
+  sign({ id, part, at, free }) {
+    const { ctx, colours, atlas, camera } = this
+    // What is in a file stands close under its name, and hides a part of that strip.
+    const hides = part.kind === 'folder' || !camera.down ? 0 : (HEIGHT.thing / ROOM.top) * Math.cos(camera.yaw) * Math.tan(camera.tilt)
     this.facing(
       at,
       (wide, high) => {
-        const upside = this.camera.down ? 0 : high - free
-        const size = Math.min(30, Math.max(12.5, free * 0.36))
-        const y = upside + free * 0.46
+        const upside = camera.down ? 0 : high - free
+        const size = Math.min(30, Math.max(Math.min(12.5, free * 0.72), free * 0.36))
+        const y = upside + free * Math.min(0.46, Math.max(0.24, (1 - hides) / 2))
         glyph(ctx, pictureOf(atlas, id), free * 0.28 + 6, y - size * 0.55, size * 1.1, colours.muted)
         const left = free * 0.28 + 6 + size * 1.5
         ctx.font = font(colours, size * 0.62)
@@ -591,7 +625,7 @@ export class Solid extends Painter {
         ctx.fillStyle = colours.strong
         ctx.fillText(cut(ctx, labelOf(atlas, id), wide - left - 14 - right), left, y)
       },
-      this.camera.down ? 0 : 2,
+      camera.down ? 0 : 2,
     )
   }
 
@@ -623,7 +657,7 @@ export class Solid extends Painter {
   mark(id, part, at, was, open) {
     const { look, colours, ctx, z } = this
     const colour = look.mode === 'health' ? { high: colours.red, mid: colours.amber, low: colours.muted }[look.marks?.get(id)] : null
-    if (!colour || at.width < 16 || (open > 0.9 && part.kind === 'folder')) return
+    if (!colour || at.width < 16 || open > 0.9) return
     const long = Math.min(22, Math.max(9, at.width * 0.14))
     this.late(() => {
       const [x, y] = this.seenAt(at.x + at.width * 0.88, at.y + at.height * 0.14, z)
@@ -663,8 +697,13 @@ export class Solid extends Painter {
     const key = opened.join('\n')
     if (this.air?.key === key && this.air.lit === lit && this.air.atlas === atlas && this.air.show === show) return this.air.all
     const all = new Map()
+    // Where a file is open, its functions say who of them it is.
+    const finer = (link) => {
+      const own = atlas.inner.get(link)?.filter((one) => !changes || !link.was || one.was === link.was)
+      return own?.length ? own : [link]
+    }
     for (const [said, links] of some) {
-      for (const link of links) {
+      for (const link of [...links].flatMap(finer)) {
         const way = (changes && link.was) || said
         if ((way === 'new' && show === 'before') || (way === 'gone' && show === 'after')) continue
         const [from, to] = [this.blockOf(link.from), this.blockOf(link.to)]
@@ -688,6 +727,7 @@ export class Solid extends Painter {
     const quiet = all.length > 24 ? 0.6 : 1
     this.top.push(() => {
       for (const { from, to, way, weight, wrong } of all) {
+        if (!cards.has(from) || !cards.has(to)) continue
         const colour = { uses: colours.uses, used: colours.used, new: colours.newLine, gone: colours.goneLine }[way]
         const at = this.bow(cards.get(from), cards.get(to), { colour, width: Math.min(3.4, 1.3 + Math.log2(weight) * 0.45), alpha: 0.92 * quiet * this.standing, dash: way === 'gone' ? [6, 5] : null })
         this.trails.push({ at, long: at.long, colour })
@@ -703,7 +743,8 @@ export class Solid extends Painter {
     const [a, b] = [middle(from), middle(to)]
     const far = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
     // It leaves a roof on the side where it goes.
-    const off = ({ at }) => Math.min(at.width / Math.max(0.01, Math.abs(b[0] - a[0])), at.height / Math.max(0.01, Math.abs(b[1] - a[1])), 1) * 0.43
+    // Code is not written over.
+    const off = ({ at, part }) => Math.min(at.width / Math.max(0.01, Math.abs(b[0] - a[0])), at.height / Math.max(0.01, Math.abs(b[1] - a[1])), 1) * (part.kind === 'thing' ? 0.5 : 0.43)
     const [p, q] = [off(from), off(to)]
     const [one, two] = [[a[0] + (b[0] - a[0]) * p, a[1] + (b[1] - a[1]) * p, from.high], [b[0] - (b[0] - a[0]) * q, b[1] - (b[1] - a[1]) * q, to.high]]
     const top = Math.max(from.high, to.high) + Math.min(220, far * 0.42) * (1 + turn * 0.4) + 14

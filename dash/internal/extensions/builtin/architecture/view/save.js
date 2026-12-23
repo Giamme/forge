@@ -90,7 +90,7 @@ export function mermaidOf(studio, folder = '') {
   const joined = new Set(roads.flatMap((road) => [road.from, road.to]))
   // Files nothing joins would make a long row of boxes.
   for (const id of left) if (joined.has(id) || atlas.get(id).kind !== 'file') lines.push(`  ${box(id)}`)
-  for (const road of roads) lines.push(`  ${ids.get(road.from)} ${road.kind === 'call' || road.kind === 'said' || road.soft ? '-.->' : '-->'} ${ids.get(road.to)}`)
+  for (const road of roads) lines.push(`  ${ids.get(road.from)} ${road.kind === 'call' || road.kind === 'sent' || road.kind === 'said' || road.soft ? '-.->' : '-->'} ${ids.get(road.to)}`)
   return `\`\`\`mermaid\n${lines.join('\n')}\n\`\`\`\n`
 }
 

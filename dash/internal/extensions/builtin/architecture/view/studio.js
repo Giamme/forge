@@ -3,6 +3,7 @@
 import { changesOf, headline, placeOf } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { titleOf } from '../map/names.js'
+import { enter, fileOf, pairsOf } from '../map/things.js'
 import { Desk } from '../desk.js'
 import { Fields } from './fields.js'
 import { heightsOf } from './heights.js'
@@ -12,6 +13,8 @@ import { againstOf, lensOf, marksOf, spotFor, spotOfParts, wrongOf } from './spo
 
 // solid: the map stands up. Then height is what the height of a part says (heights.js), and floors has each layer lie on
 // one of its own.
+const OPEN = 12 // how many files show what is in them at a time
+const READ = 160 // files of a comparison that are read to name the functions that changed
 const VIEW = { tab: 'parts', tests: false, packages: false, lens: '', layers: false, minimap: true, solid: false, height: 'lines', floors: true }
 
 export class Studio {
@@ -29,7 +32,7 @@ export class Studio {
 
   clear() {
     this.abort?.abort()
-    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined })
+    Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [] })
     this.letGo()
   }
   // letGo picks nothing.
@@ -126,6 +129,7 @@ export class Studio {
         const { commit, now } = await desk.resolve(ref)
         if (!commit) throw Object.assign(new Error(''), { kind: 'empty' })
         const state = await desk.state(commit, { now, ...how })
+        await this.ahead(desk, [state])
         if (desk !== this.desk) return
         Object.assign(this, { state, ref, compare: null })
         this.use()
@@ -169,6 +173,7 @@ export class Studio {
       // A run that goes on changes more.
       if (compare.run && !compare.step) Object.assign(compare, await desk.pairFor(compare).then(({ from, to }) => ({ from, to }), () => ({})))
       const both = await desk.between(compare)
+      await this.ahead(desk, [both.before, both.after])
       if (desk !== this.desk || this.compare !== compare) return false
       if (both.before !== compare.before || both.after !== compare.after) {
         Object.assign(compare, both)
@@ -177,6 +182,7 @@ export class Studio {
     } else {
       const { commit, now } = await desk.resolve(this.ref)
       const state = await desk.state(commit, { now })
+      await this.ahead(desk, [state])
       if (desk !== this.desk || this.compare) return false
       if (state !== this.state) {
         this.state = state
@@ -196,24 +202,115 @@ export class Studio {
     const { desk, state, compare, view } = this
     const what = { tests: view.tests, packages: view.packages, name: this.project.name }
     this.atlas = desk.atlas(compare ? { ...compare, ...what } : { after: state, ...what })
+    const shut = this.unfold()
     if (compare) {
       compare.changes = changesOf(this.atlas)
       compare.headline = headline(this.atlas, compare.changes)
       compare.wrong = wrongOf(compare.changes)
       if (!compare.changes.some((one) => one.id === this.change)) this.change = null
     }
+    const lost = this.picked.filter((id) => shut.includes(fileOf(id)))
     this.picked = this.picked.filter((id) => this.atlas.get(id))
     if (this.road && !this.atlas.road(this.road.from, this.road.to)) this.road = null
     this.arrange({ smooth })
+    if (shut.length) this.attempt(() => this.enter(shut, { pick: lost }))
     // An AI, or another hand on the map's file, may have chosen a picture that was never drawn here.
     learn(desk.book.data).then((news) => news && desk === this.desk && this.draw())
   }
-  // arrange lays the same parts out again.
-  arrange({ smooth = true } = {}) {
+  // arrange lays the same parts out again; by is the one that keeps its place on the screen.
+  arrange({ smooth = true, by } = {}) {
     this.shape ??= this.map?.shape
     this.scene = new Scene(this.atlas, { layers: this.view.layers, shape: this.shape, apart: this.view.floors ? 1 : 0 })
-    this.map?.show(this.scene, { smooth })
+    this.map?.show(this.scene, { smooth, by })
     this.draw()
+  }
+
+  // ---- what is in a file
+
+  // enter has files show their functions and types in place of their cards: what is in them is read first, and who uses
+  // them is found right after. pick is what was picked in them before they were read again.
+  async enter(paths, { by, pick, smooth } = {}) {
+    const { desk } = this
+    const some = paths.filter((path) => this.atlas?.parts.get(path)?.kind === 'file')
+    if (!some.length) return
+    await desk.insides(this.atlas, some)
+    if (desk !== this.desk || !this.atlas) return
+    this.opened = [...this.opened.filter((path) => !some.includes(path)), ...some].slice(-OPEN)
+    this.unfold()
+    if (pick?.length && !this.subject.length) this.picked = pick.filter((id) => this.atlas.get(id))
+    this.arrange({ by, smooth })
+    this.attempt(() => this.follow(some))
+  }
+  // follow finds the functions of the project that use what is in some opened files.
+  async follow(paths) {
+    const { desk } = this
+    for (const path of paths) {
+      const { atlas } = this
+      await desk.insides(atlas, [path], { users: true })
+      if (desk !== this.desk || atlas !== this.atlas) return
+      if (!this.opened.includes(path)) continue
+      this.unfold()
+      this.arrange({ smooth: false })
+    }
+  }
+  // unfold puts what is in the opened files on the map, and answers those that are not read yet.
+  unfold() {
+    const { atlas, desk } = this
+    this.opened = this.opened.filter((path) => atlas.parts.get(path)?.kind === 'file')
+    const known = desk.insidesNow(atlas, this.opened)
+    enter(atlas, known)
+    return this.opened.filter((path) => !known.has(path))
+  }
+  // ahead reads the opened files as another state has them, so that they stay open when it comes.
+  async ahead(desk, states) {
+    if (this.opened.length) await Promise.all(states.filter(Boolean).map((state) => desk.deep(state).read(this.opened.filter((path) => state.all.has(path)))))
+  }
+  // inside lists what is in a file (map/things.js: pairsOf), whether it is open or not; null while that is read.
+  inside(path) {
+    const { atlas, desk } = this
+    const known = atlas.kept.get(`pairs ${path}`)
+    if (known) return known
+    const sides = atlas.files.has(path) ? desk.sides(atlas, path) : null
+    if (sides) return atlas.once(`pairs ${path}`, () => pairsOf(sides, !!atlas.before))
+    atlas.once(`asked ${path}`, () => desk.look(atlas, [path]).then(() => atlas === this.atlas && this.draw(), () => {}))
+    return null
+  }
+  // ties are what a function, a class or a type uses, and what uses it (map/ties.js).
+  ties(id) {
+    return this.atlas.once(`ties ${id}`, () => this.desk.ties(this.atlas, this.atlas.get(id)))
+  }
+  // into goes to something in a file, by its name there or by a line, so that its code can be read on the map. The file is
+  // opened for it. Where the map has no such file its code is shown alone.
+  async into(path, { id = '', line = 0 } = {}) {
+    const { desk, atlas } = this
+    const file = atlas.at(atlas.nowAt(path))
+    if (file === null) return this.peek({ path, line })
+    if (atlas.get(file).kind !== 'file') return this.pick([file], { show: true })
+    if (!atlas.opens(file)) await this.enter([file], { by: file })
+    if (desk !== this.desk || !this.atlas?.get(file)) return undefined
+    const own = `${file}#${id || (line ? this.thingAt(file, line) : '')}`
+    const to = this.atlas.get(own) ? own : file
+    this.pick([to])
+    return this.go(to)
+  }
+  // thingAt is what stands on a line of a file, by its name there.
+  thingAt(file, line) {
+    const { after, before } = this.desk.sides(this.atlas, file) ?? {}
+    const { one, deep } = after ?? before ?? {}
+    return one?.things[deep.thingAt(one, line)]?.id ?? ''
+  }
+  // readChanged reads the files a comparison changed, so that the lists can name what changed in them.
+  async readChanged() {
+    const { desk, atlas, compare } = this
+    await desk.look(atlas, [...atlas.files.keys()].filter((path) => atlas.get(path)?.was).slice(0, READ))
+    if (compare === this.compare) this.draw()
+  }
+  // leave makes cards of opened files again.
+  leave(paths) {
+    this.opened = this.opened.filter((path) => !paths.includes(path))
+    this.unfold()
+    this.picked = this.picked.map((id) => (this.atlas.get(id) ? id : fileOf(id))).filter((id, i, all) => this.atlas.get(id) && all.indexOf(id) === i)
+    this.arrange({ by: paths.length === 1 ? paths[0] : undefined })
   }
   // whole shows all of the project, laid out for the shape the window has now, from where one looks at first.
   whole() {
@@ -231,14 +328,12 @@ export class Studio {
     this.view = { ...old, ...view }
     if (!this.atlas) return this.draw()
     if (old.tests !== this.view.tests || old.packages !== this.view.packages) return this.use()
-    if (old.layers !== this.view.layers) {
-      this.shape = this.map.shape
-      this.arrange()
-      return this.map.fit('')
-    }
     if (old.solid !== this.view.solid) this.map.rise(this.view.solid)
     if (old.floors !== this.view.floors) this.map.spread(this.view.floors ? 1 : 0)
-    return this.draw()
+    if (old.layers === this.view.layers) return this.draw()
+    this.shape = this.map.shape
+    this.arrange()
+    return this.map.fit('')
   }
 
   // lookInto reads what the files of the open folders use of each other, where no import says it.
@@ -270,6 +365,7 @@ export class Studio {
     await this.during('Comparing', async (how) => {
       const spec = asked.from ? asked : { icon: 'rocket', ...(await desk.pairFor(asked)), ...asked }
       const both = await desk.between({ ...spec, ...how })
+      await this.ahead(desk, [both.before, both.after])
       if (desk !== this.desk) return
       this.letGo()
       this.away = null
@@ -277,7 +373,9 @@ export class Studio {
       this.view = { ...this.view, tab: 'changes' }
       this.use()
     })
-    if (show && this.compare && desk === this.desk) this.map?.fit(placeOf(this.atlas))
+    if (!this.compare || desk !== this.desk) return
+    if (show) this.map?.fit(placeOf(this.atlas))
+    this.attempt(() => this.readChanged())
   }
   // bring compares what a branch brings to another, such as a pull request (desk.pullPair). One this clone has not waits
   // beside the map until somebody has it fetched.

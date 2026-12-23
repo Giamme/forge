@@ -4,7 +4,10 @@
 import { forge } from './~kit/forge-kit.js'
 import { html, nothing, render } from './~kit/html.js'
 import { FOLDER, idFor } from './map/book.js'
+import { nameOfThing } from './map/names.js'
 import { layerOf } from './map/rules.js'
+import { THINGS } from './map/sorts.js'
+import { fileOf } from './map/things.js'
 import { nameOfEnd, noteKey } from './map/told.js'
 import { baseOf, dirOf } from './read/resolve.js'
 import { Changes } from './view/changes.js'
@@ -51,7 +54,8 @@ const map = (studio.map = new MapView($('map'), {
     lists.parts.mark(null)
     $('tip').hidden = true
   },
-  open: (part) => studio.go(part),
+  open: (part) => studio.attempt(() => studio.go(part)),
+  near: (file) => studio.attempt(() => studio.enter([file], { by: file })),
   menu: (under, event) => studio.menu(under, event),
   moved,
 }))
@@ -82,11 +86,16 @@ Object.assign(studio, {
     studio.pointed = id
     map.draw()
   },
-  go(id) {
-    const part = studio.atlas.get(id)
-    if (part.kind === 'file') return studio.peek({ path: id })
+  // go shows a part so that it fills the view, and what is in it: also a file's functions, and the code of one.
+  async go(id) {
     if (!studio.picked.includes(id)) studio.pick([id])
-    return map.fit(id)
+    if (studio.atlas.get(id).kind === 'file' && !studio.atlas.opens(id)) await studio.enter([id], { by: id })
+    if (studio.atlas?.get(id)) map.fit(id)
+  },
+  // read opens the code itself, of a function where it begins.
+  read(id) {
+    const { kind, path, thing } = studio.atlas.get(id)
+    return studio.peek({ path, ...(kind === 'thing' && { line: thing.line }) })
   },
   peek: (what) => studio.attempt(() => code.open(what)),
   // sight has the map show some parts in what is left of it, now that something else lies over it, or does no more.
@@ -261,9 +270,9 @@ function speak() {
   const words = picked
     .map((id) => {
       const part = atlas.get(id)
-      const uses = atlas.neighbours(id, 'from').length
-      const used = atlas.neighbours(id, 'to').length
-      return `${studio.nameOf(id)}, ${part.kind}. Uses ${uses}, used by ${used}${part.was ? `, ${part.was}` : ''}.`
+      const thing = part.kind === 'thing'
+      const { uses, used } = thing ? studio.ties(id) : { uses: atlas.neighbours(id, 'from'), used: atlas.neighbours(id, 'to') }
+      return `${studio.nameOf(id)}, ${thing ? THINGS[part.sort][0] : part.kind}. Uses ${uses.length}${used ? `, used by ${used.length}` : ''}${part.was ? `, ${part.was}` : ''}.`
     })
     .join(' ')
   if (words !== told) $('said').textContent = told = words
@@ -358,10 +367,12 @@ function place() {
   const [w, h] = [box.offsetWidth, box.offsetHeight]
   box.style.transform = `translate(${Math.round(x + 16 + w > width - 8 ? Math.max(8, x - w - 12) : x + 16)}px, ${Math.round(y + 18 + h > height - 8 ? Math.max(8, y - h - 12) : y + 18)}px)`
 }
-$('map').addEventListener('pointerdown', () => {
-  clearTimeout(waits)
-  $('tip').hidden = true
-})
+for (const type of ['pointerdown', 'wheel']) {
+  $('map').addEventListener(type, () => {
+    clearTimeout(waits)
+    $('tip').hidden = true
+  }, { capture: true, passive: true })
+}
 
 // ---- what the app shows of it: the tab, the keys in the header, the palette, what the chat is about
 
@@ -422,6 +433,12 @@ function about() {
   ]
   for (const id of picked.filter((one) => one !== '').slice(0, 5)) {
     const part = atlas.get(id)
+    if (part.kind === 'thing') {
+      const { uses, used } = studio.ties(id)
+      const names = (some) => (some ?? []).slice(0, 14).map((one) => `${one.thing ? nameOfThing(one.thing) : one.name || one.path} (${one.path}${one.thing ? `:${one.thing.line}` : ''})`).join(', ') || 'nothing'
+      items.push({ id, title: studio.nameOf(id), icon: 'code', text: `Picked: the ${THINGS[part.sort][0]} \`${studio.nameOf(id)}\` in ${part.path}, lines ${part.thing.line} to ${part.thing.end}. Uses: ${names(uses)}. Used by: ${names(used)}.` })
+      continue
+    }
     items.push({ id, title: studio.nameOf(id), icon: plainPictureOf(atlas, id), text: `Picked: \`${part.path || project.name}\`, a ${part.kind}${part.files > 1 ? ` of ${part.files} files` : ''}${layerOf(atlas, id) ? `, in the layer ${layerOf(atlas, id).title}` : ''}. Uses: ${list(atlas.neighbours(id, 'from')) || 'nothing'}. Used by: ${list(atlas.neighbours(id, 'to')) || 'nothing'}.` })
   }
   const road = studio.openRoad
@@ -543,7 +560,9 @@ async function showFile(file) {
   if (studio.atlas.at(path) === null && states.some((state) => state.files.get(path)?.test)) studio.set({ tests: true })
   const at = studio.atlas.at(path)
   if (at !== null) {
-    studio.pick([at], { show: true })
+    if (!line || studio.atlas.get(at).kind !== 'file') studio.pick([at], { show: true })
+    // The line itself is what one came for; the map shows the function it is in.
+    else await studio.into(path, { line: Number(line) })
     return line ? studio.peek({ path, line: Number(line) }) : undefined
   }
   if (!states.some((state) => state.paths.has(path))) return theirs.say(`There is no ${path} in this version of ${studio.project.name}`, 'info', { stays: true })
@@ -562,6 +581,9 @@ async function begin(project, context = null) {
     if (studio.atlas && !studio.compare) {
       const at = kept.places[project.id]
       room()
+      // One may have been in a file, which is opened for that.
+      const file = at && fileOf(at.id)
+      if (file && studio.atlas.get(file)?.kind === 'file') await studio.enter([file], { smooth: false })
       if (at && studio.atlas.get(at.id)) map.hold(at)
       else map.fit('', { smooth: false })
     }

@@ -6,7 +6,7 @@ import { many } from './names.js'
 const GROUPS = [
   { title: 'Look at these first', has: (one) => one.tone === 'bad' },
   { title: 'Parts and links', has: (one) => ['part', 'link', 'system', 'moved', 'cycle', 'rule'].includes(one.kind) },
-  { title: 'What it answers, stores and needs', has: (one) => ['route', 'table', 'setting', 'package'].includes(one.kind) },
+  { title: 'What it answers, stores and needs', has: (one) => ['route', 'page', 'command', 'take', 'table', 'setting', 'package'].includes(one.kind) },
   { title: 'Inside the parts', has: () => true },
 ]
 

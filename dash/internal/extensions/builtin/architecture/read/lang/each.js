@@ -14,10 +14,46 @@ export const address = (...steps) => `/${steps.join('/')}`.replace(/\/{2,}/g, '/
 // answers says a verb and where it is answered, as offers are written.
 export const answers = (verb, ...steps) => `${/^(all|any)$/i.test(verb) ? 'ANY' : verb.toUpperCase()} ${address(...steps)}`
 
+// closing is where the bracket that opens at a place is closed, -1 when it is not. What stands in quotes does not count.
+export function closing(text, from, most = 4000) {
+  const ends = { '(': ')', '{': '}', '[': ']' }
+  const open = []
+  for (let i = from; i < Math.min(text.length, from + most); i++) {
+    const c = text[i]
+    if (c === '"' || c === "'" || c === '`') {
+      const end = text.indexOf(c, i + 1)
+      // A quote that is not closed on its line is none: an apostrophe, or a lifetime.
+      if (end > 0 && !text.slice(i, end).includes('\n')) i = end
+    } else if (ends[c]) open.push(ends[c])
+    else if (c === open.at(-1)) {
+      open.pop()
+      if (!open.length) return i
+    }
+  }
+  return -1
+}
+
+// bodyOf is where the body begins of what is called with the brackets at a place, -1 when it has none: in C a line that
+// only tells that there is such a function looks the same.
+export function bodyOf(text, from) {
+  let set = false // after a colon a maker sets its fields: a(1), b(2)
+  for (let i = closing(text, from) + 1; i > 0 && i < Math.min(text.length, from + 4000); i++) {
+    const c = text[i]
+    if (c === '{') return i
+    if (c === ':') set = true
+    if (c === '(' && (i = closing(text, i)) < 0) return -1
+    if (set || !/[\w;=),#]/.test(text[i]) || c === '(') continue
+    const [word] = /^\w*/.exec(text.slice(i, i + 40))
+    if (!/^(const|noexcept|override|final|volatile|throw|requires|__\w+)$/.test(word)) return -1
+    i += word.length - 1
+  }
+  return -1
+}
 // extents tells how far what begins on a line goes, by how far the lines are set in: up to the next line that is set
 // in no further, with the bracket or the word that closes it. It holds for every language and needs no understanding
-// of what stands between, so also for code that is broken.
-export function extents(text) {
+// of what stands between, so also for code that is broken. labels: a language whose labels, such as done: or public:,
+// stand further out than what they belong to.
+export function extents(text, { labels = false } = {}) {
   const all = text.split('\n')
   const deep = (line) => {
     const at = line.search(/\S/)
@@ -40,12 +76,12 @@ export function extents(text) {
         const said = all[i].trimStart()
         if (ins[i] < base) break
         // What only goes on with the first line: the end of its words in brackets, or the brace it opens.
-        if (/^(\{|\)|\]|=>|->|:|where\b|then\b|throws\b)/.test(said)) {
+        if (/^(\{|\)|\]|=>|->|:|where\b|then\b|throws\b)|^\}.*[{([<|&=]\s*$|^\}?>/.test(said)) {
           last = i + 1
           if (/^\{.*\}\s*;?$/.test(said)) break
           continue
         }
-        if (/^#\s*(if|ifdef|ifndef|else|elif|endif|define|undef|pragma|region|endregion)\b/.test(said)) continue
+        if (/^#\s*(if|ifdef|ifndef|else|elif|endif|define|undef|pragma|region|endregion)\b/.test(said) || (labels && /^\w+(\s+\w+)?\s*:(?!:)\s*$/.test(said))) continue
         if (/^(\}|end\b)/.test(said)) last = i + 1
         break
       }

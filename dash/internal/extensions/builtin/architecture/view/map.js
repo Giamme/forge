@@ -1,5 +1,6 @@
 // map.js: the map as one uses it: it draws the scene where the view stands, says what is under the pointer, and goes
 // where it is told. It holds no knowledge of the project: what is lit, picked or marked the studio says.
+import { fileOf } from '../map/things.js'
 import { stage } from '../~kit/stage.js'
 import { between, cameraOf, DEEPEST, LOWEST, standsFor } from './camera.js'
 import { readColours } from './colours.js'
@@ -10,10 +11,14 @@ import { ordered, Solid } from './solid.js'
 
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 const CLICK = 4 // a press that moves less is a click
+const NEAR = 460 // how wide a file's card is, in pixels, when one is so near that it shows what is in it
+const LARGEST = 4.2 // and how large the units of a function's card get
+// overOf is what a part is in, by its name alone.
+const overOf = (id) => (id.includes('#') ? fileOf(id) : id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : '')
 
 export class MapView {
   // on: {look() -> how the map is painted now, pick(part, {add}), road(roads), hover(under, event, news), leave(),
-  //      open(part), menu(under, event), moved()}
+  //      open(part), near(file), menu(under, event), moved()}
   constructor(el, on = {}) {
     this.el = el
     this.on = on
@@ -27,6 +32,7 @@ export class MapView {
     this.scene = null
     this.look = {}
     this.hover = null
+    this.last = null // where the pointer was last
     this.fingers = new Set()
     this.free = { top: 0, right: 0, bottom: 0, left: 0, foot: 0 } // how much of each edge something else lies over; foot is that at the left of the lower one
     this.whole = null // the part that was fitted into the view, until somebody moves it
@@ -35,9 +41,17 @@ export class MapView {
     this.stage = stage(el, document.createElement('div'), { least: 0.02, most: 1e8, wheel: 'zoom', changed: () => this.moved() })
     el.addEventListener('pointerdown', (event) => this.down(event))
     el.addEventListener('pointermove', (event) => this.over(event))
-    el.addEventListener('pointerleave', () => this.leave())
+    el.addEventListener('pointerleave', () => {
+      this.last = null
+      this.leave()
+    })
     el.addEventListener('pointercancel', (event) => this.fingers.delete(event.pointerId))
     el.addEventListener('dblclick', (event) => this.twice(event))
+    // Whoever goes by keys has left the pointer lying somewhere: what the map brings under it means nothing.
+    el.addEventListener('keydown', () => {
+      this.last = null
+      this.leave()
+    }, { capture: true })
     // The right button also moves a map that stands up: some systems ask for the menu when it goes down, others when it
     // comes up. Where it stood still in between, the menu is what was meant.
     el.addEventListener('contextmenu', (event) => {
@@ -72,10 +86,11 @@ export class MapView {
 
   // ---- drawing
 
-  // show takes another scene. What is in the middle stays there, and the parts go from their old places to the new.
-  show(scene, { smooth = true } = {}) {
+  // show takes another scene. What is in the middle stays there, or a part that is named (by), and the parts go from
+  // their old places to the new.
+  show(scene, { smooth = true, by = null } = {}) {
     const old = this.scene
-    const at = old ? this.anchor() : null
+    const at = old ? this.anchor(by) : null
     this.scene = scene
     this.look = this.on.look?.() ?? {} // what was said of the old one's parts holds no more
     this.morph = null
@@ -94,6 +109,7 @@ export class MapView {
       requestAnimationFrame(step)
     }
     this.draw()
+    if (by !== null) this.rest(400)
   }
 
   theme() {
@@ -137,24 +153,25 @@ export class MapView {
 
   // ---- where the view stands
 
-  // anchor is the smallest open folder that holds the middle of the view, and where it is on the screen; hold puts the
-  // view so that it is there again.
-  anchor() {
-    const id = this.folderAt(...this.middle)
+  // anchor is the smallest open folder that holds the middle of the view, or another part, and where it is on the
+  // screen; hold puts the view so that it is there again. high: a card may get another shape, then its middle counts.
+  anchor(by = null) {
+    const id = by !== null && this.scene.atlas.get(by) ? by : this.folderAt(...this.middle)
     const box = this.box(id)
-    return { id, x: box.x, y: box.y, width: box.width, whole: this.whole }
+    return { id, x: box.x, y: box.y, width: box.width, high: box.height, whole: this.whole }
   }
-  hold({ id, x, y, width, whole = null }) {
+  hold({ id, x, y, width, high = 0, whole = null }) {
     const { atlas } = this.scene
     if (whole !== null && atlas.get(whole)) return this.fit(whole, { smooth: false })
     // A folder that is gone: the nearest over it that is there.
     let at = id
-    while (at !== '' && !atlas.get(at)) at = at.includes('/') ? at.slice(0, at.lastIndexOf('/')) : ''
+    while (at !== '' && !atlas.get(at)) at = overOf(at)
     if (at !== id || !(width > 0)) return this.fit(at, { smooth: false })
     const box = this.scene.at(at)
     const zoom = width / box.width
     const [sx, sy] = this.camera.put(box.x, box.y, this.camera.flat ? 0 : this.scene.groundOf(at))
-    this.stage.set({ zoom, x: x - sx * zoom, y: y - sy * zoom })
+    const lower = high ? (box.height * zoom - high) / 2 : 0
+    this.stage.set({ zoom, x: x - sx * zoom, y: y - sy * zoom - (this.camera.flat ? lower : lower * this.camera.matrix[3]) })
     return undefined
   }
 
@@ -306,12 +323,12 @@ export class MapView {
     return out
   }
 
-  isOpen(id) {
-    const part = this.scene.atlas.get(id)
-    if (part.kind !== 'folder' || !part.parts.length) return false
-    const { zoom } = this.stage.at
+  // isOpen says whether a folder or a file shows what is in it, now or at another zoom.
+  isOpen(id, { zoom } = this.stage.at) {
+    const { atlas } = this.scene
+    if (!atlas.opens(id)) return false
     const box = this.scene.at(id)
-    return opens(box.width * zoom, box.height * zoom, this.camera.near)
+    return opens(atlas.get(id), { width: box.width * zoom, height: box.height * zoom }, box.scale * zoom, this.camera.near)
   }
 
   // childAt is the part of a folder that lies under a place of the view: of blocks the one in front.
@@ -417,15 +434,19 @@ export class MapView {
       const { over } = this.scene.atlas.get(id)
       const open = id === '' || over === '' || this.isOpen(over)
       const inside = box.x > x - 4 && box.y > y - 4 && box.x + box.width < x + width + 4 && box.y + box.height < y + height + 4
-      return open && inside && this.box(id).width > (this.scene.atlas.get(id).kind === 'folder' ? 90 : 70)
+      return open && inside && this.box(id).width > (this.scene.atlas.opens(id) ? 90 : 70)
     })
     if (seen) return
     // A part is shown among its neighbours: the folder it is in, or the one where several meet.
     const folder = this.meetingOf(own)
     const one = own.length === 1 && own[0] !== '' ? this.scene.atlas.get(own[0]).over : folder
     const { zoom } = this.viewOf([one])
-    const small = own.some((id) => this.scene.at(id).width * zoom < (this.scene.atlas.get(id).kind === 'folder' ? 90 : 60))
-    if (small) this.go(this.viewOf(own), options)
+    const { atlas } = this.scene
+    const small = own.some((id) => this.scene.at(id).width * zoom < (atlas.opens(id) ? 90 : 60))
+    // From where all of the folder is seen the files in it may still be closed.
+    const near = this.viewOf(own)
+    const shut = own.some((id) => atlas.get(id).kind === 'thing' && !this.isOpen(atlas.get(id).over, { zoom }) && this.isOpen(atlas.get(id).over, near))
+    if (small || shut) this.go(near, options)
     else this.fit(one, options)
   }
   // meetingOf is the smallest folder that holds all of some parts.
@@ -435,7 +456,7 @@ export class MapView {
     let i = 0
     while (i + 1 < Math.min(...chains.map((chain) => chain.length)) && chains.every((chain) => chain[i + 1] === chains[0][i + 1])) i++
     const at = chains[0][i]
-    return atlas.get(at).kind === 'folder' ? at : (atlas.get(at).over ?? '')
+    return atlas.opens(at) || atlas.get(at).kind === 'folder' ? at : (atlas.get(at).over ?? '')
   }
 
   zoomIn() {
@@ -451,12 +472,31 @@ export class MapView {
     this.halt({ hand: true })
     const { x, y, zoom } = this.stage.at
     this.stage.set({ zoom: zoom * by, x: px - (px - x) * by, y: py - (py - y) * by }, { smooth: true })
+    if (by > 1) this.dive([px, py])
+  }
+  // dive is what one does who comes nearer by hand: a file whose card fills much of the view is told of, for what is in
+  // it to be shown.
+  dive(at) {
+    clearTimeout(this.diving)
+    this.diving = setTimeout(() => {
+      if (!this.scene || this.flying) return
+      const id = this.childAt(this.folderAt(...at), ...at)
+      const { atlas } = this.scene
+      if (id && atlas.get(id).kind === 'file' && !atlas.opens(id) && this.box(id).width > Math.min(NEAR, this.size.width * 0.42)) this.on.near?.(id)
+    }, 90)
   }
 
   // ---- the pointer
 
+  // rest looks again at what is under a pointer that stood still while the map moved under it.
+  rest(ms = 140) {
+    clearTimeout(this.resting)
+    this.resting = setTimeout(() => this.last && this.scene && !this.flying && this.over(this.last), ms)
+  }
+
   wheel(event) {
     this.halt({ hand: true })
+    this.rest()
     const { x, y } = this.stage.at
     // A trackpad says its way in the old field with another measure than a wheel does.
     const pad = event.deltaMode === 0 && (event.wheelDeltaY ? event.wheelDeltaY === -3 * event.deltaY : event.deltaX !== 0)
@@ -468,12 +508,14 @@ export class MapView {
     }
     const box = this.el.getBoundingClientRect()
     const [px, py] = [event.clientX - box.left, event.clientY - box.top]
+    if (event.deltaY < 0 && !event.shiftKey) this.dive([px, py])
     if (this.scene && !event.shiftKey && this.atEnd(px, py, event.deltaY < 0)) {
       event.preventDefault()
       event.stopImmediatePropagation()
     }
   }
-  // atEnd: there is nothing more to see that way: a file already fills the view, or the whole project is small in it.
+  // atEnd: there is nothing more to see that way: a file already fills the view, the code of a function is as large as in
+  // a title, or the whole project is small in the view.
   atEnd(px, py, nearer) {
     const { width, height } = this.size
     if (!nearer) {
@@ -481,8 +523,10 @@ export class MapView {
       return whole.width < width * 0.4 && whole.height < height * 0.4
     }
     const id = this.childAt(this.folderAt(px, py), px, py)
+    const { atlas } = this.scene
+    if (id && atlas.get(id).kind === 'thing' && !atlas.opens(id)) return this.scene.at(id).scale * this.stage.at.zoom > LARGEST
     const box = this.box(id ?? this.folderAt(px, py))
-    return box.width > width * (id && this.scene.atlas.get(id).kind !== 'folder' ? 0.9 : 9)
+    return box.width > width * (id && !atlas.opens(id) && atlas.get(id).kind !== 'folder' ? 0.9 : 9)
   }
 
   // down begins what the pointer does: a press picks, and a pull moves the map, or turns it where it stands up: there
@@ -552,6 +596,7 @@ export class MapView {
 
   over(event) {
     if (this.el.hasAttribute('data-panning') || event.pointerType === 'touch') return
+    this.last = event
     const under = this.under(event)
     const same = this.hover && this.hover.part === under.part && this.hover.roads.length === under.roads.length && this.hover.roads.every((road, i) => road === under.roads[i])
     if (!same) {

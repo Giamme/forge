@@ -66,7 +66,7 @@ export class Parts {
     const out = []
     const add = (id, depth) => {
       const part = atlas.get(id)
-      const open = part.parts.length ? this.opened.has(id) : undefined
+      const open = part.parts.length ? this.opened.has(id) : part.kind === 'file' ? false : undefined
       out.push({ id, depth, title: labelOf(atlas, id), icon: pictureOf(atlas, id), note: noteOf(part, { compare, history }), tone: compare ? part.was || 'same' : undefined, open })
       if (open) part.parts.forEach((child) => add(child, depth + 1))
     }
@@ -75,8 +75,11 @@ export class Parts {
   }
 
   toggle({ id, all }) {
-    const { atlas } = this.studio
-    const open = !this.opened.has(id)
+    const { studio } = this
+    const { atlas } = studio
+    const file = atlas.get(id).kind === 'file'
+    const open = file && !atlas.opens(id) ? true : !this.opened.has(id)
+    if (file && open && !atlas.opens(id)) studio.attempt(() => studio.enter([id], { by: id }))
     for (const one of [id, ...(all ? atlas.within(id) : [])]) if (open) this.opened.add(one)
     else this.opened.delete(one)
     this.studio.draw()
@@ -129,8 +132,8 @@ export class Parts {
       )}
       ${names.length ? html`<h3>In the files</h3>` : nothing}
       ${names.map(
-        (one) => html`<button type="button" class="hit" title=${`${one.path}:${one.line}`} @click=${() => { studio.pick([one.path], { show: true }); studio.peek({ path: one.path, line: one.line }) }} @pointerenter=${() => studio.point(one.path)} @pointerleave=${() => studio.point(null)}>
-          <fd-icon name=${one.icon} size="14"></fd-icon><span>${one.title}</span><small>${one.path.split('/').pop()}:${one.line}</small>
+        (one) => html`<button type="button" class="hit" title=${`${one.path}:${one.line}`} @click=${() => studio.attempt(() => studio.into(one.path, { line: one.line }))} @pointerenter=${() => studio.point(one.path)} @pointerleave=${() => studio.point(null)}>
+          <fd-icon name=${one.icon} size="14"></fd-icon><span>${one.title}</span><small data-whole>${one.path.split('/').pop()}:${one.line}</small>
         </button>`,
       )}
       ${more ? html`<p class="fd-caption">These fit best. More letters find the rest.</p>` : nothing}
@@ -143,9 +146,9 @@ function noteOf(part, { compare }) {
   if (compare) {
     if (part.was === 'new' || part.was === 'gone') return part.was
     if (!part.changed) return ''
-    return part.kind === 'file' ? (part.moved ? 'moved' : 'changed') : number(part.changed)
+    return part.kind === 'folder' ? number(part.changed) : part.moved ? 'moved' : 'changed'
   }
   if (part.outside) return part.parts.length ? number(part.parts.length) : ''
-  return part.kind === 'file' ? '' : number(part.files)
+  return part.kind === 'folder' ? number(part.files) : ''
 }
 export const sizeOf = (part) => `${plural(part.files, 'file')}, ${plural(part.lines, 'line')}`

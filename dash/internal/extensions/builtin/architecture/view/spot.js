@@ -1,11 +1,14 @@
 // spot.js: what the map lights: a part with all it uses and all that use it, a road, a change or a finding with its
 // links; and what the rest is tinted by. It says which, the painter how.
 import { brokenRules, layerOf } from '../map/rules.js'
+import { fileOf } from '../map/things.js'
 import { turnsOf } from './heights.js'
 
 // spotOf gathers what stays bright: the links, the parts they join, and all that hold those, in the atlas the scene
 // shows, which may be another than the one the links were asked of (map/layered.js).
-//   {uses, used: Set of links, parts: Set of ids, whole: Set of ids whose inside is bright too, dims, kept}
+//   {uses, used: Set of links, far, parts: Set of ids, whole: Set of ids whose inside is bright too, dims, kept}
+// far are the links between two files that those of their functions are a part of (map/things.js), each with whether it
+// uses or is used.
 export function spotOf(shown, { parts = [], uses = [], used = [], dims = true }) {
   const bright = new Set()
   const take = (id) => {
@@ -16,7 +19,8 @@ export function spotOf(shown, { parts = [], uses = [], used = [], dims = true })
     take(link.from)
     take(link.to)
   }
-  return { parts: bright, whole: new Set(parts.flatMap((id) => shown.standing(id))), uses: new Set(uses), used: new Set(used), dims, kept: new Map() }
+  const far = new Map([...used.map((link) => [link.base, 'used']), ...uses.map((link) => [link.base, 'uses'])].filter(([base]) => base))
+  return { parts: bright, whole: new Set(parts.flatMap((id) => shown.standing(id))), uses: new Set(uses), used: new Set(used), far, dims, kept: new Map() }
 }
 
 export function spotOfParts(atlas, shown, ids, { dims = true } = {}) {
@@ -98,9 +102,9 @@ export function lensOf(atlas, lens, { colours, history }) {
     return {
       tint: (id) => {
         const share = Math.log1p(turnsOf(atlas, history, id)) / Math.log1p(most)
-        return share > 0.02 ? [colours.amber, 0.05 + share ** 2 * 0.5] : null
+        return share > 0.02 ? [colours.amber, 0.05 + share ** 2 * 0.37] : null
       },
-      legend: [{ colour: colours.amber, share: 0.1, title: 'seldom' }, { colour: colours.amber, share: 0.6, title: `up to ${most} of the last ${history.commits} commits` }],
+      legend: [{ colour: colours.amber, share: 0.1, title: 'seldom' }, { colour: colours.amber, share: 0.42, title: `up to ${most} of the last ${history.commits} commits` }],
     }
   }
   if (lens === 'tests') {
@@ -112,9 +116,11 @@ export function lensOf(atlas, lens, { colours, history }) {
     })
     return {
       tint: (id) => {
-        const one = atlas.get(id)
+        // A test reaches a file, not one function of it.
+        const at = fileOf(id)
+        const one = atlas.get(at)
         if (!one.lines || one.outside) return null
-        const share = part(id) / one.lines
+        const share = part(at) / one.lines
         return share < 0.02 ? [colours.red, 0.14] : [colours.green, 0.06 + share * 0.3]
       },
       legend: [{ colour: colours.green, share: 0.4, title: 'a test imports it, or what it is used by' }, { colour: colours.red, share: 0.25, title: 'no test does' }],

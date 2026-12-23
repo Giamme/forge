@@ -1,6 +1,7 @@
 // atlas.js: the parts of a project and what uses what, at every level: folders inside folders down to files. One is
 // made of one state of the project, or of two that are compared: then each part and link says whether it is new, gone
-// or in both. A link between two files is a link between all that hold them, up to where they meet.
+// or in both. A link between two files is a link between all that hold them, up to where they meet. A file somebody looks
+// into has parts of its own: its functions and types (things.js).
 import { baseOf, dirOf } from '../read/resolve.js'
 import { languageOf } from '../read/languages.js'
 
@@ -18,9 +19,9 @@ const byName = (a, b) => (baseOf(a) < baseOf(b) ? -1 : baseOf(a) > baseOf(b) ? 1
 // The pseudo-folder that holds the packages from outside: no path begins like it.
 export const LIBRARIES = 'outside:'
 
-// How much a use says: an import that runs, one that waits until it is needed, an address that is called, what people
-// wrote down, then the types alone, and a name in a string.
-const RANK = { '': 7, near: 6, late: 5, call: 4, said: 3, const: 2, type: 1, name: 0 }
+// How much a use says: an import that runs, one that waits until it is needed, an address that is called, a message that
+// is sent, what people wrote down, then the types alone, and a name in a string.
+const RANK = { '': 7, near: 6, late: 5, call: 4, sent: 4, said: 3, const: 2, type: 1, name: 0 }
 export const strongest = (kinds) => kinds.reduce((best, kind) => (RANK[kind] > RANK[best] ? kind : best))
 
 export class Atlas {
@@ -32,9 +33,11 @@ export class Atlas {
     Object.assign(this, { after, before, sizes, book, tests, packages, name })
     this.moved = before ? new Map([...moved].filter(([from, to]) => before.files.has(from) && after.files.has(to) && !after.files.has(from) && !before.files.has(to))) : new Map()
     this.parts = new Map()
+    this.inner = new Map() // the links of things that are part of one between two files
+    this.things = new Map() // what is in the files one looked into (things.js)
     this.joined = new Map()
     this.kept = new Map()
-    this.meets = new Map()
+    this.meets = new WeakMap()
     this.build()
     this.addOutside()
     this.link()
@@ -217,24 +220,28 @@ export class Atlas {
     return this.parts.get('')
   }
   get(id) {
-    return this.parts.get(id) ?? null
+    return this.parts.get(id) ?? this.things.get(id) ?? null
+  }
+  // opens says whether there is something in a part to look into: a folder, a file whose things are known, a class.
+  opens(id) {
+    return this.get(id).parts.length > 0
   }
 
   // at is the part a path stands for: a file, a folder, or the one a folder was joined with; null when it is not shown.
   at(path) {
-    if (path !== '' && this.parts.has(path)) return path
+    if (path !== '' && (this.parts.has(path) || this.things.has(path))) return path
     return this.joined.get(path) ?? null
   }
   // over lists the parts that hold one, from the project down to itself.
   chain(id) {
     return this.once(`chain ${id}`, () => {
       const out = []
-      for (let at = id; at !== null; at = this.parts.get(at).over) out.unshift(at)
+      for (let at = id; at !== null; at = this.get(at).over) out.unshift(at)
       return out
     })
   }
   holds(outer, inner) {
-    return outer === '' || inner === outer || (this.parts.get(outer)?.kind === 'folder' && this.chain(inner).includes(outer))
+    return outer === '' || inner === outer || (!!this.get(outer)?.parts.length && this.chain(inner).includes(outer))
   }
   // closer goes from a shelf into the one folder on it that all of some parts are in.
   closer(id, all) {
@@ -244,13 +251,13 @@ export class Atlas {
   }
   // standing is where the map shows a part: here in its own place (layered.js moves some).
   standing(id) {
-    return this.parts.has(id) ? [id] : []
+    return this.get(id) ? [id] : []
   }
   // under lists the files of a part.
   under(id) {
-    const part = this.parts.get(id)
+    const part = this.get(id)
     if (!part) return []
-    if (part.kind === 'file') return [id]
+    if (part.kind === 'file' || part.kind === 'thing') return [part.path]
     if (part.outside) return []
     return this.once(`under ${id}`, () => part.parts.flatMap((child) => this.under(child)))
   }
@@ -271,6 +278,7 @@ export class Atlas {
       if (!state) continue
       for (const { from, to, at } of state.links) take(side, from, to, at.map(([line, kind, names]) => ({ line, kind, names })))
       for (const { from, to, line, answered, text } of state.wires.calls) take(side, from, to, [{ line, kind: 'call', answered, text }])
+      for (const { from, to, line, answered, text } of state.wires.sent) take(side, from, to, [{ line, kind: 'sent', answered, text }])
       for (const { from, to, about } of this.book?.links ?? []) take(side, from, to, [{ line: 0, kind: 'said', text: about }])
       for (const { from, to, at } of state.near ?? []) take(side, from, to, at.map(([line, kind, names]) => ({ line, kind, names })))
     }
@@ -281,22 +289,26 @@ export class Atlas {
     this.from = new Map()
     this.to = new Map()
     for (const link of this.links) {
-      const said = link.after.length ? link.after : link.before
-      link.kind = strongest(said.map((use) => use.kind))
-      link.soft = SOFT.has(link.kind)
-      link.was = !this.before || (link.after.length && link.before.length) ? '' : link.after.length ? 'new' : 'gone'
+      this.told(link)
       this.from.get(link.from)?.push(link) ?? this.from.set(link.from, [link])
       this.to.get(link.to)?.push(link) ?? this.to.set(link.to, [link])
     }
+  }
+  // told says of a link what its uses come to: its kind, whether it is a soft one, and whether it is new or gone.
+  told(link) {
+    const said = link.after.length ? link.after : link.before
+    link.kind = strongest(said.map((use) => use.kind))
+    link.soft = SOFT.has(link.kind)
+    link.was = !this.before || (link.after.length && link.before.length) ? '' : link.after.length ? 'new' : 'gone'
   }
 
   // linksOf lists the links that leave a part (dir 'from') or come to it ('to'), not those inside it.
   linksOf(id, dir) {
     return this.once(`${dir} ${id}`, () => {
       const other = dir === 'from' ? 'to' : 'from'
-      const part = this.parts.get(id)
+      const part = this.get(id)
       const own = this[dir].get(id) ?? []
-      if (part.kind !== 'folder') return own
+      if (part.kind === 'file' || !part.parts.length) return own
       return [...own, ...part.parts.flatMap((child) => this.linksOf(child, dir))].filter((link) => !this.holds(id, link[other]))
     })
   }
@@ -313,8 +325,8 @@ export class Atlas {
     return met
   }
 
-  // inside is what a folder shows when it is open: the roads between its parts, and the streets that lead from them
-  // out to the edge of the folder and in from it, one for each road they join.
+  // inside is what a folder shows when it is open, or a file or a class: the roads between its parts, and the streets
+  // that lead from them out to its edge and in from it, one for each road they join.
   //   roads: [{id, from, to, links, was, soft, kind, weight}]
   //   streets: [{id, part, way: 'out' | 'in', road, links, was, ...}]   road names where the two ends meet
   inside(id) {
@@ -326,8 +338,8 @@ export class Atlas {
         const one = map.get(name) ?? map.set(name, { id: name, ...make(), links: [] }).get(name)
         one.links.push(link)
       }
-      const part = this.parts.get(id)
-      if (part.kind !== 'folder') return { roads: [], streets: [] }
+      const part = this.get(id)
+      if (part.kind !== 'folder' && !part.parts.length) return { roads: [], streets: [] }
       const seen = new Set()
       const under = id === '' ? null : new Set([id, ...this.within(id)])
       const look = (link) => {
@@ -345,14 +357,15 @@ export class Atlas {
         if (inB) add(streets, `${b[deep]}\nin\n${road}`, () => ({ part: b[deep], way: 'in', road }), link)
       }
       if (!under) this.links.forEach(look)
-      else for (const one of under) for (const link of [...(this.from.get(one) ?? []), ...(this.to.get(one) ?? [])]) look(link)
+      // The links of a file as a whole are those of its folder, not of what is in it.
+      else for (const one of under) if (part.kind === 'folder' || this.things.has(one)) for (const link of [...(this.from.get(one) ?? []), ...(this.to.get(one) ?? [])]) look(link)
       const done = (one) => Object.assign(one, summed(one.links))
       return { roads: [...roads.values()].map(done), streets: [...streets.values()].map(done) }
     })
   }
-  // within lists all parts in a folder, at every level.
+  // within lists all parts in a folder, at every level down to the files; of a file or a class its things.
   within(id) {
-    return this.once(`within ${id}`, () => this.parts.get(id).parts.flatMap((child) => [child, ...(this.parts.get(child).kind === 'folder' ? this.within(child) : [])]))
+    return this.once(`within ${id}`, () => this.get(id).parts.flatMap((child) => [child, ...(this.get(child).kind === 'file' ? [] : this.within(child))]))
   }
 
   // between are the links from one part to another, whatever their levels.

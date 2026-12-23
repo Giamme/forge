@@ -6,9 +6,10 @@ import { runs } from './atlas.js'
 import { cyclesOf, round } from './cycles.js'
 import { listOf, many, titleOf } from './names.js'
 import { breakWords, brokenRules, freshOf, ruleWords } from './rules.js'
+import { OFFERS } from './sorts.js'
 
 // How much a change says of the architecture; the list is in this order.
-const WEIGHT = { rule: 100, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, table: 45, package: 40, setting: 35, size: 20, small: 10 }
+const WEIGHT = { rule: 100, cycle: 95, system: 80, part: 75, link: 60, moved: 50, route: 45, page: 45, table: 45, take: 44, command: 43, package: 40, setting: 35, size: 20, small: 10 }
 
 const lineUses = (link, side) => link[side].map(({ from, line, kind, names, text, to, answered }) => ({ path: from, line, side, kind, ...(names && { names }), ...(text && { text }), ...(answered && { to, answered }) }))
 const evidence = (links, side) => links.flatMap((link) => lineUses(link, side))
@@ -199,7 +200,7 @@ export function changesOf(atlas) {
         const file = a.kind === 'file' || b.kind === 'file'
         const [one, two] = [atlas.closer(from, own.map((link) => link.from)), atlas.closer(to, own.map((link) => link.to))]
         add('link', was, `${from} ${to}`, {
-          say: [{ part: one }, was === 'new' ? ' now uses ' : ' no longer uses ', { part: two }, ...(soft ? [', for its types only'] : own.every((link) => link.kind === 'call') ? [', over its addresses'] : [])],
+          say: [{ part: one }, was === 'new' ? ' now uses ' : ' no longer uses ', { part: two }, ...(soft ? [', for its types only'] : own.every((link) => link.kind === 'call') ? [', over its addresses'] : own.every((link) => link.kind === 'sent') ? [', by messages'] : [])],
           parts: [one, two],
           road: { from: one, to: two },
           links: own,
@@ -212,7 +213,8 @@ export function changesOf(atlas) {
     }
 
     // ---- what it answers, stores and needs
-    for (const [kind, one, more, verb] of [['route', 'address', 'addresses', 'Answers'], ['table', 'table', 'tables', 'Stores'], ['setting', 'setting', 'settings', 'Reads']]) {
+    for (const [kind, verb] of [['route', 'Answers'], ['page', 'Shows'], ['command', 'Has'], ['take', 'Takes'], ['table', 'Stores'], ['setting', 'Reads']]) {
+      const [one, more] = OFFERS[kind]
       const [old, now] = [offered(before, atlas, kind), offered(after, atlas, kind)]
       const added = [...now].filter(([text]) => !old.has(text))
       const left = [...old].filter(([text]) => !now.has(text))
@@ -296,7 +298,7 @@ export function headline(atlas, changes = changesOf(atlas)) {
     ...some(count('cycle', 'gone'), 'circle less', 'circles less'),
   ]
   if (words.length) return words.slice(0, 4).join(', ')
-  if (changes.some((one) => ['route', 'table', 'setting', 'package'].includes(one.kind))) return 'The same parts and links; other addresses, data or packages'
+  if (changes.some((one) => ['route', 'page', 'command', 'take', 'table', 'setting', 'package'].includes(one.kind))) return 'The same parts and links; other addresses, data or packages'
   return changes.length ? 'The same parts and links; only small things inside them' : atlas.root.changed ? 'The architecture stays as it is' : 'Nothing changed'
 }
 

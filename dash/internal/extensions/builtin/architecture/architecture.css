@@ -639,6 +639,11 @@ fd-tree [data-tone="gone"] fd-icon {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Where something is written is not cut before its line. */
+.hit > small[data-whole] {
+  flex: none;
+  max-width: 50%;
+}
 :is(.hit, .use):hover,
 .hit[data-on] {
   background: var(--fd-key);
@@ -1221,6 +1226,101 @@ button.where:hover {
 }
 .use[data-way="used"] > .weight {
   background: color-mix(in srgb, var(--fd-chart-2) 12%, transparent);
+}
+/* What is in a file: the key goes to it on the map, the one beside it to the line where it is used. */
+.tos {
+  display: grid;
+}
+.fd-section > .tos {
+  margin: 0 -8px;
+}
+.fd-section > .tos > .more {
+  justify-self: start;
+  margin-left: 8px;
+}
+.to {
+  display: flex;
+  min-width: 0;
+}
+.to > .use {
+  flex: 1;
+  min-width: 0;
+}
+/* The name of a function says more than that of its file: where both have no room the second drops out of sight. */
+.to > .use {
+  display: block;
+  height: 28px;
+  overflow: hidden;
+  line-height: 26px;
+}
+.to > .use > * {
+  float: left;
+}
+.to > .use > fd-icon {
+  margin: 6px 7px 0 0;
+}
+.to > .use > span {
+  max-width: calc(100% - 21px);
+}
+.to > .use > small {
+  float: right;
+  max-width: 60%;
+  margin-left: 12px;
+}
+.to[data-deep] > .use {
+  padding-left: 26px;
+}
+.fd-section .tos .tos .to > .use {
+  padding-left: 44px;
+}
+.to > .use[data-on] > span {
+  color: var(--fd-ink-strong);
+}
+.to > .at {
+  flex: none;
+  min-width: 44px;
+  padding: 0 14px 0 4px;
+  border: 0;
+  background: none;
+  color: var(--fd-muted);
+  font: 11.5px / 1 var(--fd-font-mono);
+  text-align: right;
+  cursor: pointer;
+}
+.to > .at:hover {
+  color: var(--fd-ink-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sign {
+  max-height: 7.6em;
+  margin: 0;
+  overflow: auto;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-mono);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+}
+.inspect .pad > .said {
+  margin: 0;
+  color: var(--fd-ink);
+  font: 13px / 1.5 var(--fd-font-sans);
+}
+.doors {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.doors .line {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.doors fd-icon {
+  flex: none;
+  color: var(--fd-muted);
 }
 /* A file under the part it is in. */
 .use[data-deep] {

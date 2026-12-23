@@ -1,5 +1,5 @@
 // rest.js: the languages of which a pattern or two says it all.
-import { address, answers, each, under } from './each.js'
+import { address, answers, bodyOf, each, under } from './each.js'
 
 const list = (pattern, more = () => {}) => (text, lines, out) => {
   each(text, lines, pattern, (match, line) => out.use(line, match.slice(1).find((part) => part !== undefined)))
@@ -23,7 +23,17 @@ export function elixir(text, lines, out) {
   }
 }
 
-export const c = list(/^[ \t]*#[ \t]*(?:include|import)[ \t]*(?:"([^"\n]+)"|<([^>\n]+)>)/gm)
+// Words of C itself, and what every program calls.
+const CALLS = new Set('if for while switch return sizeof defined assert printf fprintf snprintf sprintf memcpy memset memmove memcmp strlen strcmp strncmp strcpy strncpy strcat strdup strchr strstr malloc calloc realloc free exit abort open close read write'.split(' '))
+const languageOfC = (path) => /\.c$/i.test(path)
+export const c = list(/^[ \t]*#[ \t]*(?:include|import)[ \t]*(?:"([^"\n]+)"|<([^>\n]+)>)/gm, (text, lines, out) => {
+  // What it defines for the files it is linked with, and what it calls: the header it includes only says that there is
+  // such a function, not where.
+  for (const match of text.matchAll(/^(?!(?:static|typedef|return|else|if|for|while|switch|do|case|goto|extern|using|namespace|class|struct|enum|union)\b)[A-Za-z_][^\n;={}()]{0,200}?\b(\w+)[ \t]*\((?!\s*\*)/gm)) {
+    if (bodyOf(text, match.index + match[0].length - 1) > 0) out.name(lines.at(match.index), match[1])
+  }
+  if (languageOfC(out.path)) each(text.replace(/"(?:\\.|[^"\\\n])*"/g, (said) => ' '.repeat(said.length)), lines, /(?<![\w.>#]|\bdefined\s?)([a-z_]\w{2,})[ \t]*\(/gi, ([, name], line) => CALLS.has(name) || out.word(line, name))
+})
 
 // The files of a Swift module know each other's types with no import, as those of C# do.
 export const swift = list(/^[ \t]*(?:@\w+\s+)*import\s+(?:(?:class|struct|enum|protocol|func|var|let|typealias)\s+)?(\w+)/gm, (text, lines, out) => {

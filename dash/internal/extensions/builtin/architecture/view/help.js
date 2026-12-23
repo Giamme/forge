@@ -7,9 +7,9 @@ const POINTER = [
   ['Drag', 'Move the map'],
   ['Click', 'Pick a part or a road: what it uses and what uses it lights up'],
   ['Shift click', 'Pick one more, to see what joins them'],
-  ['Double click', 'Go inside a folder, or read a file'],
+  ['Double click', 'Go inside a folder or a file. Close to a file, the wheel opens it too'],
   ['Arrows', 'Go to the part beside'],
-  ['Enter', 'Go inside it'],
+  ['Enter', 'Go to it, once more to go inside or to read its code'],
   ['Escape', 'Let go, step by step'],
 ]
 const SOLID = [
@@ -22,6 +22,7 @@ const SOLID = [
 const LINES = [
   { line: 'M2 7h40', title: 'Uses it: an import, or a name of it. The wider, the more. It runs from who uses to what is used' },
   { line: 'M2 7h40', dash: '6 4', title: 'Calls one of its addresses' },
+  { line: 'M2 7h40', dash: '7 3 1.5 3', title: 'Sends it a message, or puts a job in its queue' },
   { line: 'M2 7h40', dash: '2 4', title: 'Somebody wrote it on the map: no code shows it' },
   { line: 'M2 7h40', thin: true, title: 'Uses only its types: nothing of it runs' },
   { line: 'M2 7h40', tone: 'back', title: 'Leads back up, against the order: often part of a circle' },

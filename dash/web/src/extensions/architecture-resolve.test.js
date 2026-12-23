@@ -195,7 +195,7 @@ describe('what lies outside', () => {
 
 describe('how parts talk without an import', () => {
   it('cuts addresses into steps and compares them', () => {
-    expect(steps('https://X.test:80/api/orders/${id}?all=1')).toEqual({ host: 'x.test', steps: ['api', 'orders', '*'] })
+    expect(steps('https://X.test:80/api/orders/${id}?all=1')).toEqual({ host: 'x.test', steps: ['api', 'orders', '*'], open: false })
     expect(steps('${base}/orders/42').steps).toEqual(['orders', '*'])
     expect(fits(['api', 'orders', '*'], ['orders', '*'])).toBeGreaterThan(0)
     expect(fits(['api', 'orders'], ['api', 'cart'])).toBe(0)

@@ -3,6 +3,7 @@
 import { html, live, nothing } from '../~kit/html.js'
 import { LANGUAGES } from '../read/languages.js'
 import { aboutOf, labelOf, titleOf } from '../map/names.js'
+import { THINGS } from '../map/sorts.js'
 import { command } from './commands.js'
 import { HEIGHTS } from './heights.js'
 import { entryOf } from './menu.js'
@@ -115,7 +116,7 @@ export function tip(studio, { part, roads }) {
     if (roads.length === 1) {
       const [road] = roads
       const lines = road.links.reduce((sum, link) => sum + (link.after.length || link.before.length), 0)
-      return html`<b>${titleOf(atlas, road.from)} → ${titleOf(atlas, road.to)}</b><small>${plural(lines, 'line')} in ${plural(new Set(road.links.map((link) => link.from)).size, 'file')}${road.soft ? ', types only' : road.kind === 'call' ? ', over its addresses' : road.kind === 'said' ? ', written on the map' : ''}${news ? `, ${news}` : ''}</small>`
+      return html`<b>${titleOf(atlas, road.from)} → ${titleOf(atlas, road.to)}</b><small>${plural(lines, 'line')} in ${plural(new Set(road.links.map((link) => link.from)).size, 'file')}${road.soft ? ', types only' : road.kind === 'call' ? ', over its addresses' : road.kind === 'sent' ? ', by messages' : road.kind === 'said' ? ', written on the map' : ''}${news ? `, ${news}` : ''}</small>`
     }
     const to = new Set(roads.map((road) => road.to))
     const from = new Set(roads.map((road) => road.from))
@@ -124,5 +125,6 @@ export function tip(studio, { part, roads }) {
   const one = part === null ? null : atlas.get(part)
   if (!one) return null
   const { text } = aboutOf(atlas, part)
+  if (one.kind === 'thing') return html`<b>${titleOf(atlas, part)}</b>${text ? html`<span>${text.length > 180 ? `${text.slice(0, 180)}…` : text}</span>` : nothing}<small>${(THINGS[one.sort] ?? THINGS.function)[0]}, ${plural(one.lines, 'line')}${compare && one.was ? `, ${one.was}` : ''}</small>`
   return html`<b>${titleOf(atlas, part)}</b>${text ? html`<span>${text.length > 180 ? `${text.slice(0, 180)}…` : text}</span>` : nothing}<small>${one.kind === 'file' ? plural(one.lines, 'line') : one.outside ? (one.parts.length ? plural(one.parts.length, 'package') : 'outside the project') : factsOf(one, compare ? 'changes' : '')}</small>`
 }

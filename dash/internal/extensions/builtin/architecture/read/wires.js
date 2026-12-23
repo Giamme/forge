@@ -1,38 +1,50 @@
 // wires.js: how parts talk where no import shows it. One part calls an address that another answers, or sends a message
 // that another takes; two read and write the same table; a compose file says which containers run side by side; an
 // address or a package stands for a system outside, such as a database.
+import { controllerOf } from './lang/rails.js'
 import { isTest, languageOf } from './languages.js'
 import { dirOf, join } from './resolve.js'
 import { SQL, systemOf, systemOfImage } from './outside.js'
 
-// steps cuts an address into its steps, what is filled in while it runs as a star.
-//   'https://x.test/api/orders/${id}?all=1' -> {host: 'x.test', steps: ['api', 'orders', '*']}
+// steps cuts an address into its steps, what is filled in while it runs as a star. It is open when it is put after a base
+// that is not written there: 'orders/1', '${base}/orders'.
+//   'https://x.test/api/orders/${id}?all=1' -> {host: 'x.test', steps: ['api', 'orders', '*'], open: false}
 export function steps(address) {
-  const [, host = '', path] = /^(?:https?:\/\/([^/]*))?(.*)$/.exec(address.replace(/^(\$\{[^}]*\}|\{[^}]*\})/, ''))
+  const rest = address.replace(/^(\$?\{[^}]*\}|\$\w+|%s|\\\([^)]*\))/, '')
+  const [, host = '', path] = /^(?:https?:\/\/([^/]*))?(.*)$/.exec(rest)
   return {
     host: /[${}]/.test(host) ? '' : host.toLowerCase().replace(/:\d+$/, ''),
     steps: path
       .replace(/[?#].*$/, '')
       .split('/')
       .filter(Boolean)
-      .map((step) => (/[${}<>:*]/.test(step) || /^\[.*\]$/.test(step) || /^\d+$/.test(step) ? '*' : step.toLowerCase())),
+      .map((step) => (/[${}<>:*\\]|^%\w$/.test(step) || /^\[.*\]$/.test(step) || /^\d+$/.test(step) ? '*' : step.toLowerCase())),
+    open: !host && (rest !== address || !path.startsWith('/')),
   }
 }
 
 // fits counts the words an answered address has in common with a called one: the answered one may be only the end of
-// it, as its router is mounted somewhere. 0 when they differ.
-export function fits(called, answered) {
-  if (answered.length > called.length || !answered.length) return 0
+// it, as its router is mounted somewhere, and a called one that is open the end of the answered one. 0 when they differ.
+export function fits(called, answered, open = false) {
+  if ((answered.length > called.length && !open) || !answered.length || !called.length) return 0
   let same = 0
+  let score = 0
   const from = called.length - answered.length
-  for (let i = 0; i < answered.length; i++) {
+  for (let i = Math.max(0, -from); i < answered.length; i++) {
     const [a, b] = [called[from + i], answered[i]]
-    if (b === '*' || a === '*') continue
-    if (a !== b) return 0
-    same++
+    if (a === '*' && b === '*') score += 3
+    // What is filled in is a number or a name: /orders/${id} is not answered by /orders/new.
+    else if (a === '*') {
+      if (i === answered.length - 1) return 0
+      score -= 4
+    } else if (b !== '*') {
+      if (a !== b) return 0
+      same++
+      score += 10
+    }
   }
   // What stands before it must not be an address of its own kind: /users/:id is not answered by /:id alone.
-  return same ? same * 10 - from : 0
+  return same ? Math.max(1, score - Math.abs(from)) : 0
 }
 
 // tableKey is a table's name as all its users may write it: orders, public.orders, Order and OrderItem's order_items.
@@ -109,10 +121,13 @@ export function wiresOf({ facts, manifests, finder }) {
   const answers = []
   for (const [path, said] of facts) {
     if (isTest(path)) continue
-    for (const [line, kind, text] of said.offers) {
+    for (const [line, kind, text, by] of said.offers) {
       if (kind !== 'route') continue
       const [, verb, address] = /^(\S+) (.*)$/.exec(text)
-      answers.push({ path, line, verb, steps: steps(address).steps, text })
+      // Rails writes its addresses in one file, and each says which controller answers it.
+      const other = by && controllerOf(path, by)
+      const place = other && facts.has(other) ? { path: other, line: facts.get(other).offers.find(([, kind, name]) => kind === 'action' && by.endsWith(`#${name}`))?.[0] ?? 0 } : { path, line }
+      answers.push({ ...place, verb, steps: steps(address).steps, text })
     }
   }
   const systems = new Map()
@@ -136,7 +151,7 @@ export function wiresOf({ facts, manifests, finder }) {
       let tie = false
       for (const one of answers) {
         if (one.path === path || (one.verb !== verb && one.verb !== 'ANY' && verb !== 'ANY')) continue
-        const score = fits(called.steps, one.steps)
+        const score = fits(called.steps, one.steps, called.open)
         if (!score || (best && score < best.score)) continue
         tie = best !== null && score === best.score && best.one.path !== one.path
         best = { one, score }
