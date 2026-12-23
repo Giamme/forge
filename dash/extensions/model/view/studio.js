@@ -1,0 +1,430 @@
+// studio.js: what the parts of the page share: the project's models, the one that is open, what is picked in it, the
+// clip that plays, and how a change is made and told. wall.js, stage.js, outliner.js, inspector.js and timeline.js
+// draw it.
+import * as acts from '../doc/acts.js'
+import { placeIn, poseAt } from '../anim/clip.js'
+import { Doc } from '../doc/doc.js'
+import { change, outermost, setKey } from '../doc/edit.js'
+import { FILES, Library, baseOf } from '../doc/library.js'
+import { TRACKS, find, walk } from '../doc/scene.js'
+import { Steps } from '../doc/steps.js'
+import { Bench } from '../geo/bench.js'
+import { Builder } from '../geo/build.js'
+import { Shelf } from '../in/files.js'
+import { soon } from './soon.js'
+
+export const YOU = 'You'
+const SAID = 60 // of what is picked that an AI is told by name
+
+export const TOOLS = {
+  select: { title: 'Pick', icon: 'mouse-pointer', keys: 'V' },
+  move: { title: 'Move', icon: 'move-3d', keys: 'G' },
+  turn: { title: 'Turn', icon: 'rotate-3d', keys: 'R' },
+  size: { title: 'Size', icon: 'scale-3d', keys: 'S' },
+}
+
+export class Studio {
+  constructor(bridge, { readOnly = false, draw = () => {} } = {}) {
+    this.bridge = bridge
+    this.locked = readOnly // whether the app lets nothing be changed
+    this.project = undefined // { id, name, root }, or null when none is picked; undefined until the app said
+    this.paint = draw
+    this.parts = new Set()
+    this.frame = 0
+    this.stage = null // the view, once the page has one
+    this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
+    this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
+    this.shelf = new Shelf((path) => this.library.bytes(path))
+    this.builder = new Builder({
+      join: (tree, scene) => this.bench.join(tree, scene.materials),
+      load: (path, part) => this.shelf.load(path, part),
+      changed: (name) => this.built(name),
+    })
+    // How a person likes the page; it is kept.
+    this.tool = 'move'
+    this.mode = 'material'
+    this.grid = true
+    this.snaps = true
+    this.own = false // whether the handles lie along the object's own sides
+    this.pane = 'objects' // or materials: what the left pane shows
+    this.follows = true // whether the view goes along with an AI
+    this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
+    this.tellPicked = soon(() => this.sayPicked(), 200)
+    this.clear()
+  }
+
+  clear() {
+    this.library = null
+    this.steps = null
+    this.running = null // whether the agent of the chat is at work; null until the app has said it
+    this.loaded = false
+    this.place = 'wall' // or edit
+    this.find = ''
+    this.marked = new Set() // the paths that are picked on the wall
+    this.close()
+  }
+
+  close() {
+    this.doc = null // the model that is open
+    this.picked = [] // the names of its objects that are
+    this.over = null // the name of the one under the pointer
+    this.look = null // the material that is picked in the pane of materials
+    this.gesture = null // what a hand is doing in the view
+    this.marks = [] // what somebody else has just changed: names
+    this.clip = null // the clip whose timeline is open; without one the model is shown at rest
+    this.time = 0
+    this.playing = null // { from, at }: since when it plays, and from which time
+    this.record = false // whether every move by hand sets a key
+    this.keys = [] // the keys that are picked in the timeline
+    this.open_ = new Set() // the groups that are open in the outliner
+  }
+
+  // readOnly says that nothing can be changed: anywhere, or in a model whose file does not read.
+  get readOnly() {
+    return this.locked || !!this.doc?.problem
+  }
+
+  // draw has the page drawn again before the next picture: all of it, or only 'view'.
+  draw(part = 'all') {
+    this.parts.add(part)
+    this.frame ||= requestAnimationFrame(() => this.now())
+  }
+
+  // now draws at once what was asked for, and part.
+  now(part = 'view') {
+    this.parts.add(part)
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    const { parts } = this
+    this.parts = new Set()
+    this.paint(parts.has('all') ? 'all' : 'view')
+  }
+
+  // ---- the project's models
+
+  async start(project) {
+    this.clear()
+    this.project = project
+    this.draw()
+    if (!project || project.missing) return
+    const [library, steps] = [new Library(this.bridge), new Steps(this.bridge)]
+    await Promise.all([library.load(), steps.load()])
+    if (this.project !== project) return
+    Object.assign(this, { library, steps, loaded: true })
+    this.draw()
+  }
+
+  // reload takes in what changed in the project's files.
+  async reload() {
+    const { library } = this
+    if (!library) return
+    const before = new Map(library.files.map((one) => [one.path, one.modified]))
+    const changed = await library.load()
+    if (library !== this.library) return
+    for (const { path, modified } of library.files) {
+      if (before.get(path) === modified) continue
+      this.shelf.forget(path)
+      this.builder.forget()
+    }
+    if (this.doc) await this.follow()
+    if (!changed) return
+    this.marked = new Set([...this.marked].filter((path) => library.model(path) || library.file(path)))
+    this.draw()
+  }
+
+  mark(paths) {
+    this.marked = new Set(paths)
+    this.draw()
+    this.tellPicked()
+  }
+
+  // ---- places
+
+  go(place) {
+    if (this.place === place) return
+    if (this.place === 'edit') this.leave()
+    this.went++
+    this.place = place
+    this.draw()
+    this.tellPicked()
+  }
+
+  // open shows a model, unless the person went somewhere else before it was read.
+  async open(path) {
+    const went = ++this.went
+    const doc = await Doc.open(this.steps, path)
+    if (went !== this.went) return doc
+    this.leave()
+    this.doc = doc
+    this.place = 'edit'
+    this.marked = new Set([path])
+    this.stage?.begin(doc)
+    this.draw()
+    this.tellPicked()
+    return doc
+  }
+
+  leave() {
+    if (!this.doc) return
+    this.gesture?.cancel()
+    this.doc.show(null)
+    this.stage?.end()
+    this.close()
+  }
+
+  // follow takes in what somebody else wrote in the open model's file.
+  async follow() {
+    const { doc } = this
+    if (!(await doc.follow())) {
+      if (doc !== this.doc) return
+      this.go('wall')
+      if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${doc.name} is not there any more`, lamp: 'amber' })
+      return
+    }
+    if (doc.changed && doc === this.doc) {
+      this.keep()
+      this.draw()
+    }
+  }
+
+  // built is told that a body is ready that took a while.
+  built() {
+    this.stage?.update()
+    this.draw()
+  }
+
+  // ---- what is picked
+
+  get scene() {
+    return this.doc?.shown ?? null
+  }
+
+  // objects are the picked ones, in the order they were picked.
+  get objects() {
+    const { scene } = this
+    return scene ? this.picked.map((name) => find(scene, name)?.object).filter(Boolean) : []
+  }
+
+  // tops leaves out what lies in something else that is picked too.
+  get tops() {
+    return this.scene ? outermost(this.scene, this.picked) : []
+  }
+
+  pick(names, { add = false } = {}) {
+    const { scene } = this
+    if (!scene) return
+    const wanted = (Array.isArray(names) ? names : [names]).filter(Boolean)
+    const next = add ? [...this.picked.filter((one) => !wanted.includes(one)), ...wanted.filter((one) => !this.picked.includes(one))] : wanted
+    this.picked = [...new Set(next)].filter((name) => find(scene, name))
+    // The outliner opens the groups that they lie in.
+    for (const name of this.picked) for (const { name: group } of find(scene, name).path) this.open_.add(group)
+    this.stage?.changed('picked')
+    this.draw()
+    this.tellPicked()
+  }
+
+  // keep lets go of what is not there any more.
+  keep() {
+    const { doc } = this
+    const there = this.picked.filter((name) => find(doc.scene, name))
+    if (this.look && !doc.scene.materials[this.look]) this.look = null
+    if (this.clip && !doc.scene.clips[this.clip]) this.showClip(Object.keys(doc.scene.clips)[0] ?? null)
+    if (there.length !== this.picked.length) this.pick(there)
+    this.stage?.update()
+  }
+
+  // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
+  sayPicked() {
+    const { project, bridge, doc, stage } = this
+    if (!project || !this.loaded) return
+    const value = doc
+      ? { place: 'edit', open: doc.folder, picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
+      : { place: 'wall', marked: [...this.marked].slice(0, SAID), many: this.marked.size }
+    const said = `${project.id} ${JSON.stringify(value)}`
+    if (said === this.told) return
+    this.told = said
+    bridge.store.set({ key: 'picked', scope: 'project', value }).catch(() => {}) // the panel is closing
+  }
+
+  // called is what is picked, in words.
+  called = (names = this.picked) => (names.length === 0 ? 'nothing' : names.length === 1 ? names[0] : `${names.length} objects`)
+
+  // ---- the clip
+
+  // pose is where the open clip has everything now, or null at rest.
+  get pose() {
+    const clip = this.clip && this.scene?.clips[this.clip]
+    return clip ? poseAt(clip, placeIn(clip, this.time)) : null
+  }
+
+  showClip(name) {
+    this.playing = null
+    this.clip = name
+    this.keys = []
+    this.time = 0
+    this.stage?.changed('pose')
+    this.draw()
+    this.tellPicked()
+  }
+
+  play(on = !this.playing) {
+    const { scene } = this
+    if (!scene) return
+    if (!this.clip) this.clip = Object.keys(scene.clips)[0] ?? null
+    if (!this.clip) return
+    const clip = scene.clips[this.clip]
+    if (on && this.time >= clip.length && clip.play !== 'swing') this.time = 0
+    this.playing = on ? { from: performance.now(), at: this.time } : null
+    this.stage?.changed('pose')
+    this.draw()
+    if (!on) this.tellPicked()
+  }
+
+  // tick is told that time goes on while a clip plays; it answers whether it still does.
+  tick(now) {
+    const { playing, scene } = this
+    const clip = playing && scene?.clips[this.clip]
+    if (!clip) return false
+    const seconds = playing.at + (now - playing.from) / 1000
+    if (clip.play === 'once' && seconds >= clip.length) {
+      this.time = clip.length
+      this.play(false)
+      return false
+    }
+    this.time = seconds % (clip.length * (clip.play === 'swing' ? 2 : 1))
+    return true
+  }
+
+  seek(time) {
+    const clip = this.scene?.clips[this.clip]
+    if (!clip) return
+    this.playing = null
+    this.time = Math.min(Math.max(time, 0), clip.length)
+    this.stage?.changed('pose')
+    this.draw()
+    this.tellPicked()
+  }
+
+  // at is where an object stands in its group now: as it is, or as the open clip has it.
+  at(name, field) {
+    const object = this.scene && find(this.scene, name)?.object
+    return object ? (this.pose?.[name]?.[field] ?? object[field] ?? TRACKS[field].of) : TRACKS[field].of
+  }
+
+  // moves says whether a field of an object moves in the open clip, so that a hand on it sets a key.
+  moves = (name, field) => !!this.clip && (this.record || !!this.scene.clips[this.clip]?.tracks[name]?.[field])
+
+  // placed is a scene in which an object stands elsewhere: { position, rotation, scale }, any of them. In a clip that
+  // moves it, that is a key at the time that shows.
+  placed(scene, name, fields) {
+    let next = scene
+    const still = {}
+    for (const [field, value] of Object.entries(fields)) {
+      if (this.moves(name, field)) next = setKey(next, this.clip, name, field, placeIn(next.clips[this.clip], this.time), value)
+      else still[field] = value
+    }
+    return Object.keys(still).length ? change(next, name, still) : next
+  }
+
+  // ---- changes
+
+  // commit makes a scene what the open model says, as one step; pick are the names that are picked from then on.
+  commit(scene, title, { pick, join } = {}) {
+    this.must()
+    const saved = this.doc.commit(scene, { title, by: YOU, join })
+    if (pick) this.pick(pick)
+    this.keep()
+    this.draw()
+    saved?.then(() => this.draw(), (error) => this.fail(error))
+    return saved
+  }
+
+  // edit makes what work does to the scene what the open model says; live only shows it, while a hand is on a control.
+  edit(title, work, { live = false, ...how } = {}) {
+    this.must()
+    if (this.doc.problem) throw new Error('The file does not read: mend it first')
+    const next = work(this.doc.scene)
+    if (!live) return this.commit(next, title, how)
+    this.doc.show(next)
+    this.stage?.update()
+    return this.draw()
+  }
+
+  // must says that something may be changed; what a person asked for otherwise says why not.
+  must() {
+    if (this.locked) throw new Error('The app runs read-only: nothing can be changed')
+  }
+
+  // act does something to files, and takes in what came of it.
+  async act(work) {
+    this.must()
+    const done = await work({ steps: this.steps, library: this.library })
+    await this.reload()
+    this.draw()
+    return done
+  }
+
+  acts = acts
+
+  // attempt runs what a person asked for, and says what went wrong.
+  async attempt(work) {
+    try {
+      return await work()
+    } catch (error) {
+      this.fail(error)
+      return undefined
+    }
+  }
+
+  fail(error) {
+    this.doc?.show(null)
+    this.stage?.update()
+    this.draw()
+    if (error?.kind === 'cancelled') return
+    const text = error?.message ?? String(error)
+    this.bridge.ui.toast({ title: text[0].toUpperCase() + text.slice(1), lamp: 'red' }).catch(() => {})
+  }
+
+  say = (title, description, lamp = 'green') => this.bridge.ui.toast({ title, description, lamp }).catch(() => {})
+
+  // back takes the last step back, or does it again: that of the open model, or of any on the wall.
+  async back(undo = true) {
+    const { doc } = this
+    this.gesture?.cancel()
+    this.stepping = doc // the person knows where its file went, if this takes it away
+    const step = doc ? await (undo ? doc.undo() : doc.redo()) : await this.steps[undo ? 'undo' : 'redo']()
+    await this.reload()
+    this.stepping = null
+    if (step && !doc) this.mark(step.files.map((file) => file.path.replace(/\/scene\.json$/, '')).filter((path) => this.library.model(path)))
+    this.draw()
+    return step
+  }
+
+  get canBack() {
+    const { doc, steps } = this
+    return { undo: !!(doc ? doc.undoes : steps?.undoes()), redo: !!(doc ? doc.redoes : steps?.redoes()) }
+  }
+
+  // ---- asking
+
+  // rows are the objects of the scene with how deep they lie, those of closed groups left out.
+  get rows() {
+    const out = []
+    if (this.scene) {
+      walk(this.scene, (object, parent, depth) => {
+        out.push({ object, parent, depth })
+        return this.open_.has(object.name)
+      })
+    }
+    return out
+  }
+
+  // findImages reads which pictures the project has, for a material to have one on it.
+  async findImages() {
+    const { entries } = await this.library.list({ folder: '.', kinds: ['png', 'jpg', 'jpeg', 'webp'] })
+    this.images = entries.filter((one) => !one.dir).map((one) => one.path)
+  }
+
+  isFile = (path) => FILES.includes(path.slice(path.lastIndexOf('.') + 1).toLowerCase())
+  baseOf = baseOf
+}

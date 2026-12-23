@@ -49,7 +49,8 @@ export const CAMERA = {
 }
 
 export const FILE = {
-  file: { kind: 'text', of: null, most: 300, about: 'a .glb, .gltf or .obj file, by its path from the model\'s folder' },
+  file: { kind: 'text', of: null, most: 300, about: 'a .glb, .gltf or .obj file, by its path in the project' },
+  part: { kind: 'text', of: null, most: 200, about: 'only this part of it, by the name the file gives it' },
   size: { kind: 'length', of: 0, about: 'how long its longest side is, in metres; 0 leaves it as it is' },
 }
 

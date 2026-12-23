@@ -170,6 +170,7 @@ const NAMED = {
 } // prettier-ignore
 
 export const colourNames = Object.keys(NAMED)
+export const hexOf = (number) => `#${number.toString(16).padStart(6, '0')}`
 
 // colour reads a colour as #rrggbb: from #rgb, #rrggbb, rgb(), a name, or three numbers from 0 to 1 (or to 255).
 export function colour(value) {

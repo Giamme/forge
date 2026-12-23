@@ -1,9 +1,10 @@
 // edit.js: changing a scene. Every function takes a scene and gives a new one, in which all that was not touched is
 // the same object as before; so what is drawn anew is only what changed. What cannot be done throws an Error that
 // says why.
-import { anglesOf, inverse, moved, partsOf, product, round, rounded } from '../geo/vec.js'
+import { anglesOf, inverse, moved, mul, partsOf, product, round, rounded } from '../geo/vec.js'
 import { copiesOf, localOf, placeOf } from '../geo/build.js'
-import { alike, colour, colourNames, readAll } from './fields.js'
+import { SHAPES } from '../geo/shapes.js'
+import { alike, colour, colourNames, filled, readAll } from './fields.js'
 import { MATERIAL, READY, readyFor } from './looks.js'
 import { MOST, PLACE, TRACKS, WORLD, cleanName, fieldsOf, find, freshName, kindOf, knownFields, namesOf, readClip, readKeys, readLook, readObject, walk, whatIs } from './scene.js'
 
@@ -78,6 +79,27 @@ export function change(scene, name, fields) {
   if (material !== undefined) out = paint(out, [name], material)
   if (to !== undefined && to !== name) out = rename(out, name, to)
   return out
+}
+
+// resized is an object as large as it is times three factors, along its own sides. A shape takes them in its own numbers
+// where it can, so that a round edge stays as round as it was; all else is scaled. It gives the fields that change.
+export function resized(object, [x, y, z]) {
+  const even = Math.abs(x - y) < 1e-6 && Math.abs(y - z) < 1e-6
+  const round = Math.abs(x - z) < 1e-6
+  const of = object.shape && object.shape !== 'file' && !object.modifiers ? filled(SHAPES[object.shape].fields, object) : null
+  const own = {
+    box: () => ({ size: [of.size[0] * x, of.size[1] * y, of.size[2] * z] }),
+    plane: () => ({ size: [of.size[0] * x, of.size[1] * z] }),
+    sphere: () => even && { radius: of.radius * x },
+    icosphere: () => even && { radius: of.radius * x },
+    capsule: () => round && { radius: of.radius * x, height: of.height * y },
+    cylinder: () => round && { radius: of.radius * x, height: of.height * y, ...(of.top === null ? {} : { top: of.top * x }) },
+    torus: () => even && { radius: of.radius * x, tube: of.tube * x },
+    lathe: () => round && { profile: of.profile.map(([out, up]) => [out * x, up * y]) },
+    extrude: () => Array.isArray(of.path) && { path: of.path.map(([a, b]) => [a * x, b * y]), depth: of.depth * z },
+    tube: () => even && { points: of.points.map((p) => mul(p, x)), radius: Array.isArray(of.radius) ? of.radius.map((r) => r * x) : of.radius * x },
+  }[of && object.shape]?.()
+  return own || { scale: (object.scale ?? [1, 1, 1]).map((n, k) => n * [x, y, z][k]) }
 }
 
 // ---- in, out and elsewhere -----------------------------------------------------------------------------------

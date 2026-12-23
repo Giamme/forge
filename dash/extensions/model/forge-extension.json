@@ -1,0 +1,16 @@
+{
+  "forge_dash_extension": 1,
+  "id": "model",
+  "name": "Model",
+  "about": "A 3D modeller for you and your AI: shapes that stay what they are, joins and cuts, materials, light and movement, kept as one readable file per model and exported as .glb.",
+  "version": "0.1.0",
+  "app": { "icon": "box", "open": "studio", "opens": ["glb", "gltf", "obj"] },
+  "panels": [
+    { "id": "studio", "title": "Model", "summary": "The project's 3D models on a wall, and the modeller for each of them.", "page": "index.html", "icon": "box", "role": "main" }
+  ],
+  "permissions": {
+    "folders": ["models"],
+    "files": { "read": ["svg", "png", "jpg", "jpeg", "webp"], "write": ["glb", "gltf", "obj"] }
+  },
+  "capabilities": ["wasm", "workers", "large-files", "clipboard"]
+}

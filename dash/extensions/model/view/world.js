@@ -3,11 +3,11 @@
 // shares its mesh.
 import { filled } from '../doc/fields.js'
 import { MATERIAL, PLAIN } from '../doc/looks.js'
-import { CAMERA, LIGHT, kindOf } from '../doc/scene.js'
-import { copiesOf, linesFor, turnToward } from '../geo/build.js'
-import { SAME, boxAfter, boxJoin, isNothing, NOTHING, turnOf } from '../geo/vec.js'
+import { LIGHT, find, kindOf } from '../doc/scene.js'
+import { copiesOf, linesFor, localOf, turnToward } from '../geo/build.js'
+import { NOTHING, SAME, STILL, boxAfter, boxJoin, isNothing, matrixOf, product, turnOf } from '../geo/vec.js'
 import { looksOf } from '../out/glb.js'
-import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
+import { BufferAttribute, BufferGeometry, Color, DirectionalLight, DoubleSide, FrontSide, Group, LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PointLight, Quaternion, Raycaster, Scene, SpotLight, Vector2, Vector3 } from '../vendor/three.js'
 
 export const MODES = {
   material: { label: 'Materials', about: 'as it will look' },
@@ -164,12 +164,13 @@ export class World {
   }
 
   material(look, open, coloured) {
-    const key = JSON.stringify([look, open, coloured, this.mode === 'wire'], (k, v) => (v && v.bytes ? v.name : v))
+    const key = look.three ?? JSON.stringify([look, open, coloured, this.mode === 'wire'])
     const known = this.looks.get(key)
     if (known && (!look.map || known.map)) return known
+    if (look.three) return this.brought(key, look, coloured)
     const l = filled(MATERIAL, look ?? PLAIN)
     const material = new MeshPhysicalMaterial({
-      color: coloured ? '#ffffff' : l.color,
+      color: coloured || (l.map && !look.color) ? '#ffffff' : l.color,
       metalness: l.metalness,
       roughness: Math.max(l.roughness, 0.02),
       emissive: l.emissive,
@@ -195,6 +196,19 @@ export class World {
     if (this.mode === 'lines') Object.assign(material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
     this.patch(material)
     if (known) known.dispose()
+    this.looks.set(key, material)
+    return material
+  }
+
+  // brought is a material as the file has it that it came with.
+  brought(key, look, coloured) {
+    const material = new MeshPhysicalMaterial()
+    if (look.three.isMeshPhysicalMaterial) material.copy(look.three)
+    else Object.getPrototypeOf(MeshPhysicalMaterial.prototype).copy.call(material, look.three)
+    material.defines = { STANDARD: '', PHYSICAL: '' }
+    if (coloured) material.color.set('#ffffff')
+    material.vertexColors = coloured
+    this.patch(material)
     this.looks.set(key, material)
     return material
   }
@@ -228,7 +242,7 @@ export class World {
   // tidy lets go of what no node uses any more.
   tidy() {
     for (const [mesh, form] of this.forms) {
-      if (this.used.forms.has(form)) continue
+      if (this.used.forms.has(form) || this.ghosted?.has(form)) continue
       form.dispose()
       this.forms.delete(mesh)
     }
@@ -272,6 +286,44 @@ export class World {
       this.byName = { scene: this.scene, all }
     }
     return this.byName.all.get(name)
+  }
+
+  // ghost shows parts of joins by their names, thin, over all else: they are no bodies of their own in the picture.
+  // What is no part of a join is left out.
+  ghost(names) {
+    this.ghosts ??= new Group()
+    this.ghosts.clear()
+    this.ghosted = new Set()
+    this.ghostLook ??= new MeshBasicMaterial({ transparent: true, opacity: 0.16, depthTest: false, depthWrite: false })
+    for (const name of names) {
+      if (this.nodes.has(name)) continue
+      for (const { made, matrix } of this.partsOf(name)) {
+        const mesh = new Mesh(this.form(made), this.ghostLook)
+        this.ghosted.add(mesh.geometry)
+        mesh.matrixAutoUpdate = false
+        mesh.matrix.fromArray(matrix)
+        Object.assign(mesh, { userData: { name }, renderOrder: 5, raycast: () => {} })
+        this.ghosts.add(mesh)
+      }
+    }
+    if (this.ghosts.children.length && !this.ghosts.parent) this.three.add(this.ghosts)
+    else if (!this.ghosts.children.length) this.ghosts.removeFromParent()
+    this.ghosts.updateMatrixWorld(true)
+  }
+
+  // partsOf are the bodies that a join, or a part of one, is made of, where they stand now: [{ name, made, matrix }].
+  partsOf(name) {
+    const out = []
+    const go = (object, matrix) => {
+      if (object.hidden) return
+      if (object.children) for (const child of object.children) go(child, product(matrix, localOf(child)))
+      const made = object.shape && this.builder.of(object, this.scene)
+      if (made?.mesh.index.length) out.push({ name: object.name, made, matrix })
+    }
+    const matrix = this.matrixOf(name)
+    const found = matrix && find(this.scene, name)
+    if (found) go(found.object, matrix)
+    return out
   }
 
   // aim turns what looks at a point or at another object.
@@ -330,14 +382,23 @@ export class World {
     return node ? new Vector3().setFromMatrixPosition(node.own.matrixWorld).toArray() : null
   }
 
-  // matrixOf is where an object stands now, its first copy.
+  // matrixOf is where an object stands now, its first copy; also a part of a join, which has no node of its own.
   matrixOf(name) {
-    return this.nodes.get(name)?.[0]?.own.matrixWorld.elements.slice() ?? null
+    const node = this.nodes.get(name)?.[0]
+    if (node) return node.own.matrixWorld.elements.slice()
+    const found = this.scene && find(this.scene, name)
+    const at = found ? found.path.findIndex((one) => one.join) : -1
+    const join = at < 0 ? null : this.nodes.get(found.path[at].name)?.[0]
+    if (!join) return null
+    const { shift = [0, 0, 0] } = this.builder.of(found.path[at], this.scene) ?? {}
+    const base = product(join.own.matrixWorld.elements.slice(), matrixOf(shift, STILL, [1, 1, 1]))
+    return [...found.path.slice(at + 1), found.object].reduce((matrix, one) => product(matrix, localOf(one)), base)
   }
 
   // groupOf is the place of the group an object lies in.
   groupOf(name) {
-    return this.nodes.get(name)?.[0]?.pre.parent.matrixWorld.elements.slice() ?? new Matrix4().elements.slice()
+    const parent = find(this.scene, name)?.path.at(-1)
+    return (parent && this.matrixOf(parent.name)) ?? SAME
   }
 
   // hit is the first object a ray meets, at a place from -1 to 1 in the picture of a camera: { name, point, normal,
@@ -354,9 +415,23 @@ export class World {
     return null
   }
 
+  // hitPart is the part of a join that a ray meets first, also one that was cut away: { name, far }, or null.
+  hitPart(camera, x, y, join) {
+    this.ray ??= new Raycaster()
+    this.ray.setFromCamera(new Vector2(x, y), camera)
+    const parts = this.partsOf(join).map(({ name, made, matrix }) => {
+      const mesh = new Mesh(this.form(made), new MeshBasicMaterial())
+      mesh.matrixWorld.fromArray(matrix)
+      mesh.userData = { name }
+      return mesh
+    })
+    const [first] = parts.flatMap((mesh) => this.ray.intersectObject(mesh, false)).sort((a, b) => a.distance - b.distance)
+    return first ? { name: first.object.userData.name, far: first.distance } : null
+  }
+
   isLocked(name) {
-    for (let one = this.nodes.get(name)?.[0]?.own; one; one = one.parent) if (one.userData.name && this.objectOf(one.userData.name)?.locked) return true
-    return false
+    const found = find(this.scene, name)
+    return !!found && [found.object, ...found.path].some((one) => one.locked)
   }
 
   count() {
@@ -369,7 +444,7 @@ export class World {
 
   // wired says which meshes are drawn for these names, for the outline around them.
   meshesOf(names) {
-    const out = []
+    const out = this.ghosts?.children.filter((one) => names.includes(one.userData.name)) ?? []
     for (const name of names) {
       for (const { own } of this.nodes.get(name) ?? []) {
         own.traverseVisible((one) => {
@@ -385,6 +460,7 @@ export class World {
     for (const material of this.looks.values()) material.dispose()
     for (const lamp of this.lamps) lamp.dispose?.()
     this.lineLook?.dispose()
+    this.ghostLook?.dispose()
     this.forms.clear()
     this.looks.clear()
   }
@@ -395,5 +471,3 @@ function setMatrix(three, matrix) {
   else three.matrix.fromArray(matrix)
   three.matrixWorldNeedsUpdate = true
 }
-
-export const cameraFields = (object) => filled(CAMERA, object)

@@ -55,6 +55,8 @@ export function looksOf(scene, object, made, material) {
   })
 }
 
+// told is a look as a text, to know it again: its pictures by their names.
+const told = (look) => JSON.stringify(look, (key, value) => (key === 'three' ? undefined : value?.bytes ? value.name : value))
 const bare = (list) => (list.length ? list : undefined)
 const isStill = (m) => m === SAME || m.every((n, i) => Math.abs(n - SAME[i]) < 1e-9)
 
@@ -79,10 +81,12 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
   }
 
   const material = ({ name, look }, { open, coloured }) => {
-    const key = `${name ?? ''}|${JSON.stringify(look, (k, v) => (k === 'map' && typeof v === 'object' && v ? v.name : v))}|${open}|${coloured}`
+    const key = `${name ?? ''}|${told(look)}|${open}|${coloured}`
     if (made.materials.has(key)) return made.materials.get(key)
     const l = filled(MATERIAL, look)
     const map = l.map ? picture(l.map) : undefined
+    // What a file brought beside its colour: its bumps, its roughness, its shade and its glow.
+    const { normal, rough, shade, glow: shine } = look.maps ?? {}
     const extensions = {}
     const put = (extension, value) => {
       extensions[extension] = value
@@ -99,7 +103,10 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     if (l.sheen) put('KHR_materials_sheen', { sheenColorFactor: linear(l.color).map((n) => round(Math.min(1, n * 0.6 + 0.3) * l.sheen, 5)), sheenRoughnessFactor: 0.5 })
     const at = doc.materials.push({
       name: name ?? 'Plain',
-      pbrMetallicRoughness: { baseColorFactor: [...(coloured ? [1, 1, 1] : linear(l.color).map((n) => round(n, 6))), l.opacity], metallicFactor: l.metalness, roughnessFactor: l.roughness, ...(map ? { baseColorTexture: map } : {}) },
+      pbrMetallicRoughness: { baseColorFactor: [...(coloured || (l.map && !look.color) ? [1, 1, 1] : linear(l.color).map((n) => round(n, 6))), l.opacity], metallicFactor: l.metalness, roughnessFactor: l.roughness, ...(map ? { baseColorTexture: map } : {}), ...(rough ? { metallicRoughnessTexture: picture(rough) } : {}) },
+      ...(normal ? { normalTexture: picture(normal) } : {}),
+      ...(shade ? { occlusionTexture: picture(shade) } : {}),
+      ...(shine ? { emissiveTexture: picture(shine) } : {}),
       ...(glow ? { emissiveFactor: linear(l.emissive).map((n) => round(n * Math.min(1, l.emissiveIntensity), 6)) } : {}),
       ...(l.opacity < 1 ? { alphaMode: 'BLEND' } : {}),
       ...(open ? { doubleSided: true } : {}),
@@ -113,10 +120,10 @@ export function glbOf(scene, builder, { pictures = new Map(), clips = Object.key
     const { mesh: m, open, key } = of
     if (!m.index.length) return undefined
     const looks = looksOf(scene, object, of, over)
-    const known = `${key}|${looks.map(({ name, look }) => name ?? JSON.stringify(look)).join('|')}`
+    const known = `${key}|${looks.map(({ name, look }) => name ?? told(look)).join('|')}`
     if (made.meshes.has(known)) return made.meshes.get(known)
     const attributes = { POSITION: pack.accessor(m.positions, 'VEC3', { target: 34962, bounds: true }), NORMAL: pack.accessor(m.normals, 'VEC3', { target: 34962 }) }
-    if (looks.some(({ look }) => look.map)) attributes.TEXCOORD_0 = pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })
+    if (looks.some(({ look }) => look.map || look.maps)) attributes.TEXCOORD_0 = pack.accessor(m.uvs.map((n, i) => (i % 2 ? 1 - n : n)), 'VEC2', { target: 34962 })
     if (m.colours) attributes.COLOR_0 = pack.accessor(m.colours, 'VEC3', { target: 34962 })
     const small = m.positions.length / 3 < 65_535
     const primitives = m.runs.map(({ start, count }, i) => {

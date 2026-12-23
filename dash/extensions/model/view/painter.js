@@ -452,6 +452,7 @@ export class Painter {
       this.draw(this.blur, wb, { image: wa.texture, way: new Vector2(1 / wa.width, 0) })
       this.draw(this.blur, wa, { image: wb.texture, way: new Vector2(0, 1 / wa.height) })
     }
+    world.ghostLook?.color.set(this.colours.picked).convertSRGBToLinear()
     const outline = picked.length || pointed.length
     if (outline) this.outline(world, camera, film.get('mask'), picked, pointed)
     const sky = w.background === 'sky'

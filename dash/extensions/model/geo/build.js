@@ -48,8 +48,8 @@ export const shapeKey = (object) => JSON.stringify([object.shape, filled(SHAPES[
 
 const NONE = { mesh: { positions: new Float32Array(), normals: new Float32Array(), uvs: new Float32Array(), index: new Uint32Array(), runs: [] }, box: NOTHING, open: false }
 
-// Builder makes the meshes of a scene. Shapes are made at once; joins by `join(tree)`, a promise of a mesh, and files
-// by `load(path)`, a promise of a mesh with its materials. Until those are there an object has the mesh it had before,
+// Builder makes the meshes of a scene. Shapes are made at once; joins by `join(tree, scene)`, a promise of a mesh, and files
+// by `load(path, part)`, a promise of a mesh with its materials. Until those are there an object has the mesh it had before,
 // or none; changed() is called when one arrives.
 export class Builder {
   constructor({ join, load, changed = () => {} } = {}) {
@@ -72,8 +72,8 @@ export class Builder {
   of(object, scene) {
     const kind = kindOf(object)
     if (kind === 'shape') return this.shape(object)
-    if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), (tree) => this.join(tree))
-    if (kind === 'file') return this.later(object, () => ({ file: object.file, size: object.size ?? 0, origin: object.origin ?? 0 }), () => this.file(object))
+    if (kind === 'join') return this.later(object, () => treeOf(object, this, scene), (tree) => this.join(tree, scene))
+    if (kind === 'file') return this.later(object, () => ({ file: object.file, part: object.part ?? null, size: object.size ?? 0, origin: object.origin ?? 0 }), () => this.file(object))
     return null
   }
 
@@ -122,12 +122,17 @@ export class Builder {
   async file(object) {
     if (!this.load) throw new Error('files cannot be read here')
     if (!object.file) throw new Error('it names no file')
-    const mesh = await this.load(object.file)
+    const mesh = await this.load(object.file, object.part ?? null)
     const { size } = filled(FILE, object)
     if (!size) return mesh
     const box = boxOf(mesh.positions)
     const k = size / (Math.max(...boxSize(box)) || 1)
     return { ...mesh, positions: mesh.positions.map((n) => n * k) }
+  }
+
+  // forget lets go of what was read from files, when one of them changed.
+  forget() {
+    for (const [key, made] of this.known) if (made.looks) this.known.delete(key)
   }
 
   // ready waits until nothing is being made for a scene, also what is made of what was made.
