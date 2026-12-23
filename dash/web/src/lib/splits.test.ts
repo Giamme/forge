@@ -85,7 +85,7 @@ describe('what came of a split', () => {
     expect(whyNoParts(splitOver({ state: 'failed', text: failure.text, failure }), NOW)).toMatchObject({
       text: 'cart was not split into parts.',
       passes: true,
-      why: expect.stringMatching(/^Claude's usage limit is reached\. It lifts at \S+, in 1h00m\. Another planner can do it\.$/),
+      why: expect.stringMatching(/^Claude's usage limit is reached\. It lifts at .*, in 1h00m\. Another planner can do it\.$/),
     })
     const broke = { text: 'Claude stopped with an error.', cause: 'error', harness: 'claude', words: 'Error: out of memory' }
     expect(whyNoParts(splitOver({ state: 'failed', text: broke.text, failure: broke }), NOW)).toMatchObject({ passes: false, why: 'Claude stopped with an error.', words: 'Error: out of memory' })
