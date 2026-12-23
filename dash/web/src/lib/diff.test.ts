@@ -137,8 +137,9 @@ describe('diff sources', () => {
   })
 
   it('says why the whole run has no diff', () => {
-    const none = (reason: string) => noDiff({ reason, source: { kind: 'run', id: 'k1', which: null, execution: null, attempt: null, file: null }, warnings: [] }, undefined)
+    const none = (reason: string, merged = false) => noDiff({ reason, source: { kind: 'run', id: 'k1', which: null, execution: null, attempt: null, file: null }, warnings: [] }, undefined, merged)
     expect(none('no task has merged yet').title).toBe('Nothing merged yet')
+    expect(none('no task has merged yet', true).title).toBe('No diff of the whole run')
     expect(none('git could not compare the two commits').title).toBe('Its work is not in the repository any more')
     expect(none('the repository is not there').title).toBe('Its work is not in the repository any more')
   })
@@ -152,7 +153,7 @@ describe('diff sources', () => {
     expect(why(none, task({ id: 'rate-limit', status: 'FAIL', executions: [execution()] }))).toBe('No changes kept. rate-limit stopped before its changes went to review.')
     expect(why('not inlined (larger than 400 KB)', task(), 'final_review')).toContain('forge keeps no copy of a diff over 400 KB')
     expect(why('unreadable (see warnings)', task(), 'task', ['tasks/docs/changes.diff: not a file'])).toBe('forge could not read this diff. tasks/docs/changes.diff: not a file')
-    expect(why('no review of this attempt', task(), 'execution')).toContain('Nobody reviewed this attempt')
+    expect(why('no review of this attempt', task(), 'execution')).toContain('Nobody reviewed this try')
     expect(why('no diff in the review prompt', task(), 'execution')).toContain('This review kept no diff')
     expect(why('something new', task(), 'execution')).toBe('No diff to show. forge-ui says: something new.')
     expect(why(null, task(), 'execution')).toBe('No diff to show. forge-ui found none.')
@@ -168,7 +169,7 @@ describe('diff sources', () => {
   it('words a finding without its head, and its review', () => {
     expect(said({ summary: '- [P1][CONFIRMED] ui/reader.py:42 — a missing file raises.', text: '' })).toBe('a missing file raises.')
     expect(said({ summary: 'Plain words.', text: '' })).toBe('Plain words.')
-    expect(reviewWords({ kind: 'primary', attempt: 2, spec: 'opus:xhigh' })).toBe('review, attempt 2 · opus:xhigh')
+    expect(reviewWords({ kind: 'primary', attempt: 2, spec: 'opus:xhigh' })).toBe('review, try 2 · opus:xhigh')
     expect(reviewWords({ kind: 'final', attempt: null, spec: null })).toBe('final review')
   })
 

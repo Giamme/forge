@@ -26,7 +26,7 @@ import {
   foldersOf,
   hasWhole,
   inFolders,
-  isIntegration,
+  reviewLabel,
   lastMerged,
   noDiff,
   pathOf,
@@ -45,9 +45,9 @@ import {
   type DiffWhere,
 } from '@/lib/diff'
 import { FilesAnswer } from '@/lib/files'
-import { repoOf, type FinalReviewSummary, type RunDetail } from '@/lib/forge'
+import { repoOf, type RunDetail } from '@/lib/forge'
 import { useRead, useRun } from '@/lib/live'
-import { clock, useNow } from '@/lib/time'
+import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useDiffPick, usePickToDraw, useSelection } from '@/workbench/context'
 import { OpenWith } from '@/workbench/OpenWith'
@@ -123,6 +123,7 @@ function NoDiff({ run, detail, task, onShow }: { run: RunDetail; detail: DiffDet
   const { title, text } = noDiff(
     detail,
     run.tasks.find((t) => t.id === task),
+    hasWhole(run),
   )
   const other = lastMerged(run, task)
   return (
@@ -132,7 +133,7 @@ function NoDiff({ run, detail, task, onShow }: { run: RunDetail; detail: DiffDet
       <EmptyDescription>{text}</EmptyDescription>
       {other && (
         <EmptyContent>
-          <Button size="sm" onClick={() => onShow(diffURL.task(run.key, other))}>
+          <Button size="sm" variant="outline" onClick={() => onShow(diffURL.task(run.key, other))}>
             Show {other}'s changes
           </Button>
         </EmptyContent>
@@ -161,28 +162,19 @@ interface Steps {
 // ---- the source bar
 
 const WHICH: Record<string, string> = {
-  current: 'Latest attempt',
-  prev: 'The attempt before',
+  current: 'Latest try',
+  prev: 'The try before',
   committed: 'As committed',
   existing: 'Changes found before the run',
 }
 
 const SAID: Record<string, string> = { PASS: 'passed', FAIL: 'failed' }
 
-// sourceLabel names one of a task's diffs: "Latest attempt", or "Attempt 1 as reviewed · failed".
+// sourceLabel names one of a task's diffs: "Latest try", or "Try 1 as reviewed · failed".
 function sourceLabel(source: DiffSource): string {
   if (WHICH[source.id]) return WHICH[source.id]
-  const words = source.attempt ? `Attempt ${source.attempt} as ${source.kind === 'shadow' ? 'a second reviewer read it' : 'reviewed'}` : source.label.charAt(0).toUpperCase() + source.label.slice(1)
+  const words = source.attempt ? `Try ${source.attempt} as ${source.kind === 'shadow' ? 'a second reviewer read it' : 'reviewed'}` : source.label.charAt(0).toUpperCase() + source.label.slice(1)
   return [words, source.verdict && (SAID[source.verdict] ?? source.verdict.toLowerCase())].filter(Boolean).join(' · ')
-}
-
-const VERDICT: Record<string, string> = { PASS: 'passed', FAIL: 'asks for changes' }
-
-// reviewLabel names what a final review read: "Final review, 14:02 · asks for changes".
-function reviewLabel(review: FinalReviewSummary, now: number): string {
-  const what = review.source === 'integrate' || isIntegration(review.name) ? 'Review on the way in' : 'Final review'
-  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : review.state === 'running' ? 'at work' : 'no verdict'
-  return `${what}, ${clock(review.at, now)} · ${how}`
 }
 
 function Sources({

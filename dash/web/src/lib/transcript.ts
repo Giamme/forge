@@ -105,12 +105,17 @@ export function transcriptLines(transcript: Transcript): { lines: Line[]; earlie
 
 // ---- the steps of a task
 
+// tryName is a try by its number, inside a sentence: null is the merge. What a provider stopped before it got anywhere
+// has the number 0, for forge does not count it.
+export const tryName = (n: number | null) => (n === null ? 'the merge' : n ? `try ${n}` : 'its first start')
+
+export const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+
 // stepWords says which step of its task one is: "Try 2", "Review of try 2", "The merge".
 export function stepWords(step: Pick<Execution, 'role' | 'attempt' | 'shadow' | 'purpose'>): string {
-  const what = step.purpose === 'merge' ? 'the merge' : step.attempt ? `try ${step.attempt}` : ''
+  const what = step.purpose === 'merge' ? tryName(null) : step.attempt !== null ? tryName(step.attempt) : ''
   const review = step.shadow ? 'second review' : 'review'
-  const words = step.role !== 'qa' ? what || 'its work' : what ? `${review} of ${what}` : review
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return capital(step.role !== 'qa' ? what || 'its work' : what ? `${review} of ${what}` : review)
 }
 
 // sessionSteps are the steps of a task the panel can show, newest first: its dwarfs and its reviewers.
@@ -193,6 +198,7 @@ export function stepEnd(step: Execution): string {
   if (step.state === 'running') return 'at work'
   if (step.state === 'orphaned') return 'cut off'
   if (step.timed_out) return 'out of time'
+  if (step.infra_class) return 'stopped by the provider'
   if (step.verdict) return step.verdict === 'PASS' ? 'passed' : step.verdict === 'FAIL' ? 'asks for changes' : 'no verdict'
   return step.exit_code ? 'stopped with an error' : ''
 }

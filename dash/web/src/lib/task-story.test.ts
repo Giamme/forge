@@ -68,7 +68,7 @@ describe('the tries of a task', () => {
     const one = (over: Partial<Task>, ...steps: Task['executions']) => triesOf(task({ trail: [trail(1, null)], executions: steps, ...over }), NOW)[0]
     expect(one({ status: 'RUNNING' }, step('dwarf', 1, 90, { state: 'running', ended: null }))).toMatchObject({ lamp: 'amber', words: 'is at work', time: 90 })
     expect(one({ status: 'RUNNING' }, step('dwarf', 1, 90), step('qa', 1, 20, { state: 'running', ended: null })).words).toBe('is in review')
-    expect(one({ status: 'INFRA' }, step('dwarf', 1, 90, { infra_class: 'usage_limit', exit_code: 1 }))).toMatchObject({ lamp: 'hollow-amber', words: 'stopped by the provider' })
+    expect(one({ status: 'INFRA' }, step('dwarf', 1, 90, { infra_class: 'usage_limit', exit_code: 1 }))).toMatchObject({ lamp: 'hollow-amber', words: 'was stopped by the provider' })
     expect(one({ status: 'NEEDS_INPUT' }, step('dwarf', 1, 90))).toMatchObject({ lamp: 'hollow-red', words: 'asked a question' })
     expect(one({ status: 'INTERRUPTED' }, step('dwarf', 1, 90, { state: 'orphaned', ended: null, exit_code: null })).words).toBe('was cut off')
   })

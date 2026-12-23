@@ -114,24 +114,24 @@ const visible = () => rows().filter((row) => !row.hidden)
 describe('Conversation', () => {
   it('reads the task at work while none is picked, and goes to another by its Task field', async () => {
     const h = await panel(null)
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'tests: Try 2, at work' })).toBeInTheDocument()
     const field = screen.getByRole('combobox', { name: 'Task' })
     expect(field).toHaveValue('tests')
     await userEvent.selectOptions(field, 'token-model')
-    expect(await screen.findByRole('heading', { name: 'token-model · dwarf' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /^token-model: / })).toBeInTheDocument()
     expect(h.store.selection.get().task).toBe('token-model')
   })
 
   it("picks the task with a step of it chosen, so the step stays", async () => {
     const h = await panel(null)
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Step' }), 'tests-qa-1')
-    expect(await screen.findByRole('heading', { name: 'tests · reviewer' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'tests: Review of try 1, asks for changes' })).toBeInTheDocument()
     expect(h.store.selection.get().task).toBe('tests')
   })
 
   it("shows each thing the step at work said and did, its thinking folded, its edits' files", async () => {
     const h = await panel('tests')
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'tests: Try 2, at work' })).toBeInTheDocument()
     await shows('The expired-token case asserted 200. Changing it to 401.')
     expect(rows().map((row) => row.dataset.kind)).toEqual(['prompt', 'reasoning', 'message', 'edit', 'command', 'steer', 'command', 'tool', 'message', 'result'])
     expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Task', 'Thinking', 'Said', 'Edit', 'Ran', 'You', 'Ran', 'Tool', 'Said', 'Answer'])
@@ -244,7 +244,7 @@ describe('Conversation', () => {
     const h = await panel('tests')
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Step' }), 'tests-qa-1')
     expect(await shows('The expired-token test asserts 200, not 401.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'tests · reviewer' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'tests: Review of try 1, asks for changes' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull()
     expect(h.store.selection.getConvo()).toMatchObject({ run: 'k1', task: 'tests', execution: 'tests-qa-1', event: null })
     // Picking another task forgets the step picked: that task's step at work shows.
@@ -295,9 +295,9 @@ describe('Conversation', () => {
     await waitFor(() => expect(document.activeElement).toBe(rows()[2]))
     expect(rows()[2].querySelector('details')!.open).toBe(true)
     await waitFor(() => expect(h.store.selection.getConvo()).toMatchObject({ execution: 'tests-qa-1', event: null }))
-    // A step's Conversation link in the inspector opens that step.
-    await userEvent.click(screen.getByRole('button', { name: "Conversation of attempt 2's dwarf" }))
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+    // A step in the Inspector opens its conversation.
+    await userEvent.click(within(screen.getByRole('list', { name: 'Steps of try 2' })).getByRole('button', { name: /^Dwarf/ }))
+    expect(await screen.findByRole('heading', { name: 'tests: Try 2, at work' })).toBeInTheDocument()
   })
 
   it('says when nothing is logged yet, and when no dwarf has started', async () => {

@@ -11,7 +11,7 @@ export interface Bar {
   kind: BarKind
   start: number // epoch seconds
   end: number
-  words: string // what it is: "attempt 2, review by sol:high, failed"
+  words: string // what it is: "try 2, review by sol:high, failed"
 }
 
 export interface Lane {
@@ -54,7 +54,7 @@ function taskLane(task: Task, run: RunDetail, now: number, at: number | null): L
     barOf(
       step,
       kindOf(step),
-      [step.attempt ? `attempt ${step.attempt}` : null, `${ROLE[step.role]}${step.model?.spec ? ` by ${step.model.spec}` : ''}`].filter(Boolean).join(', '),
+      [step.attempt ? `try ${step.attempt}` : null, `${ROLE[step.role]}${step.model?.spec ? ` by ${step.model.spec}` : ''}`].filter(Boolean).join(', '),
       now,
       at,
     ),

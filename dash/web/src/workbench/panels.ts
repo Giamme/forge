@@ -454,7 +454,7 @@ export const PANELS = [
     icon: 'target',
     role: 'detail',
     needsRun: true,
-    summary: 'The run you picked: its tasks, attempts, findings and time.',
+    summary: 'The run you picked: its tasks, tries, findings and time.',
     load: () => import('@/panels/selected-run'),
   }),
   panel({
@@ -526,7 +526,7 @@ export const PANELS = [
     icon: 'inspect',
     role: 'detail',
     needsRun: true,
-    summary: 'The selected task or run: every attempt, model, timing, finding and prompt.',
+    summary: 'The selected task or run: every try, model, time, finding and prompt.',
     load: () => import('@/panels/inspector'),
   }),
   panel({

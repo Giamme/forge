@@ -62,7 +62,7 @@ export interface Try {
 // ENDED is what a try came to that no review judged, as forge wrote it down when the try ended.
 const ENDED: Record<string, { lamp: LampState; words: string }> = {
   NEEDS_INPUT: { lamp: 'off', words: 'asked a question' },
-  INFRA: { lamp: 'hollow-amber', words: 'stopped by the provider' },
+  INFRA: { lamp: 'hollow-amber', words: 'was stopped by the provider' },
   INTERRUPTED: { lamp: 'hollow-amber', words: 'was cut off' },
   TIMEOUT: { lamp: 'red', words: 'ran out of time' },
   ERROR: { lamp: 'red', words: 'stopped with an error' },
