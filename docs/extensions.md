@@ -96,12 +96,23 @@ A mistake in a module keeps the whole page from running. The page then says so i
 file and the line, such as `main.js:11: SyntaxError: Unexpected token '='`, or `nots.js, which main.js
 imports, is not there`, and **Try again** loads it once more. So does a page that stays empty after an
 error. The same words are printed by `dev` as they come, and stand under **Problems** in Extensions,
-Manage, with every other script error and every call that the app refused, until the files change. A tool
+Manage, with every other script error and every call that the app refused, until the files change. So does
+what goes wrong in a listener, a piece or a tool; what a tool throws on purpose is its answer to the AI. A tool
 whose background page did not start answers with them too, and `ext tools` marks it.
 
 A page that only loses a file on the way is loaded again by the app: a browser drops what it asks for while
 the computer's network changes, as when a laptop wakes. So keep what a page does as it starts such that it
 can start twice.
+
+A page that does not answer for two minutes has stopped: a loop in it never ends, or the browser closed it
+because the memory ran out. A panel says so, with a key that loads it again, and a background page comes
+back by itself, up to three times in an hour and not while you write it, so that it can wait at a breakpoint.
+All pages of an extension share one process: a loop in one holds up the others, and work that takes long
+belongs in a worker (`forge.worker`, with the capability `workers`).
+
+In Chrome, Edge and their kin each extension has a process of its own, so that no other suffers from it. For that
+its pages come from an address of their own, `http://x-<id>-<16 characters>.localhost:<port>/ext/…`, and in other
+browsers from the app's. Name your files by relative addresses (`./view/list.js`), which hold at both.
 
 `forge dash ext check --live PATH` loads every page of the extension in the running app, out of sight,
 and exits with 5 when one met a problem.
@@ -1265,6 +1276,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `theme.changed` | none | The theme again, after the user changed it or the system went dark or light |
 | `visible.changed` | none | The panel was shown or hidden: {visible} |
 | `focus.entered` | none | Tab brought the focus into the frame: {from: 'start' \| 'end'}; the kit puts it on the page's first or last control |
+| `press.passed` | none | The browser gave the app a press that was in the frame, or its way down, as it may while another frame comes or changes its size: {type, button, times, x, y, ctrl, alt, shift, meta}, type mousedown, click, dblclick or contextmenu, x and y as shares of its width and height. The kit does the press there |
 | `runs.changed` | runs | The run list, or the run followed: {runs} or {run, detail} |
 | `project.changed` | runs | The picked project, as project.get answers it |
 | `selection.changed` | runs | The picked run and task |
@@ -1387,6 +1399,7 @@ What a page sends, what it keeps, and how many calls wait at once. What the app 
 | Limit | Value |
 |---|---|
 | calls | 8 calls at once per extension |
+| depth | parameters nest 200 levels deep |
 | message | 1 MB |
 | state | 64 KB |
 | storage | 5 MB |

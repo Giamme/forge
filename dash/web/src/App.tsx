@@ -27,6 +27,7 @@ import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
 import { AppGone } from '@/workbench/AppGone'
+import { AppUpdated } from '@/workbench/AppUpdated'
 import { AppBoundary } from '@/workbench/AppStopped'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
@@ -108,6 +109,7 @@ function Desk() {
       <LoadedDesk layouts={layouts} />
       <QuitDialog />
       <AppGone connection={connection} />
+      <AppUpdated />
     </>
   )
 }

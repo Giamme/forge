@@ -1,7 +1,9 @@
-// The Available models list: what the filters keep, how rows group by family, and what a row says.
-import { describe, expect, it } from 'vitest'
+// The Available models list: what the filters keep, how rows group by family, and what a row says; and how forge is
+// asked for the models.
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SCAN } from '@/test/models'
-import { byFamily, DEFAULT_FILTER, filterCatalog, noteOf, scannedAgo, sourceOf } from './model-scan'
+import { byFamily, DEFAULT_FILTER, filterCatalog, forgetSharedScan, noteOf, scannedAgo, sourceOf, useModels } from './model-scan'
 
 const rows = SCAN.catalog ?? []
 const keys = (list: { key: string }[]) => list.map((r) => r.key)
@@ -41,5 +43,35 @@ describe('the available models', () => {
   it('says when the harnesses were asked', () => {
     expect(scannedAgo(null)).toBeNull()
     expect(scannedAgo('2026-12-18T20:00:00Z', Date.parse('2026-12-18T20:05:00Z'))).toBe('5 min ago')
+  })
+})
+
+describe('asking forge for the models', () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    forgetSharedScan()
+  })
+
+  it('is one question at a time, whatever panels come and go', async () => {
+    const answers: ((scan: typeof SCAN) => void)[] = []
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => answers.push((scan) => resolve(Response.json(scan)))))
+    vi.stubGlobal('fetch', fetch)
+    for (let i = 0; i < 5; i++) renderHook(() => useModels()).unmount()
+    const one = renderHook(() => useModels())
+    const two = renderHook(() => useModels())
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await new Promise((resolve) => setTimeout(resolve, 5)) // a person's press comes later
+    act(() => one.result.current.again()) // Try again: what was asked for before will not do
+    act(() => one.result.current.again())
+    expect(fetch).toHaveBeenCalledTimes(1)
+    answers[0]!(SCAN)
+    await waitFor(() => expect(two.result.current.scan).toEqual(SCAN))
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+    const newer = { ...SCAN, scanned_at: '2026-12-19T20:00:00Z' }
+    answers[1]!(newer)
+    await waitFor(() => expect(two.result.current.scan).toEqual(newer))
+    expect(one.result.current.scan).toEqual(newer)
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

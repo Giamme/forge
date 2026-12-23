@@ -556,6 +556,59 @@ func TestAFilesBytesAreWrittenAsTheyAre(t *testing.T) {
 	}
 }
 
+// stuck is a file that cannot be read to its end.
+type stuck struct{}
+
+func (stuck) Read([]byte) (int, error) {
+	return 0, &fs.PathError{Op: "read", Path: "/home/ana/hidden", Err: errors.New("it is locked")}
+}
+
+func TestAFileThatCannotBeWrittenIsNamedWithTheReason(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	put(t, filepath.Join(l.project, "design", "a.md"), "as it was")
+	_, err := l.m.PutFile(e.Key, l.project, "design", "a.md", stuck{}, false, false)
+	if err == nil || err.Message != "a.md could not be written: it is locked" {
+		t.Fatalf("%v", err)
+	}
+	if data, _ := os.ReadFile(filepath.Join(l.project, "design", "a.md")); string(data) != "as it was" {
+		t.Fatalf("it says %q", data)
+	}
+	left, _ := os.ReadDir(filepath.Join(l.project, "design"))
+	if len(left) != 1 {
+		t.Fatalf("beside it are %v", left)
+	}
+	_, cerr := l.call(e.Key, "files.write", `{"folder": "design", "path": "a.md/b.md", "text": "x"}`)
+	if cerr == nil || !strings.HasPrefix(cerr.Message, "the folder of a.md/b.md could not be made: ") || strings.Contains(cerr.Message, l.project) {
+		t.Fatalf("%v", cerr)
+	}
+}
+
+func TestAWriteLeavesWhoMayReadAndRunAFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a file has no such mode there")
+	}
+	l := newLab(t, nil)
+	e := l.on("filing", filing, "index.html")
+	for name, mode := range map[string]fs.FileMode{"private.md": 0o600, "tool.js": 0o755, "new.md": 0} {
+		path := filepath.Join(l.project, "design", name)
+		if mode != 0 {
+			put(t, path, "x")
+			if err := os.Chmod(path, mode); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			mode = 0o644
+		}
+		if _, err := l.call(e.Key, "files.write", `{"folder": "design", "path": "`+name+`", "text": "y"}`); err != nil {
+			t.Fatal(err)
+		}
+		if info, err := os.Stat(path); err != nil || info.Mode().Perm() != mode {
+			t.Errorf("%s: %v %v", name, info.Mode(), err)
+		}
+	}
+}
+
 // A live tool's call is for the project the AI works in: its files are served under that project's id,
 // and the picked project stays what the panels show.
 func TestAToolsCallKeepsThePickedProject(t *testing.T) {

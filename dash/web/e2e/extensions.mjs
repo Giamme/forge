@@ -29,10 +29,10 @@ import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
+import { astray, drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steadyHands, still } from './hands.mjs'
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
-import { lostOnTheWay } from './lost.mjs'
+import { apart, lostOnTheWay } from './lost.mjs'
 import { model, modelAgain, modelLocked } from './model.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
@@ -180,7 +180,7 @@ const proxy = createServer((socket) => {
 await new Promise((resolve) => proxy.listen(0, '127.0.0.1', resolve))
 const browser = await chromium.launch({
   ...(process.env.FORGE_DASH_E2E_CHROME ? { executablePath: process.env.FORGE_DASH_E2E_CHROME } : { channel: 'chrome' }),
-  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost' },
+  proxy: { server: `http://127.0.0.1:${proxy.address().port}`, bypass: '127.0.0.1,localhost,*.localhost' },
 })
 standsStill = async () => {
   fail('no step for three minutes: the pass stands still')
@@ -203,10 +203,9 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  // The draft of an extension is removed below right after a save, which loads its page again: when both meet, the last
-  // thing that page hears is that its extension is not on.
-  const removed = (error) => /ForgeError: the extension is not on/.test(String(error)) && /\/ext\/build-board\//.test(error.stack ?? '')
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || removed(error) || errors.push(`page error: ${error.stack || error}`))
+  // Not counted: what the pass throws itself, and the answer to a page that calls just as its extension is taken away.
+  const expected = /Error: (e2e: |the extension is not on$)/
+  page.on('pageerror', (error) => expected.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -987,6 +986,15 @@ try {
   await put('theme', 'dark')
   await page.keyboard.press('Escape')
   await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+  // A press that Chrome gave to the app (workbench/stray-press.ts) is done in the page all the same.
+  for (const split of [false, true]) {
+    const what = split ? 'a press whose way down went to the app and whose way up came to the page' : 'a press in a page that went to the app'
+    await astray(page, page.locator('iframe[title="Kit gallery, Starter"]'), 'fd-color > .fd-chip', split)
+    const done = await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).then(() => true, () => false)
+    if (!done) fail(`${what} did nothing`)
+    else step(`${what} is done at its place`)
+    await galleryFrame.evaluate(() => document.querySelector('.fd-picker')?.close())
+  }
   await galleryFrame.click('h1')
   await page.keyboard.press('Control+KeyK')
   const paletteOpen = await page.waitForSelector('[role=dialog][aria-label="Search or run a command"]', { timeout: 5_000 }).then(() => true, () => false)
@@ -1329,6 +1337,12 @@ try {
   if (layoutBefore) await page.evaluate((a) => (window.location.hash = a), layoutBefore)
 
   for (const error of errors) fail(error)
+
+  // Its page never ends its work: that is its own trouble, and it is over once it is turned off.
+  await page.evaluate((to) => (window.location.hash = to), '#/extensions/hostile/probe')
+  const looping = await (await page.waitForSelector('iframe[data-slot=extension-frame][data-extension=hostile]')).contentFrame()
+  await looping.waitForFunction(() => window.probe?.hello, null, { timeout: 30_000 })
+  await apart(page, looping, { step, fail })
 
   // Turned off in the Extensions panel, its address answers nothing; removed there, it is gone.
   const frameAddress = origin + hostile.frame + 'index.html'

@@ -71,7 +71,13 @@ func TestACommandIsShownThenRunOnConfirm(t *testing.T) {
 	var list struct {
 		Commands []command.Entry `json:"commands"`
 	}
-	f.json(t, "GET", "/app/commands", nil, 200, &list)
+	for {
+		f.json(t, "GET", "/app/commands", nil, 200, &list)
+		if len(list.Commands) > 0 || !time.Now().Before(deadline) {
+			break
+		}
+		time.Sleep(20 * time.Millisecond) // the log has it a moment after the command says that it is done
+	}
 	if len(list.Commands) != 1 || list.Commands[0].Line != prepared.Line || list.Commands[0].State != command.Done {
 		t.Errorf("the command log %+v", list.Commands)
 	}

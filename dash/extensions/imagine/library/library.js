@@ -17,6 +17,23 @@ const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'
 
 export const refOf = (drawing, picture) => `${drawing.id}-${picture.n}`
 
+// isDrawing says whether something in the library has what every page asks of a drawing.
+const isDrawing = (one) => [one?.id, one?.words, one?.at].every((said) => typeof said === 'string') && Array.isArray(one.pictures) && one.pictures.every((picture) => picture?.n > 0 && typeof picture.path === 'string')
+const isDeletion = (one) => Array.isArray(one?.pieces)
+
+// saidIn is what the library's text says, and left whether some of it does not read.
+function saidIn(text) {
+  let said = null
+  try {
+    said = JSON.parse(text)
+  } catch {
+    // It ends in the middle, or was never one.
+  }
+  const { drawings = [], gone = [], pace = {} } = said ?? {}
+  const own = { drawings: [drawings].flat().filter(isDrawing), gone: [gone].flat().filter(isDeletion), pace: typeof pace === 'object' && pace ? pace : {} }
+  return { ...own, left: !said || own.drawings.length !== drawings.length || own.gone.length !== gone.length }
+}
+
 const fresh = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (n) => LETTERS[n % LETTERS.length]).join('')
 
 export class Library {
@@ -26,13 +43,14 @@ export class Library {
     this.busy = Promise.resolve()
   }
 
-  took({ drawings = [], gone = [], pace = {} }) {
-    Object.assign(this, { drawings, gone, pace })
+  // left says that some of the library does not read, or none of it.
+  took({ drawings = [], gone = [], pace = {}, left = false }) {
+    Object.assign(this, { drawings, gone, pace, left })
   }
 
   async load() {
     try {
-      this.took(JSON.parse((await this.bridge.files.read({ folder: OWN, path: FILE })).text))
+      this.took(saidIn((await this.bridge.files.read({ folder: OWN, path: FILE })).text))
     } catch (error) {
       if (error.kind !== 'unavailable') throw error
       this.took({}) // nothing was made yet
@@ -44,6 +62,9 @@ export class Library {
   change(work) {
     const run = this.busy.then(async () => {
       await this.load()
+      // What does not read stays beside the library that takes its place: the pictures it tells of are there still.
+      if (this.left) await this.bridge.files.move({ folder: OWN, path: FILE, to: `library-${Date.now()}.json` })
+      this.left = false
       const answer = await work(this)
       const { drawings, gone, pace } = this
       await this.bridge.files.write({ folder: OWN, path: FILE, text: JSON.stringify({ drawings, gone, pace }) })

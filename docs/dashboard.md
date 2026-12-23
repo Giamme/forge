@@ -86,6 +86,10 @@ mode (read-only or not) or reads another forge checkout; `stop` ends it. Either 
 terminals end with it, so when some are open the command names them and asks first. With no terminal
 to ask on it leaves the app running and exits 6; `--force` ends them without asking.
 
+A window that was open while forge was updated goes on with the version it has, and says so: **Load it
+again** in its notice, or **Updated, load again** in its status bar, brings the new one. It never does
+so by itself, as what you were at would go.
+
 An app that runs and does not answer (it hangs, or the computer is too busy) is not taken for one that
 is gone: `open` and `stop` wait 10 seconds for it, then ask whether to end it, as it cannot say which
 terminals are open in it. `status` says so too.
@@ -718,8 +722,8 @@ walks an agent through it: copy that folder into your harness's skills folder (f
 
 ## Privacy
 
-The app listens on `127.0.0.1` only, and its page loads nothing from another host. It has no
-account and sends no telemetry. What leaves your machine:
+The app listens on this computer's own addresses only (`127.0.0.1` and `::1`), and its page loads nothing
+from another host. It has no account and sends no telemetry. What leaves your machine:
 
 - **The harness checks**, once a day unless you turn them off: a harness's package name, to the npm
   registry (`registry.npmjs.org`), Homebrew's API (`formulae.brew.sh`) or GitHub's API

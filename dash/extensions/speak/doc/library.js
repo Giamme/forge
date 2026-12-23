@@ -1,5 +1,6 @@
 // library.js: what a project has to say: its scripts, in the folder "voice", its way to say some words, and the sounds and
 // the documents that are among its files.
+import { diff } from '../~kit/patch.js'
 import { read, write } from './script.js'
 
 export const FOLDER = 'voice'
@@ -24,6 +25,21 @@ export const free = (path, taken) => {
   }
 }
 
+// listOf is what words.json holds: what is written -> how it is said. Anything else in it is somebody's still: nothing is
+// written over that.
+function listOf(text) {
+  let list = null
+  try {
+    list = JSON.parse(text.trim() || '{}')
+  } catch {
+    // It is no list then, which is told below.
+  }
+  if (list && typeof list === 'object' && !Array.isArray(list)) return list
+  throw Object.assign(new Error(`${FOLDER}/${WORDS} does not read as a list of words and how they are said. Put the file right, or delete it.`), { kind: 'unread' })
+}
+
+const saidIn = (list) => Object.fromEntries(Object.entries(list).filter(([word, said]) => word.trim() && typeof said === 'string' && said.trim()))
+
 const AT_ONCE = 5000 // ms between two files that were made in one go
 
 // latest has the newest files first. Those of a folder that were made in one go, one for each line, stay in their order.
@@ -46,12 +62,13 @@ export class Library {
     this.sounds = [] // {path, name, size, modified, href}, too
     this.docs = [] // {path, name, size, modified}: the texts that somebody may want to listen to, which are no scripts
     this.words = {} // what is written -> how it is said
+    this.unread = null // what is wrong with the file of those, while it does not read
     this.known = new Map() // path -> {modified, size, script}: a script is read again only when it changed
   }
 
   async load() {
-    const [scripts, sounds, words, docs] = await Promise.all([this.list(), this.listSounds(), this.readWords(), this.reads ? this.listDocs() : []])
-    Object.assign(this, { scripts, sounds, words, docs })
+    const [scripts, sounds, said, docs] = await Promise.all([this.list(), this.listSounds(), this.readWords(), this.reads ? this.listDocs() : []])
+    Object.assign(this, { scripts, sounds, docs, ...said })
   }
 
   async list() {
@@ -84,10 +101,10 @@ export class Library {
 
   async readWords() {
     try {
-      const all = JSON.parse((await this.bridge.files.read(inFolder(WORDS))).text)
-      return Object.fromEntries(Object.entries(all).filter(([word, said]) => word.trim() && typeof said === 'string' && said.trim()))
+      return { words: saidIn(listOf((await this.bridge.files.read(inFolder(WORDS))).text)), unread: null }
     } catch (error) {
-      if (error.kind === 'unavailable' || error instanceof SyntaxError) return {}
+      if (error.kind === 'unavailable') return { words: {}, unread: null }
+      if (error.kind === 'unread') return { words: {}, unread: error.message }
       throw error
     }
   }
@@ -101,17 +118,20 @@ export class Library {
     const [[first, how], ...more] = Object.entries(changes)
     const title = more.length ? `Say ${more.length + 1} words another way` : how === null ? `Say “${first}” as it is written` : `Say “${first}” as “${how}”`
     return steps.run({ title, by }, async (work) => {
-      const there = await work.read(WORDS)
-      const all = there === null ? {} : JSON.parse(there || '{}')
-      for (const [word, now] of Object.entries(changes)) {
-        if (now === null) delete all[word]
-        else all[word] = now
-      }
-      const sorted = Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b)))
-      const text = `${JSON.stringify(sorted, null, 2)}\n`
-      if (there === null) await work.create(WORDS, text)
-      else await work.write(WORDS, text)
-      this.words = sorted
+      let list
+      // Where somebody else writes in the file at the same moment, it is done again on what they left.
+      const { was, text } = await work.turn(WORDS, (there) => {
+        const all = there === null ? {} : listOf(there)
+        for (const [word, now] of Object.entries(changes)) {
+          if (now === null) delete all[word]
+          else all[word] = now
+        }
+        list = Object.fromEntries(Object.entries(all).sort(([a], [b]) => a.localeCompare(b)))
+        return `${JSON.stringify(list, null, 2)}\n`
+      })
+      if (was === null) work.notes.push({ path: WORDS, made: true, trash: null })
+      else if (text !== was) work.notes.push({ path: WORDS, hunks: diff(was, text) })
+      Object.assign(this, { words: saidIn(list), unread: null })
     })
   }
 

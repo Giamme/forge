@@ -82,6 +82,7 @@
     say(message, (place.startsWith('~') && ownPlace(error)) || place, error instanceof SyntaxError)
   }, true)
   window.addEventListener('unhandledrejection', ({ reason }) => {
+    if (reason?.kind === 'cancelled') return // the person said no: nothing is wrong with the page
     say(`a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}`, ownPlace(reason))
   })
 }
