@@ -289,7 +289,7 @@ kbd {
   padding: 4px;
 }
 #float .threed {
-  font: 600 11.5px / 1 var(--fd-font-sans);
+  font: 600 11.5px / normal var(--fd-font-sans);
   letter-spacing: 0.01em;
 }
 #float .split {
@@ -303,7 +303,7 @@ kbd {
   bottom: calc(14px + var(--under));
   left: calc(12px + var(--over-left, 0px));
   z-index: 2;
-  max-width: calc(50% - 172px);
+  max-width: calc(50% - 196px); /* half of the tools beside it, and the gaps */
   pointer-events: none;
 }
 #legend > ul {
@@ -394,7 +394,7 @@ kbd {
 }
 /* In 3D there are two keys more beside it. */
 :where(#middle:has(.threed[aria-pressed="true"])) #legend {
-  max-width: calc(50% - 202px);
+  max-width: calc(50% - 226px);
 }
 /* On a narrow page the foot of the map is for the tools. */
 #middle {
@@ -593,7 +593,7 @@ kbd {
 }
 #code > header > b {
   color: var(--fd-ink-strong);
-  font: 600 12.5px / 1 var(--fd-font-sans);
+  font: 600 12.5px / normal var(--fd-font-sans);
   white-space: nowrap;
 }
 #code > header > b > i {
@@ -709,7 +709,7 @@ kbd {
   border-radius: var(--fd-radius-small);
   background: transparent;
   color: var(--fd-ink-2);
-  font: 13px / 1 var(--fd-font-sans);
+  font: 13px / normal var(--fd-font-sans);
   cursor: pointer;
 }
 .switch:hover {
@@ -1404,7 +1404,7 @@ button.line:hover {
   border: 1px solid var(--fd-rule-2);
   border-radius: 50%;
   color: var(--fd-ink-2);
-  font: 600 11px / 1 var(--fd-font-sans);
+  font: 600 11px / normal var(--fd-font-sans);
   font-style: normal;
 }
 .step > :not(i) {
@@ -1869,7 +1869,7 @@ button.where:hover {
   border: 0;
   background: none;
   color: var(--fd-muted);
-  font: 11.5px / 1 var(--fd-font-mono);
+  font: 11.5px / normal var(--fd-font-mono);
   text-align: right;
   cursor: pointer;
 }
@@ -1975,7 +1975,7 @@ button.where:hover {
   flex: none;
   width: 14px;
   color: var(--fd-muted);
-  font: 11.5px / 1 var(--fd-font-mono);
+  font: 11.5px / normal var(--fd-font-mono);
   content: counter(layer);
 }
 .layers .plain {
