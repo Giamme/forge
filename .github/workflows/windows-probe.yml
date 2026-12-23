@@ -42,4 +42,5 @@ jobs:
         run: go build -trimpath -o bin/forge-dash.exe .
       - name: The probe
         working-directory: dash/web
-        run: PICTURES=1 node e2e/paste-probe.mjs 2>&1 | grep -v ": blocked\|: open$" || true
+        run: |
+          PICTURES=1 node e2e/paste-probe.mjs 2>&1 | grep -v ": blocked\|: open$" || true
