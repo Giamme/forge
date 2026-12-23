@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { diffDetail, diffFile } from '@/test/diffs'
 import { execution, runDetail, task } from '@/test/runs'
-import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, placeOf, reviewWords, whereOf } from './diff'
+import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, oddOf, oddWords, placeOf, reviewWords, whereOf } from './diff'
 import { problemsOf } from './shape'
 
 describe('diffModel', () => {
@@ -78,6 +78,40 @@ describe('diffModel', () => {
     expect(fileWords(diffFile({ ...bare, mode: ['100644', '120000'] }))).toBe('mode 100644 to 120000')
   })
 
+  it('says what its lines do not say of themselves', () => {
+    expect(fileWords(diffFile({ status: 'added', old: null, type: 'link' }))).toBe('new link, its line is where it leads')
+    expect(fileWords(diffFile({ status: 'deleted', new: null, type: 'link' }))).toBe('deleted link')
+    expect(fileWords(diffFile({ type: 'submodule' }))).toBe('submodule, its line is the commit it stands at')
+    expect(fileWords(diffFile({ status: 'added', old: null, type: 'program' }))).toBe('new file, executable')
+    expect(fileWords(diffFile({ type: 'program' }))).toBe('') // it was one before
+    expect(fileWords(diffFile({ type: 'program', mode: ['100644', '100755'] }))).toBe('made executable')
+    expect(fileWords(diffFile({ ends: { now: 'crlf', only: true } }))).toBe('only the ends of its lines changed: CR LF now, as on Windows')
+    expect(fileWords(diffFile({ ends: { now: 'lf', only: false } }))).toBe('its lines end in LF now, not CR LF as on Windows')
+  })
+
+  it('finds the letters of a file that do not show or look like others, in what stays of it or is new', () => {
+    const of = (lines: string[], over = {}) => oddOf(diffFile({ hunks: [{ old_start: 1, old_lines: 9, new_start: 1, new_lines: 9, section: null, lines }], ...over }))
+    expect(of([' a', '-b\u200b', '+c'])).toBeNull() // one that goes
+    expect(of([' \ufeffimport a', '+b'])).toBeNull() // the mark that begins many a file
+    expect(of(['-\ufeffimport a', '+\ufeffimport b'])).toBeNull()
+    expect(of([' a', '+\ufeffimport a'])).toEqual({ hidden: ['U+FEFF'], alike: false })
+    expect(of([' a\u200b', '+\u202eb\u202e', '+const p\u0430y = 1'])).toEqual({ hidden: ['U+200B', 'U+202E'], alike: true })
+    expect(of([' a'], { new: 'src/p\u0430y\u202egnp.sh' })).toEqual({ hidden: ['U+202E'], alike: true })
+    expect(oddWords({ hidden: ['U+202E'], alike: false })).toEqual([expect.stringMatching(/^Some letters in it do not show, or turn the words around them: U\+202E\. A line can do other than it says/)])
+    expect(oddWords({ hidden: ['U+202E', 'U+200B'], alike: true })).toEqual([expect.stringContaining('them: U+202E and U+200B. A'), expect.stringMatching(/^Some letters in it are of another alphabet/)])
+    expect(oddWords({ hidden: ['1', '2', '3', '4', '5'], alike: false })[0]).toContain('them: 1, 2, 3 and 2 more. A')
+  })
+
+  it('says so under the file, also when it is folded', () => {
+    const detail = diffDetail({ findings: [] })
+    detail.files[1].hunks[0].lines[1] = '+    tasks = read(\u2066fixture\u2069)'
+    const kinds = (folded?: Set<number>) => diffModel(detail, folded).rows.filter((row) => row.file === 1).map((row) => row.kind)
+    expect(diffModel(detail).odd).toEqual([1])
+    expect(kinds()).toEqual(['file', 'odd', 'line', 'line', 'line'])
+    expect(kinds(new Set([1]))).toEqual(['file', 'odd', 'folded'])
+    expect(diffModel(diffDetail()).odd).toEqual([])
+  })
+
   it('puts the files of one folder together, and each finding stays on its file', () => {
     const at = (path: string) => diffFile({ old: path, new: path })
     const detail = diffDetail({ files: ['README.md', 'src/a.py', 'src/data/x.json', 'src/z.py'].map(at) })
@@ -101,6 +135,9 @@ describe('diffModel', () => {
     expect([...foldedFiles(detail, { 'ui/z.json': false, 'ui/reader.py': true })]).toEqual([0])
     detail.findings[0].pin!.file = 2
     expect([...foldedFiles(detail, {})]).toEqual([])
+    // One of which only the ends of the lines changed has nothing to read, however short it is.
+    detail.files.push(diffFile({ new: 'ui/ends.py', ends: { now: 'lf', only: true } }), diffFile({ new: 'ui/more.py', ends: { now: 'lf', only: false } }))
+    expect([...foldedFiles(detail, {})]).toEqual([3])
     const rows = diffModel(diffDetail(), new Set([0])).rows.map((row) => (row.kind === 'finding' ? row.finding.id : row.kind === 'folded' ? `${row.lines} lines` : row.kind))
     expect(rows).toEqual(['qa-2:2', 'file', 'qa-2:1', 'qa-2:0', '9 lines', 'file', 'line', 'line', 'qa-2:3', 'line'])
   })

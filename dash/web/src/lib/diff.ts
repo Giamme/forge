@@ -3,6 +3,7 @@
 // findings forge-ui pinned to the file and line they name. Here: the answer's shape, its endpoints, which source an endpoint
 // names, and the rows the Diff panel draws, each finding after the line it names.
 import type { FinalReviewSummary, RunDetail, Task } from './forge'
+import { named, oddIn } from './hidden'
 import { arr, bool, int, type Infer, literal, nullable, obj, optional, str } from './shape'
 import { taskGroup } from './tasknow'
 import { clock } from './time'
@@ -41,7 +42,9 @@ export const DiffFile = obj('diff file', {
   old: nullable(str),
   new: nullable(str),
   status: str, // modified added deleted renamed copied
+  type: optional(nullable(str)), // link, submodule or program
   mode: optional(nullable(arr(str))), // the file's mode before and now ("100644", "100755"), when that changed
+  ends: optional(nullable(obj('line ends', { now: str, only: bool }))), // how its lines end now (crlf, lf), when that changed
   binary: bool,
   additions: int,
   deletions: int,
@@ -198,18 +201,74 @@ export function pathOf(file: Pick<DiffFile, 'old' | 'new'>): string {
   return file.new ?? file.old ?? ''
 }
 
-const STATUS_WORD: Record<string, string> = { added: 'new file', deleted: 'deleted', renamed: 'renamed', copied: 'copied' }
+const STATUS_WORD: Record<string, string> = { deleted: 'deleted', renamed: 'renamed', copied: 'copied' }
+const NOT_A_FILE: Record<string, string> = { link: 'link', submodule: 'submodule' }
+const ITS_LINE: Record<string, string> = { link: 'its line is where it leads', submodule: 'its line is the commit it stands at' }
 
-// fileWords says what happened to a file besides its lines: "new file, empty", "made executable".
+// fileWords says what happened to a file besides its lines, and what its lines do not say of themselves: "new file,
+// empty", "made executable", "new link, its line is where it leads".
 export function fileWords(file: DiffFile): string {
-  const empty = file.status === 'added' && !file.binary && !file.additions && !file.hunks.length
-  return [STATUS_WORD[file.status], file.binary && 'binary', empty && 'empty', file.mode && modeWords(file.mode)].filter(Boolean).join(', ')
+  const added = file.status === 'added'
+  const type = file.type ?? ''
+  const what = added ? `new ${NOT_A_FILE[type] ?? 'file'}` : [STATUS_WORD[file.status], NOT_A_FILE[type]].filter(Boolean).join(' ')
+  return [
+    what,
+    file.status !== 'deleted' && ITS_LINE[type],
+    added && type === 'program' && 'executable',
+    file.binary && 'binary',
+    added && !file.binary && !file.additions && !file.hunks.length && 'empty',
+    file.mode && modeWords(file.mode),
+    file.ends && endWords(file.ends),
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 function modeWords([before, now]: string[]): string {
   if (before === '100644' && now === '100755') return 'made executable'
   if (before === '100755' && now === '100644') return 'no longer executable'
   return `mode ${before} to ${now}`
+}
+
+function endWords({ now, only }: { now: string; only: boolean }): string {
+  const how = now === 'crlf' ? 'CR LF now, as on Windows' : 'LF now, not CR LF as on Windows'
+  return only ? `only the ends of its lines changed: ${how}` : `its lines end in ${how}`
+}
+
+// OddFile is what of a file is not what it looks like, in what stays of it or is new.
+export interface OddFile {
+  hidden: string[] // the numbers of its letters that do not show, or turn the words around them
+  alike: boolean // it has letters that only look like Latin ones
+}
+
+// oddOf finds what of a file is not what it looks like, in its name and in its lines, or null.
+export function oddOf(file: DiffFile): OddFile | null {
+  const hidden = new Set<string>()
+  let alike = false
+  const look = (text: string, first = false) => {
+    for (const odd of oddIn(text)) {
+      if (odd.alike) alike = true
+      else if (!first || odd.from || odd.name !== 'U+FEFF') hidden.add(odd.name) // that one begins many a file
+    }
+  }
+  look(pathOf(file))
+  for (const hunk of file.hunks) {
+    let line = hunk.new_start
+    for (const raw of hunk.lines) {
+      if (raw.startsWith('-') || raw.startsWith('\\')) continue
+      look(raw.slice(1), line === 1)
+      line += 1
+    }
+  }
+  return hidden.size || alike ? { hidden: [...hidden], alike } : null
+}
+
+// oddWords says it over the file's lines, each with why it matters.
+export function oddWords({ hidden, alike }: OddFile): string[] {
+  return [
+    hidden.length > 0 && `Some letters in it do not show, or turn the words around them: ${named(hidden)}. A line can do other than it says with them, so they stand here by their numbers.`,
+    alike && 'Some letters in it are of another alphabet and only look like Latin ones. They are underlined here: a name with one of them is not the name it looks like.',
+  ].filter((words) => words !== false)
 }
 
 // sizeOf is how many lines a diff adds and removes.
@@ -255,6 +314,7 @@ export type DiffRow =
   | { kind: 'line'; key: string; file: number; sign: '+' | '-' | ' ' | '\\'; number: number | null; text: string }
   | { kind: 'finding'; key: string; file: number | null; finding: DiffFinding }
   | { kind: 'folded'; key: string; file: number; lines: number }
+  | { kind: 'odd'; key: string; file: number; text: string }
   | { kind: 'note'; key: string; file: number; text: string }
 
 export interface DiffModel {
@@ -264,6 +324,7 @@ export interface DiffModel {
   findingRow: Map<string, number>
   count: number[] // each file's findings
   worst: (DiffFinding['severity'] | null)[] // each file's worst finding
+  odd: number[] // the files with letters that do not show, or that look like others
 }
 
 const RANK = { P0: 0, P1: 1, P2: 2, P3: 3 } as const
@@ -273,11 +334,12 @@ const LONG = 800
 
 const linesOf = (file: DiffFile) => file.hunks.reduce((sum, hunk) => sum + hunk.lines.length, 0)
 
-// foldedFiles are the files to draw without their lines: the ones folded by hand (by their paths), else the long ones,
-// but for one with a finding on it.
+// foldedFiles are the files to draw without their lines: the ones folded by hand (by their paths), else the long ones
+// and those of which only the ends of the lines changed, but for one with a finding on it.
 export function foldedFiles(detail: Pick<DiffDetail, 'files' | 'findings'>, byHand: Record<string, boolean>): Set<number> {
   const found = new Set(detail.findings.map((finding) => finding.pin?.file))
-  return new Set(detail.files.flatMap((file, i) => ((byHand[pathOf(file)] ?? (linesOf(file) > LONG && !found.has(i))) ? [i] : [])))
+  const quiet = (file: DiffFile, i: number) => (linesOf(file) > LONG || file.ends?.only === true) && !found.has(i)
+  return new Set(detail.files.flatMap((file, i) => ((byHand[pathOf(file)] ?? quiet(file, i)) ? [i] : [])))
 }
 
 // cutShort says that a diff is not all here, or null: a file that is cut says so itself.
@@ -294,9 +356,9 @@ function cutNote(file: DiffFile): string {
   return kept < file.additions + file.deletions ? 'The rest of this file is not here: the diff is longer than 20,000 lines.' : 'Its longest lines are cut at 2,000 characters.'
 }
 
-// diffModel lays a diff out as rows: first the findings on no file of it, then each file's header, the
-// findings on that file but outside its changed lines, and its hunks line by line, each pinned finding
-// right after its line. A line's number is its new one, a removed line's its old one. A folded file has its
+// diffModel lays a diff out as rows: first the findings on no file of it, then each file's header, what of it is not
+// what it looks like, the findings on that file but outside its changed lines, and its hunks line by line, each pinned
+// finding right after its line. A line's number is its new one, a removed line's its old one. A folded file has its
 // findings, and how many lines it has.
 export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>, folded: ReadonlySet<number> = new Set()): DiffModel {
   const { files } = detail
@@ -306,6 +368,7 @@ export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>, folded
   const findingRow = new Map<string, number>()
   const count = files.map(() => 0)
   const worst: (DiffFinding['severity'] | null)[] = files.map(() => null)
+  const odd: number[] = []
   const loose: DiffFinding[] = []
   const outside = new Map<number, DiffFinding[]>()
   const at = new Map<string, DiffFinding[]>()
@@ -331,6 +394,11 @@ export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>, folded
   files.forEach((file, i) => {
     fileRow[i] = rows.length
     rows.push({ kind: 'file', key: `file:${i}`, file: i })
+    const strange = oddOf(file)
+    if (strange) {
+      odd.push(i)
+      oddWords(strange).forEach((text, k) => rows.push({ kind: 'odd', key: `odd:${i}:${k}`, file: i, text }))
+    }
     for (const finding of outside.get(i) ?? []) put(finding, i)
     if (folded.has(i)) {
       file.hunks.forEach((hunk, h) => hunk.lines.forEach((_, k) => (at.get(`${i}:${h}:${k}`) ?? []).forEach((finding) => put(finding, i))))
@@ -359,7 +427,7 @@ export function diffModel(detail: Pick<DiffDetail, 'files' | 'findings'>, folded
     })
     if (file.truncated) rows.push({ kind: 'note', key: `cut:${i}`, file: i, text: cutNote(file) })
   })
-  return { rows, fileRow, findings, findingRow, count, worst }
+  return { rows, fileRow, findings, findingRow, count, worst, odd }
 }
 
 // FIRST is a pick of whatever finding comes first, for who does not know the findings.

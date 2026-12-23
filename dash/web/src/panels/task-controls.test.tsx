@@ -73,6 +73,22 @@ describe('Task', () => {
     expect(h.store.history.current().path).toEqual(['runs', 'k1', 'changes'])
   })
 
+  it('offers no changes of a task whose one try changed nothing', async () => {
+    const empty = (attempts: number) =>
+      task({
+        id: 'tests',
+        status: 'FAIL',
+        attempts_total: attempts,
+        stopped: { why: 'empty', said: null },
+        trail: Array.from({ length: attempts }, (_, i) => ({ attempt: i + 1, dwarf: 'sonnet:high', verdict: null, findings: null, worst: null, reason: i ? 'retry' : 'first', executions: [] })),
+      })
+    const { h } = await panel('tests', controlsAnswer({ live: false }), with_(empty(1)))
+    expect(await screen.findByText('It ended without changing anything.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
+    h.send('run:k1', with_(empty(2)))
+    expect(await screen.findByRole('button', { name: 'See its changes' })).toBeInTheDocument()
+  })
+
   it('shows what the last review found, the worst first, each in the diff that review read', async () => {
     const reviews = [review({ findings: [finding('P3', 'the error could name `x`', 'a.py:8'), finding('P1', 'a total can fall below zero', 'a.py:44')] })]
     const { h } = await panel('tests', controlsAnswer(), with_(task({ id: 'tests', status: 'FAIL' })), { reviews })

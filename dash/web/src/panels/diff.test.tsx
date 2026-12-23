@@ -82,6 +82,30 @@ describe('Diff', () => {
     expect(screen.getByRole('heading', { name: 'ui/tests/test_reader.py' }).parentElement).toHaveTextContent('New file')
   })
 
+  it('draws a letter that does not show by its number, underlines one that looks like another, and says which files have some', async () => {
+    const files = diffDetail().files
+    files[0].hunks[0].lines[3] = "+        if (is_admin\u202e \u2066): p\u0430y()"
+    files.push(diffFile({ old: null, new: 'ui/\u202egnp.py', status: 'added', type: 'program', hunks: [] }))
+    await open({ [TASK_DIFF]: diffDetail({ files, findings: [] }) })
+    const diff = await screen.findByRole('region', { name: 'Diff of 3 files' })
+    const line = diff.querySelector('[data-line="40"][data-sign="+"]') as HTMLElement
+    expect(line).toHaveTextContent('added: if (is_adminU+202E U+2066): p\u0430y()')
+    expect(within(line).getByText('U+202E')).toHaveAttribute('title', expect.stringContaining('turns the letters around it'))
+    expect(within(line).getByText('\u0430')).toHaveClass('underline')
+    expect(within(line).getByText('\u0430')).toHaveAttribute('title', 'U+0430, of another alphabet: it only looks like a')
+    const notes = within(diff).getAllByRole('note').map((note) => note.textContent)
+    expect(notes).toEqual([
+      expect.stringMatching(/^Some letters in it do not show, or turn the words around them: U\+202E and U\+2066\./),
+      expect.stringMatching(/^Some letters in it are of another alphabet/),
+      expect.stringContaining('U+202E.'),
+    ])
+    expect(within(diff).getByRole('heading', { name: 'ui/U+202Egnp.py' })).toBeInTheDocument()
+    // Over all of them, which files: one press goes there.
+    expect(within(diff).getByText(/^Letters that do not show, or look like others/)).toHaveTextContent('are in reader.py and <U+202E>gnp.py.')
+    fireEvent.click(within(diff).getByRole('button', { name: '<U+202E>gnp.py' }))
+    expect(currentFile()).toBe('<U+202E>gnp.py, letters that do not show or look like others+4−1')
+  })
+
   it('goes to the next and previous file with n and p, and finding with j and k', async () => {
     await open({ [TASK_DIFF]: diffDetail() })
     await screen.findByRole('region', { name: /^Diff of/ })

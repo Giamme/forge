@@ -204,6 +204,20 @@ describe('Start a run', () => {
     expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands')).toBe(false)
   })
 
+  // What was copied from a page can hold letters that nobody sees. A model reads them.
+  it('names the letters of a goal that do not show, and takes them out', async () => {
+    await panel(<StartRunPanel />)
+    const box = screen.getByRole('textbox', { name: GOAL })
+    await userEvent.click(box)
+    await userEvent.paste('Paginate\u200b the\u202e search')
+    const note = screen.getByText(/do not show/)
+    expect(note.closest('[role=status]')).toHaveTextContent('Some letters in this text do not show: U+200B and U+202E. A model reads them all the same.')
+    await userEvent.click(screen.getByRole('button', { name: 'Take them out' }))
+    expect(box).toHaveValue('Paginate the search')
+    expect(box).toHaveFocus()
+    expect(screen.queryByText(/do not show/)).not.toBeInTheDocument()
+  })
+
   it('keeps the goal and its settings in the settings while they are written', async () => {
     const { h } = await panel(<StartRunPanel />, { values: { 'newrun.draft': { goal: 'Old goal', repo: '/src/shop', parallel: 5 } } })
     expect(screen.getByRole('textbox', { name: GOAL })).toHaveValue('Old goal')

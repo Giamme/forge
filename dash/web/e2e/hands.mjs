@@ -55,18 +55,32 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // one that came right after the page was scrolled by its whole length on a slow computer (macOS CI). times is 2 for a
 // double press.
 //
+// On a busy computer the browser still gives the app a press now and then that was the page's: the pointer was on a row,
+// and of the press only the way up came. So the page also says whether it heard the press, and one it never heard is
+// made again, as a person would. That is told, for the log.
+//
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1) {
-  const on = await until(async () => {
-    await target.hover({ timeout: 500 }).catch(() => {})
-    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
-    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
-    return false
-  })
-  if (!on) throw new Error(`the pointer never came to ${target}`)
-  for (let clickCount = 1; clickCount <= times; clickCount++) {
-    await page.mouse.down({ clickCount })
-    await page.mouse.up({ clickCount })
+  for (let again = 0; again < 3; again++) {
+    const on = await until(async () => {
+      await target.hover({ timeout: 500 }).catch(() => {})
+      if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
+      await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+      return false
+    })
+    if (!on) throw new Error(`the pointer never came to ${target}`)
+    const ears = await target.evaluateHandle((el) => {
+      const heard = { presses: 0 }
+      el.ownerDocument.addEventListener('pointerdown', () => heard.presses++, { capture: true })
+      return heard
+    }, null, { timeout: 500 }).catch(() => null)
+    for (let clickCount = 1; clickCount <= times; clickCount++) {
+      await page.mouse.down({ clickCount })
+      await page.mouse.up({ clickCount })
+    }
+    // A page that went away with the press heard it.
+    if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return
+    console.log(`  note: the browser lost a press on ${target}: pressed again`)
   }
 }
 

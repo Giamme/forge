@@ -1,7 +1,7 @@
 // A chat's parts: the composer (a box that grows as you write, Enter sends, Shift+Enter starts a new line;
 // a picture is pasted, dropped or picked where the chat takes them, a text file too where its words are
 // the message), and the chips in it that pick the repository, the profile and the model to talk with.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Spec } from '@/components/forge/spec'
 import { FolderPicker } from '@/components/folder-picker'
 import { Icon } from '@/components/icons'
@@ -9,9 +9,11 @@ import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { fieldVariants, Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
+import { WordKey } from '@/components/word-key'
 import { MAX_MESSAGE, validSpec } from '@/lib/chats'
 import { repoAt } from '@/lib/folders'
 import { repoName } from '@/lib/forge'
+import { bare, named, unseen } from '@/lib/hidden'
 import { messageBox } from '@/lib/message-boxes'
 import { specWords, useProfiles } from '@/lib/plans'
 import { useRepos } from '@/lib/repos'
@@ -99,6 +101,7 @@ export function Composer({
     return () => observer.disconnect()
   }, [])
   const ready = value.trim() !== '' && value.length <= MAX_MESSAGE && !disabled && !busy
+  const hidden = useMemo(() => unseen(value), [value])
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.nativeEvent.isComposing) return
     event.preventDefault()
@@ -153,6 +156,22 @@ export function Composer({
         onPaste={paste}
         className="max-h-[240px] min-h-0 w-full resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-[14px] leading-[1.45] text-ink outline-none placeholder:text-muted-foreground"
       />
+      {hidden.length > 0 && (
+        <p role="status" className="m-0 flex items-start gap-2 px-3 pb-2 text-body text-warn-ink">
+          <Icon name="eye" size={14} className="mt-[3px] flex-none" />
+          <span>
+            Some letters in this text do not show: {named(hidden)}. A model reads them all the same.{' '}
+            <WordKey
+              onClick={() => {
+                box.current?.focus()
+                onChange(bare(value))
+              }}
+            >
+              Take them out
+            </WordKey>
+          </span>
+        </p>
+      )}
       {/* Keys with names go below the chips where one line has no room for both; the chips break into lines beside the
           round one, which stays in its corner. */}
       <div className={cn('flex min-w-0 items-end gap-1.5 px-2 pb-2', keys && 'flex-wrap justify-end')}>

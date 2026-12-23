@@ -127,11 +127,6 @@ const DOING: Record<string, { text: string; why?: string }> = {
   accept: { text: 'A task is being merged as it is.' },
 }
 
-// startingUp is what a command that this app just started will do, while no process of it shows yet: forge needs a
-// moment before it says that it works on the run.
-const START_TIME = 15 // seconds: one that shows nothing for longer ended before it began
-export const startingUp = (run: Pick<RunDetail, 'at_work' | 'launch'>, now: number) => !run.at_work && !!run.launch && run.launch.ended === null && now - run.launch.at < START_TIME
-
 function asks(run: RunDetail, asking: Task[]): Next {
   const [first] = asking
   const more = asking.length - 1
@@ -226,8 +221,10 @@ function stopped(run: RunDetail, now: number): Next {
     return { ...next, lamp: 'hollow-amber', text, why: joined(left, lifts && lifts > now && `${liftsAt(lifts, now)} A run that goes on waits for it.`) }
   }
   const launch = run.launch
-  if (pending === total && launch && launch.exit !== 0) {
-    return { ...next, lamp: 'red', text: 'The run ended before its first task.', words: lastWord(launch.said) ?? undefined }
+  // forge refused to run it (exit 2 or 3), before or after some of its tasks: its repository was moved, say.
+  const refused = !!launch && /^(run|resume)$/.test(launch.command) && (launch.exit === 2 || launch.exit === 3)
+  if (launch && (refused || (pending === total && launch.exit !== 0))) {
+    return { ...next, lamp: 'red', text: pending === total ? 'The run ended before its first task.' : 'The run could not go on.', words: lastWord(launch.said) ?? undefined }
   }
   const gone = launch && launch.ended === null && 'Its process is gone: the computer went to sleep or restarted, or something ended it.'
   return { ...next, lamp: 'hollow-amber', text: `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
@@ -390,7 +387,6 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (doing) return { lamp: 'amber', ...doing, since: run.at_work?.at, also: [] }
   const asking = run.tasks.filter((task) => ASKS[task.status])
   if (asking.length) return asks(run, asking)
-  if (startingUp(run, now)) return { lamp: 'amber', ...(DOING[run.launch!.command] ?? { text: 'The run starts.' }), also: [] }
   const broken = run.tasks.filter((task) => BROKEN.has(task.status))
   if (broken.length) return broke(run, broken)
   const group = groupStuck(run)

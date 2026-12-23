@@ -5,7 +5,9 @@ import os
 import shlex
 from pathlib import Path
 import tempfile
+import time
 import unittest
+from unittest.mock import patch
 
 from forge_ui import reader, server, transcripts
 import run_fixture as F
@@ -218,6 +220,25 @@ class AtWork(Rows):
         self.assertEqual(working, {'command': 'resume', 'at': 1760602000, 'ended': None, 'exit': None, 'said': None})
         died = self.detail(schedule_dot_holder={'pid': self.GONE, 'command': 'run', 'at': F.T0}, **log)['launch']
         self.assertEqual((died['ended'], died['exit'], died['said']), (None, None, 'forge: 3 tasks'))
+
+    def test_a_command_started_a_moment_ago_is_at_work_before_it_says_so(self):
+        plan = self.base / 'plan'
+        now = int(time.time())
+        rows = [('t1', '-', 'a.py', 'PENDING')]
+        self.assertEqual(self.detail(rows, **{f'run-{now}_dot_log': ''})['at_work'], {'command': 'run', 'at': float(now)})
+        self.assertEqual(reader.summarize(plan)['at_work'], {'command': 'run', 'at': float(now)})
+        F.write(plan / f'resume-{now + 1}.log', '')                                             # the newest one tells
+        with patch.object(reader.time, 'time', lambda: now + 1.5):
+            self.assertEqual(reader.summarize(plan)['at_work'], {'command': 'run', 'at': now + 1.0})
+        with patch.object(reader.time, 'time', lambda: now + 1 + reader._START_S):               # it never began
+            self.assertNotIn('at_work', reader.summarize(plan))
+        F.write(plan / f'resume-{now + 1}.done', '2\n')                                        # it ended
+        with patch.object(reader.time, 'time', lambda: now + 1.5):
+            self.assertNotIn('at_work', reader.summarize(plan))
+        F.write(plan / f'review-{now + 2}.log', '')                                             # it began, and is gone
+        F.write(plan / 'schedule.holder', {'pid': self.GONE, 'command': 'review', 'at': now + 2.4})
+        with patch.object(reader.time, 'time', lambda: now + 3):
+            self.assertNotIn('at_work', reader.summarize(plan))
 
     def test_why_a_task_stopped(self):
         plan = self.base / 'plan'

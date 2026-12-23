@@ -42,7 +42,7 @@ class Landing(unittest.TestCase):
 
     def save(self, message, files):
         for name, text in files.items():
-            (self.repo / name).write_text(text, encoding='utf-8', newline='\n')
+            (self.repo / name).write_bytes(text.encode('utf-8'))
         self.git('add', '-A')
         self.git('commit', '-qm', message)
 
