@@ -240,8 +240,10 @@ the polling the skill avoids; these two are not.
 
 `integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
 `integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:
-`conflict`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at and the `commit` it is at now;
-after a conflict `conflict.files` lists the files.
+`conflict`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it takes in
+(`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files. The one that
+merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
+commit in `accepted.integration`.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:
 see [Splitting a task into subtasks](#splitting-a-task-into-subtasks). `--max-parallel` bounds the
 whole run, subtasks included.

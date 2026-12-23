@@ -244,6 +244,8 @@ class AfterTests(FrontDoorCase):
         record = dict(line.split('=', 1) for line in kept.read_text().splitlines())
         self.assertEqual((record['state'], record['parent'], record['commit']), ('merged', before, self.head()))
         self.assertEqual(record['branch'], self.git('rev-parse', '--abbrev-ref', 'HEAD').decode().strip())
+        self.assertEqual(record['target'], (plan / 'accepted.integration').read_text().strip())
+        self.assertEqual((plan / 'integrated').read_text(), kept.read_text())
 
     def test_verify_runs_the_checks_again(self):
         plan = self.over()
@@ -273,6 +275,7 @@ class AfterTests(FrontDoorCase):
         [kept] = plan.glob('integrate-*/integrate.result')
         self.assertIn('state=conflict', kept.read_text())
         self.assertEqual((kept.parent / 'conflict.files').read_text().split(), ['a.txt'])
+        self.assertFalse((plan / 'integrated').exists())
 
     def test_a_plan_with_no_run_and_a_missing_approval_are_refused(self):
         plan, _ = self.planned(task('a'), task('b'))
