@@ -422,6 +422,7 @@ describe('themes', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Customise Slate' }))
     const editor = await screen.findByRole('region', { name: 'Edit My Slate' })
+    await waitFor(() => expect(within(editor).getByRole('textbox', { name: 'Name' })).toHaveFocus()) // the key that led here is gone
     // it is one of yours once it is saved, not before
     expect(within(themes).getByRole('radio', { name: 'My Slate, not saved' })).toBeChecked()
     expect(h.saved.get('themes.custom')).toBeUndefined()

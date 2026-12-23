@@ -1,0 +1,238 @@
+// Whoever works by the keyboard still has the keys when what had them went, or was off for a while.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { keysHome } from './keys-home'
+import { keysStay, type KeysStay } from './keys-stay'
+
+let stay: KeysStay
+let leave: () => void
+let page: string
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  // jsdom has no layout: what is in the page shows, unless it is hidden.
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
+    return (this.closest('[hidden]') ? [] : [new DOMRect(0, 0, 10, 10)]) as unknown as DOMRectList
+  })
+  page = 'one'
+  leave = keysHome({ give: () => {}, page: () => page, holds: () => true })
+  stay = keysStay()
+})
+afterEach(() => {
+  stay.end()
+  leave()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  document.body.innerHTML = ''
+})
+
+// panel is the one in front, with this in it.
+function panel(html: string) {
+  document.body.innerHTML = `<nav><button>Bar</button></nav><div class="dv-content-container"><div id="panel">${html}</div></div>`
+  return document.querySelector<HTMLElement>('#panel')!
+}
+const el = (what: string) => document.querySelector<HTMLElement>(what)!
+const named = (name: string) => [...document.querySelectorAll<HTMLElement>('button, input, a, table')].find((it) => (it.getAttribute('aria-label') ?? it.textContent) === name)!
+const has = () => {
+  const at = document.activeElement
+  return !at || at === document.body ? null : (at.getAttribute('aria-label') ?? at.textContent)
+}
+const wait = (ms: number) => vi.advanceTimersByTime(ms)
+
+// press sends a key to what is named (else to what is given), and then does what comes of it.
+function press(at: string | HTMLElement, then: (at: HTMLElement) => void, key = 'Enter') {
+  const it = typeof at === 'string' ? named(at) : at
+  it.focus()
+  wait(5000) // it has had them for a while
+  expect(document.activeElement).toBe(it)
+  it.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+  then(it)
+}
+const goes = (at: HTMLElement) => at.remove()
+
+describe('a key that went by its own press', () => {
+  it('leaves the keys to what stood after it in the same row', () => {
+    panel('<div><button>Reset Size</button><button>90%</button></div><button>Next row</button>')
+    press('Reset Size', goes)
+    expect(has()).toBeNull()
+    wait(400)
+    expect(has()).toBe('90%')
+  })
+
+  it('leaves them to the one before when nothing comes after it, in its own row rather than in another', () => {
+    panel('<ul><li><button>Open a</button><button>Follow a</button></li><li><button>Open b</button></li></ul>')
+    press('Follow a', goes)
+    wait(400)
+    expect(has()).toBe('Open a')
+  })
+
+  it('leaves them to what stands in its place now', () => {
+    const at = panel('<button>One</button><span><button>Follow</button></span><button>Two</button>')
+    press('Follow', () => (at.querySelector('span')!.innerHTML = '<button>Following</button>'))
+    wait(400)
+    expect(has()).toBe('Following')
+  })
+
+  it('leaves them to the same key of the row that took its place', () => {
+    panel('<ul>' + ['a', 'b', 'c'].map((row) => `<li id="${row}"><button>${row}</button><button>Remove</button></li>`).join('') + '</ul>')
+    press(el('#b button:last-child'), () => el('#b').remove())
+    wait(100)
+    expect(document.activeElement).toBe(el('#c button:last-child'))
+    press(el('#c button:last-child'), () => el('#c').remove())
+    wait(100)
+    expect(document.activeElement).toBe(el('#a button:last-child'))
+  })
+
+  it('never leaves them to a key that takes something away, unless that is what was pressed', () => {
+    panel('<textarea aria-label="Words"></textarea><footer><button disabled>Save</button><button>Undo the changes</button><button>Delete</button></footer>')
+    press('Undo the changes', goes)
+    wait(400)
+    expect(has()).toBe('Delete') // of its own kind
+    panel('<textarea aria-label="Words"></textarea><footer><button disabled>Save</button><button>Take theirs</button><button>Delete</button></footer>')
+    press('Take theirs', goes)
+    wait(400)
+    expect(has()).toBe('Words')
+  })
+
+  it('has them again when it is drawn anew, at once or a while later with its whole list', () => {
+    const row = '<tr><td><input type="checkbox" aria-label="Pick: one"></td></tr>'
+    const at = panel(`<button>Other</button><table tabindex="0"><tbody>${row}</tbody></table>`)
+    press('Pick: one', (box) => box.replaceWith(box.cloneNode()), ' ')
+    expect(has()).toBeNull()
+    wait(40)
+    expect(has()).toBe('Pick: one')
+    press('Pick: one', () => (at.innerHTML = 'Reading'), ' ')
+    wait(500)
+    expect(has()).toBeNull()
+    at.innerHTML = `<button>Other</button><table tabindex="0"><tbody>${row}</tbody></table>`
+    wait(400)
+    expect(has()).toBe('Pick: one')
+  })
+
+  it('goes later than its press, once forge answered', () => {
+    panel('<button>Dismiss</button><button>Next</button>')
+    press('Dismiss', () => {})
+    wait(1000)
+    expect(has()).toBe('Dismiss')
+    named('Dismiss').remove()
+    wait(3000)
+    expect(has()).toBe('Next')
+  })
+})
+
+describe('a key that is off for a while', () => {
+  it('has the keys back once it is on again, however long that takes', () => {
+    panel('<button>Scan again</button><button>Other</button>')
+    press('Scan again', (at) => {
+      ;(at as HTMLButtonElement).disabled = true
+      at.blur() // as a browser does, a frame later
+    })
+    wait(20_000)
+    expect(has()).toBeNull()
+    ;(named('Scan again') as HTMLButtonElement).disabled = false
+    wait(1100)
+    expect(has()).toBe('Scan again')
+  })
+})
+
+describe('what it leaves alone', () => {
+  const twoKeys = '<button>Open</button><button>After</button>'
+
+  it('has them where the person took them: a dialog, a field, Tab, the mouse', () => {
+    panel(twoKeys)
+    press('Open', goes)
+    named('Bar').focus()
+    wait(3000)
+    expect(has()).toBe('Bar')
+    for (const next of [new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }), new Event('pointerdown', { bubbles: true })]) {
+      panel(twoKeys)
+      press('Open', goes)
+      document.body.dispatchEvent(next)
+      wait(3000)
+      expect(has()).toBeNull()
+    }
+  })
+
+  it('says nothing of the bar, of a terminal, of the frame of an extension, or of the dialog that asks first', () => {
+    for (const html of [
+      `<nav>${twoKeys}</nav>`,
+      `<div data-base-ui-portal><div role="alertdialog">${twoKeys}</div></div>`,
+      `<div class="dv-content-container"><div><div class="xterm"><textarea></textarea></div><button>After</button></div></div>`,
+      `<div class="dv-content-container"><div><iframe></iframe><button>After</button></div></div>`,
+    ]) {
+      document.body.innerHTML = html
+      const at = document.querySelector<HTMLElement>('button, textarea, iframe')!
+      at.focus()
+      at.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      at.remove()
+      wait(3000)
+      expect(has(), html).toBeNull()
+    }
+  })
+
+  it('hears a screen reader, which presses without a key', () => {
+    panel('<button>Show</button><table tabindex="0" aria-label="Findings"></table>')
+    named('Show').focus()
+    wait(5000)
+    named('Show').click()
+    named('Show').remove()
+    wait(400)
+    expect(has()).toBe('Findings')
+  })
+})
+
+describe('a dialog or a menu whose opener went', () => {
+  const rows = '<ul>' + ['a', 'b'].map((row) => `<li id="${row}"><button>${row}</button><button>Remove</button></li>`).join('') + '</ul>'
+  function dialog() {
+    const portal = document.createElement('div')
+    portal.setAttribute('data-base-ui-portal', '')
+    portal.innerHTML = '<div role="alertdialog"><button>Really</button></div>'
+    document.body.append(portal)
+    return portal
+  }
+
+  it('gives them to what stands there now, also after a press of the mouse in it', () => {
+    for (const mouse of [false, true]) {
+      panel(rows)
+      press(el('#a button:last-child'), () => {})
+      const asks = dialog()
+      named('Really').focus()
+      if (mouse) named('Really').dispatchEvent(new Event('pointerdown', { bubbles: true }))
+      else named('Really').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      el('#a').remove()
+      asks.remove()
+      expect(stay.back()).toBe(true)
+      expect(document.activeElement).toBe(el('#b button:last-child'))
+    }
+  })
+
+  it('watches over the opener that has them again, for its row goes once forge has listed them anew', () => {
+    panel(rows)
+    press(el('#a button:last-child'), () => {})
+    const asks = dialog()
+    named('Really').focus()
+    asks.remove()
+    el('#a button:last-child').focus()
+    wait(700)
+    el('#a').remove()
+    wait(200)
+    expect(document.activeElement).toBe(el('#b button:last-child'))
+  })
+
+  it('leaves them to the panel in front on another page, after a press elsewhere, and when the opener is only off', () => {
+    panel(rows)
+    press(el('#a button:last-child'), goes)
+    page = 'two'
+    expect(stay.back()).toBe(false)
+    page = 'one'
+    expect(stay.back()).toBe(true)
+    named('Bar').focus()
+    expect(stay.back()).toBe(false)
+    const off = el('#b button:last-child') as HTMLButtonElement
+    off.focus()
+    off.disabled = true
+    expect(stay.back()).toBe(false)
+    off.disabled = false
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    expect(stay.back()).toBe(false)
+  })
+})

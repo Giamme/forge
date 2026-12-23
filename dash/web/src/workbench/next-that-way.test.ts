@@ -161,6 +161,28 @@ describe('Alt Shift and an arrow on a run’s page', () => {
     side.remove()
   })
 
+  it('leaves them with the panel that comes to the front, by its address or by a key of the page, when it covers the one that had them', async () => {
+    open()
+    const { api, store } = m!
+    const press = async (id: string, go: () => void) => {
+      const panel = api.getPanel(id)!
+      panel.api.setActive()
+      const key = document.createElement('button')
+      panel.view.content.element.append(key)
+      key.focus()
+      expect(key).toHaveFocus()
+      go()
+      expect(key.isConnected).toBe(false)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    await press('tasks', () => store.go('#/runs/k1/changes'))
+    expect(api.activePanel?.id).toBe('run-changes')
+    expect(api.activeGroup!.element).toContainElement(document.activeElement as HTMLElement)
+    await press('run-changes', () => store.openPanel('tasks'))
+    expect(api.activePanel?.id).toBe('tasks')
+    expect(api.activeGroup!.element).toContainElement(document.activeElement as HTMLElement)
+  })
+
   it('leaves the keys with a panel that a key floats, and with the next one once it is closed', () => {
     open()
     const tasks = m!.api.getPanel('tasks')!
