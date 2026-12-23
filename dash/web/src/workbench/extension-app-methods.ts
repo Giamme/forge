@@ -3,7 +3,7 @@
 // palette, the channel between the extension's frames, files as bytes, its models, the programs of this
 // computer it talks to, its long jobs, its sounds and its chats. The rest is extension-methods.ts, which puts
 // the two together.
-import { ERRORS, LIMITS, type ErrorKind } from '@/lib/bridge-api'
+import { ERRORS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeError, isBytes, text, type BrokerAnswer, type CallContext, type PageMethods, type Params } from '@/lib/bridge-host'
 import { brokerPut } from '@/lib/extension-broker'
 import { changeDesk, deskAt, MAX_CONTEXT, MAX_ITEMS, MAX_PICTURES, type ContextItem } from '@/lib/chat-desk'
@@ -18,7 +18,7 @@ import { intoFrame } from '@/lib/frame-focus'
 import { inputFor, lastInputIn } from '@/lib/frame-input'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
-import { saveBytes, saveText } from '@/lib/save'
+import { saveBytes } from '@/lib/save'
 import { playSound } from '@/lib/sounds'
 import { MOST_SAID } from '@/lib/socket'
 import { tellApp, tellFrames, tellHere } from './extension-frames'
@@ -276,11 +276,9 @@ export function appMethods(env: FrameEnv): PageMethods {
     'ui.save': async (params) => {
       const file = text(params, 'name', 120)
       if (badName.test(file) || !/\.[a-z0-9]{1,8}$/i.test(file)) throw new BridgeError('invalid', 'name is a file name with its ending: drawing.svg')
-      if (isBytes(params.data)) {
-        const path = await saveBytes(file, params.data)
-        return path ? { path } : {}
-      }
-      const path = await saveText(file, text(params, 'text', LIMITS.message), 'text/plain;charset=utf-8')
+      const data = typeof params.text === 'string' ? new Blob([params.text]) : params.data
+      if (!isBytes(data)) throw new BridgeError('invalid', 'give the file’s text, or its bytes as data')
+      const path = await saveBytes(file, data)
       return path ? { path } : {}
     },
 

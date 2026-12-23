@@ -90,9 +90,10 @@ const CARRY = new Map([
   ['sound.play', 'data'],
 ])
 
-// carriedBy is the parameter of a call that holds bytes, if one does.
+// carriedBy is the parameter of a call that holds a file, if one does: its bytes, or a text that the user saves as one.
 function carriedBy(method: string, params: Params): string | undefined {
   const name = CARRY.get(method)
+  if (method === 'ui.save' && typeof params.text === 'string') return 'text'
   return name !== undefined && isBytes(params[name]) ? name : undefined
 }
 

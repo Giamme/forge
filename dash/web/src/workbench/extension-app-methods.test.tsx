@@ -340,6 +340,28 @@ describe('what a frame does once the user picked something of its own on the pag
   })
 })
 
+describe('a file that a frame gives the user', () => {
+  it('is saved from its text or its bytes, however long the text', async () => {
+    Object.defineProperty(navigator, 'userActivation', { value: { isActive: true, hasBeenActive: true }, configurable: true })
+    const saved: Blob[] = []
+    vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL: (file: Blob) => (saved.push(file), 'blob:x'), revokeObjectURL: () => {} }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    onTestFinished(() => {
+      delete (navigator as { userActivation?: unknown }).userActivation
+      click.mockRestore()
+    })
+    const p = page(canvas(), 'sa1')
+    await p.call('panel.actions', { actions: [{ id: 'save', title: 'Save it', icon: 'download' }] })
+    await act(async () => faceOf('ext.draw.canvas')!.press('save'))
+    expect((await p.call('ui.save', { name: 'map.svg', text: 'è'.repeat(1 << 20) })).result).toEqual({})
+    expect((await p.call('ui.save', { name: 'dots.png', data: new Uint8Array(3) })).result).toEqual({})
+    expect(saved.map(({ size }) => size)).toEqual([2 << 20, 3])
+    expect((await p.call('ui.save', { name: 'nothing.svg' })).error?.data.kind).toBe('invalid')
+    expect((await p.call('ui.save', { name: '../a.svg', text: 'x' })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+})
+
 describe('what a frame says of its panel', () => {
   it('names its tab, its keys and its commands until it closes, and hears them pressed', async () => {
     const p = page(canvas(), 'f1')

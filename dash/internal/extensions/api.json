@@ -151,7 +151,7 @@
       "answers": "page",
       "click": true,
       "long": true,
-      "about": "Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it"
+      "about": "Saves a file among the user’s downloads, 256 MB at most: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it"
     },
     {
       "name": "ui.key",
