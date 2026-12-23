@@ -89,6 +89,11 @@ forge dash ext check my-panel                # what is wrong, each problem with 
 and its panels are in the palette and the Extensions sidebar. Each save reloads them. A change to what
 it asks for shows the card again.
 
+A page that asks for a script its folder does not have says so in its panel, by the file's name, and in
+the extension's Problems. One that only loses a file on the way is loaded again by the app: a browser
+drops what it asks for while the computer's network changes, as when a laptop wakes. So keep what a page
+does as it starts such that it can start twice.
+
 ### Where a panel shows
 
 A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's
@@ -369,6 +374,10 @@ The extensions live in the `extensions` folder beside the app's settings (`forge
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
 on one whose card you have not accepted.
 
+An extension runs in frames of its own, so one that fails takes only its own panel with it. Should one break the
+app's window all the same, `forge dash open --no-extensions` opens a window with nothing in it that extensions add.
+Every extension stays as it is, and Manage is there to turn off the one that did it.
+
 ## Actions, network, files and secrets
 
 An extension runs no program of its own choosing. It declares **actions**, each a command line with
@@ -466,7 +475,8 @@ of `hosts`.
   catches up on what it missed.
 - **Notifications.** With `"notify": true`, `forge.ui.notify({ key, title, meta, panel, context })` puts a note
   in the bell, once per key, also from the background page. It leads to `panel`, a page of the extension, in the
-  project the call was about; the page hears `opened` with that `context`.
+  project the call was about; the page hears `opened` with that `context`. The bell keeps the newest 50 of
+  an extension. More than ten in a minute go in the bell without a notice on the page.
 - **Controls.** `"runs": "control"` with a `controls` list (`control.answer`, `control.retry` and the
   like) lets an extension ask for forge's own control commands; each opens the confirm dialog with the
   exact `forge` line.
@@ -508,6 +518,8 @@ the exact command line.
 - One that changes something opens the confirm dialog in the app, with its exact line and "Your AI
   asks", and the call waits for your answer. Nothing runs until you confirm; the AI is told when you
   decline. Read-only mode refuses it before anything is shown.
+- The dialog is in every window of the app until you answer it in one. It waits until you stop typing, takes
+  no key or press in its first half second, and several questions come one after the other.
 
 **A live tool** (`"handler": "page"`) is answered by the extension's background page:
 
@@ -1086,7 +1098,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `runs.control` | control | the app's server | Asks for one of forge's run controls that its controls list names: {kind, run, ...that command's fields}. The confirm dialog shows the forge line and the extension that asks; it answers {stdout, stderr, code} once it ended, or cancelled |
 | `ui.open` | none | the page | Opens one of its own panels or chats, or an app panel, by id: {panel, context}; its own panel hears opened with the context. With {extension, panel, context}, a page of another extension, or unavailable when that is not on. With {file}, the page of an extension that opens such a file (app.opens), or of the one named by with. The background page, and a handler that answers an AI, leave a notice with a key instead: the user opens it |
 | `ui.openers` | none | the page | The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with |
-| `ui.toast` | none | the page | A toast: {title, description, lamp} |
+| `ui.toast` | none | the page | A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them |
 | `ui.status` | none | the page | The extension's status bar item: {text, lamp}; an empty text takes it away |
 | `ui.notify` | notify | the app's server | A notification in the bell, told once per key: {key, title, meta, panel, context}. A press on it opens panel, one of the extension's own, in the project the call was about, and that page hears opened with the context (4 KB at most); without panel, the extension's first page |
 | `ui.start_run` | none | the page | Opens Start a run with a goal written in, in the frame's project: {goal}; the user sends it |
@@ -1096,7 +1108,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `ui.confirm` | none | the page | Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed} |
 | `ui.prompt` | none | the page | Asks for a line of text in the app’s dialog: {title, text, label, value, placeholder, confirm}. Answers {value}, null when the user cancelled |
 | `ui.save` | none, after a click | the page | Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it |
-| `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
+| `ui.key` | none | the page | Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app |
 | `panel.set` | none | the page | This panel's own tab: {title, dirty, badge}. dirty marks work not saved yet, badge is a short count; null gives one back to the manifest. On an app's main panel the title joins the page's |
 | `panel.actions` | none | the page | The keys the app draws in the header of the page this panel is on: {actions: [{id, title, icon, label, on, disabled, primary, menu: [items as ui.menu's]}]}, 8 at most, in place of the last ones; a press comes back as panel.action |
 | `commands.set` | none | the page | What the command palette offers of this frame while it is open: {commands: [{id, title}]}, 40 at most, in place of the last ones; a pick comes back as command.run |

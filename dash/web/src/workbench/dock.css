@@ -41,8 +41,6 @@
   --dv-floating-titlebar-background-color: var(--fd-panel-head-fill);
   --dv-floating-titlebar-border-bottom: 1px solid var(--fd-panel-head-line);
   --dv-icon-hover-background-color: var(--fd-key);
-  --dv-scrollbar-background-color: var(--fd-rule-2);
-  --dv-tabs-container-scrollbar-color: var(--fd-rule-2);
   --dv-context-menu-background-color: var(--fd-module-2);
   --dv-context-menu-color: var(--fd-ink-strong);
   --dv-border-radius: var(--fd-radius-panel);
@@ -118,9 +116,40 @@
   padding: 0 2px;
 }
 
+/* A row of tabs with more of them than it has room for scrolls without a bar, and fades out where it goes on
+   (tab-in-sight.ts). */
+.dockview-theme-forge .dv-tabs-container {
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.dockview-theme-forge .dv-tabs-container::-webkit-scrollbar {
+  display: none;
+}
+.dockview-theme-forge .dv-tabs-container[data-more='start'] {
+  mask-image: linear-gradient(to left, black calc(100% - 28px), transparent);
+}
+.dockview-theme-forge .dv-tabs-container[data-more='end'] {
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+.dockview-theme-forge .dv-tabs-container[data-more='both'] {
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+}
+
 .dockview-theme-forge .dv-tab:focus-visible {
   outline: var(--ring-line);
   outline-offset: -2px;
+}
+
+/* What follows the pointer as a tab is dragged is a small tile, to read over whatever lies under it: dockview copies the
+   tab with its colours, and dark letters without a ground went over a dark terminal. */
+.dv-tab-ghost-drag {
+  background: var(--fd-module) !important;
+  border-radius: var(--fd-radius-key) !important;
+}
+.dv-tab-ghost-drag::after {
+  outline: 1px solid var(--fd-rule-2) !important;
+  border-radius: inherit;
 }
 
 /* What is drawn over its group (an extension's frame, below) keeps to the round corners of its sheet. */
@@ -261,8 +290,90 @@
   visibility: hidden;
 }
 
+/* What is out of sight, the closed drawer and detail pane and what a panel shown whole covers, takes no keys: Tab
+   passes it by, and nothing typed goes there. */
+.dv-split-view-container > .dv-view-container > .dv-view:not(.visible) {
+  visibility: hidden;
+}
+
 /* What the tour's card names (Z29, Tour.tsx): a ring in the route's colour, never a coloured edge. */
 [data-tour-mark] {
   outline: var(--ring-line);
   outline-offset: -2px;
+}
+
+/* The landing zone of a dragged panel is placed and sized in the window's pixels (drop-zones.ts): its layer takes the
+   zoom back. */
+.dv-drop-target-container {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+
+/* A tile's head. Its keys show on the tile in use and on the one under the pointer; a tile that fills the page keeps
+   them. They take no room else, so its tabs have it: many tiles, and each says what runs in it. */
+.dockview-theme-forge .dv-tabs-and-actions-container:has([data-slot='tile-actions']) {
+  container: tile-head / inline-size;
+}
+.dockview-theme-forge .dv-groupview:not(:hover, .dv-active-group, :focus-within) [data-slot='tile-keys']:not([data-filling]) {
+  display: none;
+}
+[data-slot='tile-folder'] {
+  display: none;
+}
+@container tile-head (min-width: 460px) {
+  [data-slot='tile-folder'] {
+    display: inline;
+  }
+}
+@container tile-head (max-width: 260px) {
+  [data-slot='split-key'] {
+    display: none;
+  }
+}
+
+/* The tabs of tiles give way to each other before the row of them scrolls. What a program says it is doing goes first,
+   whole where many share a narrow row; a name is cut only when a tab has no room for it alone. */
+.dockview-theme-forge .dv-tabs-container:has([data-tile]) {
+  min-width: 0;
+}
+.dockview-theme-forge .dv-tab:has([data-tile]) {
+  min-width: 96px;
+  flex: 0 1 auto;
+}
+.dockview-theme-forge .dv-tab:has([data-tile]):only-child {
+  min-width: 0;
+}
+[data-tile] > .label-plate {
+  flex-shrink: 0;
+  max-width: calc(100% - 28px); /* the lamp and the gaps */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@container tile-head (max-width: 640px) {
+  .dv-tabs-container:has(> .dv-tab:nth-child(4)) [data-slot='tile-about'] {
+    display: none;
+  }
+}
+
+/* The gap between two panels, as one takes hold of it: a short bar in the middle, not a line from end to end. */
+.dockview-theme-forge .dv-sash::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 2px;
+  background: var(--fd-ink-2);
+  opacity: 0;
+  transition: opacity var(--fd-motion-fast, 90ms) ease-out;
+}
+.dockview-theme-forge .dv-horizontal > .dv-sash-container > .dv-sash::after {
+  width: 3px;
+  height: min(40px, 40%);
+}
+.dockview-theme-forge .dv-vertical > .dv-sash-container > .dv-sash::after {
+  width: min(40px, 40%);
+  height: 3px;
+}
+.dockview-theme-forge .dv-sash:is(:hover, :active)::after {
+  opacity: 1;
 }

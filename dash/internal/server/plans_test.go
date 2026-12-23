@@ -23,7 +23,7 @@ func TestThePlansTheAppStartedAndAnyPlanForgeLists(t *testing.T) {
 		}
 	}
 	asked := map[string][2]int{}
-	manager := plans.New(plans.Options{
+	manager, _ := plans.New(plans.Options{
 		Show: func(_ context.Context, dir string, logLines, events int) (json.RawMessage, error) {
 			asked[filepath.Base(dir)] = [2]int{logLines, events}
 			if dir == broken {

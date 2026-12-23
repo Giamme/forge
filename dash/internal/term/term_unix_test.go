@@ -54,7 +54,9 @@ func TestAResizeReachesTheProgram(t *testing.T) {
 	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}, Cols: 80, Rows: 24})
 	p, _ := attach(t, s, -1)
 	typeIn(t, s, "echo size=$(stty size)\n")
-	p.waitFor("size=24 80")
+	// With the prompt after it: a shell that draws its prompt can undo a resize for a moment (keepSize).
+	prompt := regexp.MustCompile(`size=24 80\r*\n[^\n]*[$#] `)
+	p.until("the size and the next prompt", func() bool { return prompt.MatchString(p.out.String()) })
 	if err := s.Resize(132, 40); err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +74,28 @@ func TestAResizeReachesTheProgram(t *testing.T) {
 	}
 	if info := s.Info(); info.Cols != 80 || info.Rows != 500 {
 		t.Fatalf("info after an odd resize: %dx%d", info.Cols, info.Rows)
+	}
+}
+
+// A shell reads the size and writes it back as it draws its prompt: a resize between the two is undone.
+func TestAResizeThatTheProgramUndidIsMadeAgain(t *testing.T) {
+	m := newTestManager(t, Options{})
+	s := open(t, m, OpenRequest{Command: []string{"/bin/sleep", "60"}, Cols: 80, Rows: 24})
+	if err := s.Resize(132, 40); err != nil {
+		t.Fatal(err)
+	}
+	prog := s.prog.(*unixProgram)
+	if err := prog.Resize(80, 24); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(wait); ; time.Sleep(10 * time.Millisecond) {
+		cols, rows, err := prog.size()
+		if err == nil && cols == 132 && rows == 40 {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("the system still has the terminal at %dx%d (%v)", cols, rows, err)
+		}
 	}
 }
 
@@ -118,7 +142,7 @@ func TestFastOutputLosesNothingForAPageThatShowsIt(t *testing.T) {
 func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
 	m := newTestManager(t, Options{Scrollback: 64 << 10})
 	s := open(t, m, OpenRequest{Command: []string{"/bin/sh"}})
-	hidden, _ := s.Attach(-1, true)
+	hidden, _, _ := s.Attach(-1, true)
 	defer hidden.Detach()
 	shown, _ := attach(t, s, -1)
 	typeIn(t, s, "seq 1 100000; echo seq-$((40+2))\n")
@@ -126,7 +150,7 @@ func TestAHiddenPageDoesNotHoldTheProgramBackAndStartsAgain(t *testing.T) {
 
 	// The hidden page never read: what it missed is gone, and it starts again from what is kept.
 	back := &page{t: t, a: hidden, buf: make([]byte, MaxFrame)}
-	hidden.SetHidden(false)
+	hidden.See(Sight{})
 	back.until("a reset", func() bool { return len(back.resets) > 0 })
 	s.mu.Lock()
 	start := s.ring.start

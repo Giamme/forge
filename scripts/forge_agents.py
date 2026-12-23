@@ -198,7 +198,7 @@ def catalogue(refresh: bool = False, repo=None) -> dict:
     current = None if refresh else forge_skills.load()
     if current is None:
         current = forge_skills.scan(repo=repo)
-        forge_skills.save(current)
+        forge_skills.keep(current)
     return current
 
 

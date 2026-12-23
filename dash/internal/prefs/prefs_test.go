@@ -109,3 +109,85 @@ func TestABooleanSettingIsReadAsOne(t *testing.T) {
 		}
 	}
 }
+
+func TestAFileThatCannotBeReadIsNotWrittenOver(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.Mkdir(path, 0o755); err != nil { // stands for one without permission, which root can read
+		t.Fatal(err)
+	}
+	s, note := Open(path)
+	if !strings.Contains(note, "cannot be read") || len(s.All()) != 0 {
+		t.Fatalf("%q %v", note, s.All())
+	}
+	for name, change := range map[string]func() error{
+		"a change": func() error { return s.Set("theme", []byte(`"light"`)) }, "a reset": func() error { return s.Delete("theme") }} {
+		if err := change(); err == nil || !strings.Contains(err.Error(), "cannot be read") {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() || len(s.All()) != 0 {
+		t.Fatalf("something changed: %v %v %v", info, err, s.All())
+	}
+	// It can be read again: the change goes into what it holds.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"density": "compact"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("theme", []byte(`"light"`)); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Open(path); string(again.All()["density"]) != `"compact"` || string(again.All()["theme"]) != `"light"` {
+		t.Fatalf("holds %s", again.All())
+	}
+}
+
+func TestAnEditByHandAndWhatTheAppDoesNotKnowStay(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.WriteFile(path, []byte(`{"theme": "dark", "My note": ["why", "dark"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, note := Open(path)
+	if _, ok := s.All()["My note"]; ok || note != "" {
+		t.Fatalf("%q %s", note, s.All())
+	}
+	if err := s.Set("density", []byte(`"compact"`)); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"My note": ["why", "dark"]`) {
+		t.Fatalf("a name the app does not know is gone: %s", data)
+	}
+	// Edited while the app runs, and by another copy of the app.
+	if err := os.WriteFile(path, []byte(strings.Replace(string(data), `"theme": "dark"`, `"theme": "light"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := Open(path)
+	if err := other.Set("hour", []byte(`24`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete("density"); err != nil {
+		t.Fatal(err)
+	}
+	all := s.All()
+	if string(all["theme"]) != `"light"` || string(all["hour"]) != "24" || all["density"] != nil {
+		t.Fatalf("holds %s", all)
+	}
+	// A half-finished edit goes aside, and the settings the app has stay.
+	if err := os.WriteFile(path, []byte(`{"theme": `), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("density", []byte(`"compact"`)); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := Open(path); len(again.All()) != 3 || string(again.All()["theme"]) != `"light"` {
+		t.Fatalf("holds %s", again.All())
+	}
+	if aside, _ := filepath.Glob(path + ".broken-*"); len(aside) != 1 {
+		t.Fatalf("aside: %v", aside)
+	}
+}

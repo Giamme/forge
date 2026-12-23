@@ -127,7 +127,7 @@ export interface Forge {
     open(params?: Params, options?: CallOptions): Promise<any>
     /** The other extensions that open a kind of file, for an entry such as Open in SVG Studio: {file}. With {extension, panel}, that extension when it is on and has the page. Answers {openers: [{id, title, icon}]}; ui.open takes an id as with. */
     openers(params?: Params, options?: CallOptions): Promise<any>
-    /** A toast: {title, description, lamp}. */
+    /** A toast: {title, description, lamp}. Three of an extension show or wait at a time, and the next takes the place of one of them. */
     toast(params?: Params, options?: CallOptions): Promise<any>
     /** The extension's status bar item: {text, lamp}; an empty text takes it away. */
     status(params?: Params, options?: CallOptions): Promise<any>
@@ -151,7 +151,7 @@ export interface Forge {
     prompt(params?: Params, options?: CallOptions): Promise<any>
     /** Saves a file among the user’s downloads: {name, text} or {name, data} (an ArrayBuffer, a typed array or a Blob). Answers {path}, the file’s place when the app knows it. Only after a click or key in the frame. */
     save(params?: Params, options?: CallOptions): Promise<any>
-    /** Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta}. A Tab past the last control (Shift+Tab before the first) goes on through the app. */
+    /** Hands a key the frame did not use to the app, so the workbench keys work from it: {key, code, ctrl, alt, shift, meta, repeat}. A Tab past the last control (Shift+Tab before the first) goes on through the app. */
     key(params?: Params, options?: CallOptions): Promise<any>
   }
   panel: {

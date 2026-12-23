@@ -1,10 +1,11 @@
 // WorkspacesHome is the page of all workspaces: the user's own and those that extensions bring, each as a small picture
-// of its arrangement, and the ways to a new one: ready ones for a job, a blank page, a file, and the earlier app's
-// layouts.
+// of its arrangement, and the ways to a new one: ready ones for a job, a blank page, a file, and for who had it, the
+// earlier app's layouts.
 import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Icon, type IconName } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { useRuns } from '@/lib/live'
+import { usePref } from '@/lib/prefs'
 import { runTitle } from '@/lib/runview'
 import { cn } from '@/lib/utils'
 import { AddressLink } from '@/panels/home-parts'
@@ -12,6 +13,7 @@ import { withQuery } from './address'
 import { panelCount, shapeOf, templateArrangement } from './arrangement-picture'
 import { ArrangementPicture } from './ArrangementPicture'
 import { useWorkbench } from './context'
+import { V1_KEY } from './migrate-v1'
 import { importWorkspaceFile, READ_ONLY, useMakeWorkspace } from './new-workspace'
 import { WorkspaceFile } from './NewWorkspace'
 import { Cards, PageBlock, PageColumn } from './page-parts'
@@ -111,6 +113,7 @@ function Ways({ store }: { store: WorkbenchStore }) {
   const { make, making } = useMakeWorkspace(store)
   const [naming, setNaming] = useState<Naming>(null)
   const [earlier, setEarlier] = useState(false)
+  const [hadEarlier] = usePref<unknown>(V1_KEY, null)
   const file = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const readOnly = store.saved.readOnly
@@ -138,23 +141,25 @@ function Ways({ store }: { store: WorkbenchStore }) {
       <Shelf title="New workspace" about="A workspace is a page of your own: any panels, anywhere, kept under a name. Going somewhere else never changes it. Start from one of these, then move, add and close panels as you like.">
         {JOB_TEMPLATES.map(template)}
         <Card picture={<Blank icon="plus" />} name={<Way disabled={off} describedBy="about-blank" onClick={() => setNaming({ kind: 'blank' })} name="Blank" />}>
-          <About id="about-blank">An empty page. Add panel in the page header puts any panel on it.</About>
+          <About id="about-blank">An empty page, for any panels you add.</About>
         </Card>
         <FileCard store={store} disabled={off} onChoose={() => file.current?.click()} />
       </Shelf>
       {readOnly && <p className="m-0 text-body text-ink-2">{READ_ONLY}.</p>}
-      <div className="flex flex-col items-start gap-3">
-        <Button variant="ghost" size="sm" aria-expanded={earlier} onClick={() => setEarlier(!earlier)} className="-ml-2">
-          <Icon name={earlier ? 'chev-d' : 'chev-r'} size={12} />
-          The earlier app’s layouts{' '}
-          <span className="mono-meta text-muted-foreground">{EARLIER_TEMPLATES.length}</span>
-        </Button>
-        {earlier && (
-          <div className="w-full">
-            <Cards>{EARLIER_TEMPLATES.map(template)}</Cards>
-          </div>
-        )}
-      </div>
+      {!!hadEarlier && (
+        <div className="flex flex-col items-start gap-3">
+          <Button variant="ghost" size="sm" aria-expanded={earlier} onClick={() => setEarlier(!earlier)} className="-ml-2">
+            <Icon name={earlier ? 'chev-d' : 'chev-r'} size={12} />
+            The earlier app’s layouts{' '}
+            <span className="mono-meta text-muted-foreground">{EARLIER_TEMPLATES.length}</span>
+          </Button>
+          {earlier && (
+            <div className="w-full">
+              <Cards>{EARLIER_TEMPLATES.map(template)}</Cards>
+            </div>
+          )}
+        </div>
+      )}
       <p className="m-0 text-body text-ink-2">Any page of the app can be kept as one too: Save as a workspace, in the menu at the right end of its header.</p>
       <WorkspaceFile input={file} store={store} />
       <NameDialog store={store} naming={naming} onDone={() => setNaming(null)} />

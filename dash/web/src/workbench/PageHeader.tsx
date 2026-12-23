@@ -506,7 +506,7 @@ function useItemName(store: WorkbenchStore): string | null {
   }
 }
 
-function SaveDialog({ open, store, onClose }: { open: boolean; store: WorkbenchStore; onClose: () => void }) {
+export function SaveDialog({ open, store, onClose }: { open: boolean; store: WorkbenchStore; onClose: () => void }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent>{open && <SaveForm store={store} onDone={onClose} />}</AlertDialogContent>
@@ -542,7 +542,6 @@ function SaveForm({ store, onDone }: { store: WorkbenchStore; onDone: () => void
         </label>
         <Input
           id="workspace-name"
-          autoFocus
           value={name}
           maxLength={NAME_MAX}
           aria-invalid={problem ? true : undefined}

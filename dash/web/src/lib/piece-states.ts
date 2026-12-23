@@ -42,6 +42,7 @@ const latest = new Map<string, PieceState | null>()
 const listeners = new Set<() => void>()
 let version = 0
 let timer: ReturnType<typeof setTimeout> | null = null
+let rings = 0 // when timer ends
 let stop: (() => void) | null = null
 
 const rowKey = (piece: Piece, context: SlotContext) => `${piece.extensionKey}\n${piece.id}\n${JSON.stringify(context)}`
@@ -59,10 +60,13 @@ function subscribe(listener: () => void) {
   }
 }
 
-// askIn asks for what is due after a moment, once.
+// askIn asks for what is due after a moment, once: a timer that ends later gives way, or a row that the extension
+// said something new about while it was asked would wait for the other rows' next turn.
 function askIn(ms: number) {
-  if (timer !== null && ms > TOGETHER) return
+  const at = Date.now() + ms
+  if (timer !== null && ms > TOGETHER && rings <= at) return
   if (timer !== null) clearTimeout(timer)
+  rings = at
   timer = setTimeout(() => {
     timer = null
     askDue()

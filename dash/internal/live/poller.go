@@ -1,6 +1,7 @@
 package live
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -94,15 +95,31 @@ type listing struct {
 }
 
 type topic struct {
-	value    any // the decoded answer the pages have
+	body     []byte // the answer the pages have, as it came
+	value    any    // the same, decoded
 	seq      int
-	next     time.Time
+	looked   time.Time     // when it was last read, or found not to need it; zero for a new one
+	rest     time.Duration // how long it waits at least from then: after a failure, or a read that took long
 	failures int
 	listed   listing // what the run list said of the run when it was read
 	working  bool
 }
 
-// Wake makes the poller look at once: a page subscribed, a tab was shown, or the data server came up.
+// Back is Wake for a data server that came up: what failed while it was down is read at once, not when the
+// wait after a failure ends.
+func (p *Poller) Back() {
+	p.init()
+	p.mu.Lock()
+	for _, t := range p.topics {
+		if t.failures > 0 {
+			t.looked, t.rest, t.failures = time.Time{}, 0, 0
+		}
+	}
+	p.mu.Unlock()
+	p.Wake()
+}
+
+// Wake makes the poller look at once at what is due: a page subscribed, or a tab was shown.
 func (p *Poller) Wake() {
 	p.init()
 	select {
@@ -118,7 +135,7 @@ func (p *Poller) Again() {
 	p.lively = p.Now().Add(lively)
 	for _, t := range p.topics {
 		if t.failures == 0 {
-			t.next = time.Time{}
+			t.looked, t.rest = time.Time{}, 0
 		}
 	}
 	p.mu.Unlock()
@@ -180,7 +197,7 @@ func (p *Poller) Tick(ctx context.Context) time.Duration {
 	}
 	for name := range wanted {
 		if p.topics[name] == nil {
-			p.topics[name] = &topic{next: now}
+			p.topics[name] = &topic{}
 		}
 	}
 	p.mu.Unlock()
@@ -199,7 +216,7 @@ func (p *Poller) Tick(ctx context.Context) time.Duration {
 	defer p.mu.Unlock()
 	wait := time.Minute // nothing to read: a subscription wakes the poller
 	for _, t := range p.topics {
-		if d := t.next.Sub(p.Now()); d < wait {
+		if d := p.due(t).Sub(p.Now()); d < wait {
 			wait = d
 		}
 	}
@@ -212,20 +229,20 @@ func (p *Poller) Tick(ctx context.Context) time.Duration {
 func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 	p.mu.Lock()
 	t := p.topics[name]
-	if t == nil || now.Before(t.next) {
+	if t == nil || now.Before(p.due(t)) {
 		p.mu.Unlock()
 		return
 	}
 	key := strings.TrimPrefix(name, RunPrefix)
 	listed, inList := p.listed[key]
 	idle := name != RunsTopic && t.value != nil && !t.working && inList && listed == t.listed && p.listPolled()
-	interval := p.interval(t.working)
 	if idle {
 		// Nothing works and the run list says this run has not changed: no request.
-		t.next = now.Add(interval)
+		t.looked, t.rest = now, 0
 		p.mu.Unlock()
 		return
 	}
+	before, value := t.body, t.value
 	p.mu.Unlock()
 
 	path := "/api/runs"
@@ -234,9 +251,11 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 	}
 	asked := p.Now()
 	body, err := p.Fetch(ctx, path)
-	took := p.Now().Sub(asked)
-	var value any
-	if err == nil {
+	// Most answers are the one before, to the byte, and one with thousands of runs takes long to decode and to
+	// compare.
+	same := err == nil && before != nil && bytes.Equal(body, before)
+	if err == nil && !same {
+		value = nil
 		err = json.Unmarshal(body, &value)
 	}
 
@@ -246,22 +265,21 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 	if t == nil {
 		return // the last page left while the request ran
 	}
+	// After a slow read the data server rests three times as long, or it would do nothing but read, and have
+	// no time for what the pages ask of it.
+	t.looked = p.Now()
+	t.rest = min(3*t.looked.Sub(asked), maxBack)
 	var status *StatusError
 	if errors.As(err, &status) && status.Code == http.StatusNotFound && name != RunsTopic {
 		// The run is gone (deleted, or its folder moved): say so, and look again now and then.
-		t.value, t.working, t.failures = nil, false, 0
-		t.next = now.Add(p.Slow)
+		t.body, t.value, t.working, t.failures = nil, nil, false, 0
 		message := Message{Seq: t.seq, At: p.Now().UnixMilli(), Error: "not found"}
 		p.Hub.PublishStream(name, message, message)
 		return
 	}
 	if err != nil {
 		t.failures++
-		back := p.Slow << min(t.failures, 6)
-		if back > maxBack {
-			back = maxBack
-		}
-		t.next = now.Add(back)
+		t.rest = min(p.Slow<<min(t.failures, 6), maxBack)
 		return
 	}
 	t.failures = 0
@@ -272,7 +290,6 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 		t.working = working(value)
 		t.listed = p.listed[key]
 	}
-	t.next = now.Add(max(p.interval(t.working), 2*took)) // with a great many runs, half the time at most goes into reading
 	seq := t.seq
 	defer func() {
 		if name == RunsTopic && p.OnList != nil && t.seq != seq {
@@ -282,15 +299,18 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 	switch {
 	case t.value == nil:
 		t.seq = 1
-		t.value = value
+		t.body, t.value = body, value
 		message := Message{Seq: t.seq, At: at, Full: body}
 		p.Hub.PublishStream(name, message, message)
+	case same:
+		p.Hub.PublishStream(name, Message{Seq: t.seq, At: at, Full: body}, Message{Seq: t.seq, At: at})
 	default:
 		ops := Diff(t.value, value)
 		if len(ops) > 0 {
 			t.seq++
 			t.value = value
 		}
+		t.body = body
 		p.Hub.PublishStream(name, Message{Seq: t.seq, At: at, Full: body}, Message{Seq: t.seq, At: at, Ops: ops})
 	}
 }
@@ -300,6 +320,15 @@ func (p *Poller) poll(ctx context.Context, name string, now time.Time) {
 func (p *Poller) listPolled() bool {
 	list := p.topics[RunsTopic]
 	return list != nil && list.value != nil
+}
+
+// due is when a topic is looked at next. The interval is the one of now: a window shown again after a while
+// does not wait out that of a hidden one. Called with mu held.
+func (p *Poller) due(t *topic) time.Time {
+	if t.looked.IsZero() {
+		return t.looked
+	}
+	return t.looked.Add(max(p.interval(t.working), t.rest))
 }
 
 func (p *Poller) interval(working bool) time.Duration {

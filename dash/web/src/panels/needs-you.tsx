@@ -240,7 +240,7 @@ function RunItems({ summary, only }: { summary: RunSummary; only: Need | null })
   }
   const tasks = run.tasks.filter((t) => waitsOnYou(t.status, only) && !sent.has(sentKey(t)))
   return tasks.map((task) => (
-    <li key={task.id} className={ITEM} data-task={task.id}>
+    <li key={task.id} className={ITEM} data-task={task.id} data-needs={`${run.key}:${task.id}`}>
       <TaskAsk
         run={run}
         task={task}

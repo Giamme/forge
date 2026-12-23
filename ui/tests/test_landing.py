@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from forge_ui import reader, server
 import run_fixture as F
@@ -65,6 +66,7 @@ class Landing(unittest.TestCase):
         self.assertEqual(self.get('landing')['change'], {'files': 3, 'added': 2, 'removed': 1})
         self.assertEqual([f['status'] for f in self.get('diff')['files']], ['modified', 'added', 'renamed'])
 
+    @patch.object(reader, '_SETTLE_S', -1)     # the list keeps what it read, however young the files are
     def test_it_is_there_however_it_got_there(self):
         self.assertNotIn('landed', self.catalog.runs()[0])
         self.git('merge', '-q', '--no-ff', '-m', 'By hand', self.accepted)

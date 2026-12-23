@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useEffect } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
-import { useAsk, type Ask } from '@/lib/ask'
+import { useAsk, type Ask, type AskFunction } from '@/lib/ask'
 import type { CommandState } from '@/lib/commands'
 import { useLookAgain } from '@/lib/fresh'
 import { renderPanel, type PanelHarness } from '@/test/panel'
@@ -450,5 +451,74 @@ describe('the confirm dialog', () => {
       { kind: 'worktrees.rm', paths: ['/w/a'], branches: true, dry_run: true },
       { kind: 'worktrees.rm', paths: ['/w/a'], branches: true },
     ])
+  })
+})
+
+describe('a question that comes up by itself', () => {
+  const slow = { timeout: 3000 }
+
+  function Goal({ got }: { got: (ask: AskFunction) => void }) {
+    const ask = useAsk()
+    useEffect(() => got(ask), [ask, got])
+    return <input aria-label="Goal" />
+  }
+
+  async function asks() {
+    let ask: AskFunction = () => {}
+    const got = (fn: AskFunction) => void (ask = fn)
+    const h = await renderPanel(<Goal got={got} />, { routes: { 'POST /app/commands': command() } })
+    return { h, ask: (asked: Partial<Ask>) => act(() => ask({ ...threshold, ...asked })) }
+  }
+
+  it('waits for its turn, and goes once its answer was given elsewhere', async () => {
+    const { ask } = await asks()
+    const until = new AbortController()
+    const first = vi.fn()
+    const second = vi.fn()
+    ask({ title: 'First?', unasked: true, onEnd: first })
+    ask({ title: 'Second?', unasked: true, until: until.signal, onEnd: second })
+    ask({ title: 'Third?', unasked: true })
+    expect(await screen.findByText('First?')).toBeInTheDocument()
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
+    await press('Cancel')
+    expect(await screen.findByText('Second?')).toBeInTheDocument()
+    expect(first.mock.calls).toEqual([[undefined]])
+    act(() => until.abort())
+    expect(await screen.findByText('Third?')).toBeInTheDocument()
+    expect(screen.queryByText('Second?')).toBeNull()
+    expect(second).not.toHaveBeenCalled()
+  })
+
+  it('takes no key the person types elsewhere, and waits behind what they ask themselves', async () => {
+    const { ask } = await asks()
+    const goal = screen.getByRole('textbox', { name: 'Goal' })
+    goal.focus()
+    fireEvent.keyDown(goal, { key: 'a' })
+    ask({ title: 'Of an AI?', unasked: true })
+    ask({ title: 'Mine?' })
+    expect(await screen.findByText('Mine?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull()
+    await press('Cancel')
+    expect(await screen.findByText('Of an AI?', undefined, slow)).toBeInTheDocument()
+    const dialog = screen.getByRole('alertdialog')
+    await waitFor(() => expect(dialog).toHaveFocus()) // and none of its keys
+    expect(screen.getByRole('button', { name: 'Cancel' }).closest('[inert]')).not.toBeNull()
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' }).closest('[inert]')).toBeNull(), slow)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+  })
+
+  it('stays with its outcome once the person confirmed it', async () => {
+    const { h, ask } = await asks()
+    const until = new AbortController()
+    const run = vi.fn(() => Promise.resolve())
+    ask({ title: 'Merge it?', unasked: true, until: until.signal, run })
+    await press('Apply', slow)
+    expect(run.mock.calls).toEqual([['c1']])
+    expect(runs(h)).toEqual([]) // the answer starts it, not the app's own route
+    act(() => until.abort())
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3 }))
+    expect(await screen.findByText('Done')).toBeInTheDocument()
   })
 })

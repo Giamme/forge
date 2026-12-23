@@ -4,11 +4,11 @@
 // to starts from what it had last, until the app answers, so a page seen before shows at once. What a
 // panel reads on demand (a task, an execution, its checks) goes through one cache, so two panels that
 // ask for the same thing make one request; what was asked while forge's data server was not there yet
-// is asked again once it is. Every answer is checked against its shape (lib/forge.ts), and what does
-// not match is listed for the status bar.
+// is asked again once it is. Every answer is checked against its shape (lib/forge.ts): what does not
+// match is listed for the status bar, and a stand-in takes its place, so the panels go on (lib/shape.ts).
 import { api, RequestError, type AppStatus } from './api'
 import { applyOps, PatchError, share, type Op } from './patch'
-import { problemsOf, type Shape } from './shape'
+import { OTHER, problemsOf, type Shape } from './shape'
 import type { Socket } from './socket'
 
 // Live is one answer as a panel sees it.
@@ -45,9 +45,13 @@ function asMessage(data: unknown): Message | null {
 const LOADING: Live<never> = Object.freeze({ loading: true })
 export const NOTHING: Live<never> = Object.freeze({ loading: false })
 
+// What a panel says of an answer that is of another kind altogether.
+const UNREADABLE = 'forge gave an answer this app cannot read'
+
 interface Stream {
   shape: Shape<unknown>
   live: Live<unknown>
+  raw?: unknown // the answer as it came: the changes apply to this one
   seq: number
   at?: number
   whole: boolean // has a whole answer that changes apply to
@@ -60,18 +64,29 @@ interface Stream {
 interface Read {
   shape?: Shape<unknown>
   live: Live<unknown>
+  raw?: unknown // the answer as it came
   version: unknown // what the answer in live was read for
   reading: unknown // what is being read now
   ticket: number // the newest request: older answers are dropped
   asked: number // when that was, epoch ms
   pending?: Promise<void> // the request for reading, until it ends
   lost: boolean // nobody was there to answer it: read again once somebody is
+  more?: ReturnType<typeof setTimeout> // the answer was not whole yet: read again after a moment
   listeners: Set<() => void>
   used: number
 }
 
 const NEVER = Symbol('never read')
 const NONE = Symbol('not reading')
+
+// How long a page waits before it asks again for an answer that was not whole yet.
+const MORE = 1500
+
+// unfinished is whether forge answered before it had read everything (counting): the project list does not wait
+// for the findings of hundreds of runs, and has them when it is asked again.
+function unfinished(answer: unknown): boolean {
+  return (answer as { counting?: unknown } | null | undefined)?.counting === true
+}
 
 // nobodyThere is whether a read failed because nobody was there to answer it: the app says 503 while forge's data
 // server is not running and 502 when it went in the middle, and there is no answer at all while the app is away.
@@ -172,12 +187,13 @@ export class ForgeData {
     }
     if (message.full !== undefined) {
       stream.whole = true
-      this.settle(topic, stream, share(stream.live.value, message.full), message)
+      this.settle(topic, stream, share(stream.raw, message.full), message)
     } else if (message.error !== undefined) {
       // The run is gone: what comes next, if it comes back, is a whole answer.
       stream.whole = false
       stream.seq = message.seq
       stream.at = message.at
+      stream.raw = undefined
       if (stream.live.error !== message.error || stream.live.value !== undefined) {
         stream.live = { error: message.error, loading: false }
         this.note(topic, [])
@@ -186,7 +202,7 @@ export class ForgeData {
     } else if (stream.whole && message.seq === stream.seq + 1 && message.ops?.length) {
       let value: unknown
       try {
-        value = applyOps(stream.live.value, message.ops)
+        value = applyOps(stream.raw, message.ops)
       } catch (error) {
         if (!(error instanceof PatchError)) throw error
         this.again(topic, stream)
@@ -203,10 +219,20 @@ export class ForgeData {
   private settle(topic: string, stream: Stream, value: unknown, message: Message) {
     stream.seq = message.seq
     stream.at = message.at
-    if (value === stream.live.value && !stream.live.loading && stream.live.error === undefined) return
-    this.note(topic, problemsOf(stream.shape, value))
-    stream.live = { value, loading: false }
+    if (value === stream.raw && !stream.live.loading && stream.live.error === undefined) return
+    stream.raw = value
+    stream.live = this.fit(topic, stream.shape, value, stream.live.value)
     this.tell(stream.listeners)
+  }
+
+  // fit is an answer as the panels get it: as it came, or, where it is not what the app expects, mended. before is the
+  // one they have: what is the same in both keeps its identity.
+  private fit(source: string, shape: Shape<unknown>, value: unknown, before: unknown): Live<unknown> {
+    const problems = problemsOf(shape, value)
+    this.note(source, problems)
+    if (!problems.length) return { value, loading: false }
+    const mended = shape.mend(value)
+    return mended === OTHER ? { value: before, error: UNREADABLE, loading: false } : { value: share(before, mended), loading: false }
   }
 
   // again asks for the topic's whole answer, at most every two seconds.
@@ -254,10 +280,17 @@ export class ForgeData {
         read.reading = NONE
         read.version = version
         read.lost = false
-        const value = share(read.live.value, answer)
-        this.note(path, problemsOf(shape, value))
-        if (value === read.live.value && read.live.error === undefined && !read.live.loading) return
-        read.live = { value, loading: false }
+        clearTimeout(read.more)
+        if (unfinished(answer)) {
+          read.version = NEVER // nobody may look at it by then: a panel that comes later asks again
+          read.more = setTimeout(() => {
+            if (read.listeners.size && read.reading === NONE && this.reads.get(path) === read) void this.read(path, shape, version, true)
+          }, MORE)
+        }
+        const value = share(read.raw, answer)
+        if (value === read.raw && read.live.error === undefined && !read.live.loading) return
+        read.raw = value
+        read.live = this.fit(path, shape, value, read.live.value)
         this.tell(read.listeners)
       },
       (error: unknown) => {

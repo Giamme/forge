@@ -14,16 +14,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // Topic is the hub topic of the list.
@@ -75,6 +76,7 @@ const (
 	HarnessUpdate = "harness-update" // a newer version of a harness is out
 	DataDown      = "data-down"      // the data server stopped and did not come back at once
 	Extension     = "extension"      // an extension's own notification (ui.notify)
+	Terminal      = "terminal"       // a terminal waits for the user, or a long command ended in one
 )
 
 // Kinds are the kinds in the order Settings lists them, each with whether it is on by default.
@@ -83,7 +85,7 @@ var Kinds = []struct {
 	Default bool
 }{
 	{NeedsYou, true}, {RunEnded, true}, {Review, true}, {Verification, true}, {PlanReady, true},
-	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true}, {Extension, true},
+	{TaskFailed, false}, {HarnessUpdate, true}, {DataDown, true}, {Extension, true}, {Terminal, true},
 }
 
 // SettingPrefix is the settings' prefix: notifications.<kind> is true or false.
@@ -94,6 +96,11 @@ const Version = 1
 
 const (
 	MaxNotes = 200
+	// MaxOwn: the notes kept of one extension, so that one which tells of every step pushes none of forge's out.
+	MaxOwn = 50
+	// MaxLoud: the notes of one extension within a minute that show a toast or a system notification. Those
+	// past it go to the list only.
+	MaxLoud = 10
 	// MaxEvents: the run events kept, for a page that catches up (runs.events).
 	MaxEvents = 1000
 	// EventsPage: the most events one answer of Events gives.
@@ -129,8 +136,11 @@ type Note struct {
 	// Offer: an extension's action that a run event's trigger offers (manifest on), which the bell's
 	// note lets the user review in the confirm dialog. Nothing ran.
 	Offer *Offer `json:"offer,omitempty"`
-	Read  bool   `json:"read"`
-	// Waiting: a needs-you note whose task still waits; it turns false once the task moves on.
+	// Terminal: the id of the terminal whose note it is (kind terminal). It leads there while that is open.
+	Terminal string `json:"terminal,omitempty"`
+	Read     bool   `json:"read"`
+	// Waiting: a needs-you note whose task still waits (it turns false once the task moves on), or a terminal's
+	// that waits for the user (it goes once they looked).
 	Waiting bool `json:"waiting,omitempty"`
 }
 
@@ -212,7 +222,8 @@ type Center struct {
 	newer   bool
 	pending []byte // the newest run list not looked at yet
 	wake    chan struct{}
-	checked map[string]time.Time // run → when its scheduler was last asked about
+	checked map[string]time.Time   // run → when its scheduler was last asked about
+	loud    map[string][]time.Time // an extension's id → when its notes of the last minute were told
 	dataUp  bool
 	down    *time.Timer
 	downErr string
@@ -233,25 +244,25 @@ func Open(opts Options) (*Center, string) {
 	if opts.Setting == nil {
 		opts.Setting = func(string) (bool, bool) { return false, false }
 	}
-	c := &Center{opts: opts, wake: make(chan struct{}, 1), checked: map[string]time.Time{}}
+	c := &Center{opts: opts, wake: make(chan struct{}, 1), checked: map[string]time.Time{}, loud: map[string][]time.Time{}}
 	c.state = file{Version: Version, Runs: map[string]runMemo{}, Harness: map[string]string{}, Notes: []Note{}}
 	if opts.Path == "" {
 		return c, ""
 	}
-	data, err := os.ReadFile(opts.Path)
-	if err != nil {
-		return c, ""
-	}
-	var kept file
-	if err := json.Unmarshal(data, &kept); err != nil || kept.Version < 1 {
-		if err == nil {
-			err = errors.New("no version")
+	kept := c.state
+	note := c.file().Load(func(data []byte) error {
+		var read file
+		if err := json.Unmarshal(data, &read); err != nil {
+			return err
 		}
-		aside := fmt.Sprintf("%s.broken-%s", opts.Path, opts.Now().Format("20060102-150405"))
-		if os.Rename(opts.Path, aside) == nil {
-			return c, fmt.Sprintf("the notifications file was not valid (%v); it was moved to %s", err, aside)
+		if read.Version < 1 {
+			return errors.New("no version")
 		}
-		return c, "the notifications file is not valid and could not be moved aside"
+		kept = read
+		return nil
+	}, opts.Now())
+	if note != "" {
+		return c, note
 	}
 	if kept.Runs == nil {
 		kept.Runs = map[string]runMemo{}
@@ -262,12 +273,18 @@ func Open(opts Options) (*Center, string) {
 	if kept.Notes == nil {
 		kept.Notes = []Note{}
 	}
+	// The terminals ended with the app: none of them waits.
+	kept.Notes = slices.DeleteFunc(kept.Notes, func(n Note) bool { return n.Kind == Terminal && n.Waiting })
 	c.state = kept
 	if kept.Version > Version {
 		c.newer = true
 		return c, ErrNewer.Error()
 	}
 	return c, ""
+}
+
+func (c *Center) file() *userfile.File {
+	return &userfile.File{Path: c.opts.Path, Name: "the notifications file", Most: 256 << 20}
 }
 
 // On says whether the user has a kind on.
@@ -392,12 +409,14 @@ func (c *Center) MarkRead(ids []string, all bool) List {
 	return c.list(nil)
 }
 
-// Clear forgets every note. What the center saw of the runs stays: nothing is told again.
-func (c *Center) Clear() List {
+// Clear forgets every note but those named in keep: the page keeps what still waits for the user. What the
+// center saw of the runs stays: nothing is told again.
+func (c *Center) Clear(keep []string) List {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if len(c.state.Notes) > 0 {
-		c.state.Notes = []Note{}
+	had := len(c.state.Notes)
+	c.state.Notes = slices.DeleteFunc(c.state.Notes, func(n Note) bool { return !slices.Contains(keep, n.ID) })
+	if len(c.state.Notes) != had {
 		c.changed(nil)
 	}
 	return c.list(nil)
@@ -450,22 +469,7 @@ func (c *Center) save() {
 	if err != nil {
 		return
 	}
-	dir := filepath.Dir(c.opts.Path)
-	if os.MkdirAll(dir, 0o700) != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(dir, ".notifications-*.json")
-	if err != nil {
-		return
-	}
-	defer os.Remove(tmp.Name())
-	_, err = tmp.Write(append(data, '\n'))
-	if closeErr := tmp.Close(); err == nil {
-		err = closeErr
-	}
-	if err == nil && os.Chmod(tmp.Name(), 0o600) == nil {
-		_ = os.Rename(tmp.Name(), c.opts.Path)
-	}
+	_ = c.file().Replace(append(data, '\n'))
 }
 
 // ---- the run list
@@ -1058,8 +1062,33 @@ func (c *Center) ExtensionNote(id, name, key, title, meta string, opens *Opens) 
 	} else {
 		meta = name + " · " + meta
 	}
-	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id, Opens: opens}}))
+	c.changed(c.addOwn(id, Note{Kind: Extension, Title: title, Meta: meta, Lamp: "hollow-amber", Extension: id, Opens: opens}))
 	return true
+}
+
+// addOwn records a note of an extension: its oldest make room past MaxOwn, and past MaxLoud in a minute it is not
+// fresh. Called with mu held.
+func (c *Center) addOwn(id string, note Note) []string {
+	if !c.On(note.Kind) {
+		return nil
+	}
+	own := 0
+	c.state.Notes = slices.DeleteFunc(c.state.Notes, func(n Note) bool {
+		if n.Extension == id {
+			own++
+		}
+		return n.Extension == id && own >= MaxOwn // the newest come first
+	})
+	fresh := c.add([]Note{note})
+	now := c.opts.Now()
+	recent := slices.DeleteFunc(c.loud[id], func(at time.Time) bool { return now.Sub(at) >= time.Minute })
+	if len(fresh) > 0 && len(recent) < MaxLoud {
+		recent = append(recent, now)
+	} else {
+		fresh = nil
+	}
+	c.loud[id] = recent
+	return fresh
 }
 
 // Offer is an extension's action a trigger offers: the request of kind extension.act the confirm dialog
@@ -1081,8 +1110,8 @@ func (c *Center) ExtensionOffer(id, name, key, title string, offer Offer) bool {
 	if !c.tell(id + "/" + key) {
 		return false
 	}
-	c.changed(c.add([]Note{{Kind: Extension, Title: title, Meta: name + " · " + offer.Trigger + " · " + offer.Line,
-		Lamp: "hollow-amber", Extension: id, Offer: &offer}}))
+	c.changed(c.addOwn(id, Note{Kind: Extension, Title: title, Meta: name + " · " + offer.Trigger + " · " + offer.Line,
+		Lamp: "hollow-amber", Extension: id, Offer: &offer}))
 	return true
 }
 

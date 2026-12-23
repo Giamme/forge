@@ -22,6 +22,11 @@ export interface AskPick {
 }
 
 export interface Ask {
+  // unasked: it comes from an AI or an extension, not from a key the person pressed here. It waits for its turn and
+  // until they stop typing, and takes no key or press that was meant for something else (lib/unasked.ts).
+  unasked?: boolean
+  // until: the question is taken back when this ends, unless the user confirmed it: another window has its answer.
+  until?: AbortSignal
   title: string // the question: "Block reviews from P1 instead of P2?"
   text?: ReactNode // what will happen, in a sentence
   action: string // the key that runs it: "Apply", "Stop now", "Delete"
@@ -35,6 +40,8 @@ export interface Ask {
   // wait: an update of a harness. While a session or a forge agent uses the harness it waits, and runs
   // once nothing does (no update starts under a running session); the dialog says what it waits for.
   wait?: boolean
+  // run starts the change the user confirmed, for one that does not start by the app's own route.
+  run?: (id: string) => Promise<unknown>
   // onDone is told once the command ended with exit 0.
   onDone?: (state: CommandState) => void
   // goOn is where the change leads, once it ended with exit 0: the plan just made, the run just started. The app goes

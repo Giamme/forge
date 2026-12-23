@@ -197,7 +197,7 @@ describe('Chat', () => {
     // The end of the log is there for who asks.
     expect(said).not.toHaveTextContent('claude exited 1')
     fireEvent.click(within(said).getByText('What it said'))
-    expect(await within(said).findByRole('region', { name: 'The end of its log' })).toHaveTextContent('forge: claude exited 1')
+    expect(await within(said).findByRole('group', { name: 'The end of its log' })).toHaveTextContent('forge: claude exited 1')
 
     await userEvent.click(screen.getByRole('button', { name: /^Model\s*opus\s*high/ }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')

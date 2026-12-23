@@ -19,10 +19,12 @@ import { useNow } from '@/lib/time'
 import { api } from '@/lib/api'
 import { useAsk } from '@/lib/ask'
 import { useExtensionPanels, usePickedRoot } from '@/lib/extensions'
+import { extensionsOff } from '@/lib/extensions-off'
 import { useSocket } from '@/lib/live'
 import { usePalettes } from '@/theme/palettes'
 import { useAppearance, useTheme } from '@/theme/theme'
 import { AppGone } from '@/workbench/AppGone'
+import { AppBoundary } from '@/workbench/AppStopped'
 import { QuitDialog } from '@/workbench/Quit'
 import { blockerOf } from '@/workbench/blockers'
 import { WorkbenchProvider } from '@/workbench/context'
@@ -32,7 +34,7 @@ import { ExtensionPrompts } from '@/components/extension-prompts'
 import { ChatsAtWork } from '@/workbench/ChatsAtWork'
 import { LiveTools } from '@/workbench/LiveTools'
 import { ToolAsks } from '@/workbench/ToolAsks'
-import { BlockedPage, DataBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
+import { BlockedPage, DataBanner, NoExtensionsBanner, ReadOnlyBanner } from '@/workbench/ForgeStates'
 import { AreaBar } from '@/workbench/AreaBar'
 import { AppMenu } from '@/workbench/AppMenu'
 import { Bell } from '@/workbench/Bell'
@@ -42,9 +44,11 @@ import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
 import { Brand } from '@/components/forge/mark'
-import { heldByDialog, match } from '@/workbench/keys'
+import { aboutPanel, goesOn, heldByDialog, match } from '@/workbench/keys'
+import { markHere } from '@/workbench/mark-here'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
+import { TerminalAsks } from '@/panels/terminal-asks'
 import { Palette } from '@/workbench/Palette'
 import { SetupPage } from '@/workbench/Setup'
 import { StatusBar } from '@/workbench/StatusBar'
@@ -62,23 +66,25 @@ function subscribeHash(changed: () => void) {
 export function App({ socket, prefs }: { socket: Socket; prefs: PrefsStore }) {
   const hash = useSyncExternalStore(subscribeHash, () => window.location.hash)
   return (
-    <LiveProvider socket={socket}>
-      <PrefsProvider store={prefs}>
-        <TooltipProvider>
-          <Toaster>
-            <CommandDialogProvider>
-              {Gallery && hash === '#/gallery' ? (
-                <Suspense fallback={null}>
-                  <Gallery />
-                </Suspense>
-              ) : (
-                <Desk />
-              )}
-            </CommandDialogProvider>
-          </Toaster>
-        </TooltipProvider>
-      </PrefsProvider>
-    </LiveProvider>
+    <AppBoundary socket={socket}>
+      <LiveProvider socket={socket}>
+        <PrefsProvider store={prefs}>
+          <TooltipProvider>
+            <Toaster>
+              <CommandDialogProvider>
+                {Gallery && hash === '#/gallery' ? (
+                  <Suspense fallback={null}>
+                    <Gallery />
+                  </Suspense>
+                ) : (
+                  <Desk />
+                )}
+              </CommandDialogProvider>
+            </Toaster>
+          </TooltipProvider>
+        </PrefsProvider>
+      </LiveProvider>
+    </AppBoundary>
   )
 }
 
@@ -96,6 +102,14 @@ function Desk() {
       <AppGone connection={connection} />
     </>
   )
+}
+
+// comeForward has the app's window come to the front as a key in a panel's own window shows something in it. No window
+// may do so by itself (focus() does nothing then): the one that has the key asks for it, by its name.
+function comeForward(from: Window) {
+  window.name ||= `forge-${Math.random().toString(36).slice(2)}`
+  const found = from.open('', window.name)
+  if (found && found !== window) found.close()
 }
 
 function LoadedDesk() {
@@ -131,6 +145,7 @@ function LoadedDesk() {
       if (event.key === 'Tab') root.dataset.keyboard ??= 'tab'
       const command = match(event)
       if (!command) {
+        if (markHere(event)) return
         // An extension's key: never one of the app's (lib/extension-contributions.ts), never in a dialog.
         const own = extensionCommandFor(event)
         if (!own || heldByDialog(event.target)) return
@@ -141,14 +156,24 @@ function LoadedDesk() {
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
       // the palette).
       if (heldByDialog(event.target) && command.kind !== 'palette') return
+      // With nothing of the page's to undo, the key is the browser's.
+      if ((command.kind === 'undo' && !store.canUndo()) || (command.kind === 'redo' && !store.canRedo())) return
       event.preventDefault()
+      if (event.repeat && !goesOn(command)) return
       root.dataset.keyboard = 'on'
       store.run(command)
+      if (event.view && event.view !== window && !aboutPanel(command)) comeForward(event.view)
     }
     const onPointer = () => delete root.dataset.keyboard
-    window.addEventListener('keydown', onKey)
-    window.addEventListener('pointerdown', onPointer, true)
+    // A panel in a window of its own has the same keys.
+    const hear = (win: Window) => {
+      win.addEventListener('keydown', onKey)
+      win.addEventListener('pointerdown', onPointer, true)
+    }
+    hear(window)
+    store.hearsKeys(hear)
     return () => {
+      store.hearsKeys(null)
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('pointerdown', onPointer, true)
       delete root.dataset.keyboard
@@ -170,7 +195,9 @@ function LoadedDesk() {
   }, [store, list])
   const projects = useProjects()[0].value?.projects
   useEffect(() => {
-    if (projects) store.setProjects(newestFirst(projects).map((project) => project.id))
+    if (!projects) return
+    const folders = projects.flatMap((project) => (project.exists ? [[project.id, project.root]] : []))
+    store.setProjects(newestFirst(projects).map((project) => project.id), Object.fromEntries(folders))
   }, [store, projects])
 
   // Not when the settings could not be read: the setup would come back on every load.
@@ -211,6 +238,7 @@ function LoadedDesk() {
             <main className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label="Workbench">
               <DataBanner status={status} />
               <ReadOnlyBanner status={status} />
+              <NoExtensionsBanner />
               {/* Clipped, not scrolled: dockview's layer for floating panels may reach past it at a text size other
                   than Normal, and a section brought into view must not move the docks. */}
               <div className="min-h-0 flex-1 overflow-clip">{layoutsLoaded ? <Workbench /> : <div className="h-full" aria-busy="true" />}</div>
@@ -223,14 +251,25 @@ function LoadedDesk() {
       <KeysSheet />
       <WhatMoved />
       {blocker ? null : <Tour />}
-      {blocker ? null : <BackgroundFrames />}
-      {blocker ? null : <ProbeFrames />}
+      {blocker || extensionsOff() ? null : <ExtensionsAtWork />}
+      <TerminalAsks />
       <ExtensionPrompts />
       <ExtensionMenu />
       {blocker ? null : <ToolAsks />}
-      {blocker ? null : <LiveTools />}
-      {blocker ? null : <ChatsAtWork />}
     </WorkbenchProvider>
+  )
+}
+
+// ExtensionsAtWork is what the page runs for the extensions with no panel of theirs open. A window whose extensions are
+// turned off has none of it, so the app never names that one to run their background pages.
+function ExtensionsAtWork() {
+  return (
+    <>
+      <BackgroundFrames />
+      <ProbeFrames />
+      <LiveTools />
+      <ChatsAtWork />
+    </>
   )
 }
 

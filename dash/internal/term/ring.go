@@ -41,6 +41,16 @@ func (r *ring) cutFor(n int) int64 {
 	return cut
 }
 
+// each hands the bytes before cut to f, oldest first, in pieces.
+func (r *ring) each(cut int64, f func([]byte)) {
+	for offset := r.start; offset < min(cut, r.end); {
+		index := offset % r.size()
+		stop := min(r.size(), index+(min(cut, r.end)-offset))
+		f(r.buf[index:stop])
+		offset += stop - index
+	}
+}
+
 // drop forgets the bytes before cut.
 func (r *ring) drop(cut int64) {
 	if cut > r.start {

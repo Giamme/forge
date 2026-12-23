@@ -4,11 +4,12 @@ import { Fragment } from 'react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Kbd } from '@/components/ui/kbd'
 import { useWorkbench } from './context'
-import { available, describe, historyKeys, IN_PALETTE, KEY_GROUPS, KEYMAP, platform, sameCommand, words, type Command } from './keys'
+import { KEYS_HERE } from '@/panels/terminal-parts'
+import { available, chordsFor, describe, historyKeys, IN_PALETTE, IN_TERMINAL, KEY_GROUPS, KEYMAP, platform, words, type Command } from './keys'
 import { BAR_AREAS } from './pages'
 
 // The app's own modifier, as the chords beside it are written.
-const OWN = platform() === 'mac' ? '⌥⇧' : 'Alt Shift'
+const OWN = platform() === 'mac' ? '⌘ or ⌥⇧' : 'Alt Shift'
 
 export function KeysSheet() {
   const store = useWorkbench()
@@ -61,14 +62,27 @@ function rowsOf(kinds: Command['kind'][]): Row[] {
   return rows
 }
 
-function chordsOf(command: Command): string[] {
-  return KEYMAP.filter(([, c]) => sameCommand(c, command)).map(([chord]) => describe(chord))
+const chordsOf = (command: Command): string[] => chordsFor(command).map((chord) => describe(chord))
+
+// The keys of a terminal's own, which it takes before the program in it.
+const inTerminal = (): Row[] => {
+  const { copy, paste, find, bigger, smaller, line } = KEYS_HERE()
+  return [
+    { what: 'Copy what is selected', keys: [copy] },
+    { what: 'Paste', keys: [paste] },
+    { what: 'Find', keys: [find] },
+    { what: 'Bigger or smaller text', keys: [bigger, smaller] },
+    { what: 'A new line in a harness, without sending', keys: [line] },
+  ]
 }
 
 // The groups are of very different lengths, so they fill columns of text rather than the cells of a grid: a short
 // group leaves no hole beside a long one.
 export function KeyboardMap() {
-  const groups = [...KEY_GROUPS.map((g) => ({ title: g.title, rows: rowsOf(g.kinds) })), { title: 'In the palette', rows: IN_PALETTE.map(([keys, what]) => ({ keys: [keys], what })) }]
+  const groups = [
+    ...KEY_GROUPS.map((g) => ({ title: g.title, rows: [...rowsOf(g.kinds), ...(g.title === IN_TERMINAL ? inTerminal() : [])] })),
+    { title: 'In the palette', rows: IN_PALETTE.map(([keys, what]) => ({ keys: [keys], what })) },
+  ]
   return (
     <div className="-mb-4 columns-[300px] gap-x-6">
       {groups.map((group) => (

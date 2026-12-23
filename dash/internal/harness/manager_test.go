@@ -3,6 +3,7 @@ package harness
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -201,6 +202,31 @@ func TestTheLastScanAndChecksOutliveARestart(t *testing.T) {
 	}
 	if again.checkDue() {
 		t.Error("a check is due right after one ran")
+	}
+}
+
+func TestAScanOfAnotherForgeIsNotUsed(t *testing.T) {
+	r := newRig(t, nil)
+	r.m.Scan(context.Background())
+	path := filepath.Join(r.opts.StateDir, "harnesses.json")
+	kept, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{
+		"a harness that this one does not have": strings.Replace(string(kept), `"id":"codex"`, `"id":"older"`, 1),
+		"no harness names":                      strings.ReplaceAll(string(kept), `"id":"`, `"was":"`),
+		"zeros":                                 string(make([]byte, 100)),
+	} {
+		if text == string(kept) {
+			t.Fatalf("%s: nothing was changed in %s", name, kept)
+		}
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := NewManager(r.opts).Report(); len(got.Harnesses) != 0 {
+			t.Errorf("%s: used %+v", name, got.Harnesses)
+		}
 	}
 }
 

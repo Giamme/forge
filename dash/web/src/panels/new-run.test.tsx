@@ -592,7 +592,7 @@ describe('Approval', () => {
     expect(within(why).getByText(/^It lifts at .*, in (30|29)m\. Another planner can do it: pick one in Plan settings\.$/)).toBeInTheDocument()
     expect(screen.queryByRole('log')).toBeNull()
     await userEvent.click(within(why).getByText('What it said'))
-    expect(await within(why).findByRole('region', { name: 'The end of its log' })).toHaveTextContent('one two')
+    expect(await within(why).findByRole('group', { name: 'The end of its log' })).toHaveTextContent('one two')
   })
 
   it('plans the whole goal again in the place of the planning that failed', async () => {

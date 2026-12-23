@@ -934,7 +934,7 @@ export async function createStage(host, cb = {}) {
     if (st.replay !== null && shown.length && live && performance.now() - sayAt > 1500) { sayAt = performance.now(); live.textContent = shown.slice(-3).map(say).join('; '); }
   }
 
-  let lastPulse = 0, lastText = 0;
+  let lastText = 0;
   function frameStep(now, dt) {
     const kk = reduce ? 1 : Math.min(1, dt * 7);
     let moving = false;
@@ -1038,8 +1038,7 @@ export async function createStage(host, cb = {}) {
       moving = true;
     }
     if (!moving && (pulsing || want.length) && !reduce) {
-      // only lamps and beads move: about 30 frames a second is plenty
-      if (now - lastPulse > 30) { lastPulse = now; setTimeout(() => E.invalidate(), 33); }
+      E.breathe(now, 33);                                   // only lamps and beads move: about 30 frames a second is plenty
       return false;
     }
     return moving;

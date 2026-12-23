@@ -1,5 +1,6 @@
 // The dock and the box the page gives it. jsdom has no layout: the test says when the box has a new size.
 import { act, render } from '@testing-library/react'
+import { StrictMode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PrefsStore } from '@/lib/prefs'
 import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
@@ -43,4 +44,26 @@ it('fills its box in the frame that draws it, not a frame later', () => {
   expect([store.api?.width, store.api?.height]).toEqual([1200, 700])
   resize(0, 0) // hidden: it keeps the size it had
   expect([store.api?.width, store.api?.height]).toEqual([1200, 700])
+})
+
+// The page from its sources (serve --dev) runs in StrictMode, where React undoes and does each effect again.
+it('keeps the store on its dock in StrictMode, so that the page follows its address', () => {
+  stubFetch({ '/app/prefs': {} })
+  window.history.replaceState(null, '', '/#/workspaces')
+  const prefs = new PrefsStore(async () => {})
+  const store = new WorkbenchStore(prefs, memoryLayouts().store, new History())
+  const { unmount } = render(
+    <StrictMode>
+      <Providers socket={fakeSocket()} prefs={prefs}>
+        <WorkbenchProvider store={store}>
+          <Workbench />
+        </WorkbenchProvider>
+      </Providers>
+    </StrictMode>,
+  )
+  expect(store.api).toBeTruthy()
+  act(() => void store.go('#/library'))
+  expect(store.resolved?.page.id).toBe('library/models')
+  unmount()
+  expect(store.api).toBeFalsy()
 })

@@ -2,7 +2,6 @@ package extensions
 
 import (
 	"fmt"
-	"io/fs"
 	"net/url"
 	"path"
 	"slices"
@@ -93,7 +92,7 @@ var notWeights = map[string]string{
 }
 
 // modelProblems are the check's findings about models.
-func modelProblems(m *Manifest, fsys fs.FS, root string, add adder) {
+func modelProblems(m *Manifest, ask asker, add adder) {
 	seen := map[string]bool{}
 	var all int64
 	for i, model := range m.Models {
@@ -123,7 +122,7 @@ func modelProblems(m *Manifest, fsys fs.FS, root string, add adder) {
 				if f.SHA256 != "" {
 					add(at+"/sha256", "a file that ships in the folder has no hash of its own", "remove it: the folder's own hash covers the file")
 				}
-				if problem := fileProblem(fsys, root, f.Path); problem != "" {
+				if problem := ask(question{name: f.Path}); problem != "" {
 					add(at+"/path", problem, "ship the file in the folder, or give its url, sha256 and size")
 				}
 				continue

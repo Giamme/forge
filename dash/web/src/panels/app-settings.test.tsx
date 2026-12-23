@@ -93,13 +93,13 @@ describe('the app settings', () => {
       'app.motion',
       'app.read-only',
       'terminal.shell',
-      'terminal.fontSize',
+      'terminal.font-size',
       'terminal.scrollback',
-      'terminal.screenReader',
+      'terminal.screen-reader',
       'notifications.needs-you',
       'notifications.task-failed',
       'notifications.system',
-      'layouts.perProject',
+      'layouts.per-project',
       'layouts.locked',
     ]) {
       expect(screen.getByText(key)).toBeInTheDocument()
@@ -175,7 +175,7 @@ describe('the app settings', () => {
     const box = screen.getByRole('switch', { name: 'Read terminals to a screen reader' })
     expect(box).not.toBeChecked()
     fireEvent.click(screen.getByText('Read terminals to a screen reader')) // its name works it too
-    await waitFor(() => expect(h.saved.get('terminal.screenReader')).toBe(true))
+    await waitFor(() => expect(h.saved.get('terminal.screen-reader')).toBe(true))
     expect(box).toBeChecked()
   })
 
