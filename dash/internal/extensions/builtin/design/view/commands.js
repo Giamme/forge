@@ -405,8 +405,8 @@ const on = {
 const writes = (when) => (s) => !s.readOnly && when(s)
 
 export const COMMANDS = [
-  { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', when: writes((s) => !!s.board?.undoes), run: (s) => s.undo() },
-  { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', also: 'Ctrl Y', when: writes((s) => !!s.board?.redoes), run: (s) => s.undo(false) },
+  { id: 'undo', title: 'Undo', icon: 'undo', keys: 'Ctrl Z', when: writes((s) => !!s.board?.undoes), pressed: writes((s) => !!s.board), run: (s) => s.undo() },
+  { id: 'redo', title: 'Redo', icon: 'redo', keys: 'Ctrl Shift Z', also: 'Ctrl Y', when: writes((s) => !!s.board?.redoes), pressed: writes((s) => !!s.board), run: (s) => s.undo(false) },
   { id: 'copy', title: 'Copy', icon: 'copy', keys: 'Ctrl C', native: true, when: on.any, run: (s) => copy(s) },
   { id: 'cut', title: 'Cut', icon: 'scissors', keys: 'Ctrl X', native: true, when: writes(on.any), run: (s) => copy(s) && remove(s) },
   { id: 'paste', title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', native: true, when: writes(hasCopied), run: (s) => paste(s) },
@@ -473,11 +473,12 @@ export const TOOLS = [
 // The browser's own copy, cut and paste come as events of the page (main.js).
 const byKeys = new Map(COMMANDS.filter((c) => !c.native).flatMap((c) => [c.keys, c.also].filter(Boolean).map((keys) => [keys, c])))
 
-// press runs the command of a key press, and says whether there was one.
+// press runs the command of a key press, and says whether there was one. The keys of undo and redo count while a step
+// is still being written, which no list has yet: the board does one after the other.
 export function press(studio, event) {
   const keys = chord(event)
   const found = byKeys.get(keys)
-  if (found?.when(studio)) {
+  if (found && (found.pressed ?? found.when)(studio)) {
     studio.attempt(() => found.run(studio))
     return true
   }
