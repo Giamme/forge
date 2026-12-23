@@ -218,7 +218,8 @@ try {
   // From the header's button: keys typed before the palette's field has the focus are lost (macOS).
   await page.getByRole('button', { name: /^Search or go to/ }).click()
   await page.getByRole('combobox', { name: 'Search or run a command' }).fill('Open the Probe panel')
-  await page.waitForTimeout(300)
+  // A slow computer lists the extensions a while after the app is there, and Enter starts a run with those words until then.
+  await page.locator('[role=option][data-highlighted]', { hasText: 'Hostile' }).waitFor()
   await page.keyboard.press('Enter')
   const frameElement = await page.waitForSelector('iframe[data-slot=extension-frame]')
   // Its panel has a page of its own, at an address of its own: the frame must not move the app off it.
@@ -1524,4 +1525,6 @@ async function appStarter(page, axeIn, shots) {
   if (!(await holds('From anywhere', /^# From anywhere/))) fail('the app starter: “New note” of Ctrl K made none')
   else step('Ctrl K begins a new note from another page of the app')
   await app('POST', '/app/extensions/disable', { key: entry.key })
+  // Its page says so once the app has heard of it: what a later step opens before that is put on a page that goes.
+  await page.getByText('Team notes is turned off').waitFor()
 }
