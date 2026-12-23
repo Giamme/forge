@@ -532,7 +532,7 @@ shows each change as you make it:
   finding severities, the diff, charts, the terminal and the 3D map.
 - **Type**: the three faces (as the app comes, Inter for words, JetBrains Mono for code and terminals, and
   D-DIN Condensed for models' names: it brings all three), and for every type style (screen and panel titles, item titles, rows,
-  body text, labels, key captions, tabs, readouts, code values, details) its size, weight, line
+  body text, labels, key captions, tabs, clocks, code values, details) its size, weight, line
   height and tracking, and for labels and mono text its face and whether it is in capitals.
 - **Shapes and sizes**: the header, rail, panel head, status bar, keys, rows and lamps; the corners;
   the spacing unit every padding is a multiple of (density) and the gap between panels; the shadows.

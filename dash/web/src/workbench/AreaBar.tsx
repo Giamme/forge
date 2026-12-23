@@ -1,9 +1,9 @@
-// The area bar (Z4): 48 px down the left edge, icons only. Forge's mark, which glows while runs are at work, and
-// New run at the top, the seven areas (Ctrl 1 to 7), the extensions that are apps of their own (AppTiles.tsx), the user's own views (Z25, BarViews.tsx),
-// then notifications and Settings at the foot. A tile goes to an
-// area: where the user last was in it, or its root when it is already open. It never moves or closes a
-// panel. The open area is a filled tile with a 1 px ring. Names show in a tooltip with the key, and under
-// the icons when the user turns "Names on the bar" on (off by default). The arrow keys move between tiles.
+// The area bar (Z4): 48 px down the left edge, icons only. Forge's mark, which glows while runs are at work, and New
+// run at the top, the seven areas (Ctrl 1 to 7), the extensions that are apps of their own (AppTiles.tsx), the user's
+// own views (Z25, BarViews.tsx), then notifications and Settings at the foot. A tile goes to an area: where the user
+// last was in it, or its root when it is already open. It never moves or closes a panel. The open area is a filled
+// tile with a 1 px ring. Names show in a tooltip with the key, and under the icons when the user turns "Names on the
+// bar" on (off by default). The arrow keys move between tiles.
 import type { KeyboardEvent } from 'react'
 import { Icon } from '@/components/icons'
 import { Mark } from '@/components/forge/mark'

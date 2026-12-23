@@ -1,5 +1,5 @@
-// The facts of a run that more than one panel shows (Selected run, the Inspector's Run tab): its numbers
-// on glass, its models, its findings by severity, and what the final review and the checks said.
+// The facts of a run that more than one panel shows (Selected run, the Inspector's Run tab): its numbers, each over
+// its label, its models, its findings by severity, and what the final review and the checks said.
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
 import { Stat, Stats } from '@/components/forge/readout'

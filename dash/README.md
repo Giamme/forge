@@ -133,7 +133,10 @@ One ground, and sheets on it. To change a page and keep that:
   groove of a bank, `tab-shown` for the tabs of a page. Never a coloured edge. In a row of choices the tile
   glides to the next one (`components/ui/glide.tsx`).
 - **Colour says a state**, with its word beside it. **Light says that something runs**: the halo of its lamp
-  (`lamp-live`), what passes along its stage (`bar-live`), its clock on glass. Nothing else moves by itself.
+  (`lamp-live`), what passes along its stage (`bar-live`). Nothing else moves by itself. Glass is for what a machine
+  says: a terminal, a session, a command before it runs.
+- **The keyboard's ring is on every element by itself** (`index.css`). A list that would cut it off draws it inside
+  (`-outline-offset-2`); `outline-none` never stands alone.
 - **One primary key in a region**. The others are plain, or ghosts.
 - **Motion has three times**: `motion-fast` under the hand, `motion-base` for what opens (`opens`, from where it was
   asked for), `motion-slow` for what crosses the page. Where less motion is asked for they are none, in an

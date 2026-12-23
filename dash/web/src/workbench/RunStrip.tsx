@@ -1,6 +1,6 @@
 // The run page's strip (Z12, the Run board): the run's name and state, where it works, and the stage strip Goal,
 // Plan, Approval, Work, Review, Shipped. It stands over the page's tabs, so it stays on screen whichever tab
-// shows. A light passes along the bar of the stage that is at work; the clock is on glass only while the run works.
+// shows. A light passes along the bar of the stage that is at work, and the clock stands on a tile while the run works.
 // Follow in Terminals shows the Terminals view that follows the run (Z22).
 import { useEffect } from 'react'
 import { Icon } from '@/components/icons'
