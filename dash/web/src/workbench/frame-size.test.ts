@@ -32,3 +32,14 @@ it('changes nothing where nothing is laid out', async () => {
   browser(0)
   expect((await import('./frame-size')).framesFollowZoom()).toBe(true)
 })
+
+it('asks WebKit again that has not laid the frame out yet, as while the app starts, and goes by its name until then', async () => {
+  browser(0)
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/60.5 Safari/605.1.15')
+  const { framesFollowZoom } = await import('./frame-size')
+  expect(framesFollowZoom()).toBe(false)
+  browser(100) // a later one that hands the size on
+  expect(framesFollowZoom()).toBe(true)
+  browser(50)
+  expect(framesFollowZoom()).toBe(true)
+})

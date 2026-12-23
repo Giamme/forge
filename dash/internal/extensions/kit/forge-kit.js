@@ -81,7 +81,15 @@ export function applyTheme(theme) {
   }
   if (theme.mode === 'dark' || theme.mode === 'light') root.dataset.theme = theme.mode
   if (typeof theme.palette === 'string') root.dataset.palette = theme.palette
+  if (theme.scale > 0) scale = theme.scale
 }
+
+// What the app itself draws this page smaller by: 1 where the browser hands the interface size on.
+let scale = 1
+
+// dots says how many dots of the screen a px of this page is. A canvas is sharp with that many for each of its px:
+// canvas.width = Math.round(canvas.clientWidth * dots()). Look again on theme.changed: the interface size may be another.
+export const dots = () => (window.devicePixelRatio || 1) * scale
 
 // countDots says how many dots of the screen a px of this page is: less than one at the app's usual interface size. Words
 // stand in the middle of their line where it is made of whole dots, which the stylesheet counts with this.

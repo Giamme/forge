@@ -5,8 +5,9 @@
 // frame-scaled).
 let follows: boolean | undefined
 
-// framesFollowZoom says which kind of browser this is. It asks once, with a frame nobody sees: at half the size, its page
-// has to find all of the frame's hundred pixels.
+// framesFollowZoom says which kind of browser this is, with a frame nobody sees: at half the size, its page has to find all of
+// the frame's hundred pixels. While the app starts, WebKit has not laid that frame out yet when it is asked, and says 0, as a
+// test does, which lays nothing out: such an answer is not kept, and until there is one the browser's name tells.
 export function framesFollowZoom(): boolean {
   if (follows === undefined) {
     const frame = document.createElement('iframe')
@@ -14,7 +15,8 @@ export function framesFollowZoom(): boolean {
     document.body.append(frame)
     const width = frame.contentDocument?.documentElement.clientWidth ?? 0
     frame.remove()
-    follows = width === 0 || width === 100 // none: nothing is laid out here, as in a test
+    if (width === 0) return !/AppleWebKit\/(?!.*(Chrome|jsdom)\/)/.test(navigator.userAgent)
+    follows = width === 100
   }
   return follows
 }

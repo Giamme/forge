@@ -588,7 +588,7 @@ fd-segmented {
 }
 fd-segmented > button {
   display: inline-flex;
-  flex: 1;
+  flex: 1 1 auto; /* the longest word whole, where room is short */
   align-items: center;
   justify-content: center;
   min-width: 24px;

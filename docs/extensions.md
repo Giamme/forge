@@ -328,8 +328,12 @@ when you moved it, a switch that shuts the way to it, and the last 20 calls.
 
 ## What a frame may use
 
-A frame draws with HTML, canvas, WebGL and WebGPU without asking. `capabilities` lists what else it needs,
-and each is on the card:
+A frame draws with HTML, canvas, WebGL and WebGPU without asking. A canvas is sharp when it has as many pixels as the
+screen has dots there: `canvas.width = Math.round(canvas.clientWidth * dots())`, with `dots` of `~kit/forge-kit.js`. Do
+not take `devicePixelRatio` for it: WebKit, which draws the app's own window on a Mac, leaves the interface size out of
+that one. Set it again on `theme.changed`, which comes with another interface size too.
+
+`capabilities` lists what else a frame needs, and each is on the card:
 
 | Capability | What it allows |
 |---|---|
@@ -1322,7 +1326,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 
 | Module | What it has |
 |---|---|
-| `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
+| `~kit/forge-kit.js` | forge (the bridge), connect, applyTheme, ForgeError, dots() (how many dots of the screen a px of the page is: what a canvas needs to be sharp), and every element. Beside the bridge: forge.tools.handle(name, async (input, call) => answer) and forge.pieces.handle(id, async (rows) => states) on the background page, forge.menu(event, entries), forge.picture(canvas), forge.worker(path), forge.models.open(id), forge.models.device(). |
 | `~kit/html.js` | lit-html: html, svg, render, nothing, noChange, repeat, classMap, styleMap, ifDefined, live, ref, createRef, keyed, guard, until. Templates that redraw only what changed; what they are given is text, never HTML. .value=${typing(value, of)} is for a field that is kept on @change: what somebody is typing stays while the page is drawn anew, for as long as the field is about the same thing (of); Enter keeps it, Escape takes it back. |
 | `~kit/stage.js` | stage(view, world, options): a surface that pans and zooms, for a canvas, a map or a picture. |
 | `~kit/snap.js` | snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle. |
