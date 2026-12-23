@@ -2,6 +2,7 @@
 // belongs to it, and forge's runs that worked on it. Each can be changed where it stands, or by a key.
 import { html, nothing } from '../~kit/html.js'
 import { runsOfIssue, runsOfPull, runState } from '../hub/ties.js'
+import { troubleIn } from '../hub/gh.js'
 import { due } from '../hub/words.js'
 import { icon, key, label, mark, tool, who } from './bits.js'
 
@@ -98,13 +99,16 @@ function from(page, anchor, sort, of, ask) {
   const { desk, picker } = page
   const { first = [], empty, ...rest } = ask
   const options = (choices) => choices[sort].flatMap(of)
+  let wrong = null
   const offer = () => {
     const { choices } = desk
-    if (!choices) return { options: first, empty: 'Reading from GitHub' }
+    if (!choices) return { options: first, empty: 'Reading from GitHub', wrong }
     return { options: [...first, ...options(choices)], empty, find: choices.more[sort] ? async (words) => options(await desk.findChoices(words)) : null }
   }
   picker.open(anchor, { ...rest, offer })
-  if (!desk.choices) desk.choose().then(() => picker.renew(), (error) => desk.fail(error))
+  if (desk.choices) return
+  const failed = (error) => (wrong = `The ${sort} could not be read: ${troubleIn(error).message}`)
+  desk.choose().catch(failed).then(() => picker.renew())
 }
 
 export const pickPeople = (page, anchor, { title, picked, without, ...ask }) => from(page, anchor, 'people', (one) => (one.login === without ? [] : [person(one)]), { title, picked, many: true, empty: 'Nobody can be picked here', ...ask })

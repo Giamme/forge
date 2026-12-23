@@ -64,10 +64,11 @@ function way(page, pull) {
 
 function pullKeys(page, pull) {
   const { desk } = page
-  if (desk.locked || (pull.state !== 'open' && pull.state !== 'draft')) return nothing
   const { lines = [], review } = desk.draftOf(pull)
-  const asked = asks(pull, desk.me)
   const n = lines.length + (review?.text?.trim() ? 1 : 0)
+  const ended = pull.state !== 'open' && pull.state !== 'draft'
+  if (desk.locked || (ended && !n)) return nothing
+  const asked = !ended && asks(pull, desk.me)
   return html`${key(html`Review${counted(n)}`, (event) => page.openReview(event.currentTarget), { id: 'review-key', icon: 'eye', variant: asked || n ? 'primary' : undefined })}
     ${desk.repo.writes && pull.state === 'open' ? key('Merge', () => page.toMerge(pull), { icon: 'git-merge', variant: !asked && !n && pull.lamp !== 'red' && pull.lamp !== 'amber' && !pull.conflict && pull.decision !== 'changes' && pull.decision !== 'review' ? 'primary' : undefined }) : nothing}`
 }

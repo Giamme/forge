@@ -4,7 +4,7 @@ import { html, nothing } from '../~kit/html.js'
 import { calledOf, passed, rateOf, share, usual, waitingOf, waitsForYes, whereOf } from '../hub/past.js'
 import { byNeed, nameOf, spanOf } from '../hub/shapes.js'
 import { about, ago, fewOf, listed, plural } from '../hub/words.js'
-import { bare, fill, headRow, icon, key, lamp, tool, wait, when } from './bits.js'
+import { bare, fill, headRow, icon, key, lamp, tool, unread, wait, when } from './bits.js'
 import { bars } from './chart.js'
 
 const MOST = 5 // rows of a part that show at once
@@ -59,13 +59,16 @@ function mainStands(page) {
   const bad = [...main.bad].sort((a, b) => b.made - a.made)
   const others = byNeed(last.filter((run) => !bad.includes(run)))
   const well = last.filter(passed).length
+  const unsaid = last.filter((run) => !passed(run) && !run.state.bad && !run.state.live) // cancelled, or left out
   const whole = page.on('home wrong') || bad.length <= WRONG + 1
   const names = (runs) => (runs.length > 2 ? plural(runs.length, 'workflow') : listed(runs.map(({ name }) => name)))
   const [title, text] = bad.length
     ? [`${names(bad)} ${bad.length > 1 ? 'fail' : 'fails'} on ${base}`, [bad.length < 3 && `It began ${since(page, bad)}.`, well && (well === 1 ? 'One other passes.' : `${well} others pass.`)].filter(Boolean).join(' ')]
     : live.length
       ? [`${base} is being checked`, `${names(live)} ${live.length > 1 ? 'are' : 'is'} not done yet.`]
-      : [`${base} passes`, `${last.length > 1 ? `All ${last.length} workflows` : last[0].name} passed, the last ${ago(main.runs[0].made)}.`]
+      : well
+        ? [`${base} passes`, `${well < last.length ? `${well} of ${last.length} workflows` : last.length > 1 ? `All ${well} workflows` : last[0].name} passed, the last ${ago(Math.max(...last.filter(passed).map(({ made }) => made)))}.${unsaid.length > 1 ? ` The other ${unsaid.length} have no result.` : unsaid.length ? ` ${unsaid[0].name} has no result.` : ''}`]
+        : [`${base} has no result`, `${names(last)} ended without one.`]
   return html`<section class="stand">
     <header><button type="button" class="stand-title" @click=${() => page.open({ kind: 'branch', name: base })}>${bare(bad.length ? bad[0].state : live.length ? live[0].state : last.find(passed)?.state)}<span><b role="heading" aria-level="1">${title}</b><span>${text}</span></span></button></header>
     ${bad.length ? html`<div class="stand-why">${(whole ? bad : bad.slice(0, WRONG)).map((run, i) => wrongRow(page, run, { top: i === 0 }))}${whole ? nothing : html`<button type="button" class="words more" @click=${(event) => page.unfold(event, 'home wrong')}>Show the other ${bad.length - WRONG}</button>`}</div>` : nothing}
@@ -110,7 +113,7 @@ function goingRow(page, run) {
   const ms = usual(page.desk.ofFlow(run.flow))
   const part = share(run, ms)
   const left = ms && run.from ? ms - (Date.now() - run.from) : null
-  const says = run.state.lamp !== 'amber' ? `${run.state.word} for ${about(Date.now() - run.made)}` : left === null ? `for ${about(spanOf(run))}` : left > 10_000 ? `about ${about(left)} left` : 'longer than usual'
+  const says = run.state.lamp !== 'amber' ? `${run.state.word} for ${about(Date.now() - (run.from ?? run.made))}` : left === null ? `for ${about(spanOf(run))}` : left > 10_000 ? `about ${about(left)} left` : 'longer than usual'
   return html`<button type="button" class="todo" @click=${() => page.open({ kind: 'run', id: run.id })} @contextmenu=${(event) => page.runMenu(event, run)}>${lamp(run.state)}<span class="words"><b>${run.title}</b><span>${nameOf(run)} · ${whereOf(run)} · ${says}</span></span>${part === null || run.state.lamp !== 'amber' ? nothing : fill(part, `${Math.round(part * 100)}% of its usual time`)}</button>`
 }
 
@@ -127,7 +130,7 @@ function brokenRow(page, branch, deep) {
 // workflows are those that are on. Where there are many, those that ran last come first.
 function workflows(page) {
   const { desk } = page
-  if (!desk.flows) return section('Workflows', 0, wait([64, 48, 70]))
+  if (!desk.flows) return section('Workflows', 0, desk.noFlows ? unread(page, desk.noFlows, { title: 'They could not be read', again: () => desk.refresh() }) : wait([64, 48, 70]))
   const on = desk.flows.filter((flow) => flow.on)
   const lastOf = ({ id }) => desk.ofFlow(id)[0]?.made ?? 0
   return some(page, 'flows', 'Workflows', on.length > FLOWS + 1 ? [...on].sort((a, b) => lastOf(b) - lastOf(a)) : on, (flow) => flowRow(page, flow), FLOWS)

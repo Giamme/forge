@@ -36,13 +36,20 @@ export class Place {
   }
 
   // mend gives the keyboard to what had it, where that lost it only for a while: to a menu of the app, or as long as the
-  // key could not be used. Where it is gone, the next one after it has it, or with anew, once something else is open, the
-  // pane itself.
+  // key could not be used. Where it is gone, the same one in another place has it, or the next one after it, or with
+  // anew, once something else is open, the pane itself.
   mend(pane, anew = false) {
     const { had } = this
     if (!had || document.activeElement !== document.body || !document.hasFocus()) return
     if (had.el.isConnected && !anew) {
       if (canStop(had.el)) give(had.el, had.ring)
+      return
+    }
+    const moved = !anew && had.el.id ? document.getElementById(had.el.id) : null
+    if (moved && canStop(moved)) {
+      const { selectionStart: from, selectionEnd: to } = had.el
+      give(moved, had.ring)
+      if (typeof from === 'number') moved.setSelectionRange(from, to)
       return
     }
     this.had = null

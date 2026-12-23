@@ -9,7 +9,7 @@ const PAUSE = 250 // ms after a letter before GitHub is asked
 
 export class Picker {
   constructor(el) {
-    Object.assign(this, { el, ask: null, words: '', at: 0, picked: new Set(), found: new Set(), asking: null })
+    Object.assign(this, { el, ask: null, words: '', at: 0, picked: new Set(), found: new Set(), asking: null, unasked: false })
     el.addEventListener('close', () => {
       // A panel that was opened from the app's menu has nowhere to give the keys back to. Its field, hidden by now,
       // still has them for a moment.
@@ -24,10 +24,12 @@ export class Picker {
   // one, or null when it was taken away.
   // find(words) answers more options for what is typed, where there are more than those; own(words) makes one of the
   // words themselves. each has done told of every pick at once, with all that is picked. offer() answers options, empty
-  // and find as they are now, for what is still being read: see renew.
-  open(anchor, { title, offer = null, options, picked = [], many = false, each = false, empty = 'There is nothing to pick', align = 'end', find = null, own = null, done }) {
+  // and find as they are now, for what is still being read (see renew), and wrong: why it could not be.
+  // wide gives rows with much to say more room.
+  open(anchor, { title, offer = null, options, picked = [], many = false, each = false, empty = 'There is nothing to pick', align = 'end', wide = false, find = null, own = null, done }) {
     clearTimeout(this.timer)
-    Object.assign(this, { ask: { anchor, align, title, offer, options, before: new Set(picked), many, each, empty, find, own, done, ...offer?.() }, words: '', at: 0, picked: new Set(picked), found: new Set(), asking: null })
+    this.el.toggleAttribute('data-wide', wide)
+    Object.assign(this, { ask: { anchor, align, title, offer, options, before: new Set(picked), many, each, empty, find, own, done, ...offer?.() }, words: '', at: 0, picked: new Set(picked), found: new Set(), asking: null, unasked: false })
     this.draw()
     this.el.open(anchor, { align })
     this.el.querySelector('input')?.focus()
@@ -59,9 +61,8 @@ export class Picker {
   }
 
   type(words) {
-    Object.assign(this, { words, at: 0 })
     clearTimeout(this.timer)
-    this.asking = null
+    Object.assign(this, { words, at: 0, asking: null, unasked: false })
     if (this.ask.find && words.trim()) this.timer = setTimeout(() => this.look(words.trim()), PAUSE)
     this.draw()
   }
@@ -71,11 +72,11 @@ export class Picker {
     const { ask } = this
     this.asking = words
     this.draw()
-    const more = await ask.find(words).catch(() => [])
+    const [more, unasked] = await ask.find(words).then((found) => [found, false], () => [[], true])
     if (this.ask !== ask || this.asking !== words) return
     const had = new Set(ask.options.map(({ id }) => id))
     ask.options = [...ask.options, ...more.filter(({ id }) => !had.has(id))]
-    Object.assign(this, { asking: null, found: new Set(more.map(({ id }) => id)) })
+    Object.assign(this, { asking: null, unasked, found: new Set(more.map(({ id }) => id)) })
     this.draw()
   }
 
@@ -120,18 +121,24 @@ export class Picker {
   }
 
   draw() {
-    const { title, options, many, each, empty, before } = this.ask
-    const { fit, picked, asking } = this
+    const { title, options, many, each, empty, before, wrong } = this.ask
+    const { fit, picked, asking, unasked } = this
     const shown = fit.slice(0, MOST)
     const changed = many && (picked.size !== before.size || [...picked].some((id) => !before.has(id)))
-    const note = asking ? 'Looking on GitHub' : fit.length > MOST ? `And ${fit.length - MOST} more: type to find them` : null
+    const list = `${this.el.id}-options`
+    const note = asking ? 'Looking on GitHub' : wrong ? wrong : unasked ? 'GitHub could not be asked for more' : fit.length > MOST ? `And ${fit.length - MOST} more: type to find them` : null
     render(
       html`<h2>${title}</h2>
         <fd-search placeholder="Find" label=${`Find: ${title}`} .value=${live(this.words)} @input=${({ detail }) => this.type(detail.value)} @keydown=${(event) => this.pressed(event)}></fd-search>
-        ${shown.length ? html`<div class="options fd-scroll" role="listbox" aria-label=${title} aria-multiselectable=${many}>${repeat(shown, (one) => one.id, (one, i) => html`<div role="option" aria-selected=${picked.has(one.id)} ?data-at=${i === this.at} @click=${() => this.take(one)}><span class="tick">${picked.has(one.id) ? icon('check', 14) : nothing}</span>${one.shows}</div>`)}</div>` : asking ? nothing : html`<p class="fd-caption">${options.length ? 'Nothing has these words.' : empty}</p>`}
+        ${shown.length ? html`<div class="options fd-scroll" role="listbox" id=${list} aria-label=${title} aria-multiselectable=${many}>${repeat(shown, (one) => one.id, (one, i) => html`<div role="option" id=${`${list}-${i}`} aria-selected=${picked.has(one.id)} ?data-at=${i === this.at} @click=${() => this.take(one)}><span class="tick">${picked.has(one.id) ? icon('check', 14) : nothing}</span>${one.shows}</div>`)}</div>` : asking || wrong || unasked ? nothing : html`<p class="fd-caption">${options.length ? 'Nothing has these words.' : empty}</p>`}
         ${note ? html`<p class="fd-caption" role="status">${note}</p>` : nothing}
         ${many && !each ? html`<footer><span class="fd-caption">${picked.size ? `${picked.size} picked` : 'None picked'}</span><span class="fd-spacer"></span><button type="button" class="fd-key" data-variant="primary" data-size="small" ?disabled=${!changed} @click=${() => this.apply()}>Apply</button></footer>` : nothing}`,
       this.el,
     )
+    // The keyboard stays in the field: who hears the page is told which row Enter would take.
+    const field = this.el.querySelector('input')
+    field.setAttribute('aria-controls', list)
+    if (shown.length) field.setAttribute('aria-activedescendant', `${list}-${this.at}`)
+    else field.removeAttribute('aria-activedescendant')
   }
 }

@@ -184,6 +184,17 @@ body > #app > .trouble {
   justify-content: center;
   padding: 6px;
 }
+/* Nothing could be read: why, and below it the key that asks again. */
+.lacks {
+  display: grid;
+  justify-items: start;
+}
+.lacks > fd-empty {
+  padding-bottom: var(--fd-space-3);
+}
+.lacks > button {
+  margin-left: var(--fd-space-4);
+}
 .fd-app > #app > footer {
   display: flex;
   justify-content: flex-end;

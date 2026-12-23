@@ -78,14 +78,18 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Only a run that goes has a bar, and the times stand under one another all the same. */
 .check-row > .bar {
+  grid-column: 4;
   width: 72px;
 }
 .check-row > .took {
+  grid-column: 5;
   min-width: 68px;
   text-align: right;
 }
 .check-row > time {
+  grid-column: 6;
   min-width: 74px;
   color: var(--fd-muted);
   font-size: 12px;
@@ -101,6 +105,9 @@ body {
   }
   .check-row > :is(.took, time) {
     min-width: 0;
+  }
+  .check-row[data-why] > :is(.took, time) {
+    grid-column: auto;
   }
   .check-row[data-why] > .says {
     display: -webkit-box;
@@ -124,6 +131,17 @@ body > #app > .trouble {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+/* Nothing could be read: why, and below it the key that asks again. */
+.lacks {
+  display: grid;
+  justify-items: start;
+}
+.lacks > fd-empty {
+  padding-bottom: var(--fd-space-3);
+}
+.lacks > button {
+  margin-left: var(--fd-space-4);
 }
 .fd-app fd-empty {
   flex: 1;

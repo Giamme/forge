@@ -418,8 +418,27 @@
     },
     "pr-merge-later": {
       "title": "Merge the pull request once it may be",
-      "run": ["gh", "pr", "merge", "{number}", "--auto", "--{how}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" }, "how": { "pattern": "^(merge|squash|rebase)$", "title": "How" } },
+      "run": ["gh", "pr", "merge", "{number}", "--auto", "--{how}", "--match-head-commit", "{sha}"],
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "how": { "pattern": "^(merge|squash|rebase)$", "title": "How" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-merge-later-words": {
+      "title": "Merge the pull request once it may be, with these words",
+      "run": ["gh", "pr", "merge", "{number}", "--auto", "--{how}", "--match-head-commit", "{sha}", "--subject", "{subject}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "how": { "pattern": "^(merge|squash)$", "title": "How" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" },
+        "subject": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Text" }
+      },
       "changes": true,
       "cwd": "project",
       "timeout": 120
@@ -495,18 +514,30 @@
     },
     "pr-approve": {
       "title": "Approve the pull request",
-      "run": ["gh", "pr", "review", "{number}", "--approve", "--body-file", "-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=APPROVE", "-F", "body=@-"],
       "stdin": "body",
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" }, "body": { "pattern": "^[\\s\\S]*$", "title": "Words" } },
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Up to the commit" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Words" }
+      },
       "changes": true,
       "cwd": "project",
       "timeout": 120
     },
     "pr-refuse": {
       "title": "Ask for changes to the pull request",
-      "run": ["gh", "pr", "review", "{number}", "--request-changes", "--body-file", "-"],
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=REQUEST_CHANGES", "-F", "body=@-"],
       "stdin": "body",
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" }, "body": { "pattern": "^[\\s\\S]+$", "title": "Words" } },
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Up to the commit" },
+        "body": { "pattern": "^[\\s\\S]+$", "title": "Words" }
+      },
       "changes": true,
       "cwd": "project",
       "timeout": 120
@@ -609,17 +640,9 @@
       "timeout": 120
     },
     "issue-pin": {
-      "title": "Pin the issue",
-      "run": ["gh", "issue", "pin", "{number}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Issue" } },
-      "changes": true,
-      "cwd": "project",
-      "timeout": 120
-    },
-    "issue-unpin": {
-      "title": "Unpin the issue",
-      "run": ["gh", "issue", "unpin", "{number}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Issue" } },
+      "title": "Pin the issue, or unpin it",
+      "run": ["gh", "issue", "{pin}", "{number}"],
+      "fields": { "pin": { "pattern": "^(pin|unpin)$", "title": "Do" }, "number": { "pattern": "^[0-9]{1,8}$", "title": "Issue" } },
       "changes": true,
       "cwd": "project",
       "timeout": 120

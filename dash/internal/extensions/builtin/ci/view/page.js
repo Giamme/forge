@@ -39,14 +39,15 @@ export class Page {
     this.clear()
   }
 
-  // clear forgets what was about the project before.
+  // clear forgets what was about the project before, and shuts the panels that are open about it.
   clear() {
+    for (const panel of [this.picker, this.starter]) panel?.el.close()
     this.flags.clear()
     this.places.clear()
     this.lives.clear()
     this.found = new Map() // failed job -> which of its finds shows
     this.wanted = new Set() // steps of jobs that still run, whose log was asked for
-    this.log = { job: null, name: null, words: '', found: null, picked: null, go: null, jobs: '' }
+    this.log = { run: null, job: null, name: null, words: '', found: null, picked: null, go: null, jobs: '' }
     this.mark = null
   }
 
@@ -108,7 +109,7 @@ export class Page {
   // Tags, branches that are gone and those of forks and of the merge queue are nothing a project can be on.
   canSwitch = (branch) => PLAIN.test(branch) && !queueOf(branch) && !this.desk.readOnly && !this.desk.heads?.lacks(branch)
   switchTo(branch) {
-    if (this.canSwitch(branch)) this.forge.terminal.open({ line: `git fetch origin; git switch ${branch}`, title: `Switch to ${branch}` }).catch((error) => this.desk.fail(error))
+    if (this.canSwitch(branch)) this.forge.terminal.open({ line: `git fetch origin; git switch ${branch}`, title: clip(`Switch to ${branch}`, 80) }).catch((error) => this.desk.fail(error))
   }
 
   // ---- the list
@@ -197,9 +198,17 @@ export class Page {
     this.save()
   }
 
+  back() {
+    const { shown } = this.desk
+    this.desk.back()
+    if (!this.desk.isShown(shown)) this.mark = null
+    this.save()
+  }
+
+  // attempt shows one of the attempts of the run that is open. The newest is the run itself, and what comes after it too.
   attempt(n) {
-    const { shown, tab } = this.desk
-    this.desk.open({ ...shown, attempt: n }, { back: false, tab, list: false })
+    const { shown: { kind, id }, tab } = this.desk
+    this.desk.open({ kind, id, ...(n !== this.desk.run(id)?.attempt && { attempt: n }) }, { back: false, tab, list: false })
     this.save()
   }
 
@@ -361,7 +370,7 @@ export class Page {
     const names = fewOf(gates.map(({ name }) => name))
     let comment = 'Approved'
     if (!yes) {
-      const { value } = await forge.ui.prompt({ title: `Refuse it for ${names}`, label: 'Why, for the others', value: '', confirm: 'Refuse' }).catch(() => ({ value: null }))
+      const { value } = await forge.ui.prompt({ title: clip(`Refuse it for ${names}`, 200), label: 'Why, for the others', value: '', confirm: 'Refuse' }).catch(() => ({ value: null }))
       if (value === null || value === undefined) return null
       comment = value.trim() || 'Refused'
     }
@@ -369,8 +378,7 @@ export class Page {
   }
 
   async follow(run) {
-    await this.desk.follow(run)
-    if (this.desk.followed[run.id]) this.forge.ui.toast({ title: 'The bell says when it has ended', description: nameOf(run) }).catch(() => {})
+    if (await this.desk.follow(run)) this.desk.tell('The bell says when it has ended', { description: nameOf(run) })
   }
 
   // ---- the log
@@ -379,11 +387,11 @@ export class Page {
     return document.querySelector('ci-log')
   }
 
-  // jobOf is the job whose log shows: the one that was picked, by its name when another attempt has other numbers, or
-  // else the first that failed, or that runs.
+  // jobOf is the job whose log shows: the one that was picked, by its name in another attempt of the same run, where it
+  // has another number, or else the first that failed, or that runs.
   jobOf(jobs) {
-    const { job, name } = this.log
-    return jobs.find(({ id }) => id === job) ?? jobs.find((one) => name && one.name === name) ?? jobs.find(({ state }) => state.bad) ?? jobs.find(({ state }) => state.lamp === 'amber') ?? jobs[0]
+    const { run, job, name } = this.log
+    return jobs.find(({ id }) => id === job) ?? jobs.find((one) => one.run === run && one.name === name) ?? jobs.find(({ state }) => state.bad) ?? jobs.find(({ state }) => state.lamp === 'amber') ?? jobs[0]
   }
 
   // toLog shows the log of a job, at a step or a line of it.
@@ -391,7 +399,7 @@ export class Page {
     const { desk } = this
     if (!desk.isShown({ kind: 'run', id: run.id })) this.open({ kind: 'run', id: run.id }, { tab: 'log' })
     if (this.log.job !== job.id) Object.assign(this.log, { picked: null, found: null })
-    Object.assign(this.log, { job: job.id, name: job.name, go: line || step ? { step, line, to } : null })
+    Object.assign(this.log, { run: run.id, job: job.id, name: job.name, go: line || step ? { step, line, to } : null })
     if (job.state.live && step) this.wanted.add(`${job.id} ${step}`)
     this.tab('log')
   }
@@ -491,12 +499,12 @@ export class Page {
     this.copy(this.view.textOf(this.log.picked))
   }
   askAbout(run, job) {
-    this.ask(aboutLines(run, job, this.log.picked, this.view.textOf(this.log.picked)))
+    this.ask(aboutLines(run, job, this.log.picked, this.view.lines))
   }
   textOf = (lines) => lines.filter(({ kind }) => kind !== 'end').map(({ text }) => text).join('\n')
   saveLog(run, job, lines) {
-    const name = `${run.name}-${run.n}-${job.name}`.replace(/[^\w.-]+/g, '-').toLowerCase()
-    this.forge.ui.save({ name: `${clip(name, 120)}.log`, data: new Blob([this.textOf(lines)], { type: 'text/plain' }) }).catch((error) => this.desk.fail(error, 'It was not saved'))
+    const name = `${run.name}-${run.n}-${job.name}`.replace(/[^\w.-]+/g, '-').replace(/^\.+/, '').toLowerCase()
+    this.forge.ui.save({ name: `${name.slice(0, 110)}.log`, data: new Blob([this.textOf(lines)], { type: 'text/plain' }) }).catch((error) => this.desk.fail(error, 'It was not saved'))
   }
 
   // ---- a workflow
@@ -606,10 +614,13 @@ export class Page {
     ])
   }
 
+  // mayRerun says whether a single job of an attempt can be run again: GitHub takes those of the last one, once it ended.
+  mayRerun = (run) => this.desk.may && !run.state.live && this.desk.run(run.id)?.attempt === run.attempt
+
   jobMenu(at, run, job) {
     at.preventDefault?.()
     const { desk } = this
-    const may = desk.may && !run.state.live && desk.run(run.id)?.attempt === run.attempt
+    const may = this.mayRerun(run)
     this.forge.menu(at, [
       { title: 'Show its log', icon: 'text-search', run: () => this.toLog(run, job) },
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(job.url) },
@@ -624,7 +635,7 @@ export class Page {
   logMenu(at, run, job, given) {
     const long = !!given && given.lines.reduce((sum, { raw }) => sum + raw.length + 1, 0) > COPIED
     const whole = !given?.missing
-    const may = this.desk.may && !run.state.live
+    const may = this.mayRerun(run)
     this.forge.menu(at, [
       { title: 'Where it went wrong next', icon: 'circle-x', keys: 'N', disabled: !given, run: () => this.view?.toWrong(1) },
       { title: 'The first line', icon: 'arrow-up', disabled: !given, run: () => this.view?.toEnd(-1) },

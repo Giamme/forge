@@ -206,7 +206,7 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || !desk.repo || document.querySelector('dialog[open]')) return
   if (event.altKey && event.key === 'ArrowLeft') {
     event.preventDefault()
-    return desk.back()
+    return page.back()
   }
   if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return undefined
   // Enter goes from the list to what is read, and Escape back.
@@ -260,20 +260,22 @@ async function goTo(context) {
   return true
 }
 
-// toJob shows a job of a run in its log, or its run's summary when no line is given.
+// toJob shows a job of a run in its log, or its run's summary when no line is given. A person who went elsewhere while
+// that was read is left there.
 async function toJob(id, attempt, job, where) {
   if (!isNumber(id)) return false
-  page.open({ kind: 'run', id: String(id) })
+  const there = { kind: 'run', id: String(id) }
+  page.open(there)
   if (!desk.run(id)) await desk.one(String(id)).work
   const newest = desk.run(id)
-  if (!newest) return true // the page says why it could not be read
+  if (!newest || !desk.isShown(there)) return true // the page says why it could not be read
   if (attempt && attempt !== newest.attempt) page.attempt(attempt)
   const entry = desk.attempt(newest, attempt)
   await entry.work
   const jobs = entry.value && desk.jobs(entry.value)
   await jobs?.work
   const found = jobs?.value?.find((one) => one.id === job)
-  if (found) page.toLog(entry.value, found, where)
+  if (found && desk.isShown(there)) page.toLog(entry.value, found, where)
   return true
 }
 
@@ -304,22 +306,26 @@ async function ofItsRun() {
   page.open({ kind: 'branch', name }, { back: false })
 }
 
+// begin takes up the project of the app, and goes where the page was opened for. Where the repository is not known yet, or
+// the workflow that was asked for, it goes there once it is.
+let start = null // the reading of the project that is taken up
 async function begin(project, context = null) {
+  const isKnown = () => !!desk.repo && !(context?.workflow && !desk.flows)
   const arrive = () => (!desk.repo ? null : context ? goTo(context) : onRun ? ofItsRun() : null)
   if (project?.id !== desk.project?.id || !!project?.missing !== !!desk.project?.missing) {
     keepPlace()
     page.clear()
     itsBranch = null
     let arrived = false // by what was kept, before GitHub has answered
-    const start = desk.begin(project, () => {
-      arrived = !!desk.repo
-      arrive()
+    start = desk.begin(project, () => {
+      arrived = isKnown()
+      if (arrived) arrive()
     })
     desk.section = hello.panel === 'workflows' ? 'flows' : kept.section in TITLES ? kept.section : 'branches'
     if (project && !context && !onRun && kept.at?.project === project.id && kept.at.shown?.kind in PANES) desk.open(kept.at.shown, { tab: kept.at.tab, back: false, list: false })
     await start
     if (arrived && !onRun) return
-  }
+  } else if (!isKnown()) await start
   await arrive()
 }
 

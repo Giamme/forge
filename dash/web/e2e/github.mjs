@@ -100,6 +100,19 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   if (!review.includes('REQUEST_CHANGES') || !kept || sent.event !== 'REQUEST_CHANGES' || sent.comments?.[0]?.line !== 19 || sent.comments[0].path !== 'src/checkout/pay.ts' || !there) fail(`the review: the dialog ${review}; kept after Cancel ${kept}; sent ${JSON.stringify(sent)}; on the line ${there}`)
   else step('a review with a comment on a line waits in the page through a Cancel, and goes as one once confirmed')
 
+  // ---- An approval needs no words, and is for the commit that was read. The way back leads to what was read before.
+  await frame.locator('#row-pr-28').click()
+  await frame.getByRole('button', { name: 'Review', exact: true }).click()
+  await frame.getByRole('radio', { name: 'Approve' }).click()
+  await send.click()
+  await ask.shown('gh api --hostname github.com --method POST repos/lantern/shop/pulls/28/reviews -f commit_id=1e08ff70f8710325d7f49e68e4441df3ab3e7415 -f event=APPROVE -F body=@-')
+  await ask.run('the approval')
+  const approved = await shown(frame.locator('.reading'), /mira approved the changes/)
+  await frame.getByRole('button', { name: 'Back', exact: true }).click()
+  const returned = await shown(frame.locator('.top h1'), /^Keep the cart when a payment fails/)
+  if (!approved || !returned) fail(`an approval without words: in the conversation ${approved}; Back leads to ${returned}`)
+  else step('an approval without words goes for the commit that was read, and Back leads to the one before')
+
   // ---- An AI in any harness: it reads, it knows what the person has open, its draft waits in the page for them, and
   // what would change GitHub waits for the same dialog.
   const call = caller({ bin, env, projectDir, extension: 'github' })

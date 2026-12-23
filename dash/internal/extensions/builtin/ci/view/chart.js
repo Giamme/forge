@@ -16,9 +16,11 @@ export const grid = (top, most = 4) => {
 const wentOf = (run) => (failed(run) ? 'bad' : run.state.live ? 'live' : passed(run) ? (run.attempt > 1 ? 'again' : 'good') : 'none')
 const wordsOf = (run, ms) => [`${nameOf(run)} ${run.state.word}${run.attempt > 1 ? `, on attempt ${run.attempt}` : ''}`, run.title, `${ago(run.made)}, ${lasted(ms)}`].join('\n')
 
-// bars takes the runs with the newest first. usual is what the workflow takes as a rule, drawn as a line.
+// bars takes the runs with the newest first. usual is what the workflow takes as a rule, drawn as a line. Of runs that
+// all still wait there is nothing to draw.
 export function bars(page, runs, { small = false, ms: usual = null } = {}) {
   const shown = runs.filter(({ from, state }) => from && !(state.live && state.lamp !== 'amber')).toReversed()
+  if (!shown.length) return nothing
   const spans = shown.map((run) => spanOf(run))
   // One that hung for hours does not make all the others flat.
   const top = Math.max(1, Math.min(Math.max(...spans), usual ? usual * 2.5 : Infinity))

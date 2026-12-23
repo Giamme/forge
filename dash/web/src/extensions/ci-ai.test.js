@@ -344,7 +344,7 @@ describe('the bell', () => {
 
   it('takes what was there before it looked first as known, but for what waits for the person', async () => {
     expect(await look()).toBe(IDLE)
-    expect(told).toEqual([{ key: 'waits 9013 1', title: 'Release #23 waits for your approval', meta: 'Release 1.4.0-beta.1 · goes to production', panel: 'ci', context: { run: '9013' } }])
+    expect(told).toEqual([{ key: 'waits 9013 1 1', title: 'Release #23 waits for your approval', meta: 'Release 1.4.0-beta.1 · goes to production', panel: 'ci', context: { run: '9013' } }])
     await look()
     expect(told).toHaveLength(1)
     expect(changed).not.toHaveBeenCalled()
@@ -393,6 +393,62 @@ describe('the bell', () => {
     at(NOW + 30 * MIN)
     await look('all of mine')
     expect(told).toMatchObject([{ title: 'Prices and Tests passed on feat/9910', meta: 'Change 9910', panel: 'ci', context: { branch: 'feat/9910' } }])
+  })
+
+  it('tells of a commit that passed also where the last of its workflows was cancelled, but not where nothing passed', async () => {
+    await look('all of mine')
+    told.length = 0
+    const slow = (id, more) => shop.world.data.runs.unshift({ id, flow: 'Browser', title: `Change ${id}`, branch: `feat/${id}`, sha: '0'.repeat(40), event: 'push', by: 'mira', at: shop.world.now(), jobs: own(['all', 1, around(step(3600, ['It is slow.']))]), ...more })
+    pushed(9910, 'mira', {})
+    slow(9911, { branch: 'feat/9910' })
+    slow(9912)
+    at(NOW + 10 * MIN)
+    await look('all of mine')
+    expect(told).toEqual([]) // it goes on
+    gh('run', 'cancel', 9911)
+    gh('run', 'cancel', 9912)
+    at(NOW + 20 * MIN)
+    await look('all of mine')
+    expect(told).toMatchObject([{ title: 'Tests passed on feat/9910', panel: 'ci', context: { branch: 'feat/9910' } }])
+    await look('all of mine')
+    expect(told).toHaveLength(1)
+  })
+
+  it('asks once more for whom a run waits where GitHub did not say', async () => {
+    const { act } = shop.bridge
+    const does = act.getMockImplementation()
+    act.mockImplementation(async (action, fields) => (action === 'waits' ? { code: 1, stdout: '', stderr: 'gh: HTTP 502', truncated: false } : does(action, fields)))
+    await look()
+    expect(told).toEqual([])
+    act.mockImplementation(does)
+    await look()
+    expect(told.map(({ title }) => title)).toEqual(['Release #23 waits for your approval'])
+  })
+
+  it('tells of the next environment too, once a run was let into the first', async () => {
+    await look()
+    told.length = 0
+    const gates = { staging: { who: ['mira'] }, production: { who: ['mira'] } }
+    shop.world.data.runs.unshift({ id: 9921, flow: 'Release', title: 'Release 1.5.0', branch: 'main', sha: '7'.repeat(40), event: 'workflow_dispatch', by: 'tobias', at: shop.world.now(), gates, jobs: own(['build', 1, good], ['to staging', 1, good, { after: ['build'], gate: 'staging' }], ['to production', 1, good, { after: ['to staging'], gate: 'production' }]) })
+    at(NOW + 2 * MIN)
+    await look()
+    expect(told.map(({ meta }) => meta)).toEqual(['Release 1.5.0 · goes to staging'])
+    gates.staging.let = shop.world.now()
+    at(NOW + 7 * MIN)
+    await look()
+    await look()
+    expect(told.map(({ meta }) => meta)).toEqual(['Release 1.5.0 · goes to staging', 'Release 1.5.0 · goes to production'])
+  })
+
+  it('reads why for as many as it tells of in one go, and not for a crowd', async () => {
+    await look()
+    told.length = 0
+    many(12, (i) => pushed(9940 + i, 'mira'))
+    at(NOW + 30 * MIN)
+    const before = shop.ran.length
+    await look()
+    expect(told).toHaveLength(5)
+    expect(new Set(shop.ran.slice(before).map((line) => /runs\/(\d+)\/attempts\/1\/jobs/.exec(line)?.[1]).filter(Boolean)).size).toBe(5)
   })
 
   it('tells how a run ended that somebody follows, whoever began it, and then forgets it', async () => {

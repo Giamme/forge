@@ -1,7 +1,7 @@
 // list.js: the pane at the left: pull requests, issues or milestones, with what finds, narrows and orders them.
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { facets, GROUPS, only, SORTS, termText, textOf, withTerm, withTerms } from '../hub/filter.js'
-import { due, few, listed, plural } from '../hub/words.js'
+import { clip, due, few, listed, plural } from '../hub/words.js'
 import { checksLamp, icon, key, mark, news, people, titled, tool, unread, wait, when } from './bits.js'
 import { NONE, pickTerms } from './facts.js'
 
@@ -65,7 +65,7 @@ function narrow(page, at) {
   page.forge.menu(at, [
     ...WAYS[section].map(([title, term, name]) => ({ title, icon: name, checked: has(term), run: () => page.type(textOf(withTerm(list.query, term))) })),
     null,
-    ...TERMS.map(([key, title, name]) => ({ title: now(key).length ? `${title}: ${listed(now(key)).replace(NONE, 'none').replace('@me', 'me').slice(0, 40)}` : title, icon: name, checked: now(key).length > 0, run: pick(key) })),
+    ...TERMS.map(([key, title, name]) => ({ title: now(key).length ? `${title}: ${clip(listed(now(key)).replace(NONE, 'none').replace('@me', 'me'), 40)}` : title, icon: name, checked: now(key).length > 0, run: pick(key) })),
     null,
     ...['open', 'closed'].map((state) => ({ title: state === 'open' ? 'Open ones' : section === 'pr' ? 'Closed and merged ones' : 'Closed ones', checked: list.state === state, run: () => page.state(state) })),
     list.text ? null : false,

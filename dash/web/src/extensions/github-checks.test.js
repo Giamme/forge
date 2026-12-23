@@ -6,7 +6,7 @@ import { gistOf, readFailed, toldIn } from '../../../internal/extensions/builtin
 import { Gh } from '../../../internal/extensions/builtin/github/hub/gh.js'
 import { add, ago, around, bad, good, many, own, step } from './ci-runs.js'
 import { NOW, shopBridge } from './github-world.js'
-import { $, $$, app, button, drawn, emit, press, quiet, stage, until, words } from './page-app.js'
+import { $, $$, app, button, drawn, emit, forge, press, quiet, stage, until, words } from './page-app.js'
 
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
 vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (await import('./page-app.js')).forge }))
@@ -156,6 +156,19 @@ describe('the checks of a pull request', () => {
     expect(shop.bridge.ui.startRun.mock.calls[0][0].goal).toContain('It is on the branch feat/search. "unit (macos)" failed of the same. It failed in "Run make":')
     press('Show its log')
     await until(() => expect($$('.checks pre')).toHaveLength(3))
+  })
+
+  it('that wrote lines without end can be asked about, and the run that mends it knows whose they are', async () => {
+    await open({ jobs: own(['build', 1, around(step(20, many(60, (i) => `##[error]${i} ${'x'.repeat(990)}`), { out: 'failure' }))]) })
+    press('Ask why it failed')
+    const { text } = forge.chat.open.mock.calls.at(-1)[0]
+    expect(text).toMatch(/^The check "build" of #29 [^]*Why, and what would mend it\?\n\n```\nError: 0 x+\n[^]*\n```$/)
+    expect(text.length).toBeLessThan(9000)
+    press('Start a run that mends it')
+    await until(() => expect(shop.bridge.ui.startRun).toHaveBeenCalled())
+    const { goal } = shop.bridge.ui.startRun.mock.calls[0][0]
+    expect(goal).toMatch(/^Mend the check "build" [^]*\n```\n\nThe pull request: https:\/\/github\.com\/lantern\/shop\/pull\/29$/)
+    expect(goal.length).toBeGreaterThan(5000)
   })
 
   it('keep a log open that a person reads while more of them fail', async () => {

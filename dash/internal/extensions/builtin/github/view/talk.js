@@ -3,7 +3,7 @@
 import { html, nothing, repeat } from '../~kit/html.js'
 import { aboutOf } from '../hub/suggest.js'
 import { quoted, talkOf } from '../hub/talk.js'
-import { firstLine, plural } from '../hub/words.js'
+import { cutTo, firstLine, plural } from '../hub/words.js'
 import { commit, icon, key, label, tool, unread, wait, when, who } from './bits.js'
 import { hunkOf } from './changes.js'
 import { mergeBox } from './merge.js'
@@ -11,6 +11,9 @@ import { prose } from './prose.js'
 import { writer } from './write.js'
 
 const LONG = 40 // entries that show without asking
+
+// editId is the id of the field in place of a text that is there.
+export const editId = (id) => `editing-${String(id).replace(' ', '-')}`
 
 export function talkPane(page, item) {
   const { me } = page.desk
@@ -45,18 +48,18 @@ function earlier(page, item) {
 
 function said(page, item, entry) {
   const { desk } = page
-  const editing = page.editing?.id === entry.id
+  const editing = page.editing[entry.id]
   const ticks = entry.opening && entry.mine && !desk.locked && ((event) => page.act('body', { noun: item.kind, number: String(item.number), body: event.detail.text }))
   if (entry.hidden && !page.on(`hidden ${entry.id}`)) return html`<div class="event"><span>${icon('eye-off', 14)}</span><p>A comment of <b>${entry.who}</b> is hidden: ${entry.hidden}. <button type="button" class="words" @click=${() => page.flag(`hidden ${entry.id}`, true)}>Show it</button></p></div>`
   const more = tool('ellipsis', 'More', (event) => sayMenu(page, item, entry, event.currentTarget), { size: 15 })
-  const words = html`${editing ? editor(page, item, entry) : entry.body.trim() ? prose(page, entry.body, { task: ticks || null }) : html`<p class="fd-caption">${entry.opening ? 'No description.' : 'No words.'}</p>`}
+  const words = html`${editing ? editor(page, item, entry, editing) : entry.body.trim() ? prose(page, entry.body, { task: ticks || null }) : html`<p class="fd-caption">${entry.opening ? 'No description.' : 'No words.'}</p>`}
     ${entry.likes?.length ? html`<div class="likes">${entry.likes.map(({ sign, n }) => html`<span>${sign} ${n}</span>`)}</div>` : nothing}`
   // Who opened it, and when, stands over the page.
   if (entry.opening) return html`<article class="opening" id=${`say-${entry.id}`} aria-label="The description">${words}${editing ? nothing : more}</article>`
   return html`<article class="say" id=${`say-${entry.id}`}>
     ${who(entry.who)}
     <div>
-      <header><b>${entry.who}</b><span>${when(entry.at)}</span>${entry.edited ? html`<span>edited</span>` : nothing}${entry.who === item.author ? html`<fd-badge>author</fd-badge>` : nothing}<span class="fd-spacer"></span>${more}</header>
+      <header><b>${entry.who}</b><span>${when(entry.at)}</span>${entry.edited ? html`<span>edited</span>` : nothing}${entry.who === item.author ? html`<fd-badge>author</fd-badge>` : nothing}<span class="fd-spacer"></span>${editing ? nothing : more}</header>
       ${words}
     </div>
   </article>`
@@ -71,30 +74,32 @@ function sayMenu(page, item, entry, at) {
     words && { title: 'Copy its words', icon: 'copy', run: () => page.copy(entry.body) },
     { title: 'Copy the link', icon: 'link', run: () => page.copy(entry.url || item.url) },
     { title: 'Open on GitHub', icon: 'external-link', run: () => page.visit(entry.url || item.url) },
-    { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`About what ${entry.who} wrote on #${item.number}:\n\n${quoted(entry.body)}`) },
+    { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`About what ${entry.who} wrote on #${item.number}:\n\n${quoted(cutTo(entry.body, 4000))}`) },
     mine && null,
-    mine && { title: entry.opening ? 'Edit the description' : 'Edit', icon: 'pencil', run: () => page.edit({ id: entry.id, text: entry.body }) },
+    mine && { title: entry.opening ? 'Edit the description' : 'Edit', icon: 'pencil', run: () => page.edit(entry.id, { text: entry.body, was: entry.body }) },
     mine && !entry.opening && { title: 'Delete', icon: 'trash', danger: true, run: () => page.act('comment-delete', { host: desk.repo.host, repo: desk.repo.slug, where: entry.thread ? 'pulls' : 'issues', comment: String(entry.number) }, 'The comment is gone') },
   ])
 }
 
-function editor(page, item, entry) {
+// editor is the field in place of a text that is there: text is what stands in it, was what it began with.
+function editor(page, item, entry, { text, was }) {
   const { desk } = page
-  const { text: value } = page.editing
+  const { id } = entry
   const save = async () => {
     const where = { host: desk.repo.host, repo: desk.repo.slug, where: entry.thread ? 'pulls' : 'issues', comment: String(entry.number) }
-    const done = entry.opening ? await page.act('body', { noun: item.kind, number: String(item.number), body: page.editing.text }, 'The description is changed') : await page.act('comment-edit', { ...where, body: page.editing.text }, 'The comment is changed')
-    if (done !== null) page.edit(null)
+    const done = entry.opening ? await page.act('body', { noun: item.kind, number: String(item.number), body: text }, 'The description is changed') : await page.act('comment-edit', { ...where, body: text }, 'The comment is changed')
+    if (done !== null) page.edit(id, null, item)
   }
   return writer(page, {
-    id: 'editing',
-    value,
+    id: editId(id),
+    value: text,
     label: entry.opening ? 'The description' : 'The comment',
-    typed: (next) => page.edit({ ...page.editing, text: next }),
+    typed: (next) => page.edit(id, { text: next, was }),
     send: save,
-    leave: () => page.edit(null),
-    was: entry.body,
-    keys: html`${key('Cancel', () => page.edit(null), { variant: 'ghost' })}${key('Save', save, { variant: 'primary', disabled: value === entry.body || (!entry.opening && !value.trim()), keys: 'Ctrl Enter' })}`,
+    leave: () => page.edit(id, null),
+    was,
+    note: entry.body.trim() === was.trim() ? nothing : html`<span class="fd-caption">Somebody changed it since you began. Yours takes its place.</span>`,
+    keys: html`${key('Cancel', () => page.edit(id, null), { variant: 'ghost' })}${key('Save', save, { variant: 'primary', disabled: text === entry.body || (!entry.opening && !text.trim()), keys: 'Ctrl Enter' })}`,
   })
 }
 
@@ -148,7 +153,7 @@ export function thread(page, item, one, { inline = false } = {}) {
     const body = desk.drafts.get(id).text?.trim()
     if (!body) return
     const done = await page.act('thread-reply', { host: desk.repo.host, repo: desk.repo.slug, number: String(item.number), comment: String(one.comments[0].number), body }, 'The answer is sent')
-    if (done !== null) desk.drafts.drop(id)
+    if (done !== null) leave()
   }
   const leave = () => (desk.drafts.drop(id), page.flag(`reply ${one.id}`, false))
   const settle = () => page.act(one.done ? 'thread-reopen' : 'thread-resolve', { host: desk.repo.host, thread: one.id }, one.done ? 'The conversation is open again' : 'The conversation is resolved')
@@ -171,8 +176,8 @@ export function thread(page, item, one, { inline = false } = {}) {
   </section>`
 }
 
-const answered = (page, item, entry) => html`<div class="answer">${who(entry.who, { small: true })}<div>${page.editing?.id === entry.id
-  ? editor(page, item, entry)
+const answered = (page, item, entry) => html`<div class="answer">${who(entry.who, { small: true })}<div>${page.editing[entry.id]
+  ? editor(page, item, entry, page.editing[entry.id])
   : html`<header><b>${entry.who}</b><span>${when(entry.at)}</span><span class="fd-spacer"></span>${tool('ellipsis', 'More', (event) => sayMenu(page, item, entry, event.currentTarget), { size: 14 })}</header>${prose(page, entry.body, { on: entry.on })}`}</div></div>`
 
 const ENTRIES = {
@@ -197,7 +202,7 @@ function answer(page, item) {
   const number = String(item.number)
   const ended = item.state !== 'open' && item.state !== 'draft'
   const may = item.can?.write || item.mine
-  const sent = (done) => done !== null && desk.drafts.drop(number).then(() => page.draw())
+  const sent = (done) => done !== null && desk.drafts.drop(number, { text: '', by: null }).then(() => page.draw())
   const send = async () => words && sent(await page.act('comment', { noun, number, body: words }, 'The comment is sent'))
   const close = async (reason = 'completed') => sent(await page.act(noun === 'pr' ? 'pr-close' : 'issue-close', noun === 'pr' ? { number, comment: words } : { number, reason, comment: words }, 'It is closed'))
   const reopen = () => page.act('reopen', { noun, number }, 'It is open again')

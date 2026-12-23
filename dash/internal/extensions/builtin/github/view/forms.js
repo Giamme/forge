@@ -1,5 +1,6 @@
 // forms.js: a new issue, a new pull request, a milestone. What is typed is kept until it is sent.
 import { html, live, nothing } from '../~kit/html.js'
+import { empty } from '../hub/draft.js'
 import { between as readBetween } from '../hub/read.js'
 import { branchesFor } from '../hub/ties.js'
 import { ago, clip, plural } from '../hub/words.js'
@@ -30,7 +31,7 @@ export function alike(title, issues) {
 
 function issueForm(page) {
   const { desk } = page
-  if (!desk.choices) desk.choose().catch((error) => desk.fail(error))
+  desk.offer()
   const draft = desk.drafts.get('issue')
   const { title = '', body = '', labels = [], people = [], milestone = null, by } = draft
   const set = (part) => {
@@ -58,7 +59,7 @@ function issueForm(page) {
       ${choice('people', 'Assigned to', people.length ? people.map((login) => who(login, { name: true, small: true })) : null, (event) => pickPeople(page, event.currentTarget, { title: 'Assigned to', picked: people, done: ({ picked }) => set({ people: picked }) }))}
       ${choice('milestone', 'Milestone', milestone, (event) => pickMilestone(page, event.currentTarget, { picked: milestone, done: (picked) => set({ milestone: picked }) }))}
     </div>`,
-  html`${key('Discard', () => page.discard('issue'), { variant: 'ghost', small: false, disabled: !title && !body })}<span class="fd-spacer"></span>${key('Open the issue', send, { variant: 'primary', small: false, disabled: !title.trim(), keys: 'Ctrl Enter' })}`)
+  html`${key('Discard', () => page.discard('issue'), { variant: 'ghost', small: false, disabled: empty(draft) })}<span class="fd-spacer"></span>${key('Open the issue', send, { variant: 'primary', small: false, disabled: !title.trim(), keys: 'Ctrl Enter' })}`)
 }
 
 const choice = (id, title, value, press) => html`<div><span class="fd-caption" id=${`of-${id}`}>${title}</span><button type="button" class="pick" id=${`pick-${id}`} aria-labelledby=${`of-${id} pick-${id}`} aria-haspopup="dialog" @click=${press}>${value ?? html`<span class="fd-caption">None</span>`}${icon('chevrons-up-down', 13)}</button></div>`
@@ -76,7 +77,7 @@ function pullForm(page) {
     desk.drafts.set('pull', part)
     page.draw()
   }
-  if (!desk.choices) desk.choose().catch((error) => desk.fail(error))
+  desk.offer()
   const known = page.branches()
   const pulls = desk.lists.pr.open?.items ?? []
   const every = () => branchesFor({ ...page.known, base, pulls })
@@ -115,7 +116,7 @@ function pullForm(page) {
     ${reading ? wait([50, 38], 'Reading the branches') : between ? preview(page, between, base) : nothing}
     <input class="title" id="title" aria-label="Title" placeholder="What does it do?" maxlength="256" .value=${live(title)} @input=${(event) => set({ title: event.target.value })} />
     ${writer(page, { id: 'body', value: body, label: 'Description', placeholder: 'What does it do, and why? "Closes #12" closes an issue with it.', typed: (next) => set({ body: next, by: null }), send })}`,
-  html`<label class="tickbox"><input type="checkbox" .checked=${live(asDraft)} @change=${(event) => set({ asDraft: event.target.checked })} />As a draft</label><span class="fd-spacer"></span>${key('Discard', () => page.discard('pull'), { variant: 'ghost', small: false, disabled: !title && !body && !branch })}${key('Open the pull request', send, { variant: 'primary', small: false, disabled: !title.trim() || !own || own.state === 'here', keys: 'Ctrl Enter' })}`)
+  html`<label class="tickbox"><input type="checkbox" .checked=${live(asDraft)} @change=${(event) => set({ asDraft: event.target.checked })} />As a draft</label><span class="fd-spacer"></span>${key('Discard', () => page.discard('pull'), { variant: 'ghost', small: false, disabled: empty(draft) })}${key('Open the pull request', send, { variant: 'primary', small: false, disabled: !title.trim() || !own || own.state === 'here', keys: 'Ctrl Enter' })}`)
 }
 
 // words makes a title of a branch's name: fix/size-picker is Size picker.
@@ -151,7 +152,8 @@ function milestoneForm(page, shown) {
   const { desk } = page
   const stone = shown.number ? desk.item({ kind: 'milestone', number: shown.number }) : null
   const id = stone ? `milestone ${stone.number} form` : 'milestone'
-  const { title = stone?.title ?? '', day = stone?.due?.slice(0, 10) ?? '', body = stone?.about ?? '' } = desk.drafts.get(id)
+  const draft = desk.drafts.get(id)
+  const { title = stone?.title ?? '', day = stone?.due?.slice(0, 10) ?? '', body = stone?.about ?? '' } = draft
   const set = (part) => {
     desk.drafts.set(id, { title, day, body, ...part })
     page.draw()
@@ -169,12 +171,12 @@ function milestoneForm(page, shown) {
     } catch {
       // The list has it.
     }
-    desk.trail.pop()
-    page.open(number ? { kind: 'milestone', number } : null, { back: false })
+    if (number) page.instead({ kind: 'milestone', number })
+    else page.back()
   }
   return frame(page, stone ? `Edit ${clip(stone.title, 60)}` : 'New milestone', html`
     <input class="title" id="title" aria-label="Title" placeholder="What is to be reached?" maxlength="250" .value=${live(title)} @input=${(event) => set({ title: event.target.value })} />
     <div class="choices"><div><label class="fd-caption" for="day">Done by</label><input id="day" type="date" .value=${live(day)} @change=${(event) => set({ day: event.target.value })} /></div></div>
     ${writer(page, { id: 'body', value: body, label: 'What is in it', placeholder: 'What is in it, and what is not?', typed: (next) => set({ body: next }), send })}`,
-  html`<span class="fd-spacer"></span>${key(stone ? 'Save' : 'Make the milestone', send, { variant: 'primary', small: false, disabled: !title.trim(), keys: 'Ctrl Enter' })}`)
+  html`${key('Discard', () => page.discard(id), { variant: 'ghost', small: false, disabled: empty(draft) })}<span class="fd-spacer"></span>${key(stone ? 'Save' : 'Make the milestone', send, { variant: 'primary', small: false, disabled: !title.trim(), keys: 'Ctrl Enter' })}`)
 }

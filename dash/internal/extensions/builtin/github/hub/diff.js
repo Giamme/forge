@@ -102,6 +102,13 @@ export function linesOn(file, side) {
   return ranges
 }
 
+// digest is a short print of some texts, to tell later whether they still say the same.
+export function digest(texts) {
+  let sum = 2166136261
+  for (const text of texts) for (const c of text) sum = Math.imul(sum ^ c.codePointAt(0), 16777619)
+  return (sum >>> 0).toString(36)
+}
+
 // ---- the words that changed
 
 const WORD = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu

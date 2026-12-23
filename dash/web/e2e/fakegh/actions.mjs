@@ -22,7 +22,7 @@ export function jobsOf(w, run, n = tries(run).length) {
   const done = new Map()
   const jobs = one.jobs ? jobsBy(one.jobs) : []
   return jobs.map(([name, wait, steps, { machine = 'ubuntu-latest', after = [], gate = null }], i) => {
-    const base = { id: run.id * 10 + i + (n - 1) * 1_000_000, name, machine, run, attempt: n, made: start }
+    const base = { id: run.id * 10 + i + (n - 1) * 1_000_000, name, machine, run, attempt: n, made: start, into: gate }
     const kept = one.only && !one.only.includes(name) && was.find((job) => job.name === name)
     const job = kept ? { ...kept, ...base } : { ...base, ...walk({ start, now, stop, wait, steps, name, gate: gate && run.gates?.[gate], before: after.map((own) => done.get(own)) }) }
     done.set(name, job)
@@ -78,6 +78,11 @@ export function stateOf(w, run, n = tries(run).length) {
 // ---- as GitHub's api says it
 
 const personRest = (login) => ({ login, id: 100 + login.length, type: login.endsWith('-bot') ? 'Bot' : 'User', avatar_url: `https://avatars.githubusercontent.com/${login}` })
+// fileOf is a workflow's file as it is on a branch: flows has it as NAME, or as NAME@BRANCH where it is another one there.
+const fileOf = ({ data: { flows = {} } }, path, ref) => {
+  const name = path.split('/').at(-1).replace(/\.\w+$/, '')
+  return flows[`${name}@${ref}`] ?? flows[name]
+}
 const flowOf = (w, run) => w.data.workflows.find(({ name }) => name === run.flow) ?? { id: 199, path: '.github/workflows/gone.yml' } // its file is deleted, its runs stay
 const FIRST = { Tests: 280, Browser: 96, Prices: 402, Release: 21 }
 
@@ -279,8 +284,8 @@ export const ACTION_ROUTES = [
   }],
   ['GET', /^actions\/runs\/(\d+)\/pending_deployments$/, (w, [id]) => {
     const run = byId(w, id)
-    const waits = jobsOf(w, run).some(({ status }) => status === 'waiting')
-    const open = Object.entries(run.gates ?? {}).map(([name, gate], i) => ({ name, gate, id: i + 1 })).filter(({ gate }) => waits && !gate.let && !gate.no)
+    const waits = new Set(jobsOf(w, run).filter(({ status }) => status === 'waiting').map(({ into }) => into))
+    const open = Object.entries(run.gates ?? {}).map(([name, gate], i) => ({ name, gate, id: i + 1 })).filter(({ name }) => waits.has(name))
     return JSON.stringify(open.map(({ name, gate, id: number }) => ({ environment: { id: number, name, html_url: `${w.url}/deployments/activity_log?environments_filter=${name}` }, wait_timer: 0, wait_timer_started_at: null, current_user_can_approve: gate.who.includes(w.data.me), reviewers: gate.who.map((login) => ({ type: 'User', reviewer: personRest(login) })) })))
   }],
   ['GET', /^actions\/runs\/(\d+)\/approvals$/, (w, [id]) => {
@@ -313,8 +318,8 @@ export const ACTION_ROUTES = [
     const all = [...cachesOf(w)].sort((a, b) => b.size - a.size)
     return JSON.stringify({ total_count: all.length, actions_caches: pageOf(all, page).map(({ id, key, ref, size, at }) => ({ id, key, ref, version: 'v1', size_in_bytes: size, last_accessed_at: at, created_at: at })) })
   }],
-  ['GET', /^contents\/(\.github\/workflows\/.+)$/, (w, [path]) => {
-    const text = w.data.flows?.[path.split('/').at(-1).replace(/\.\w+$/, '')]
+  ['GET', /^contents\/(\.github\/workflows\/.+)$/, (w, [path], { ref }) => {
+    const text = fileOf(w, path, ref)
     if (text === undefined) throw gone()
     return text
   }],
@@ -346,7 +351,7 @@ export const ACTION_COMMANDS = {
   'workflow run': (w, { what, flags, stdin }) => {
     const flow = w.data.workflows.find(({ id }) => String(id) === String(what))
     if (!flow) throw new Failed(`could not find any workflows named ${what}`)
-    const text = w.data.flows?.[flow.path.split('/').at(-1).replace(/\.\w+$/, '')] ?? ''
+    const text = fileOf(w, flow.path, flags.ref) ?? ''
     if (!/^ {2}workflow_dispatch:/m.test(text)) throw new Failed("could not create workflow dispatch event: HTTP 422: Workflow does not have 'workflow_dispatch' trigger")
     if (flow.state !== 'active') throw new Failed('could not create workflow dispatch event: HTTP 422: Cannot trigger a "workflow_dispatch" on a disabled workflow')
     const inputs = stdin.trim() ? JSON.parse(stdin) : {}

@@ -10,16 +10,18 @@ vi.mock('../../../internal/extensions/kit/forge-kit.js', async () => ({ forge: (
 
 let shop
 let n = 0
-// open is the page of another project, with the context it was opened with.
-async function open(options = {}, context = null) {
+// begin is the page of another project, with the context it was opened with; done is when it has read what there is.
+async function begin(options = {}, context = null) {
   window.page.kept.folded = {}
   // The page keeps its place from project to project: each test begins at the pull requests, in their usual order.
   if (window.desk) window.desk.section = 'pr'
   for (const [kind, list] of Object.entries(window.desk?.lists ?? {})) Object.assign(list, { sort: 'updated', group: kind === 'pr' ? 'next' : 'none' })
   app.shop = shop = shopBridge('github', { project: { id: `p${++n}`, name: 'shop', root: '/work/shop' }, ...options })
   await options.before?.(shop)
-  if (context) await emit('opened', { context, from: null })
-  else await emit('project.changed', shop.project)
+  return { done: context ? emit('opened', { context, from: null }) : emit('project.changed', shop.project) }
+}
+const open = async (...how) => {
+  await (await begin(...how)).done
   await quiet()
 }
 const pull = async (number, tab = 'talk') => {
@@ -264,6 +266,24 @@ describe('a pull request', () => {
     expect(words($('.stand'))).toContain('Its branch fix/login is still on GitHub.')
   })
 
+  it('takes a comment on its lines after it was merged too, but no verdict', async () => {
+    await open()
+    window.desk.drafts.set('23', { review: { text: '', verdict: 'APPROVE' }, words: { title: 'Mails', body: '' } }) // from before it was merged
+    await pull(23, 'changes')
+    expect(window.desk.hasDraft({ kind: 'pr', number: 23 })).toBe(false)
+    expect(button('Review')).toBeUndefined()
+    press($('.no > button[data-side="new"]'))
+    await until(() => expect(document.activeElement.id).toBe('line'))
+    await type($('#line'), 'Late, but why?')
+    press('Add to your review')
+    await until(() => expect(words($('#review-key'))).toBe('Review1'))
+    press('Review')
+    await until(() => expect(words($('#review-panel'))).toContain('It is merged already, so you can only comment on it.'))
+    press('Send the review')
+    await until(() => expect(shop.asked).toHaveLength(1))
+    expect(JSON.parse(last().split(' <<< ')[1])).toMatchObject({ event: 'COMMENT', body: '', comments: [{ body: 'Late, but why?' }] })
+  })
+
   it('offers what can be done in its menu, and nothing that cannot', async () => {
     await open()
     await pull(31)
@@ -329,10 +349,9 @@ describe('the changes', () => {
     expect(value).toBe(`As \n\`\`\`suggestion\n\n${rank}\n\`\`\`\nI would say it.`)
     expect(value.slice(selectionStart, selectionEnd)).toBe(`\n${rank}`)
     await type($('#line'), '```suggestion\n\n// What begins with the words comes first.\n```')
-    window.page.flag('look line', true)
+    $('[data-writes] fd-segmented').dispatchEvent(new CustomEvent('change', { detail: { value: 'look' } }))
     await until(() => expect(own($('[data-writes]'))).toEqual(['', `−${rank}`, '+// What begins with the words comes first.']))
-    // GitHub takes none for a line that goes.
-    window.page.flag('look line', false)
+    // GitHub takes none for a line that goes. The next field is there to write in, not to look at.
     window.page.write({ path: 'src/search/box.ts', side: 'old', line: 14, text: '' })
     await until(() => expect($('#line')).not.toBeNull())
     expect(button('Suggest a change')).toBeUndefined()
@@ -417,9 +436,23 @@ describe('the changes', () => {
     press('Show 20 lines after this', file('docs/checkout.md'))
     await until(() => expect($$('.line', file('docs/checkout.md')).length).toBeGreaterThan(before))
     press('All commits')
-    app.menu[2].run()
+    press($$('#picker [role=option]').find((el) => words(el).includes('Say what the bank said')))
     await until(() => expect($$('.file').length).toBeLessThan(6))
     expect(words($('.tools'))).not.toContain('seen')
+  })
+
+  it('of one commit are its own, the last one’s too, and have the conversations beside the lines they are about', async () => {
+    await open()
+    await pull(31, 'changes')
+    const talks = () => $$('.under').filter((el) => $('.thread', el)).map((el) => `${el.closest('.file').id.slice(5)}: ${$('code', el.previousElementSibling).textContent.trim()}`)
+    await until(() => expect(talks()).toHaveLength(2))
+    const [all, seen] = [talks(), new Set()]
+    for (const { sha, diff } of shop.world.pull(31).commits) {
+      window.page.commit(sha)
+      await until(() => expect($$('.file').map((el) => el.id.slice(5))).toEqual([...diff.matchAll(/^diff --git a\/.* b\/(.*)$/gm)].map((m) => m[1])))
+      for (const one of talks()) seen.add(one)
+    }
+    expect([...seen].toSorted()).toEqual(all.toSorted())
   })
 })
 
@@ -455,6 +488,35 @@ describe('an issue', () => {
     window.page.startRun(window.desk.lists.issue.open.items[0])
     await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalledWith({ title: expect.any(String), description: expect.any(String), lamp: 'red' }))
     expect(shop.bridge.ui.startRun).not.toHaveBeenCalled()
+  })
+})
+
+describe('an issue in its repository', () => {
+  it('is pinned from its menu, and unpinned', async () => {
+    await open()
+    await window.page.open({ kind: 'issue', number: 16 })
+    await quiet()
+    for (const [title, line, pinned] of [['Pin it', 'gh issue pin 16', true], ['Unpin it', 'gh issue unpin 16', false]]) {
+      press('More', $('.head-row'))
+      item(title).run()
+      await until(() => expect(last()).toBe(line))
+      await until(() => expect(window.desk.item().pinned).toBe(pinned))
+      await quiet()
+    }
+  })
+})
+
+describe('the commits', () => {
+  it('stand by the days they were made on, each day once', async () => {
+    const at = ['05T12', '19T11', '19T13', '21T11', '21T13', '22T11'].map((day) => `2026-12-${day}:00:00Z`)
+    await open({ before: ({ world }) => (world.pull(31).commits = at.map((day, i) => ({ sha: String(i).repeat(40), title: `Commit ${i}`, text: '', at: day, by: 'tobias' }))) })
+    await pull(31, 'commits')
+    expect($$('.commits section').map((el) => [words($('h3', el)), $$('.commit button.words', el).map(words)])).toEqual([
+      ['Today', ['Commit 5']],
+      ['Yesterday', ['Commit 4', 'Commit 3']],
+      ['3 days ago, 19 Dec', ['Commit 2', 'Commit 1']],
+      ['5 Dec', ['Commit 0']],
+    ])
   })
 })
 
@@ -499,6 +561,26 @@ describe('a new issue', () => {
   })
 })
 
+describe('a new issue', () => {
+  it('says once that its labels and people could not be read, and has them after a refresh', async () => {
+    await open()
+    const { act } = shop.bridge
+    const does = act.getMockImplementation()
+    act.mockImplementation(async (action, fields) => (action === 'choices' ? { code: 1, stdout: '', stderr: 'gh: Something went wrong (HTTP 500)', truncated: false } : does(action, fields)))
+    window.page.open({ form: 'issue' })
+    await drawn()
+    for (const text of ['A', 'A l', 'A la', 'A lamp']) await type($('#title'), text)
+    await quiet()
+    await until(() => expect(shop.bridge.ui.toast).toHaveBeenCalled())
+    await type($('#title'), 'A lamp that')
+    await quiet()
+    expect(shop.bridge.ui.toast.mock.calls).toEqual([[{ title: expect.stringContaining('could not be read'), description: 'Something went wrong (HTTP 500)', lamp: 'red' }]])
+    act.mockImplementation(does)
+    await window.desk.refresh()
+    await until(() => expect(window.desk.choices?.labels.length).toBeGreaterThan(5))
+  })
+})
+
 describe('a new pull request', () => {
   it('pushes its branch first, then opens', async () => {
     await open({}, { newPull: { branch: 'fix/size-picker', title: 'Reach the size picker by keyboard' } })
@@ -518,6 +600,109 @@ describe('a new pull request', () => {
     await emit('opened', { context: { branch: 'fix/size-picker', base: 'main', goal: 'Reach the size picker by keyboard\nIt cannot be now.' }, from: { extension: 'architecture' } })
     await until(() => expect($('#title')?.value).toBe('Reach the size picker by keyboard'))
     expect(window.desk.drafts.get('pull')).toMatchObject({ branch: 'fix/size-picker', base: 'main' })
+  })
+})
+
+describe('opened from somewhere else', () => {
+  it('goes there as soon as it knows the repository', async () => {
+    let go
+    const { done } = await begin({ before: () => (go = slowly('repo')) })
+    const opened = emit('opened', { context: { issue: 27 }, from: null })
+    await drawn()
+    expect(window.desk.shown).toBeNull()
+    await go()
+    await Promise.all([done, opened])
+    await quiet()
+    expect(window.desk.shown).toEqual({ kind: 'issue', number: 27 })
+  })
+
+  it('shows the changes at once where it is for a line of them, and goes to it', async () => {
+    await open()
+    const go = slowly('pr')
+    const opened = emit('opened', { context: { pr: 31, file: 'src/checkout/pay.ts', line: 19 }, from: null })
+    await until(() => expect(window.desk.shown).toEqual({ kind: 'pr', number: 31 }))
+    expect(window.desk.tab).toBe('changes')
+    await go()
+    await opened
+    await until(() => expect(words($('.lines [data-mark] .no button[data-side="new"]') ?? $('.lines [data-mark]'))).toContain('19'))
+  })
+
+  it('leaves a person where they went while it was read', async () => {
+    for (const [action, context] of [
+      ['pr', { pr: 31, file: 'src/checkout/pay.ts', line: 19 }],
+      ['pr', { pr: 31, review: true }],
+      ['issue', { number: 14 }],
+      ['prs', { run: 'a', branch: 'gone/branch', base: 'gone/too', goal: 'Something' }],
+      ['prs', { branch: 'gone/branch', goal: 'Something' }],
+    ]) {
+      await open()
+      const go = slowly(action)
+      const opened = emit('opened', { context, from: null })
+      await drawn()
+      window.page.open({ kind: 'issue', number: 16 })
+      await go()
+      await opened
+      await quiet()
+      expect([context, window.desk.shown, $('#review-panel').opened]).toEqual([context, { kind: 'issue', number: 16 }, false])
+    }
+  })
+})
+
+describe('the way back', () => {
+  const back = async () => {
+    press('Back', $('.head-row'))
+    await quiet()
+    return window.desk.shown
+  }
+
+  it('leads over all that was open, the overview too, and out of one commit', async () => {
+    await open()
+    await pull(30, 'changes')
+    await pull(31, 'changes')
+    window.page.commit(window.desk.item().commits[0].sha)
+    await until(() => expect(words($('.which'))).toMatch(/^16682e5/))
+    expect(await back()).toEqual({ kind: 'pr', number: 30 })
+    expect([window.desk.tab, words($('.which'))]).toEqual(['changes', 'All commits'])
+    expect(await back()).toBeNull()
+    expect($('.home')).not.toBeNull()
+    expect(button('Back', $('.head-row') ?? document.body)).toBeUndefined()
+  })
+
+  it('leads from what a form made to where the form was opened', async () => {
+    await open()
+    await pull(31)
+    window.page.open({ form: 'issue' })
+    await until(() => expect($('#title')).not.toBeNull())
+    await type($('#title'), 'Say which card was declined')
+    press('Open the issue')
+    await until(() => expect(window.desk.shown).toEqual({ kind: 'issue', number: 32 }))
+    await quiet()
+    expect(await back()).toEqual({ kind: 'pr', number: 31 })
+    // It is the same with one that is given up.
+    window.page.open({ form: 'milestone' })
+    await until(() => expect(button('Discard')?.disabled).toBe(true))
+    await type($('#title'), '1.7 Lamps')
+    press('Discard')
+    await until(() => expect(window.desk.shown).toEqual({ kind: 'pr', number: 31 }))
+    await quiet()
+    expect(window.desk.drafts.get('milestone')).toEqual({})
+    expect(await back()).toBeNull()
+  })
+
+  it('leads from a milestone that was changed to what was before it, not into its form', async () => {
+    await open()
+    await window.desk.need('milestone')
+    const [stone] = window.desk.lists.milestone.open.items
+    await window.page.open({ kind: 'milestone', number: stone.number })
+    await quiet()
+    press('Edit', $('.head-row'))
+    await until(() => expect($('#title')?.value).toBe(stone.title))
+    await type($('#title'), `${stone.title} and more`)
+    press('Save')
+    await until(() => expect(window.desk.shown).toEqual({ kind: 'milestone', number: stone.number }))
+    await quiet()
+    expect(words($('.top h1'))).toBe(`${stone.title} and more`)
+    expect(await back()).toBeNull()
   })
 })
 
@@ -638,6 +823,21 @@ describe('by keys only', () => {
       await quiet()
       expect([one, ...nameless()]).toEqual([one])
     }
+  })
+
+  it('the row that Enter would take is told to who hears the page', async () => {
+    await open()
+    await pull(31)
+    await key(document.body, 'l')
+    await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(5))
+    const input = $('#picker input')
+    const at = () => words(document.getElementById(input.getAttribute('aria-activedescendant')))
+    expect([at(), document.getElementById(input.getAttribute('aria-controls'))]).toEqual(['bugSomething is broken', $('#picker [role=listbox]')])
+    await key(input, 'ArrowDown')
+    expect(at()).toBe('checkout')
+    await type(input, 'zebra')
+    expect(input.hasAttribute('aria-activedescendant')).toBe(false)
+    $('#picker').close()
   })
 
   it('Enter goes from the list to what is read, and Escape back', async () => {
@@ -862,6 +1062,69 @@ describe('another project', () => {
     go()
     await quiet()
     expect([window.desk.repo.slug, window.desk.shown]).toEqual(['lantern/other', null])
+  })
+
+  it('shuts the panels that are open about the one before', async () => {
+    await open()
+    await pull(31)
+    await key(document.body, 'l')
+    await until(() => expect($('#picker').opened).toBe(true))
+    await open()
+    expect($('#picker').opened).toBe(false)
+    await pull(31)
+    press('Review', $('.head-row'))
+    expect($('#review-panel').opened).toBe(true)
+    await open()
+    expect($('#review-panel').opened).toBe(false)
+  })
+
+  it('begins at the overview when the place it was left at is one that this page does not know', async () => {
+    await open()
+    const { project } = shop
+    window.desk.shown = { kind: 'discussion', number: 4 } // by one of another version
+    await emit('project.changed', null)
+    await emit('project.changed', project)
+    await quiet()
+    expect(window.desk.shown).toBeNull()
+    expect(words($('#pane'))).toContain('What waits for you')
+  })
+
+  it('merges in a way that it has, whatever was picked in the one before', async () => {
+    await open()
+    window.page.choose({ how: 'merge' })
+    await open({ before: ({ world }) => Object.assign(world.data.repo, { methods: ['rebase'], method: 'rebase' }) })
+    await pull(30)
+    expect(button('Rebase and merge', $('#merge'))).toBeTruthy()
+    press('Merge', $('.head-row'))
+    await until(() => expect(last()).toMatch(/^gh pr merge 30 --rebase /))
+    window.page.choose({ how: null })
+  })
+
+  it('has it where it was left at once, before GitHub has answered', async () => {
+    await open()
+    await pull(31, 'checks')
+    const { project } = shop
+    await emit('project.changed', null)
+    expect(window.desk.shown).toBeNull()
+    const go = slowly('repo')
+    const begun = emit('project.changed', project)
+    await until(() => expect(window.desk.shown).toEqual({ kind: 'pr', number: 31 }))
+    expect(window.desk.tab).toBe('checks')
+    window.page.open(null)
+    await go()
+    await begun
+    await quiet()
+    expect(window.desk.shown).toBeNull() // the person went on meanwhile
+  })
+
+  it('or the same one under another name is read again under that', async () => {
+    await open()
+    await pull(31)
+    shop.world.data.repo.name = 'lamps'
+    await window.desk.refresh()
+    await quiet()
+    expect([window.desk.repo.slug, words($('.top h1'))]).toEqual(['lantern/lamps', 'Keep the cart when a payment fails'])
+    await until(() => expect($$('.talk .say').length).toBeGreaterThan(1))
   })
 
   it('shows the list that was before the person, in the order they chose', async () => {

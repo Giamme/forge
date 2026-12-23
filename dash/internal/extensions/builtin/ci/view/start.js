@@ -18,24 +18,47 @@ export class Starter {
   // open asks for the workflow first, unless it is given.
   open(anchor, flow = null) {
     const { desk, picker } = this.page
-    if (!flow) {
-      const options = (desk.flows ?? []).filter(({ on, own }) => on && own).map((one) => ({ id: one.id, words: `${one.name} ${one.file}`, shows: html`<b>${one.name}</b><span>${one.file}</span>` }))
-      return picker.open(anchor, { title: 'Start a workflow', options, empty: 'There is no workflow to start', done: (id) => this.open(anchor, desk.flow(id)) })
-    }
+    if (!flow) return picker.open(anchor, { title: 'Start a workflow', ...this.known, late: !this.isKnown, done: (id) => this.open(anchor, desk.flow(id)) })
     Object.assign(this, { flow, values: {}, busy: false, ref: desk.repo.base })
+    this.page.draw()
     this.draw()
     this.el.open(anchor, { align: 'end' })
     return undefined
+  }
+
+  // known are the workflows that can be started, as far as they were read, and isKnown that no more of them is on its way.
+  get known() {
+    const { flows } = this.page.desk
+    const options = (flows ?? []).filter(({ on, own }) => on && own).map((one) => ({ id: one.id, words: `${one.name} ${one.file}`, shows: html`<b>${one.name}</b><span>${one.file}</span>` }))
+    return { options, empty: flows ? 'There is no workflow to start' : 'The workflows could not be read' }
+  }
+  get isKnown() {
+    const { flows, noFlows, busy } = this.page.desk
+    return !!flows || !!noFlows || !busy
   }
 
   // file is the workflow as it is on the branch it would run on: there its inputs may be others.
   get entry() {
     return this.page.desk.file(this.flow.path, this.ref)
   }
-  valueOf = ({ id, value, type, options }) => this.values[id] ?? (type === 'choice' && !options.includes(String(value)) ? options[0] : value)
+  // valueOf is what a field holds: what the person gave it, or its usual value. A choice has only what the file on this
+  // branch lets one pick.
+  valueOf = ({ id, value, type, options }) => {
+    const given = this.values[id] ?? value
+    if (type !== 'choice') return given
+    return [given, value].find((one) => options.includes(String(one))) ?? options[0]
+  }
   set(id, value) {
     this.values[id] = value
-    this.draw()
+    this.page.draw()
+  }
+
+  // says is how far the person is with it, for an AI that they ask about it: {title, text}, or null while it is shut.
+  get says() {
+    const { flow, ref } = this
+    if (!flow || !this.el.opened) return null
+    const fields = (this.entry.value?.inputs ?? []).map((one) => `- ${one.id}: ${String(this.valueOf(one) ?? '').trim() || (one.needed ? 'still empty, and it is needed' : 'empty')}`)
+    return { title: `Start ${flow.name}`, text: `They are about to start the workflow ${flow.name} on the branch ${ref}${fields.length ? `, with these in its fields:\n${fields.join('\n')}` : ''}` }
   }
 
   fieldOf = ({ id }) => [...this.body.querySelectorAll('[data-input]')].find(({ dataset }) => dataset.input === id)?.querySelector('input, select')
@@ -45,11 +68,13 @@ export class Starter {
   async start(inputs) {
     const { flow, ref, page } = this
     const { desk } = page
+    const { turn } = desk
     this.busy = true
     this.draw()
     const given = Object.fromEntries(inputs.map((one) => [one.id, String(this.valueOf(one) ?? '')]))
     const wrote = await desk.act(inputs.length ? 'start-with' : 'start', { workflow: flow.id, ref, ...(inputs.length && { inputs: JSON.stringify(given) }) }, { say: `${flow.name} is asked to start on ${ref}` })
     this.busy = false
+    if (turn !== desk.turn) return undefined // another project is picked by now
     if (wrote === null) return this.flow && this.draw()
     this.el.close()
     // gh writes the address of the run where GitHub says which one it became.
@@ -69,16 +94,20 @@ export class Starter {
       return [...new Set([...first, ...all])].map((name) => ({ id: name, words: name, shows: html`<b class="mono">${name}</b><span>${name === base ? 'the main branch' : name === here ? 'your project is on it' : ''}</span>` }))
     }
     const find = desk.heads?.whole ? null : async (words) => {
-      await desk.seek(words)?.work
+      if (desk.seek(words)?.trouble) desk.tryAgain(desk.seek(words))
+      const entry = desk.seek(words)
+      await entry?.work
+      if (entry?.trouble) throw entry.trouble
       return named()
     }
     this.branches.open(anchor, { title: 'The branch it runs on', options: named(), picked: this.ref, align: 'start', find, done: (name) => {
       this.ref = name
-      this.draw()
+      this.page.draw()
     } })
   }
 
   draw() {
+    if (this.isKnown) this.page.picker.renew(this.known)
     if (!this.flow || !this.page.desk.repo) return
     const { flow, ref, busy, entry } = this
     const inputs = entry.value?.inputs

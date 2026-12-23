@@ -9,6 +9,7 @@ import { findHeads, readArtifacts, readAttempt, readBefore, readBetween, readCac
 import { KINDS, neverBegan } from './shapes.js'
 import { runsHere } from './ties.js'
 import { reasonOf } from './why.js'
+import { clip } from './words.js'
 
 const RARE = 5 * 60_000 // ms that the repository, its branches and its workflows are taken as they were read
 const OFTEN = 60_000 // ms that what waits or runs since long is
@@ -22,6 +23,7 @@ const PAGE = 100 // runs that one answer brings
 const SOON = { soon: true }
 const LASTING = ['waiting', 'action_required', 'in_progress', 'queued'] // runs that may go on for longer than the newest go back
 const AGAIN = 8 // runs that passed only when tried again, whose first try is looked at
+const COMMIT = /^[0-9a-f]{40}$/
 const LATE = new Error('a newer look began')
 // soft lets a part be missing that the rest can do without, but not what stands in the way of everything.
 const soft = (error) => {
@@ -29,6 +31,14 @@ const soft = (error) => {
   if (trouble.whole) throw trouble
   return null
 }
+
+const unread = (error) => {
+  soft(error)
+  return troubleIn(error)
+}
+
+// isSame says that two of the things a person opens are one. Null is the overview.
+const isSame = (one, other) => (one && other ? one.kind === other.kind && one.id === other.id && one.name === other.name : !one && !other)
 
 export class Desk {
   constructor(forge, { readOnly = false, draw = () => {}, remember = true } = {}) {
@@ -39,7 +49,7 @@ export class Desk {
   clear(project) {
     this.turn++ // what is still being read is about another project
     Object.assign(this, { project, gh: new Gh(this.forge), repo: null, me: null, trouble: null, busy: false, at: 0, tried: 0, lasting: 0 })
-    Object.assign(this, { heads: null, local: null, flows: null, own: [], causes: {}, followed: {} })
+    Object.assign(this, { heads: null, local: null, flows: null, noFlows: null, own: [], causes: {}, followed: {} })
     Object.assign(this, { section: 'branches', shown: null, trail: [], tab: 'sum' })
     this.pool = new Map() // id -> run, as it was read last
     this.far = new Map() // what runs were asked for -> how far back they are known: goes
@@ -159,6 +169,13 @@ export class Desk {
     for (const [key, entry] of this.known) if (key.startsWith(beginning)) entry.old = true
   }
 
+  // steady is ask for what GitHub may have otherwise by now. While that says the same (sign), it stays the same value:
+  // a list that is open closes when it gets new options.
+  steady = (key, work, sign) => this.ask(`now ${key}`, async () => {
+    const [value, had] = [await work(), this.known.get(`now ${key}`)?.value]
+    return had && sign(had) === sign(value) ? had : value
+  })
+
   // tryAgain has something that could not be read asked for once more.
   tryAgain(entry) {
     Object.assign(entry, { old: true, trouble: null })
@@ -192,10 +209,11 @@ export class Desk {
     return log
   }
   step = (job, step) => this.ask(`step ${job.id} ${step.number}`, () => readStep(this.gh, this.repo, job, step, SOON))
-  file = (path, ref) => this.ask(`file ${path} ${ref}`, () => readFlow(this.gh, this.repo, path, ref))
+  // file is a workflow's file, at a commit or on a branch, where it may change.
+  file = (path, ref) => (COMMIT.test(ref) ? this.ask(`file ${path} ${ref}`, () => readFlow(this.gh, this.repo, path, ref)) : this.steady(`file ${path} ${ref}`, () => readFlow(this.gh, this.repo, path, ref), ({ text }) => text))
   between = (base, head) => this.ask(`between ${base} ${head}`, () => readBetween(this.gh, this.repo, base, head))
   caches = () => this.ask('caches', () => readCaches(this.gh, this.repo))
-  environments = () => this.ask('environments', () => readEnvironments(this.gh, this.repo, SOON))
+  environments = () => this.steady('environments', () => readEnvironments(this.gh, this.repo, SOON), JSON.stringify)
   first = (run, job) => this.ask(`first ${job.id}`, () => readFirst(this.gh, this.repo, run, job.name, SOON))
   // flaky are the jobs of a workflow that failed and then passed with the same code: [{name, runs}].
   flaky = (id) => {
@@ -363,10 +381,10 @@ export class Desk {
       known && main(),
       Date.now() - (this.heads?.at ?? 0) < RARE || part(() => readHeads(this.gh, repo, { names: this.heads ? this.names(repo).slice(0, NAMED) : [], ...SOON }).catch(soft), (read) => {
         if (!read) return
-        this.stale('seek ')
+        for (const beginning of ['seek ', 'now ']) this.stale(beginning)
         this.put(read)
       }),
-      part(() => readFlows(this.gh, repo, { age: RARE }).catch(soft), (flows) => flows && this.put({ flows })),
+      part(() => readFlows(this.gh, repo, { age: RARE }).then((flows) => ({ flows, noFlows: null }), (error) => ({ noFlows: unread(error) })), (read) => this.put(read)), // noFlows is why they could not be read
       part(() => readLocal(this.gh, { age: 30_000 }).catch(() => null), (local) => this.put({ local })), // a help, not a need
     ])
     await Promise.all([this.lookUp(repo, on), this.far.get('all').total > newest.length && Date.now() - this.lasting > OFTEN && this.readLasting(repo, on, newest)])
@@ -408,11 +426,13 @@ export class Desk {
     this.draw()
   }
 
-  // lose forgets a run that was deleted.
+  // lose forgets a run that was deleted, on the way back too.
   lose(run) {
+    const gone = { kind: 'run', id: run.id }
     this.pool.delete(run.id)
     this.made = {}
-    if (this.isShown({ kind: 'run', id: run.id })) this.back()
+    this.trail = this.trail.filter((one) => !isSame(one, gone)).filter((one, i, all) => !i || !isSame(one, all[i - 1]))
+    if (this.isShown(gone)) this.back()
     else this.draw()
   }
 
@@ -436,7 +456,7 @@ export class Desk {
     this.gh.forget()
     if (this.heads) this.heads.at = 0
     this.lasting = 0
-    for (const key of ['run ', 'past ', 'caches']) this.stale(key)
+    for (const beginning of ['run ', 'past ', 'caches', 'now ']) this.stale(beginning)
     this.afresh()
     await this.look()
   }
@@ -451,21 +471,19 @@ export class Desk {
   // open shows a branch ({kind: 'branch', name}), a run ({kind: 'run', id, attempt}) or a workflow ({kind: 'flow', id});
   // null is the overview. For a run, job and line say where in its log.
   open(one, { tab = 'sum', back = true, list = true } = {}) {
-    if (back && this.shown && !this.isShown(one)) this.trail = [...this.trail, { ...this.shown, tab: this.tab }].slice(-20)
+    if (back && !this.isShown(one)) this.trail = [...this.trail, this.shown && { ...this.shown, tab: this.tab }].slice(-20)
     this.shown = one
     this.tab = tab
     if (list && one) this.section = one.kind === 'flow' ? 'flows' : one.kind === 'branch' ? 'branches' : this.section
     this.draw()
   }
 
-  isShown(one) {
-    const { shown } = this
-    return !!one && !!shown && one.kind === shown.kind && one.id === shown.id && one.name === shown.name
-  }
+  isShown = (one) => isSame(one, this.shown)
 
   back() {
-    const last = this.trail.pop()
-    this.open(last ?? null, { tab: last?.tab, back: false })
+    const last = this.trail.pop() ?? null
+    if (last && this.isShown(last) && this.trail.length) return this.back()
+    return this.open(last, { tab: last?.tab, back: false })
   }
 
   // shownRun is the attempt of the run that is open: {run, entry}. run is null until it was read.
@@ -486,11 +504,12 @@ export class Desk {
     try {
       const wrote = await this.gh.change(action, fields)
       if (wrote === null) return null
-      if (say) this.forge.ui.toast({ title: say, lamp: 'green' }).catch(() => {})
+      if (say) this.tell(say, { lamp: 'green' })
       this.anew()
       return wrote
     } catch (error) {
       this.fail(error)
+      this.anew() // what GitHub refused is mostly not as the page shows it any more
       return null
     } finally {
       this.acting = null
@@ -504,14 +523,29 @@ export class Desk {
   }
 
   fail(error, title = 'It did not work') {
-    this.forge.ui.toast({ ...troubleIn(error).told(title), lamp: 'red' }).catch(() => {})
+    const { title: what, description } = troubleIn(error).told(title)
+    this.tell(what, { description, lamp: 'red' })
   }
 
-  // follow has the bell say when a run has ended, or no longer.
+  // tell puts a notice before the person. The app refuses one that is longer than it takes, and nobody would see it.
+  tell(title, { description, lamp } = {}) {
+    this.forge.ui.toast({ title: clip(title, 200), ...(description && { description: clip(description, 400) }), ...(lamp && { lamp }) }).catch(() => {})
+  }
+
+  // follow has the bell say when a run has ended, or no longer. It answers whether the bell will. Another page, or the
+  // bell itself, may have changed meanwhile what is followed.
   async follow(run) {
-    const { [run.id]: had, ...rest } = this.followed
-    this.followed = had ? rest : { ...rest, [run.id]: { name: run.name, n: run.n, branch: branchOf(run), at: Date.now() } }
+    const wanted = !this.followed[run.id]
+    const { [run.id]: _had, ...rest } = (await this.on(() => keptOf(this.forge.store, 'followed'))) ?? {}
+    this.followed = wanted ? { ...rest, [run.id]: { name: run.name, n: run.n, branch: branchOf(run), at: Date.now() } } : rest
     this.draw()
-    await keep(this.forge.store, 'followed', this.followed)
+    try {
+      await this.forge.store.set({ key: 'followed', value: this.followed, scope: 'project' })
+      return wanted
+    } catch (error) {
+      this.fail(error, 'The bell could not be told')
+      await this.heard('followed')
+      return false
+    }
   }
 }

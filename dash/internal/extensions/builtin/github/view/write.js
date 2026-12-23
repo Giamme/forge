@@ -6,15 +6,15 @@ import { suggestionOf } from '../hub/suggest.js'
 import { icon, label as paper, mark, who } from './bits.js'
 import { prose } from './prose.js'
 
-// writer is one such field. id names it: the page keeps what is typed under it. keys are the keys below it. on answers
-// the lines that a comment is about: it can suggest others for them then. leave puts the field away: Escape does it too,
-// as long as nothing would be lost.
+// writer is one such field. id names it. keys are the keys below it. on answers the lines that a comment is about: it can
+// suggest others for them then. leave puts the field away: Escape does it too, as long as it says what it did before
+// (was). Somebody can look at how a text reads (page.look) until another one stands there.
 export function writer(page, { id, value, label, placeholder = '', keys = nothing, note = nothing, typed, send, leave, was = '', small = false, on = null }) {
-  const looks = page.on(`look ${id}`)
+  const looks = page.look?.id === id && page.look.value === value
   const marks = on ? [['file-diff', 'Suggest a change', suggest(on)], ...MARKS] : MARKS
   return html`<div class="write" ?data-small=${small}>
     <div class="write-head">
-      <fd-segmented label="Write it, or see how it reads" .options=${[{ value: 'write', title: 'Write' }, { value: 'look', title: 'Preview' }]} .value=${live(looks ? 'look' : 'write')} @change=${({ detail }) => page.flag(`look ${id}`, detail.value === 'look')}></fd-segmented>
+      <fd-segmented label="Write it, or see how it reads" .options=${[{ value: 'write', title: 'Write' }, { value: 'look', title: 'Preview' }]} .value=${live(looks ? 'look' : 'write')} @change=${({ detail }) => page.choose({ look: detail.value === 'look' ? { id, value } : null })}></fd-segmented>
       <span class="fd-spacer"></span>
       <div class="fd-tools" role="toolbar" aria-label="Formatting" ?hidden=${looks}>${marks.map(([name, title, does, keyOf]) => html`<button type="button" class="fd-tool" aria-label=${title} data-tip=${title} data-keys=${keyOf ?? nothing} @pointerdown=${(event) => event.preventDefault()} @click=${(event) => does(fieldOf(event.currentTarget))}>${icon(name, 14)}</button>`)}</div>
     </div>

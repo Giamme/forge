@@ -2,7 +2,7 @@
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { calledOf, commitsOf, GROUPS, groupOf, saysOf, whereOf } from '../hub/past.js'
 import { queueOf, spanOf } from '../hub/shapes.js'
-import { about, ago, DAY, on, plural, upper } from '../hub/words.js'
+import { about, ago, dayOf, plural, upper } from '../hub/words.js'
 import { counted, icon, key, lamp, tool, unread, wait, when } from './bits.js'
 
 export const TITLES = { branches: 'Branches', runs: 'Runs', flows: 'Workflows' }
@@ -54,20 +54,24 @@ function chips(page) {
 
 // ---- what is listed
 
-const dayOf = (at, now = Date.now()) => {
-  const days = Math.floor(new Date(now).setHours(0, 0, 0, 0) / DAY) - Math.floor(new Date(at).setHours(0, 0, 0, 0) / DAY)
-  return days <= 0 ? 'Today' : days === 1 ? 'Yesterday' : on(at, now)
-}
 const kindOf = (state) => (state?.bad ? 'bad' : state?.lamp === 'amber' ? 'live' : state?.lamp === 'hollow-amber' ? 'waits' : state?.lamp === 'green' ? 'good' : 'none')
 
 const ADDRESS = /([\w.-]+\/[\w.-]+)\/actions\/(?:runs\/(\d{1,20})(?:\/attempts\/(\d+))?(?:\/job\/(\d+))?(?:#step:(\d+):(\d+))?|workflows\/([\w.%-]+))/
 const NUMBER = /^#?(\d{8,20})$/ // of a run, as GitHub counts them all
+// plainly is a part of an address as it is meant, or as it stands where that is only half typed.
+const plainly = (part) => {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
+}
 // linkIn reads what somebody pasted, the address of a run, of a job in it or of a workflow, or the number of a run:
 // {to} for goTo of main.js, or {other}, the repository that an address is about when that is not this one.
 export function linkIn(words, { slug }) {
   const [, own, run, attempt, job, step, line, workflow] = ADDRESS.exec(words) ?? []
   if (own && own.toLowerCase() !== slug.toLowerCase()) return { other: own }
-  if (workflow) return { to: { workflow: decodeURIComponent(workflow) } }
+  if (workflow) return { to: { workflow: plainly(workflow) } }
   const id = run ?? NUMBER.exec(words.trim())?.[1]
   return id ? { to: { run: id, ...(attempt && { attempt }), ...(job && { job }), ...(step && { step, line }) } } : null
 }
@@ -129,7 +133,8 @@ function rows(page) {
   const { section } = desk
   const read = { branches: desk.heads || desk.at || desk.runs.length, runs: desk.at || desk.runs.length, flows: desk.flows }[section]
   if (!read) {
-    if (desk.trouble) return unread(page, desk.trouble, { title: 'The list could not be read', again: () => desk.refresh() })
+    const wrong = desk.trouble ?? (section === 'flows' && desk.noFlows)
+    if (wrong) return unread(page, wrong, { title: 'The list could not be read', again: () => desk.refresh() })
     return html`<div class="fd-scroll">${[0, 1, 2, 3, 4, 5].map((i) => html`<div class="row" data-wait>${wait([78 - i * 6, 44 + ((i * 13) % 20)], 'Reading the list')}</div>`)}</div>`
   }
   const groups = listOf(page)

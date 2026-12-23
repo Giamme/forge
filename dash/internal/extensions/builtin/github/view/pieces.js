@@ -6,10 +6,10 @@ import { html, nothing, render, repeat } from '../~kit/html.js'
 import { Readers } from '../ai/reader.js'
 import { carried } from '../hub/carry.js'
 import { awayOf, fits, only, parseQuery, toSearch } from '../hub/filter.js'
-import { troubleIn } from '../hub/gh.js'
+import { Gh, troubleIn } from '../hub/gh.js'
 import { pullsOfRuns } from '../hub/marks.js'
 import { stageOf, whyOf } from '../hub/next.js'
-import { listed, plural } from '../hub/words.js'
+import { clip, listed, plural } from '../hub/words.js'
 import { checksLamp, icon, key, label, mark, pill, tool, trouble, wait, when, who } from './bits.js'
 
 const EVERY = 60_000 // ms after which a section that shows is read again
@@ -24,7 +24,9 @@ const picks = hello.piece?.kind === 'provider'
 let context = hello.context ?? {}
 let wrong = null // a Trouble: why nothing could be read
 
-const tell = (error) => error.kind !== 'cancelled' && forge.ui.toast({ title: error.message, lamp: 'red' }).catch(() => {})
+// The app takes so much of a notice, and shows nothing of a longer one.
+const notice = ({ title, description }) => forge.ui.toast({ title: clip(title, 200), ...(description && { description: clip(description, 400) }), lamp: 'red' }).catch(() => {})
+const tell = (error) => error.kind !== 'cancelled' && notice({ title: error.message })
 const open = (about) => forge.ui.open({ panel: 'github', context: about }).catch(tell)
 
 // ---- on a run: its pull request
@@ -56,12 +58,10 @@ async function readRun() {
 }
 
 async function merge() {
-  const { method } = repo
   try {
-    const { code, stderr } = await forge.act('pr-merge', { number: String(pull.number), how: method, sha: pull.sha })
-    if (code) forge.ui.toast({ title: 'It was not merged', description: stderr.trim().split('\n')[0], lamp: 'red' }).catch(() => {})
+    await new Gh(forge).change('pr-merge', { number: String(pull.number), how: repo.method, sha: pull.sha })
   } catch (error) {
-    tell(error)
+    notice(troubleIn(error).told('It was not merged'))
   }
 }
 
@@ -141,7 +141,7 @@ async function attach(ones) {
     for (const [i, one] of ones.entries()) {
       const text = carried(await reader.whole(one.number, one.kind), Math.floor(left / (ones.length - i)))
       left -= text.length
-      items.push({ id: String(one.number), title: `#${one.number} ${one.title}`.slice(0, 120), icon: one.kind === 'pr' ? 'git-pull-request' : 'circle-dot', text })
+      items.push({ id: String(one.number), title: clip(`#${one.number} ${one.title}`, 120), icon: one.kind === 'pr' ? 'git-pull-request' : 'circle-dot', text })
     }
     await forge.pieces.pick({ items })
   } catch (error) {
@@ -177,7 +177,7 @@ function walk(event) {
 }
 
 function toPick() {
-  if (wrong) return html`<fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>`
+  if (wrong) return html`<div class="lacks"><fd-empty heading=${wrong.message} description=${wrong.help || wrong.detail}></fd-empty>${wrong.kind === 'unpicked' ? nothing : key('Try again', anew, { icon: 'refresh-cw' })}</div>`
   const list = lists[kind]
   if (!list) return html`<div class="fd-scroll">${wait([80, 62, 74, 58, 70], 'Reading the issues')}</div>`
   const query = parseQuery(find)
@@ -197,6 +197,13 @@ function toPick() {
       ${find.trim() && !asked && !away ? html`<div class="more">${key('Ask GitHub’s own search', search, { icon: 'search', variant: 'ghost', disabled: busy, keys: 'Enter' })}</div>` : nothing}
     </div>
     ${chosen.size ? html`<footer>${key('Clear', () => (chosen.clear(), draw()), { variant: 'ghost', small: false })}${key(`Attach ${chosen.size === 1 ? 'one' : chosen.size}`, () => attach([...chosen.values()]), { variant: 'primary', small: false, disabled: busy })}</footer>` : nothing}`
+}
+
+// anew reads the lists after nothing could be read.
+function anew() {
+  wrong = null
+  draw()
+  return again()
 }
 
 // ---- the page

@@ -1151,6 +1151,9 @@ input[type="date"] {
   width: 320px;
   max-width: calc(100vw - 24px);
 }
+.panel[data-wide] {
+  width: 460px;
+}
 .panel > h2 {
   margin: 0;
   padding: 3px 6px 8px;

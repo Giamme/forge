@@ -71,7 +71,7 @@ export function shopBridge(id, { project = { id: 'p1', name: 'shop', root: '/wor
     project: { get: async () => fake.project },
     runs: { list: async () => ({ runs: fake.runs }), follow: async () => ({}) },
     bus: { send: vi.fn(async () => {}) },
-    ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'confirm', 'prompt'].map((name) => [name, vi.fn(async () => (name === 'confirm' ? { confirmed: true } : {}))])),
+    ui: Object.fromEntries(['toast', 'open', 'openUrl', 'copy', 'startRun', 'confirm', 'prompt', 'save'].map((name) => [name, vi.fn(async () => (name === 'confirm' ? { confirmed: true } : {}))])),
     pieces: { changed: vi.fn(async () => {}) },
   }
   return fake

@@ -1,26 +1,42 @@
 // page.js: what a person does on the page. The desk (hub/desk.js) has what GitHub says; here is what is folded,
 // typed, picked and pressed, and what each key does.
 import { html } from '../~kit/html.js'
-import { reviewOf } from '../hub/draft.js'
+import { isFor, isTyped, reviewOf } from '../hub/draft.js'
 import { readFailed } from '../hub/failed.js'
 import { only } from '../hub/filter.js'
 import { troubleIn } from '../hub/gh.js'
 import { keep, keptOf } from '../hub/kept.js'
+import { placed, rangeOf, saysOf } from '../hub/places.js'
 import { readBranches, readFile, readKind, readLocal, readPicture } from '../hub/read.js'
 import { goalOf, workOf } from '../hub/ties.js'
-import { firstLine, listed, short } from '../hub/words.js'
+import { clip, firstLine, listed, short } from '../hub/words.js'
 import { delta } from './bits.js'
 import { fileId, named, printOf } from './changes.js'
 import { change } from './facts.js'
 import { unfold } from './keys.js'
-import { mergeNow, ready } from './merge.js'
+import { merge, ready } from './merge.js'
 import { Near } from './near.js'
+import { editId } from './talk.js'
 
 // readingOf is the part of the page that shows what is open.
 export const readingOf = () => document.querySelector('#reading, .home')
 
 // focusOn gives an element the keyboard after the person's own press. What an AI opens must not take it from them.
 const focusOn = (el) => navigator.userActivation?.isActive !== false && el?.focus()
+
+// KEPT is what is kept of the fields that open only sometimes (see clear): those in which something was typed.
+const typed = (field) => (isTyped(field) ? field : null)
+const KEPT = {
+  writing: typed,
+  words: typed,
+  editing: (all) => {
+    const own = Object.entries(all ?? {}).filter(([, field]) => isTyped(field))
+    return own.length ? Object.fromEntries(own) : null
+  },
+}
+
+// asBlock is what a check wrote, as much of it as goes with a question or a goal.
+const asBlock = (lines) => `\`\`\`\n${clip(lines.join('\n').replaceAll('```', "'''"), 7000)}\n\`\`\``
 
 const PAUSE = 600 // ms after a letter before GitHub is asked for what is typed
 const ROOM = 50 // logs, files and pictures that are kept of what was open before
@@ -37,9 +53,12 @@ export class Page {
     this.clear()
   }
 
-  // clear forgets what was about the thing that was open.
+  // clear forgets what was about the thing that was open: its title being typed (naming), and the fields that open only
+  // sometimes. writing is the one on a line, editing those in place of a text that is there, by its id, and words the one
+  // for the commit. The panels that are open about it are shut.
   clear() {
-    Object.assign(this, { editing: null, naming: null, writing: null, words: null, sha: null, mark: null, picks: null, file: null })
+    for (const panel of [this.picker.el, this.reviewPanel]) panel.close()
+    Object.assign(this, { writing: null, editing: {}, words: null, naming: null, look: null, sha: null, mark: null, picks: null, file: null })
     for (const kept of [this.logs, this.between]) for (const key of [...kept.keys()].slice(0, -ROOM)) kept.delete(key)
   }
 
@@ -186,27 +205,57 @@ export class Page {
 
   // ---- what is open
 
-  open(item, { back = true, tab } = {}) {
-    if (!item) {
-      this.desk.shown = null
-      return this.draw()
-    }
-    const one = item.form ? { form: item.form, number: item.number } : { kind: item.kind, number: item.number }
-    if (!this.desk.isShown(one)) this.clear()
+  // open shows one of them, a form, or with null the overview.
+  open(item, { back = true, tab, list = back } = {}) {
+    const { desk } = this
+    const one = item && (item.form ? { form: item.form, number: item.number } : { kind: item.kind, number: item.number })
+    const other = !desk.isShown(one)
+    if (other) this.clear()
     this.save()
-    const done = this.desk.open(one, { back, tab: tab ?? (this.desk.isShown(one) ? this.desk.tab : 'talk'), list: !!item.kind && back })
-    if (one.form) this.focus('title')
+    const done = desk.open(one, { back, tab: tab ?? (other ? 'talk' : desk.tab), list: !!one?.kind && list })
+    if (other && one) this.resume()
+    if (one?.form) this.focus('title')
     return done
   }
 
-  // openNumber opens an issue or a pull request by its number; where nothing says which it is, gh does.
+  // back opens what was open before.
+  back() {
+    const last = this.desk.trail.pop() ?? null
+    return this.open(last, { back: false, tab: last?.tab, list: true })
+  }
+
+  // instead opens what a form made or changed: the way back leads to where the form was opened from.
+  instead(one) {
+    const { trail } = this.desk
+    if (trail.at(-1)?.kind === one.kind && trail.at(-1).number === one.number) trail.pop()
+    return this.open(one, { back: false })
+  }
+
+  // resume opens the fields again in which something was typed about what is open, and not sent.
+  resume() {
+    const { writing, editing, words } = this.desk.draftOf()
+    Object.assign(this, { writing: writing ?? null, editing: editing ?? {}, words: words ?? null })
+  }
+
+  // hold changes one of those fields, or closes it. What is typed there is kept until it is sent or given up. on is what
+  // it is about: by the time that GitHub has it, something else may be open.
+  hold(part, on = this.desk.shown) {
+    const { desk } = this
+    if (desk.isShown(on)) Object.assign(this, { look: null, ...part })
+    desk.drafts.set(String(on.number), Object.fromEntries(Object.entries(KEPT).flatMap(([name, kept]) => (name in part ? [[name, kept(part[name])]] : []))))
+  }
+
+  // openNumber opens an issue or a pull request by its number; where nothing says which it is, gh does, and a person who
+  // went elsewhere meanwhile stays there.
   async openNumber(number, kind = null, { tab } = {}) {
     const { desk } = this
+    const { shown } = desk
     const known = kind ?? ['pr', 'issue'].find((one) => desk.item({ kind: one, number })?.kind === one)
     const open = (is) => this.open({ kind: is, number }, { tab: is === 'pr' ? tab : undefined })
     if (known) return open(known)
     try {
-      return open(await readKind(desk.gh, desk.repo, number, { soon: true }))
+      const is = await desk.on(() => readKind(desk.gh, desk.repo, number, { soon: true }))
+      return desk.shown === shown ? open(is) : undefined
     } catch (error) {
       return desk.fail(error, `#${number} did not open`)
     }
@@ -222,7 +271,7 @@ export class Page {
 
   // commit shows what one commit changes, or all of them together again.
   commit(sha) {
-    Object.assign(this, { sha, file: null, mark: null, writing: null })
+    Object.assign(this, { sha, file: null, mark: null })
     this.tab('changes')
   }
 
@@ -230,10 +279,11 @@ export class Page {
     this.naming = item && { kind: item.kind, number: item.number, text: item.title }
     this.draw(() => item && document.querySelector('.top .name')?.select())
   }
-  edit(editing) {
-    const begins = editing && this.editing?.id !== editing.id
-    this.editing = editing
-    this.draw(() => begins && focusOn(document.getElementById('editing')))
+  // edit opens the field in place of a text that is there, changes what stands in it, or closes it: {text, was}, or null.
+  edit(id, field, on = this.desk.shown) {
+    const { [id]: open, ...others } = (this.desk.isShown(on) ? this : this.desk.draftOf(on)).editing ?? {}
+    this.hold({ editing: field ? { ...others, [id]: field } : others }, on)
+    this.draw(() => field && !open && focusOn(document.getElementById(editId(id))))
   }
 
   // change opens the picker for the labels, the people, the reviewers or the milestone of what is open.
@@ -245,7 +295,7 @@ export class Page {
 
   // toMerge merges what is ready for it, and shows what holds the rest back.
   toMerge(pull) {
-    if (ready(this, pull)) return mergeNow(this, pull)
+    if (ready(this, pull)) return merge(this, pull)
     this.desk.tab = 'talk'
     this.draw(() => {
       const box = document.querySelector('#merge > .stand')
@@ -258,9 +308,11 @@ export class Page {
     Object.assign(this, part)
     this.draw()
   }
-  reword(words, focus) {
-    this.words = words
-    if (focus && words) this.focus(focus)
+  // reword opens the fields for the commit, changes what stands in them, or closes them: {title, body, was}, or null.
+  reword(words, on = this.desk.shown) {
+    const opens = words && !this.words
+    this.hold({ words }, on)
+    if (opens) this.focus('reword')
     else this.draw()
   }
 
@@ -287,12 +339,22 @@ export class Page {
     this.reviewPanel.close()
   }
 
+  // review sends one. It is about the commit that the person read: what the author pushed since is not approved with it.
   async review(pull, { verdict, text, lines }) {
     const { desk } = this
-    const number = String(pull.number)
-    const plain = !lines.length && { APPROVE: 'pr-approve', REQUEST_CHANGES: 'pr-refuse' }[verdict]
-    const done = plain ? await this.act(plain, { number, body: text.trim() }, 'The review is sent') : await this.act('pr-review', { host: desk.repo.host, repo: desk.repo.slug, number, review: reviewOf({ text, lines }, { sha: pull.sha, verdict }) }, 'The review is sent')
-    if (done !== null) await desk.drafts.drop(number, { review: null, lines: [] })
+    const { sha } = pull
+    const at = { host: desk.repo.host, repo: desk.repo.slug, number: String(pull.number) }
+    const diff = lines.length ? desk.changes(pull) : null
+    await diff?.work
+    if (diff?.trouble) {
+      desk.fail(diff.trouble, 'The review was not sent: its lines could not be read')
+      return null
+    }
+    const plain = !diff && { APPROVE: 'pr-approve', REQUEST_CHANGES: 'pr-refuse' }[verdict]
+    const done = plain
+      ? await this.act(plain, { ...at, sha, body: text.trim() }, 'The review is sent')
+      : await this.act('pr-review', { ...at, review: reviewOf({ text, lines: lines.map((one) => placed(diff.files, one)) }, { sha, verdict }) }, 'The review is sent')
+    if (done !== null) await desk.drafts.drop(at.number, { review: null, lines: [] })
     return done
   }
 
@@ -305,14 +367,44 @@ export class Page {
     this.draw()
   }
 
-  // write opens the field for a comment on a line, or closes it: then the line has the keyboard again.
-  write(writing, { typing = false } = {}) {
-    const { path, side, line } = writing ?? this.writing ?? {}
-    Object.assign(this, { writing, picks: null })
+  // whereIs is a comment on lines as it stands in the changes now, once they are read.
+  whereIs(one) {
+    const { files } = this.desk.changes(this.desk.item())
+    return files ? placed(files, one) : one
+  }
+
+  // write opens the field for a comment on a line, or closes it: then the line has the keyboard again. With stays the
+  // keyboard stays where it is.
+  write(writing, { stays = false } = {}) {
+    const { path, side, line } = writing ?? (this.writing ? this.whereIs(this.writing) : {})
+    this.hold({ writing, picks: null })
     this.draw(() => {
-      if (typing) return
+      if (stays) return
       focusOn(writing ? document.getElementById('line') : [...(document.getElementById(fileId(path))?.querySelectorAll(`.no > button[data-side="${side}"]`) ?? [])].find((el) => el.textContent === String(line)))
     })
+  }
+
+  // writeOn opens it on lines of a file. What was typed on others goes into the review first.
+  writeOn(file, { side, line, from = line }) {
+    this.addLine()
+    this.write({ path: file.path, side, line, from, says: saysOf(file, { side, line, from }), text: '' })
+  }
+
+  // rewrite opens it for a comment that waits in the review, which stays there until the new words are.
+  rewrite({ path, side, line, from, says, body }) {
+    this.addLine()
+    this.write({ path, side, line, from, says, text: body, was: body })
+  }
+
+  // addLine puts what is typed on a line into the review, where it waits until that is sent.
+  addLine() {
+    const { desk, writing } = this
+    if (!writing?.text.trim() || !isTyped(writing)) return
+    const { path, side, line, from, says, text } = writing
+    const lines = desk.draftOf().lines ?? []
+    const at = lines.findIndex((one) => isFor(writing, one))
+    const own = { path, side, line, from, says, body: text.trim() }
+    desk.drafts.set(String(desk.shown.number), { lines: at < 0 ? [...lines, own] : lines.map((one, i) => (i === at ? own : one)) })
   }
 
   // stand gives the number of a line the keyboard. With Shift the lines from where it began are taken: a comment goes on
@@ -329,14 +421,19 @@ export class Page {
   pick(event, file, side, line) {
     if (event.button !== 0) return
     event.preventDefault()
-    const last = this.writing?.path === file.path && this.writing.side === side ? this.writing : null
-    if (event.shiftKey && last) return this.write({ ...last, from: Math.min(last.line, line), line: Math.max(last.line, line) })
-    const range = (to) => ({ path: file.path, side, from: Math.min(line, to), to: Math.max(line, to) })
+    const last = this.writing && this.whereIs(this.writing)
+    if (event.shiftKey && last?.path === file.path && last.side === side && !last.lost) {
+      const { line: end, from: top = end } = last
+      const { from, to } = rangeOf(file, side, line < top ? end : top, line)
+      const { text, was } = this.writing
+      return this.write({ path: file.path, side, line: to, from, says: saysOf(file, { side, line: to, from }), text, was })
+    }
+    const range = (to) => ({ path: file.path, side, ...rangeOf(file, side, line, to) })
     this.picks = range(line)
     const lines = event.target.closest('.lines')
     const at = (one) => {
       const key = document.elementFromPoint(one.clientX, one.clientY)?.closest('.no button')
-      return key && lines.contains(key) ? Number(key.textContent) : null
+      return key && lines.contains(key) && key.dataset.side === side ? Number(key.textContent) : null
     }
     const moved = (one) => {
       const to = at(one)
@@ -347,7 +444,7 @@ export class Page {
     const ended = () => {
       document.removeEventListener('pointermove', moved)
       const { from, to } = this.picks ?? range(line)
-      this.write({ path: file.path, side, line: to, ...(from !== to && { from }), text: '' })
+      this.writeOn(file, { side, line: to, from })
     }
     document.addEventListener('pointermove', moved)
     document.addEventListener('pointerup', ended, { once: true })
@@ -409,7 +506,7 @@ export class Page {
     const anchor = document.getElementById('go-file')
     if (!anchor || !files?.length) return
     const options = files.map((file) => ({ id: file.path, words: file.path, shows: html`<span class="path">${named(file.path)}</span>${delta(file.plus, file.minus)}` }))
-    this.picker.open(anchor, { title: 'Go to a file', options, picked: this.file ? [this.file] : [], align: 'start', done: (path) => this.toFile(path ?? this.file) })
+    this.picker.open(anchor, { title: 'Go to a file', options, picked: this.file ? [this.file] : [], align: 'start', wide: true, done: (path) => this.toFile(path ?? this.file) })
   }
 
   // toLine shows the line of a conversation among the changes.
@@ -484,12 +581,12 @@ export class Page {
   }
 
   askWhy(pull, check, log) {
-    this.ask(`The check "${check.name}" of #${pull.number} (${pull.title}) failed${log.step ? ` in "${log.step}"` : ''}.${this.alike(pull, check, log)} Why, and what would mend it?\n\n\`\`\`\n${log.told.slice(0, 40).join('\n')}\n\`\`\``)
+    this.ask(`The check "${check.name}" of #${pull.number} (${pull.title}) failed${log.step ? ` in "${log.step}"` : ''}.${this.alike(pull, check, log)} Why, and what would mend it?\n\n${asBlock(log.told.slice(0, 40))}`)
   }
 
   mend(pull, check, log) {
-    const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}.${this.alike(pull, check, log)} It failed${log.step ? ` in "${log.step}"` : ''}:`, `\`\`\`\n${log.told.join('\n')}\n\`\`\``, `The pull request: ${pull.url}`].join('\n\n')
-    this.forge.ui.startRun({ goal: goal.slice(0, 10_000) }).catch((error) => this.desk.fail(error))
+    const goal = [`Mend the check "${check.name}" of pull request #${pull.number} (${pull.title})`, `It is on the branch ${pull.head}.${this.alike(pull, check, log)} It failed${log.step ? ` in "${log.step}"` : ''}:`, asBlock(log.told), `The pull request: ${pull.url}`].join('\n\n')
+    this.forge.ui.startRun({ goal }).catch((error) => this.desk.fail(error))
   }
 
   // ---- forms
@@ -567,7 +664,7 @@ export class Page {
     const { confirmed } = await this.forge.ui.confirm({ title: 'Discard it?', text: 'What you typed is gone then.', confirm: 'Discard', danger: true })
     if (!confirmed) return
     await this.desk.drafts.drop(form)
-    this.desk.back()
+    this.back()
   }
 
   // made opens what a form just made: gh writes its address.
@@ -575,14 +672,13 @@ export class Page {
     const { desk, forge } = this
     const number = Number(/\/(?:issues|pull)\/(\d+)\s*$/.exec(wrote)?.[1])
     await desk.drafts.drop(form)
-    if (!number) return desk.back()
+    if (!number) return this.back()
     if (draft.finding) {
       await keep(forge.store, 'filed', { ...(await keptOf(forge.store, 'filed')), [draft.finding]: number })
       forge.pieces.changed({}).catch(() => {})
     }
     forge.ui.toast({ title: `#${number} is open`, lamp: 'green' }).catch(() => {})
-    desk.trail.pop()
-    return this.open({ kind: form === 'pull' ? 'pr' : 'issue', number }, { back: false })
+    return this.instead({ kind: form === 'pull' ? 'pr' : 'issue', number })
   }
 
   // ---- menus
@@ -623,8 +719,8 @@ export class Page {
     if (item.kind === 'milestone') return this.forge.menu(at, links)
     return this.forge.menu(at, [
       ...links,
-      { title: `Copy "#${number} ${item.title.slice(0, 40)}"`, icon: 'copy', run: () => this.copy(`#${number} ${item.title}`) },
-      item.kind === 'pr' ? { title: `Copy the branch ${item.head.slice(0, 40)}`, icon: 'git-branch', run: () => this.copy(item.head) } : false,
+      { title: `Copy "#${number} ${clip(item.title, 40)}"`, icon: 'copy', run: () => this.copy(`#${number} ${item.title}`) },
+      item.kind === 'pr' ? { title: `Copy the branch ${clip(item.head, 40)}`, icon: 'git-branch', run: () => this.copy(item.head) } : false,
       null,
       { title: 'Ask the maintainer about it', icon: 'bot', run: () => this.ask(`Look at #${number} (${item.title}): what is it about, and what does it wait for?`) },
       this.hasMap(item) ? { title: 'What it does to the architecture', icon: 'waypoints', run: () => this.onMap(item) } : false,
@@ -644,7 +740,7 @@ export class Page {
       const close = (reason, said) => () => this.act('issue-close', { number, reason, comment: '' }, `#${number} is ${said}`)
       return [
         title,
-        desk.repo.writes && { title: item.pinned ? 'Unpin it' : 'Pin it', icon: item.pinned ? 'pin-off' : 'pin', run: () => this.act(item.pinned ? 'issue-unpin' : 'issue-pin', { number }, item.pinned ? 'It is no longer pinned' : 'It is pinned') },
+        desk.repo.writes && { title: item.pinned ? 'Unpin it' : 'Pin it', icon: item.pinned ? 'pin-off' : 'pin', run: () => this.act('issue-pin', { pin: item.pinned ? 'unpin' : 'pin', number }, item.pinned ? 'It is no longer pinned' : 'It is pinned') },
         live ? { title: 'Close', icon: 'circle-check', items: [{ title: 'As done', icon: 'circle-check', run: close('completed', 'done') }, { title: 'As not planned', icon: 'circle-slash', run: close('not planned', 'closed') }] } : reopen,
       ]
     }

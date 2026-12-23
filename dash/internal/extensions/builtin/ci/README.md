@@ -41,6 +41,9 @@ What holds it together:
 - **Nobody is offered what GitHub would refuse.** `desk.may` says whether the person can run, stop and start things, and
   `desk.bound` why not. A key that cannot work is not there, or says why.
 - **What could not be read says so in its own place,** in one quiet line with its key. What was read before stays.
+- **The app refuses words that are longer than it takes,** the whole menu, question or notice with them, and then nothing
+  happens at all. So a name of GitHub's is cut on its way there (`clip`). `page-app.js` fails a test in which a page of
+  the extension says more.
 
 GitHub gives the log of a job only once the job has ended. Until then `read.js` asks for each step that has ended on
 its own, and checks by its times that what it got is that step.

@@ -66,10 +66,23 @@ export function said(text) {
   return (lines.find((line) => line && !/^(Usage:|X |✓ )/.test(line)) ?? lines.find(Boolean) ?? '').replace(/^[X✓] /, '').slice(0, 300)
 }
 
+// reasonsIn are why GitHub refused something, where it gives them beside its answer: gh writes only what that is called,
+// such as "Unprocessable Entity (HTTP 422)".
+function reasonsIn(stdout) {
+  try {
+    const { errors } = JSON.parse(stdout)
+    return [errors ?? []].flat().map((one) => one.message ?? (one.code ? `${one.field ?? one.resource} ${one.code.replaceAll('_', ' ')}` : String(one)))
+  } catch {
+    return []
+  }
+}
+
 export function troubleOf({ code, stderr = '', stdout = '' }) {
   const text = stderr || stdout
   const kind = code === 4 ? 'signed-out' : (SAYS.find(([, pattern]) => pattern.test(text))?.[0] ?? 'other')
-  return new Trouble(kind, said(text) || `the command ended with ${code}`, { less: kind === 'slow', link: LINK.exec(text)?.[1] })
+  const why = stderr ? reasonsIn(stdout).filter((one) => !stderr.includes(one)).join(', ') : ''
+  const detail = why ? `${why.slice(0, 300)}${/ \(HTTP \d+\)/.exec(stderr)?.[0] ?? ''}` : said(text)
+  return new Trouble(kind, detail || `the command ended with ${code}`, { less: kind === 'slow', link: LINK.exec(text)?.[1] })
 }
 
 // nowhere is why there is nothing to ask gh about: no project is picked, or its folder is gone. Null when there is.
@@ -170,6 +183,7 @@ export class Gh {
       result = await this.on.act(action, fields)
     } catch (error) {
       if (error.kind === 'cancelled') return null
+      this.forget() // it may have happened, and only the answer is missing
       throw troubleIn(error)
     }
     this.forget()

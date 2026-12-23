@@ -1,6 +1,6 @@
 // checks.js: the checks of a pull request, those that failed first, each with what it wrote and what to do about it.
 import { html, nothing } from '../~kit/html.js'
-import { ago, lasted, on, plural, short } from '../hub/words.js'
+import { lasted, on, plural, short } from '../hub/words.js'
 import { icon, key, tool, unread, wait, when, who } from './bits.js'
 
 const RANK = { red: 0, amber: 1, green: 2, off: 3 }
@@ -80,13 +80,17 @@ function logOf(page, pull, check, said) {
   </div>`
 }
 
-const dayOf = (iso) => (Date.now() - Date.parse(iso) < 24 * 3600_000 ? 'In the last day' : /days ago$/.test(ago(iso)) ? `${ago(iso)}, ${on(iso)}` : on(iso))
+// dayOf names the day of something by the person's own clock.
+const midnight = (at) => new Date(at).setHours(0, 0, 0, 0)
+function dayOf(iso) {
+  const past = Math.round((midnight(Date.now()) - midnight(iso)) / (24 * 3600_000)) // a day can have 23 hours, or 25
+  return ['Today', 'Yesterday'][past] ?? (past > 0 && past < 14 ? `${past} days ago, ${on(iso)}` : on(iso))
+}
 
 export function commitsPane(page, pull) {
-  const days = new Map()
-  for (const one of [...pull.commits].reverse()) days.set(one.at?.slice(0, 10), [...(days.get(one.at?.slice(0, 10)) ?? []), one])
+  const days = Map.groupBy([...pull.commits].reverse(), ({ at }) => dayOf(at))
   const before = pull.sum - pull.commits.length
-  return html`<div class="commits">${before > 0 ? html`<p class="fd-caption">These are the last ${pull.commits.length} of ${pull.sum}. ${key('See all on GitHub', () => page.visit(`${pull.url}/commits`), { variant: 'ghost' })}</p>` : nothing}${[...days.values()].map((own) => html`<section><h3>${dayOf(own[0].at)}</h3>${own.map((one) => html`<div class="commit">
+  return html`<div class="commits">${before > 0 ? html`<p class="fd-caption">These are the last ${pull.commits.length} of ${pull.sum}. ${key('See all on GitHub', () => page.visit(`${pull.url}/commits`), { variant: 'ghost' })}</p>` : nothing}${[...days].map(([day, own]) => html`<section><h3>${day}</h3>${own.map((one) => html`<div class="commit">
     ${who(one.who)}
     <div><button type="button" class="words" title="See what it changes" @click=${() => page.commit(one.sha)}>${one.title}</button>${one.text ? html`<pre>${one.text}</pre>` : nothing}<span class="fd-caption">${one.who} · ${when(one.at)}</span></div>
     <button type="button" class="sha" title="Copy its number" @click=${() => page.copy(one.sha)}>${short(one.sha)}</button>

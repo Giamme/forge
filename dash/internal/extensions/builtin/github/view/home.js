@@ -1,27 +1,33 @@
 // home.js: what shows before anything is picked: what waits for this person, what can be merged, what forge's runs
 // finished that nobody opened a pull request for, and how the milestones stand.
 import { html, nothing } from '../~kit/html.js'
-import { stageOf, waitsForMe, whyOf } from '../hub/next.js'
+import { allKnown, stageOf, waitsForMe, whyOf } from '../hub/next.js'
 import { runState, workOf } from '../hub/ties.js'
 import { due, listed, plural } from '../hub/words.js'
-import { checksLamp, headRow, icon, key, mark, news, titled, tool, wait, when } from './bits.js'
+import { checksLamp, headRow, icon, key, mark, news, titled, tool, unread, wait, when } from './bits.js'
 
 const MOST = 5
 
 export function homePane(page) {
   const { desk } = page
-  const { repo, lists, me, lone } = desk
+  const { repo, lists, me, lone, waits } = desk
   if (!repo) return html`${headRow(page, html`<b>${desk.project?.name ?? 'GitHub'}</b>`)}<div class="home"><div class="grid"><div>${part('What waits for you', 0, wait([70, 50, 62], 'Reading the repository'))}</div><div>${part('Milestones', 0, wait([48, 60]))}${part('Just changed', 0, wait([64, 48, 70]))}</div></div></div>`
   const read = !!lists.pr.open
   const [pulls, issues] = [desk.openOf('pr'), desk.openOf('issue')]
   const yours = waitsForMe({ pulls, issues, me })
+  // In a large repository what waits may stand far down the lists: nobody can say that nothing does before GitHub has looked.
+  const known = allKnown(waits, repo.issues ? [lists.pr.open, lists.issue.open] : [lists.pr.open])
+  const none = () => {
+    if (known) return html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>`
+    return waits.wrong && !desk.busy ? unread(page, waits.wrong, { title: 'It could not be looked for', again: () => desk.refresh() }) : wait([70, 50, 62])
+  }
   const others = pulls.filter((pull) => stageOf(pull, me) === 'ready' && pull.author !== me)
   const stones = (lists.milestone.open?.items ?? []).slice(0, MOST)
   const fresh = [...pulls, ...issues].sort((a, b) => b.at.localeCompare(a.at)).slice(0, MOST + 1)
   return html`${headRow(page, html`<b>${repo.slug}</b>${repo.about ? html`<span class="about">${repo.about}</span>` : nothing}`, tool('external-link', 'Open it on GitHub', () => page.visit(repo.url), { size: 14 }))}
   <div class="home" tabindex="0" role="region" aria-label="Overview"><div class="grid">
     <div>
-      ${read && yours.length ? some(page, 'yours', 'What waits for you', yours, (one) => row(page, one), desk.waits.more) : part('What waits for you', 0, read ? html`<p class="quiet">${icon('circle-check', 16)}Nothing waits for you.</p>` : wait([70, 50, 62]))}
+      ${read && yours.length ? some(page, 'yours', 'What waits for you', yours, (one) => row(page, one), waits.more || !known) : part('What waits for you', 0, read ? none() : wait([70, 50, 62]))}
       ${others.length ? some(page, 'ready', 'Ready to merge', others, (item) => row(page, { item, why: listed(whyOf(item, me)) }), lists.pr.open?.next) : nothing}
       ${lone.length ? some(page, 'lone', 'Runs without a pull request', lone, (run) => finished(page, run)) : nothing}
     </div>

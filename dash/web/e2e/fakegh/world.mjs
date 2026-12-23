@@ -51,6 +51,24 @@ function hunkTo(diff, { path, line, side = 'new' }) {
   return out.join('\n')
 }
 
+// hunksOf are the pieces of a file's diff, each with the numbers of its lines as they were (LEFT) and are (RIGHT).
+function hunksOf(diff, path) {
+  const { patch } = filesIn(diff).find((one) => one.path === path) ?? {}
+  const hunks = []
+  let [old, now] = [0, 0]
+  for (const text of patch?.split('\n') ?? []) {
+    const at = /^@@ -(\d+)\S* \+(\d+)/.exec(text)
+    if (at) {
+      ;[old, now] = [Number(at[1]), Number(at[2])]
+      hunks.push({ LEFT: new Set(), RIGHT: new Set() })
+    } else {
+      if (/^[ -]/.test(text)) hunks.at(-1).LEFT.add(old++)
+      if (/^[ +]/.test(text)) hunks.at(-1).RIGHT.add(now++)
+    }
+  }
+  return hunks
+}
+
 // applied is a text with a file's part of a diff in it.
 function applied(text, patch = '') {
   const lines = text.split('\n')
@@ -417,7 +435,7 @@ function pullNode(w, pull) {
     reviewThreads: (args) => (args.first ? nodesOf(threadsOf(pull), args, (thread) => threadNode(w, thread, pull)) : { totalCount: threadsOf(pull).length }),
     reviewRequests: (args) => nodesOf(pull.asked, args, (login) => ({ requestedReviewer: personOf(w, login) })),
     latestOpinionatedReviews: (args) => nodesOf(w.verdicts(pull), args, ({ state, by }) => ({ state, author: personOf(w, by) })),
-    reviews: (args) => nodesOf(pull.reviews, args, (own) => ({ id: reviewId(pull, own), author: personOf(w, own.by), body: own.body, submittedAt: own.at, state: own.state, commit: { oid: pull.commits.at(-1).sha } })),
+    reviews: (args) => nodesOf(pull.reviews, args, (own) => ({ id: reviewId(pull, own), author: personOf(w, own.by), body: own.body, submittedAt: own.at, state: own.state, commit: { oid: own.sha ?? pull.commits.at(-1).sha } })),
     closingIssuesReferences: (args) => nodesOf(besides(w, pull.closes, pull.closesAway, 'issues'), args),
     commits: (args) => nodesOf(pull.commits, args, ({ sha, title, text, at, by }) => ({ commit: { oid: sha, messageHeadline: title, messageBody: text, committedDate: at, author: { name: personOf(w, by)?.name ?? by, user: personOf(w, by) }, statusCheckRollup: sha === pull.commits.at(-1).sha ? rollupNode(w, pull) : null } })),
     autoMergeRequest: pull.auto ? { enabledAt: pull.at } : null,
@@ -574,7 +592,7 @@ const repoView = ({ data, slug, url }) => ({
 // split reads gh's arguments: the words, and its flags with what follows them.
 function split(args) {
   const [words, flags] = [[], {}]
-  const alone = /^--(auto|squash|merge|rebase|undo|approve|request-changes|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft|force|include)$/
+  const alone = /^--(auto|squash|merge|rebase|undo|disable-auto|remove-milestone|failed|log|log-failed|all|debug|draft|force|include)$/
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]
     if (!arg.startsWith('-')) words.push(arg)
@@ -707,9 +725,9 @@ const COMMANDS = {
   'pr merge': (w, { what, flags }) => {
     const pull = w.pull(what)
     if (flags['disable-auto']) return ((pull.auto = false), w.change(), '')
+    if (flags['match-head-commit'] !== pull.commits.at(-1).sha) throw new Failed(`GraphQL: Head branch was modified. Review and try the merge again. (${flags.auto ? 'enablePullRequestAutoMerge' : 'mergePullRequest'})`)
     if (flags.auto) return ((pull.auto = true), w.change(), '')
     if (pull.conflict) throw new Failed(`X Pull request ${signOf(w, pull)} is not mergeable: the merge commit cannot be cleanly created.\nTo have the pull request merged after all the requirements have been met, add the \`--auto\` flag.`)
-    if (flags['match-head-commit'] && flags['match-head-commit'] !== pull.commits.at(-1).sha) throw new Failed('GraphQL: Head branch was modified. Review and try the merge again. (mergePullRequest)')
     w.merge(pull)
     return ''
   },
@@ -720,10 +738,6 @@ const COMMANDS = {
     return ''
   },
   'pr update-branch': (w, { what }) => ((w.pull(what).behind = false), w.change(), '✓ PR branch updated\n'),
-  'pr review': (w, { what, flags, stdin }) => {
-    review(w, w.pull(what), { state: flags.approve ? 'APPROVED' : flags['request-changes'] ? 'CHANGES_REQUESTED' : 'COMMENTED', body: body(flags, stdin), comments: [] })
-    return ''
-  },
   'pr edit': edit,
   'issue edit': edit,
   'pr close': close,
@@ -750,10 +764,20 @@ const COMMANDS = {
   ...ACTION_COMMANDS,
 }
 
-function review(w, pull, { state, body: words, comments }) {
-  if (state !== 'COMMENTED' && pull.by === w.data.me) throw new Failed(`failed to create review: GraphQL: Review Can not ${state === 'APPROVED' ? 'approve' : 'request changes on'} your own pull request (addPullRequestReview)`)
+// refused is how GitHub says that it does not take something. gh leaves the reason in the answer, and names only the error.
+const refused = (why) => new Failed('gh: Unprocessable Entity (HTTP 422)', 1, JSON.stringify({ message: 'Unprocessable Entity', errors: [why], status: '422' }))
+
+const VERDICTS = { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED', COMMENT: 'COMMENTED' }
+function review(w, pull, { event, commit_id: sha, body: words = '', comments = [] }) {
+  if (event !== 'COMMENT' && pull.by === w.data.me) throw refused(`Can not ${event === 'APPROVE' ? 'approve' : 'request changes on'} your own pull request`)
+  if (pull.pending) throw refused('User can only have one pending review per pull request')
+  for (const { path, line, side, start_line: from = line } of comments) {
+    const hunk = hunksOf(pull.diff, path).find((one) => one[side].has(line))
+    if (!hunk) throw refused('Pull request review thread line must be part of the diff')
+    if (!hunk[side].has(from)) throw refused('Pull request review thread start line must be part of the same hunk as the line.')
+  }
   const threads = comments.map(({ path, line, side, start_line: from, body: text }) => ({ path, line, from, side: side === 'LEFT' ? 'old' : 'new', comments: [{ by: w.data.me, at: w.now(), body: text }] }))
-  pull.reviews.push({ by: w.data.me, at: w.now(), body: words, state, threads })
+  pull.reviews.push({ by: w.data.me, at: w.now(), body: words, state: VERDICTS[event], sha, threads })
   pull.asked = pull.asked.filter((login) => login !== w.data.me)
   pull.at = w.now()
   w.change()
@@ -761,22 +785,23 @@ function review(w, pull, { state, body: words, comments }) {
 
 // ---- gh api
 
+// fieldsOf are what a call is sent with: a text after -f, and after -F a number, a switch or what is piped in too.
+function fieldsOf({ f = [], F = [] }, stdin) {
+  const parts = (pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]
+  const typed = (value) => (value === '@-' ? stdin : /^(null|true|false|-?\d+)$/.test(value) ? JSON.parse(value) : value)
+  return Object.fromEntries([...f.map(parts), ...F.map(parts).map(([name, value]) => [name, typed(value)])])
+}
+
 function api(w, [path], flags, stdin) {
   if (path === 'graphql') {
-    const variables = {}
-    for (const pair of [...(flags.f ?? []), ...(flags.F ?? [])]) variables[pair.slice(0, pair.indexOf('='))] = pair.slice(pair.indexOf('=') + 1)
-    for (const pair of flags.F ?? []) {
-      const [name, value] = [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]
-      variables[name] = { null: null, true: true, false: false }[value] ?? (value === 'null' ? null : /^-?\d+$/.test(value) ? Number(value) : value)
-    }
-    const { query, ...own } = variables
+    const { query, ...own } = fieldsOf(flags, stdin)
     return JSON.stringify({ data: answer(query, own, rootOf(w)) })
   }
   const method = flags.method ?? 'GET'
   const [, slug, rest] = /^repos\/([^/]+\/[^/]+)\/([^?]*)/.exec(path) ?? []
   const missing = () => new Failed('gh: Not Found (HTTP 404)', 1, '{"message":"Not Found","status":"404"}')
   if (slug !== w.slug) throw missing()
-  const read = method === 'GET' ? null : flags.input === '-' ? JSON.parse(stdin) : { body: stdin }
+  const read = method === 'GET' ? null : flags.input === '-' ? JSON.parse(stdin) : fieldsOf(flags, stdin)
   for (const [kind, pattern, does] of ROUTES) {
     const at = kind === method && pattern.exec(rest)
     if (!at) continue
@@ -858,7 +883,7 @@ const ROUTES = [
     return JSON.stringify({ ahead_by: commits.length, behind_by: 0, commits: commits.map(({ sha, title, text, at }) => ({ sha, commit: { message: [title, text].filter(Boolean).join('\n\n'), committer: { date: at } } })), files: filesIn(pull?.diff ?? branch.diff).map(fileRest) })
   }],
   ['POST', /^pulls\/(\d+)\/reviews$/, (w, [number], { read }) => {
-    review(w, w.pull(number), { state: { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED', COMMENT: 'COMMENTED' }[read.event], body: read.body, comments: read.comments ?? [] })
+    review(w, w.pull(number), read)
     return '{}'
   }],
   ['POST', /^pulls\/(\d+)\/comments\/(\d+)\/replies$/, (w, [number, id], { read }) => {

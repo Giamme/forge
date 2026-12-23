@@ -136,6 +136,36 @@ describe('writing into the page', () => {
     expect(all[31].lines.map(({ body }) => body)).toEqual(['Mine', 'Theirs'])
   })
 
+  it('leaves what the person writes while it still reads', async () => {
+    const mine = new Drafts(shop.bridge.store, { wait: 0 })
+    const does = shop.bridge.act.getMockImplementation()
+    let once = true
+    shop.bridge.act.mockImplementation(async (action, fields) => {
+      if (action === 'diff' && once) {
+        once = false
+        mine.set('31', { text: 'Thank you', lines: [{ path: 'docs/checkout.md', side: 'new', line: 5, body: 'Mine' }] })
+        await mine.save()
+      }
+      return does(action, fields)
+    })
+    await call('draft_review', { number: 31, text: 'One thing.', comments: [{ path: 'src/checkout/pay.ts', line: 19, body: 'Theirs' }] })
+    expect(once).toBe(false)
+    const all = await drafts()
+    expect(all[31]).toMatchObject({ text: 'Thank you', review: { text: 'One thing.' }, lines: [{ body: 'Mine' }, { body: 'Theirs' }] })
+    // Nor does it take the words of a review that they begin meanwhile.
+    mine.set('31', { review: { text: 'I am at it', verdict: 'COMMENT', by: null } })
+    await mine.save()
+    await expect(call('draft_review', { number: 31, text: 'Another thing.' })).rejects.toThrow('The person is writing there themselves: "I am at it"')
+  })
+
+  it('says so when what it wrote could not be kept', async () => {
+    page = async () => ({ shown: true })
+    const { set } = shop.bridge.store
+    shop.bridge.store.set = async (what) => (what.key === 'drafts' ? Promise.reject(Object.assign(new Error('the extension’s storage is 5 MB at most: remove something first'), { kind: 'too_large' })) : set(what))
+    await expect(call('draft_comment', { number: 27, text: 'Thanks!' })).rejects.toThrow('It could not be kept in the GitHub page')
+    shop.bridge.store.set = set
+  })
+
   it('writes nothing for a repository that is archived, and says why', async () => {
     shop.world.data.repo.archived = true
     expect(await call('overview')).toContain('It is archived: nothing can change.')
@@ -170,6 +200,10 @@ describe('writing into the page', () => {
     await call('draft_issue', { title: 'Lamps flicker', body: 'In the photos.' }, { bus: null })
     page = async (topic) => (topic === 'where' ? { words: 'Before the person: the pull request #31.' } : {})
     expect(await call('selection')).toBe('Before the person: the pull request #31.\n\n## Written in the page and not sent\n\n### A new issue\n\nTitle (written by Codex): Lamps flicker\nText:\nIn the photos.')
+    const own = await new Drafts(shop.bridge.store, { wait: 0 }).load()
+    own.set('31', { writing: { path: 'src/checkout/pay.ts', side: 'new', line: 19, from: 19, text: 'With a 5' } })
+    await own.save()
+    expect(await call('selection')).toContain('### On #31\n\nOn src/checkout/pay.ts, line 19, still being typed and not in the review:\nWith a 5')
   })
 })
 
