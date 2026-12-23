@@ -89,4 +89,10 @@ describe('focusEmptyView', () => {
     focusEmptyView()
     expect(document.activeElement).toHaveTextContent('New terminal')
   })
+
+  it('gives them to the first workspace on the page of all of them', () => {
+    document.body.innerHTML = '<div data-slot="workspaces-home"><button>More for Desk</button><a data-opens href="#/workspaces/u-desk">Desk</a><a data-opens href="#/workspaces/u-lab">Lab</a></div>'
+    focusEmptyView()
+    expect(document.activeElement).toHaveTextContent('Desk')
+  })
 })

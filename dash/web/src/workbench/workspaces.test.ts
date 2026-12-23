@@ -181,6 +181,19 @@ describe('workspaces (Z24)', () => {
     expect(isArrangement(m.layouts.get(id)?.arrangement)).toBe(true)
   })
 
+  it('takes a blank one as it is filled, not as Customized, till the user keeps it as it is', async () => {
+    const m = mount()
+    await m.store.newWorkspace('Desk', { blank: true })
+    await settled()
+    m.store.addFromHeader('chats')
+    await settled()
+    expect([m.store.isChanged(), m.store.customized()]).toEqual([true, false])
+    await m.store.saveWorkspace()
+    m.store.addFromHeader('findings')
+    await settled()
+    expect(m.store.customized()).toBe(true)
+  })
+
   it('duplicates one as it is now, under a name of its own', async () => {
     const m = mount()
     const id = await m.store.newWorkspace('Desk', { template: 'run' })

@@ -52,6 +52,9 @@ export function pageCommands(store: WorkbenchStore, ask: (about: PaletteAsk) => 
       commands.push({ id: 'command:copy-workspace', title: `Duplicate ${name}…`, icon: 'copy', words: 'workspace copy', act: () => ask({ kind: 'workspace', naming: { kind: 'copy', id: shown } }) })
     }
   }
+  if (store.canAddPanel()) {
+    commands.push({ id: 'command:add-panel', title: 'Add a panel to this page…', icon: 'plus', words: 'open show view', act: () => store.setAdding(true) })
+  }
   if (store.canAddBarView()) {
     commands.push({ id: 'command:pin', title: 'Pin this page to the bar…', icon: 'pin', words: 'view own add', act: () => store.setBarDialog({ mode: 'add', fromPage: true }) })
   }

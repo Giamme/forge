@@ -5,7 +5,7 @@ import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { keysHome, useKeysHome } from './keys-home'
+import { byKey, keysHome, useKeysHome } from './keys-home'
 
 const settled = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 5)))
 
@@ -59,6 +59,20 @@ describe('an element that goes while it has the keys', () => {
     screen.getByRole('button', { name: 'two' }).focus()
     await settled()
     expect(give).not.toHaveBeenCalled()
+  })
+})
+
+describe('a key that goes to another page', () => {
+  it('takes them there from the bar too, which stays', async () => {
+    const give = home()
+    render(<button>Runs</button>)
+    screen.getByRole('button', { name: 'Runs' }).focus()
+    byKey(() => {}) // to the page that shows already
+    await settled()
+    expect(give).not.toHaveBeenCalled()
+    byKey(() => void (page = 'two'))
+    await settled()
+    expect(give).toHaveBeenCalledOnce()
   })
 })
 

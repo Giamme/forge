@@ -17,6 +17,7 @@ import { HIDDEN_KEY, isHiddenPieces, piece, withPiece } from '@/lib/extension-hi
 import { isListed, manifestScope } from '@/lib/extensions'
 import { SECTIONS, showSection, type SectionId } from '@/lib/settings'
 import type { RunState } from '@/lib/status'
+import { byKey } from '@/lib/keys-home'
 import { noteOpened, sessionOf, terminalShown, wantedTerminal, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { format, parse, withQuery, type Address } from './address'
 import { fromHere } from './from-here'
@@ -303,6 +304,7 @@ export class WorkbenchStore {
   private paneShown = new Map<string, boolean>()
   paletteOpen = false
   keysOpen = false
+  adding = false // the list of Add panel is open
   movedOpen = false // the "What moved" sheet, asked for again
   barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
 
@@ -569,6 +571,7 @@ export class WorkbenchStore {
     const other = key !== this.key
     const first = !this.key
     if (other) {
+      this.adding = false
       this.saveNow()
       this.load(r, key)
     }
@@ -1013,6 +1016,7 @@ export class WorkbenchStore {
     const was = this.keysWere.get(side)
     if (was?.isConnected) was.focus()
     if (was && document.activeElement === was) return
+    if (!this.gridGroups().length) return focusEmptyView()
     this.centreGroup().activePanel?.api.setActive()
     this.focusActiveTab()
   }
@@ -1193,9 +1197,11 @@ export class WorkbenchStore {
   }
 
   // customized: the page differs from the one the app comes with, so its header says so and offers Reset. A Terminals
-  // view comes empty: its tiles are what the user put there, not a change to anything.
+  // view comes empty, and so does a workspace made blank: what is there the user put there, not a change to anything.
   customized(): boolean {
-    return this.isChanged() && !this.resolved?.page.tiles
+    if (!this.isChanged() || this.resolved?.page.tiles) return false
+    const kept = this.saved.get(this.workspaceShown() ?? '')?.arrangement as Partial<SerializedDockview> | undefined
+    return !kept || Object.keys(kept.panels ?? {}).length > 0
   }
 
   // resetWords are what Reset is called on the page shown, before and after. A Terminals view comes empty, or with a
@@ -2906,7 +2912,14 @@ export class WorkbenchStore {
   setPalette(open: boolean) {
     if (this.paletteOpen === open) return
     this.paletteOpen = open
-    if (open) this.keysOpen = false
+    if (open) this.keysOpen = this.adding = false
+    this.changed()
+  }
+
+  // setAdding opens the list of panels that can be added to this page, at its key in the page header (AddPanel.tsx).
+  setAdding(open: boolean) {
+    if (this.adding === open || (open && !this.canAddPanel())) return
+    this.adding = open
     this.changed()
   }
 
@@ -2955,12 +2968,12 @@ export class WorkbenchStore {
     switch (command.kind) {
       case 'area': {
         const area = BAR_AREAS[command.index]
-        if (area) this.goArea(area.id)
+        if (area) byKey(() => this.goArea(area.id))
         return
       }
       case 'view': {
         const view = this.barViews()[command.index]
-        if (view) this.go(view.address)
+        if (view) byKey(() => this.go(view.address))
         return
       }
       case 'region':

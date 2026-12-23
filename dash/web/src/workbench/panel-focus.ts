@@ -70,9 +70,11 @@ export function focusGroup(group: HTMLElement, pageTab: HTMLElement | null) {
   }
 }
 
-// focusEmptyView gives the keys to the main key of a view that has no tile (TerminalsHome).
+// focusEmptyView gives the keys to the main key of a page that has no panel (data-main), or on the page of all
+// workspaces to the first of them.
 export function focusEmptyView() {
-  document.querySelector<HTMLElement>('[data-slot="tiles-empty"] [data-main]')?.focus({ preventScroll: true })
+  const main = document.querySelector<HTMLElement>('[data-main]') ?? document.querySelector<HTMLElement>('[data-slot="workspaces-home"] [data-opens]')
+  main?.focus({ preventScroll: true })
 }
 
 const sidebar = () => document.querySelector<HTMLElement>('[data-slot="sidebar"]')
