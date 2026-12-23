@@ -9,7 +9,8 @@ import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAsk } from '@/lib/ask'
-import { useRead } from '@/lib/live'
+import type { Live } from '@/lib/forgedata'
+import { useForgeData, useRead } from '@/lib/live'
 import {
   defaultHarnesses,
   Market,
@@ -27,12 +28,21 @@ import { useCommands } from '@/workbench/context'
 import { Bar, Foot } from './library-parts'
 import { installAsk, updateAsk } from './skill-asks'
 
+const ANEW = '/api/skills/market?refresh=1' // the index as it is now, not the copy that forge keeps for an hour
+
 export default function SkillMarketPanel() {
   const { view, failure } = useSkillsView()
-  const [refresh, setRefresh] = useState(0)
+  const data = useForgeData()
+  const [index, setIndex] = useState<{ read: number; again?: boolean; error?: string | null }>({ read: 0 })
   const [version, changed] = useSkillsVersion() // an install or a removal changes what a card says of this machine
-  // Read again asks forge-ui to fetch the index anew; it keeps a copy for an hour otherwise.
-  const [market] = useRead(refresh ? '/api/skills/market?refresh=1' : '/api/skills/market', Market, `${refresh} ${version}`)
+  const [market] = useRead('/api/skills/market', Market, `${index.read} ${version}`)
+  // The cards stay while the index is read again. A copy that forge gives next does not say that this failed.
+  const again = async () => {
+    setIndex(({ read }) => ({ read, again: true }))
+    await data.read(ANEW, Market, {}, true)
+    const { value, error } = data.readState(ANEW) as Live<Market>
+    setIndex(({ read }) => ({ read: read + 1, error: error ?? value?.error }))
+  }
   const [catalogue] = useCatalogue(version)
   const [picked, setPicked] = usePickedSkill()
   const [choiceOf] = useInstallChoice()
@@ -43,6 +53,7 @@ export default function SkillMarketPanel() {
 
   if (!view || !market.value) return <Reading what="the marketplace" error={market.error} failure={failure} />
   const m = market.value
+  const failed = index.error ?? m.error
   const shown = view.filterMarket(m.skills, text)
   const open = (entry: MarketEntry) => {
     setPicked(entry.name)
@@ -68,11 +79,11 @@ export default function SkillMarketPanel() {
         </span>
         <span className="flex-1" />
         <span className="mono-code text-muted-foreground">{m.index ? m.index.replace(/^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/.*$/, '$1') : ''}</span>
-        <AgainKey label="Read the index again" onAgain={() => setRefresh((n) => n + 1)} />
+        <AgainKey label="Read the index again" onAgain={() => void again()} />
       </Bar>
-      {m.error && (
+      {failed && (
         <p role="alert" className="m-0 border-b border-rule px-3 py-2 text-body text-warn-ink">
-          The index could not be read just now, so this is the copy from earlier: {m.error}
+          The index could not be read just now, so this is the copy from earlier: {failed}
         </p>
       )}
       <div className="min-h-0 flex-1 overflow-auto">
@@ -92,6 +103,7 @@ export default function SkillMarketPanel() {
           {typeof m.fetched === 'number' ? `, read ${agoSaid(now - m.fetched * 1000)}` : ''}
           {m.cached ? ' (kept for an hour)' : ''}
         </span>
+        {index.again && <span>Reading it again</span>}
         {(m.problems ?? []).map((problem) => (
           <span key={problem}>Index: {problem}</span>
         ))}

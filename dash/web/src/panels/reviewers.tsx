@@ -1,6 +1,6 @@
 // Reviewers (H2, #341, board 15 bottom): what each model did as a reviewer, as forge-ui's reviewers
-// table reports it: its primary, shadow and final reviews, its verdicts, the confirmed findings per
-// review, how often a shadow review agreed with the primary, and how the work it passed held up (`forge
+// table reports it: its first, second (forge's primary, shadow) and final reviews, its verdicts, the confirmed
+// findings per review, how often a second review agreed with the first, and how the work it passed held up (`forge
 // dataset reviewers`, over every run: the filters do not reach it). The Models panel's filters apply.
 import { useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
@@ -77,8 +77,11 @@ export default function ReviewersPanel() {
   )
 }
 
+// The app's words for forge's kinds of review, as the run page says them.
+const KIND = { primary: 'first', shadow: 'second', final: 'final' } as const
+
 function reviews(r: ReviewerRow): string {
-  const parts = (['primary', 'shadow', 'final'] as const).filter((k) => r.reviews[k] > 0).map((k) => `${r.reviews[k]} ${k}`)
+  const parts = (['primary', 'shadow', 'final'] as const).filter((k) => r.reviews[k] > 0).map((k) => `${r.reviews[k]} ${KIND[k]}`)
   return parts.join(' · ') || '—'
 }
 
@@ -125,7 +128,7 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       header: 'Reviews',
       accessorFn: (row) => row.reviews.total,
       size: 176,
-      meta: { drop: 2, title: 'Primary reviews of an attempt, shadow reviews beside them, final reviews of a whole run' },
+      meta: { drop: 2, title: 'First reviews of a try, second reviews that check them, and final reviews of a whole run' },
       cell: ({ row }) => <span className="mono-meta whitespace-nowrap text-ink">{reviews(row.original)}</span>,
     },
     {
@@ -163,11 +166,11 @@ function reviewerColumns(stats: ModelStats, facts: ModelFacts | null, outcomes: 
       header: 'Agreed',
       accessorFn: (row) => (row.agreement.n ? (row.agreement.p ?? 0) : -1),
       size: 80,
-      meta: { align: 'end', drop: 4, title: "How often its shadow verdict matched the primary reviewer's" },
+      meta: { align: 'end', drop: 4, title: 'How often its second review came to the same verdict as the first' },
       cell: ({ row }) => {
         const a = row.original.agreement
         if (!a.n) return <Num muted>{row.original.reviews.shadow ? '—' : ''}</Num>
-        return <Num title={`${a.k} of ${a.n} shadow verdicts matched; 95% interval ${pct(a.lo)} to ${pct(a.hi)}`}>{pct(a.p)}</Num>
+        return <Num title={`${a.k} of ${a.n} second reviews agreed with the first; 95% interval ${pct(a.lo)} to ${pct(a.hi)}`}>{pct(a.p)}</Num>
       },
     },
     {

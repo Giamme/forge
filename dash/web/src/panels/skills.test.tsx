@@ -268,6 +268,26 @@ describe('Skill marketplace', () => {
     await screen.findByRole('alertdialog', { name: 'Update test-driven-development to v1.1.0?' })
     expect(bodies).toEqual([{ kind: 'skills.update', names: ['test-driven-development'] }])
   })
+
+  it('keeps its cards, and the keys, while it reads the index again, and says when that failed', async () => {
+    let answer = (_: unknown) => {}
+    const { h } = await render(<SkillMarketPanel />, {}, { 'GET /api/skills/market?refresh=1': () => new Promise((resolve) => (answer = resolve)) })
+    await screen.findByRole('list', { name: 'Marketplace skills' })
+    const key = screen.getByRole('button', { name: 'Read the index again' })
+    key.focus()
+    fireEvent.click(key)
+    expect(screen.getByText('Reading it again')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(key).toHaveFocus()
+    await act(async () => answer({ ...MARKET, cached: true, error: 'no network' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The index could not be read just now, so this is the copy from earlier: no network')
+    expect(screen.queryByText('Reading it again')).toBeNull()
+    expect(key).toHaveFocus()
+    // the copy that is read next, and after each install, says nothing of it
+    await waitFor(() => expect(h.fetch.mock.calls.filter(([path]) => path === '/api/skills/market')).toHaveLength(2))
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/api/skills/market?refresh=1')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+  })
 })
 
 describe('Install', () => {

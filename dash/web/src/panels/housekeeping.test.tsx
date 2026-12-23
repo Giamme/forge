@@ -157,6 +157,21 @@ describe('Worktrees', () => {
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument()
   })
 
+  it('ticks all that can go with one key, which unticks them again', async () => {
+    await render(<WorktreesPanel />)
+    await screen.findByLabelText('Worktrees', { selector: 'table' })
+    const ticked = () => within(grid()).getAllByRole<HTMLInputElement>('checkbox').filter((box) => box.checked).length
+    const key = screen.getByRole('button', { name: /^Tick all that can go/ })
+    key.focus()
+    fireEvent.click(key)
+    expect(ticked()).toBe(3)
+    expect(key).toHaveTextContent('Untick them all')
+    expect(key).toHaveFocus()
+    fireEvent.click(key)
+    expect(ticked()).toBe(0)
+    expect(key).toHaveTextContent('Tick all that can go')
+  })
+
   it('removes the ticked worktrees after their dry run, the merged branches too when chosen', async () => {
     const { h, bodies } = await render(<WorktreesPanel />)
     await screen.findByLabelText('Worktrees', { selector: 'table' })

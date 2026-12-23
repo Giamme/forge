@@ -19,7 +19,7 @@ import {
   type RefObject,
 } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { flexRender, type Column, type ColumnSizingState, type Header, type Row } from '@tanstack/react-table'
+import { flexRender, type Cell, type Column, type ColumnSizingState, type Header, type Row } from '@tanstack/react-table'
 import { Icon } from '@/components/icons'
 import {
   DropdownMenu,
@@ -509,6 +509,14 @@ function sameRow<T extends object>(a: GridRowProps<T>, b: GridRowProps<T>): bool
   )
 }
 
+// drawn is what a column says of a row: its function is called as one. As a component (flexRender) every cell would be put
+// up anew when the columns are made again, which a tick in a row or a run that goes on does, and the keys would be lost
+// with the box that had them. So a column's function uses no hooks: what needs one is a component that it returns.
+function drawn<T extends object>(cell: Cell<GridFeatures, T, unknown>): ReactNode {
+  const { cell: says } = cell.column.columnDef
+  return typeof says === 'function' ? (says(cell.getContext()) as ReactNode) : says
+}
+
 const GridRow = memo(function GridRow<T extends object>({
   row,
   id,
@@ -570,10 +578,10 @@ const GridRow = memo(function GridRow<T extends object>({
                 ) : (
                   <span className="size-4 flex-none" />
                 )}
-                <span className="min-w-0 flex-1">{flexRender(cell.column.columnDef.cell, cell.getContext())}</span>
+                <span className="min-w-0 flex-1">{drawn(cell)}</span>
               </span>
             ) : (
-              flexRender(cell.column.columnDef.cell, cell.getContext())
+              drawn(cell)
             )}
           </td>
         )

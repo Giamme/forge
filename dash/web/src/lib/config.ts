@@ -180,7 +180,7 @@ const GATE_SAID: Record<Gate, Said> = {
   coverage: { title: 'Missed requirements', about: 'Sends a requirement that no task covers back to the planner, once.' },
   drift: { title: 'Files a task does not name', about: 'Adds a file the task will likely touch, before the waves are worked out.' },
   forward: { title: 'Tasks in the wrong order', about: 'Makes a task wait for a later one it is written against.' },
-  'dwarf-message': { title: 'Work that did not finish', about: 'Skips the review of an attempt that says it did not finish, and stops a task that asks what only you can answer.' },
+  'dwarf-message': { title: 'Work that did not finish', about: 'Skips the review of a try that says it did not finish, and stops a task that asks what only you can answer.' },
   'retry-addressed': { title: 'Retries that miss the point', about: 'Sends a retry back without a review when it leaves a blocking finding untouched.' },
   'verify-discover': { title: 'No verify command', about: 'Picks one of the repository’s own commands when none is set.' },
   attribution: { title: 'Which task broke it', about: 'After a failed check of the combined work, looks at the likeliest task first.' },

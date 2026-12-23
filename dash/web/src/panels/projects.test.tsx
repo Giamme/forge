@@ -191,7 +191,7 @@ describe('Findings', () => {
     expect(within(rows()[0]).getByText('Fixed')).toBeInTheDocument()
   })
 
-  it('counts what it lists: a shadow review’s findings only when they are asked for', async () => {
+  it('counts what it lists: a second review’s findings only when they are asked for', async () => {
     const shadow = finding('eeeeeeeeeeee', 'shadow', 'P2', 'The second reviewer saw this', { kind: 'shadow' })
     await render(<FindingsPanel />, {}, undefined, MEMORIES, { ...FINDINGS, rows: [...FINDINGS.rows, shadow] })
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
@@ -199,20 +199,20 @@ describe('Findings', () => {
     fireEvent.click(screen.getByRole('button', { name: /^All/ }))
     expect(states()).toEqual(['All4', 'Open2', 'To file1', 'Fixed1', 'Dismissed1'])
     expect(screen.getByText('4 of 4 shown')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Shadow reviews 1' }))
-    expect(states()).toEqual(['All5', 'Open2', 'To file1', 'Fixed1', 'Dismissed1', 'Shadow1'])
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Second reviews 1' }))
+    expect(states()).toEqual(['All5', 'Open2', 'To file1', 'Fixed1', 'Dismissed1', 'Second review1'])
     expect(screen.getByText('5 of 5 shown')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^Shadow/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Second review/ }))
     expect(rows()).toHaveLength(1)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Shadow reviews 1' })) // no state holds only them now
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Second reviews 1' })) // no state holds only them now
     expect(screen.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true')
     expect(rows()).toHaveLength(4)
   })
 
-  it('asks for no shadow reviews where there are none', async () => {
+  it('asks for no second reviews where there are none', async () => {
     await render(<FindingsPanel />)
     await screen.findByLabelText('payments-api findings', { selector: 'table' })
-    expect(screen.queryByRole('checkbox', { name: /Shadow reviews/ })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: /Second reviews/ })).toBeNull()
   })
 
   it('dismisses the picked findings with a reason, through forge findings dismiss', async () => {
