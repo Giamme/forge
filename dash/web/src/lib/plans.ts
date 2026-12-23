@@ -3,7 +3,7 @@
 // outlives the page: closing the app while the planner works loses nothing, and the plan is still there
 // to approve. Planning, starting and discarding are commands the confirm dialog shows first
 // (run.plan, run.start, run.discard in lib/commands.ts).
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
 import { repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
@@ -318,6 +318,13 @@ class DraftStore {
     clearTimeout(this.timer)
     this.timer = setTimeout(() => void this.prefs.set(DRAFT_KEY, this.draft), 600)
   }
+
+  // lean puts the draft in a repository while nobody picked one. It is kept with the first thing that is written.
+  lean = (repo: string) => {
+    if (this.draft.repo.trim()) return
+    this.draft = { ...this.draft, repo }
+    for (const listener of [...this.listeners]) listener()
+  }
 }
 
 const drafts = new WeakMap<PrefsStore, DraftStore>()
@@ -345,6 +352,20 @@ export function draftNow(prefs: PrefsStore): Draft {
 export function useDraft(): [Draft, (change: Partial<Draft>) => void] {
   const store = draftStore(usePrefsStore())
   return [useSyncExternalStore(store.subscribe, store.get), store.change]
+}
+
+// useRepoToStart puts a draft that has no repository in the one forge worked in last, of those it still finds. It does
+// so once: a run that starts elsewhere afterwards does not move what is being written.
+export function useRepoToStart() {
+  const prefs = usePrefsStore()
+  const runs = useRuns().value?.runs
+  const last = useMemo(() => {
+    const there = (runs ?? []).filter((run) => run.repo_branch && repoOf(run))
+    return there.length ? repoOf(there.reduce((a, b) => ((b.updated ?? 0) > (a.updated ?? 0) ? b : a))) : null
+  }, [runs])
+  useLayoutEffect(() => {
+    if (last) draftStore(prefs).lean(last)
+  }, [prefs, last])
 }
 
 // ---- the goals of the plans made here

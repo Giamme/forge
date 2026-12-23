@@ -129,12 +129,18 @@ describe('Start a run', () => {
 
   it('plans a goal in a repository runs worked in straight away, and opens New run on the plan forge made', async () => {
     const { h, bodies } = await panel(<StartRunPanel />)
-    h.send('runs', { runs: [runSummary({ repo_root: '/src/shop', repo: '/src/shop' }), runSummary({ key: 'k2', repo_root: '/src/blog', repo: '/src/blog', updated: 10 })] })
+    expect(screen.getByRole('button', { name: 'Pick a repository' })).toBeInTheDocument()
+    const blog = runSummary({ key: 'k2', repo_root: '/src/blog', repo: '/src/blog', updated: 10 })
+    const gone = runSummary({ key: 'k3', repo_root: '/src/gone', repo: '/src/gone', repo_branch: null, updated: 90 })
+    h.send('runs', { runs: [runSummary({ repo_root: '/src/shop', repo: '/src/shop', updated: 5 }), blog, gone] })
+    // It starts in the one forge worked in last, of those still there, and a run elsewhere does not move it.
+    expect(await screen.findByRole('button', { name: /^Repository\s*blog$/ })).toBeInTheDocument()
+    h.send('runs', { runs: [runSummary({ repo_root: '/src/shop', repo: '/src/shop', updated: 20 }), blog, gone] })
     await userEvent.type(screen.getByRole('textbox', { name: GOAL }), 'Paginate the product search')
-    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    await userEvent.click(screen.getByRole('button', { name: /^Repository\s*blog$/ }))
     const repos = await screen.findByText('In the repository')
     const popup = repos.closest('[data-slot="popover-content"]') as HTMLElement
-    expect(within(popup).getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['shop', 'blog'])
+    expect(within(popup).getAllByRole('button', { pressed: false }).map((b) => b.textContent)).toEqual(['gone', 'shop'])
     await userEvent.click(within(popup).getByRole('button', { name: 'shop' }))
     // The default profile's planner is the model to talk with.
     expect(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })).toBeInTheDocument()
@@ -204,14 +210,21 @@ describe('Earlier goals', () => {
   ]
   const list = () => within(screen.getByRole('region', { name: 'Earlier goals' }))
 
-  it('lists each goal once, of the picked repository when there is one, and writes the whole goal of the one pressed', async () => {
+  it('lists each goal of the repository once, and writes the whole goal of the one pressed', async () => {
     const { h } = await panel(<StartRunPanel />, { routes: { '/api/runs/k1': { request: 'Paginate the product search\n\nCursor, not offset.' } } })
     h.send('runs', { runs })
-    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Write this goal again: Paginate the product search', 'Write this goal again: Dark mode for the blog'])
-    await userEvent.click(list().getAllByRole('button')[0])
+    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Write this goal again: Paginate the product search'])
+    await userEvent.click(list().getByRole('button'))
     await waitFor(() => expect(screen.getByRole('textbox', { name: GOAL })).toHaveValue('Paginate the product search\n\nCursor, not offset.'))
-    // Its repository is picked too, and the list is of that one now.
-    expect(screen.getByRole('button', { name: /^Repository\s*shop/ })).toBeInTheDocument()
+  })
+
+  it('lists the goals of all repositories while none is picked, and picks the one of the goal pressed', async () => {
+    const { h } = await panel(<StartRunPanel />)
+    h.send('runs', { runs: runs.map((run) => ({ ...run, repo_branch: null })) }) // forge finds none of them now
+    expect(screen.getByRole('button', { name: 'Pick a repository' })).toBeInTheDocument()
+    expect(list().getAllByRole('button').map((b) => b.title)).toEqual(['Write this goal again: Paginate the product search', 'Write this goal again: Dark mode for the blog'])
+    await userEvent.click(list().getByRole('button', { name: /Dark mode/ }))
+    expect(await screen.findByRole('button', { name: /^Repository\s*blog/ })).toBeInTheDocument()
     expect(list().getAllByRole('button')).toHaveLength(1)
   })
 

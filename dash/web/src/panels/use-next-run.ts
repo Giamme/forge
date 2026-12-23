@@ -5,7 +5,7 @@ import { useAsk } from '@/lib/ask'
 import { changeDesk, clearDesk, goalWith, NEW_RUN, sendFrom, useDesk } from '@/lib/chat-desk'
 import { useChatModels } from '@/lib/chats'
 import { useAppStatus } from '@/lib/live'
-import { draftProblem, goalOf, keepGoal, planRequest, useDraft, type Draft, type Plan } from '@/lib/plans'
+import { draftProblem, goalOf, keepGoal, planRequest, useDraft, useRepoToStart, type Draft, type Plan } from '@/lib/plans'
 import { usePrefsStore } from '@/lib/prefs'
 import { useCommands } from '@/workbench/context'
 import { fromHere } from '@/workbench/from-here'
@@ -73,6 +73,7 @@ export function useDiscardPlan() {
 }
 
 export function useNextRun() {
+  useRepoToStart()
   const [draft, change] = useDraft()
   const desk = useDesk(NEW_RUN)
   const { model } = useChatModels()
