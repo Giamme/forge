@@ -403,12 +403,16 @@ forge.on('action.ended', ({ action, project }) => project === desk.project?.root
 
 draw()
 // What of it another extension can show: a check in CI, a change on the Architecture map.
-for (const [extension, panel] of [['ci', 'ci'], ['architecture', 'map']]) {
-  forge.ui.openers({ extension, panel }).then(({ openers }) => {
-    page.others[extension] = openers.length > 0
-    draw()
-  }, () => {})
+const meetOthers = () => {
+  for (const [extension, panel] of [['ci', 'ci'], ['architecture', 'map']]) {
+    forge.ui.openers({ extension, panel }).then(({ openers }) => {
+      page.others[extension] = openers.length > 0
+      draw()
+    }, () => {})
+  }
 }
+meetOthers()
+forge.on('openers.changed', meetOthers)
 forge.runs.follow({}).catch(() => {}) // runs.changed comes from here on
 await begin(await forge.project.get(), hello.context)
 Object.assign(window, { page, desk, html }) // for the pass that drives the app in a browser

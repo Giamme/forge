@@ -1,16 +1,19 @@
 // model.js: Imagine's own model as the page has it: whether it is on this computer, and what a person can do until it is.
 import { html, nothing } from '../~kit/html.js'
-import { MEMORY, MODEL } from '../engine/about.js'
+import { MODEL, takes } from '../engine/about.js'
 import { bytes } from './words.js'
 
 export class Model {
   constructor(studio) {
     this.studio = studio
     this.file = null // what the app says of it: {state, title, license, home, hosts, size, have, rate, problem}
+    this.device = {} // what this window can run it on, as forge.models.device() says
   }
 
   async load() {
-    this.took((await this.studio.bridge.models.list()).models)
+    const { models } = this.studio.bridge
+    this.device = await models.device()
+    this.took((await models.list()).models)
   }
 
   took(models) {
@@ -43,7 +46,7 @@ export class Model {
       missing: () =>
         file.have
           ? html`<p>${some} are here.</p>${this.key('Go on', 'download', get, variant)}`
-          : html`<p>Pictures are drawn on this computer, by a model that takes ${MEMORY} of the graphics card’s memory. Nothing you write is sent anywhere.</p>${this.key(`Get the model, ${bytes(file.size)}`, 'download', get, variant)}`,
+          : html`<p>Pictures are drawn on this computer, by a model that takes ${takes(this.device)} of the graphics card’s memory. Nothing you write is sent anywhere.</p>${this.key(`Get the model, ${bytes(file.size)}`, 'download', get, variant)}`,
       waiting: () => html`${bar}<p>${some}. Another model arrives first.</p>${this.key('Pause', 'pause', pause)}`,
       getting: () => html`${bar}<p>${some}${file.rate ? `, ${bytes(file.rate)} a second` : ''}</p>${this.key('Pause', 'pause', pause)}`,
       paused: () => html`${bar}<p>${some}</p>${this.key('Go on', 'play', get, variant)}`,

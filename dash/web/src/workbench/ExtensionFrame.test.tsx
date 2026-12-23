@@ -15,6 +15,7 @@ import { mountWorkbench } from '@/test/workbench'
 import { BackgroundFrames } from './BackgroundFrames'
 import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
+import { frameChords, type Chord } from './keys'
 import { PANELS } from './panels'
 import { PieceFrame } from './PieceFrame'
 import { registry } from './registry'
@@ -688,6 +689,45 @@ describe('the project a frame is given', () => {
     there = true
     port.postMessage({ jsonrpc: '2.0', id: 2, method: 'project.get', params: {} })
     await vi.waitFor(() => expect(heard.find((m) => m.method === 'project.changed')?.params).toEqual({ id: 'aaaaaaaa', name: 'shop', root: '/src/shop' }))
+    port.close()
+  })
+})
+
+describe('the app’s keys', () => {
+  it('are in the hello, with those of the extensions that are on, and told again when one with keys of its own comes', async () => {
+    await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'ke1' }, source: frame.contentWindow })))
+    const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: { keys: Chord[] } }, string, MessagePort[]]
+    expect(hello.params.keys).toEqual(frameChords())
+    const heard: { method?: string; params?: unknown }[] = []
+    port.onmessage = (event) => heard.push(event.data as never)
+    const chord = { code: 'KeyH', alt: true, shift: true }
+    const command = { id: 'ext:notes:new', title: 'New note', extension: 'Notes', extensionKey: 'user:notes', icon: 'blocks' } as const
+    act(() => registry.setCommands([command]))
+    act(() => registry.setCommands([{ ...command, chord }]))
+    await vi.waitFor(() => expect(heard).toEqual([expect.objectContaining({ method: 'keys.changed', params: { keys: [...frameChords(), chord] } })]))
+    port.close()
+  })
+})
+
+describe('the other extensions', () => {
+  it('are told of when one comes, goes or is called something else, and only then', async () => {
+    await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const posted = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'op1' }, source: frame.contentWindow })))
+    const [, , [port]] = posted.mock.calls[0] as unknown as [unknown, string, MessagePort[]]
+    const heard: string[] = []
+    port.onmessage = ({ data }: MessageEvent<{ method?: string }>) => data.method === 'openers.changed' && heard.push(data.method)
+    const panel = (title: string) => ({ panel: 'studio', title, summary: '', icon: 'blocks', role: 'main', closable: false, needsRun: false, extensionKey: 'built-in:svg' }) as const
+    act(() => registry.setExtension('svg', [panel('SVG Studio')]))
+    act(() => registry.setExtension('svg', [panel('SVG Studio')]))
+    act(() => registry.setPieces([]))
+    act(() => registry.setExtension('svg', [panel('Drawings')]))
+    act(() => registry.setExtension('svg', []))
+    await vi.waitFor(() => expect(heard).toHaveLength(3))
     port.close()
   })
 })

@@ -44,6 +44,8 @@ export class Changed {
     this.goal = ''
     this.list = null // what run.js lists; null until it is known
     this.path = null // of the one that shows
+    this.wanted = null // the path of the one that somebody came for, until the list is there
+    this.asked = this.heard = 0 // how often the list was asked for, and which of those the one that shows answers
     this.facts = new WeakMap() // one of the list → {before, after} as drawings, and by the scheme what is other to see
   }
 
@@ -66,20 +68,25 @@ export class Changed {
       studio.draw()
     }
     const { went } = studio
+    this.wanted = file
     await studio.bridge.runs.follow({ run })
-    await this.load(file)
+    await this.load()
     if (went === studio.went && file && !this.list?.some((one) => one.path === file) && studio.library.entry(file)) await studio.open(file)
   }
 
-  async load(file = this.path) {
+  async load() {
     const { studio, about } = this
+    const mine = ++this.asked
     const { goal, list } = await changesOf(studio.bridge, about)
-    if (about !== this.about) return // another run was asked for meanwhile
+    if (about !== this.about || mine < this.heard) return // another run was asked for meanwhile, or the same one again
+    this.heard = mine
     // What was read stays, where it is the same still.
     const read = new Map((this.list ?? []).filter((one) => one.read).map((one) => [idOf(one), one]))
     this.goal = goal
     this.list = Object.keys(HOW).flatMap((how) => list.filter((one) => one.how === how)).map((one) => read.get(idOf(one)) ?? one)
-    this.path = this.list.find((one) => one.path === file)?.path ?? this.list[0]?.path ?? null
+    const there = [this.wanted, this.path].find((path) => this.list.some((one) => one.path === path))
+    this.path = there ?? this.list[0]?.path ?? null
+    this.wanted = null
     studio.draw()
     // The one that shows is read before the others.
     const missing = this.list.filter((one) => !one.read).sort((a, b) => (b === this.one) - (a === this.one))
@@ -94,6 +101,7 @@ export class Changed {
 
   turn(one, { focus = false } = {}) {
     this.path = one.path
+    this.wanted = null
     this.studio.now('all')
     const row = document.querySelector('#ways [aria-current="true"]')
     if (focus) row?.focus()
