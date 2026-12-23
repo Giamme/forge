@@ -65,7 +65,10 @@ export function toolsOf(desks, { picture, shown }) {
       desks.at(call, async (desk, project) => {
         let atlas = await atlasAt(desk, project, ref)
         const { id, ...found } = await meantBy(desk, atlas, path)
-        if (found.thing) return cut(thingWords(atlas, found), 'Ask for one of those in it.')
+        if (found.thing) {
+          await found.deep.usersOf(found.path, found.id)
+          return cut(thingWords(atlas, found), 'Ask for one of those in it.')
+        }
         atlas = await nearIn(desk, project, atlas, [id])
         const inside = atlas.get(id).kind === 'file' ? await insideOf(desk, atlas, id) : null
         return cut(partWords(atlas, id, { most: 30, lines: 4, history: await desk.history(), inside: inside && insideRows(inside) }), 'Ask for one of its parts.')

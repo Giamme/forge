@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
+import { drawn, pace, pasteOn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const FAR = 'https://example.invalid'
 const PANEL = 'iframe[data-extension=svg][title="SVG Studio"]'
@@ -402,9 +402,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const fromKey = await until(() => flags().length === 1)
   const itself = await frame.evaluate(async () => [document.featurePolicy.allowsFeature('clipboard-read'), await navigator.clipboard.readText().catch(({ name }) => name)])
   await frame.locator('#gallery .wall').click({ button: 'right', position: { x: 6, y: 6 } })
-  const paste = page.getByRole('menuitem', { name: /^Paste/ })
-  await paste.hover({ position: { x: 4, y: 4 } }) // a pointer that goes through the menu: it is no second press of a double click
-  await pressOn(page, paste)
+  await pasteOn(page, page.getByRole('menuitem', { name: /^Paste/ }))
   const fromMenu = await until(() => flags().length === 2)
   await frame.locator('#gallery').getByRole('listbox').focus()
   for (let left = 1; left >= 0; left--) {

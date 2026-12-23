@@ -78,6 +78,7 @@ export function atStop(inspector) {
   const { film, atlas } = studio
   const { past, told, at, stop } = film
   const of = (name) => past.stops.map((_, i) => told[i]?.[name])
+  const { away } = stop.state
   const numbers = [
     ['Lines of code', past.lines('')],
     ['Files', past.files('')],
@@ -85,11 +86,12 @@ export function atStop(inspector) {
     ['Other systems', of('systems')],
     ['Circles', of('circles'), true],
     ['Broken rules', of('broken'), true],
-  ].filter(([title, all]) => !/^(Other|Broken)/.test(title) || all.some(Boolean))
+  ].filter(([title, all]) => (away ? title === 'Files' : !/^(Other|Broken)/.test(title) || all.some(Boolean)))
   const grew = at ? past.grew(at, atlas) : []
   return html`
     <header class="who"><span class="picture"><fd-icon name="history" size="18"></fd-icon></span><b class="name">${stop.name || day(stop.time)}</b><small class="where words">${[stop.name && day(stop.time), at ? `${plural(stop.since, 'commit')} later` : stop.since > 1 ? 'the first code' : 'the first commit'].filter(Boolean).join(', ')}</small></header>
     <dl class="numbers">${numbers.map(([title, all, bad]) => html`<div><dt>${title}</dt><dd ?data-bad=${bad && all[at] > 0}>${all[at] === undefined ? '' : number(all[at])}</dd>${curve(all, at)}</div>`)}</dl>
+    ${away ? html`<p class="fd-caption pad">${plural(away, 'file')} could not be read: this clone left ${away === 1 ? 'it' : 'them'} on its server, and git did not fetch ${away === 1 ? 'it' : 'them'}.</p>` : nothing}
     ${grew.length ? inspector.section('Changed the most', inspector.some(`grew ${at}`, grew, ({ id, by }) => partKey(studio, id, { note: signed(by), weight: Math.abs(by), most: Math.abs(grew[0].by) }), 10)) : nothing}`
 }
 
@@ -120,7 +122,7 @@ export function overTime(inspector, id) {
     <dl class="life">
       <div><dt>${first ? 'Came' : 'There since'}</dt><dd>${name(stops[first])}</dd></div>
       ${last < stops.length - 1 ? html`<div><dt>Went</dt><dd>${name(stops[last + 1])}</dd></div>` : nothing}
-      ${most > (lines[at] ?? 0) && top !== at ? html`<div><dt>Largest</dt><dd>${plural(most, 'line')}, ${day(stops[top].time)}</dd></div>` : nothing}
+      ${most > (lines[at] ?? 0) && top !== at && !film.stop.state.away ? html`<div><dt>Largest</dt><dd>${plural(most, 'line')}, ${day(stops[top].time)}</dd></div>` : nothing}
     </dl>
   </div>`
 }

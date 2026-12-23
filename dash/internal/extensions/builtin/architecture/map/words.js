@@ -2,7 +2,7 @@
 // and what joins two. Paths are whole and a place is path:line, so that each can be opened.
 import { wordsOf } from './compare.js'
 import { findingsOf } from './health.js'
-import { aboutOf, many, titleOf } from './names.js'
+import { aboutOf, closed, KINDS, many, titleOf } from './names.js'
 import { layerOf, ruleWords } from './rules.js'
 import { languagesOf } from './sorts.js'
 import { markdownOf, noteKey, placesOf } from './told.js'
@@ -28,7 +28,6 @@ export function usesOf(links, most = 3) {
   const lines = links.flatMap((link) => (link.after.length ? link.after : link.before).map((use) => `${use.from}${use.line > 0 ? `:${use.line} ` : ': '}${use.names?.length ? list(use.names, 4) : (use.text ?? '')}`.replace(/:? $/, '')))
   return `${lines.slice(0, most).join('; ')}${lines.length > most ? `; ${lines.length - most} more` : ''}`
 }
-const KINDS = { type: 'types only', call: 'over its addresses', sent: 'by messages', said: 'written on the map', late: 'loaded when needed', name: 'by name in a text', const: 'text only' }
 const roadLine = (atlas, { part, links, kind }, most) => `- ${nameOf(atlas, part)}${KINDS[kind] ? `, ${KINDS[kind]}` : ''}: ${usesOf(links, most)}`
 
 // partWords tells all of one part. inside are the rows that tell what is in a file (tales.js), where that was read; else
@@ -68,7 +67,7 @@ export function partWords(atlas, id, { most = 12, lines = 3, history = null, ins
 }
 
 // unreadOf says how much of a part of a very large project the map has by name only.
-const unreadOf = ({ files, unread, kind }) => (!unread ? '' : kind === 'file' ? ' It was not read yet.' : ` Of these ${files - unread} were read, as many of each large folder as of the others, and the lines of the rest are a guess. What the rest uses is missing here: ask for one folder of it as a part, and it is read too.`)
+const unreadOf = ({ files, unread, kind }) => (!unread ? '' : kind === 'file' ? ' It was not read yet.' : ` Of these ${files - unread} were read, and the lines of the rest are a guess. What the rest uses is missing here: ask for one folder of it as a part, and it is read too.`)
 
 // overviewWords tells a project, or one folder of it, part by part down to a depth: what each is for, and what it uses.
 // together says of a crowded one which of its parts have most to do with each other (tales.js).
@@ -99,7 +98,7 @@ export function overviewWords(atlas, { of = '', depth = 2, most = 90, together =
     const about = aboutOf(atlas, id).text
     const layer = layerOf(atlas, id)
     const uses = atlas.neighbours(id, 'from').filter((one) => !one.soft).map((one) => titleOf(atlas, one.part))
-    out.push(`${'  '.repeat(deep)}- ${nameOf(atlas, id)}: ${part.kind === 'file' ? many(part.lines, 'line') : `${many(part.files, 'file')}, ${many(part.lines, 'line')}`}${layer ? `, layer ${layer.title}` : ''}.${about ? ` ${clip(about, 180)}` : ''}${uses.length ? ` Uses ${list(uses, 6)}.` : ''}`)
+    out.push(`${'  '.repeat(deep)}- ${nameOf(atlas, id)}: ${part.kind === 'file' ? many(part.lines, 'line') : `${many(part.files, 'file')}, ${many(part.lines, 'line')}`}${layer ? `, layer ${layer.title}` : ''}.${about ? ` ${closed(clip(about, 180))}` : ''}${uses.length ? ` Uses ${list(uses, 6)}.` : ''}`)
     part.parts.forEach((child) => tell(child, deep + 1))
   }
   if (together) out.push('', '## Which parts stand together', together)

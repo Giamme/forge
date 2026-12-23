@@ -623,6 +623,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       })
     const page = store.key
     const place = api?.id ?? extensionPanelId(id, panel)
+    if (!registry.get(place)) return // turned off or taken away, it ends with its panel: the app takes nothing from it any more
     const keep = (params: Record<string, unknown>) => (store.keepState(page, place, stateOf(params)), {})
     if (!lastMoment(element, was.host, late, { 'state.set': keep })) return
     connection.current = null

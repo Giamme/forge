@@ -21,14 +21,20 @@ export function php(text, lines, out) {
       const name = pair ?? alone ?? old
       return name && `${uses.get(name) ?? name.replace(/^\\/, '')}#${method ?? act ?? '__invoke'}`
     }
+    // One that is only named, 'OrderController@show', is no less used here.
+    const used = (line, who) => {
+      const name = who?.replace(/#.*$/, '')
+      if (name && ![...uses.values()].includes(name)) out.use(line, name, 'by')
+      return who
+    }
     // Route::prefix('api')->group(function () { ... }) holds for all that stands in it.
     const at = under(text, [...text.matchAll(/\b(?:Route::|->)prefix\(\s*['"]([^'"\n]*)['"]\s*\)(?=[^;{]*(?:->|::)group\()|\bRoute::group\(\s*\[[^\]]*['"]prefix['"]\s*=>\s*['"]([^'"\n]*)['"]/g)].map((one) => [lines.at(one.index), one[1] ?? one[2]]))
     each(text, lines, /(?:\bRoute::|->)(get|post|put|patch|delete|any|match|view|inertia|livewire)\(\s*(?:\[[^\]]*\]\s*,\s*)?(['"])([^'"\n]*)\2\s*,/g, ({ 0: all, 1: method, 3: path, index }, line) => {
       const said = address(at(line), path)
-      out.offer(line, 'route', `${/^(match|view|inertia|livewire)$/.test(method) ? (method === 'match' ? 'ANY' : 'GET') : method.toUpperCase()} ${said}`, by(text.slice(index + all.length, index + all.length + 300)))
+      out.offer(line, 'route', `${/^(match|view|inertia|livewire)$/.test(method) ? (method === 'match' ? 'ANY' : 'GET') : method.toUpperCase()} ${said}`, used(line, by(text.slice(index + all.length, index + all.length + 300))))
     })
     each(text, lines, /(?:\bRoute::|->)(api)?[rR]esource\(\s*(['"])([^'"\n]*)\2\s*,?/g, ({ 0: all, 1: api, 3: path, index }, line) => {
-      const said = by(text.slice(index + all.length, index + all.length + 300))?.replace(/#.*$/, '')
+      const said = used(line, by(text.slice(index + all.length, index + all.length + 300)))?.replace(/#.*$/, '')
       const own = path.split('.').map((one, i, steps) => (i < steps.length - 1 ? `${one}/{${one.replace(/s$/, '')}}` : one)).join('/')
       if (!said) out.offer(line, 'route', `ANY ${address(at(line), own)}`)
       else for (const [action, [method, more]] of Object.entries(RESOURCE)) if (!api || !/^(create|edit)$/.test(action)) out.offer(line, 'route', `${method} ${address(at(line), own + more)}`, `${said}#${action}`)
@@ -40,7 +46,6 @@ export function php(text, lines, out) {
   each(text, lines, /#\[Route\(\s*(?:path\s*:\s*)?['"]([^'"\n]*)['"]([^\n]*)\][^\n]*\n\s*(?:#\[[^\n]*\n\s*)*(?=public\b)/g, ([, path, more], line) => {
     for (const method of /methods\s*:\s*(\[[^\]]*\]|['"]\w+['"])/.exec(more)?.[1].match(/\w+/g) ?? ['ANY']) out.offer(line, 'route', answers(method, all, path))
   })
-  each(text, lines, /(?:\bview\(|\bView::make\(|@(?:extends|include\w*|component|each)\(\s*)\s*['"]([\w.-]+)['"]/g, ([, name], line) => out.use(line, `views/${name.replaceAll('.', '/')}.blade.php`, 'name'))
   each(text, lines, /\bSchema::create\(\s*['"](\w+)/g, ([, name], line) => out.offer(line, 'table', name))
   each(text, lines, /#\[ORM\\Table\(\s*(?:name\s*:\s*)?['"]`?(\w+)/g, ([, name], line) => out.offer(line, 'table', name))
   each(text, lines, /\b(?:getenv|env)\(\s*['"]([A-Z]\w+)/g, ([, name], line) => out.offer(line, 'setting', name))

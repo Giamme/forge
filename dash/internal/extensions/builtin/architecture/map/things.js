@@ -60,8 +60,9 @@ export function joinsOf(deep, one, users = null) {
       else if (use.system) out.push({ from, to: [`system:${use.system}`, ''], base: `system:${use.system}`, use: said('') })
       else if (use.path) {
         const found = deep.leads(use)
-        const there = found.path === use.path && found.id ? deep.all.get(use.path) : null
-        out.push({ from, to: [use.path, there ? found.id : ''], base: use.path, use: said(kindOf(use, there?.things[there.places.get(found.id)], use.field ? '' : use.name), use.name ? [use.name] : undefined) })
+        const base = use.any && found.sure ? found.path : use.path
+        const there = found.path === base && found.id ? deep.all.get(base) : null
+        out.push({ from, to: [base, there ? found.id : ''], base, use: said(kindOf(use, there?.things[there.places.get(found.id)], use.field ? '' : use.name), use.name ? [use.name] : undefined) })
       }
     }
   }

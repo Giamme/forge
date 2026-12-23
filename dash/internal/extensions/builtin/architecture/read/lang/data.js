@@ -4,8 +4,9 @@
 // may as well be something else that is found or created, has a question mark: 'READ Order?'.
 import { found } from '../bare.js'
 import { closing, each } from './each.js'
+import { plain } from './ruby.js'
 
-const READS = new Set('find get where all first last join joins includes pluck exists exist count order select query filter exclude aggregate group groupby any single many with latest paginate distinct values annotate as include to sum max min take skip from fetch list read search load reorder having raw scalar'.split(' '))
+const READS = new Set('find get where all first last join joins includes pluck pick ids page exists exist count order select query filter exclude aggregate group groupby any single many with latest paginate distinct values annotate as include to sum max min maximum minimum average take skip from fetch list read search load reorder having raw scalar'.split(' '))
 const WRITES = new Set('create insert update upsert delete destroy save add remove bulk truncate replace attach detach sync persist merge store'.split(' '))
 const EITHER = /^(first|find|get|update)_?or_?(create|new|insert)|^find_?(one|by_?id)_?and|^new$/i
 // doneBy says what a method does to a table by its name, null where that does not tell. Its first word counts:
@@ -68,7 +69,7 @@ const WORDS = {
     [/\b(select|insert|update|delete|query)\(\s*(?:models\.)?([A-Z]\w+)/g, 2, 1],
     [/\bsession\.(get)\(\s*(?:models\.)?([A-Z]\w+)/g, 2, 1],
   ],
-  rb: [[/(?<![\w:])([A-Z]\w+(?:::[A-Z]\w+)*)\.(find\w*|where|all|first|last|joins|includes|pluck|exists\?|count|order|select|create!?|insert_all!?|upsert_all|update_all|delete_all|destroy_all|new)\b/g, 1, 2]],
+  rb: [[/(?<![\w:])([A-Z]\w+(?:::[A-Z]\w+)*)\.(find\w*|where|all|first|last|joins|includes|pluck|pick|ids|page|paginate|exists\?|count|sum|maximum|minimum|average|order|group|distinct|select|create!?|insert_all!?|upsert_all|update_all|delete_all|destroy_all|new)\b/g, 1, 2]],
   php: [
     [/\b([A-Z]\w+)::(where\w*|find\w*|all|query|with|first\w*|create|insert|update\w*|upsert|destroy|count|latest)\(/g, 1, 2],
     [/\bDB::(table)\(\s*['"](\w+)/g, 2, 1],
@@ -102,7 +103,7 @@ const HOLDS = {
 const ACTS = {
   js: /\b(?<name>\w+)\.(?<verb>save|remove|destroy|delete\w*|update\w*|insert\w*|upsert|softDelete|find\w*|count|create\w*|exists?)\(/g,
   py: /(?:(?<=\bself\.)|(?<!\w\.))\b(?<name>\w+)\.a?(?<verb>save|delete)\(|\bsession\.(?<verb2>add|delete|merge)\(\s*(?<name2>\w+)\s*[,)]/g,
-  rb: /(?<name>@?\b\w+)\.(?<verb>save|update|destroy|delete|touch|increment|decrement|toggle)\w*!?/g,
+  rb: /(?<name>@?\b[a-z_]\w*)&?\.(?<verb>save|update|destroy|delete|touch|increment|decrement|toggle|discard)(?:_(?:all|columns?|attributes?))?!?(?![\w?])(?<given>\(?)/g,
   php: /\$(?:this->)?(?<name>\w+)->(?<verb>save|update|delete|forceDelete|restore|push|touch|increment|decrement)\w*\(/g,
   java: /\b(?:em|entityManager|session)\.(?<verb>persist|merge|remove|save|update|delete|saveOrUpdate)\(\s*(?<name>\w+)\s*\)/g,
   go: /\.(?<verb>Create|Save|Delete|Updates|FirstOrCreate|First|Find|Take|Last)\(\s*&?(?<name>\w+)\s*[,)]/g,
@@ -114,7 +115,9 @@ const JOINED = {
   php: [/->([a-z]\w*)\(\)(?=\s*->\s*(\w+)\()/g],
   py: [/\.(\w+)_set\.(\w+)\(/g],
 }
-const OFTEN = /^(touch|increment|decrement|toggle|restore|push|persist|merge|softdelete|saveorupdate|forcedelete|updates)$/i
+// By the habit of Ruby a row goes by the name of its model, order or current_order, wherever it is from.
+const HABIT = /^@?(?:(?:current|target|parent|source|original|existing|new|old|other)_)?([a-z]\w*)$/
+const OFTEN = /^(touch|discard|increment|decrement|toggle|restore|push|persist|merge|softdelete|saveorupdate|forcedelete|updates)$/i
 
 // asked tells the tables that are used through a name, or through another row: say(verb, table, line).
 function asked(family, text, lines, say) {
@@ -134,12 +137,31 @@ function asked(family, text, lines, say) {
       for (const pattern of HOLDS[family]) for (const m of text.matchAll(pattern)) held.get(m.groups.name)?.push([m.index, m.groups.of]) ?? held.set(m.groups.name, [[m.index, m.groups.of]])
     }
     const all = held.get(name)
-    if (!all) return
+    if (!all) {
+      // to.delete(:key) is said of a list.
+      const [, own] = (family === 'rb' && !(verb === 'delete' && groups.given) && HABIT.exec(name)) || []
+      if (own) say('WRITE', own, line)
+      return
+    }
     // What an object of Ruby holds may be set in a method further down.
     const [, table] = all.filter(([place]) => place < index).sort((a, b) => b[0] - a[0])[0] ?? (name[0] === '@' ? all[0] : [])
     const done = OFTEN.test(verb) ? 'WRITE' : doneBy(verb)
     if (table && done) say(done, table, line)
   }, HINTS[family])
+}
+
+// A model of Rails asks its own table with no name before the question, scope :open, -> { where(open: true) }, and changes
+// its own row: save!, update!(paid: true). So does what is mixed into one, by the module around it: Order::Search.
+const MODEL = /^[ \t]*(?:class[ \t]+((?:\w+::)*\w+)[ \t]*<[ \t]*(?:::)?(?:ActiveRecord::Base|\w*Record)\b|module[ \t]+([A-Z]\w*)::\w)/m
+const OWN = /^[ \t]*(scope)[ \t]+:\w|(?<![\w.:@&$]|\bdef )(where|find_by|find_or_create_by|find_each|joins|left_joins|left_outer_joins|includes|preload|eager_load|pluck|unscoped|create!|insert_all|upsert_all|update_all|delete_all|destroy_all|save|update|update_columns?|update_attributes?|destroy)\b(?![?=\w])(!?)(?=[ \t]*[.(\n]|[ \t]+(?:[:{\w'"[]|if\b|unless\b))/gm
+function ownTable(path, text, lines, say) {
+  if (!/(^|\/)models\//.test(path)) return
+  const [, model, mixed] = MODEL.exec(text) ?? []
+  if (!model && !mixed) return
+  each(text, lines, OWN, ({ 0: all, 1: scope, 2: verb, index }, line) => {
+    const said = scope ? 'where' : lastOf(text, index + all.length, verb)
+    say(LAST.test(said) ? 'WRITE' : (doneBy(said) ?? 'READ'), model ?? mixed, line)
+  })
 }
 
 const HERE = { selectfrom: 'READ', innerjoin: 'READ', leftjoin: 'READ', rightjoin: 'READ', fulljoin: 'READ', table: 'READ', into: 'WRITE' }
@@ -161,15 +183,17 @@ export function tables(language, raw, text, lines, out, comments) {
       if (done) say(done, match[table], line, false)
     })
   }
-  asked(FAMILY[language] ?? language, text, lines, (verb, table, line) => say(verb, table, line, false))
+  // t('orders.destroy.done') asks nothing.
+  asked(FAMILY[language] ?? language, language === 'rb' ? plain(text) : text, lines, (verb, table, line) => say(verb, table, line, false))
+  if (language === 'rb') ownTable(out.path, text, lines, (verb, table, line) => say(verb, table, line, false))
 }
 
 // ---- what is sent, and who takes it
 
 // A name one part gives to another holds more than one word: order.created, order-paid, orderPaid.
 const NAME = String.raw`([A-Za-z][\w]*(?:[.:/-][\w.:/-]*\w|(?<=[a-z])[A-Z]\w*|_\w+))`
-const SENDS = new RegExp(String.raw`(?:\.|\b)(?:emit|emitAsync|publish|Publish|PublishAsync|produce|enqueue|sendToQueue|basicPublish|send_message|broadcast|convertAndSend|send)\(\s*(?:\{\s*topic\s*:\s*)?(?:['"\x60])${NAME}['"\x60]|\bnew\s+Queue(?:<[^>\n]*>)?\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]|@InjectQueue\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]`, 'g')
-const TAKES = new RegExp(String.raw`(?:\.)(?:on|once|addListener|subscribe|Subscribe|consume|listen|process)\(\s*(?:\{\s*topics?\s*:\s*\[?\s*)?['"\x60]${NAME}['"\x60]|\bnew\s+Worker(?:<[^>\n]*>)?\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]|@(?:OnEvent|SubscribeMessage|EventPattern|MessagePattern|Processor|OnQueue\w*)\(\s*(?:\{\s*\w+\s*:\s*)?['"\x60]([\w.:/-]{3,80})['"\x60]|@(?:KafkaListener|RabbitListener|JmsListener|SqsListener)\([^)]*?\b(?:topics|queues|destination|value)?\s*=?\s*\{?\s*"([\w.:/-]{3,80})"`, 'g')
+const SENDS = new RegExp(String.raw`(?:\.|\b)(?:emit|emitAsync|publish|Publish|PublishAsync|produce|enqueue|sendToQueue|basicPublish|send_message|broadcast|convertAndSend|send)\(\s*(?:\{\s*topic\s*:\s*)?(?:['"\x60])${NAME}['"\x60]|\bnew\s+Queue(?:<[^>\n]*>)?\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]|@InjectQueue\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]|\bnew\s+(?:Custom)?Event(?:<[^()\n]*>)?\(\s*['"\x60]${NAME}['"\x60]`, 'g')
+const TAKES = new RegExp(String.raw`(?:\.(?:on|once|addListener|subscribe|Subscribe|consume|listen|process)|\baddEventListener)\(\s*(?:\{\s*topics?\s*:\s*\[?\s*)?['"\x60]${NAME}['"\x60]|\bnew\s+Worker(?:<[^>\n]*>)?\(\s*['"\x60]([\w.:/-]{3,80})['"\x60]|@(?:OnEvent|SubscribeMessage|EventPattern|MessagePattern|Processor|OnQueue\w*)\(\s*(?:\{\s*\w+\s*:\s*)?['"\x60]([\w.:/-]{3,80})['"\x60]|@(?:KafkaListener|RabbitListener|JmsListener|SqsListener)\([^)]*?\b(?:topics|queues|destination|value)?\s*=?\s*\{?\s*"([\w.:/-]{3,80})"`, 'g')
 // A message may be an object of its own class: whoever makes one sends it, and who takes it says so by the class.
 const CLASS = String.raw`(?:\w+\.)*([A-Z]\w*(?:Event|Command|Query|Message|Notification|Job|Request|Mail)(?:V\d+)?)`
 const MAKES = new RegExp(String.raw`\bnew\s+${CLASS}\s*(?:<[^<>()\n]*>)?\s*[({]|\b${CLASS}(?:::|\.)(?:dispatch\w*|publish|create|of|builder|newBuilder|perform_later|perform_async)\s*\(|(?:publish\w*|emit|dispatch|send|raise|handle|execute)\(\s*${CLASS}\(`, 'g')
@@ -194,7 +218,7 @@ const WRAPS = new RegExp(String.raw`\bnew\s+\w+(?:Event|Command|Query|Message|No
 const HANDED = /\b(?:[sS]end|[pP]ublish|dispatch|execute|emit)(?:Async|Sync|Event)?\(\s*\$?(\w+)\s*[,)]/g
 const typeOf = (text, name, end) => [...text.slice(Math.max(0, end - 4000), end).matchAll(new RegExp(String.raw`\b${CLASS}\??\s+[$@]?${name}\b|\b${name}\??\s*:\s*${CLASS}`, 'g'))].at(-1)?.slice(1).find(Boolean)
 // What a browser, Node or a library sends by itself.
-const THEIRS = /^(uncaughtException\w*|unhandledRejection|rejectionHandled|DOMContentLoaded|before\w+|aria-\w+|data-\w+|utf-?8|page(show|hide)|app\.(use|get)|SIG\w+)$|\.(js|ts|css|json|html|png|svg|md|txt|ya?ml)$|^https?:/
+const THEIRS = /^(uncaughtException\w*|unhandledRejection|rejectionHandled|(DOM|webkit|moz|ms|MS)[A-Z]\w+|o(Transition|Animation)\w+|before\w+|aria-\w+|data-\w+|utf-?8|page(show|hide)|app\.(use|get)|SIG\w+)$|\.(js|ts|css|json|html|png|svg|md|txt|ya?ml)$|^https?:/
 
 export function messages(language, text, lines, out) {
   if (/\b[A-Z]\w*(?:Event|Command|Query|Message|Notification|Job|Request|Mail)(?:V\d+)?\b/.test(text)) {
@@ -209,13 +233,13 @@ export function messages(language, text, lines, out) {
     }
   }
   if (/@\w+\(\s*\{|\bqueue\w*\(/i.test(text)) each(text, lines, LISTED, ([, mark, name], line) => out.offer(line, mark ? 'take' : 'send', name))
-  if (/\b(emit|publish|Publish|produce|enqueue|Queue|broadcast|send)/.test(text)) {
+  if (/\b(emit|publish|Publish|produce|enqueue|Queue|broadcast|send|new\s+(Custom)?Event\b)/.test(text)) {
     each(text, lines, SENDS, (m, line) => {
-      const name = m[1] ?? m[2] ?? m[3]
+      const name = m[1] ?? m[2] ?? m[3] ?? m[4]
       if (!THEIRS.test(name)) out.offer(line, 'send', name)
     })
   }
-  if (/\.(on|once|addListener|subscribe|Subscribe|consume|listen|process)\(|\bWorker|@\w+(Event|Message|Pattern|Processor|Listener|Queue)/.test(text)) {
+  if (/\.(on|once|addListener|subscribe|Subscribe|consume|listen|process)\(|\baddEventListener\(|\bWorker|@\w+(Event|Message|Pattern|Processor|Listener|Queue)/.test(text)) {
     each(text, lines, TAKES, (m, line) => {
       const name = m[1] ?? m[2] ?? m[3] ?? m[4]
       if (!THEIRS.test(name)) out.offer(line, 'take', name)

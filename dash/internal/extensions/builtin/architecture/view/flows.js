@@ -167,7 +167,7 @@ export class Flows {
     const own = one.of && one.name.startsWith(`${one.of}.`) ? one.name.slice(one.of.length + 1) : one.name
     const name = i === 0 && one.name === studio.openFlow.title ? file : own
     // A method is found by its class. A file that is called as what is in it says nothing more.
-    const home = own === one.name ? (baseOf(one.path).split('.')[0] === own ? '' : file) : one.of
+    const home = own !== one.name ? one.of : baseOf(one.path).split('.')[0] === own || own.endsWith(baseOf(one.path)) ? '' : file
     const words = dataWords(one.data)
     const was = studio.wasOf(one.to)
     const systems = [...new Set([...one.data.flatMap(({ system }) => system ?? [])])]

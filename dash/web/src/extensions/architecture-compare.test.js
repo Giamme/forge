@@ -41,6 +41,12 @@ describe('links', () => {
     expect(said(compare({ 'core/price.ts': 'export const price = 1' }))).toEqual(['core no longer uses store'])
     expect(said(compare({ 'web/parts/card.ts': "import type { Read } from '../../store/read'\nexport const card = 1" }))).toEqual(['web now uses store, for its types only'])
   })
+  it('say by what they are made where no import makes them', () => {
+    const files = { 'tools/find.py': 'import os', 'bin/run.sh': 'echo 1', 'app/models/order.rb': 'class Order\nend', 'app/services/pay.rb': 'class Pay\nend' }
+    expect(said(compare({ 'tools/find.py': "import os\nos.system('bin/run.sh')" }, { files }))).toEqual(['tools now uses bin, by its name in a text'])
+    // Rails needs no word of an import: the name of the class is one.
+    expect(said(compare({ 'app/services/pay.rb': 'class Pay\n  def call = Order.create\nend' }, { files })).filter((one) => /uses/.test(one))).toEqual(['services now uses models'])
+  })
   it('of a folder that only holds others are told by the one it is about', () => {
     const files = { 'apps/web/cart.ts': '', 'apps/admin/list.ts': '', 'services/api/main.ts': '', 'services/mail/send.ts': '', 'core/tax.ts': '' }
     const one = compare({ 'apps/web/cart.ts': "import '../../services/mail/send'" }, { files })
@@ -51,6 +57,25 @@ describe('links', () => {
   it('over an address say so', () => {
     const files = { ...SHOP, 'store/routes.ts': "router.get('/orders', list)" }
     expect(said(compare({ 'web/pages/cart.ts': "import { price } from '../../core/price'\nfetch('/orders')" }, { files }))).toEqual(['web now uses store, over its addresses'])
+  })
+  it('without an import are no news where nobody touched their ends', () => {
+    // A second file that answers alike leaves it open which is meant, and what very many take is no message any more.
+    const cart = "import { price } from '../../core/price'\nfetch('/orders')"
+    const files = { ...SHOP, 'web/pages/cart.ts': cart, 'store/routes.ts': "router.get('/orders', list)" }
+    const second = compare({ 'core/routes.ts': "router.get('/orders', list)" }, { files })
+    expect([second.links.filter(({ from, to }) => from === 'web/pages/cart.ts' && to.endsWith('routes.ts')), said(second).filter((one) => /uses/.test(one))]).toEqual([[], []])
+    // Seen from the other end of time the call leads somewhere again, and that is none either.
+    const first = compare({ 'core/routes.ts': null }, { files: { ...files, 'core/routes.ts': "router.get('/orders', list)" } })
+    expect(said(first).filter((one) => /uses/.test(one))).toEqual([])
+    expect(first.links.find(({ from, to }) => from === 'web/pages/cart.ts' && to === 'store/routes.ts')).toMatchObject({ was: '', before: [{ line: 2 }], after: [{ line: 2 }] })
+    // Where the call is answered by another file now, one is gone and the other is new.
+    expect(said(compare({ 'core/routes.ts': "router.get('/orders', list)", 'store/routes.ts': 'export const none = 1' }, { files })).filter((one) => /uses/.test(one))).toEqual(['web no longer uses store, over its addresses'])
+
+    const taker = "window.addEventListener('cart:changed', () => {})"
+    const many = { ...SHOP, 'web/pages/cart.ts': "window.dispatchEvent(new CustomEvent('cart:changed'))", ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`parts/p${i}/on.ts`, taker])) }
+    expect(compare({}, { files: many }).links.filter(({ kind }) => kind === 'sent')).toHaveLength(12)
+    expect(said(compare({ 'parts/p12/on.ts': taker }, { files: many })).filter((one) => /uses/.test(one))).toEqual([])
+    expect(said(compare({ 'parts/p11/on.ts': null }, { files: { ...many, 'parts/p12/on.ts': taker } })).filter((one) => /uses/.test(one))).toEqual([])
   })
 })
 
@@ -143,6 +168,21 @@ describe('the rest', () => {
     const atlas = compare({ 'package.json': '{ "name": "shop", "dependencies": { "react": "19.0.0", "stripe": "17" } }', 'store/write.ts': "import Stripe from 'stripe'\nrouter.post('/pay', pay)\nexport const pays = pgTable('pays', {})\nprocess.env.STRIPE_KEY" }, { files })
     expect(said(atlas)).toEqual(['Talks to Stripe now, from write.ts', 'Answers 1 new address: POST /pay', 'Stores 1 new table: pays', '1 package in another version: react 19.0.0', '1 new package: stripe', '1 package less: left-pad', 'Reads 1 new setting: STRIPE_KEY'])
     expect(headline(atlas)).toBe('1 new system')
+  })
+  it('holds the packages of each manifest against what it asked for itself', () => {
+    const pack = (react, more = '') => `{ "name": "x", "dependencies": { "react": "${react}"${more} } }`
+    const files = { ...SHOP, 'web/package.json': pack('19.0.0'), 'core/package.json': pack('17.0.2'), 'package.json': pack('18.1.0') }
+    const news = (change, some = files) => said(compare(change, { files: some })).filter((one) => /package/.test(one))
+    // The same manifests, read in another order.
+    expect(news({}, files)).toEqual([])
+    expect(said(new Atlas({ before: readProject(files), after: readProject(Object.fromEntries(Object.entries(files).reverse())), moved: new Map(), name: 'shop', book: tidy() }))).toEqual([])
+    expect(news({ 'core/package.json': pack('18.3.0') })).toEqual(['1 package in another version: react 18.3.0'])
+    expect(changesOf(compare({ 'core/package.json': pack('18.3.0') }, { files }))[0].packages).toEqual([{ name: 'react', kind: 'npm', path: 'core/package.json', version: '18.3.0', was: '17.0.2' }])
+    // One manifest more that asks for a version of its own changes nothing for the others.
+    expect(news({ 'mail/package.json': pack('16.0.0') })).toEqual([])
+    // The only one there was stands elsewhere now.
+    const only = { ...SHOP, 'web/package.json': pack('18.1.0') }
+    expect([news({ 'web/package.json': null, 'package.json': pack('18.2.0') }, only), news({ 'web/package.json': null, 'package.json': pack('19.0.0') }, only)]).toEqual([[], ['1 package in another version: react 19.0.0']])
   })
   it('tells a file that grew much, or shrank', () => {
     const lines = (n) => 'x\n'.repeat(n)

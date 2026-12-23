@@ -75,14 +75,7 @@ export function comesTo(target, how = {}) {
 // A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1, meanwhile = null, button = 'left') {
   for (let again = 0; again < 3; again++) {
-    const come = comesTo(target)
-    const on = await until(async () => {
-      await come()
-      if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
-      await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
-      return false
-    }, 16)
-    if (!on) throw new Error(`the pointer never came to ${target}`)
+    await isOver(page, target)
     const ears = await target.evaluateHandle((el) => {
       const heard = { presses: 0 }
       el.ownerDocument.addEventListener('pointerdown', () => heard.presses++, { capture: true })
@@ -97,6 +90,26 @@ export async function pressOn(page, target, times = 1, meanwhile = null, button 
     if (!ears || (await Promise.race([ears.evaluate((heard) => heard.presses).catch(() => times), new Promise((done) => setTimeout(done, 1000, times))]))) return
     console.log(`  note: the browser lost a press on ${target}: pressed again`)
   }
+}
+
+async function isOver(page, target, how) {
+  const come = comesTo(target, how)
+  const on = await until(async () => {
+    await come()
+    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
+    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+    return false
+  }, 16)
+  if (!on) throw new Error(`the pointer never came to ${target}`)
+}
+
+// pasteOn presses Paste in the app's menu over an extension's page. The app takes it from a pointer that went some way
+// over the menu, so that no page has it under the second press of a double click. Just after the menu opened the browser
+// gives what the pointer does to the page below (Windows CI): it goes its way once the menu has it.
+export async function pasteOn(page, item) {
+  await isOver(page, item, { position: { x: 4, y: 4 } })
+  await item.hover({ position: { x: 16, y: 8 } })
+  await pressOn(page, item)
 }
 
 // onScreen waits until Chrome has an extension's page that has just opened on the screen: with the pointer in its

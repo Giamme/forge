@@ -1,6 +1,7 @@
 // resolve.js: where an import leads: to a file or a folder of the project, to a package outside it, or nowhere the
 // scan can see. Each language has its own way to name a file; what a project's manifests say comes first, then the
 // places where such projects keep their code.
+import { shown } from './drawn.js'
 import { packageOf } from './outside.js'
 import { isTest, isTheirs, languageOf } from './languages.js'
 
@@ -39,7 +40,7 @@ const NOTHING = { nothing: true } // it comes with the language, or says nothing
 const LOST = { lost: true }
 const NONE = {} // no manifest asks for anything
 const to = (...paths) => ({ to: [...new Set(paths)] })
-const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', scala: 'java', groovy: 'java', razor: 'cs', cpp: 'c', objc: 'c' }
+const FAMILY = { ts: 'js', vue: 'js', svelte: 'js', astro: 'js', kt: 'java', scala: 'java', groovy: 'java', razor: 'cs', cpp: 'c', objc: 'c', erb: 'rb', haml: 'rb', slim: 'rb', blade: 'php', heex: 'ex' }
 
 // missing is what an import that names a file leads to when the file is not there: what a program writes while the
 // project is built is not lost, git only does not hold it.
@@ -106,17 +107,38 @@ export class Finder {
   first(paths) {
     return paths.find((path) => path !== null && this.paths.has(path)) ?? null
   }
+  join(folder, path) {
+    return join(folder, path)
+  }
 
   find(from, use) {
     const language = languageOf(from)
     const [, spec, kind = ''] = use
-    if (kind === 'name') return this.named(from, spec)
+    if (kind === 'name') return language === 'rb' && /^[A-Z:][\w:]*$/.test(spec) ? WAYS.rb.call(this, from, spec, [0, spec, 'const']) : this.named(from, spec)
+    if (kind === 'view') {
+      const files = shown(this, from, spec, near)
+      return files.length ? to(...files) : NOTHING
+    }
+    if (kind === 'by') {
+      const found = this.ending(language === 'php' ? `${spec.replace(/^App\\Http\\/, '').replaceAll('\\', '/')}.php` : `app/controllers/${spec}_controller.rb`, from)
+      return found ? to(found) : NOTHING
+    }
     const said = this.alias(spec)
     if (said) {
       const found = this.script(said) ?? this.first([said, `${said}.py`, `${said}/__init__.py`]) ?? (this.folders.has(said) ? said : null)
       if (found) return to(found)
     }
-    return (WAYS[FAMILY[language] ?? language] ?? WAYS.path).call(this, from, spec, use)
+    const found = (WAYS[FAMILY[language] ?? language] ?? WAYS.path).call(this, from, spec, use)
+    return found.lost ? (this.mounted(from, spec) ?? found) : found
+  }
+  // mounted is what stands in a folder that a program puts beside the file while it runs, under a name that begins with
+  // ~: '../~kit/html.js' is html.js in the folder kit, the nearest one. Where the project has none it is not lost either:
+  // it comes with the program, as the kit of Forge does with every extension.
+  mounted(from, spec) {
+    const [, name, rest] = /^(?:\.{1,2}\/)+~([\w-]+)\/([^?#]+)/.exec(spec) ?? []
+    if (!name) return null
+    const found = this.ending(`${name}/${rest}`, from)
+    return found ? to(found) : NOTHING
   }
 
   alias(spec) {
@@ -129,7 +151,7 @@ export class Finder {
   named(from, spec) {
     const path = spec.replace(/^.*[$}{)]\w*\//, '').replace(/^(\.{0,2}\/)+/, '')
     // A name such as main.py stands in many folders and says little: only one that few files can have is looked for.
-    const found = this.first([join(dirOf(from), spec.replace(/^\//, '')), path]) ?? (path.endsWith('.html') ? this.ending(`templates/${path}`, from) : /\/|\w[-_]\w/.test(path) ? this.ending(path, from) : null)
+    const found = this.first([join(dirOf(from), spec.replace(/^\//, '')), path]) ?? (/\/|\w[-_]\w/.test(path) ? this.ending(path, from) : null)
     return found && found !== from ? to(found) : NOTHING
   }
 
@@ -258,6 +280,23 @@ export class Finder {
       return { names, spaces }
     })
   }
+  // constant is the file of a class or module of Ruby by its name, as it is said within some others: Ruby looks in each
+  // of those around it, from the inside out. The file itself is an answer too.
+  constant(from, name, around) {
+    const { paths, defined, tests } = this.once('ruby', () => rubiesOf(this.paths, this.facts))
+    const test = isTest(from)
+    const steps = squeezed(name).split('/')
+    for (let n = name.startsWith('::') ? 0 : around.length; n >= 0; n--) {
+      const over = around.slice(0, n).map((one) => `${squeezed(one)}/`).join('')
+      // A constant in it, Limits::MAX, stands in the file of Limits.
+      for (let m = steps.length; m > 0; m--) {
+        const key = over + steps.slice(0, m).join('/')
+        const found = paths.get(key) ?? defined.get(key) ?? (test ? tests.get(key) : null)
+        if (found) return found.has(from) ? from : this.nearest(found, from)
+      }
+    }
+    return null
+  }
   // words are the types of the project a file names with no import to say where they are, as C# and Swift do:
   // [{line, name, to}].
   words(from) {
@@ -283,6 +322,30 @@ export class Finder {
     for (const path of paths) count.set(dirOf(path), (count.get(dirOf(path)) ?? 0) + 1)
     return [...count].sort((a, b) => b[1] - a[1] || near(`${b[0]}/x`, from) - near(`${a[0]}/x`, from))[0][0]
   }
+}
+
+// ---- the names of Ruby
+
+// Rails finds Billing::Invoice in billing/invoice.rb of any folder under app, or in lib, and what the project calls one
+// word, ActivityPub in activitypub/, it says in a setting: so names and paths are held against each other with nothing
+// between their words.
+const squeezed = (name) => name.replace(/^::/, '').replaceAll('::', '/').replaceAll('_', '').toLowerCase()
+const LOADED = /(?<=^|\/)(?:app\/[^/]+(?:\/concerns)?|lib)\//g
+// What a project adds to a class of Ruby or of a library is not where that class is.
+const PATCHES = /(^|\/)(core_ext|ext|extensions|monkey_?patch(es)?|patches|refinements|initializers)\//
+const GIVEN = /^(?:object|kernel|module|class|string|symbol|array|hash|integer|float|numeric|range|regexp|time|date|datetime|struct|set|io|file|dir|proc|method|nilclass|trueclass|falseclass|exception|standarderror|comparable|enumerable|enumerator|math|process|thread|random|json|yaml|uri|net|openssl|logger|active(?:record|support|model|job|storage)|action(?:controller|view|mailer|dispatch|cable|text|mailbox)|rails|rack|rspec|minitest|capybara|sidekiq|redis|devise|faraday|nokogiri|arel|mail)(?:\/|$)/
+// rubiesOf maps the names of the classes and modules to their files: paths by where Rails looks for them, defined by what
+// the files say, and tests by what those of the tests do, which nobody else has.
+function rubiesOf(all, facts) {
+  const [paths, defined, tests] = [new Map(), new Map(), new Map()]
+  const add = (map, name, path) => map.get(name)?.add(path) ?? map.set(name, new Set([path]))
+  // Of a large project not every file is read, but all have a name.
+  for (const path of all) if (path.endsWith('.rb')) for (const { index, 0: root } of path.matchAll(LOADED)) add(paths, squeezed(path.slice(index + root.length, -3)), path)
+  for (const [path, { says }] of facts) {
+    if (languageOf(path) !== 'rb') continue
+    if (!PATCHES.test(path)) for (const name of says.map(squeezed)) if (!GIVEN.test(name)) add(isTest(path) ? tests : defined, name, path)
+  }
+  return { paths, defined, tests }
 }
 
 // ---- where a type stands that a file only names; each answers how to look one up from a file, as a set of files
@@ -356,6 +419,18 @@ const NAMES = {
       // A type outside of any namespace, and a page, which has the name of its file.
       return names.get(name) ?? (languageOf(from) === 'razor' ? pages.get(name) : undefined)
     }
+  },
+  // A page of Rails calls the helpers of the project, and what its controllers say is one: the only names of Ruby among
+  // those a file gives that begin small.
+  rb() {
+    const all = this.once('helpers', () => {
+      const map = new Map()
+      for (const [path, said] of this.facts) {
+        if (languageOf(path) === 'rb') for (const [, name] of said.names) if (/^[a-z_]/.test(name)) map.get(name)?.add(path) ?? map.set(name, new Set([path]))
+      }
+      return map
+    })
+    return (word) => all.get(word)
   },
   // A C file calls the functions of any other it is linked with.
   c() {
@@ -570,12 +645,10 @@ const WAYS = {
 
   rb(from, spec, [, , kind]) {
     if (kind === 'const') {
-      // Rails finds Billing::Invoice in billing/invoice.rb of any folder under app, or in lib.
-      const path = spec.split('::').map((name) => name.replace(/([a-z\d])([A-Z])|([A-Z]+)([A-Z][a-z])/g, (_, a, b, c, d) => (a ? `${a}_${b}` : `${c}_${d}`)).toLowerCase())
-      for (let n = path.length; n > 0; n--) {
-        const want = `${path.slice(0, n).join('/')}.rb`
-        const found = this.ending(want, from, (one) => /(^|\/)(app\/[^/]+(\/concerns)?|lib|packs\/[^/]+\/app\/[^/]+)\/$/.test(one.slice(0, -want.length)))
-        if (found) return to(found)
+      const around = spec.split(' ')
+      for (const name of around.pop().split('|')) {
+        const found = this.constant(from, name, around)
+        if (found) return found === from ? NOTHING : to(found)
       }
       return NOTHING
     }
@@ -684,6 +757,9 @@ const WAYS = {
 
 const PAUSE = 4_000 // files, after which others may have their turn
 
+// spokenOf is how a class of Ruby is called where it is used, [Order::Line]; undefined where one word says it, :lines.
+const spokenOf = (spec) => /(?:^|[\s:])([A-Z][\w:]*)$/.exec(spec)?.slice(1)
+
 // linksOf leads every use of every file somewhere, in steps between which one can do something else. In the end it has
 //   links: [{from, to, at: [[line, kind, names]]}]   one for each pair, to a file or a folder
 //   outside: Map(name -> {kind, name, at: [[path, line, kind]]})
@@ -702,16 +778,19 @@ export function* linksOf(finder, files) {
   for (const [i, from] of files.entries()) {
     if (i && i % PAUSE === 0) yield
     for (const use of finder.facts.get(from)?.uses ?? []) {
-      const [line, spec, kind = '', names] = use
+      const [line, spec, said = '', names] = use
       const found = finder.find(from, use)
       for (const path of found.to ?? []) {
-        const said = found.by?.(path) ?? names
-        link(from, path, said?.length ? [line, kind, said] : [line, kind])
+        // What Ruby finds by its name runs like what it requires, and so does what answers an address, and a page that is
+        // shown; the files of one folder are at home with each other.
+        const kind = said === 'view' || said === 'by' ? '' : said !== 'const' ? said : dirOf(path) === dirOf(from) ? 'near' : ''
+        const some = found.by?.(path) ?? names ?? (said === 'const' ? spokenOf(spec) : undefined)
+        link(from, path, some?.length ? [line, kind, some] : [line, kind])
       }
       if (found.out) {
         const id = `${found.out.kind}:${found.out.name}`
         if (!outside.has(id)) outside.set(id, { ...found.out, at: [] })
-        outside.get(id).at.push([from, line, kind])
+        outside.get(id).at.push([from, line, said === 'const' ? '' : said])
       }
       if (found.lost) lost.push([from, line, spec])
     }

@@ -25,7 +25,7 @@ const LINES = [
   { line: 'M2 7h40', dash: '6 4', title: 'Calls one of its addresses' },
   { line: 'M2 7h40', dash: '7 3 1.5 3', title: 'Sends it a message, or puts a job in its queue' },
   { line: 'M2 7h40', dash: '2 4', title: 'Somebody wrote it on the map: no code shows it' },
-  { line: 'M2 7h40', thin: true, title: 'Uses only its types: nothing of it runs' },
+  { line: 'M2 7h40', thin: true, title: 'Uses only its types, or knows it by a name in a text' },
   { line: 'M2 7h40', tone: 'back', title: 'Leads back up, against the order: often part of a circle' },
   { line: 'M2 7h40', tone: 'new', title: 'New, in a comparison' },
   { line: 'M2 7h40', tone: 'gone', dash: '5 4', title: 'Gone, in a comparison' },

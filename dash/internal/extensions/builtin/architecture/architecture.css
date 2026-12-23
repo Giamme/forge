@@ -18,9 +18,6 @@
   gap: 6px;
   align-items: center;
 }
-.keys.end {
-  justify-content: flex-end;
-}
 .keys.middle {
   justify-content: center;
 }
@@ -281,13 +278,21 @@ kbd {
   bottom: calc(14px + var(--under));
   left: calc(50% + (var(--over-left, 0px) - var(--over-right, 0px)) / 2);
   z-index: 3;
+  width: max-content;
+  max-width: calc(var(--room) - 16px);
   transform: translateX(-50%);
 }
+/* Where not even the tools have room they go by like a row of tabs, and none is cut off for good. */
 #float > .fd-float {
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 4px;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+#float > .fd-float > * {
+  flex: none;
 }
 #float .threed {
   font: 600 11.5px / normal var(--fd-font-sans);
@@ -301,10 +306,10 @@ kbd {
 }
 #legend {
   position: absolute;
-  bottom: calc(14px + var(--under));
+  bottom: calc(var(--foot) + var(--under));
   left: calc(12px + var(--over-left, 0px));
   z-index: 2;
-  max-width: calc(50% - 196px); /* half of the tools beside it, and the gaps */
+  max-width: max(var(--room) / 2 - var(--tools), min(var(--room) - 24px, var(--narrow)));
   pointer-events: none;
 }
 #legend > ul {
@@ -354,10 +359,10 @@ kbd {
 #small {
   position: absolute;
   right: calc(12px + var(--over-right, 0px));
-  bottom: calc(14px + var(--under));
+  bottom: calc(var(--foot) + var(--under));
   z-index: 3;
-  width: 148px;
-  height: 98px;
+  width: clamp(116px, var(--narrow) * -1, 148px);
+  height: clamp(78px, var(--narrow) * -1, 98px);
   border: 1px solid var(--fd-rule-2);
   border-radius: var(--fd-radius-small);
   background: var(--fd-module);
@@ -394,24 +399,18 @@ kbd {
   color: var(--fd-muted);
   font-size: 11.5px;
 }
-/* In 3D there are two keys more beside it. */
-:where(#middle:has(.threed[aria-pressed="true"])) #legend {
-  max-width: calc(50% - 226px);
-}
-/* On a narrow page the foot of the map is for the tools. */
+/* Where the map has little room its foot is for the tools, and what explains the map stands above them. A pane that lies
+   over the map takes some of that room, which a container query does not know. So these lengths jump by themselves:
+   --narrow is far above every length where fewer than 760 px are left, and far below none where there are more. */
 #middle {
   container-type: inline-size;
+  --room: calc(100cqw - var(--over-left, 0px) - var(--over-right, 0px));
+  --narrow: calc((760px - var(--room)) * 999);
+  --foot: clamp(14px, var(--narrow), 60px);
+  --tools: 196px; /* half of the tools, and the gaps beside them */
 }
-@container (max-width: 760px) {
-  #legend {
-    bottom: calc(60px + var(--under));
-    max-width: calc(100% - 24px);
-  }
-  #small {
-    bottom: calc(60px + var(--under));
-    width: 116px;
-    height: 78px;
-  }
+#middle:has(.threed[aria-pressed="true"]) {
+  --tools: 226px; /* in 3D there are two keys more */
 }
 
 /* ---- how it grew: every stop of the project's life, at the foot of the map */
@@ -422,7 +421,7 @@ kbd {
   left: 0;
   z-index: 4;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) 178px auto;
+  grid-template-columns: auto minmax(0, 1fr) clamp(0px, (var(--room) - 620px) * 999, 178px) auto;
   gap: 14px;
   align-items: center;
   height: var(--film);
@@ -520,6 +519,7 @@ kbd {
   gap: 3px 8px;
   align-items: baseline;
   margin: 0;
+  overflow: hidden; /* with little room it has no width at all */
   color: var(--fd-ink-2);
   font: 12px / 1.4 var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
@@ -548,14 +548,6 @@ kbd {
 #film > .ends {
   display: flex;
   gap: 2px;
-}
-@container (max-width: 620px) {
-  #film {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
-  #film > .when {
-    display: none;
-  }
 }
 
 /* ---- the code under the map */
@@ -1504,9 +1496,10 @@ button.line:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The class gives way to the function's name, down to its first letters: so a short name is never cut. */
 .way .what > small {
-  flex: 1 30 auto;
-  min-width: 0;
+  flex: 1 9999 auto;
+  min-width: 5em;
   margin: 0;
   overflow: hidden;
   text-align: right;

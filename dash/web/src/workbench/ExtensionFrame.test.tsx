@@ -546,14 +546,19 @@ describe('an extension’s bridge', () => {
     expect(statusItems()).toEqual([])
   })
 
-  it('writes what it has begun after its panel is closed, out of sight, and goes when it is done', async () => {
+  // onDock is a dock with its panel. jsdom has no moveBefore, and moves a frame with a new page: the port is what the tests
+  // of a page that is left are about.
+  const onDock = () => {
     const { api: dock, unmount } = mountWorkbench()
     onTestFinished(unmount)
-    // jsdom has no moveBefore, and moves a frame with a new page: the port is what this is about.
     const proto = Element.prototype as unknown as Record<string, unknown>
     proto.moveBefore = Element.prototype.insertBefore
     onTestFinished(() => void delete proto.moveBefore)
-    const { api } = dock.addPanel({ id: 'ext.github.prs', component: 'extension', renderer: 'always' })
+    return { dock, api: dock.addPanel({ id: 'ext.github.prs', component: 'extension', renderer: 'always' }).api }
+  }
+
+  it('writes what it has begun after its panel is closed, out of sight, and goes when it is done', async () => {
+    const { dock, api } = onDock()
     let written: (answer: unknown) => void = () => {}
     const h = await renderFrame(api, { 'POST /app/extensions/call': () => new Promise((done) => (written = done)) }, dock)
     const { port, heard } = connect()
@@ -577,6 +582,21 @@ describe('an extension’s bridge', () => {
     expect([frame.isConnected, screen.queryByTitle('Pull requests, GitHub')]).toEqual([true, null])
     port.postMessage({ jsonrpc: '2.0', method: 'left', params: { more: false } })
     await vi.waitFor(() => expect(frame.isConnected).toBe(false))
+    port.close()
+  })
+
+  it('ends with its panel when its extension is turned off, whatever it has to write', async () => {
+    const { dock, api } = onDock()
+    await renderFrame(api, {}, dock)
+    const { call, port, heard } = connect()
+    await call('panel.set', { dirty: true })
+    const frame = screen.getByTitle('Pull requests, GitHub')
+    act(() => {
+      syncPanels([extension({ state: 'off' })])
+      api.close()
+    })
+    expect(frame.isConnected).toBe(false)
+    expect(heard.some((m) => m.method === 'page.left')).toBe(false)
     port.close()
   })
 

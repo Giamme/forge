@@ -1027,13 +1027,14 @@ try {
     await page.keyboard.press('Escape')
   }
 
-  // Frames by keyboard: each has a title; Tab from its panel's tab goes into it, Shift+Tab out again,
+  // Frames by keyboard: each has a title, but for those where neither a person nor the keyboard comes (inert), such as a
+  // page that was left and still writes (last-moment.ts); Tab from its panel's tab goes into it, Shift+Tab out again,
   // and the app's Alt+Shift+arrow goes out of it: to the sidebar, past the last panel on the left, and from
   // there back to its panel's tab.
   const untitled = await page.evaluate(() =>
     [...document.querySelectorAll('iframe')]
-      .filter((f) => !(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1))
-      .map((f) => f.outerHTML.slice(0, 120)),
+      .filter((f) => !f.closest('[inert]') && (!(f.getAttribute('title') ?? '').trim() || (f.getAttribute('aria-hidden') !== null && f.tabIndex !== -1)))
+      .map((f) => f.outerHTML.slice(0, 240)),
   )
   if (untitled.length) fail(`frames without a title, or hidden but reachable: ${untitled.join('; ')}`)
   else step('every frame has a title, and a hidden one is out of the Tab order')
