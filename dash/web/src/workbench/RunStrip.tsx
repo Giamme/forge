@@ -12,6 +12,7 @@ import { useChain } from '@/lib/chain'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns, useSteady } from '@/lib/live'
+import { findTask } from '@/lib/parts'
 import { runAge, runTitle } from '@/lib/runview'
 import { STAGE_TITLES, STAGES, stageOf, type StageOf } from '@/lib/stage'
 import { mayWork, RUN_STATES, runState } from '@/lib/status'
@@ -41,6 +42,14 @@ export function RunStrip({ runKey: picked }: { runKey: string }) {
   useEffect(() => {
     if (gone) commands.runGone(runKey)
   }, [gone, commands, runKey])
+  // The plan of a task that was split belongs on the page of its run, once that has its tasks.
+  const parent = detail?.parent
+  const above = useRun(parent?.key).value
+  const whole = parent && above && findTask(above, parent.task)?.decomposition?.tasks ? parent : null
+  const [wholeRun, wholeTask] = [whole?.key, whole?.task]
+  useEffect(() => {
+    if (wholeRun && wholeTask) commands.openWhole(wholeRun, wholeTask)
+  }, [wholeRun, wholeTask, commands])
   const summary: RunSummary | undefined = listed ?? (detail ? { ...detail, final_review: detail.final_review?.published ? detail.final_review.verdict : null } : undefined)
   const { before } = useChain(summary)
   const now = useNow(30_000)

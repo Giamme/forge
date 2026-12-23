@@ -1,5 +1,6 @@
 // The stage of a run (Z12) from its state alone.
 import { describe, expect, it } from 'vitest'
+import { partsIn } from '@/test/runs'
 import { stageOf } from './stage'
 
 const run = (over: Partial<Parameters<typeof stageOf>[0]> = {}): Parameters<typeof stageOf>[0] => ({
@@ -33,6 +34,17 @@ describe('stageOf', () => {
     expect(stageOf(run({ task_count: 3, counts: { MERGED: 1, NEEDS_INPUT: 1, RUNNING: 1 } })).alert).toBe(false)
     expect(stageOf(run({ task_count: 3, counts: { MERGED: 2, NEEDS_INPUT: 1 } })).alert).toBe(true)
     expect(stageOf(run({ task_count: 3, counts: { MERGED: 2, FAIL: 1 } }))).toEqual({ stage: 'work', note: '2/3', alert: true })
+  })
+
+  it('is an alert when a part of a task broke, or asks with nothing at work beside it', () => {
+    const split = (parts: Record<string, string>, over = {}) => {
+      const task_statuses = [{ id: 'cart', status: 'BLOCKED', difficulty: null, title: 'cart', accepted: false }]
+      return stageOf(run({ task_count: 3, counts: { MERGED: 2, BLOCKED: 1 }, task_statuses, decomposition: partsIn(parts), ...over }))
+    }
+    expect(split({ 'cart/cart-code': 'FAIL' })).toEqual({ stage: 'work', note: '2/3', alert: true })
+    expect(split({ 'cart/cart-code': 'NEEDS_INPUT' }).alert).toBe(true)
+    expect(split({ 'cart/cart-code': 'NEEDS_INPUT' }, { counts: { MERGED: 1, BLOCKED: 1, RUNNING: 1 } }).alert).toBe(false)
+    expect(split({ 'cart/cart-code': 'MERGED', 'cart/cart-tests': 'PENDING' }).alert).toBe(false)
   })
 
   it('counts the tasks it is told of when task_count is behind', () => {

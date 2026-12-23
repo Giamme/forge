@@ -73,20 +73,24 @@ describe('Task', () => {
     expect(h.store.history.current().path).toEqual(['runs', 'k1', 'changes'])
   })
 
-  it('offers no changes of a task whose one try changed nothing', async () => {
+  it('offers the changes of a task once a reviewer had them', async () => {
     const empty = (attempts: number) =>
       task({
         id: 'tests',
         status: 'FAIL',
         attempts_total: attempts,
         stopped: { why: 'empty', said: null },
-        trail: Array.from({ length: attempts }, (_, i) => ({ attempt: i + 1, dwarf: 'sonnet:high', verdict: null, findings: null, worst: null, reason: i ? 'retry' : 'first', executions: [] })),
+        trail: Array.from({ length: attempts }, (_, i) => ({ attempt: i + 1, dwarf: 'sonnet:high', verdict: i + 1 < attempts ? 'FAIL' : null, findings: null, worst: null, reason: i ? 'retry' : 'first', executions: [] })),
       })
     const { h } = await panel('tests', controlsAnswer({ live: false }), with_(empty(1)))
     expect(await screen.findByText('It ended without changing anything. Its work may be in the code already.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
     h.send('run:k1', with_(empty(2)))
     expect(await screen.findByRole('button', { name: 'See its changes' })).toBeInTheDocument()
+    // One that was cut off before its review left its work where it was: forge keeps no copy of it.
+    h.send('run:k1', with_(task({ id: 'tests', status: 'INTERRUPTED', executions: [execution({ role: 'dwarf', exit_code: 143 })] })))
+    expect(await screen.findByText('It was cut off, and is taken up again when the run goes on.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'See its changes' })).toBeNull()
     // Taken as done, it has none either.
     h.send('run:k1', with_(task({ id: 'tests', status: 'MERGED', accepted: true, unchanged: true })))
     expect(await screen.findByText('It had nothing to change, and was taken as done.')).toBeInTheDocument()

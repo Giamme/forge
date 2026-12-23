@@ -40,12 +40,14 @@ import {
 } from '@/lib/conversation'
 import { diffURL, reviewLabel } from '@/lib/diff'
 import { useFollowEnd } from '@/lib/follow-end'
-import { cutOff, Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
+import { Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
-import { look, taskLook } from '@/lib/status'
+import { everyTask, findTask, homeOf } from '@/lib/parts'
+import { reviewLook, taskLook } from '@/lib/status'
+import { stepLook } from '@/lib/task-story'
 import { duration, useNow } from '@/lib/time'
-import { currentStep, sessionSteps, stepOption, stepWords, taskToRead } from '@/lib/transcript'
+import { currentStep, readFor, sessionSteps, stepOption, stepWords, taskToRead } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { useCommands, useConvoPick, usePickToDraw, useSelection } from '@/workbench/context'
 import type { ConvoPick, Picked } from '@/workbench/selection'
@@ -58,6 +60,7 @@ const enc = encodeURIComponent
 // ---- which step
 
 interface Target {
+  home: string // the key of the plan whose execution it is: the run's own, or that of a task that was split
   execution: string | null // null: the task has no dwarf or reviewer yet
   task: Task | null // null: a final review's reviewer
   step: Execution | null // its execution as the run lists it
@@ -70,8 +73,9 @@ interface Target {
 // why there is none.
 function targetOf(run: RunDetail, picked: Picked, pick: ConvoPick | null): Target | string {
   if (pick && pick.run === run.key && pick.task === picked.task) {
-    const task = pick.task ? (run.tasks.find((t) => t.id === pick.task) ?? null) : null
+    const task = findTask(run, pick.task) ?? null
     return {
+      home: task ? homeOf(run, task).run : run.key,
       execution: pick.execution,
       task,
       step: task?.executions.find((e) => e.id === pick.execution) ?? null,
@@ -79,11 +83,11 @@ function targetOf(run: RunDetail, picked: Picked, pick: ConvoPick | null): Targe
       steps: task ? sessionSteps(task) : [],
     }
   }
-  const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToRead(run)
-  if (!task) return picked.task ? `${picked.task} is not a task of this run: a subtask's conversations are in its own plan.` : 'No agent has worked on this run yet.'
+  const task = picked.task ? readFor(run, picked.task) : taskToRead(run)
+  if (!task) return picked.task ? `${picked.task} is not a task of this run.` : 'No agent has worked on this run yet.'
   const steps = sessionSteps(task)
   const step = currentStep(task, steps) ?? null
-  return { execution: step?.id ?? null, task, step, review: null, steps }
+  return { home: homeOf(run, task).run, execution: step?.id ?? null, task, step, review: null, steps }
 }
 
 export default function ConversationPanel() {
@@ -105,7 +109,7 @@ export default function ConversationPanel() {
       <Head run={run} target={target} onChoose={choose} onTask={(task) => selection.pickTask(task, run.key)} />
       {target.execution ? (
         <Conversation
-          key={target.execution}
+          key={`${target.home}:${target.execution}`}
           run={run}
           target={target}
           execution={target.execution}
@@ -119,13 +123,12 @@ export default function ConversationPanel() {
   )
 }
 
-function stepLamp(state: string | null | undefined, step: Execution | null, verdict: string | null | undefined): { state: LampState; word: string } {
-  if (state === 'running') return { state: 'amber', word: 'running' }
-  if (state === 'orphaned' || (step && cutOff(step))) return { state: 'hollow-amber', word: 'cut off' }
-  if (verdict) return verdict === 'PASS' ? { state: 'green', word: 'passed' } : { state: look(verdict).lamp, word: verdict }
-  if (step?.timed_out) return { state: 'red', word: 'timed out' }
-  if (step?.exit_code) return { state: 'red', word: `exit ${step.exit_code}` }
-  return { state: state ? 'green' : 'off', word: state ? 'done' : 'not started' }
+// targetLook is how what is read went: a step of a task, or a final review.
+function targetLook({ step, task, review }: Target): { state: LampState; label: string } {
+  if (step) return stepLook(step, task)
+  if (!review) return { state: 'off', label: 'not started' }
+  const { lamp, word } = reviewLook(review)
+  return { state: lamp, label: word }
 }
 
 const REVIEW = 'review ' // before a final review's name in the Task field: no task id holds a space
@@ -147,13 +150,12 @@ function Head({
   const now = useNow(running ? 1000 : 3_600_000)
   const started = step?.started ?? review?.started ?? null
   const time = step?.duration_s ?? review?.duration_s ?? (running && started ? now / 1000 - started : null)
-  const lamp = stepLamp(state, step, step?.verdict ?? review?.verdict)
-  const what = step ? stepOption(step) : review ? reviewLabel(review, now) : 'no step yet'
+  const what = step ? stepOption(step, task) : review ? reviewLabel(review, now) : 'no step yet'
   const model = step?.model?.spec ?? review?.spec ?? null
   const several = tasksToRead(run) > 1
   return (
     <Bar className="gap-x-2.5">
-      <Lamp state={lamp.state} label={lamp.word} />
+      <Lamp {...targetLook(target)} />
       <h2 className="sr-only">
         {task ? `${task.id}: ` : ''}
         {what}
@@ -168,7 +170,7 @@ function Head({
           {!target.steps.some((s) => s.id === target.execution) && <NativeSelectOption value={target.execution}>{target.execution}</NativeSelectOption>}
           {target.steps.map((s) => (
             <NativeSelectOption key={s.id} value={s.id}>
-              {stepOption(s)}
+              {stepOption(s, task)}
             </NativeSelectOption>
           ))}
         </NativeSelect>
@@ -182,7 +184,7 @@ function Head({
 }
 
 const readable = (run: RunDetail) => run.final_reviews.filter((review) => review.execution)
-const tasksToRead = (run: RunDetail) => run.tasks.length + readable(run).length
+const tasksToRead = (run: RunDetail) => everyTask(run.tasks).length + readable(run).length
 
 // TaskField goes to another task's conversation, or to a final reviewer's.
 function TaskField({ run, target, now, onTask, onReview }: { run: RunDetail; target: Target; now: number; onTask: (task: string) => void; onReview: (execution: string) => void }) {
@@ -200,7 +202,7 @@ function TaskField({ run, target, now, onTask, onReview }: { run: RunDetail; tar
       value={target.task?.id ?? (target.review ? REVIEW + target.review.name : '')}
       onChange={(event) => pick(event.target.value)}
     >
-      {run.tasks.map((task) => (
+      {everyTask(run.tasks).map((task) => (
         <NativeSelectOption key={task.id} value={task.id}>
           {task.id} · {taskLook(task).word}
         </NativeSelectOption>
@@ -239,7 +241,8 @@ function Conversation({
   const seen = useOnScreen(box)
   const known = target.step?.state ?? target.review?.state ?? null
   const running = known === 'running'
-  const path = `/api/runs/${enc(run.key)}/executions/${enc(execution)}/transcript`
+  const { home } = target
+  const path = `/api/runs/${enc(home)}/executions/${enc(execution)}/transcript`
   const live = useFollow(path, Transcript, running && seen ? POLL : null, known)
   const transcript = live.value
   const model = useMemo(() => (transcript ? convoModel(transcript) : null), [transcript])
@@ -250,7 +253,7 @@ function Conversation({
   const filtered = show !== 'all' || query.trim() !== ''
 
   // It follows its end only while the step runs.
-  const { follow, setFollow, log } = useFollowEnd(box, `conversation:${run.key}:${execution}`, shown, running)
+  const { follow, setFollow, log } = useFollowEnd(box, `conversation:${home}:${execution}`, shown, running)
 
   // Going to one event: the next error, or the one another panel opened the conversation at.
   const [spot, setSpot] = useState<Spot>({ index: -1, jump: 0 })
@@ -314,10 +317,10 @@ function Conversation({
   const taskID = target.task?.id ?? null
   const openDiff = useCallback(
     (file: string) => {
-      selection.pickDiff({ run: run.key, url: diffURL.execution(run.key, execution), file })
+      selection.pickDiff({ run: run.key, url: diffURL.execution(home, execution), file })
       commands.openPanel('diff')
     },
-    [selection, commands, run.key, execution],
+    [selection, commands, run.key, home, execution],
   )
 
   const empty = !transcript || transcript.events.length
@@ -390,7 +393,7 @@ function Conversation({
       <div
         ref={box}
         role="log"
-        aria-label={`Conversation of ${[taskID ?? 'the final review', target.step && stepWords(target.step).toLowerCase()].filter(Boolean).join(', ')}: / searches, E goes to the next error`}
+        aria-label={`Conversation of ${[taskID ?? 'the final review', target.step && stepWords(target.step, target.task).toLowerCase()].filter(Boolean).join(', ')}: / searches, E goes to the next error`}
         aria-busy={!transcript || undefined}
         tabIndex={0}
         data-scroll-key={execution}

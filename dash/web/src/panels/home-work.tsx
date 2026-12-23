@@ -5,6 +5,7 @@ import { Strip } from '@/components/forge/strip'
 import { Reading, Say } from '@/components/say'
 import { repoName, repoOf, type RunSummary, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
+import { workedOn } from '@/lib/parts'
 import { PLAN_LOOKS, planHref, planTitle, type Plan } from '@/lib/plans'
 import { runAge, runTag, runTitle } from '@/lib/runview'
 import { RUN_STATES, runState, stripOf } from '@/lib/status'
@@ -66,7 +67,7 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
   const live = useRun(detailed ? run.key : null)
   const state = runState(run)
   const tag = runTag(run)
-  const busy = (live.value?.tasks ?? []).filter((task) => task.now)
+  const busy = workedOn(live.value?.tasks ?? []).filter((task) => task.now)
   const more = busy.length - AGENTS
   return (
     <>

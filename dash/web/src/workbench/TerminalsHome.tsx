@@ -19,7 +19,7 @@ import { RUN_STATES, runState, stripOf } from '@/lib/status'
 import { namesOf } from '@/lib/terminal-names'
 import { SHELL_KEY, terminalLamp, turnSeconds, type TerminalList } from '@/lib/terminals'
 import { span, useNow } from '@/lib/time'
-import { atWork } from '@/lib/transcript'
+import { atWorkIn } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { listed } from '@/lib/words'
 import { harnessLamp, usePicked } from '@/panels/harness-logic'
@@ -292,7 +292,7 @@ function NothingAtWork({ store, view, run }: { store: WorkbenchStore; view: Term
   const summary = useRuns().value?.runs.find((r) => r.key === run)
   const detail = live.value
   const title = summary ? runTitle(summary) : detail ? runTitle(detail) : view.name
-  const busy = (detail?.tasks ?? []).filter(atWork).length
+  const busy = atWorkIn(detail?.tasks ?? []).length
   const ended = !!summary && endingOf(summary) !== null
   const hidden = view.hidden?.length ?? 0
   const [head, text] = !detail

@@ -11,7 +11,7 @@
 //
 // forge's run list knows of a merge by hand, or through a pull request, once the run's page has asked git.
 import { finalVerdict, working, type RunSummary } from './forge'
-import { countTasks, goesOn, runWaitingWord, type Stated } from './status'
+import { countTasks, goesOn, hasBroken, runWaitingWord, type Stated } from './status'
 
 export const STAGES = ['goal', 'plan', 'approval', 'work', 'review', 'shipped'] as const
 export type Stage = (typeof STAGES)[number]
@@ -35,10 +35,10 @@ export interface StageOf {
 const AT_WORK: Record<string, string> = { review: 'under review', verify: 'checking', integrate: 'taking it in' }
 
 export function stageOf(run: Stated & Pick<RunSummary, 'goal'>): StageOf {
-  const { total, done, broken } = countTasks(run)
+  const { total, done } = countTasks(run)
   if (total === 0) return run.goal?.trim() ? { stage: 'plan', note: 'planning', alert: false } : { stage: 'goal', alert: false }
   if (run.approval === 'waiting') return { stage: 'approval', note: 'waits for you', alert: false }
-  if (done < total) return { stage: 'work', note: `${done}/${total}`, alert: broken > 0 || (!working(run) && runWaitingWord(run) !== null) }
+  if (done < total) return { stage: 'work', note: `${done}/${total}`, alert: hasBroken(run) || (!working(run) && runWaitingWord(run) !== null) }
   const doing = run.at_work && (AT_WORK[run.at_work.command] ?? 'checking')
   if (doing || run.verification_status === 'RUNNING') return { stage: 'review', note: doing || 'checking', alert: false }
   if (run.landed) return { stage: 'shipped', alert: false }

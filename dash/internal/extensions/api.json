@@ -17,7 +17,7 @@
       "name": "runs.get",
       "permission": "runs",
       "answers": "page",
-      "about": "One run with its tasks: {run}"
+      "about": "One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code"
     },
     {
       "name": "runs.follow",
@@ -578,17 +578,17 @@
     {
       "name": "task.status",
       "permission": "runs",
-      "about": "A task's status changed: data {run, project, task, status, before}"
+      "about": "The status of a task changed, or of a part of one: data {run, project, task, status, before}"
     },
     {
       "name": "task.needs_you",
       "permission": "runs",
-      "about": "A task asks a question, needs a decision or waits on a person: data {run, project, task, which}"
+      "about": "A task, or a part of one, asks a question, needs a decision or waits on a person: data {run, project, task, which}"
     },
     {
       "name": "task.failed",
       "permission": "runs",
-      "about": "A task failed; forge may still retry it: data {run, project, task, status}"
+      "about": "A task failed, or a part of one; forge may still retry it: data {run, project, task, status}"
     },
     {
       "name": "run.verification",

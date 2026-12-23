@@ -130,11 +130,11 @@ describe('Tasks', () => {
     }
     m.send('run:k1', detail)
     expect(grid()).toHaveAttribute('role', 'treegrid')
-    await userEvent.click(within(row('tests')!).getByRole('button', { name: 'Show its subtasks' }))
+    await userEvent.click(within(row('tests')!).getByRole('button', { name: 'Show its parts' }))
     expect(rowIds()).toEqual(['token-model', 'tests', 'tests/unit', 'tests/e2e', 'docs'])
     expect(row('tests/unit')).toHaveAttribute('aria-level', '2')
     expect(row('tests/e2e')).toHaveTextContent('End-to-end tests')
-    await userEvent.click(within(row('tests/unit')!).getByRole('button', { name: 'Show its subtasks' }))
+    await userEvent.click(within(row('tests/unit')!).getByRole('button', { name: 'Show its parts' }))
     expect(row('tests/unit/hashing')).toHaveAttribute('aria-level', '3')
     expect(row('tests/unit/hashing')).toHaveTextContent('hashing')
   })

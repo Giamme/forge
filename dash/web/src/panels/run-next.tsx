@@ -7,6 +7,7 @@ import { useChain } from '@/lib/chain'
 import type { Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
+import { findTask } from '@/lib/parts'
 import { useSettled } from '@/lib/settled'
 import { ago, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -31,7 +32,7 @@ export function RunNext({ runKey, expected = false }: { runKey: string; expected
   if (!run) return null
   const next = nextOf(run, now, landing, chain)
   if (!next) return null
-  const asking = next.ask ? run.tasks.find((task) => task.id === next.ask) : undefined
+  const asking = findTask(run, next.ask ?? null)
   if (asking) {
     if (sent === `${run.key}:${askKey(asking)}`) return <Place><NextWords next={{ lamp: 'amber', text: `${asking.id} has your answer.`, also: [] }} now={now} /></Place>
     return (

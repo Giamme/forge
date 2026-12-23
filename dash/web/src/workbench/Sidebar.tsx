@@ -18,6 +18,7 @@ import { PICKED_KEY as HARNESS_PICKED, useHarnessUpdates } from '@/lib/harnesses
 import { useKeysHome } from '@/lib/keys-home'
 import { arrowsGo, oneStop, plain } from '@/lib/one-stop'
 import { useRun, useRuns, useTopic } from '@/lib/live'
+import { findTask } from '@/lib/parts'
 import { PLAN_LOOKS, planHref, planTitle, usePlans, useUnlistedPlans, type Plan } from '@/lib/plans'
 import { usePref } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
@@ -535,7 +536,8 @@ function endedToday(t: TerminalInfo, now = new Date()): boolean {
 
 // TaskRow is the tile of a task of the run the view follows, with its lamp and what it does now.
 function TaskRow({ run, task, ...row }: { run: string; task: string } & RowProps) {
-  const found = useRun(run).value?.tasks.find((t) => t.id === task)
+  const { value } = useRun(run)
+  const found = value && findTask(value, task)
   const look = found && taskLook(found)
   const now = useNow(60_000)
   return <SideRow {...row} about={found?.now ? nowText(found, now / 1000).text : undefined} lamp={look?.lamp ?? 'off'} lampLabel={look?.word} />

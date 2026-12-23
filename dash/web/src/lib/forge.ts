@@ -3,7 +3,7 @@
 // (lib/shape.ts). Only the fields a panel reads are named: forge's answers carry many more, and the
 // contract test (forge.contract.test.ts) runs these shapes against forge-ui's demo runs, so a field
 // forge renames or retypes fails a test before it blanks a panel.
-import { arr, bool, int, type Infer, literal, nullable, num, obj, optional, rec, str, unknown } from './shape'
+import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, unknown } from './shape'
 
 const severity = literal('P0', 'P1', 'P2', 'P3')
 
@@ -39,11 +39,13 @@ const TaskStatusEntry = obj('task status', {
   accepted: bool,
 })
 
+// The parts of the tasks that were split, through every level: an id is the part's path in the run (cart/cart-code), and
+// a part comes after the one it is in.
 const Decomposition = obj('decomposition', {
   limits: obj('limits', { depth: int, children: int, nodes: int, frozen: bool }),
   split: int,
   subtasks: int,
-  statuses: arr(obj('subtask status', { id: str, status: str })),
+  statuses: arr(obj('subtask status', { id: str, status: str, title: optional(str) })),
 })
 
 // The fields every run answer has, the list's and the run's own.
@@ -230,7 +232,24 @@ export type DecompositionNode = Infer<typeof DecompositionNode>
 // way to the running one (mode live, #252).
 const SteerMessage = obj('steer message', { actor: nullable(str), at: nullable(num), chars: int, text: optional(nullable(str)) })
 
-export const Task = obj('Task', {
+// What holds tasks of a live run back until a provider answers again.
+const Pause = obj('pause', {
+  scope: nullable(str), // all, model:…, harness:…
+  class: nullable(str), // usage_limit, rate_limit, network… (lib/status INFRA_CAUSES)
+  harness: nullable(str),
+  model: nullable(str),
+  until: nullable(num), // when it tries again
+  exhausted: nullable(bool), // it does not try again by itself
+  reset_at: nullable(num),
+  needs_you: bool,
+  hint: nullable(str),
+})
+export type Pause = Infer<typeof Pause>
+
+// What the scheduler of a plan does.
+const Scheduler = obj('scheduler', { live: bool, drained: bool, stopping: nullable(str), max_parallel: nullable(int), pauses: arr(Pause) })
+
+const taskFields = {
   id: str,
   title: str,
   header: obj('header', {
@@ -280,17 +299,28 @@ export const Task = obj('Task', {
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
   group: optional(nullable(str)),
-  decomposition: optional(
-    obj('task decomposition', {
-      decision: str,
-      reason: nullable(str),
-      by: str,
-      sub: nullable(obj('sub-plan', { key: str, run_id: nullable(str), path: str })),
-      nodes: arr(DecompositionNode),
-    }),
-  ),
+}
+
+// What was decided about splitting a task into parts and, for one that was, the plan they are in (sub).
+const splitFields = {
+  decision: str,
+  reason: nullable(str),
+  by: str,
+  sub: nullable(obj('sub-plan', { key: str, run_id: nullable(str), path: str })),
+  nodes: arr(DecompositionNode),
+  scheduler: optional(nullable(Scheduler)), // of the parts
+}
+interface Split extends ObjectOf<typeof splitFields> {
+  tasks?: Task[] // the parts as tasks of their own plan, which is not how the app names them: lib/parts.ts reads them. Absent from an older forge
+}
+
+export interface Task extends ObjectOf<typeof taskFields> {
+  decomposition?: Split
+}
+export const Task: Shape<Task> = obj('Task', {
+  ...taskFields,
+  decomposition: optional(obj('task decomposition', { ...splitFields, tasks: optional(lazy('a list of Task', (): Shape<Task[]> => arr(Task))) })),
 })
-export type Task = Infer<typeof Task>
 
 export const FinalReviewSummary = obj('FinalReviewSummary', {
   name: str,
@@ -392,20 +422,6 @@ const Verification = obj('verification', {
 })
 export type Verification = Infer<typeof Verification>
 
-// What holds tasks of a live run back until a provider answers again.
-const Pause = obj('pause', {
-  scope: nullable(str), // all, model:…, harness:…
-  class: nullable(str), // usage_limit, rate_limit, network… (lib/status INFRA_CAUSES)
-  harness: nullable(str),
-  model: nullable(str),
-  until: nullable(num), // when it tries again
-  exhausted: nullable(bool), // it does not try again by itself
-  reset_at: nullable(num),
-  needs_you: bool,
-  hint: nullable(str),
-})
-export type Pause = Infer<typeof Pause>
-
 // The newest command started on its own for a run (forge run start, verify, review, integrate, or a resume): how it
 // ended, and its last words when it failed.
 const Launch = obj('launch', { command: str, at: num, ended: nullable(num), exit: nullable(int), said: nullable(str) })
@@ -472,9 +488,7 @@ export const RunDetail = obj('RunDetail', {
   timeline: obj('timeline', { started: nullable(num), ended: nullable(num), runs: arr(Execution), verifications: arr(Execution) }),
   final_review: nullable(FinalReviewSummary),
   final_reviews: arr(FinalReviewSummary),
-  scheduler: nullable(
-    obj('scheduler', { live: bool, drained: bool, stopping: nullable(str), max_parallel: nullable(int), pauses: arr(Pause) }),
-  ),
+  scheduler: nullable(Scheduler),
   deferrals: arr(str),
   warnings: arr(str),
   truncated: arr(str),
@@ -722,11 +736,6 @@ export function finalVerdict(run: { final_review?: RunSummary['final_review'] | 
   const review = run.final_review
   if (!review) return null
   return typeof review === 'string' ? review : review.published ? review.verdict : null
-}
-
-// waitingOnYou: the tasks of a run that wait for a person.
-export function waitingOnYou(run: Pick<RunSummary, 'counts'>): number {
-  return (run.counts.NEEDS_INPUT ?? 0) + (run.counts.NEEDS_DECISION ?? 0) + (run.counts.EXTERNAL ?? 0)
 }
 
 // beyondGoal is what a run's request says beyond its goal, which often is the request's first line, or its heading.

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { controlsAnswer, executionDetail, runDetail, runSummary, task, taskChecks, taskDetail } from '@/test/runs'
-import { Controls, ExecutionDetail, FindingsSummary, RunDetail, RunList, RunSummary, Task, TaskChecks, TaskDetail, repoName, repoOf, waitingOnYou, working } from './forge'
+import { Controls, ExecutionDetail, FindingsSummary, RunDetail, RunList, RunSummary, Task, TaskChecks, TaskDetail, repoName, repoOf, working } from './forge'
 import { arr, bool, int, literal, nullable, num, obj, optional, OTHER, problemsOf, rec, str, union, unknown, type Infer, type Shape } from './shape'
 
 describe('shapes', () => {
@@ -81,11 +81,10 @@ describe('shapes', () => {
 })
 
 describe('run helpers', () => {
-  it('say whether a run works, how many tasks wait on you, and its repository', () => {
+  it('say whether a run works, and its repository', () => {
     expect(working({ counts: { RUNNING: 1 }, verification_status: null })).toBe(true)
     expect(working({ counts: { MERGED: 3 }, verification_status: 'RUNNING' })).toBe(true)
     expect(working({ counts: { MERGED: 3 }, verification_status: 'PASS' })).toBe(false)
-    expect(waitingOnYou({ counts: { NEEDS_INPUT: 1, NEEDS_DECISION: 2, RUNNING: 1 } })).toBe(3)
     expect(repoOf({ repo_root: '/src/app', repo: '/src/app-wt' })).toBe('/src/app')
     expect(repoOf({ repo: '/src/app' })).toBe('/src/app')
     expect(repoName('/home/me/dev/payments-api/')).toBe('payments-api')

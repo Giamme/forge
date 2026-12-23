@@ -1,9 +1,9 @@
 // What comes next on a run: the sentence, the reason and the key, from its state alone.
 import { describe, expect, it } from 'vitest'
-import { execution, finding, runDetail, task } from '@/test/runs'
+import { execution, finding, partTask, runDetail, splitTask, task } from '@/test/runs'
 import type { Chain, Link } from './chain'
 import type { PlanGroup, RunDetail, RunLanding, Task } from './forge'
-import { driverOf, heldBy, nextOf } from './next'
+import { driverOf, heldBy, nextOf, whatHolds } from './next'
 import { lastWord } from './stops'
 
 const NOW = 1_765_901_000
@@ -429,6 +429,52 @@ describe('what comes next on a run', () => {
     expect(tried('moved')).toMatchObject({ lamp: 'hollow-amber', text: 'main moved on while the checks ran, so the run is not in it yet.' })
     expect(tried('merged')?.text).toBe('The task is in and the checks pass.')
     expect(tried('conflict', {}, NOW - 600)?.text).toBe('The task is in and the checks pass.')
+  })
+})
+
+describe('what comes next on a run with a task that was split', () => {
+  const of = (parts: Task[], over: Partial<RunDetail> = {}, cart: Partial<Task> = {}) => nextOf(run([merged('prices'), splitTask(parts, cart), blocked('orders', ['cart'])], over), NOW)
+  const pause = { scope: 'harness:claude', class: 'usage_limit', harness: 'claude', model: null, until: NOW + 60, exhausted: false, reset_at: NOW + 3600, needs_you: false, hint: null }
+
+  it('is the question of a part, by its path, with what waits for it', () => {
+    const asks = partTask('cart-code', { status: 'NEEDS_INPUT' })
+    // That the task it is a part of waits for it goes without saying.
+    expect(of([asks, partTask('cart-tests', { status: 'MERGED' })])).toEqual({ lamp: 'hollow-red', text: 'cart/cart-code has a question.', why: 'orders waits for it.', ask: 'cart/cart-code', also: [] })
+    expect(of([asks, partTask('cart-tests', { status: 'BLOCKED', deps: ['cart-code'] })])?.why).toBe('cart/cart-tests and orders wait for it.')
+  })
+
+  it('is another try of a part that broke, also while the rest works', () => {
+    const broke = failed('cart-code')
+    expect(of([broke, partTask('cart-tests', { status: 'MERGED' })])).toMatchObject({
+      lamp: 'red',
+      text: 'cart/cart-code failed its review twice.',
+      act: { do: 'go-on', retry: ['cart/cart-code'] },
+      also: [{ do: 'task', task: 'cart/cart-code' }],
+    })
+    const works = { at_work: { command: 'run', at: NOW } }
+    expect(of([broke, partTask('cart-tests', { status: 'RUNNING' })], works, { status: 'RUNNING' })?.why).toBe('orders waits for it. The rest of the run goes on.')
+    expect(of([broke, partTask('cart-tests', { status: 'MERGED' })], works, { status: 'RUNNING' })?.why).toBe('orders waits for it.')
+    // Once the task is in, what became of its parts is over.
+    expect(nextOf(run([merged('prices'), splitTask([broke], { status: 'MERGED' })]), NOW)?.text).not.toContain('cart-code')
+  })
+
+  it('says which provider stopped a part, or holds one up', () => {
+    const infra = { cause: 'usage_limit', harness: 'claude', model: 'claude-opus', reset_at: NOW + 4320, detail: null, needs_you: false, hint: null }
+    expect(of([partTask('cart-code', { status: 'INFRA', infra }), partTask('cart-tests')])).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached.", why: expect.stringMatching(/^2 tasks of 3 are left\. It lifts at /) })
+    // The parts have a scheduler of their own, and its pauses.
+    const held = (parts: Task[]) => {
+      const cart = splitTask(parts, { status: 'RUNNING' })
+      const decomposition = { ...cart.decomposition!, scheduler: { ...LIVE, pauses: [pause] } }
+      return nextOf(run([merged('prices'), { ...cart, decomposition }], { at_work: { command: 'run', at: NOW }, scheduler: LIVE }), NOW)
+    }
+    expect(held([partTask('cart-code'), partTask('cart-tests', { status: 'MERGED' })])).toMatchObject({ lamp: 'hollow-amber', text: "Claude's usage limit is reached." })
+    expect(held([partTask('cart-code'), partTask('cart-tests', { status: 'RUNNING' })])).toBeNull()
+  })
+
+  it('has words for each way a part stands in the way', () => {
+    const words = (over: Partial<Task>) => whatHolds(partTask('cart-code', over))
+    expect([words({ status: 'NEEDS_INPUT' }), words({ status: 'NEEDS_DECISION' }), words({ status: 'EXTERNAL' })]).toEqual(['has a question', 'waits for your decision', 'is a step outside forge'])
+    expect([words({ status: 'INTERRUPTED' }), words({ status: 'INFRA' }), words({ status: 'TIMEOUT' })]).toEqual(['was cut off', 'was stopped by the provider', 'ran out of time'])
   })
 })
 
