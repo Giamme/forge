@@ -72,7 +72,7 @@ written), and the reader must never raise because of one.
 | `attempts/<role>-<uuid>/` | one *execution* (below) of the run itself: `parallel` (a `run`) or `verification` |
 | `final-review-<epoch>-<pid>/` | one whole-run review: `qa.input`, `qa.last`, `verdict` (`PASS FAIL UNKNOWN INVALIDATED ACCEPTED`; absent while it runs or when nothing was judged), `qa.infra`, `qa.gate`, `known_issues.md`, `review.meta` (`key=value`: `base tip source spec threshold integration`, `threshold=none` when unset; `integration` is the integration-branch commit the reviewed result contains and is absent on older runs), `tasks.summary`, `attempts/qa-<uuid>/` |
 | `final-review` | a symlink to the newest *published* review dir; `final-review.verdict` a copy of its verdict |
-| `integrate-<epoch>-<pid>/` | one `integrate`: `setup.log`, `merge.log`, `verification.*`, `attempts/verification-<uuid>/`, and `final-review/` (a review dir as above) when it ran one |
+| `integrate-<epoch>-<pid>/` | one `integrate`: `setup.log`, `merge.log`, `verification.*`, `attempts/verification-<uuid>/`, `final-review/` (a review dir as above) when it ran one, `integrate.result` (`key=value`: `state` `trying`, `conflict`, `checks`, `review`, `moved` or `merged`, `branch`, `parent`, `commit` once merged, `at`) and `conflict.files`, one path per line |
 | `tasks/<id>/merged` | exists when the task was merged; its mtime is when |
 | `tasks/<id>/status` | one word: `RUNNING PASS FAIL ERROR INFRA TIMEOUT UNKNOWN INVALIDATED BLOCKED INTERRUPTED NOCHANGES CONFLICT NEEDS_INPUT NEEDS_DECISION IMPLEMENTED`. `IMPLEMENTED` means the member's own work is in and it is waiting for its group's review |
 | `tasks/<id>/attempt` | the current attempt number |
@@ -101,12 +101,16 @@ written), and the reader must never raise because of one.
 | `tasks/<id>/dwarf.input`, `qa.input` | the prompts forge assembled; `<role>.delivered`, `<role>.resolved` the live dispatch files |
 | `tasks/<id>/<role>.log`, `<role>.clock` | the running dispatch's harness log and its clock: one `<epoch> <bytes>` line each time the log grew (forge-dispatch.sh samples it every second; `FORGE_LOG_CLOCK=off` writes none) |
 | `tasks/<id>/escalation.stop`, `split.suggested` | the retry policy stopped the task: `<attempts><TAB><model>`, and the split it suggests (free text) |
-| `scheduler.live` | `{"pid": n}`: the scheduler running the plan; it is live while that process is |
+| `scheduler.live` | `{"pid": n, "started": epoch, "id": text}`: the scheduler running the plan; it is live while that process is. `id` tells it from a later program with the same number (after a restart of the computer); older runs have none, and any process with that number counts |
+| `schedule.holder` | `{"pid": n, "command": word, "at": epoch, "id": text}`: the last forge command that took the plan's lock (`run`, `retry`, `accept`, `adopt`, `review`, `integrate`, `verify`, `split`, `attribute`). The file stays when the command ends |
+| `<command>-<epoch>.log`, `.done` | the output and, once it ended, the exit code of a command started on its own: `run`, `verify`, `review`, `integrate` (`forge run …`) or `resume` (`forge handoff resume`) |
 | `drain`, `stop`, `max_parallel`, `infra.paused` | a live scheduler's controls (Controls below): a drain, a stop (`graceful` or `now`), a capacity, and its infrastructure pauses as `{"scopes": [{scope, class, harness, model, tasks, cycle, until, exhausted, needs_you, hint, reset_at}]}`; `needs_you` (a bool), `hint` (text or `null`) and `reset_at` (an epoch or `null`) are absent in older runs, which read as `false`, `null` and `null` |
 | `max_attempts` | the base attempt cap of every task, an integer: `0` for no cap; without the file it is `8`. A task's `retry=N` decisions add to it (see `attempt_cap` below) |
 | `tasks/<id>/attempts/<role>-<uuid>/` | one execution of the task: `task`, `dwarf` or `qa` |
 | `tasks/<id>/changes.diff` | `git diff --binary` of the task's work since its base, cumulative, rewritten every attempt; `changes.prev.diff` the previous attempt's; `committed.diff` base..the reviewed commit |
 | `tasks/<id>/drift.txt`, `conflict.files` | one path per line: files the diff changed without declaring them; files that conflicted on merge |
+| `tasks/<id>/noretry` | exists when the last attempt of a `FAIL` task changed nothing new, so no run retries it by itself |
+| `tasks/<id>/task.out` | what forge said of the task; for an `ERROR` its last line names the log with the reason |
 | `attempts/qa-<uuid>/qa.prompt` | the copy of the prompt a reviewer read; the diff it reviewed is its **last** fenced block: a line exactly ` ```diff `, the diff, a line exactly ` ``` ` (a section may follow) |
 | `final-review-*/combined.diff` | the diff a final review read, absent when larger than 400 KB (then not inlined in `qa.input`) |
 | `fractal-selection.json` | written by forge before 0.23 only: `{"enabled": true, …}` marks a run made with Fractal, which is read and never run again (RunSummary `removed`) |
@@ -144,7 +148,7 @@ leaves it in `on` only. `PASS` is neither: it is saved and not merged yet, so a 
 still lists it.
 
 A task whose `status` file says `RUNNING` reads as `INTERRUPTED` when the run dir records the forge
-process that ran it (`scheduler.live` or `schedule.holder`) and none of it is running: neither the pid
+process that ran it (`scheduler.live` or `schedule.holder`) and none of it is running: neither the process
 in `scheduler.live` nor a `run` or `retry` command holding the plan lock (`schedule.holder`). That is a
 run killed outright, which nothing could mark `INTERRUPTED` (#229). Its clock stops, the run and its
 project stop counting as live, its worktrees stop being in use, and `scheduler.stale` and the task's
@@ -442,6 +446,11 @@ nothing when there is none. Every other response keeps
   `accepted.integration` is missing; always `null` for a solo run. RunDetail keeps this field
   (it is not replaced by the newest review's `outdated`).
 
+- `at_work`: `{command, at}` while a forge command works on the run, whether or not a task of it runs: the
+  one that holds the plan lock (`schedule.holder`: `run` from its start until its checks ended, `review`,
+  `verify`, `integrate`, `retry`...), else the scheduler in `scheduler.live` (`run`). `at` is when it began.
+  Absent while nothing works on the run, and on a solo run. A run whose tasks all wait (for a pause to end, for
+  an answer) has it and no task `RUNNING`; a run that stopped has not.
 - `removed`: `null`, or `{name, since, note}` for a run made with a part of forge that no longer
   exists (today `name` `Fractal`, `since` `0.23`). Such a run is read as any other and nothing can
   run it again: the page shows `note` and offers no control that would.
@@ -498,7 +507,8 @@ Every RunSummary field, plus:
                   "integrations": [{"name": "integrate-1760622000-4300", "at": 1760622000.0,
                                     "verification_status": "PASS",
                                     "final_review": "integrate-1760622000-4300/final-review",
-                                    "ended": 1760622300.0}]},
+                                    "ended": 1760622300.0, "state": "merged", "branch": "main",
+                                    "commit": "5e6f...", "conflicts": []}]},
   "final_review": FinalReviewSummary,
   "final_reviews": [FinalReviewSummary, ...],
   "adoptions": [{"at": 1760621000.0, "base": "...", "tip": "...", "verdict": "PASS", "approved": false,
@@ -507,6 +517,8 @@ Every RunSummary field, plus:
   "scheduler": {"live": true, "drained": false, "stopping": null, "max_parallel": 3,
                 "pauses": [{"scope": "model:codex/gpt-6", "class": "rate_limit", "harness": "codex", "model": "gpt-6",
                             "tasks": ["perf"], "cycle": 1, "until": 1760622130.0, "exhausted": false}]},
+  "launch": {"command": "review", "at": 1760622100, "ended": 1760622103.5, "exit": 2,
+             "said": "forge: review: no reviewer: pass --qa SPEC"},
   "sweep": {"at": 1760622050.0, "severity": "P3", "plausible": false, "tasks": ["sweep-1"], "findings": 2, "fixed": 1,
             "dropped": [{"task": "page", "severity": "P3", "location": "ui/page.html:3", "summary": "Old markup.",
                          "reason": "changed", "merged_since": ["graph"]}]},
@@ -611,11 +623,19 @@ Every RunSummary field, plus:
   `verification_status` the first word of its `verification.status`, `final_review` the
   path of its review dir or `null`, `ended` the latest end of its verification and review
   executions (`null` while one is unfinished or there is none).
+  `state`, `branch` and `commit` come from `integrate.result` and `conflicts` (at most 50 paths) from
+  `conflict.files`: the three are `null` and `conflicts` is `[]` for one that did not get that far or was made by an
+  older forge.
 - `final_review` is the newest FinalReviewSummary (review and integrate dirs together, by the
   epoch in the name), or `null`; `final_reviews` lists the newest 20, newest first. That newest
   review's `outdated` is its own. `final_review_outdated` stays the published review's flag, so
   the two differ when a newer review exists than the one `final-review` links to.
-- `scheduler`: `live` is whether the pid in `scheduler.live` is a running process. Only then are the
+- `launch`: the newest command started on its own for this run (the `<command>-<epoch>.log` files), `null` when
+  there is none: `command` is `run`, `resume`, `verify`, `review` or `integrate`, `at` the epoch in the name, `ended`
+  when its `.done` was written and `exit` the code in it (both `null` before that). `said` is the end of its log, at
+  most 12 lines without colour codes or a harness's JSON, when it ended with another code than 0, or has no `.done`
+  while nothing works on the run (it was killed); else `null`. A solo run has no `launch`.
+- `scheduler`: `live` is whether the process in `scheduler.live` runs. Only then are the
   rest read: `drained` (a `drain` file), `stopping` (`stop` holds `graceful` or `now`, else `null`),
   `max_parallel` (the `max_parallel` file when it holds 1 to 64, else `null`) and `pauses` (the scopes of
   `infra.paused`, `[]` without it; each with `needs_you` (`true` only for a bool `true`), `hint` (a string or
@@ -709,6 +729,7 @@ Every RunSummary field, plus:
           "started": 1760621195.0, "last_output_at": 1760621410.2,
           "call": {"kind": "command", "command": "npm test", "tool": null, "started": 1760621390.0, "check": "test"}},
   "waiting": null,
+  "stopped": {"why": "conflict", "files": ["ui/reader.py"]},
   "sweep": null,
   "swept": [{"id": "S1", "severity": "P2", "confidence": "CONFIRMED", "task": "reader", "location": "ui/reader.py:12",
              "summary": "Status is read twice.", "status": "fixed", "note": null, "by": "sweep-1"}],
@@ -834,6 +855,10 @@ Every RunSummary field, plus:
   400 characters; `check` is the command's kind as Checks below tells it (`null` for none);
   `started` comes from the harness's own times, from `<role>.clock`, or, when the call is the log's
   last line, the log's mtime. Every value but the call is `null` when unknown.
+- `stopped`: what only the run dir tells of why the task stopped, absent when it has nothing to add:
+  `{"why": "conflict", "files"}` for `CONFLICT` (at most 50 lines of `conflict.files`), `{"why": "empty"}` for a
+  `FAIL` whose last attempt changed nothing new (`noretry`), `{"why": "error", "said"}` for `ERROR`: the last line of
+  its `task.out`, followed through each `see FILE` to the log of the task that has the reason, or `null`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
   process that is gone left `RUNNING` (#229); else

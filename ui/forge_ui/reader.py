@@ -382,20 +382,31 @@ def _tasks(reader):
 _DISPATCHING_HOLDERS = ('run', 'retry')
 
 
-def _live_pid(reader, name):
-    """The pid a JSON file of the run dir names, or None."""
-    pid = (reader.object(name) or {}).get('pid') if reader.exists(name) else None
-    return pid if type(pid) is int else None
+def _process(reader, name):
+    """What a JSON file of the run dir says of the forge process it names ({pid, ...}) while that one runs, or None."""
+    record = (reader.object(name) or {}) if reader.exists(name) else {}
+    return record if forge_proc.still_running(record.get('pid'), record.get('id')) else None
 
 
 def run_live(reader):
-    """Whether a forge process runs this plan's tasks now: its scheduler (scheduler.live names a live pid), or
+    """Whether a forge process runs this plan's tasks now: its scheduler (scheduler.live names a live process), or
     the `run` or `retry` command holding the plan lock (schedule.holder, which each command that takes the lock
     writes). forge-handoff.py's `scheduler.live` check alone would read a starting run, or a retry, as gone."""
-    if forge_proc.pid_alive(_live_pid(reader, 'scheduler.live')):
+    if _process(reader, 'scheduler.live') is not None:
         return True
-    holder = (reader.object('schedule.holder') or {}) if reader.exists('schedule.holder') else {}
-    return holder.get('command') in _DISPATCHING_HOLDERS and forge_proc.pid_alive(_live_pid(reader, 'schedule.holder'))
+    holder = _process(reader, 'schedule.holder')
+    return holder is not None and holder.get('command') in _DISPATCHING_HOLDERS
+
+
+def _at_work(reader):
+    """RunSummary.at_work: the forge command that works on this plan now, {command, at}, whether or not a task of it
+    runs: the one holding the plan lock (`run` until it ends, `review`, `verify`, `integrate`...), else its
+    scheduler. None when nothing does."""
+    holder = _process(reader, 'schedule.holder')
+    if holder is not None and isinstance(holder.get('command'), str):
+        return dict(command=holder['command'], at=_finite(holder.get('at')))
+    live = _process(reader, 'scheduler.live')
+    return None if live is None else dict(command='run', at=_finite(live.get('started')))
 
 
 def _run_gone(reader):
@@ -781,6 +792,10 @@ def _summary(reader, source):
                   for task in tasks if task['status'] == forge_external.STATUS]
     if waiting_on:
         result['waiting_on'] = waiting_on
+    # What forge does with the plan now. Absent on a plan nothing works on, whatever its tasks say.
+    at_work = _at_work(reader)
+    if at_work is not None:
+        result['at_work'] = at_work
     # A plan that was planned and never ran waits for its approval (#328). Absent on any other plan.
     if _waits_for_approval(reader, tasks):
         result['approval'] = 'waiting'
@@ -1048,8 +1063,7 @@ def _now(reader, owner_dir, execs):
 def _scheduler(reader):
     """RunDetail.scheduler: whether a scheduler runs this plan now, and, while one does, what holds it: a drain, a
     stop, infrastructure pauses (scheduler-written infra.paused) and the capacity it dispatches up to."""
-    pid = _live_pid(reader, 'scheduler.live')
-    live = forge_proc.pid_alive(pid)
+    live = _process(reader, 'scheduler.live') is not None
     result = dict(live=live, drained=False, stopping=None, pauses=[], max_parallel=None)
     if not live:
         return result
@@ -1172,6 +1186,47 @@ def _infra(reader, prefix, status, ident):
         except Exception:
             pass
     return record
+
+
+_SEE = re.compile(r' \u2014 see (\S.*)$')
+_TERMINAL_CODES = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
+_SAID_BYTES = 16384
+
+
+def _plain_lines(text):
+    """The lines a person can read of a log: no blank ones, no colour codes, none of a harness's own JSON."""
+    lines = (_TERMINAL_CODES.sub('', line).strip() for line in re.split(r'[\r\n]+', text or ''))
+    return [line for line in lines if line and not line.startswith('{"')]
+
+
+def _last_said(reader, prefix):
+    """The last thing said before a task stopped on an error: the last line of its task.out, followed through each
+    `see FILE` to the log that has the reason, as long as that is a file of the task's own dir."""
+    name, said = 'task.out', None
+    for _ in range(4):
+        lines = _plain_lines(reader.text(f'{prefix}/{name}', _SAID_BYTES))
+        if not lines:
+            break
+        see = _SEE.search(lines[-1])
+        said = lines[-1][:see.start()] if see else lines[-1]
+        if see is None or os.path.basename(see[1]) == name:
+            break
+        name = os.path.basename(see[1])
+    return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
+
+
+def _stopped(reader, prefix, status):
+    """task['stopped'], what only the run dir tells of why the task stopped, absent when it has nothing to add:
+    {why: 'conflict', files} for a merge that conflicted, {why: 'empty'} for a last attempt that changed nothing
+    new (forge does not retry it by itself), {why: 'error', said} for the last words of one that broke."""
+    if status == 'CONFLICT':
+        files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
+        return dict(why='conflict', files=files[:50])
+    if status == 'FAIL' and reader.exists(prefix + '/noretry'):
+        return dict(why='empty')
+    if status == 'ERROR':
+        return dict(why='error', said=_last_said(reader, prefix))
+    return None
 
 
 def _lateral(reader, name):
@@ -2033,6 +2088,9 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
         task['external'] = _external(reader, prefix, texts['prompt'])
     # the stop records: why an INFRA dispatch stopped, the lateral moves, the review ledger, and a NEEDS_DECISION's question
     task['infra'] = _infra(reader, prefix, task['status'], task['id'])
+    stopped = _stopped(reader, prefix, task['status'])
+    if stopped is not None:
+        task['stopped'] = stopped
     task['lateral'] = _lateral(reader, prefix + '/lateral.tsv')
     task['ledger'] = _ledger(reader, prefix + '/ledger.tsv')
     task['decision'] = _decision(reader, prefix, task['status'])
@@ -2578,6 +2636,8 @@ def _verification(reader, status, verifications):
 
 
 def _integration(reader, tasks, integrations, reviews, published):
+    """RunDetail.integration: where the work started, the commit the run accepted, what merged, and each `integrate`
+    (`integrate.result` says how it went; one made by an older forge, or that never got to try, has state null)."""
     base, accepted = reader.line('integration.base'), reader.line('accepted.integration')
     merged = sorted((dict(id=task['id'], at=task['merged_at']) for task in tasks if task['merged_at'] is not None),
                     key=lambda item: (item['at'], item['id']))
@@ -2594,9 +2654,13 @@ def _integration(reader, tasks, integrations, reviews, published):
         ends = [item['ended'] for item in executions.scan(reader, name + '/attempts', index == 0, ('verification',))]
         if review is not None:
             ends.append(review['ended'])
+        result = executions.parse_resolved(reader.text(name + '/integrate.result'))
+        conflicts = [line.strip() for line in (reader.text(name + '/conflict.files') or '').splitlines() if line.strip()]
         entries.append(dict(name=name, at=at, verification_status=reader.word(name + '/verification.status'),
                             final_review=name + '/final-review' if review is not None else None,
-                            ended=max(ends) if ends and None not in ends else None))
+                            ended=max(ends) if ends and None not in ends else None,
+                            state=result.get('state') or None, branch=result.get('branch') or None,
+                            commit=result.get('commit') or None, conflicts=conflicts[:50]))
     return dict(base=base, accepted=accepted, merged=merged, integrations=entries)
 
 
@@ -2858,6 +2922,7 @@ def detail(path, source='plan') -> dict:
     result['scheduler'] = _scheduler(reader)
     result['scheduler']['stale'] = [task['id'] for task in tasks if task.get('stale')]
     _waiting(reader, tasks, result['scheduler'])
+    result['launch'] = _launch(reader, result.get('at_work'))
     result['sweep'] = _sweep(reader, tasks)
     run_execs = _run_execs(reader)
     result['verification'] = _verification(reader, result['verification_status'],
@@ -2904,6 +2969,28 @@ def detail(path, source='plan') -> dict:
         result['later'] = later
     result.update(tasks=tasks, warnings=reader.warnings, truncated=reader.truncated, updated=reader.updated)
     return result
+
+
+# `forge run start`, `verify`, `review` and `integrate`, and `forge handoff resume`, start their command on its own:
+# its output goes to <command>-<epoch>.log and its exit code, once it ended, to <command>-<epoch>.done.
+_LAUNCH = re.compile(r'(run|resume|verify|review|integrate)-([0-9]{1,12})\.log')
+_LAUNCH_LINES = 12
+
+
+def _launch(reader, at_work):
+    """RunDetail.launch, the newest command started on its own for this run: {command, at, ended, exit, said}. `said`
+    is the end of its log when it failed, or stopped without a word while nothing works on the run; else None."""
+    found = [(int(match[2]), match[1]) for match in (_LAUNCH.fullmatch(path.name) for path in reader.children('')) if match]
+    if not found:
+        return None
+    at, command = max(found)
+    stem = f'{command}-{at}'
+    done = reader.stat(stem + '.done')
+    code = reader.number(stem + '.done', int) if done is not None else None
+    failed = code != 0 if done is not None else at_work is None
+    said = _plain_lines(reader.text(stem + '.log', _SAID_BYTES))[-_LAUNCH_LINES:] if failed else None
+    return dict(command=command, at=at, ended=float(done.st_mtime) if done is not None else None, exit=code,
+                said=reader.cap('\n'.join(said), 'launch.said', 4000, True) if said is not None else None)
 
 
 def _later(reader):
