@@ -1,6 +1,6 @@
-// Finish line (E14): how a run ended, and its keys: Retro, Handoff, Details, Export and Delete, the
-// delete only after its dry run.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+// What stays of a run (E14): its retro, the notes for the next session, where it lives, Export and Delete, the delete only
+// after its dry run; and Finish line, the same under how the run ended.
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -65,48 +65,52 @@ async function panel(run = finishedRun()) {
     },
   })
   h.send('run:k1', run)
-  await screen.findByRole('heading', { level: 2 })
+  await screen.findByRole('region', { name: 'The run itself' })
   return { h, bodies }
 }
+
+const part = (name: string) => screen.getByText(name).closest('details')!
 
 describe('Finish line', () => {
   it('says how the run ended', async () => {
     await panel()
     expect(screen.getByRole('heading', { level: 2, name: 'Finished' })).toBeInTheDocument()
-    expect(screen.getByText(/payments-api · 2 of 2 merged · 38m · ended/)).toBeInTheDocument()
-    expect(screen.getByText('Every task merged')).toBeInTheDocument()
-    expect(screen.getByText('Passed')).toBeInTheDocument()
-    expect(screen.getByText('pytest -q')).toBeInTheDocument()
-    expect(screen.getByText('Pass')).toBeInTheDocument()
-    expect(screen.getByText('opus:high · 1 finding, worst P3')).toBeInTheDocument()
+    expect(screen.getByText(/payments-api · 2 of 2 done · 38m · ended/)).toBeInTheDocument()
   })
 
-  it('shows the retro, the handoff and the details, one at a time, the retro first', async () => {
+  it('opens on the retro and the notes of a run that has some, with where it lives folded', async () => {
     await panel()
-    const retro = screen.getByRole('region', { name: 'Retro' })
-    expect(within(retro).getByText('3 notes · 1 you can fix · 2 forge can fix')).toBeInTheDocument()
-    expect(within(retro).getByText(/The tests lane was slow/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Handoff' }))
-    expect(screen.queryByRole('region', { name: 'Retro' })).toBeNull()
-    const handoff = screen.getByRole('region', { name: 'Handoff' })
-    expect(within(handoff).getByText('No session drives this run now.')).toBeInTheDocument()
-    expect(within(handoff).getByText('Docs still name the old flag.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
-    const details = screen.getByRole('region', { name: 'Details' })
-    expect(within(details).getByText('/home/me/.forge/runs/k1')).toBeInTheDocument()
-    expect(within(details).getByText('45 min')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Details' }))
-    expect(screen.queryByRole('region')).toBeNull()
+    expect(within(part('Retro')).getByText('3 notes')).toBeInTheDocument()
+    expect(within(part('Retro')).getByText('1 for you to fix · 2 for forge to fix')).toBeInTheDocument()
+    expect(within(part('Retro')).getByText(/The tests lane was slow/)).toBeInTheDocument()
+    expect(within(part('Notes for the next session')).getByText('Docs still name the old flag.')).toBeInTheDocument()
+    expect(screen.queryByText('/home/me/.forge/runs/k1')).toBeNull()
+    await userEvent.click(screen.getByText('Where it lives, and how it was made'))
+    const facts = part('Where it lives, and how it was made')
+    expect(within(facts).getByText('/home/me/.forge/runs/k1')).toBeInTheDocument()
+    expect(within(facts).getByText('45 min')).toBeInTheDocument()
+    expect(within(facts).getByRole('button', { name: 'Copy the path of its folder' })).toBeInTheDocument()
   })
 
-  it('opens on the details of a run with no retro and no note', async () => {
+  it('has no retro for a run that kept none, and its notes folded while there are none', async () => {
     await panel(runDetail())
-    expect(screen.getByRole('region', { name: 'Details' })).toBeInTheDocument()
+    expect(screen.queryByText('Retro')).toBeNull()
+    expect(screen.queryByLabelText('A note for the next session')).toBeNull()
+    await userEvent.click(screen.getByText('Notes for the next session'))
+    expect(screen.getByLabelText('A note for the next session')).toBeInTheDocument()
+  })
+
+  it('says who drives the run, when it is not this app', async () => {
+    const driver = { harness: 'claude', session: null, since: T0, last_seen: Date.now() / 1000 - 200, stale: true }
+    await panel(runDetail({ handoff: { driver, notes: [{ at: T0, actor: 'ui', text: 'Go on.' }], notes_total: 1 } }))
+    expect(screen.getByText(/^claude has driven this run since .* last seen 3 min ago\. Another session may take it over\.$/)).toBeInTheDocument()
+    cleanup()
+    await panel(runDetail({ handoff: { driver: { ...driver, harness: 'forge-dash' }, notes: [{ at: T0, actor: 'ui', text: 'Go on.' }], notes_total: 1 } }))
+    expect(screen.queryByText(/has driven this run/)).toBeNull()
   })
 
   it('leaves a handoff note through the confirm dialog', async () => {
     const { bodies } = await panel()
-    await userEvent.click(screen.getByRole('button', { name: 'Handoff' }))
     await userEvent.type(screen.getByLabelText('A note for the next session'), 'Check the docs flag first.')
     await userEvent.click(screen.getByRole('button', { name: 'Add note' }))
     expect(await screen.findByText('Leave this note for the next session?')).toBeInTheDocument()
@@ -115,7 +119,6 @@ describe('Finish line', () => {
 
   it('keeps a note you are writing while another page shows', async () => {
     const { h } = await panel()
-    await userEvent.click(screen.getByRole('button', { name: 'Handoff' }))
     await userEvent.type(screen.getByLabelText('A note for the next session'), 'Check the docs')
     h.comeBack()
     expect(await screen.findByLabelText('A note for the next session')).toHaveValue('Check the docs')

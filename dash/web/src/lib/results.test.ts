@@ -1,7 +1,7 @@
 // How runs ended: the words of a review and a verification, and the count of each day.
 import { describe, expect, it } from 'vitest'
-import { runSummary } from '@/test/runs'
-import { countWords, endedByDay, endingOf, reviewOf, sumOf, verificationOf } from './results'
+import { runSummary, task } from '@/test/runs'
+import { countWords, endedByDay, endingOf, foundIn, reviewOf, sumOf, verificationOf } from './results'
 
 const NOW = new Date(2026, 11, 22, 15, 0).getTime()
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime() / 1000
@@ -13,7 +13,9 @@ describe('how a run ended', () => {
     expect(reviewOf(runSummary({ final_review: 'PASS' }))).toMatchObject({ text: 'Review passed', alert: false })
     expect(reviewOf(runSummary({ final_review: 'PASS', final_review_outdated: true }))).toMatchObject({ text: 'Review outdated' })
     expect(reviewOf(runSummary({ final_review: 'FAIL' }))).toMatchObject({ text: 'Review asks for changes', alert: true })
-    expect(verificationOf(runSummary({ verification_status: 'PASS' }))).toMatchObject({ text: 'Verified' })
+    expect(verificationOf(runSummary({ ...done, verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass', word: 'Passed' })
+    // With tasks to come, they are about what is merged so far.
+    expect(verificationOf(runSummary({ verification_status: 'PASS' }))).toMatchObject({ text: 'Checks pass so far', word: 'So far' })
     expect(verificationOf(runSummary({ verification_status: 'FAIL' }))).toMatchObject({ alert: true })
     expect(verificationOf(runSummary({ verification_status: null }))).toBeNull()
   })
@@ -34,5 +36,13 @@ describe('how a run ended', () => {
     expect(days[4].counts).toEqual({ finished: 1, stopped: 1, failed: 1 })
     expect(countWords(sumOf(days))).toBe('2 finished, 1 stopped, 1 failed')
     expect(countWords(days[0].counts)).toBe('none')
+  })
+
+  it('counts what the last review of a task found, also when a try after it came to no review', () => {
+    const found = (n: number) => ({ P0: 0, P1: n, P2: 0, P3: 0, unlabelled: 0, plausible: 0, confirmed: n, worst: 'P1' as const })
+    const tried = (attempt: number, findings: ReturnType<typeof found> | null) => ({ attempt, dwarf: 'sonnet', verdict: findings && 'FAIL', findings, worst: null, reason: 'first', executions: [] })
+    expect(foundIn(task({ findings: null, trail: [tried(1, found(3)), tried(2, found(2)), tried(3, null)] }))?.confirmed).toBe(2)
+    expect(foundIn(task({ findings: found(1), trail: [] }))?.confirmed).toBe(1)
+    expect(foundIn(task({ findings: null, trail: [tried(1, null)] }))).toBeNull()
   })
 })

@@ -6,7 +6,7 @@ import { Markdown } from '@/components/forge/markdown'
 import { PathName } from '@/components/forge/path-name'
 import { Spec } from '@/components/forge/spec'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { TaskDetail, type RunDetail } from '@/lib/forge'
+import { filesText, TaskDetail, type RunDetail } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
 import { useRead } from '@/lib/live'
 import type { Plan, PlannedTask } from '@/lib/plans'
@@ -162,11 +162,13 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
             {then.length > 0 && <Fact name="Then">{then.map(go)}</Fact>}
             <Fact name="Files">
               {task.files.length ? (
-                <span className="flex min-w-0 flex-col gap-1">
-                  {task.files.map((file) => (
-                    <PathName key={file} path={file} />
-                  ))}
-                </span>
+                (filesText(task.files) ?? (
+                  <span className="flex min-w-0 flex-col gap-1">
+                    {task.files.map((file) => (
+                      <PathName key={file} path={file} />
+                    ))}
+                  </span>
+                ))
               ) : (
                 <span className="text-ink-2">none named</span>
               )}

@@ -133,7 +133,7 @@ describe('App', () => {
     expect(bar).toHaveTextContent('forge 0.24')
     // The run list comes live on its own topic.
     expect(ws.sent).toContainEqual({ type: 'subscribe', topics: expect.arrayContaining(['runs']) })
-    const runs = [runSummary(), runSummary({ key: 'k2', counts: { MERGED: 3, NEEDS_INPUT: 1 } })]
+    const runs = [runSummary(), runSummary({ key: 'k2', counts: { MERGED: 1, NEEDS_INPUT: 1 }, task_statuses: [{ id: 'tests', status: 'NEEDS_INPUT', difficulty: null, title: 'Tests', accepted: false }] })]
     act(() => ws.deliver({ type: 'event', topic: 'runs', data: whole({ runs }) }))
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).not.toHaveTextContent('ago')

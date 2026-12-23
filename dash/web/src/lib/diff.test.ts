@@ -1,33 +1,10 @@
 // The diff's model: rows numbered as git numbers them, each finding after the line it names, and the
 // sources an endpoint names.
 import { describe, expect, it } from 'vitest'
-import { diffDetail } from '@/test/diffs'
+import { diffDetail, diffFile } from '@/test/diffs'
 import { execution, runDetail, task } from '@/test/runs'
-import { defaultDiff, diffModel, diffURL, lastMerged, noDiff, placeOf, reviewsOf, reviewWords, said, whereOf } from './diff'
-import { DiffDetail } from './diff'
+import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, placeOf, reviewWords, said, whereOf } from './diff'
 import { problemsOf } from './shape'
-import type { FinalReviewSummary } from './forge'
-
-function review(over: Partial<FinalReviewSummary>): FinalReviewSummary {
-  return {
-    name: 'final-review-1760602000-4242',
-    source: 'review',
-    at: 1_760_602_000,
-    published: false,
-    verdict: 'FAIL',
-    state: 'done',
-    spec: 'opus',
-    threshold: 'P2',
-    outdated: false,
-    merged_since: [],
-    findings: null,
-    execution: null,
-    started: null,
-    ended: null,
-    duration_s: null,
-    ...over,
-  }
-}
 
 describe('diffModel', () => {
   it('numbers lines as git does and puts each finding after the line it names', () => {
@@ -42,6 +19,8 @@ describe('diffModel', () => {
           return `${row.number ?? ''}${row.sign}`
         case 'finding':
           return `finding ${row.finding.id}`
+        case 'folded':
+          return `${row.lines} lines`
         default:
           return row.text
       }
@@ -61,8 +40,7 @@ describe('diffModel', () => {
       '43+',
       '44 ',
       '45 ',
-      'file 1',
-      '@@ -0,0 +1,3 @@',
+      'file 1', // a new file is one part: nothing to name
       '1+',
       '2+',
       'finding qa-2:3',
@@ -74,23 +52,67 @@ describe('diffModel', () => {
     expect(model.worst).toEqual(['P1', 'P3'])
   })
 
-  it('says when a file is binary or cut short', () => {
-    const detail = diffDetail({ findings: [] })
-    detail.files[0] = { ...detail.files[0], binary: true, hunks: [] }
-    detail.files[1] = { ...detail.files[1], truncated: true }
-    const notes = diffModel(detail).rows.filter((row) => row.kind === 'note')
-    expect(notes.map((row) => row.kind === 'note' && row.text)).toEqual([
-      'A binary file: git shows no lines of it.',
-      'The rest of this file was cut: forge-ui reads at most 20,000 lines of a diff, 2,000 characters a line.',
+  it('says what of a file is not here, and when the diff has no end', () => {
+    const detail = diffDetail({ findings: [], truncated: true })
+    const [first, second] = detail.files
+    const notes = (files: DiffDetail['files']) => diffModel({ files, findings: [] }).rows.flatMap((row) => (row.kind === 'note' ? [row.text] : []))
+    expect(notes([first, second])).toEqual([])
+    expect(notes([first, { ...second, truncated: true }])).toEqual(['Its longest lines are cut at 2,000 characters.'])
+    expect(notes([{ ...first, truncated: true, additions: 900 }])).toEqual(['The rest of this file is not here: the diff is longer than 20,000 lines.'])
+    // A file that is cut says so itself.
+    expect(cutShort({ ...detail, truncated: false })).toBeNull()
+    expect(cutShort({ ...detail, files: [{ ...first, truncated: true }] })).toBeNull()
+    expect(cutShort(detail)).toMatch(/its end is not here/)
+    expect(cutShort({ ...detail, bytes: 9_000_000, files: [{ ...first, truncated: true }] })).toMatch(/its end is not here/)
+    expect(cutShort({ ...detail, files: Array.from({ length: 300 }, () => first) })).toBe('Only the first 300 files are here.')
+  })
+
+  it('says what happened to a file besides its lines', () => {
+    const bare = { additions: 0, deletions: 0, hunks: [] }
+    expect(fileWords(diffFile())).toBe('')
+    expect(fileWords(diffFile({ status: 'added', old: null }))).toBe('new file')
+    expect(fileWords(diffFile({ ...bare, status: 'added', old: null }))).toBe('new file, empty')
+    expect(fileWords(diffFile({ ...bare, status: 'added', old: null, binary: true }))).toBe('new file, binary')
+    expect(fileWords(diffFile({ ...bare, mode: ['100644', '100755'] }))).toBe('made executable')
+    expect(fileWords(diffFile({ mode: ['100755', '100644'], status: 'renamed' }))).toBe('renamed, no longer executable')
+    expect(fileWords(diffFile({ ...bare, mode: ['100644', '120000'] }))).toBe('mode 100644 to 120000')
+  })
+
+  it('puts the files of one folder together, and each finding stays on its file', () => {
+    const at = (path: string) => diffFile({ old: path, new: path })
+    const detail = diffDetail({ files: ['README.md', 'src/a.py', 'src/data/x.json', 'src/z.py'].map(at) })
+    detail.findings = [{ ...detail.findings[0], pin: { ...detail.findings[0].pin!, file: 2, path: 'src/data/x.json' } }]
+    const sorted = inFolders(detail)
+    expect(foldersOf(sorted.files)).toEqual([
+      { folder: '', files: [0] },
+      { folder: 'src/', files: [1, 2] },
+      { folder: 'src/data/', files: [3] },
     ])
+    expect(sorted.files.map((file) => file.new)).toEqual(['README.md', 'src/a.py', 'src/z.py', 'src/data/x.json'])
+    expect(sorted.findings[0].pin?.file).toBe(3)
+    expect(inFolders(sorted)).toBe(sorted)
+  })
+
+  it('starts a long file folded, but for one with a finding on it, and keeps its findings in view', () => {
+    const lines = Array.from({ length: 900 }, () => '+x')
+    const detail = diffDetail()
+    detail.files.push(diffFile({ new: 'ui/z.json', hunks: [{ old_start: 0, old_lines: 0, new_start: 1, new_lines: 900, section: null, lines }] }))
+    expect([...foldedFiles(detail, {})]).toEqual([2])
+    expect([...foldedFiles(detail, { 'ui/z.json': false, 'ui/reader.py': true })]).toEqual([0])
+    detail.findings[0].pin!.file = 2
+    expect([...foldedFiles(detail, {})]).toEqual([])
+    const rows = diffModel(diffDetail(), new Set([0])).rows.map((row) => (row.kind === 'finding' ? row.finding.id : row.kind === 'folded' ? `${row.lines} lines` : row.kind))
+    expect(rows).toEqual(['qa-2:2', 'file', 'qa-2:1', 'qa-2:0', '9 lines', 'file', 'line', 'line', 'qa-2:3', 'line'])
   })
 
   it('finds the place a pick names: a finding, else a file', () => {
     const detail = diffDetail()
     const model = diffModel(detail)
     expect(placeOf(model, detail.files, { file: null, finding: 'qa-2:3' })).toEqual({ file: 1, finding: 'qa-2:3' })
-    expect(placeOf(model, detail.files, { file: 'tests/test_reader.py', finding: null })).toEqual({ file: 1, finding: null })
+    expect(placeOf(model, detail.files, { file: 'ui/tests/test_reader.py', finding: null })).toEqual({ file: 1, finding: null })
     expect(placeOf(model, detail.files, { file: 'gone.py', finding: 'nope:0' })).toBeNull()
+    expect(placeOf(model, detail.files, { file: null, finding: FIRST })).toEqual({ file: 0, finding: 'qa-2:2' })
+    expect(placeOf(diffModel({ ...detail, findings: [] }), detail.files, { file: null, finding: FIRST })).toBeNull()
   })
 })
 
@@ -100,21 +122,25 @@ describe('diff sources', () => {
     expect(whereOf(diffURL.task('k1', 'token-model'), run)).toEqual({ kind: 'task', review: null, task: 'token-model' })
     expect(whereOf(diffURL.task('k1', 'token-model', 'prev'), run)).toEqual({ kind: 'task', review: null, task: 'token-model' })
     expect(whereOf(diffURL.execution('k1', 'token-model-dwarf-1'), run)).toEqual({ kind: 'task', review: null, task: 'token-model' })
-    expect(whereOf(diffURL.review('k1', 'final-review-1-2'), run)).toEqual({ kind: 'final', review: 'final-review-1-2', task: null })
-    expect(whereOf(diffURL.review('k1', 'integrate-1-2'), run)).toEqual({ kind: 'integration', review: 'integrate-1-2', task: null })
+    expect(whereOf(diffURL.run('k1'), run)).toEqual({ kind: 'run', review: null, task: null })
+    expect(whereOf(diffURL.review('k1', 'final-review-1-2'), run)).toEqual({ kind: 'run', review: 'final-review-1-2', task: null })
     expect(whereOf('/api/runs/k1/adoptions/adopt-1-2/diff', run)).toBeNull()
   })
 
-  it('opens on the final result, else the integration branch, else a task', () => {
-    const integrate = review({ name: 'integrate-1760601800-4300', source: 'integrate' })
-    const published = review({ name: 'final-review-1760602000-4242', published: true })
-    const newest = review({ name: 'final-review-1760603000-4343', state: 'running', verdict: null })
-    expect(reviewsOf(runDetail({ final_reviews: [newest, published, integrate] }), 'integration')).toEqual([integrate])
-    expect(defaultDiff(runDetail({ final_reviews: [newest, published, integrate] }), null)).toBe('/api/runs/k1/final-reviews/final-review-1760602000-4242/diff')
-    expect(defaultDiff(runDetail({ final_reviews: [integrate] }), null)).toBe('/api/runs/k1/final-reviews/integrate-1760601800-4300/diff')
-    expect(defaultDiff(runDetail(), 'tests')).toBe('/api/runs/k1/tasks/tests/diff')
-    expect(defaultDiff(runDetail(), null)).toBe('/api/runs/k1/tasks/token-model/diff')
+  it('opens on the whole run once something merged, else on a task', () => {
+    const early = { tasks: [task({ status: 'RUNNING', merged_at: null }), task({ id: 'tests', status: 'PENDING', merged_at: null })] }
+    expect(defaultDiff(runDetail(), 'tests')).toBe('/api/runs/k1/diff')
+    expect(defaultDiff(runDetail(early), 'tests')).toBe('/api/runs/k1/tasks/tests/diff')
+    expect(defaultDiff(runDetail(early), null)).toBe('/api/runs/k1/tasks/token-model/diff')
+    expect(defaultDiff(runDetail({ kind: 'solo' }), null)).toBe('/api/runs/k1/tasks/token-model/diff')
     expect(defaultDiff(runDetail({ tasks: [] }), null)).toBeNull()
+  })
+
+  it('says why the whole run has no diff', () => {
+    const none = (reason: string) => noDiff({ reason, source: { kind: 'run', id: 'k1', which: null, execution: null, attempt: null, file: null }, warnings: [] }, undefined)
+    expect(none('no task has merged yet').title).toBe('Nothing merged yet')
+    expect(none('git could not compare the two commits').title).toBe('Its work is not in the repository any more')
+    expect(none('the repository is not there').title).toBe('Its work is not in the repository any more')
   })
 
   it('says in words why a diff is not there', () => {

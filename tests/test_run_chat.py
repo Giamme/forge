@@ -167,9 +167,69 @@ class ChatTests(ChatCase):
         result = self.chat('say', folder, '--text-file', '-', stdin='Add limits.')
         self.assertEqual(result.returncode, 4, result.stderr)
         last = self.state(result)['messages'][-1]
-        self.assertEqual((last['role'], last['kind']), ('assistant', 'error'))
-        self.assertTrue(last['text'].startswith('No answer:'), last['text'])
+        # The text is a sentence; what the harness said, and the end of its log, are beside it.
+        self.assertEqual((last['role'], last['kind'], last['text']), ('assistant', 'error', 'Codex stopped with an error.'))
+        failure = last['failure']
+        self.assertEqual((failure['code'], failure['harness'], failure['words']), (4, 'codex', 'Something broke'))
+        self.assertIn('something broke', failure['log'])
+        self.assertNotIn('role=side', failure['log'])      # forge's record of the model is not for a person
+        self.assertNotIn('cause', failure)
         self.assertEqual(self.show(folder)['state'], 'idle')
+
+    def test_an_answer_stopped_by_a_limit_says_which_and_when_it_lifts(self):
+        folder, _ = self.new('sonnet:high')
+        self.scenario({'change.qa.1': {'rc': 1, 'is_error': True, 'verdict': 'none',
+                                       'findings': "You've hit your usage limit. Try again in 2 hours."}})
+        result = self.chat('say', folder, '--text-file', '-', stdin='Add limits.')
+        self.assertEqual(result.returncode, 4, result.stderr)
+        last = self.state(result)['messages'][-1]
+        self.assertEqual(last['text'], "Claude's usage limit is reached.")
+        self.assertEqual((last['failure']['code'], last['failure']['cause']), (8, 'usage_limit'))
+        self.assertAlmostEqual(last['failure']['reset_at'], time.time() + 7200, delta=60)
+        self.assertNotIn('hint', last['failure'])          # it is about a run's pool of models
+
+    def test_a_model_forge_does_not_know_is_an_error_that_names_it(self):
+        folder, _ = self.new('nope:high')
+        result = self.chat('say', folder, '--text-file', '-', stdin='Add limits.')
+        self.assertEqual(result.returncode, 4, result.stderr)
+        last = self.state(result)['messages'][-1]
+        self.assertEqual(last['text'], 'forge cannot use the model nope:high.')
+        self.assertTrue(last['failure']['words'].startswith("'nope' is not a known alias"), last)
+        self.assertEqual(self.calls(), [])
+
+    def test_retry_answers_the_same_message_again_and_what_failed_leaves_the_chat(self):
+        folder, _ = self.new()
+        self.scenario({'change.qa.1': {'rc': 1, 'stderr': 'something broke'},
+                       'change.qa.2': {'rc': 1, 'stderr': 'and again'},
+                       'change.qa.3': {'findings': 'Which file?', 'verdict': 'none'}})
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='Add limits.').returncode, 4)
+        self.assertEqual(self.chat('retry', folder).returncode, 4)
+        self.assertEqual([m['kind'] for m in self.show(folder)['messages']], ['message', 'error'])
+        result = self.chat('retry', folder, '--model', 'opus:high')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = self.state(result)
+        self.assertEqual([(m['n'], m['role'], m['text']) for m in shown['messages']],
+                         [(1, 'user', 'Add limits.'), (2, 'assistant', 'Which file?')])
+        self.assertEqual((shown['model'], shown['messages'][1]['model']), ('opus:high', 'opus:high'))
+        self.assertEqual((folder / 'turns' / '3' / 'prompt.txt').read_text().count('Add limits.'), 1)
+        # An answer that did not fail is not asked for again.
+        again = self.chat('retry', folder)
+        self.assertEqual(again.returncode, 3)
+        self.assertIn('nothing to try again', self.state(again)['error'])
+        self.assertEqual(len(self.show(folder)['messages']), 2)
+
+    def test_retry_drafts_the_goal_again_when_that_failed(self):
+        folder, _ = self.new()
+        self.scenario({'change.qa.1': {'findings': 'Two tasks, then.', 'verdict': 'none'},
+                       'change.qa.2': {'rc': 1, 'stderr': 'something broke'},      # the session does not go on,
+                       'change.qa.3': {'rc': 1, 'stderr': 'something broke'},      # nor does a new one answer
+                       'change.qa.4': {'findings': '# Add limits', 'verdict': 'none'}})
+        self.assertEqual(self.chat('say', folder, '--text-file', '-', stdin='Add limits.').returncode, 0)
+        failed = self.state(self.chat('goal', folder))['messages'][-1]
+        self.assertEqual((failed['kind'], failed['asked']), ('error', 'goal'))
+        result = self.chat('retry', folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([m['kind'] for m in self.state(result)['messages']], ['message', 'message', 'goal'])
 
     def test_stop_ends_the_answer_and_says_so(self):
         folder, _ = self.new()
@@ -181,6 +241,49 @@ class ChatTests(ChatCase):
         self.assertEqual((shown['state'], shown['messages'][-1]['kind']), ('idle', 'stopped'))
         time.sleep(0.5)
         self.assertEqual(self.show(folder)['messages'][-1]['kind'], 'stopped')
+
+    def test_what_a_stopped_answer_had_written_stays_and_the_model_is_told(self):
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import forge_chat
+        folder, _ = self.new()
+        turn = folder / 'turns' / '1'
+        turn.mkdir(parents=True)
+        written = [{'type': 'system', 'subtype': 'init', 'session_id': 'abcdefgh-1'},
+                   {'type': 'stream_event', 'event': {'type': 'content_block_start', 'index': 0, 'content_block': {'type': 'text', 'text': ''}}},
+                   {'type': 'stream_event', 'event': {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': 'Use limits.toml, bec'}}}]
+        (turn / 'side.log').write_text(''.join(json.dumps(line) + '\n' for line in written))
+        chat = json.loads((folder / 'chat.json').read_text())
+        chat['messages'] = [dict(n=1, role='user', kind='message', text='Which file?', at=1)]
+        chat['turn'] = dict(n=1, kind='reply', model='sonnet:high', started=int(time.time()) - 5)
+        (folder / 'chat.json').write_text(json.dumps(chat))
+        last = self.state(self.chat('stop', folder))['messages'][-1]
+        self.assertEqual((last['kind'], last['wrote']), ('stopped', 'Use limits.toml, bec'))
+        self.assertGreaterEqual(last['seconds'], 5)
+        self.assertNotIn('failure', last)
+        chat = json.loads((folder / 'chat.json').read_text())
+        forge_chat.add_message(chat, 'user', 'message', 'Go on.')
+        self.assertEqual(forge_chat.conversation(chat['messages']),
+                         '[user]\nWhich file?\n\n[assistant (the user stopped it here)]\nUse limits.toml, bec\n\n[user]\nGo on.\n')
+        self.assertEqual(forge_chat.continued_prompt('reply', chat, 1),
+                         '(You were stopped after you wrote this:)\nUse limits.toml, bec\n\nGo on.\n')
+        # A stop before the first word left nothing to tell.
+        del chat['messages'][1]['wrote']
+        self.assertEqual(forge_chat.continued_prompt('reply', chat, 1), 'Go on.\n')
+
+    def test_an_answer_whose_process_is_gone_says_so_and_can_be_asked_for_again(self):
+        folder, _ = self.new()
+        dead = subprocess.Popen([sys.executable, '-c', ''])
+        dead.wait()
+        chat = json.loads((folder / 'chat.json').read_text())
+        chat['messages'] = [dict(n=1, role='user', kind='message', text='Which file?', at=1)]
+        chat['turn'] = dict(n=1, kind='reply', model='sol:medium', started=1, pid=dead.pid)
+        (folder / 'chat.json').write_text(json.dumps(chat))
+        last = self.show(folder)['messages'][-1]
+        self.assertEqual((last['kind'], last['text']), ('error', 'The answer was cut off: its process is gone.'))
+        self.assertIn('went to sleep', last['failure']['hint'])
+        self.assertNotIn('seconds', last)                  # nobody knows when it ended
+        self.answers('limits.toml')
+        self.assertEqual(self.state(self.chat('retry', folder))['messages'][-1]['text'], 'limits.toml')
 
     def test_a_never_send_repository_sends_nothing(self):
         (self.repo / '.forge').mkdir()

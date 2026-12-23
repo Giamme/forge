@@ -64,7 +64,7 @@ describe('the New run tile', () => {
     expect(hash()).toBe('#/new/plan?plan=p1')
     // Approve and run: forge's list calls the run planned until its first task starts.
     act(() => {
-      m.store.planStarted('p1')
+      m.store.planOver('p1')
       m.store.openRun('p1')
     })
     await userEvent.click(tile())

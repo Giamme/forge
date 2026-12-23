@@ -1,6 +1,6 @@
 // A run as the run panels word it: its title, age and tag.
 import { repoName, repoOf, working, type RunSummary } from './forge'
-import { runState, runWaitingWord, type RunState } from './status'
+import { allDone, asksForChanges, countTasks, runState, runWaitingWord, type RunState } from './status'
 import { ago, span } from './time'
 
 // runTitle is what a run is called: its goal, or its id when it has none.
@@ -25,9 +25,13 @@ export function runTag(run: RunSummary): { text: string; alert: boolean } | null
   const waiting = runWaitingWord(run)
   if (waiting) return { text: waiting, alert: true }
   const state = runState(run)
-  if (state === 'planned') return { text: 'Plan waiting', alert: run.approval === 'waiting' }
-  if (run.final_review && run.final_review_outdated) return { text: 'Review outdated', alert: false }
-  if (run.final_review) return { text: run.final_review === 'PASS' ? 'Reviewed' : `Review ${run.final_review.toLowerCase()}`, alert: run.final_review !== 'PASS' }
+  if (run.approval) return run.approval === 'waiting' ? { text: 'Plan waiting', alert: true } : { text: 'No plan', alert: true }
+  if (state === 'running') return null
+  if (!allDone(run)) return { text: `${countTasks(run).done} of ${countTasks(run).total}`, alert: false }
+  if (run.verification_status === 'FAIL') return { text: 'Checks fail', alert: true }
+  if (asksForChanges(run)) return { text: 'Review asks changes', alert: true }
+  if (run.landed) return { text: run.landed.branch ? `In ${run.landed.branch}` : 'Taken in', alert: false }
+  if (run.final_review) return { text: run.final_review_outdated ? 'Review outdated' : 'Reviewed', alert: false }
   return null
 }
 
@@ -52,16 +56,4 @@ export function orderRuns(runs: RunSummary[], scope: Scope, text: string, now: n
     .filter(({ run }) => hasWords(run, text))
     .sort((a, b) => RANK[a.state] - RANK[b.state] || (b.run.updated ?? 0) - (a.run.updated ?? 0))
     .map(({ run }) => run)
-}
-
-// questionOf splits forge's needs_input text ("The implementer asked:", then the end of the dwarf's last
-// message) into a line to read first and the rest.
-export function questionOf(text: string | null): { title: string; body: string } {
-  const lines = (text ?? '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-  if (lines[0] && /^the implementer asked:?$/i.test(lines[0])) lines.shift()
-  const [title = 'The task asks a question', ...rest] = lines
-  return { title, body: rest.join(' ') }
 }

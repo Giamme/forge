@@ -10,12 +10,14 @@ import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
+import { Said } from '@/components/said'
 import { ScrollPre } from '@/components/scroll-pre'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import {
   beyondGoal,
   ExecutionDetail,
+  filesText,
   FinalReviewDetail,
   TaskChecks,
   TaskDetail,
@@ -193,7 +195,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Task">
         <KeyValue name="Difficulty">{task.difficulty ?? '—'}</KeyValue>
         <KeyValue name="Files">
-          <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>
+          {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>}
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -370,7 +372,9 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
         <li key={i} className="flex items-start gap-2">
           {finding.severity ? <Severity p={SEVERITY_INDEX[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
           <span className="flex min-w-0 flex-col">
-            <span className="text-[13px] text-ink-strong">{said(finding)}</span>
+            <span className="text-[13px] text-ink-strong">
+              <Said text={said(finding)} />
+            </span>
             <span className="mono-meta text-muted-foreground">
               {finding.status.toLowerCase()}
               {onOpen ? (

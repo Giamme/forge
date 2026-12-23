@@ -68,7 +68,10 @@ const runFields = {
   removed: optional(nullable(obj('removed', { name: str, since: str, note: str }))),
   parent: optional(obj('parent', { key: str, task: str, run_id: nullable(str), path: str })),
   decomposition: optional(Decomposition),
-  approval: optional(literal('waiting')), // a plan nothing ran yet, at its approval table
+  approval: optional(literal('waiting', 'failed')), // a plan nothing ran yet: at its approval table, or its planning failed
+  // The forge command that works on the run now (run, review, verify, integrate…), also while every task of it waits.
+  at_work: optional(obj('at work', { command: str, at: nullable(num) })),
+  landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
 }
 
 export const RunSummary = obj('RunSummary', {
@@ -109,12 +112,14 @@ export const Execution = obj('Execution', {
   tokens: nullable(obj('tokens', { input: nullable(int), cached: nullable(int), output: nullable(int) })),
   verdict: nullable(str),
   findings: nullable(FindingsSummary),
+  purpose: optional(literal('merge')), // it puts a task's finished work together with what merged before it
 })
 export type Execution = Infer<typeof Execution>
 
 // Where a running task is: its agent's phase and the command it is in (the Now column).
 const TaskNow = obj('now', {
   role: nullable(str),
+  purpose: optional(literal('merge')),
   execution: nullable(str),
   attempt: nullable(int),
   phase: nullable(str),
@@ -151,6 +156,18 @@ const TaskWaiting = obj('waiting', {
   harness: optional(nullable(str)),
 })
 export type TaskWaiting = Infer<typeof TaskWaiting>
+
+// Why the provider stopped a task (status INFRA); reset_at is when a limit lifts.
+const TaskInfra = obj('infra stop', {
+  cause: nullable(str), // usage_limit, rate_limit, auth, network… (lib/status INFRA_CAUSES)
+  harness: nullable(str),
+  model: nullable(str),
+  reset_at: nullable(num),
+  detail: nullable(str),
+  needs_you: bool, // no time will lift it: forge waits for a person
+  hint: nullable(str), // what to do then
+})
+export type TaskInfra = Infer<typeof TaskInfra>
 
 const TrailEntry = obj('trail entry', {
   attempt: int,
@@ -235,9 +252,21 @@ export const Task = obj('Task', {
   waiting: nullable(TaskWaiting),
   summary: nullable(TaskSummary),
   attempts_total: int,
+  attempts: optional(arr(obj('ended try', { attempt: int, status: str, infra: nullable(str) }))), // how each try ended, the oldest first
   attempt_cap: nullable(int),
   needs_input: nullable(str),
-  decision: nullable(obj('decision', { reasons: arr(str), text: nullable(str) })),
+  decision: nullable(
+    obj('decision', {
+      reasons: arr(str), // converging, split, plan, cap
+      text: nullable(str),
+      // plan: the files its last review wants changed that it does not have, and the task that has them.
+      outside: optional(arr(obj('outside file', { path: str, owner: nullable(str), owner_status: nullable(str) }))),
+    }),
+  ),
+  infra: optional(nullable(TaskInfra)),
+  // What only the run's folder tells of why it stopped: the files in conflict, a last attempt that changed nothing
+  // new, the last words of one that broke.
+  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
   steer_waiting: optional(arr(SteerMessage)),
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
@@ -354,9 +383,47 @@ const Verification = obj('verification', {
 })
 export type Verification = Infer<typeof Verification>
 
+// What holds tasks of a live run back until a provider answers again.
+const Pause = obj('pause', {
+  scope: nullable(str), // all, model:…, harness:…
+  class: nullable(str), // usage_limit, rate_limit, network… (lib/status INFRA_CAUSES)
+  harness: nullable(str),
+  model: nullable(str),
+  until: nullable(num), // when it tries again
+  exhausted: nullable(bool), // it does not try again by itself
+  reset_at: nullable(num),
+  needs_you: bool,
+  hint: nullable(str),
+})
+export type Pause = Infer<typeof Pause>
+
+// The newest command started on its own for a run (forge run start, verify, review, integrate, or a resume): how it
+// ended, and its last words when it failed.
+const Launch = obj('launch', { command: str, at: num, ended: nullable(num), exit: nullable(int), said: nullable(str) })
+export type Launch = Infer<typeof Launch>
+
+// Each time forge took, or tried to take, the run's work into the user's branch, newest first.
+const Integration = obj('integration', {
+  base: nullable(str),
+  accepted: nullable(str), // the commit that holds all the run accepted so far
+  integrations: arr(
+    obj('integrate', {
+      name: str,
+      at: num,
+      ended: nullable(num),
+      state: nullable(str), // trying, conflict, checks, review, moved, merged; null from an older forge
+      branch: nullable(str),
+      commit: nullable(str),
+      conflicts: arr(str),
+    }),
+  ),
+})
+
 export const RunDetail = obj('RunDetail', {
   ...runFields,
   request: nullable(str),
+  launch: optional(nullable(Launch)),
+  integration: optional(nullable(Integration)),
   retro: optional(nullable(Retro)),
   handoff: optional(nullable(Handoff)),
   settings: obj('settings', {
@@ -376,13 +443,24 @@ export const RunDetail = obj('RunDetail', {
   final_review: nullable(FinalReviewSummary),
   final_reviews: arr(FinalReviewSummary),
   scheduler: nullable(
-    obj('scheduler', { live: bool, drained: bool, stopping: nullable(str), max_parallel: nullable(int), pauses: arr(unknown) }),
+    obj('scheduler', { live: bool, drained: bool, stopping: nullable(str), max_parallel: nullable(int), pauses: arr(Pause) }),
   ),
   deferrals: arr(str),
   warnings: arr(str),
   truncated: arr(str),
 })
 export type RunDetail = Infer<typeof RunDetail>
+
+// RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it.
+export const RunLanding = obj('RunLanding', {
+  run: str,
+  gone: bool, // the repository is not there
+  branch: nullable(str), // the one checked out in it; null: none is
+  has: nullable(bool), // whether it holds the run's work already, however it got there
+  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })), // forge takes nothing in over these
+  change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),
+})
+export type RunLanding = Infer<typeof RunLanding>
 
 const Review = obj('review', {
   kind: str,
@@ -502,6 +580,8 @@ const ControlChange = obj('control change', {
   previous: optional(unknown),
   outcome: optional(nullable(str)), // the scheduler's answer to a queued request: applied or refused
   reason: optional(unknown),
+  request: optional(nullable(str)), // which request it asks or answers
+  sha256: optional(unknown), // of a message for a dwarf, or a list of them: which ones it is about
 })
 export type ControlChange = Infer<typeof ControlChange>
 
@@ -589,9 +669,17 @@ export type SkillNames = Infer<typeof SkillNames>
 
 // ---- the status vocabulary
 
-// working: a run is at work while a task or its verification runs.
-export function working(run: Pick<RunSummary, 'counts' | 'verification_status'>): boolean {
-  return (run.counts.RUNNING ?? 0) > 0 || run.verification_status === 'RUNNING'
+// working: a run is at work while a task of it runs, or a forge command works on it: one whose tasks all wait out a
+// provider's limit, one at its last checks, one under its final review.
+export function working(run: Pick<RunSummary, 'counts' | 'verification_status' | 'at_work'>): boolean {
+  return (run.counts.RUNNING ?? 0) > 0 || run.verification_status === 'RUNNING' || !!run.at_work
+}
+
+// finalVerdict is what the published final review said of a run: the list's answer has its verdict, a run's own the review.
+export function finalVerdict(run: { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): string | null {
+  const review = run.final_review
+  if (!review) return null
+  return typeof review === 'string' ? review : review.published ? review.verdict : null
 }
 
 // waitingOnYou: the tasks of a run that wait for a person.
@@ -599,10 +687,12 @@ export function waitingOnYou(run: Pick<RunSummary, 'counts'>): number {
   return (run.counts.NEEDS_INPUT ?? 0) + (run.counts.NEEDS_DECISION ?? 0) + (run.counts.EXTERNAL ?? 0)
 }
 
-// beyondGoal is what a run's request says beyond its goal, which often is the request's first line.
+// beyondGoal is what a run's request says beyond its goal, which often is the request's first line, or its heading.
 export function beyondGoal(run: Pick<RunDetail, 'goal' | 'request'>): string {
   const goal = run.goal?.trim() ?? ''
   const request = run.request?.trim() ?? ''
+  const [first, ...rest] = request.split('\n')
+  if (goal && first.replace(/^#{1,6}\s+/, '').trim() === goal) return rest.join('\n').trim()
   return request.startsWith(goal) ? request.slice(goal.length).trim() : request
 }
 
@@ -621,6 +711,11 @@ export function waitsForApproval(run: Pick<RunSummary, 'approval' | 'updated' | 
 // repoOf is the repository a run belongs to, the key runs are grouped by.
 export function repoOf(run: Pick<RunSummary, 'repo_root' | 'repo'>): string | null {
   return run.repo_root ?? run.repo ?? null
+}
+
+// filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task.
+export function filesText(files: readonly string[]): string | null {
+  return files.length === 1 && files[0] === '.' ? 'anywhere in the repository' : null
 }
 
 // repoName is the last part of a repository path.

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { stubFetch } from '@/test/fakes'
 import { runSummary } from '@/test/runs'
-import { earlierGoals, goalOf, GOALS_KEY, keepGoal, specWords } from './plans'
+import { earlierGoals, goalOf, GOALS_KEY, keepGoal, planWords, specWords } from './plans'
 import { PrefsStore } from './prefs'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -15,6 +15,15 @@ function prefs(values: Record<string, unknown> = {}): PrefsStore {
 
 it('reads a model as its plate does', () => {
   expect(['opus', 'sol:high:codex', 'sol:high,opus,luna:low'].map(specWords)).toEqual(['opus', 'sol high', 'sol high +2'])
+})
+
+it('tells a planner’s plan in a line, and leaves its other words', () => {
+  const block = (body: string) => `Here is the plan.\n\n\`\`\`forge-plan\n${body}\n\`\`\`\n\nTwo things to know.`
+  expect(planWords(block('{"tasks": [{"id": "a"}, {"id": "b"}]}'))).toBe('Here is the plan.\n\nWrote a plan of 2 tasks: a, b.\n\nTwo things to know.')
+  expect(planWords(block('{"tasks": []}'))).toContain('Wrote a plan with no tasks.')
+  expect(planWords(block('{"tasks": [{"id"'))).toContain('Wrote a plan.')
+  expect(planWords('```forge-plan\n{"tasks": [{"id": "a"}]}')).toBe('Wrote a plan of 1 task: a.') // never closed
+  expect(planWords('No plan, only `code`.')).toBe('No plan, only `code`.')
 })
 
 describe('the goals kept with their plans', () => {
@@ -38,6 +47,7 @@ describe('the goals kept with their plans', () => {
   it('says a plan’s whole goal: as forge’s list has it, else as it was written, else its first line', () => {
     const p = prefs({ [GOALS_KEY]: [{ plan: 'p1', goal: 'Paginate the search\n\nCursor, not offset.' }, 'not a goal'] })
     expect(goalOf(p, { key: 'p1', goal: 'Paginate the search' }, 'The request\n')).toBe('The request')
+    expect(goalOf(p, { key: 'p1', goal: 'Paginate the search', request: 'As forge kept it' })).toBe('As forge kept it')
     expect(goalOf(p, { key: 'p1', goal: 'Paginate the search' })).toBe('Paginate the search\n\nCursor, not offset.')
     expect(goalOf(p, { key: 'p2', goal: ' Made in a terminal ' }, null)).toBe('Made in a terminal')
     expect(goalOf(p, { key: 'p3', goal: null })).toBe('')

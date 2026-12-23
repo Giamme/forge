@@ -28,12 +28,15 @@ import (
 //	                block?, role?, clear?
 //	control.pin     task, spec                  forge control pin PLAN ID SPEC
 //	control.unpin   task                        forge control unpin PLAN ID
-//	control.retry   task, dwarf?                forge control retry PLAN ID [--dwarf SPEC]
-//	control.answer  task, text                  forge control retry PLAN ID --answer-file -   (the text on stdin)
-//	control.decide  task, reason, choice|dwarf  forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
-//	control.accept  task, reason                forge control accept PLAN ID --reason=TEXT --approved
+//	control.retry   task, dwarf?, text?, go_on? forge control retry PLAN ID [--dwarf SPEC] [--steer-file -]
+//	                                            (text: what to tell its dwarf on this try, on stdin)
+//	control.answer  task, text, go_on?          forge control retry PLAN ID --answer-file -   (the text on stdin)
+//	control.decide  task, reason,               forge control retry PLAN ID --decide CHOICE|--dwarf SPEC --reason=TEXT --approved
+//	                choice|files|dwarf,         (files: paths no task declares, --decide files+=PATH,PATH)
+//	                go_on?
+//	control.accept  task, reason, go_on?        forge control accept PLAN ID --reason=TEXT --approved
 //	control.steer   task, text, now?            forge control steer PLAN ID --file - [--now]  (the text on stdin)
-//	control.done    task, evidence              forge control done PLAN ID --evidence=TEXT   (an external step)
+//	control.done    task, evidence, go_on?      forge control done PLAN ID --evidence=TEXT   (an external step)
 //	runs.rm         dry_run?, archive?,         forge runs rm RUN_DIR --dry-run | --yes [--no-archive] [--worktrees] [--branches]
 //	                worktrees?, branches?
 //	handoff.note    text                        forge handoff note RUN_DIR TEXT
@@ -45,9 +48,13 @@ import (
 //
 // Every control command but these ends with `--actor ui`; so does handoff.note. A delete (runs.rm
 // without dry_run) is prepared and run only after its dry run, with the same choices, ended well.
+//
+// go_on (with take_over?) is for a run that stopped: once the command ended well, a second one goes on
+// with the run (goOn). In a live run its scheduler does that by itself.
 
 const (
 	controlTimeout = 2 * time.Minute  // forge-ui allows 60 s; a pin's model check alone can take that long
+	goOnTimeout    = 5 * time.Minute  // a change and going on: resume saves what each task a dead run left at work
 	deleteTimeout  = 15 * time.Minute // forge-ui's DELETE_TIMEOUT_S: worktrees, branches and the archive
 	noteTimeout    = time.Minute
 )
@@ -60,6 +67,7 @@ const (
 	maxNote    = 2000 // a handoff note (NOTE_MAX)
 	maxProof   = 4000 // an external step's evidence (forge_external.EVIDENCE_MAX)
 	maxSkills  = 32
+	maxAdded   = 20       // files a decision adds to a task (files_paths in scripts/forge-control.py)
 	maxProfile = 32 << 10 // a profile's body: routing, policies, gates and budget
 )
 
@@ -98,9 +106,12 @@ type request struct {
 	Clear     bool            `json:"clear"`
 	Text      string          `json:"text"`
 	Choice    *string         `json:"choice"`
+	Files     []string        `json:"files"`
 	Reason    string          `json:"reason"`
 	Evidence  string          `json:"evidence"`
 	Now       bool            `json:"now"`
+	GoOn      bool            `json:"go_on"`
+	TakeOver  bool            `json:"take_over"`
 	DryRun    bool            `json:"dry_run"`
 	Archive   *bool           `json:"archive"`
 	Worktrees bool            `json:"worktrees"`
@@ -229,7 +240,7 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"control", "unpin", run.Dir, task}, actorUI...)}, nil
 	}},
-	"control.retry": {fields: []string{"task", "dwarf"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.retry": {fields: []string{"task", "dwarf", "text", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -242,9 +253,16 @@ var kinds = map[string]kind{
 			}
 			args = append(args, "--dwarf", spec)
 		}
-		return built{args: append(args, actorUI...)}, nil
+		if q.Text == "" {
+			return built{args: append(args, actorUI...)}, nil
+		}
+		text, err := message(q.Text)
+		if err != nil {
+			return built{}, err
+		}
+		return built{args: append(append(args, "--steer-file", "-"), actorUI...), input: text}, nil
 	}},
-	"control.answer": {fields: []string{"task", "text"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.answer": {fields: []string{"task", "text", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -255,15 +273,21 @@ var kinds = map[string]kind{
 		}
 		return built{args: append([]string{"control", "retry", run.Dir, task, "--answer-file", "-"}, actorUI...), input: text}, nil
 	}},
-	"control.decide": {fields: []string{"task", "choice", "dwarf", "reason"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.decide": {fields: []string{"task", "choice", "files", "dwarf", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
 		}
 		args := []string{"control", "retry", run.Dir, task}
 		switch {
-		case q.Choice != nil && q.Dwarf != nil:
-			return built{}, invalid("a decision is a choice or another dwarf, not both")
+		case q.Choice != nil && q.Dwarf != nil, len(q.Files) > 0 && (q.Choice != nil || q.Dwarf != nil):
+			return built{}, invalid("a decision is one of a choice, files or another dwarf")
+		case len(q.Files) > 0:
+			files, err := addedFiles(q.Files)
+			if err != nil {
+				return built{}, err
+			}
+			args = append(args, "--decide", "files+="+files)
 		case q.Choice != nil:
 			if !decision.MatchString(*q.Choice) {
 				return built{}, invalid("choice must be retry=N (1 to 20) or threshold=P0 to P3")
@@ -276,7 +300,7 @@ var kinds = map[string]kind{
 			}
 			args = append(args, "--dwarf", spec)
 		default:
-			return built{}, invalid("a decision needs a choice or a dwarf")
+			return built{}, invalid("a decision needs a choice, files or a dwarf")
 		}
 		reason, err := reasonOf(q.Reason)
 		if err != nil {
@@ -284,7 +308,7 @@ var kinds = map[string]kind{
 		}
 		return built{args: append(append(args, "--reason="+reason, "--approved"), actorUI...)}, nil
 	}},
-	"control.accept": {fields: []string{"task", "reason"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.accept": {fields: []string{"task", "reason", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -310,7 +334,7 @@ var kinds = map[string]kind{
 		}
 		return built{args: append(args, actorUI...), input: text}, nil
 	}},
-	"control.done": {fields: []string{"task", "evidence"}, runs: plan, build: func(q *request, run Run) (built, error) {
+	"control.done": {fields: []string{"task", "evidence", "go_on", "take_over"}, runs: plan, build: func(q *request, run Run) (built, error) {
 		task, err := taskOf(q)
 		if err != nil {
 			return built{}, err
@@ -452,7 +476,23 @@ func parse(body []byte) (request, kind, error) {
 		}
 		return request{}, kind{}, invalid("the request is not valid JSON")
 	}
+	if q.TakeOver && !q.GoOn {
+		return request{}, kind{}, invalid("take_over goes with go_on")
+	}
 	return q, spec, nil
+}
+
+// driver is the name the app drives a run under: forge tells the sessions that go on with a run apart by it.
+const driver = "forge-dash"
+
+// goOn are the arguments of the command that goes on with a run that stopped. forge refuses it while another
+// session drives the run, unless it takes over; in a live run it changes nothing.
+func goOn(dir string, takeOver bool) []string {
+	args := []string{"handoff", "resume", dir, "--harness", driver}
+	if takeOver {
+		args = append(args, "--take-over")
+	}
+	return args
 }
 
 func plain(action string) func(*request, Run) (built, error) {
@@ -543,6 +583,21 @@ func reasonOf(text string) (string, error) {
 		return "", invalid("reason must not hold control characters")
 	}
 	return reason, nil
+}
+
+// addedFiles is the value of --decide files+=: paths inside the repository, joined by commas, as forge takes them.
+// forge refuses one that another task declares.
+func addedFiles(paths []string) (string, error) {
+	if len(paths) > maxAdded {
+		return "", invalid("files is a list of at most %d paths", maxAdded)
+	}
+	for i, path := range paths {
+		if path == "" || len(path) > maxPath || strings.ContainsAny(path, ", ") || !printable(path) || path[0] == '/' || path[0] == '-' ||
+			contains(strings.Split(path, "/"), "..") || contains(paths[:i], path) {
+			return "", invalid("files must hold paths inside the repository, each once, with no space or comma")
+		}
+	}
+	return strings.Join(paths, ","), nil
 }
 
 // printable: no control character (C0 and DEL), as control.py's _no_control_chars. A lone surrogate

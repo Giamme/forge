@@ -1,0 +1,134 @@
+// What the keys of lib/next.ts say and ask for. One that changes something has a dialog with the exact forge command
+// first; the others only show a page. useLanding is where the work of a run that is done would go.
+import type { Ask } from './ask'
+import type { CommandRequest, GoOn } from './commands'
+import { RunLanding, type RunDetail, type Task } from './forge'
+import { useFollow } from './live'
+import { driverOf, type Act } from './next'
+import { allDone } from './status'
+import { ago } from './time'
+import { listed } from './words'
+
+const HARD = ['high', 'medium', 'low']
+const rank = (task: Task) => (HARD.includes(task.difficulty ?? '') ? HARD.indexOf(task.difficulty ?? '') : HARD.length)
+
+// reviewersOf are the models that may read the whole of a run: the ones it already runs, the likeliest first, that is
+// the plan's own final reviewer or the reviewer of its hardest tasks.
+export function reviewersOf(run: RunDetail): string[] {
+  const byTask = [...run.tasks].sort((a, b) => rank(a) - rank(b)).map((task) => task.qa)
+  return [...new Set([run.settings.final_qa, ...byTask, ...run.models].filter((spec): spec is string => !!spec && !spec.includes(',')))]
+}
+
+export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null): string {
+  switch (act.do) {
+    case 'plan':
+    case 'see':
+      return act.label
+    case 'go-on':
+      return act.retry.length === 0 ? 'Go on' : act.retry.length === 1 ? 'Try again' : act.retry.length === 2 ? 'Try both again' : 'Try them again'
+    case 'carry-on':
+      return 'Go on'
+    case 'checks':
+      return run.verification_status ? 'Run the checks again' : 'Run the checks'
+    case 'review':
+      return run.final_review ? 'Review it again' : 'Review it as a whole'
+    case 'take-in':
+      return landing?.branch ? `Take it into ${landing.branch}` : 'Take it in'
+    case 'by-hand':
+      return 'Open a terminal'
+    case 'task':
+      return `See ${act.task}`
+  }
+}
+
+// tryText is what another try of these tasks does: it goes on in the task's own copy, and for one that passed its
+// review only the way in is tried again.
+export function tryText(ids: readonly string[], run: RunDetail): string {
+  const how = new Set(run.tasks.filter((task) => ids.includes(task.id)).map((task) => task.status))
+  const [It, its, goes] = ids.length === 1 ? ['It', 'its', 'goes'] : ['They', 'their', 'go']
+  if (how.size === 1 && how.has('CONFLICT'))
+    return `forge puts ${its} work together with what merged since. Where they collide the model settles it, and that is reviewed again.`
+  return `${It} ${goes} on from ${its} own work so far${how.has('FAIL') ? `, with what ${its} last review found` : ''}.`
+}
+
+// askOfAct is the dialog of an act that changes something, or null for one that only shows a page.
+export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null): Ask | null {
+  const action = actLabel(act, run, landing)
+  const base = { action, closeOnDone: true } as const
+  switch (act.do) {
+    case 'go-on': {
+      const driver = driverOf(run)
+      const taken = driver ? ` ${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}: this takes it over.` : ''
+      const names = act.retry.length > 3 ? `these ${act.retry.length} tasks` : listed(act.retry)
+      return {
+        ...base,
+        title: act.retry.length ? `Try ${names} again?` : 'Go on with this run?',
+        text: act.retry.length ? `${tryText(act.retry, run)} Then the run goes on.${taken}` : `forge starts the tasks that are left. What is merged stays.${taken}`,
+        request: { kind: 'run.resume', plan: run.key, ...(act.retry.length ? { retry: act.retry } : {}), ...(driver ? { take_over: true } : {}) },
+      }
+    }
+    case 'carry-on':
+      return { ...base, title: 'Let the run go on?', text: 'Tasks that wait start again as there is room for them.', request: { kind: 'control.resume', run: run.key } }
+    case 'checks':
+      return { ...base, title: 'Run the checks on this run?', text: 'forge runs them on all of its merged work, in the background.', request: { kind: 'run.verify', plan: run.key } }
+    case 'review': {
+      const reviewers = reviewersOf(run)
+      return {
+        ...base,
+        title: 'Have the whole run reviewed?',
+        text: 'One model reads everything the run changed, and says whether it holds together. It works in the background.',
+        request: { kind: 'run.review', plan: run.key },
+        pick: reviewers.length
+          ? { label: 'Reviewer', value: reviewers[0], options: reviewers.map((spec) => ({ value: spec, text: spec })), apply: (request, qa) => ({ ...request, qa }) as CommandRequest }
+          : undefined,
+      }
+    }
+    case 'take-in': {
+      const branch = landing?.branch ?? 'your branch'
+      const other = run.repo_branch && landing?.branch && run.repo_branch !== landing.branch ? ` The run started from ${run.repo_branch}; ${branch} is the one checked out now.` : ''
+      const [reviewer] = reviewersOf(run)
+      const reviewed = !!run.final_review?.published && !run.final_review.outdated
+      return {
+        ...base,
+        title: `Take this run into ${branch}?`,
+        text: `forge merges it with a copy of ${branch} and runs the checks on both together. ${branch === 'your branch' ? 'Your branch' : branch} moves only when they pass.${other}`,
+        request: { kind: 'run.integrate', plan: run.key },
+        choice:
+          reviewer && !reviewed
+            ? {
+                label: 'Have it reviewed as a whole first',
+                hint: `${reviewer} reads all of it. Changes it asks for keep the run out.`,
+                apply: (request, on) => (on ? ({ ...request, final_review: reviewer } as CommandRequest) : request),
+              }
+            : undefined,
+      }
+    }
+  }
+  return null
+}
+
+// goingOn is what an answer says of the run, and adds to the request, by who works on it: a run at work takes the answer
+// itself; one that stopped is started again; one that another session drives goes on there, unless you say otherwise.
+export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn; choice?: Ask['choice'] } {
+  if (run.at_work) return { text: `${then} as soon as the run has room for it.`, go: {} }
+  const driver = driverOf(run)
+  if (!driver) return { text: `${then}, and the run goes on.`, go: { go_on: true } }
+  return {
+    text: `${then}.`,
+    go: {},
+    choice: {
+      label: 'Go on with the run from here',
+      hint: `${driver.harness} drives this run and was last seen ${ago(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,
+      apply: (request, on) => (on ? ({ ...request, go_on: true, take_over: true } as CommandRequest) : request),
+    },
+  }
+}
+
+const LANDING_EVERY = 10_000 // ms: the user's own branch changes under a finished run, with a commit or a checkout
+
+// useLanding is where the work of a run that is done would go; undefined until git was asked, and for any other run.
+export function useLanding(run: RunDetail | undefined): RunLanding | null | undefined {
+  const done = !!run && run.kind === 'plan' && !run.parent && !run.at_work && allDone(run)
+  const live = useFollow(done ? `/api/runs/${encodeURIComponent(run.key)}/landing` : null, RunLanding, LANDING_EVERY, run?.updated)
+  return done ? (live.value ?? (live.error ? null : undefined)) : undefined
+}

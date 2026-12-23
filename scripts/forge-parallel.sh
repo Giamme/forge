@@ -942,6 +942,7 @@ do_plan() {
     esac
   done
   [ -d "$PLAN" ] || die "plan dir '$PLAN' does not exist"
+  plans_name_check "$PLAN"
   [ "$GRP_REVIEW" = 0 ] || [ "$GRP_SRC" = waves ] || die "--group-review goes with --groups waves (it sets the review of the groups waves derives)"
   # The decomposition limits (#153): a bad value, or a change after the first run froze them, refuses the call.
   forge_decompose_limits "$PLAN" "$SPLIT_DEPTH" "$SPLIT_CHILDREN" "$SPLIT_NODES"
@@ -4398,6 +4399,20 @@ do_verify() {
 }
 
 # --- integrate ----------------------------------------------------------------
+# How an integrate stands, for whoever looks at the run later (forge-ui, the dashboard app): integrate.result
+# in its folder, key=value lines. state: trying, then one of conflict (conflict.files lists where), checks (the
+# combined work failed its verification), review (the final review stopped it), moved (your branch or working
+# tree changed meanwhile) or merged, with the commit your branch is at. target is the run's own commit it takes in.
+# The one that merged is kept as `integrated` in the plan too: while its target is the commit the run accepted, all
+# of the run's work is in that branch.
+integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent> <target> [<commit>]
+  { echo "state=$2"; echo "branch=$3"; echo "parent=$4"; echo "target=$5"; [ -z "${6:-}" ] || echo "commit=$6"; echo "at=$(date +%s)"; } \
+    > "$1/.integrate.result.tmp" 2>/dev/null && mv -f "$1/.integrate.result.tmp" "$1/integrate.result" 2>/dev/null ||
+    note "could not record how the integrate stands in $1"
+  [ "$2" != merged ] || { cp "$1/integrate.result" "$PLAN/.integrated.tmp" 2>/dev/null &&
+    mv -f "$PLAN/.integrated.tmp" "$PLAN/integrated" 2>/dev/null; } || note "could not record in $PLAN that the run is integrated"
+}
+
 do_integrate() {
   local PLAN="${1:?}"; shift
   local APPROVED=0
@@ -4429,14 +4444,18 @@ $(printf '%s\n' "$dirty" | head -10)"
   candidate="$(cat "$PLAN/wt_root")/_candidate-$$"
   git -C "$REPO" worktree add --detach "$candidate" "$parent" > "$out/setup.log" 2>&1 || return 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
+  integrate_record "$out" trying "$cur" "$parent" "$target"
   if ! git -C "$candidate" merge --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+    git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
+    integrate_record "$out" conflict "$cur" "$parent" "$target"
     forge_dataset_event integrate_conflict --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
       --set target="$target" --set conflicts="$(git -C "$candidate" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')" \
       --file merge_log="$out/merge.log"
     note "candidate merge conflicted; inspect $candidate and $out/merge.log"; return 6
   fi
   run_worktree_setup "$PLAN" "$REPO" "$candidate" "$out" integration-candidate
-  verify_result "$PLAN" "$candidate" "$out" || { report_verify_notes "$out"; return 5; }
+  verify_result "$PLAN" "$candidate" "$out" || {
+    integrate_record "$out" checks "$cur" "$parent" "$target"; report_verify_notes "$out"; return 5; }
   candidate_sha="$(git -C "$candidate" rev-parse HEAD)" || return 3
   report_verify_notes "$out"
   report_known_issues "$PLAN"
@@ -4455,13 +4474,17 @@ $(printf '%s\n' "$dirty" | head -10)"
   fi
   if [ -n "$PP_FINAL_REVIEW" ]; then
     declare -F final_review_for_integrate >/dev/null || die "the final review is not available in this build" 3
-    final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || return $?
+    local frc=0
+    final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || frc=$?
+    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target"; return "$frc"; }
   fi
   [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
     [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
-    [ -z "$(user_tree_changes "$REPO")" ] || die "branch or working tree changed during verification" 3
-  git -C "$REPO" merge --ff-only "$candidate_sha" || return 6
+    [ -z "$(user_tree_changes "$REPO")" ] || {
+      integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
+  git -C "$REPO" merge --ff-only "$candidate_sha" || { integrate_record "$out" moved "$cur" "$parent" "$target"; return 6; }
+  integrate_record "$out" merged "$cur" "$parent" "$target" "$candidate_sha"
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
   forge_dataset_event integrate_advanced --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
@@ -4593,6 +4616,7 @@ do_auto() {
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
   (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
     || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+  plans_name_check "$PLAN"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
   PLAN="$(cd "$PLAN" && pwd)"
 

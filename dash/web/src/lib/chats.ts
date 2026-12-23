@@ -7,6 +7,7 @@
 // the extension's answers it, with the extension's tools, and a message carries what it is about and pictures.
 import { useCallback, useMemo, useState } from 'react'
 import { api } from './api'
+import { CallFailure } from './failure'
 import { TranscriptEvent } from './forge'
 import { useFollow, useForgeData, useTopic } from './live'
 import { usePref } from './prefs'
@@ -31,7 +32,10 @@ export const ChatMessage = obj('chat message', {
   n: int,
   role: literal('user', 'assistant'),
   kind: literal('message', 'goal', 'error', 'stopped'),
-  text: str,
+  text: str, // of an error, why no answer came, in a sentence
+  failure: optional(CallFailure), // lib/chat-failure.ts puts it in words
+  wrote: optional(str), // what a stopped answer had written
+  asked: optional(str), // goal: what failed or was stopped was a draft of the goal
   at: num,
   model: optional(str),
   context: optional(arr(ChatItem)),
@@ -134,6 +138,9 @@ export const chatApi = {
   say: (key: string, text: string, model?: string, more: ChatMore & { repo?: string } = {}) =>
     api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/say`, { text, ...(model ? { model } : {}), ...more }),
   goal: (key: string, model?: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/goal`, model ? { model } : {}),
+  // What failed or was stopped last, again: the user's message is not said twice.
+  retry: (key: string, model?: string, more: Pick<ChatMore, 'extension'> & { repo?: string } = {}) =>
+    api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/retry`, { ...(model ? { model } : {}), ...more }),
   stop: (key: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/stop`, {}),
   remove: (key: string) => api.delete<{ removed: boolean }>(`/app/chats/${encodeURIComponent(key)}`),
 }
@@ -196,6 +203,24 @@ export function useChatModels(extension?: string): { models: string[]; model: st
 }
 
 // ---- reading a chat
+
+const ended = (message: ChatMessage) => message.kind === 'error' || message.kind === 'stopped'
+
+// saidIn is the talk without the answers at its end that failed or were stopped: what a try again answers.
+export function saidIn(messages: ChatMessage[]): ChatMessage[] {
+  let end = messages.length
+  while (end > 0 && ended(messages[end - 1])) end--
+  return messages.slice(0, end)
+}
+
+// isNewer says whether a chat, as something done with it answered, is ahead of the chat as it was read. Another try
+// starts with a message less than it: the answer that failed is gone.
+export function isNewer(answered: Chat, read: Chat | undefined): boolean {
+  if (!read || answered.messages.length > read.messages.length) return true
+  if (!answered.turn || read.turn) return false
+  const last = read.messages[read.messages.length - 1]
+  return !!last && last.at < (answered.turn.started ?? 0)
+}
 
 // lastGoal is the newest goal the model drafted, if the talk went on no further than it.
 export function lastGoal(chat: Pick<Chat, 'messages'>): ChatMessage | null {

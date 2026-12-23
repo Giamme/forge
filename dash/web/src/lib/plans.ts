@@ -5,8 +5,10 @@
 // (run.plan, run.start, run.discard in lib/commands.ts).
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
+import { CallFailure } from './failure'
 import { repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
+import { noPlan } from './no-plan'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { arr, bool, int, literal, nullable, num, obj, optional, str, unknown, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
@@ -42,6 +44,8 @@ export const Plan = obj('plan', {
   plan: optional(
     obj('planning', { pid: optional(nullable(int)), log: optional(nullable(str)), started: optional(nullable(num)), exit: optional(nullable(int)) }),
   ),
+  failure: optional(CallFailure), // why there is no plan (lib/no-plan.ts puts it in words)
+  request: optional(nullable(str)), // the whole goal, while there is no plan
   log: optional(arr(str)), // the end of plan.log
   planner_events: optional(arr(TranscriptEvent)), // the planner's transcript while it plans
   run_id: optional(nullable(str)),
@@ -169,38 +173,32 @@ export function plannerOf(plan: Pick<Plan, 'planner' | 'log'>): string | null {
   return null
 }
 
-// planFailure says why forge ended a plan with no table, from auto's exit code.
-export function planFailure(exit: number | null | undefined): string {
-  switch (exit) {
-    case 2:
-      return 'forge refused the request: the log says what was wrong'
-    case 4:
-      return 'the planner failed, or forge refused its reply'
-    case 8:
-      return 'the planner stopped on an infrastructure failure (quota, sign-in or network); nothing else was called'
-    case 3:
-      return 'the repository is not ready: the log says what is missing'
-  }
-  return exit === null || exit === undefined ? 'it ended without a plan' : `it ended with exit ${exit}`
-}
-
 function count(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-// forgeSaid are forge's own lines about the planning, without the command's name in front of each.
-export function forgeSaid(plan: Pick<Plan, 'log'>): string[] {
-  return (plan.log ?? []).map((text) => text.replace(/^auto: /, '')).filter((text) => text.trim() !== '')
+// planWords is what a planner said, with its plan in a line: the block itself is for forge to read.
+export function planWords(text: string): string {
+  const lines = text.split('\n')
+  const from = lines.findIndex((line) => /^\s*```+\s*forge-plan\b/.test(line))
+  if (from < 0) return text
+  const rest = lines.slice(from + 1)
+  const end = rest.findIndex((line) => /^\s*```+\s*$/.test(line))
+  let told = 'Wrote a plan.'
+  try {
+    const { tasks } = JSON.parse(rest.slice(0, end < 0 ? undefined : end).join('\n')) as { tasks: { id: unknown }[] }
+    told = tasks.length ? `Wrote a plan of ${count(tasks.length, 'task', 'tasks')}: ${tasks.map((task) => String(task.id)).join(', ')}.` : 'Wrote a plan with no tasks.'
+  } catch {
+    // cut short, or not as forge reads it: that there is one is all to say
+  }
+  return [...lines.slice(0, from), told, ...(end < 0 ? [] : rest.slice(end + 1))].join('\n').trim()
 }
 
-// plannerLines are the lines the panel prints: the planner's events, forge's own lines when the planner
-// logged none or no plan came of it (they hold the reason), then one that says how the planning ended.
+// plannerLines are the lines the panel prints: the planner's events, what is known of the end where no plan came of it
+// and the planner logged none, then one that says how the planning ended.
 export function plannerLines(plan: Plan): Line[] {
-  const events = plan.planner_events ?? []
-  const lines = events.flatMap((event, index) => eventLines(event, index, 'planner', [plan.repo]))
-  if (plan.state === 'failed' || plan.state === 'stopped' || (lines.length === 0 && plan.state !== 'waiting')) {
-    for (const [index, text] of forgeSaid(plan).entries()) lines.push({ key: `log:${index}`, label: 'forge', labelTone: 'dim', text, tone: 'dim' })
-  }
+  const said = (event: TranscriptEvent) => (event.kind === 'message' || event.kind === 'result' ? { ...event, text: event.text && planWords(event.text) } : event)
+  const lines = (plan.planner_events ?? []).flatMap((event, index) => eventLines(said(event), index, 'planner', [plan.repo]))
   const end = (label: string, text: string, tone: Line['tone']): Line => ({ key: 'end', label, labelTone: tone === 'red' ? 'red' : 'amber', text, tone })
   switch (plan.state) {
     case 'waiting': {
@@ -209,14 +207,14 @@ export function plannerLines(plan: Plan): Line[] {
       break
     }
     case 'failed':
-      lines.push(end('error', `No plan: ${planFailure(plan.plan?.exit)}.`, 'red'))
-      break
     case 'stopped':
-      lines.push(end('stopped', 'The planning was stopped before it ended.', 'red'))
+    case 'unknown': {
+      const { text, log, words } = noPlan(plan, 0)
+      const rest = lines.length ? undefined : (log ?? words)
+      if (rest) lines.push({ key: 'log', label: '', labelTone: 'dim', text: rest, tone: 'dim' })
+      lines.push(end('error', text, 'red'))
       break
-    case 'unknown':
-      lines.push(end('error', `forge could not read the plan: ${plan.error ?? 'no reason given'}.`, 'red'))
-      break
+    }
     case 'started':
       lines.push(end('done', 'The plan was approved, and its run started: Runs has it.', 'strong'))
       break
@@ -373,9 +371,9 @@ export function keepGoal(prefs: PrefsStore, plan: string, goal: string) {
   void prefs.set(GOALS_KEY, [{ plan, goal }, ...others].slice(0, GOALS_KEPT))
 }
 
-// goalOf is a plan's whole goal: as forge's run list has it, else as it was written here, else its first line.
-export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal'>, request?: string | null): string {
-  return request?.trim() || readGoals(prefs.get(GOALS_KEY)).find((kept) => kept.plan === plan.key)?.goal || plan.goal?.trim() || ''
+// goalOf is a plan's whole goal: as forge has it, else as it was written here, else its first line.
+export function goalOf(prefs: PrefsStore, plan: Pick<Plan, 'key' | 'goal' | 'request'>, request?: string | null): string {
+  return request?.trim() || plan.request?.trim() || readGoals(prefs.get(GOALS_KEY)).find((kept) => kept.plan === plan.key)?.goal || plan.goal?.trim() || ''
 }
 
 // earlierGoals are the goals of the runs so far, the newest first and each once: those of one repository

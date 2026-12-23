@@ -8,6 +8,7 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
+import { useLanding } from '@/lib/acts'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
@@ -16,6 +17,7 @@ import { STAGE_TITLES, STAGES, stageOf, type StageOf } from '@/lib/stage'
 import { RUN_STATES, runState } from '@/lib/status'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { RunNext } from '@/panels/run-next'
 import { useCommands } from './context'
 import { PieceKeys, PieceMarks } from './Pieces'
 import { StripToCome } from './StripToCome'
@@ -28,6 +30,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
   const now = useNow(30_000)
   // The list's answer has what the strip needs; the run's own answer comes when the list has not.
   const detail = live.value
+  const landing = useLanding(detail)
   const listed = runs.value?.runs.find((r) => r.key === runKey)
   // A run the list does not hold is newer than the list, or gone: its own answer says which.
   const gone = !listed && live.error === 'not found'
@@ -45,6 +48,8 @@ export function RunStrip({ runKey }: { runKey: string }) {
     )
   }
   const look = RUN_STATES[runState(summary)]
+  // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
+  const at = stageOf(landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary)
   const branch = summary.repo_branch
   const atWork = working(summary)
   const age = runAge(summary, atWork, now)
@@ -75,7 +80,8 @@ export function RunStrip({ runKey }: { runKey: string }) {
           </Button>
         </Tip>
       </div>
-      <Stages at={stageOf(summary)} atWork={atWork} />
+      <Stages at={at} atWork={atWork} />
+      <RunNext runKey={runKey} />
     </section>
   )
 }
@@ -87,8 +93,8 @@ function Stages({ at, atWork = false }: { at?: StageOf; atWork?: boolean }) {
   return (
     <ol aria-label="Stages of this run" className="m-0 flex list-none gap-1.5 p-0">
       {STAGES.map((stage, i) => {
-        // Shipped is the end of the way, not a step at work.
-        const done = i < here || at?.stage === 'shipped'
+        // Shipped is the end of the way: with nothing left to say of it, it is done.
+        const done = i < here || (at?.stage === 'shipped' && !at.note)
         const current = i === here
         return (
           <li key={stage} aria-current={current ? 'step' : undefined} className="flex min-w-0 flex-1 flex-col gap-1.5">

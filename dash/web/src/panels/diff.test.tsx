@@ -76,21 +76,22 @@ describe('Diff', () => {
     expect(loose).toHaveTextContent('ui/server.py:55 · file not in this diff')
     expect(loose.parentElement!.previousElementSibling).toBeNull()
     // The files, each with its findings and its lines added and removed.
-    expect(files().map((b) => b.textContent)).toEqual(['ui/reader.py2+4−1', 'tests/test_reader.py1+3−0'])
+    expect(files().map((b) => b.textContent)).toEqual(['reader.py2+4−1', 'test_reader.py1+3'])
+    expect(within(screen.getByRole('list', { name: 'In ui/tests' })).getByRole('button')).toHaveAttribute('title', 'ui/tests/test_reader.py')
     expect(within(files()[0]).getByLabelText('2 findings')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'tests/test_reader.py' }).parentElement).toHaveTextContent('new file')
+    expect(screen.getByRole('heading', { name: 'ui/tests/test_reader.py' }).parentElement).toHaveTextContent('new file')
   })
 
   it('goes to the next and previous file with n and p, and finding with j and k', async () => {
     await open({ [TASK_DIFF]: diffDetail() })
     await screen.findByRole('region', { name: /^Diff of/ })
-    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    expect(currentFile()).toMatch(/^reader\.py/)
     fireEvent.keyDown(region(), { key: 'n' })
-    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    expect(currentFile()).toMatch(/^test_reader\.py/)
     fireEvent.keyDown(region(), { key: 'n' }) // the last file stays
-    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    expect(currentFile()).toMatch(/^test_reader\.py/)
     fireEvent.keyDown(region(), { key: 'p' })
-    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    expect(currentFile()).toMatch(/^reader\.py/)
     // j: the first finding from the file in view, then on in the order they show.
     fireEvent.keyDown(region(), { key: 'j' })
     expect(currentFinding()).toBe('qa-2:1')
@@ -98,17 +99,45 @@ describe('Diff', () => {
     expect(currentFinding()).toBe('qa-2:0')
     fireEvent.keyDown(region(), { key: 'j' })
     expect(currentFinding()).toBe('qa-2:3')
-    expect(currentFile()).toMatch(/^tests\/test_reader\.py/) // the finding's file
+    expect(currentFile()).toMatch(/^test_reader\.py/) // the finding's file
     fireEvent.keyDown(region(), { key: 'k' })
     expect(currentFinding()).toBe('qa-2:0')
     // A key with a modifier, or typed in a field, is not the diff's.
     fireEvent.keyDown(region(), { key: 'n', ctrlKey: true })
-    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    expect(currentFile()).toMatch(/^reader\.py/)
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Task' }), { key: 'n' })
-    expect(currentFile()).toMatch(/^ui\/reader\.py/)
+    expect(currentFile()).toMatch(/^reader\.py/)
     // A click in the list goes to that file.
     await userEvent.click(files()[1])
-    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    expect(currentFile()).toMatch(/^test_reader\.py/)
+    // So does a pick in the bar, which stands in for the list where there is no room for one.
+    const picker = screen.getByRole('combobox', { name: 'File' })
+    expect(picker).toHaveDisplayValue('ui/tests/test_reader.py')
+    await userEvent.selectOptions(picker, 'ui/reader.py')
+    expect(currentFile()).toMatch(/^reader\.py/)
+    expect(picker).toHaveDisplayValue('ui/reader.py')
+  })
+
+  it('folds a file to its findings, and starts a very long one folded', async () => {
+    const lines = Array.from({ length: 1200 }, (_, i) => `+line ${i + 1}`)
+    const long = diffFile({ old: null, new: 'ui/data.json', status: 'added', additions: 1200, deletions: 0, hunks: [{ old_start: 0, old_lines: 0, new_start: 1, new_lines: 1200, section: null, lines }] })
+    const odd = diffFile({ old: 'ui/run.sh', new: 'ui/run.sh', mode: ['100644', '100755'], additions: 0, deletions: 0, hunks: [] })
+    const detail = diffDetail()
+    await open({ [TASK_DIFF]: { ...detail, files: [detail.files[0], long, odd], findings: detail.findings.slice(0, 1).map((f) => ({ ...f, pin: { ...f.pin!, file: 0 } })) } })
+    await screen.findByRole('region', { name: 'Diff of 3 files, 1 finding' })
+    // The files of a folder stand in the order of their names, and so do their lines beside them.
+    expect(files().map((b) => b.textContent)).toEqual(['data.json+1,200', 'reader.py1+4−1', 'run.sh'])
+    expect(document.querySelectorAll('[data-sign]')).toHaveLength(9)
+    expect(screen.getByRole('button', { name: 'ui/data.json' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('heading', { name: 'ui/run.sh' }).parentElement).toHaveTextContent('ui/run.shmade executable')
+    expect(screen.queryByRole('button', { name: 'ui/run.sh' })).toBeNull() // it has no lines to fold
+    // Folded by hand, a file keeps what its reviewer said.
+    await userEvent.click(screen.getByRole('button', { name: 'ui/reader.py' }))
+    expect(document.querySelectorAll('[data-sign]')).toHaveLength(0)
+    expect(screen.getByRole('note', { name: /a missing status file raises/ })).toBeInTheDocument()
+    expect(screen.getByText('9 lines')).toBeInTheDocument()
+    await userEvent.click(within(screen.getByText('9 lines')).getByRole('button', { name: 'Show them' }))
+    expect(document.querySelectorAll('[data-sign]')).toHaveLength(9)
   })
 
   it('says which file and finding of how many is in view, and steps through them by hand', async () => {
@@ -121,13 +150,13 @@ describe('Diff', () => {
     await userEvent.click(inFiles.getByRole('button', { name: 'Next file' }))
     expect(inFiles.getByText('file 2 of 2')).toBeInTheDocument()
     expect(inFiles.getByRole('button', { name: 'Next file' })).toBeDisabled()
-    expect(currentFile()).toMatch(/^tests\/test_reader\.py/)
+    expect(currentFile()).toMatch(/^test_reader\.py/)
     await userEvent.click(inFindings.getByRole('button', { name: 'Next finding' }))
     expect(inFindings.getByText(/^finding \d of 4$/)).toBeInTheDocument()
     expect(currentFinding()).toBe('qa-2:3') // the first one from the file in view
   })
 
-  it('opens on the final result, and switches to the integration branch and to a task and its diffs', async () => {
+  it('opens on the whole run, and switches to what a final review read and to a task and its diffs', async () => {
     const base = runDetail()
     // The task's steps, its reviewer's among them: an execution's diff is its task's.
     base.tasks[0] = { ...base.tasks[0], executions: [...base.tasks[0].executions, execution({ id: 'qa-1', role: 'qa' })] }
@@ -138,11 +167,19 @@ describe('Diff', () => {
         review({ name: 'integrate-1765901800-4300', source: 'integrate', published: false, at: 1_765_901_800 }),
       ],
     })
-    const finalDiff = diffDetail({ source: { kind: 'final_review', id: 'final-review-1765902000-4242', which: 'reviewed', execution: 'qa-f', attempt: null, file: null } })
+    const whole = { kind: 'run', id: 'k1', which: null, execution: null, attempt: null, file: null }
     const h = await open(
       {
-        '/api/runs/k1/final-reviews/final-review-1765902000-4242/diff': finalDiff,
-        '/api/runs/k1/final-reviews/integrate-1765901800-4300/diff': diffDetail({ files: [diffFile()], findings: [] }),
+        '/api/runs/k1/diff': diffDetail({ source: whole, sources: [], files: [diffFile()], findings: [] }),
+        '/api/runs/k1/files': {
+          run: 'k1',
+          files: [{ path: 'ui/reader.py', dir: 'ui', planned_by: [], touched_by: ['token-model', 'tests'], drift_by: [], conflict_by: [] }],
+          planned_dirs: [],
+          tasks: [],
+          truncated: false,
+          warnings: [],
+        },
+        '/api/runs/k1/final-reviews/final-review-1765902000-4242/diff': diffDetail({ source: { ...whole, kind: 'final_review', id: 'final-review-1765902000-4242', which: 'reviewed', execution: 'qa-f' } }),
         [TASK_DIFF]: diffDetail(),
         '/api/runs/k1/executions/qa-1/diff': diffDetail({
           source: { kind: 'execution', id: 'qa-1', which: 'reviewed', execution: 'qa-1', attempt: 1, file: null },
@@ -152,22 +189,26 @@ describe('Diff', () => {
       },
       { run, url: null },
     )
-    await screen.findByRole('region', { name: 'Diff of 2 files, 4 findings' })
+    await screen.findByRole('region', { name: 'Diff of 1 file' })
     const source = screen.getByRole('group', { name: 'Diff source' })
-    expect(within(source).getByRole('button', { name: 'Final result' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Merged after this review read it: tests.')).toBeInTheDocument()
-    await userEvent.click(within(source).getByRole('button', { name: 'Integration branch' }))
-    expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
-    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/final-reviews/integrate-1765901800-4300/diff' })
-    await userEvent.click(within(source).getByRole('button', { name: 'By task' }))
+    expect(within(source).getByRole('button', { name: 'Whole run' })).toHaveAttribute('aria-pressed', 'true')
+    const asOf = screen.getByRole('combobox', { name: 'As of' })
+    expect(asOf).toHaveValue('')
+    expect(within(asOf).getAllByRole('option').map((o) => o.textContent?.replace(/,.*·/, ' ·'))).toEqual(['As it is now', 'Final review · asks for changes', 'Review on the way in · asks for changes'])
+    // Who changed a file, and only their part of it.
+    expect(await screen.findByRole('button', { name: 'tests' })).toHaveAttribute('title', 'Show only what tests changed')
+    await userEvent.click(screen.getByRole('button', { name: 'token-model' }))
     expect(await screen.findByRole('region', { name: 'Diff of 2 files, 4 findings' })).toBeInTheDocument()
+    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: TASK_DIFF })
+    await userEvent.click(within(source).getByRole('button', { name: 'Whole run' }))
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'As of' }), 'final-review-1765902000-4242')
+    expect(await screen.findByRole('region', { name: 'Diff of 2 files, 4 findings' })).toBeInTheDocument()
+    expect(screen.getByText('Merged after this review read it: tests.')).toBeInTheDocument()
+    expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/final-reviews/final-review-1765902000-4242/diff' })
+    await userEvent.click(within(source).getByRole('button', { name: 'By task' }))
     expect(screen.getByRole('combobox', { name: 'Task' })).toHaveValue('token-model')
     const which = screen.getByRole('combobox', { name: 'Which diff' })
-    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual([
-      'Latest attempt · changes.diff',
-      'The attempt before · changes.prev.diff',
-      'Reviewed diff, attempt 1 · FAIL',
-    ])
+    expect(within(which).getAllByRole('option').map((o) => o.textContent)).toEqual(['Latest attempt', 'The attempt before', 'Attempt 1 as reviewed · failed'])
     await userEvent.selectOptions(which, 'qa-1')
     expect(await screen.findByRole('region', { name: 'Diff of 1 file' })).toBeInTheDocument()
     expect(h.saved.get('diff')).toEqual({ run: 'k1', url: '/api/runs/k1/executions/qa-1/diff' })
@@ -314,7 +355,7 @@ describe('Diff', () => {
             ],
           }),
           '/api/runs/k1/tasks/token-model/checks': taskChecks(),
-          [TASK_DIFF]: diffDetail(),
+          '/api/runs/k1/diff': diffDetail(),
           '/api/runs/k1/executions/qa-2/diff': executionDiff,
         },
       },
@@ -322,7 +363,7 @@ describe('Diff', () => {
     const openPanel = vi.spyOn(h.store, 'openPanel')
     h.send('run:k1', runDetail())
     await screen.findByRole('region', { name: /^Diff of/ })
-    expect(screen.getByText('a missing status file raises.')).toBeInTheDocument() // the inspector words it without its head
+    expect(screen.getByText('A missing status file raises.')).toBeInTheDocument() // the inspector words it without its head
     await userEvent.click(await screen.findByRole('button', { name: 'Open ui/reader.py:40 in the diff' }))
     expect(openPanel).toHaveBeenCalledWith('diff')
     await waitFor(() => expect(currentFinding()).toBe('qa-2:0'))

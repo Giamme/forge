@@ -1,0 +1,302 @@
+// What comes next on a run: what happened, in one sentence, why, and the key that goes on from there. The run page
+// says it under the run's stages (panels/run-next.tsx), Needs you for a run that stopped (panels/needs-you.tsx). It
+// is a pure function of the run's details and, for one that is done, of where its work would go.
+//
+// Only the first thing that holds the run back is said: a task that asks, then what broke, then what is left to do,
+// then the checks, the final review and the way into the user's branch.
+import type { LampState } from '@/components/forge/states'
+import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
+import { foundIn } from './results'
+import { allDone, asksForChanges, countTasks } from './status'
+import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
+import { listed } from './words'
+
+// What a key does. go-on starts the run again (forge handoff resume), after each task of retry was made ready for
+// another try; see shows one of the run page's tabs, task one of its tasks, plan the plan in New run.
+export type Act =
+  | { do: 'plan'; label: string }
+  | { do: 'go-on'; retry: string[] }
+  | { do: 'carry-on' } // a live run that starts nothing new (forge control resume)
+  | { do: 'checks' }
+  | { do: 'review' }
+  | { do: 'take-in' }
+  | { do: 'by-hand' } // a terminal with the merge typed
+  | { do: 'see'; tab: 'verification' | 'changes'; label: string }
+  | { do: 'task'; task: string }
+
+export interface Next {
+  lamp: LampState
+  text: string // what happened: a whole sentence
+  why?: string // the reason, or what it depends on
+  words?: string // the last words of what broke, as it said them
+  ask?: string // the task whose question, decision or step is answered right here
+  since?: number | null // work in progress: when it began
+  tried?: number // a try that came to this: when it was, for another one may come to the same
+  act?: Act
+  held?: boolean // the key waits: why says what to do first
+  also: Act[]
+}
+
+const counted = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
+const joined = (...parts: (string | number | null | undefined | false)[]) => parts.filter(Boolean).join(' ') || undefined
+// some names a few things, and how many more there are.
+const some = (names: readonly string[], total = names.length) => (total <= 3 ? listed(names) : `${names.slice(0, 2).join(', ')} and ${total - 2} more`)
+
+// ---- the tasks
+
+const BROKEN = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'UNKNOWN', 'INVALIDATED', 'STALE'])
+const ASKS: Record<string, string> = { NEEDS_INPUT: 'has a question', NEEDS_DECISION: 'waits for your decision', EXTERNAL: 'is a step outside forge' }
+
+// waitLine names the tasks that wait, one after the other, on any of these.
+function waitLine(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): string | null {
+  const held = new Set(ids)
+  for (let grown = true; grown; ) {
+    grown = false
+    for (const task of run.tasks) {
+      if (held.has(task.id) || !task.deps.some((dep) => held.has(dep))) continue
+      held.add(task.id)
+      grown = true
+    }
+  }
+  const waits = run.tasks.filter((task) => held.has(task.id) && !ids.includes(task.id)).map((task) => task.id)
+  if (!waits.length) return null
+  return `${waits.length > 3 ? `${waits.length} tasks` : listed(waits)} ${waits.length === 1 ? 'waits' : 'wait'} for ${ids.length === 1 ? 'it' : 'them'}.`
+}
+
+// whatBroke is what stopped a task by itself: words that go on after its name, the reason, and its last words.
+export function whatBroke(task: Task): { what: string; why?: string; words?: string } {
+  switch (task.status) {
+    case 'CONFLICT': {
+      const files = task.stopped?.files ?? []
+      return {
+        what: `is ready, but work merged before it changed the same lines${task.stopped?.tried ? ', and its model could not bring the two together' : ''}`,
+        why: files.length ? `In ${some(files)}.` : undefined,
+      }
+    }
+    case 'ERROR':
+      return { what: 'stopped with an error', words: task.stopped?.said ?? undefined }
+    case 'TIMEOUT':
+      return { what: 'ran out of time' }
+    case 'UNKNOWN':
+      return { what: 'got a review with no clear verdict' }
+    case 'INVALIDATED':
+      return { what: 'changed after its review and needs a new one' }
+    case 'STALE':
+      return { what: 'was changed while it was at work, and starts over' }
+  }
+  const tries = Math.max(task.attempts_total, task.attempt ?? 0)
+  if (task.stopped?.why === 'empty') return { what: tries > 1 ? `changed nothing new on the last of its ${tries} tries` : 'ended without changing anything' }
+  const found = foundIn(task)
+  const failed = task.trail.filter((entry) => entry.verdict === 'FAIL').length
+  return {
+    what: `failed its review${failed > 1 ? ` ${failed === 2 ? 'twice' : `${failed} times`}` : ''}`,
+    why: found?.confirmed ? `The reviewer has ${counted(found.confirmed, 'finding')}${found.worst ? `, the worst ${found.worst}` : ''}.` : undefined,
+  }
+}
+
+// ---- what comes next
+
+// driverOf is the agent session that drives the run (forge handoff), when it is not this app: going on takes the run
+// from it.
+export function driverOf(run: Pick<RunDetail, 'handoff'>): { harness: string; last_seen: number } | null {
+  const driver = run.handoff?.driver
+  return driver && !driver.stale && driver.harness !== 'forge-dash' ? { harness: HARNESSES[driver.harness] ?? driver.harness, last_seen: driver.last_seen } : null
+}
+
+// What a command of forge's own does to the whole run, in progress.
+const DOING: Record<string, { text: string; why?: string }> = {
+  review: { text: 'The final review reads the whole run.' },
+  verify: { text: 'The checks run on the whole run.' },
+  integrate: { text: 'The run is being taken into your branch.', why: 'The checks run on both together first.' },
+  retry: { text: 'A task is being made ready for another try.' },
+  accept: { text: 'A task is being merged as it is.' },
+}
+
+// startingUp is what a command that this app just started will do, while no process of it shows yet: forge needs a
+// moment before it says that it works on the run.
+const START_TIME = 15 // seconds: one that shows nothing for longer ended before it began
+export const startingUp = (run: Pick<RunDetail, 'at_work' | 'launch'>, now: number) => !run.at_work && !!run.launch && run.launch.ended === null && now - run.launch.at < START_TIME
+
+function asks(run: RunDetail, asking: Task[]): Next {
+  const [first] = asking
+  const more = asking.length - 1
+  return {
+    lamp: 'hollow-red',
+    text: `${first.id} ${ASKS[first.status]}.`,
+    why: joined(waitLine(run, [first.id]), more > 0 && `${counted(more, 'more task')} ${more === 1 ? 'waits' : 'wait'} for you after it.`),
+    ask: first.id,
+    also: [],
+  }
+}
+
+function broke(run: RunDetail, broken: Task[]): Next {
+  const ids = broken.map((task) => task.id)
+  const next = { lamp: 'red', act: { do: 'go-on', retry: ids } } as const
+  const waits = waitLine(run, ids)
+  const rest = working(run) && 'The rest of the run goes on.'
+  if (broken.length === 1) {
+    const { what, why, words } = whatBroke(broken[0])
+    return { ...next, text: `${ids[0]} ${what}.`, why: joined(why, waits, rest), words, also: [{ do: 'task', task: ids[0] }] }
+  }
+  const all = broken.map((task) => whatBroke(task))
+  // What is the same for all of them is said once.
+  const same = all.every(({ what }) => what === all[0].what)
+  const text = same ? `${some(ids)} each ${all[0].what}.` : ids.length === 2 ? `${ids[0]} ${all[0].what}, and ${ids[1]} ${all[1].what}.` : `${some(ids)} did not get through.`
+  return { ...next, text, why: joined(waits, rest), words: all.find(({ words }) => words)?.words, also: [] }
+}
+
+// atWork is what holds up a live run, or null while it simply goes on.
+function atWork(run: RunDetail, now: number): Next | null {
+  if (allDone(run)) return { lamp: 'amber', text: 'Every task is in. The checks run on all of it.', also: [] }
+  const scheduler = run.scheduler
+  if (scheduler?.stopping) return { lamp: 'hollow-amber', text: scheduler.stopping === 'now' ? 'The run is stopping.' : 'The run stops once its running tasks end.', also: [] }
+  if (scheduler?.drained) return { lamp: 'hollow-amber', text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' }, also: [] }
+  // With a task at work the run is on its way, and its table says which tasks wait for a provider.
+  const pause = (run.counts.RUNNING ?? 0) > 0 ? undefined : (scheduler?.pauses.find((p) => p.needs_you) ?? scheduler?.pauses[0])
+  if (!pause) return null
+  const text = stopText(pause.class, providerOf(pause))
+  if (pause.needs_you) return { lamp: 'hollow-red', text, why: joined(hintText(pause.hint, pause.harness)), also: [] }
+  const until = pause.reset_at ?? pause.until
+  return { lamp: 'hollow-amber', text, why: until && until > now ? `${liftsAt(until, now)} The run goes on by itself then.` : 'The run tries again by itself.', also: [] }
+}
+
+function stopped(run: RunDetail, now: number): Next {
+  const { total, done, pending } = countTasks(run)
+  const next = { act: { do: 'go-on', retry: [] as string[] }, also: [] as Act[] } as const
+  const left = `${counted(total - done, 'task')} of ${total} ${total - done === 1 ? 'is' : 'are'} left.`
+  const stops = run.tasks.flatMap((task) => task.infra ?? [])
+  const stop = stops.find((infra) => infra.needs_you) ?? stops[0]
+  if (stop) {
+    const lifts = stop.reset_at
+    const text = stopText(stop.cause, providerOf(stop), !!lifts && lifts <= now)
+    if (stop.needs_you) return { ...next, lamp: 'hollow-red', text, why: joined(hintText(stop.hint, stop.harness), left) }
+    return { ...next, lamp: 'hollow-amber', text, why: joined(left, lifts && lifts > now && `${liftsAt(lifts, now)} A run that goes on waits for it.`) }
+  }
+  const launch = run.launch
+  if (pending === total && launch && launch.exit !== 0) {
+    return { ...next, lamp: 'red', text: 'The run ended before its first task.', words: lastWord(launch.said) ?? undefined }
+  }
+  const gone = launch && launch.ended === null && 'Its process is gone: the computer went to sleep or restarted, or something ended it.'
+  return { ...next, lamp: 'hollow-amber', text: `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
+}
+
+// What could not even begin, of the commands that end a run: forge refused it, or it broke before its own work.
+const REFUSED: Record<string, { text: string; act: Act }> = {
+  review: { text: 'The final review could not start.', act: { do: 'review' } },
+  verify: { text: 'The checks could not start.', act: { do: 'checks' } },
+  integrate: { text: 'forge could not take the run in.', act: { do: 'take-in' } },
+}
+const ANSWERS = [0, 5, 6] // exit codes of one that did its work, whatever it came to
+
+function notStarted(run: RunDetail): Next | null {
+  const launch = run.launch
+  const refused = launch && REFUSED[launch.command]
+  if (!refused || (launch.exit !== null && ANSWERS.includes(launch.exit))) return null
+  const since = Math.max(run.final_review?.at ?? 0, run.integration?.integrations[0]?.at ?? 0)
+  // A later try says how things stand; one that ended without a word was ended from outside.
+  if (since > launch.at + 1) return null
+  const words = lastWord(launch.said)
+  return { lamp: 'red', text: refused.text, tried: launch.at, words: words ?? undefined, why: words ? undefined : 'Its process is gone: the computer went to sleep or restarted, or something ended it.', act: refused.act, also: [] }
+}
+
+// The ways a try to take the run in ended, other than merged.
+function notTaken(run: RunDetail): Next | null {
+  const last = run.integration?.integrations[0]
+  // Work that merged since is another try's.
+  if (!last || last.at < Math.max(0, ...run.tasks.map((task) => task.merged_at ?? 0))) return null
+  const [branch, Branch] = last.branch ? [last.branch, last.branch] : ['your branch', 'Your branch']
+  const kept = `Nothing changed in ${branch}.`
+  const next = { lamp: 'red', tried: last.at, act: { do: 'take-in' } as Act, also: [{ do: 'see', tab: 'changes', label: 'See the changes' }] as Act[] } as const
+  switch (last.state) {
+    case 'conflict':
+      return {
+        ...next,
+        text: `${Branch} and this run changed the same lines.`,
+        why: joined(last.conflicts.length > 0 && `In ${some(last.conflicts)}.`, 'Bring the two together by hand: a terminal opens with the line typed for you.'),
+        act: { do: 'by-hand' },
+        also: [{ do: 'take-in' }, ...next.also],
+      }
+    case 'checks':
+      return { ...next, text: `The checks fail on ${branch} and this run together.`, why: kept }
+    case 'review':
+      return { ...next, text: 'The final review asks for changes.', why: kept, act: { do: 'see', tab: 'changes', label: 'See its findings' }, also: [{ do: 'take-in' }] }
+    case 'moved':
+      return { ...next, lamp: 'hollow-amber', text: `${Branch} moved on while the checks ran, so the run is not in it yet.` }
+  }
+  return null
+}
+
+function finished(run: RunDetail, landing: RunLanding | null | undefined): Next {
+  const total = countTasks(run).total
+  const all = total === 1 ? 'The task is in' : `All ${total} tasks are in`
+  const see: Act = { do: 'see', tab: 'changes', label: 'See the changes' }
+  const change = landing?.change
+  const size = change && `${counted(change.files, 'file')}, ${change.added.toLocaleString('en')} lines added and ${change.removed.toLocaleString('en')} removed.`
+  if (landing ? landing.has : run.landed) {
+    return { lamp: 'green', text: total === 1 ? `The run's work is in ${landing?.branch ?? run.landed?.branch ?? 'your branch'}.` : `All ${total} tasks are in ${landing?.branch ?? run.landed?.branch ?? 'your branch'}.`, why: joined(size), also: [see] }
+  }
+  const held = heldBy(landing)
+  if (run.verification_status === 'FAIL') {
+    const failing = (run.verification?.failing ?? []).filter((test) => !test.known).length
+    return {
+      lamp: 'red',
+      text: `${all}, but the checks fail.`,
+      why: joined(failing > 0 && `${counted(failing, 'test')} ${failing === 1 ? 'fails' : 'fail'}.`),
+      act: { do: 'see', tab: 'verification', label: 'See what failed' },
+      also: [{ do: 'checks' }],
+    }
+  }
+  const refused = notStarted(run)
+  // What holds it now says more than why forge refused it then.
+  if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [see] : [{ do: 'take-in' }, see] }
+  const tried = notTaken(run)
+  if (tried) return held ? { ...tried, why: joined(tried.why, held), held: tried.act?.do === 'take-in' } : tried
+  if (asksForChanges(run)) {
+    const found = run.final_review?.findings
+    return {
+      lamp: 'red',
+      text: 'The final review asks for changes.',
+      why: joined(found?.confirmed && `It has ${counted(found.confirmed, 'finding')}${found.worst ? `, the worst ${found.worst}` : ''}.`),
+      act: { do: 'see', tab: 'changes', label: 'See its findings' },
+      also: [{ do: 'review' }, { do: 'take-in' }],
+    }
+  }
+  const reviewed = finalVerdict(run)?.toUpperCase() === 'PASS' && !run.final_review_outdated
+  const checked = run.verification_status === 'PASS'
+  const well = checked && reviewed ? '. The checks and the final review pass' : checked ? ' and the checks pass' : reviewed ? ' and the final review passes' : ''
+  return {
+    lamp: 'green',
+    text: `${all}${well}.`,
+    why: joined(size, !checked && !run.verification?.command && 'The run has no checks of its own.', held),
+    ...(landing?.gone ? {} : { act: { do: 'take-in' } as const }),
+    held: !!held,
+    also: [...(reviewed || landing?.gone ? [] : [{ do: 'review' } as const]), see],
+  }
+}
+
+// heldBy says what keeps forge from taking a run in: no repository, no branch, changes that are not committed.
+export function heldBy(landing: RunLanding | null | undefined): string | null {
+  if (!landing) return null
+  if (landing.gone) return 'Its repository is not where it was.'
+  if (!landing.branch) return 'Your repository is on no branch. Switch to the one the work should go into.'
+  if (landing.dirty?.total) return `Commit or stash your own changes first: ${some(landing.dirty.paths, landing.dirty.total)}.`
+  return null
+}
+
+// nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is a solo run or
+// the subtasks of a task, which their owner looks after. now is in epoch seconds; landing is where its work would go,
+// once it is done.
+export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null): Next | null {
+  if (run.kind !== 'plan' || run.removed || run.parent || !countTasks(run).total) return null
+  if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
+  if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
+  const doing = run.at_work && DOING[run.at_work.command]
+  if (doing) return { lamp: 'amber', ...doing, since: run.at_work?.at, also: [] }
+  const asking = run.tasks.filter((task) => ASKS[task.status])
+  if (asking.length) return asks(run, asking)
+  if (startingUp(run, now)) return { lamp: 'amber', ...(DOING[run.launch!.command] ?? { text: 'The run starts.' }), also: [] }
+  const broken = run.tasks.filter((task) => BROKEN.has(task.status))
+  if (broken.length) return broke(run, broken)
+  if (working(run)) return atWork(run, now)
+  return allDone(run) ? finished(run, landing) : stopped(run, now)
+}

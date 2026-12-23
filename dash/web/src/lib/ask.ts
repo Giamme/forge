@@ -13,12 +13,21 @@ export interface AskChoice {
   apply: (request: CommandRequest, on: boolean) => CommandRequest
 }
 
+// AskPick is one of a few the user picks before anything runs, such as the model that reviews a run.
+export interface AskPick {
+  label: string
+  options: { value: string; text: string }[]
+  value: string // the one picked to begin with
+  apply: (request: CommandRequest, value: string) => CommandRequest
+}
+
 export interface Ask {
   title: string // the question: "Block reviews from P1 instead of P2?"
   text?: ReactNode // what will happen, in a sentence
   action: string // the key that runs it: "Apply", "Stop now", "Delete"
   request: CommandRequest
   choice?: AskChoice
+  pick?: AskPick
   // dryRun: the request runs as a dry run first (dry_run: true), and its action only after that dry run
   // ended well and the user confirmed again.
   dryRun?: boolean

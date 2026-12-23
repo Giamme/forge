@@ -61,10 +61,23 @@ func TestNewRunRequestsBuildTheirForgeCommands(t *testing.T) {
 			`forge run plan --repo ` + Quote(repo) + ` --goal-file - --detach`},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","planner":"opus:high","profile":"lite","decompose_level":"medium","gate":"always","max_parallel":2,"timeout":2700}`,
 			`forge run plan --repo ` + Quote(repo) + ` --goal-file - --detach --planner opus:high --profile lite --decompose-level medium --plan always -- --max-parallel 2 --timeout 2700`},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","planner":"opus","replaces":"0a1b2c3d4e5f"}`,
+			`forge run plan --repo ` + Quote(repo) + ` --goal-file - --detach --replace /data/plans/shop-20261217-101500 --planner opus`},
 		{`{"kind":"run.start","plan":"0a1b2c3d4e5f"}`, `forge run start /data/plans/shop-20261217-101500`},
 		{`{"kind":"run.start","plan":"0a1b2c3d4e5f","max_parallel":4,"timeout":600}`,
 			`forge run start /data/plans/shop-20261217-101500 --max-parallel 4 --timeout 600`},
 		{`{"kind":"run.discard","plan":"0a1b2c3d4e5f"}`, `forge run discard /data/plans/shop-20261217-101500`},
+		{`{"kind":"run.resume","plan":"0a1b2c3d4e5f"}`, `forge handoff resume /data/plans/shop-20261217-101500 --harness forge-dash`},
+		{`{"kind":"run.resume","plan":"0a1b2c3d4e5f","retry":["cart","api.v2"],"take_over":true}`,
+			"forge control retry /data/plans/shop-20261217-101500 cart --actor ui\n" +
+				"forge control retry /data/plans/shop-20261217-101500 api.v2 --actor ui\n" +
+				"forge handoff resume /data/plans/shop-20261217-101500 --harness forge-dash --take-over"},
+		{`{"kind":"run.verify","plan":"0a1b2c3d4e5f"}`, `forge run verify /data/plans/shop-20261217-101500`},
+		{`{"kind":"run.review","plan":"0a1b2c3d4e5f"}`, `forge run review /data/plans/shop-20261217-101500`},
+		{`{"kind":"run.review","plan":"0a1b2c3d4e5f","qa":"opus:high"}`, `forge run review /data/plans/shop-20261217-101500 --qa opus:high`},
+		{`{"kind":"run.integrate","plan":"0a1b2c3d4e5f"}`, `forge run integrate /data/plans/shop-20261217-101500 --approved`},
+		{`{"kind":"run.integrate","plan":"0a1b2c3d4e5f","final_review":"opus:high"}`,
+			`forge run integrate /data/plans/shop-20261217-101500 --approved --final-review opus:high`},
 	}
 	for _, c := range cases {
 		state := h.prepare(c.request)
@@ -101,10 +114,11 @@ func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","timeout":30}`, "timeout must be 60 to 86400"},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","max_parallel":"2"}`, "max_parallel has the wrong type"},
 		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","plan":"0a1b"}`, `unknown field "plan"`},
+		{`{"kind":"run.plan","repo":` + quoteJSON(repo) + `,"goal":"x","replaces":"/data/plans/x"}`, "replaces is not a plan's key"},
 		{`{"kind":"run.start"}`, "plan is required"},
 		{`{"kind":"run.start","plan":"../x"}`, "plan is not a plan's key"},
 		{`{"kind":"run.discard","plan":"0a1b","timeout":600}`, `unknown field "timeout"`},
-		{`{"kind":"run.go"}`, "kind must be one of run.discard, run.plan, run.start"},
+		{`{"kind":"run.go"}`, "kind must be one of run.discard, run.integrate, run.plan, run.resume, run.review, run.start, run.verify"},
 	}
 	for _, c := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(c.request))
@@ -115,6 +129,20 @@ func TestANewRunRequestIsCheckedBeforeItIsBuilt(t *testing.T) {
 	}
 	if _, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"run.start","plan":"0a1b2c3d4e5f"}`)); !errors.Is(err, ErrNoRun) {
 		t.Errorf("an unknown plan: %v, want ErrNoRun", err)
+	}
+	known := newPlansRunner(t, "echo", &fakePlans{dirs: map[string]string{"0a1b": "/data/plans/shop"}})
+	for request, says := range map[string]string{
+		`{"kind":"run.resume","plan":"0a1b","retry":["cart","--now"]}`: "retry must hold task ids, each once",
+		`{"kind":"run.resume","plan":"0a1b","retry":["cart","cart"]}`:  "retry must hold task ids, each once",
+		`{"kind":"run.resume","plan":"0a1b","retry":"cart"}`:           "retry has the wrong type",
+		`{"kind":"run.review","plan":"0a1b","qa":"--yolo-qa"}`:         "qa is not an acceptable value",
+		`{"kind":"run.integrate","plan":"0a1b","final_review":""}`:     "final_review must not be empty",
+		`{"kind":"run.verify","plan":"0a1b","max_parallel":2}`:         `unknown field "max_parallel"`,
+	} {
+		var bad *Invalid
+		if _, err := known.runner.Prepare(context.Background(), []byte(request)); !errors.As(err, &bad) || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v, want Invalid saying %q", request, err, says)
+		}
 	}
 	none := newHarness(t, "echo")
 	var missing *Unavailable

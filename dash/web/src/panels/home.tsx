@@ -6,9 +6,9 @@ import { useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { Icon, type IconName } from '@/components/icons'
-import { repoName, repoOf, waitingOnYou, waitsForApproval, type RunSummary } from '@/lib/forge'
+import { repoName, repoOf, type RunSummary } from '@/lib/forge'
 import { useRuns } from '@/lib/live'
-import { needsOf, type Need } from '@/lib/needs'
+import { inAll, needsOf, useAside, useFailedPlans, type Need } from '@/lib/needs'
 import { useUnlistedPlans } from '@/lib/plans'
 import { endingOf, reviewOf, verificationOf, type Verdict } from '@/lib/results'
 import { runAge, runTitle } from '@/lib/runview'
@@ -88,10 +88,10 @@ export default function HomePanel() {
 // NeedsYou is what waits for you, with how much of it and which kind to show.
 function NeedsYou({ runs, now }: { runs: RunSummary[] | undefined; now: number }) {
   const [only, setOnly] = useState<Need | null>(null)
-  const counts = needsOf(runs ?? [], now / 1000)
-  const waiting = (runs ?? []).reduce((sum, run) => sum + waitingOnYou(run) + (waitsForApproval(run, now / 1000) ? 1 : 0), 0)
+  const [aside] = useAside()
+  const counts = needsOf(runs ?? [], now / 1000, aside, useFailedPlans(now / 1000))
   return (
-    <Section title="Needs you" count={runs ? waiting : undefined} action={<NeedKinds counts={counts} value={only} onChange={setOnly} />}>
+    <Section title="Needs you" count={runs ? inAll(counts) : undefined} action={<NeedKinds counts={counts} value={only} onChange={setOnly} />}>
       <NeedsYouList only={only} />
     </Section>
   )

@@ -92,9 +92,9 @@ function TaskLine({ task, now, onOpen }: { task: Task; now: number; onOpen: () =
       className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover"
     >
       <Lamp state={look.lamp} label={look.word} />
-      <span className="min-w-0 truncate font-mono text-[12px] text-ink-strong">{task.id}</span>
-      <span className={cn('min-w-0 flex-1 truncate text-right text-[12px]', words.tone === 'stop' || words.quiet ? 'text-warn-ink' : 'text-muted-foreground')}>
-        {words.quiet ?? (words.tasks ? `waits on ${words.tasks.map((t) => t.id).join(', ')}` : words.text)}
+      <span className="min-w-0 truncate mono-code text-ink-strong">{task.id}</span>
+      <span className={cn('min-w-0 flex-1 truncate text-right mono-meta', words.tone === 'stop' || words.quiet ? 'text-warn-ink' : 'text-muted-foreground')}>
+        {words.quiet ?? ([words.text, words.tasks?.map((t) => t.id).join(', ')].filter(Boolean).join(' '))}
       </span>
       {words.tone === 'live' && since && !words.quiet ? <span className="flex-none mono-meta text-muted-foreground">{duration(now - since)}</span> : null}
     </button>

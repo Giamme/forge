@@ -33,14 +33,15 @@ function waitingDetail() {
         title: 'Reconcile payouts',
         status: 'NEEDS_INPUT',
         attempts_total: 1,
-        needs_input: 'The implementer asked:\nWhich date column decides the payout day?\nThe bank file has a booking date and a value date.',
+        needs_input: 'The implementer asked:\n\nThe bank file has a booking date and a value date. Which date column decides the payout day?',
         executions: [execution({ ended: Date.now() / 1000 - 740 })],
       }),
       task({
         id: 'retry-backoff',
         title: 'Parallel uploads',
         status: 'NEEDS_DECISION',
-        decision: { reasons: ['cap'], text: '## Review keeps failing\nNo stronger model is left to escalate to.' },
+        attempts_total: 8,
+        decision: { reasons: ['cap'], text: '## Review keeps failing\nforge-parallel.sh retry /plans/k1 retry-backoff --decide retry=N' },
       }),
       task({ id: 'deploy', title: 'Deploy to staging', status: 'EXTERNAL' }),
       task({ id: 'docs', title: 'Docs', status: 'MERGED' }),
@@ -52,9 +53,10 @@ function prepared(body: { kind: string }): CommandState {
   return { id: 'c1', kind: body.kind, run: 'k1', line: `forge ${body.kind}`, copy: `forge ${body.kind}`, state: 'prepared', output: [], prepared: 1, timeout: 120 }
 }
 
-async function panel() {
+async function panel(values: Record<string, unknown> = {}) {
   const bodies: unknown[] = []
   const h = await renderPanel(<NeedsYouPanel />, {
+    values,
     routes: {
       'POST /app/commands': (body: { kind: string }) => {
         bodies.push(body)
@@ -75,7 +77,7 @@ describe('Needs you', () => {
     expect(screen.getByText('Nothing waits for you')).toBeInTheDocument()
   })
 
-  it('lists a question, a decision and an external step, each with its action', async () => {
+  it('says first what is asked, and small under it where it comes from', async () => {
     const { h } = await panel()
     h.send('runs', { runs: [waitingRun, runSummary({ key: 'k2' })] })
     // Until the run's details arrive, its waiting tasks show from the run list.
@@ -89,9 +91,10 @@ describe('Needs you', () => {
     expect(within(q).getByRole('textbox', { name: 'Your answer to payout-day' })).toBeInTheDocument()
     const d = item('retry-backoff')
     expect(within(d).getByText('Decision')).toBeInTheDocument()
-    expect(within(d).getByText(/it used every attempt it had/)).toBeInTheDocument()
-    expect(within(d).getByText(/No stronger model is left/)).toBeInTheDocument()
-    expect(within(d).getByRole('button', { name: 'Accept' })).toBeInTheDocument()
+    expect(within(d).getByText('retry-backoff used all of its 8 tries')).toBeInTheDocument()
+    expect(d).not.toHaveTextContent('forge-parallel.sh') // forge's own words are for a terminal
+    // At the cap only more tries start it again.
+    expect(within(within(d).getByRole('group')).getAllByRole('button').map((key) => key.textContent)).toEqual(['More tries', 'Take it as it is'])
     const x = item('deploy')
     expect(within(x).getByText('Step outside forge')).toBeInTheDocument()
     expect(within(x).getByRole('button', { name: 'Mark done' })).toBeDisabled()
@@ -106,7 +109,9 @@ describe('Needs you', () => {
     await userEvent.click(within(item('payout-day')).getByRole('button', { name: 'Send' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Send this answer to payout-day?')).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.answer', run: 'k1', task: 'payout-day', text: 'The value date' }])
+    // Nothing works on this run: the answer starts it again.
+    expect(within(dialog).getByText('payout-day starts again with your answer, and the run goes on.')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.answer', run: 'k1', task: 'payout-day', text: 'The value date', go_on: true }])
     fireEvent.click(await within(dialog).findByRole('button', { name: 'Send' }))
     await waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/app/commands/c1/run')).toBe(true))
     h.event('command:c1', { ...prepared({ kind: 'control.answer' }), state: 'done', exit: 0 })
@@ -114,32 +119,68 @@ describe('Needs you', () => {
     expect(item('retry-backoff')).not.toBeNull()
   })
 
-  it('decides with a choice and a reason', async () => {
+  it('leaves a run at work to take the answer itself, and one that another session drives to that session', async () => {
     const { h, bodies } = await panel()
     h.send('runs', { runs: [waitingRun] })
-    h.send('run:k1', waitingDetail())
-    const d = item('retry-backoff')
-    await userEvent.click(within(d).getByRole('button', { name: 'Retry' }))
-    const decide = within(d).getByRole('button', { name: 'Decide' })
-    expect(decide).toBeDisabled() // a decision needs its reason
-    await userEvent.selectOptions(within(d).getByRole('combobox'), '3')
-    await userEvent.type(within(d).getByRole('textbox', { name: 'Why' }), 'the fix is close')
-    await userEvent.click(decide)
-    expect(await screen.findByText('Give retry-backoff 3 more attempts?')).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.decide', run: 'k1', task: 'retry-backoff', reason: 'the fix is close', choice: 'retry=3' }])
+    h.send('run:k1', { ...waitingDetail(), at_work: { command: 'run', at: 1 } })
+    const send = async () => {
+      await userEvent.type(within(item('payout-day')).getByRole('textbox'), 'The value date')
+      await userEvent.click(within(item('payout-day')).getByRole('button', { name: 'Send' }))
+      return screen.findByRole('alertdialog')
+    }
+    let dialog = await send()
+    expect(within(dialog).getByText('payout-day starts again with your answer as soon as the run has room for it.')).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'control.answer', run: 'k1', task: 'payout-day', text: 'The value date' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    const driver = { harness: 'claude', run_id: 'k1', session: 's1', last_seen: Date.now() / 1000 - 120, stale: false }
+    h.send('run:k1', { ...waitingDetail(), handoff: { driver, takeovers: 0 } } as never)
+    dialog = await send()
+    const here = within(dialog).getByRole('checkbox', { name: /Go on with the run from here/ })
+    expect(within(dialog).getByText(/Claude drives this run and was last seen 2 min ago/)).toBeInTheDocument()
+    expect(bodies.at(-1)).not.toHaveProperty('go_on')
+    await userEvent.click(here)
+    await waitFor(() => expect(bodies.at(-1)).toMatchObject({ go_on: true, take_over: true }))
   })
 
-  it('accepts the work, or retries it with another dwarf', async () => {
+  it('decides with a choice and a reason, which is there to be changed', async () => {
     const { h, bodies } = await panel()
     h.send('runs', { runs: [waitingRun] })
     h.send('run:k1', waitingDetail())
     const d = item('retry-backoff')
-    await userEvent.click(within(d).getByRole('button', { name: 'Another dwarf' }))
-    await userEvent.type(within(d).getByRole('textbox', { name: 'The dwarf for retry-backoff' }), 'opus:high')
-    await userEvent.type(within(d).getByRole('textbox', { name: 'Why' }), 'needs a stronger model')
+    await userEvent.click(within(d).getByRole('button', { name: 'More tries' }))
+    const why = within(d).getByRole('textbox', { name: 'Why' })
+    expect(why).toHaveValue('Worth more tries')
+    await userEvent.clear(why)
+    expect(within(d).getByRole('button', { name: 'Decide' })).toBeDisabled() // a decision needs its reason
+    await userEvent.selectOptions(within(d).getByRole('combobox'), '3')
+    await userEvent.type(why, 'the fix is close')
     await userEvent.click(within(d).getByRole('button', { name: 'Decide' }))
-    expect(await screen.findByText('Retry retry-backoff with opus:high?')).toBeInTheDocument()
-    expect(bodies[0]).toEqual({ kind: 'control.decide', run: 'k1', task: 'retry-backoff', reason: 'needs a stronger model', dwarf: 'opus:high' })
+    expect(await screen.findByText('Give retry-backoff 3 more tries?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.decide', run: 'k1', task: 'retry-backoff', reason: 'the fix is close', choice: 'retry=3', go_on: true }])
+  })
+
+  it('gives a task the files its review asks for, or tries it with another model', async () => {
+    const { h, bodies } = await panel()
+    const outside = [{ path: 'src/money.py', owner: null, owner_status: null }]
+    const detail = waitingDetail()
+    detail.tasks[1] = { ...detail.tasks[1], decision: { reasons: ['plan'], text: '', outside } }
+    h.send('runs', { runs: [waitingRun] })
+    h.send('run:k1', detail)
+    const d = item('retry-backoff')
+    expect(within(d).getByText('retry-backoff needs a change in a file that is not its own')).toBeInTheDocument()
+    expect(within(d).getByText('Its review wants a change in src/money.py, and no task has it.')).toBeInTheDocument()
+    await userEvent.click(within(d).getByRole('button', { name: 'Give it the files' }))
+    await userEvent.click(within(d).getByRole('button', { name: 'Decide' }))
+    expect(await screen.findByText('Let retry-backoff change src/money.py?')).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'control.decide', run: 'k1', task: 'retry-backoff', reason: 'Its review needs them', files: ['src/money.py'], go_on: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await userEvent.click(within(d).getByRole('button', { name: 'Another model' }))
+    await userEvent.type(within(d).getByRole('textbox', { name: 'The model for retry-backoff' }), 'opus:high')
+    await userEvent.click(within(d).getByRole('button', { name: 'Decide' }))
+    expect(await screen.findByText('Try retry-backoff again with opus:high?')).toBeInTheDocument()
+    expect(bodies.at(-1)).toMatchObject({ kind: 'control.decide', dwarf: 'opus:high', reason: 'Another model may get it' })
   })
 
   it('keeps an answer, a decision and evidence half written while another page shows', async () => {
@@ -147,16 +188,16 @@ describe('Needs you', () => {
     h.send('runs', { runs: [waitingRun] })
     h.send('run:k1', waitingDetail())
     await userEvent.type(within(item('payout-day')).getByRole('textbox'), 'The value')
-    await userEvent.click(within(item('retry-backoff')).getByRole('button', { name: 'Retry' }))
+    await userEvent.click(within(item('retry-backoff')).getByRole('button', { name: 'More tries' }))
     await userEvent.selectOptions(within(item('retry-backoff')).getByRole('combobox'), '5')
-    await userEvent.type(within(item('retry-backoff')).getByRole('textbox', { name: 'Why' }), 'the fix is')
+    await userEvent.type(within(item('retry-backoff')).getByRole('textbox', { name: 'Why' }), ', it is close')
     await userEvent.type(within(item('deploy')).getByRole('textbox'), 'https://ci')
     h.comeBack()
     await waitFor(() => expect(item('payout-day')).not.toBeNull())
     expect(within(item('payout-day')).getByRole('textbox')).toHaveValue('The value')
-    expect(within(item('retry-backoff')).getByRole('button', { name: 'Retry' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(item('retry-backoff')).getByRole('button', { name: 'More tries' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(item('retry-backoff')).getByRole('combobox')).toHaveValue('5')
-    expect(within(item('retry-backoff')).getByRole('textbox', { name: 'Why' })).toHaveValue('the fix is')
+    expect(within(item('retry-backoff')).getByRole('textbox', { name: 'Why' })).toHaveValue('Worth more tries, it is close')
     expect(within(item('deploy')).getByRole('textbox')).toHaveValue('https://ci')
   })
 
@@ -168,7 +209,50 @@ describe('Needs you', () => {
     await userEvent.type(within(x).getByRole('textbox'), 'https://ci.example/deploy/41')
     await userEvent.click(within(x).getByRole('button', { name: 'Mark done' }))
     expect(await screen.findByText('Mark deploy done?')).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.done', run: 'k1', task: 'deploy', evidence: 'https://ci.example/deploy/41' }])
+    expect(bodies).toEqual([{ kind: 'control.done', run: 'k1', task: 'deploy', evidence: 'https://ci.example/deploy/41', go_on: true }])
+  })
+
+  // A run whose one task failed an hour ago, and what forge says of it.
+  const hour = () => Date.now() / 1000 - 3600
+  const failedStatus = { id: 'cart', status: 'FAIL', difficulty: null, title: 'The cart', accepted: false }
+  const failedRun = (key = 'f1', over: Parameters<typeof runSummary>[0] = {}) =>
+    runSummary({ key, goal: 'A cart for the shop', counts: { FAIL: 1 }, task_count: 1, task_statuses: [failedStatus], updated: hour(), ...over })
+  const failedDetail = (key = 'f1') =>
+    runDetail({ key, goal: 'A cart for the shop', counts: { FAIL: 1 }, task_count: 1, updated: hour(), tasks: [task({ id: 'cart', title: 'The cart', status: 'FAIL', merged_at: null, stopped: { why: 'empty' }, attempts_total: 3 })] })
+  const stopped = (key: string) => document.querySelector<HTMLElement>(`[data-stopped="${key}"]`)
+
+  it('says why a run stopped, and tries its task again from here', async () => {
+    const { h, bodies } = await panel()
+    h.send('runs', { runs: [failedRun()] })
+    expect(stopped('f1')).toHaveAttribute('aria-busy', 'true')
+    h.send('run:f1', failedDetail())
+    const row = stopped('f1')!
+    expect(within(row).getByText('cart changed nothing new on the last of its 3 tries.')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: 'A cart for the shop · payments-api' })).toHaveAttribute('href', '#/runs/f1/tasks')
+    await userEvent.click(within(row).getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('Try cart again?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'run.resume', plan: 'f1', retry: ['cart'] }])
+  })
+
+  it('takes a stopped run off the list until it changes', async () => {
+    const { h } = await panel()
+    const at = hour()
+    h.send('runs', { runs: [failedRun('f1', { updated: at })] })
+    h.send('run:f1', failedDetail())
+    await userEvent.click(within(stopped('f1')!).getByRole('button', { name: 'Not now' }))
+    expect(stopped('f1')).toBeNull()
+    expect(screen.getByText('Nothing waits for you')).toBeInTheDocument()
+    expect(h.saved.get('needs.aside')).toEqual({ f1: at })
+    h.send('runs', { runs: [failedRun('f1', { updated: at + 60 })] })
+    expect(stopped('f1')).not.toBeNull()
+  })
+
+  it('has the three newest that stopped, and says how many more there are', async () => {
+    const { h } = await panel()
+    h.send('runs', { runs: ['a', 'b', 'c', 'd', 'e'].map((key, i) => failedRun(key, { updated: hour() + i })) })
+    expect([...document.querySelectorAll('[data-stopped]')].map((row) => row.getAttribute('data-stopped'))).toEqual(['e', 'd', 'c'])
+    expect(screen.getByText(/2 more runs stopped/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'All runs' })).toHaveAttribute('href', '#/runs/all')
   })
 
   it('lists a plan that waits for approval this week: Review plan opens it, Discard only for one the app planned', async () => {
@@ -207,6 +291,33 @@ describe('Needs you', () => {
     await userEvent.click(within(mine).getByRole('button', { name: 'Discard' }))
     expect(await screen.findByText('Discard this plan?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'run.discard', plan: 'p1' }])
+  })
+
+  it('says why a goal came to no plan, and plans it again from here', async () => {
+    const now = Math.floor(Date.now() / 1000)
+    const failure = { text: 'Claude answered without a plan.', code: 4, cause: 'no_plan', harness: 'claude' }
+    const bodies: unknown[] = []
+    const h = await renderPanel(<NeedsYouPanel />, {
+      routes: {
+        '/app/plans': { plans: [{ key: 'p1', app: true, plan_dir: '/plans/p1', state: 'failed', repo: '/src/shop', goal: 'Paginate', request: 'Paginate\n\nBy cursor.', made: now - 7200, failure }] },
+        'POST /app/commands': (body: { kind: string }) => {
+          bodies.push(body)
+          return prepared(body)
+        },
+      },
+    })
+    h.send('runs', { runs: [] })
+    const row = await waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-plan="p1"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(within(row).getByText('Claude answered without a plan.')).toBeInTheDocument()
+    expect(within(row).getByText('No plan')).toBeInTheDocument()
+    expect(within(row).getByRole('link', { name: 'Paginate · shop' })).toHaveAttribute('href', '#/new/plan?plan=p1')
+    await userEvent.click(within(row).getByRole('button', { name: 'Plan again' }))
+    expect(await screen.findByText('Plan this goal again?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'run.plan', repo: '/src/shop', goal: 'Paginate\n\nBy cursor.', replaces: 'p1' }])
   })
 
   it('links the task to its run page, and picks it', async () => {

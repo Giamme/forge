@@ -279,7 +279,7 @@ export class WorkbenchStore {
   private knownProjects: readonly string[] | null = null // the newest first
   private folders: Record<string, string> = {} // of the projects that are there
   // The plans that are over: started, as the run list says, or started here, which the list calls planned until
-  // their first task runs, or discarded here.
+  // their first task runs, or discarded or replaced here.
   private startedRuns = new Set<string>()
   private overHere = new Set<string>()
   private before = new Map<string, Place>()
@@ -521,8 +521,8 @@ export class WorkbenchStore {
     return !!id && !this.terminalViews().some((view) => view.id === id)
   }
 
-  // planStarted says that a plan was just approved and started here.
-  planStarted(key: string) {
+  // planOver says that nothing leads back to a plan: it was just approved and started here, or another took its place.
+  planOver(key: string) {
     this.overHere.add(key)
   }
 
@@ -2601,10 +2601,13 @@ export class WorkbenchStore {
     else this.selection.pickPlan(key)
   }
 
-  // leavePlan says that a plan was discarded here: nothing leads back to it, and New run leaves it if it shows it.
-  leavePlan(key: string) {
-    this.overHere.add(key)
-    if (this.selection.getPlan() === key) this.showPlan(null, { replace: true })
+  // leavePlan says that a plan was discarded here: nothing leads back to it, and New run leaves it if it shows it, for
+  // a new goal. It answers whether it did.
+  leavePlan(key: string): boolean {
+    this.planOver(key)
+    if (this.selection.getPlan() !== key) return false
+    this.showPlan(null, { replace: true })
+    return this.resolved?.page.id === 'new'
   }
 
   // openChat shows a planning chat in New run; null, a new one.

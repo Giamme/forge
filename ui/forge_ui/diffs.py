@@ -93,8 +93,8 @@ def _strip(value, prefix):
 
 def _new_file(pair=(None, None)):
     return dict(_pair=pair, _old=None, _new=None, _minus=False, _plus=False, _body=False, _added=False,
-                _deleted=False, _from=None, _to=None, _how=None, binary=False, additions=0, deletions=0,
-                truncated=False, hunks=[])
+                _deleted=False, _from=None, _to=None, _how=None, mode=[None, None], binary=False, additions=0,
+                deletions=0, truncated=False, hunks=[])
 
 
 def _finish(item):
@@ -118,8 +118,8 @@ def _finish(item):
         status = 'modified'
     if old is None and new is None:
         return None
-    return dict(old=old, new=new, status=status, binary=item['binary'], additions=item['additions'],
-                deletions=item['deletions'], truncated=item['truncated'], hunks=item['hunks'])
+    return dict(old=old, new=new, status=status, mode=item['mode'] if all(item['mode']) else None, binary=item['binary'],
+                additions=item['additions'], deletions=item['deletions'], truncated=item['truncated'], hunks=item['hunks'])
 
 
 def _parse(text, max_files, max_lines, max_line, keep=True):
@@ -214,6 +214,8 @@ def _parse(text, max_files, max_lines, max_line, keep=True):
             item['_old'], item['_minus'] = _header_path(line[4:]), True
         elif line.startswith('+++ ') and not item['_plus']:
             item['_new'], item['_plus'] = _header_path(line[4:]), True
+        elif line.startswith(('old mode ', 'new mode ')):
+            item['mode'][line.startswith('new')] = line[len('old mode '):].strip()
         elif line.startswith('new file mode '):
             item['_added'] = True
         elif line.startswith('deleted file mode '):

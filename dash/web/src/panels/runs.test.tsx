@@ -28,7 +28,7 @@ const RUNS = () => [
     goal: 'Dark mode for the site',
     repo: '/src/site',
     repo_root: '/src/site',
-    counts: { MERGED: 1, FAIL: 1 },
+    counts: { MERGED: 2 },
     final_review: 'FAIL',
     updated: now() - 7220, // two hours, also for a page whose clock is a tick behind
   }),
@@ -46,7 +46,7 @@ describe('Runs', () => {
     const ask = within(list).getByRole('option', { name: /Split the billing module/ })
     expect(ask).toHaveTextContent('payments-api')
     expect(ask).toHaveTextContent('Needs input')
-    expect(within(list).getByRole('option', { name: /Dark mode/ })).toHaveTextContent('Review fail')
+    expect(within(list).getByRole('option', { name: /Dark mode/ })).toHaveTextContent('Review asks changes')
     await userEvent.click(screen.getByRole('button', { name: 'All' }))
     expect(options(list)).toEqual(['work', 'ask', 'web', 'old'])
     expect(m.saved.get('runs.scope')).toBe('all')

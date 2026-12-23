@@ -73,7 +73,7 @@ describe('Home', () => {
     const recent = screen.getByRole('region', { name: 'Recent results' })
     const result = within(recent).getByRole('link', { name: /^Finished.*legacy XML/ })
     expect(result.getAttribute('href')).toBe('#/runs/k2/tasks')
-    expect(result).toHaveTextContent(/payments-api.*Review passed.*Verified.*2 h ago/)
+    expect(result).toHaveTextContent(/payments-api.*Review passed.*Checks pass.*2 h ago/)
     expect(within(recent).getByRole('link', { name: 'Changes of Remove the legacy XML exporter' }).getAttribute('href')).toBe('#/runs/k2/changes')
     const open = vi.spyOn(h.store, 'openRun')
     await userEvent.click(link)
@@ -101,7 +101,7 @@ describe('Home', () => {
     const agents = screen.getByRole('list', { name: /At work in Add auth/ })
     const agent = within(agents).getByRole('link')
     expect(agent.getAttribute('href')).toBe('#/runs/k1/tasks?task=tests')
-    expect(agent).toHaveTextContent(/tests.*Dwarf is running a test.*pytest -q · 1m2\ds/)
+    expect(agent).toHaveTextContent(/tests.*Runs the tests 1m2\ds.*pytest -q/)
   })
 
   it('shows a plan being made as work, the very first one too, each a link to New run', async () => {

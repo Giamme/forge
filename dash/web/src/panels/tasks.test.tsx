@@ -49,9 +49,9 @@ describe('Tasks', () => {
     const bank = screen.getByRole('group', { name: 'Which tasks' })
     expect(within(bank).getAllByRole('button').map((b) => b.textContent)).toEqual(['All 3', 'At work 1', 'Waiting 1', 'Done 1'])
     expect(rowIds()).toEqual(['token-model', 'tests', 'docs'])
-    expect(row('tests')).toHaveTextContent('Dwarf · workfor')
-    expect(row('tests')).toHaveTextContent('2/8')
-    expect(row('docs')).toHaveTextContent('Waits on tests')
+    expect(row('tests')).toHaveTextContent('Thinks')
+    expect(row('tests')).toHaveTextContent(/2\d+m/)
+    expect(row('docs')).toHaveTextContent('Waits for tests')
     expect(row('token-model')).toHaveTextContent('Token table, hashing and expiry')
     expect(within(row('token-model')!).getByRole('img', { name: 'merged' })).toBeInTheDocument()
   })
@@ -120,7 +120,7 @@ describe('Tasks', () => {
     expect(row('tests/unit/hashing')).toHaveTextContent('hashing')
   })
 
-  it('picks a task for the inspector and opens it with Enter', async () => {
+  it('picks a task, and opens its details with Enter', async () => {
     const m = await renderPanel(<TasksPanel />, { values: PICKED })
     const openPanel = vi.spyOn(m.store, 'openPanel')
     m.send('run:k1', threeTasks())
@@ -130,7 +130,7 @@ describe('Tasks', () => {
     await userEvent.keyboard('{ArrowUp}')
     expect(m.store.selection.get().task).toBe('tests')
     await userEvent.keyboard('{Enter}')
-    expect(openPanel).toHaveBeenCalledWith('inspector')
+    expect(openPanel).toHaveBeenCalledWith('task-controls')
   })
 
   it("opens the picked task's session", async () => {
@@ -160,11 +160,21 @@ describe('Tasks', () => {
         { op: 'replace', path: '/tasks/2/status', value: 'RUNNING' },
       ],
     })
-    expect(row('tests')).toHaveTextContent('merged')
-    expect(row('docs')).toHaveTextContent('running')
+    expect(row('tests')).toHaveTextContent('Merged')
+    expect(row('docs')).toHaveTextContent('Running')
     expect(row('docs')).toHaveAttribute('aria-selected', 'true')
     expect(scroller.scrollTop).toBe(80)
     expect(row('token-model')).toBe(untouched)
+  })
+
+  it('has a column for tries and for findings only when a task has some to tell', async () => {
+    const heads = () => within(grid()).getAllByRole('columnheader').map((head) => head.textContent)
+    const m = await renderPanel(<TasksPanel />, { values: PICKED })
+    m.send('run:k1', runDetail({ tasks: [task({ attempts_total: 1, findings: null }), task({ id: 'docs', attempts_total: 1, findings: null })] }))
+    expect(heads()).toEqual(['Task', 'State', 'Dwarf', 'Time'])
+    m.event('run:k1', { seq: 2, at: Date.now(), ops: [{ op: 'replace', path: '/tasks/1/attempts_total', value: 2 }] })
+    expect(heads()).toEqual(['Task', 'State', 'Dwarf', 'Tries', 'Time'])
+    expect(row('docs')).toHaveTextContent(/2/)
   })
 
   it('says why it has no rows', async () => {

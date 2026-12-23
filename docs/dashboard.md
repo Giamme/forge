@@ -377,7 +377,12 @@ and while it works the chat shows what it reads and runs, and the answer as it i
 and openclaude stream it; other harnesses show each message once it is whole). On claude, openclaude
 and codex a message goes on with the model's own session, so only the new message is sent; another
 model, or a harness without sessions, gets the whole talk. Enter sends, Shift+Enter starts a new
-line, and the square key stops an answer. The model can change between two messages.
+line, and the square key stops an answer: what was written of it stays. The model can change between two
+messages.
+
+When no answer comes, the chat says why in a sentence: a usage limit and when it lifts, a harness that is
+not signed in, an answer cut off. **Try again** asks the same once more, with the model the box has then,
+and **What it said** opens the end of its log.
 
 When the talk is done, **Draft the goal** has the model write the goal for forge's planner from it.
 The goal shows as a card: **Plan it** plans it as any goal (the confirm dialog shows `forge run plan`

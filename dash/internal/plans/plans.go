@@ -373,7 +373,7 @@ func (m *Manager) Ended(kind, key string, state command.State) string {
 		return m.Remember(printed.PlanDir)
 	case "run.discard":
 		m.Forget(key)
-	case "run.start":
+	case "run.start", "run.resume", "run.verify", "run.review", "run.integrate":
 		m.changed() // its state changed: the pages read it again
 	}
 	return key
