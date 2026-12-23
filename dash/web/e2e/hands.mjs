@@ -120,19 +120,27 @@ export async function astray(page, element, selector, split) {
 // drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
 export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
 
-// still waits until nothing on a page comes in or fades any more: axe takes a text that is half there for too faint a
-// text, and on a slow computer a fade of 100 ms lasts longer than any pause. What moves for as long as it shows, such as
-// the lamp of a run at work, does not count.
-export const still = (page) =>
-  page
-    .waitForFunction(
-      () =>
-        !document.querySelector('[data-starting-style], [data-ending-style]') &&
-        document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().iterations === Infinity),
-      null,
-      { timeout: 8000, polling: 50 },
-    )
-    .catch(() => {})
+// moving is what comes in, fades or slides on a page right now, by name. What moves for as long as it shows, such as the
+// lamp of a run at work, does not count, nor does what only follows a scroll, such as the fade of the bar of areas.
+const moving = () => [
+  ...[...document.querySelectorAll('[data-starting-style], [data-ending-style]')].map((one) => one.dataset.slot ?? one.tagName),
+  ...document
+    .getAnimations()
+    .filter((one) => one.playState === 'running' && one.timeline instanceof DocumentTimeline && one.effect?.getComputedTiming().iterations !== Infinity)
+    .map((one) => one.animationName ?? one.transitionProperty ?? one.id),
+]
+
+// still waits until nothing on a page moves any more: axe takes a text that is half there for too faint a text, and on a
+// slow computer a fade of 100 ms lasts longer than any pause. After 8 seconds it goes on, and says what still moved: one
+// thing that never stands still makes a pass of ten minutes last an hour.
+export async function still(page) {
+  const names = () => page.evaluate(moving).catch(() => ['the page']) // it is just being loaded
+  for (const end = Date.now() + 8000; ; await new Promise((done) => setTimeout(done, 50))) {
+    const now = await names()
+    if (!now.length) return
+    if (Date.now() > end) return console.log(`  note: after 8 seconds this still moves: ${[...new Set(now)].join(', ')}`)
+  }
+}
 
 // pace measures how fast an extension's page draws while work goes on in it: the median time between two drawings, which
 // may be 50 ms at most. It answers {words}, and {wrong} where that is not kept or nothing was drawn.
