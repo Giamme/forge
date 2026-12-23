@@ -51,9 +51,10 @@ function report(key: string, method: string, kind: ErrorKind | 'script', problem
 }
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
-// the Projects panels pick it; whether its folder is there, and how to find another by its root.
-function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null] {
-  const [projects] = useProjects()
+// the Projects panels pick it; whether its folder is there, how to find another by its root, and how to have
+// forge look again whether their folders are there.
+function useFrameProject(at?: string): [FrameProject | null, boolean, (root: string) => FrameProject | null, () => void] {
+  const [projects, readAgain] = useProjects()
   const list = projects.value?.projects
   const [picked] = usePickedProject(list)
   const row = list?.find((p) => (at ? sameFolder(p.root, at) : p.id === picked))
@@ -63,14 +64,17 @@ function useFrameProject(at?: string): [FrameProject | null, boolean, (root: str
   const there = !!row?.exists
   const project = useMemo(() => (id && name !== undefined && root ? seen({ id, name, root, exists: there }) : null), [id, name, root, there])
   const all = useRef(list)
+  const reads = useRef(readAgain)
   useEffect(() => {
     all.current = list
-  }, [list])
+    reads.current = readAgain
+  }, [list, readAgain])
   const projectAt = useCallback((at: string) => {
     const found = all.current?.find((p) => sameFolder(p.root, at))
     return found ? seen(found) : null
   }, [])
-  return [project, there, projectAt]
+  const lookAgain = useCallback(() => reads.current(), [])
+  return [project, there, projectAt, lookAgain]
 }
 
 const seen = ({ id, name, root, exists }: { id: string; name: string; root: string; exists: boolean }): FrameProject =>
@@ -274,8 +278,8 @@ function useRunEvents(connection: RefObject<Connection | null>, latest: RefObjec
 }
 
 // useFileEvents hands a frame files.changed for the folders its extension watches (files.watch, X20), or for the
-// whole project's files of its kinds, in the project the frame shows: the app's server looks at the folders and
-// tells every page.
+// whole project's files of its kinds, in the project the frame shows, or among the files it keeps for itself (~own),
+// whatever that project is: the app's server looks at the folders and tells every page.
 const FILES_TOPIC = 'extension-files'
 function useFileEvents(connection: RefObject<Connection | null>, latest: RefObject<Latest>) {
   const socket = useSocket()
@@ -285,8 +289,10 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
         const change = (message ?? {}) as { key?: unknown; project?: unknown; folder?: unknown; paths?: unknown }
         const { entry, project } = latest.current
         if (typeof change.key !== 'string' || change.key !== entry?.key || typeof change.folder !== 'string') return
-        const { folders, files } = entry.manifest?.permissions ?? {}
-        if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || change.project !== (project?.root ?? '')) return
+        if (change.folder !== '~own') {
+          const { folders, files } = entry.manifest?.permissions ?? {}
+          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || change.project !== (project?.root ?? '')) return
+        }
         connection.current?.host.emit('files.changed', { folder: change.folder, paths: Array.isArray(change.paths) ? change.paths : [] })
       }),
     [socket, connection, latest],
@@ -342,7 +348,7 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const socket = useSocket()
   const store = useCommands()
   const prefs = usePrefsStore()
-  const [project, there, projectAt] = useFrameProject(at)
+  const [project, there, projectAt, lookAgain] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
   const env = useMemo<FrameEnv>(
     () => ({
@@ -361,13 +367,14 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
       project: () => latest.current.project,
       projectRoot: () => (latest.current.there && latest.current.project ? latest.current.project.root : ''),
       projectAt,
+      lookAgain,
       ask,
       host: () => connection.current?.host ?? null,
       socket,
       readOnly: () => latest.current.readOnly,
       onProject,
     }),
-    [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, onProject, frameNow, ask],
+    [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
   const listen = useHello(frameNow, connection, key, env, latest, where)
   useFrameEvents(connection, extension, reload)

@@ -1,7 +1,7 @@
 // The pages of extensions nobody sees: the background page of each one that is on and has one, and, for a
 // moment, every panel of one that is being checked (forge dash ext check --live).
 import { useEffect, useState } from 'react'
-import { sandboxOf } from '@/lib/bridge'
+import { allowUnseen, sandboxOf } from '@/lib/bridge'
 import { useExtensions, type Extension } from '@/lib/extensions'
 import { useSocket, useTopic } from '@/lib/live'
 import { BACKGROUND } from './extension-frames'
@@ -22,7 +22,7 @@ function BackgroundFrame({ entry, page, panel = BACKGROUND }: { entry: Extension
       title={panel === BACKGROUND ? `${entry.name}, background` : `${entry.name}, ${panel} (a check)`}
       src={src}
       sandbox={sandboxOf(entry.manifest?.capabilities)}
-      allow=""
+      allow={allowUnseen(entry.manifest?.capabilities)}
       referrerPolicy="no-referrer"
       tabIndex={-1}
       onLoad={listen}

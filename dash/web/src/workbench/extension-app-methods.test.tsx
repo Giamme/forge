@@ -25,7 +25,21 @@ import { registry } from './registry'
 
 const MODEL = { extension: 'user:draw', id: 'svg', title: 'Unlimited-SVG', license: 'MIT', hosts: ['huggingface.co'], size: 2_600_000_000, have: 0, state: 'missing', files: ['a.onnx'] }
 
-function extension(): Extension {
+const OLLAMA = {
+  id: 'ollama',
+  title: 'Ollama',
+  port: 11434,
+  probe: { path: '/api/version', has: 'version' },
+  calls: [
+    { method: 'GET', path: '/api/tags' },
+    { method: 'POST', path: '/api/chat', stream: true },
+    { method: 'POST', path: '/api/pull', title: 'Fetch a model', stream: true, changes: true },
+  ],
+}
+
+const program = (part: object = {}) => ({ extension: 'user:draw', id: 'ollama', title: 'Ollama', port: 11434, declared: 11434, state: 'running', said: '0.33.3', calls: [], ...part })
+
+function extension(capabilities = ['fullscreen', 'clipboard', 'pointer-lock']): Extension {
   return {
     key: 'user:draw',
     id: 'draw',
@@ -41,7 +55,7 @@ function extension(): Extension {
       id: 'draw',
       name: 'Draw',
       background: 'background.html',
-      capabilities: ['fullscreen', 'clipboard', 'pointer-lock'],
+      capabilities,
       panels: [
         { id: 'canvas', title: 'Canvas', page: 'canvas.html', role: 'main' },
         { id: 'layers', title: 'Layers', page: 'layers.html', role: 'detail' },
@@ -50,6 +64,7 @@ function extension(): Extension {
       tools: { add: { handler: 'page', description: 'Add a frame', changes: 'document' } },
       agents: { artist: { title: 'Artist', file: 'agents/artist.md' } },
       chats: [{ id: 'artist', title: 'Draw with AI', agent: 'artist', tools: ['add'] }],
+      local: [OLLAMA],
     },
     settings: {},
   }
@@ -100,7 +115,8 @@ function page(frame: HTMLIFrameElement, nonce: string) {
   }
   const call = (method: string, params: unknown = {}) => send(method, params)()
   const events = (name: string) => heard.filter((m) => m.method === name && m.id === undefined).map((m) => m.params)
-  return { hello: hello.params, call, send, events, answers, close: () => port.close() }
+  const tell = (method: string, params: unknown) => port.postMessage({ jsonrpc: '2.0', method, params })
+  return { hello: hello.params, call, send, tell, events, answers, close: () => port.close() }
 }
 
 let h: PanelHarness
@@ -120,7 +136,8 @@ beforeEach(async () => {
       routes: {
         '/app/extensions/models': { models: [MODEL], unused: { files: 0, bytes: 0 }, read_only: false },
         'POST /app/extensions/models': { models: [{ ...MODEL, state: 'waiting' }], unused: { files: 0, bytes: 0 }, read_only: false },
-        'POST /app/extensions/call': { result: { text: 'body {}' } },
+        'POST /app/extensions/call': ({ method }: { method: string }) => (method.startsWith('local.') ? { page: true } : { result: { text: 'body {}' } }),
+        'POST /app/extensions/local': { programs: [program()], read_only: false },
         'POST /app/extensions/tool/result': { told: true },
       },
     },
@@ -144,12 +161,21 @@ describe('an extension’s frames', () => {
   it('get what their capabilities open, and are told so', () => {
     expect(canvas().getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-pointer-lock')
     expect(canvas().getAttribute('allow')).toBe('fullscreen *; clipboard-read *; clipboard-write *')
+    expect(background().getAttribute('allow')).toBe('')
     // The background page is laid out, so it can measure, but takes no click and no focus.
     expect(background().parentElement).toHaveAttribute('inert')
     expect(background().parentElement).not.toHaveAttribute('hidden')
     const p = page(canvas(), 'a1')
     expect(p.hello).toMatchObject({ capabilities: ['fullscreen', 'clipboard', 'pointer-lock'], read_only: false })
     p.close()
+  })
+
+  it('are heard with no click in them where the card says so, the background page too', () => {
+    const heard = extension(['fullscreen', 'sound'])
+    act(() => syncPanels([heard]))
+    h.event('extensions', { dir: '/x', extensions: [heard] })
+    expect(canvas().getAttribute('allow')).toBe('fullscreen *; autoplay *')
+    expect(background().getAttribute('allow')).toBe('autoplay *')
   })
 
   it('hear each other, and a stored value', async () => {
@@ -250,6 +276,18 @@ describe('the app’s menus and dialogs, for a frame', () => {
     expect((await answer()).result).toEqual({ picked: 'dup' })
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect((await p.call('ui.menu', { x: 1, y: 1, items: [{ title: 'No id' }] })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+
+  it('have the keyboard back from their menu, also once a press beside it has taken it to the page', async () => {
+    const p = page(canvas(), 'm3')
+    const focused = vi.spyOn(canvas().contentWindow!, 'focus').mockImplementation(() => {})
+    const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'a', title: 'A' }] })
+    await screen.findByRole('menuitem', { name: 'A' })
+    expect(focused).not.toHaveBeenCalled()
+    await userEvent.setup({ pointerEventsCheck: 0 }).click(document.body)
+    expect((await answer()).result).toEqual({ picked: null })
+    await waitFor(() => expect(focused).toHaveBeenCalledTimes(2))
     p.close()
   })
 
@@ -364,6 +402,117 @@ describe('a key of an extension in the page header', () => {
   })
 })
 
+describe('a program of this computer, from its page', () => {
+  // The app's end of each call's websocket: it says what the test has for the call.
+  type Says = (ask: Record<string, unknown>, tell: (message: object | ArrayBuffer) => void, body: string) => void
+  const talked = (says: Says) => {
+    const asks: Record<string, unknown>[] = []
+    let closed = 0
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        onopen: (() => void) | null = null
+        onmessage: ((event: { data: unknown }) => void) | null = null
+        private ask: Record<string, unknown> | null = null
+        private body = ''
+        constructor() {
+          setTimeout(() => this.onopen?.())
+        }
+        send(data: string | Uint8Array) {
+          if (typeof data === 'string') {
+            this.ask = JSON.parse(data) as Record<string, unknown>
+            asks.push(this.ask)
+            setTimeout(() => says(this.ask!, (message) => this.onmessage?.({ data: message instanceof ArrayBuffer ? message : JSON.stringify(message) }), this.body))
+          } else this.body += new TextDecoder().decode(data)
+        }
+        close() {
+          closed++
+        }
+      },
+    )
+    return { asks, closed: () => closed }
+  }
+
+  it('says how it stands, and tells its page when that changes, not of each call', async () => {
+    const p = page(canvas(), 'l1')
+    expect((await p.call('local.status', { program: 'ollama' })).result).toEqual({ program: 'ollama', title: 'Ollama', port: 11434, state: 'running', said: '0.33.3' })
+    expect((await p.call('local.status', { program: 'comfyui' })).error?.data.kind).toBe('invalid')
+    h.event('extension-local', { programs: [program({ calls: [{ at: 1, method: 'GET', path: '/api/tags', sent: 0, got: 2, ms: 3 }] })] })
+    h.event('extension-local', { programs: [program({ state: 'missing', said: undefined, problem: 'nothing answers on port 11434' }), { ...program(), extension: 'user:other' }] })
+    await waitFor(() => expect(p.events('local.changed')).toEqual([{ program: 'ollama', title: 'Ollama', port: 11434, state: 'missing', problem: 'nothing answers on port 11434' }]))
+    p.close()
+  })
+
+  it('answers a call, whatever its status, with the bytes that it said', async () => {
+    const { asks, closed } = talked((_ask, tell) => {
+      tell({ type: 'answer', status: 404, headers: { 'content-type': 'text/plain' } })
+      for (const piece of ['no ', 'model']) tell(Uint8Array.from(piece, (c) => c.charCodeAt(0)).buffer)
+      tell({ type: 'end' })
+    })
+    const p = page(canvas(), 'l2')
+    const { result } = await p.call('local.fetch', { program: 'ollama', path: '/api/tags', query: 'all=1', headers: { accept: 'text/plain' } })
+    expect(asks).toEqual([{ key: 'user:draw', program: 'ollama', method: 'GET', path: '/api/tags', query: 'all=1', headers: { accept: 'text/plain' }, stream: false, body: 0 }])
+    expect(result).toMatchObject({ status: 404, headers: { 'content-type': 'text/plain' } })
+    expect(new TextDecoder().decode(result!.body as ArrayBuffer)).toBe('no model')
+    expect(closed()).toBe(1)
+    expect((await p.call('local.fetch', { program: 'ollama', path: '/api/tags', body: 5 })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+
+  it('tells of a stream as it comes, each part with the call it is of, and a cancel ends it', async () => {
+    let more: (message: object) => void = () => {}
+    const { closed } = talked((_ask, tell) => {
+      more = tell
+      tell({ type: 'answer', status: 200, headers: {} })
+      tell({ type: 'part', text: '{"n": 1}' })
+    })
+    const p = page(canvas(), 'l3')
+    const chat = p.send('local.stream', { program: 'ollama', method: 'POST', path: '/api/chat', body: new Uint8Array([123, 125]) })
+    await waitFor(() => expect(p.events('local.part')).toEqual([{ call: 1, text: '{"n": 1}' }]))
+    expect(p.events('local.answer')).toEqual([{ call: 1, status: 200, headers: {} }])
+    // One part may be larger than a message of the page's own.
+    more({ type: 'part', text: 'x'.repeat(2 << 20) })
+    await waitFor(() => expect(p.events('local.part')).toHaveLength(2))
+    more({ type: 'end' })
+    expect((await chat()).result).toEqual({})
+    const second = p.send('local.stream', { program: 'ollama', method: 'POST', path: '/api/chat', body: '{}' })
+    await waitFor(() => expect(p.events('local.answer')).toHaveLength(2))
+    p.tell('cancel', { id: 2 })
+    expect((await second()).error?.data.kind).toBe('cancelled')
+    expect(closed()).toBe(2)
+    p.close()
+  })
+
+  it('asks the user for a call that changes something, and makes it only then', async () => {
+    const { asks } = talked((ask, tell) => tell(ask.confirmed ? { type: 'end' } : { type: 'page' }))
+    const user = userEvent.setup()
+    const p = page(canvas(), 'l4')
+    const pull = () => p.send('local.stream', { program: 'ollama', method: 'post', path: '/api/pull', body: '{"model": "small"}' })
+    const no = pull()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Change something in Ollama?')
+    expect(dialog).toHaveTextContent('Draw asks Ollama on this computer: Fetch a model. Nothing is sent until you confirm.')
+    expect(dialog).toHaveTextContent('POST /api/pull')
+    expect(dialog).toHaveTextContent('{"model": "small"}')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect((await no()).error?.data.kind).toBe('cancelled')
+    expect(asks.map((ask) => ask.confirmed)).toEqual([undefined])
+    const yes = pull()
+    await user.click(await screen.findByRole('button', { name: 'Send' }))
+    expect((await yes()).result).toEqual({})
+    expect(asks.map((ask) => ask.confirmed)).toEqual([undefined, undefined, true])
+    p.close()
+  })
+
+  it('and a page that nobody sees asks for no change', async () => {
+    const { asks } = talked((_ask, tell) => tell({ type: 'page' }))
+    const p = page(screen.getByTitle('Draw, background') as HTMLIFrameElement, 'l5')
+    expect((await p.call('local.fetch', { program: 'ollama', method: 'POST', path: '/api/pull', body: '{}' })).error?.data.kind).toBe('unavailable')
+    expect(asks).toHaveLength(1)
+    p.close()
+  })
+})
+
 describe('the chats of an extension, from its page', () => {
   const place = chatPlace('draw', 'artist', '')
   afterEach(() => {
@@ -434,6 +583,8 @@ describe('the models and jobs of an extension', () => {
     expect(dialog).toHaveTextContent('2.6 GB')
     expect(dialog).toHaveTextContent('huggingface.co')
     expect(dialog).toHaveTextContent('MIT')
+    // Enter gets it, not the page about it.
+    expect(screen.getByRole('button', { name: /Get it/ })).toHaveFocus()
     fireEvent.click(screen.getByRole('button', { name: /Get it/ }))
     expect((await got()).result).toEqual({ state: 'waiting' })
     h.event('extension-models', { models: [{ ...MODEL, state: 'ready', have: MODEL.size }, { ...MODEL, extension: 'user:other' }] })

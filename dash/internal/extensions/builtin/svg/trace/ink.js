@@ -43,6 +43,48 @@ export function ink({ width, height, data }, { level = 0.5, light = null, photo 
   return { ...drawn(data, n, (p) => (depth[p] - at) * steep + 0.5), dark }
 }
 
+// penned says whether a photo is of something drawn in one colour: on light paper, whatever light falls there, with hardly
+// anything between ink and paper, and nothing of another colour.
+export function penned({ width, height, data }) {
+  const step = max(1, floor(max(width, height) / 700))
+  const [across, down] = [floor((width - 1) / step), floor((height - 1) / step)]
+  const n = across * down
+  const [seen, v] = [new Float32Array(n * 3), new Float32Array(n)]
+  for (let p = 0; p < n; p++) {
+    const i = (floor(p / across) * width + (p % across)) * step * 4
+    if (data[i + 3] < 250) return false
+    for (let k = i; k < i + 3; k++) seen[p * 3 + k - i] = (data[k] + data[k + 4] + data[k + width * 4] + data[k + width * 4 + 4]) / 4
+    v[p] = luma(seen[p * 3], seen[p * 3 + 1], seen[p * 3 + 2])
+  }
+  const paper = paperOf(v, across, down)
+  const depth = v.map((light, p) => max(0, min(1, 1 - light / paper[p])))
+  const { ground, full } = halves(depth)
+  if (full - ground < 0.15) return false
+  const much = depth.map((d) => max(0, min(1, (d - ground) / (full - ground)))) // of the ink
+  const tint = (p, k) => (seen[p * 3 + k] / 255 - v[p]) / paper[p] // how far its colour is from grey
+  const [bare, inked] = [(share) => share < 0.25, (share) => share > 0.7].map((its) => {
+    const one = { count: 0, light: 0, tint: [0, 0, 0] }
+    for (let p = 0; p < n; p++) {
+      if (!its(much[p])) continue
+      one.count++
+      one.light += v[p]
+      for (let k = 0; k < 3; k++) one.tint[k] += tint(p, k)
+    }
+    return { count: one.count, light: one.light / one.count, tint: one.tint.map((sum) => sum / one.count) }
+  })
+  const between = n - bare.count - inked.count
+  if (bare.count < n * 0.72 || bare.light < 0.62 || between > min(n * 0.12, inked.count * 1.5)) return false
+  // Each colour is one that this paper and this ink give, as nearly as a camera sees it.
+  let [plain, rest] = [0, 0]
+  for (let p = 0; p < n; p++) {
+    let off = 0
+    for (let k = 0; k < 3; k++) off += (tint(p, k) - bare.tint[k] - (inked.tint[k] - bare.tint[k]) * much[p]) ** 2
+    if (much[p] < 0.25) plain += off
+    else rest += off
+  }
+  return plain < bare.count * 0.04 ** 2 && rest < (n - bare.count) * 0.07 ** 2
+}
+
 function drawn(data, n, much) {
   const out = new Uint8ClampedArray(n * 4)
   const color = [0, 0, 0]

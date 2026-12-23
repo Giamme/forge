@@ -1,7 +1,7 @@
 // changed.js: the drawings that a run of Forge changed, on the page that makes things: which they are at the left, how one
 // was and how it is in the middle, and at the right what is other about it and what a person can do with it here.
 import { html, nothing, repeat } from '../~kit/html.js'
-import { check } from '../doc/check.js'
+import { check, lostOn } from '../doc/check.js'
 import { colorsOf } from '../doc/colors.js'
 import { Drawing } from '../doc/drawing.js'
 import { folderOf, nameOf } from '../doc/library.js'
@@ -64,9 +64,10 @@ export class Changed {
       this.about = { run, task }
       studio.draw()
     }
+    const { went } = studio
     await studio.bridge.runs.follow({ run })
     await this.load(file)
-    if (file && !this.list?.some((one) => one.path === file) && studio.library.entry(file)) await studio.open(file)
+    if (went === studio.went && file && !this.list?.some((one) => one.path === file) && studio.library.entry(file)) await studio.open(file)
   }
 
   async load(file = this.path) {
@@ -118,7 +119,8 @@ export class Changed {
   known(one) {
     if (!this.facts.has(one)) {
       const [before, after] = [one.before, one.after].map((text) => (text === null ? null : new Drawing(text)))
-      this.facts.set(one, { before, after, marks: {} })
+      const now = after ?? before
+      this.facts.set(one, { before, after, marks: {}, lost: now?.root && !now.problem ? lostOn(now) : null })
     }
     return this.facts.get(one)
   }
@@ -127,7 +129,7 @@ export class Changed {
   marks(one) {
     const { studio } = this
     const { before, after, marks } = this.known(one)
-    const { ground } = studio
+    const { ground } = this.compared
     if (!before?.root || !after?.root || before.problem || after.problem) return null
     if (marks[ground] === undefined) {
       marks[ground] = null
@@ -226,6 +228,7 @@ export class Changed {
     const { before, after, how, read } = one
     const known = read ? this.known(one) : {}
     const now = known.after ?? known.before
+    this.compared.lost = known.lost ?? null
     const { width, height } = now?.root ? viewOf(now).size : { width: 24, height: 24 }
     const text = (said) => (typeof said === 'string' ? { text: said } : null)
     const marks = read ? this.marks(one) : null
@@ -235,7 +238,7 @@ export class Changed {
   }
 
   legend(marks) {
-    const colors = COLORS[this.studio.ground]
+    const colors = COLORS[this.compared.ground]
     const kinds = Object.keys(MARKS).filter((kind) => marks[kind] >= SAME)
     return html`<div class="fd-float strip">${kinds.length ? kinds.map((kind) => html`<span class="fine"><i class="dot" style=${`background: ${colors[kind]}`}></i>${MARKS[kind]}</span>`) : 'It looks the same'}</div>`
   }

@@ -2,7 +2,7 @@
 // workbench, status bar),
 // or, in a development build at #/gallery, the gallery of parts. Without a forge to read runs with, a
 // page that says what to do takes the bar's and the workbench's place (ForgeStates). The first time
-// the app opens, the setup's three steps come before the desk (workbench/Setup.tsx).
+// the app opens, the setup's steps come before the desk (workbench/Setup.tsx).
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommandDialogProvider } from '@/components/command-dialog'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -40,7 +40,7 @@ import { narrowWindow, useNarrow } from '@/workbench/narrow'
 import { Sidebar } from '@/workbench/Sidebar'
 import { Tour } from '@/workbench/TourCard'
 import { WindowControls } from '@/workbench/WindowControls'
-import { Plate } from '@/components/forge/plate'
+import { Brand } from '@/components/forge/mark'
 import { heldByDialog, match } from '@/workbench/keys'
 import { KeysSheet } from '@/workbench/KeysSheet'
 import { WhatMoved } from '@/workbench/WhatMoved'
@@ -182,9 +182,9 @@ function LoadedDesk() {
   return (
     <WorkbenchProvider store={store}>
       {blocker && status ? (
-        <div className="flex h-full min-w-[1024px] flex-col">
-          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 border-b border-rule bg-desk px-2.5 box-border">
-            <Plate size="brand">Forge</Plate>
+        <div className="flex h-full flex-col">
+          <header data-slot="header" data-window-drag className="flex min-h-11 items-center gap-2.5 bg-desk px-3.5 box-border">
+            <Brand />
             <span className="flex-1" />
             <Bell />
             <AppMenu />
@@ -201,7 +201,7 @@ function LoadedDesk() {
           className="relative flex h-full min-w-[720px] overflow-hidden"
           data-narrow={narrow.detailOver() ? 'detail' : narrow.sidebarOver() ? 'sidebar' : undefined}
         >
-          <AreaBar waiting={waiting} />
+          <AreaBar waiting={waiting} working={working} />
           {layoutsLoaded && <Sidebar />}
           <div className="flex min-w-0 flex-1 flex-col">
             {layoutsLoaded && <PageHeader />}

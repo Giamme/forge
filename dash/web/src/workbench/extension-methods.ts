@@ -13,7 +13,7 @@ import { frameTheme, type FrameTheme } from '@/lib/bridge-theme'
 import { copyText } from '@/lib/clipboard'
 import { openersOf } from '@/lib/extension-openers'
 import { setStatus } from '@/lib/extension-status'
-import { listedExtensions, type Extension } from '@/lib/extensions'
+import { listedExtensions, secretPlace, type Extension } from '@/lib/extensions'
 import { RunDetail, RunList } from '@/lib/forge'
 import type { ForgeData } from '@/lib/forgedata'
 import { RUN_KEY } from '@/lib/live'
@@ -80,6 +80,8 @@ export interface FrameEnv {
   projectRoot?: () => string
   // projectAt is the project with that root folder, for a call that works in another than the picked one.
   projectAt?: (root: string) => FrameProject | null
+  // lookAgain has forge look again whether the projects' folders are there; onProject tells what changed.
+  lookAgain?: () => void
   // ask opens the confirm dialog (an action that changes something); a page nobody sees has none.
   ask?: AskFunction
   host?: () => BridgeHost | null // the frame's own end of the bridge, once it is there
@@ -271,6 +273,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
           call.emit('project.changed', now)
         }),
       )
+      if (env.project()?.missing) env.lookAgain?.() // its folder may be back
       return env.project()
     },
 
@@ -459,7 +462,7 @@ export function frameMethods(env: FrameEnv): PageMethods {
           name: secretName,
           title: secret.title,
           header: secret.header,
-          hosts: secret.hosts,
+          place: secretPlace(secret, e.manifest?.local),
           set: !!e.secrets_set?.includes(secretName),
         },
         call.signal,

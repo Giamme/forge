@@ -10,6 +10,25 @@ export class Compared {
     this.modes = modes.map((one, i) => ({ ...one, keys: `${i + 1}` }))
     this.mode = mode
     this.zoom = 1
+    this.lost = null // the ground, light or dark, that what is shown can hardly be seen on
+    this.stays = false // it is to be shown there all the same
+  }
+
+  // ground is what it lies on: the one that all drawings are on, or the other where it could hardly be seen there.
+  get ground() {
+    const { studio, lost, stays } = this
+    return lost !== studio.ground || stays ? studio.ground : lost === 'dark' ? 'light' : 'dark'
+  }
+
+  // turn puts it on the other ground, which is that of all drawings where it is seen on this one.
+  turn() {
+    const { studio, lost } = this
+    if (lost === studio.ground) this.stays = !this.stays
+    else {
+      studio.turn()
+      this.stays = lost === studio.ground
+    }
+    studio.draw()
   }
 
   get el() {
@@ -39,9 +58,9 @@ export class Compared {
   // view draws what (compare.js says what that is). only is the look that shows whatever is chosen, alone says why there
   // is no other, and over is what stands above it.
   view(what, { only = null, alone = null, grows = false, over = '' } = {}) {
-    const { studio, modes, mode, zoom } = this
+    const { studio, modes, mode, zoom, ground } = this
     return html`<svg-compare
-        data-ground=${studio.ground}
+        data-ground=${ground}
         ?data-checker=${studio.checker}
         .mode=${only ?? (grows && mode === 'wipe' ? 'grows' : mode)}
         .what=${what}
@@ -52,7 +71,7 @@ export class Compared {
         ${alone ? html`<span class="fine">${alone}</span>` : html`<fd-segmented label="What to see" .options=${modes} .value=${live(only ?? mode)} ?disabled=${!!only} @change=${({ detail }) => ((this.mode = detail.value), studio.draw())}></fd-segmented>`}
         <i class="split"></i>
         <button type="button" class="fd-tool" aria-pressed=${studio.checker} aria-label="Show where it is see-through" data-tip="Show where it is see-through" data-keys="Shift C" @click=${() => studio.check()}><fd-icon name="eye" size="16"></fd-icon></button>
-        <button type="button" class="fd-tool" aria-pressed=${studio.ground === 'dark'} aria-label="On a dark ground" data-tip=${studio.ground === 'dark' ? 'On light' : 'On dark'} data-keys="D" @click=${() => studio.turn()}><fd-icon name=${studio.ground === 'dark' ? 'moon' : 'sun'} size="16"></fd-icon></button>
+        <button type="button" class="fd-tool" aria-pressed=${ground === 'dark'} aria-label="On a dark ground" data-tip=${ground === 'dark' ? 'On light' : 'On dark'} data-keys="D" @click=${() => this.turn()}><fd-icon name=${ground === 'dark' ? 'moon' : 'sun'} size="16"></fd-icon></button>
         <button type="button" class="fd-key zoom" data-variant="ghost" aria-haspopup="menu" aria-label=${`Zoom, now ${Math.round(zoom * 100)} %`} @click=${(event) => this.zooms(event.currentTarget)}>${Math.round(zoom * 100)} %</button>
       </div></div>`
   }

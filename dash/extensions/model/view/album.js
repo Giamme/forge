@@ -1,0 +1,61 @@
+// album.js: small pictures that are kept in the extension's store, so that a page of them is there at once and nothing
+// is drawn that was drawn before. They can all be drawn again: what does not fit goes.
+import { soon } from './soon.js'
+
+// keyFor says what a kept picture is of: a file as it was changed last, on the ground of a theme.
+export const keyFor = (one, back = '') => `${one.path} ${one.modified} ${back}`
+
+// asImage is a small picture (small.js) as it is kept and shown.
+export const asImage = ({ canvas, wrong, ...rest }) => ({ src: canvas.toDataURL('image/webp', 0.86), ...rest, ...(wrong ? { wrong } : {}) })
+
+// leftOf goes with a picture of which not all is seen: what of its file does not read.
+export const leftOf = ([first, ...more]) => (first ? { left: `${first.where}: ${first.message}${more.length ? `, and ${more.length} more` : ''}` } : {})
+
+const ROOM = 900_000 // letters that the pictures of one album take
+
+export class Album {
+  // name is the key in the project's store; most is how many are kept.
+  constructor(bridge, name, { most = 48 } = {}) {
+    this.bridge = bridge
+    this.name = name
+    this.most = most
+    this.all = {}
+    this.fresh = new Set() // the ids of those that were put in here
+    this.keep = soon(() => this.save(), 1500)
+  }
+
+  async load() {
+    return (await this.bridge.store.get({ key: this.name, scope: 'project' }).catch(() => null))?.value ?? {}
+  }
+
+  // begin takes what is kept for the project that is open.
+  async begin() {
+    this.fresh.clear()
+    this.all = await this.load()
+  }
+
+  // of is the picture of something: { key, src, … }, whatever its key says it is a picture of.
+  of = (id) => this.all[id] ?? null
+
+  put(id, made) {
+    this.all = { ...this.all, [id]: made }
+    this.fresh.add(id)
+    this.keep()
+  }
+
+  // there says of an id whether what it is of is still there.
+  there = () => true
+
+  // save keeps them, beside those that another page has put in since.
+  async save() {
+    const others = await this.load()
+    const own = Object.entries(this.all).filter(([id]) => this.fresh.has(id))
+    const list = Object.entries({ ...others, ...Object.fromEntries(own) }).filter(([id]) => this.there(id))
+    // The last ones are the newest.
+    list.sort(([a], [b]) => this.fresh.has(a) - this.fresh.has(b))
+    let room = ROOM
+    const kept = list.slice(-this.most).reverse().filter(([, { src = '' }]) => (room -= src.length) > 0)
+    this.all = { ...this.all, ...Object.fromEntries(kept.toReversed()) }
+    await this.bridge.store.set({ key: this.name, scope: 'project', value: Object.fromEntries(kept.toReversed()) }).catch(() => {}) // they are drawn again the next time
+  }
+}

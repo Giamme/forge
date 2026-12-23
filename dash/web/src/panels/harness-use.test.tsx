@@ -22,10 +22,10 @@ const DEF = { id: 'x' } as PanelDef
 describe('In use', () => {
   const uses = [
     harnessUse(),
-    harnessUse({ harness: 'claude', kind: 'agent', title: 'docs · dwarf', detail: 'add auth', model: 'opus', since: Date.now() - 6 * 60_000, run: 'k1', task: 'docs', session: undefined }),
+    harnessUse({ harness: 'claude', kind: 'agent', title: 'docs · dwarf', detail: 'add auth', model: 'opus', since: Date.now() - 380_000, run: 'k1', task: 'docs', session: undefined }),
   ]
 
-  it('lists the sessions and agents using a harness, all or the picked one', async () => {
+  it('lists the sessions and agents using a harness, all or those of one', async () => {
     const m = await renderPanel(<HarnessUsePanel def={DEF} />, { routes: { '/app/harnesses/usage': { uses } } })
     m.event('harnesses', report())
     expect(await screen.findByText("1 session of yours and 1 of forge's agents at work")).toBeInTheDocument()
@@ -34,9 +34,17 @@ describe('In use', () => {
     // a forge agent by its task and its role, in the words the runs' pages use
     const claude = screen.getByRole('region', { name: 'claude' })
     expect(within(claude).getByRole('button', { name: 'running docs Implementer add auth opus 6m' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'codex' })) // the picked harness: the first update ready
+    const which = within(screen.getByRole('group', { name: 'Which harness' }))
+    expect(which.getAllByRole('button').map((key) => key.textContent)).toEqual(['All2', 'codex1', 'claude1'])
+    fireEvent.click(which.getByRole('button', { name: /codex/ }))
     expect(screen.queryByRole('region', { name: 'claude' })).toBeNull()
-    expect(m.saved.get('harness.use.scope')).toBe('picked')
+    expect(screen.getByText('1 session of yours at work')).toBeInTheDocument()
+  })
+
+  it('asks for no harness while only one is at work', async () => {
+    await renderPanel(<HarnessUsePanel def={DEF} />, { routes: { '/app/harnesses/usage': { uses: uses.slice(0, 1) } } })
+    expect(await screen.findByText('1 session of yours at work')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Which harness' })).toBeNull()
   })
 
   it('opens a session in Terminals and an agent in Session', async () => {

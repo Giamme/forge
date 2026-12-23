@@ -144,6 +144,9 @@ export class Library {
   survey = (entries) =>
     Promise.all(entries.map((entry) => this.facts(entry).catch((error) => (this.one(entry).facts = { traits: null, problems: [{ id: 'reads', lamp: 'fail', say: `It cannot be looked over: ${error.message}`, nodes: [] }], spare: 0 }))))
 
+  // learn has the drawings of a folder looked over that nobody has yet: then its set is known.
+  learn = (folder) => this.survey(this.entries.filter((entry) => entry.folder === folder && !this.known(entry)))
+
   // folders are the project's folders with drawings in them: {path, n}, the one with most first.
   get folders() {
     const count = new Map()

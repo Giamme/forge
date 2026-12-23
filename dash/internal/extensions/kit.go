@@ -49,6 +49,8 @@ var FileTypes = map[string]string{
 	".ogg":  "audio/ogg",
 	".wav":  "audio/wav",
 	".m4a":  "audio/mp4",
+	".vtt":  "text/vtt; charset=utf-8",
+	".srt":  "application/x-subrip; charset=utf-8",
 	".mp4":  "video/mp4",
 	".webm": "video/webm",
 	".csv":  "text/csv; charset=utf-8",

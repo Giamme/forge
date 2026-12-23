@@ -23,7 +23,7 @@ export class Make {
       await this.open('words')
       const { words } = this.ways
       // What the request does not say is as that page has it: where it goes, and whether it is to fit there.
-      await words.give({ ...words.asked, ...request })
+      await words.give({ ...(await words.asked()), ...request })
     }
     this.ways = { words: new FromWords(studio, on), picture: new FromPicture(studio, { give }), icons: new FromIcons(studio), pack: new AppIcons(studio), run: new Changed(studio) }
     this.way = 'words'
@@ -37,6 +37,7 @@ export class Make {
   async open(way, ...with_) {
     const { studio } = this
     this.way = way
+    studio.went++
     studio.go('make')
     studio.draw()
     await this.now.begin(...with_)

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { useAsk, type Ask } from '@/lib/ask'
 import type { CommandState } from '@/lib/commands'
+import { useLookAgain } from '@/lib/fresh'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 
 function command(over: Partial<CommandState> = {}): CommandState {
@@ -40,6 +41,12 @@ function runs(h: PanelHarness): string[] {
   return h.fetch.mock.calls
     .filter(([path, init]) => init?.method === 'POST' && /^\/app\/commands\/[^/]+\/run$/.test(String(path)))
     .map(([path]) => String(path))
+}
+
+/** Presses a button of the dialog once it can be pressed: it is there, switched off, while its command is prepared. */
+async function press(name: string, wait?: { timeout: number }): Promise<void> {
+  await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled(), wait)
+  fireEvent.click(screen.getByRole('button', { name }))
 }
 
 async function open(ask: Ask, routes: Record<string, unknown>, status?: unknown): Promise<PanelHarness> {
@@ -94,7 +101,7 @@ describe('the confirm dialog', () => {
     const slow = { timeout: 3000 }
     fireEvent.click(screen.getByRole('button', { name: 'Change' }))
     await screen.findByRole('alertdialog', undefined, slow)
-    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }, slow))
+    await press('Apply', slow)
     await waitFor(() => expect(runs(h)).toEqual(['/app/commands/c1/run']), slow)
     h.event('command:c1', command({ state: 'running', started: 2 }))
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }, slow))
@@ -121,7 +128,7 @@ describe('the confirm dialog', () => {
     const start = async () => {
       const before = runs(h).length
       fireEvent.click(screen.getByRole('button', { name: 'Change' }))
-      fireEvent.click(await screen.findByRole('button', { name: 'Apply' }, slow))
+      await press('Apply', slow)
       await waitFor(() => expect(runs(h)).toHaveLength(before + 1), slow)
       h.event('command:c1', command({ state: 'running', started: 2 }))
       await screen.findByRole('button', { name: 'Close' }, slow)
@@ -141,6 +148,42 @@ describe('the confirm dialog', () => {
     expect(goOn).not.toHaveBeenCalled() // the person may be anywhere by now
     fireEvent.click(show)
     expect(goOn).toHaveBeenCalledTimes(1)
+  })
+
+  it('has what is on screen read again once a change ended, well or not, here or after the dialog was closed', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 60)) // what the changes of the tests before still have to tell
+    const looks = vi.fn()
+    function Looker() {
+      useLookAgain(looks)
+      return null
+    }
+    const h = await renderPanel(
+      <Toaster>
+        <Asker ask={threshold} />
+        <Looker />
+      </Toaster>,
+      { routes: { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) } },
+    )
+    const slow = { timeout: 3000 }
+    const start = async () => {
+      const before = runs(h).length
+      fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+      await press('Apply', slow)
+      await waitFor(() => expect(runs(h)).toHaveLength(before + 1), slow)
+      h.event('command:c1', command({ state: 'running', started: 2 }))
+      return screen.findByRole('button', { name: 'Close' }, slow)
+    }
+    const close = await start()
+    expect(looks).toHaveBeenCalledTimes(1) // it opened
+    h.event('command:c1', command({ state: 'done', exit: 0, started: 2, ended: 3 }))
+    await waitFor(() => expect(looks).toHaveBeenCalledTimes(2))
+    fireEvent.click(close)
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), slow)
+
+    fireEvent.click(await start())
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull(), slow)
+    h.event('command:c1', command({ state: 'failed', exit: 1, started: 2, ended: 3 })) // it may have changed a part
+    await waitFor(() => expect(looks).toHaveBeenCalledTimes(3))
   })
 
   it('runs nothing on Cancel or Escape', async () => {
@@ -203,7 +246,7 @@ describe('the confirm dialog', () => {
       'POST /app/commands': command(),
       'POST /app/commands/c1/run': command({ state: 'running' }),
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    await press('Apply')
     await waitFor(() => expect(runs(h)).toHaveLength(1))
     h.event('command:c1', command({
       state: 'failed',
@@ -225,10 +268,10 @@ describe('the confirm dialog', () => {
       'POST /app/commands/c1/run': () =>
         busy ? new Response('{"error":"busy","detail":"another command is changing this run"}', { status: 409 }) : command({ state: 'running' }),
     })
-    fireEvent.click(await screen.findByRole('button', { name: 'Apply' }))
+    await press('Apply')
     expect(await screen.findByText('another command is changing this run')).toBeInTheDocument()
     busy = false
-    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await press('Apply')
     await waitFor(() => expect(runs(h)).toHaveLength(2))
   })
 

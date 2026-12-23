@@ -6,7 +6,7 @@ import { contours } from './edges.js'
 import { outline } from './lines.js'
 import { colorOf, palette } from './colors.js'
 import { blocks, cells, MOST, squares } from './cells.js'
-import { ink } from './ink.js'
+import { ink, penned } from './ink.js'
 import { strokes } from './middle.js'
 import { calm, FLAT, guess, prepare } from './picture.js'
 import { inside, label, order, regions } from './regions.js'
@@ -37,10 +37,12 @@ const PAPER = 244 // of 255: from here on a ground is the paper something is dra
 const smallest = (picture, detail) => Math.max(2, 2 ** (7 - 8 * detail) * Math.min(1, picture.n / 40000) * (picture.soft ? 0.5 : 1))
 
 // kindOf says which kind a picture looks like: pixel art, when all in it keeps to squares and it is more than a few boxes;
-// else a drawing or a photo.
+// else a drawing or a photo, and of a sketch that was photographed its ink.
 export function kindOf(pixels) {
   const { size, across, down } = squares(pixels)
-  return size > 1 && Math.max(pixels.width, pixels.height) / size <= MOST && across > 5 && down > 5 ? 'pixels' : guess(pixels)
+  if (size > 1 && Math.max(pixels.width, pixels.height) / size <= MOST && across > 5 && down > 5) return 'pixels'
+  const kind = guess(pixels)
+  return kind === 'photo' && penned(pixels) ? 'ink' : kind
 }
 
 // trace makes a drawing of a picture. on is told how far it is.

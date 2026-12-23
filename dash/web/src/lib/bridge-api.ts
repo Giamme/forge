@@ -9,7 +9,7 @@
 // it answers unavailable.
 
 // The permissions a method can need, as the manifest's permissions name them.
-export type Permission = '' | 'runs' | 'control' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal'
+export type Permission = '' | 'runs' | 'control' | 'notify' | 'programs' | 'hosts' | 'folders' | 'terminal' | 'local' | 'secrets'
 
 export interface MethodDef {
   name: string
@@ -46,7 +46,7 @@ export const METHODS: MethodDef[] = [
   { name: 'runs.list', permission: 'runs', answers: 'page', about: "Forge's runs, as the app's own panels read them" },
   { name: 'runs.get', permission: 'runs', answers: 'page', about: 'One run with its tasks: {run}' },
   { name: 'runs.follow', permission: 'runs', answers: 'page', events: ['runs.changed'], about: 'runs.changed for the list, or for one run with {run}; {on: false} stops it' },
-  { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked' },
+  { name: 'project.get', permission: 'runs', answers: 'page', events: ['project.changed'], about: 'The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back' },
   { name: 'selection.get', permission: 'runs', answers: 'page', events: ['selection.changed'], about: 'The picked run and task' },
   { name: 'selection.pick', permission: 'runs', answers: 'page', about: 'Picks a run, and a task in it: {run, task}' },
   {
@@ -150,7 +150,7 @@ export const METHODS: MethodDef[] = [
     answers: 'broker',
     long: true,
     about:
-      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled',
+      'Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true',
   },
   {
     name: 'net.fetch',
@@ -158,16 +158,41 @@ export const METHODS: MethodDef[] = [
     answers: 'broker',
     long: true,
     about:
-      'A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}',
+      'A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}, a body of 4 MB at most: text, or base64 with base64: true',
   },
-  { name: 'secrets.status', permission: 'hosts', answers: 'broker', about: 'Which of its secrets the user typed in: answers {set: [names]}' },
-  { name: 'secrets.ask', permission: 'hosts', answers: 'page', click: true, about: 'Opens the app’s dialog where the user types a secret in: {name}; answers {set}' },
+  { name: 'secrets.status', permission: 'secrets', answers: 'broker', about: 'Which of its secrets the user typed in: answers {set: [names]}' },
+  {
+    name: 'local.status',
+    permission: 'local',
+    answers: 'page',
+    events: ['local.changed'],
+    about:
+      "Whether a program of the manifest's local runs on this computer: {program}. Answers {program, title, port, state, said, problem}: state is running, missing, locked (it wants a key) or off (the user switched it off), said what its probe has under its name, such as a version. local.changed tells of each change after, looked for every few seconds while the page shows",
+  },
+  {
+    name: 'local.fetch',
+    permission: 'local',
+    answers: 'page',
+    long: true,
+    about:
+      "Makes one of the calls that the manifest's local lists: {program, method, path, query, headers, body}, where body is text or bytes, 16 MB at most. Answers {status, headers, body}, the body an ArrayBuffer of 64 MB at most, whatever the status is. A call marked changes asks the user in the app's dialog first. forge.local(id) has it as fetch and json",
+  },
+  {
+    name: 'local.stream',
+    permission: 'local',
+    answers: 'page',
+    long: true,
+    events: ['local.answer', 'local.part'],
+    about:
+      'As local.fetch, for a call marked stream, and its answer is taken as it comes: local.answer has the status and the headers, then each line, event or piece is a local.part, and the call answers once all of it came. cancel ends it. forge.local(id).stream has it as a loop',
+  },
+  { name: 'secrets.ask', permission: 'secrets', answers: 'page', click: true, about: 'Opens the app’s dialog where the user types a secret in: {name}; answers {set}' },
   {
     name: 'files.list',
     permission: 'folders',
     answers: 'broker',
     about:
-      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those",
+      "A declared folder's files, in the picked project: {folder, path, deep}. Answers {entries: [{path, dir, size, modified, href}], truncated}; 2,000 entries at most; href loads the file in a frame. With the folder '.', the files of the kinds in permissions.files, wherever the project keeps them: files only, those git ignores left out; kinds, such as ['svg'], lists only those. The folder '~own', here and in every files.* method, holds the files the extension keeps for itself on this computer, with the capability own-files: no project is needed, and they are 2 GB in all at most",
   },
   { name: 'files.read', permission: 'folders', answers: 'broker', about: 'Reads a file of a declared folder, or of its kinds in the folder ".": {folder, path}. Answers {path, size, modified, href, text} or data (base64) for one that is not text; 2 MB at most' },
   {
@@ -185,9 +210,9 @@ export const METHODS: MethodDef[] = [
     about: 'Writes a file from bytes as they are: {folder, path, data}, data an ArrayBuffer, a typed array or a Blob. As files.write, and 512 MB at most with the capability large-files',
   },
   { name: 'files.move', permission: 'folders', answers: 'broker', about: 'Gives a file, or a folder of files the extension may write, another path in the same folder: {folder, path, to}. It never writes over a file; folders it leaves empty go' },
-  { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes" },
+  { name: 'files.remove', permission: 'folders', answers: 'broker', about: "Moves a file, or a folder of files the extension may write, to the extension's trash: {folder, path}. Answers {trash}, which files.restore takes. With gone: true one of its own files is deleted instead, for good" },
   { name: 'files.restore', permission: 'folders', answers: 'broker', about: 'Puts back what files.remove took: {folder, path, trash}' },
-  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often' },
+  { name: 'files.watch', permission: 'folders', answers: 'broker', events: ['files.changed'], about: 'files.changed when a file of a declared folder comes, changes or goes: {folder}; "." for the files of its kinds, looked at less often, and "~own" for its own files' },
   {
     name: 'terminal.open',
     permission: 'terminal',
@@ -271,7 +296,7 @@ export const EVENTS: EventDef[] = [
   { name: 'scope.changed', permission: 'runs', about: 'The project or run a tab with a scope is about, when the page shows another' },
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
-  { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}' },
+  { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them' },
   { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
   { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
   { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
@@ -283,6 +308,9 @@ export const EVENTS: EventDef[] = [
   },
   { name: 'command.run', permission: '', about: 'The user picked one of the frame’s commands in the palette: {id}' },
   { name: 'bus.message', permission: '', about: 'Another frame of the same extension sent something: {topic, data, from}' },
+  { name: 'local.changed', permission: 'local', about: 'A local program started, ended or was changed by the user: what local.status answers' },
+  { name: 'local.answer', permission: 'local', about: 'The program answers a local.stream: {call, status, headers}, call the id of the frame’s call' },
+  { name: 'local.part', permission: 'local', about: 'The next part of that answer: {call, text} for a line, with event and id for an event of a text/event-stream, or {call, bytes}, an ArrayBuffer, for anything that is not text' },
   { name: 'models.changed', permission: '', about: 'A model started, came on, ended or went: {models}, as models.list' },
   { name: 'jobs.stop', permission: '', about: 'The user pressed Stop on the job: {id}' },
   { name: 'chat.changed', permission: '', about: "The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in" },
@@ -324,8 +352,8 @@ export const ERRORS = {
 } as const
 export type ErrorKind = keyof typeof ERRORS
 
-// The limits: the calls not answered yet and the size of a message, per frame; the storage, per
-// extension; the kept state, per panel.
+// The limits: the calls not answered yet and the size of a message that a page sends, per frame; the storage, per
+// extension; the kept state, per panel. An answer has the limit of its method.
 export const LIMITS = { calls: 8, message: 1 << 20, storage: 5 << 20, state: 64 << 10 } as const
 
 const BY_NAME = new Map(METHODS.map((m) => [m.name, m]))
@@ -377,6 +405,10 @@ const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
       "    /** On the background page: what a mark says, or a key or menu entry with a state, one answer per row it is given (null shows nothing there). */",
       '    handle(id: string, handler: (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>): void',
       '    handle(handlers: Record<string, (rows: Row[], call: PieceCall) => (Mark | null)[] | Promise<(Mark | null)[]>>): void',
+    ],
+    local: [
+      '    /** A program of the manifest’s local, to talk to. */',
+      '    (program: string): LocalProgram',
     ],
     models: [
       '    /** A model that is ready: fetch(model.file(path)) reads one of its files, with ranges. */',
@@ -436,6 +468,29 @@ export function kitTypesText(): string {
     '  selection?: Picked',
     '}',
     '',
+    "export interface LocalStatus { program: string; title: string; port: number; state: 'running' | 'missing' | 'locked' | 'off'; said?: string; problem?: string }",
+    'export interface LocalInit {',
+    '  /** GET, or POST when there is a body. */',
+    '  method?: string',
+    '  /** What follows the ? in the path, when the path has none. */',
+    '  query?: Record<string, string | number | boolean> | URLSearchParams',
+    '  headers?: Record<string, string>',
+    '  /** A plain object goes as JSON; else what fetch takes: a text, a Blob, an ArrayBuffer, a FormData ... */',
+    '  body?: unknown',
+    '  signal?: AbortSignal',
+    '}',
+    '/** An event of a text/event-stream, its data read as JSON where it is. */',
+    'export interface LocalEvent { event: string; data: any; id?: string }',
+    "/** A program of the manifest's local, as forge.local(id) gives it. */",
+    'export interface LocalProgram {',
+    '  status(): Promise<LocalStatus>',
+    '  /** Makes a call as fetch does: any status is an answer. */',
+    '  fetch(path: string, init?: LocalInit): Promise<Response>',
+    "  /** The answer, read as JSON; a status that is not 2xx throws, with the program's own words. */",
+    '  json(path: string, init?: LocalInit): Promise<any>',
+    '  /** The answer as it comes: an object per line of JSON, a LocalEvent per event of an event stream, else a text per line or a Uint8Array per piece. Leaving the loop ends the call. */',
+    '  stream(path: string, init?: LocalInit): AsyncGenerator<any, void, void>',
+    '}',
     '/** A call the app refused or could not carry out. */',
     'export declare class ForgeError extends Error {',
     '  kind: ErrorKind',

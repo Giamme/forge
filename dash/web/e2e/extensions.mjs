@@ -7,7 +7,10 @@
 // each built-in theme, dark and light, in a dock, floating and in a window of its own, and the kit's
 // gallery passes axe in a frame, where Ctrl K still opens the app's palette. The built-in ones follow, each at
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
-// (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings.
+// (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
+// (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
+// voices that hum, the other with a stand-in for ComfyUI that draws stripes. So is Model (model.mjs), whose 3D files are
+// read by Khronos's checker and shown by a plain three.js page.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -25,7 +28,11 @@ import { pageOf } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { github } from './github.mjs'
-import { drawn as frameDrawn, onScreen, pressOn, steadyHands } from './hands.mjs'
+import { drawn as frameDrawn, onScreen, pressOn, steadyHands, still } from './hands.mjs'
+import { imagine, imagineLocked } from './imagine.mjs'
+import { local } from './local.mjs'
+import { model, modelAgain, modelLocked } from './model.mjs'
+import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
 const windows = process.platform === 'win32'
@@ -194,7 +201,10 @@ try {
   page.setDefaultTimeout(30_000)
   steadyHands(page)
   const errors = []
-  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || errors.push(`page error: ${error.stack || error}`))
+  // The draft of an extension is removed below right after a save, which loads its page again: when both meet, the last
+  // thing that page hears is that its extension is not on.
+  const removed = (error) => /ForgeError: the extension is not on/.test(String(error)) && /\/ext\/build-board\//.test(error.stack ?? '')
+  page.on('pageerror', (error) => /Error: e2e: /.test(String(error)) || removed(error) || errors.push(`page error: ${error.stack || error}`))
   const popups = []
   context.on('page', (opened) => {
     if (opened !== page) popups.push(opened)
@@ -304,6 +314,7 @@ try {
     await field.press('Enter')
   }
   const axeIn = async (selector) => {
+    await still(page)
     await page.evaluate(axe.source)
     return page.evaluate(
       async (where) =>
@@ -601,6 +612,8 @@ try {
     } else step('an AI\'s call of a changing tool shows its exact line in the app, and runs once the person confirms')
     for (const e of added) await app('POST', '/app/extensions/disable', { key: e.key })
   }
+  // ---- Programs of this computer (local.mjs): the skill's example talks to a stand-in for Ollama, and only as its card says.
+  await local({ page, app, step, fail, shots, origin, example: join(examples, 'ask-ollama'), install: installWhole, manageExtension, axeIn, axe })
   // ---- Project files (#378): a frame lists a folder it declares in the picked project, shows a picture
   // of it through ~project, redraws within a second when another program writes a file there, reads a
   // picked file and writes one of its own.
@@ -650,6 +663,16 @@ try {
       .then(() => true, () => false)
     if (!read || !wrote || !relisted) fail(`the notes frame: read ${read}, wrote ${wrote}, listed its own file ${relisted}`)
     else step('the frame reads a picked file and writes one of its own into the folder')
+    // A log with its colours, close to the 2 MB that files.read gives: written as JSON it is far longer than a message.
+    const log = '\u001b[31mnot ok\u001b[0m\n'.repeat(120_000)
+    writeFileSync(join(notesDir, 'log.md'), log)
+    const came = await notesFrame.evaluate(async () => {
+      const { forge } = await import('./~kit/forge-kit.js')
+      return forge.files.read({ folder: 'notes', path: 'log.md' }).then((file) => file.text.length, (error) => error.message)
+    })
+    rmSync(join(notesDir, 'log.md'))
+    if (came !== log.length) fail(`a file of ${log.length} letters reaches the frame: ${came}`)
+    else step('a file of almost 2 MB reaches the frame whole')
     if (shots) await page.screenshot({ path: join(shots, 'project-files.png') })
     await app('POST', '/app/extensions/disable', { key: notes.key })
   }
@@ -662,6 +685,12 @@ try {
   // ---- SVG Studio (svg.mjs): a project of 300 drawings, a hostile one among them, drawn in by hand and by an AI; new ones
   // from a picture, from words and as an app's icons; and what a run did to the drawings.
   await svg({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], harnessDir: ghDir, openFromPalette, axe })
+  // ---- Speak (speak.mjs), which is in the index and not built in: said, written and saved by hand and by an AI, with a
+  // thread that hums in the place of its voices; and what Forge says aloud by itself.
+  await speak({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], working: runDirs[1], install: installWhole, extensions: join(dash, 'extensions'), openFromPalette, manageExtension, axeIn, axe })
+  // ---- Imagine (imagine.mjs), from the index too: pictures drawn, kept in the project and made lighter, by hand, from a
+  // second window and by an AI, with a stand-in for ComfyUI.
+  await imagine({ page, app, step, fail, shots, bin, env, projectDir, runDir: runDirs[2], install: installWhole, openFromPalette, manageExtension, axeIn, axe })
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 
   // ---- New extension (#374) and Send to the AI (#375): described in the app, started in a new folder
@@ -899,8 +928,8 @@ try {
   for (const mode of ['dark', 'light']) {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
-    await page.waitForTimeout(400) // the keys' colours ease over 100 ms
-    await frameDrawn(galleryFrame) // and the last of them comes with a frame
+    await frameDrawn(galleryFrame)
+    await still(galleryFrame) // the keys' colours ease to those of the theme
     // With a colour's picker open, which is drawn over the rest.
     await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
     await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
@@ -1280,12 +1309,19 @@ try {
   if (listed.body?.extensions?.some((e) => e.id === 'hostile') || existsSync(join(dash, 'extensions', 'hostile'))) fail('Remove left the extension')
   else step('removed in the Extensions panel, folder and all')
 
+  // Model comes from dash/extensions, where forge keeps the extensions that are in the index and not in the binary.
+  await model({ page, app, step, fail, shots, bin, env, projectDir, runDir: moreDirs.at(-1), harnessDir: ghDir, install: () => installWhole(join(root, 'dash', 'extensions', 'model'), 'model'), openFromPalette, axe })
+
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
   await svgAgain({ page, step, fail, bin, env, projectDir })
+  await modelAgain({ page, step, fail, bin, env, projectDir })
   // From here on the app may only look.
   await architectureAgain({ page, step, fail, bin, env, projectDir })
   await svgLocked({ page, step, fail, bin, env, projectDir })
+  await speakLocked({ page, step, fail, bin, env, projectDir })
+  await imagineLocked({ page, step, fail, bin, env, projectDir })
+  await modelLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')
@@ -1367,7 +1403,8 @@ async function appStarter(page, axeIn, shots) {
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 10_000, polling: 100 })
-    await page.waitForTimeout(300)
+    await frameDrawn(frame)
+    await still(frame)
     await frame.evaluate(axe.source)
     const violations = await frame.evaluate(async () =>
       (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations

@@ -136,6 +136,31 @@ describe('a drawing from a picture', () => {
     expect(way.text).not.toMatch(/#dc2828/)
   })
 
+  it('lies on the ground it can be seen on, until one turns it', () => {
+    const { compared } = way
+    const grounds = () => [compared.ground, studio.ground]
+    studio.ground = 'dark'
+    expect(grounds()).toEqual(['dark', 'dark'])
+    // Ink that is as dark as the ground of all drawings.
+    for (const color of ['#dc2828', '#1e5adc']) tracer.swaps.set(color, '#14141e')
+    way.finish()
+    expect(grounds()).toEqual(['light', 'dark'])
+    compared.turn()
+    expect(grounds()).toEqual(['dark', 'dark'])
+    // It stays there while one tries what else the tracer can make of it.
+    way.finish()
+    expect(grounds()).toEqual(['dark', 'dark'])
+    compared.turn()
+    expect(grounds()).toEqual(['light', 'dark'])
+    // Where it is seen, the ground is that of all drawings, and each turn is one that shows.
+    studio.ground = 'light'
+    expect(grounds()).toEqual(['light', 'light'])
+    compared.turn()
+    expect(grounds()).toEqual(['dark', 'dark'])
+    compared.turn()
+    expect(grounds()).toEqual(['light', 'dark'])
+  })
+
   it('goes into the project as a file, or waits among the results with what made it', async () => {
     way.where.to = 'art'
     await way.put(false)
@@ -146,5 +171,26 @@ describe('a drawing from a picture', () => {
     await way.keep()
     expect(studio.takes.list[0]).toMatchObject({ title: 'two squares', engine: 'tracer', from: 'art/two squares.png', settings: { detail: 0.9 } })
     expect(studio.takes.list[0].picture).toBeUndefined()
+  })
+
+  describe('while its folder is still being looked over', () => {
+    // An icon of the folder has just changed, so that nobody knows yet what the icons there share.
+    beforeEach(async () => {
+      way.where.to = 'src/icons'
+      await disk.bridge.files.write({ folder: '.', path: 'src/icons/0.svg', text: icon('<path d="M4 13h16"/>') })
+      await studio.library.load()
+      way.finish()
+    })
+
+    it('becomes one of the icons there as soon as it is known what they share', async () => {
+      expect([way.where.join, root(way.text).viewBox]).toEqual([false, '0 0 40 40'])
+      await studio.library.learn('src/icons')
+      expect([way.where.join, root(way.text).viewBox]).toEqual([true, '0 0 24 24'])
+    })
+
+    it('waits for that when a person puts it there at once', async () => {
+      await way.put(false)
+      expect(root(disk.text('src/icons/two-squares.svg')).viewBox).toBe('0 0 24 24')
+    })
   })
 })

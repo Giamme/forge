@@ -34,6 +34,9 @@ const line = (x0, y0, x1, y1, wide) => (x, y) => {
   const t = Math.min(1, Math.max(0, ((x - x0) * (x1 - x0) + (y - y0) * (y1 - y0)) / ((x1 - x0) ** 2 + (y1 - y0) ** 2)))
   return Math.hypot(x - x0 - t * (x1 - x0), y - y0 - t * (y1 - y0)) < wide / 2
 }
+const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * Math.min(1, Math.max(0, t)))
+// A photo's grain, from -0.5 to 0.5: not the same twice, but the same each time the test runs.
+const noise = (seed = 7) => () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5
 // The topmost of some shapes, [inside, color] from the lowest up.
 const drawn = (...shapes) => (x, y) => shapes.findLast(([inside]) => inside === true || inside(x, y))?.[1] ?? null
 
@@ -147,6 +150,21 @@ describe('what lies on what', () => {
     expect(top).toBeLessThan(18.3)
   })
 
+  it('ends a line where something lies in it beside a hole, unless its colour is between theirs', () => {
+    // A frame, with a part of its own on the left and what is beneath it on the right.
+    const holeOf = (ground, frame, part) => {
+      const picture = drawn([true, ground], [box(10, 10, 110, 70), frame], [box(15, 15, 105, 65), ground], [box(15, 15, 60, 65), part])
+      const { text } = trace(paint(120, 80, picture))
+      const line = elements(text).find((node) => values(node).fill === `#${frame.map((v) => v.toString(16).padStart(2, '0')).join('')}`)
+      const way = read(values(line).d)
+      return boxOf(way.slice(way.findLastIndex(([name]) => name === 'M')))
+    }
+    // Dark between two that are light would show as a hair line.
+    expect(holeOf([200, 225, 240], INK, [250, 200, 120]).x).toBeLessThan(20)
+    // Grey between light and dark is what a soft edge looks like: the frame goes on beneath the part.
+    close(holeOf([40, 40, 40], [168, 170, 172], [232, 232, 232]).x, 60, 0.5)
+  })
+
   it('leaves the ground out when it is asked to: all of it, or only around', () => {
     const hole = paint(80, 80, drawn([true, WHITE], [disc(40, 40, 30), RED], [disc(40, 40, 12), WHITE]))
     const shapes = (ground) => elements(trace(hole, { ground }).text).map((node) => node.name)
@@ -178,6 +196,16 @@ describe('an edge', () => {
     }
   })
 
+  it('of thousands of points that turns back on itself again and again is there all the same', () => {
+    const points = Array.from({ length: 2400 }, (_, i) => {
+      const [turn, far] = [(i / 2400) * Math.PI * 2, 200 + (i % 4 < 2 ? 0 : 3)]
+      return [300 + far * Math.cos(turn), 300 + far * Math.sin(turn)]
+    })
+    const { x, y, width, height } = roomOf(outline({ points, count: points.map(() => 1), hidden: points.map(() => 0) }, OPTIONS))
+    for (const at of [x, y]) close(at, 98.5, 3)
+    for (const long of [width, height]) close(long, 403, 6)
+  })
+
   it('of a thin piece that hardly bends stays what it is: nothing of it goes elsewhere', () => {
     // Cut out of a real picture. Its two long sides would cross far behind it, and one of them hardly bends.
     const points = [[105.5, 152.82], [106.5, 152.82], [107.5, 152.82], [108.5, 152.82], [109.5, 152.78], [110.5, 152.76], [111.5, 152.76], [112.5, 152.73], [113.5, 152.7], [114.5, 152.68], [115.5, 152.68], [116, 153.5], [116.5, 154.08], [116.92, 154.5], [116.5, 154.92], [115.5, 154.9], [114.5, 154.88], [113.5, 154.85], [112.5, 154.81], [111.5, 154.77], [110.5, 154.72], [109.5, 154.65], [108.5, 154.57], [107.95, 154.5], [107.5, 154.48], [106.5, 154.37], [105.5, 154.25], [105, 153.5]]
@@ -190,8 +218,6 @@ describe('an edge', () => {
 })
 
 describe('a colour that changes evenly', () => {
-  const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * Math.min(1, Math.max(0, t)))
-
   it('is one gradient, along a line', () => {
     const { text, gradients } = trace(paint(90, 90, (x, y) => (box(10, 10, 80, 80)(x, y) ? mix(RED, BLUE, (x - 10) / 70) : null)))
     expect(gradients).toBe(1)
@@ -210,6 +236,27 @@ describe('a colour that changes evenly', () => {
     const point = values(named(text, 'radialGradient')[0])
     close(point.cx, 38, 1.5)
     close(point.cy, 36, 1.5)
+  })
+
+  it('or a wide one, which has its middle where it is', () => {
+    const { text } = trace(paint(120, 90, (x, y) => mix(WHITE, BLUE, Math.hypot(x - 50, (y - 36) / 0.6) / 90)))
+    const { cx, cy, r, gradientTransform } = values(named(text, 'radialGradient')[0])
+    // Left out, cx and cy would be the middle of the page.
+    expect([cx, cy, r]).toEqual([0, 0, 1])
+    const [, x, y, , wide, high] = gradientTransform.match(/^translate\((\S+) (\S+)\) rotate\((\S+)\) scale\((\S+) (\S+)\)$/).map(Number)
+    close(x, 50, 2)
+    close(y, 36, 2)
+    close(high / wide, 0.6, 0.05)
+  })
+
+  it('goes on in what a line goes around, though it hardly changes there: a sketch on paper in uneven light', () => {
+    // The light's middle is in the frame that is drawn on the paper, and the paper has a grain.
+    const paper = (x, y) => mix([246, 242, 233], [215, 208, 189], Math.hypot(x - 70, (y - 50) / 0.8) / 130)
+    const frame = (x, y) => box(40, 25, 104, 76)(x, y) && !box(44, 29, 100, 72)(x, y)
+    const grain = (x, y) => ((Math.floor(x) * 7 + Math.floor(y) * 13) % 5 ? 0 : 2)
+    const { text, colors, gradients, shapes } = trace(paint(160, 120, (x, y) => (frame(x, y) ? INK : paper(x, y).map((v) => v + grain(x, y)))), { kind: 'drawing' })
+    expect([colors, gradients, shapes]).toEqual([['#14141e'], 1, 2])
+    expect(read(values(named(text, 'path')[0]).d).filter(([name]) => name === 'M')).toHaveLength(2)
   })
 
   it('is found beside a plain part that it runs into', () => {
@@ -252,6 +299,24 @@ describe('one colour', () => {
     const rect = values(named(text, 'rect')[0])
     for (const [name, wanted] of Object.entries({ x: 20, y: 30, width: 40, height: 20 })) close(rect[name], wanted, 0.3)
   })
+
+  it('is what a photo of a sketch is by itself: the paper goes, however the light falls on it', () => {
+    const grain = noise()
+    const sketch = (...more) => {
+      const lines = drawn(...[[30, 30, 130, 34], [130, 34, 118, 92], [118, 92, 44, 90], [44, 90, 30, 30]].map((ends) => [line(...ends, 5), INK]), ...more)
+      const picture = paint(160, 120, (x, y) => lines(x, y) ?? mix([246, 242, 233], [196, 188, 170], Math.hypot(x - 40, y - 20) / 160))
+      for (let i = 0; i < picture.data.length; i++) if (i % 4 < 3) picture.data[i] += grain() * 10
+      return trace(picture)
+    }
+    const { kind, text, colors } = sketch()
+    expect([kind, colors.length]).toEqual(['ink', 1])
+    const [around] = elements(text)
+    const { x, y, width, height } = boxOf(read(values(around).d))
+    for (const [is, wanted] of Object.entries({ [x]: 27.5, [y]: 27.5, [width]: 105, [height]: 67 })) close(Number(is), wanted, 1.5)
+    expect(elements(text)).toHaveLength(1)
+    // With a second colour in it, it is not.
+    expect(sketch([disc(80, 62, 12), RED]).kind).toBe('photo')
+  })
 })
 
 describe('what is drawn with a pen', () => {
@@ -289,11 +354,9 @@ describe('pixel art', () => {
 })
 
 describe('a photo', () => {
-  // Not the same twice, but the same each time the test runs.
-  let seed = 7
-  const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 26
+  const grain = noise()
   const { width, height, data } = paint(72, 72, (x, y) => (disc(36, 36, 20)(x, y) ? [200, 120, 60] : [40 + x, 80 + y, 120]))
-  for (let i = 0; i < data.length; i++) if (i % 4 < 3) data[i] += chance()
+  for (let i = 0; i < data.length; i++) if (i % 4 < 3) data[i] += grain() * 26
 
   it('has as few colours as one asks for, and no gap between its shapes', () => {
     const { text, kind, colors } = trace({ width, height, data }, { colors: 6 })

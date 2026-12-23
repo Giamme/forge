@@ -11,7 +11,7 @@ it: what it is decides how.
 | The picture | `kind` | Then |
 |---|---|---|
 | A logo, a flat illustration, a sticker | `auto`, or `drawing` | `ground: "around"` cuts it out of its background |
-| A scan or a photo of ink on paper, a signature | `ink` | `paint: "currentColor"` makes one colour of it |
+| A scan or a photo of ink on paper, a signature | `auto`, or `ink` | The paper goes. `paint: "currentColor"` makes one colour of it |
 | A drawing of lines of one width, a sketch | `lines` | Its lines are strokes: their width can be changed |
 | Pixel art | `pixels` | Every pixel stays a square |
 | A photo | `photo` | A poster of 8 to 24 `colors`. It is never the photo |

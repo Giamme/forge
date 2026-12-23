@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { caller, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
 import { drawn, pace, pressOn, tabThrough } from './hands.mjs'
 
 const FAR = 'https://example.invalid'
@@ -330,14 +330,13 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await add.waitFor({ timeout: 20_000 })
   await drawn(frame)
   await picture('svg-picture')
-  const traced = await frame.evaluate(() => {
-    const { text, result } = window.making.now
-    return { text, engine: result.engine }
-  })
+  const made = () => frame.evaluate(() => window.making.now.text)
+  await until(async () => /viewBox="0 0 24 24"/.test(await made())) // once it is known what the icons there share
+  const traced = await made()
   await add.click()
   const badgeAt = await until(() => ['src/icons/badge.svg'].find((path) => existsSync(at(path))))
   const shapes = (badgeAt ? read(badgeAt).match(/<(path|circle|ellipse|rect)\b/g) : null)?.length ?? 0
-  if (!badgeAt || read(badgeAt).trim() !== traced.text.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.text.slice(0, 600)}`)
+  if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
   else step('a PNG becomes three shapes in an SVG, as large as the icons of the folder it goes to')
 
   // ---- From words: the person asks in the studio, the app's chat has their AI (the stand-in claude, which calls the
@@ -495,18 +494,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await app('PUT', '/app/prefs/projects.picked', before.id)
 }
 
-// openIn opens the studio in the project of the drawings, in the app as it runs now: started with `how`, else `open`
-// would start another in its place.
-async function openIn({ page, bin, env, dir }, ...how) {
-  const link = new URL(spawnSync(bin, ['open', '--no-browser', ...how], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 }).stdout.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/)[0])
-  const ask = (method, path, body) => fetch(link.origin + path, { method, headers: { 'X-Forge-Dash-Token': link.searchParams.get('token'), 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).then((answer) => answer.json())
-  // Forge's data can come a while after the app itself.
-  const id = await until(async () => (await ask('GET', '/api/projects')).projects?.find((one) => one.root === dir)?.id, 30)
-  await ask('PUT', '/app/prefs/projects.picked', id)
-  await ask('POST', '/app/extensions/enable', { key: 'built-in:svg' })
-  await page.evaluate(() => (location.hash = '#/extensions/svg/studio'))
-  return pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded && window.studio.project.name === 'kettle')
-}
+// STUDIO is the studio in the project of the drawings, for openIn.
+const STUDIO = { key: 'built-in:svg', panel: 'studio', title: 'SVG Studio', ready: () => window.studio?.loaded && window.studio.project.name === 'kettle' }
 
 // svgAgain is for the end of the pass, when the app was started anew: what waits under Results is there, and what was done
 // before can still be taken back.
@@ -514,7 +503,7 @@ export async function svgAgain({ page, step, fail, bin, env, projectDir }) {
   const dir = join(dirname(projectDir), 'kettle')
   const added = join(dir, 'src', 'icons', 'teapot-hot.svg')
   const text = readFileSync(added, 'utf8')
-  const frame = await openIn({ page, bin, env, dir })
+  const frame = await openIn({ page, bin, env, dir, ...STUDIO })
   const results = await frame.evaluate(() => window.studio.takes.list.map((take) => take.title).sort().join())
   await page.getByRole('button', { name: 'Undo', exact: true }).click()
   const back = await until(() => !existsSync(added))
@@ -530,7 +519,7 @@ export async function svgLocked({ page, step, fail, bin, env, projectDir }) {
   const dir = join(dirname(projectDir), 'kettle')
   const kettle = join(dir, 'src', 'icons', 'kettle.svg')
   const was = readFileSync(kettle, 'utf8')
-  const frame = await openIn({ page, bin, env, dir }, '--read-only')
+  const frame = await openIn({ page, bin, env, dir, ...STUDIO }, '--read-only')
   await frame.evaluate(() => window.studio.open('src/icons/kettle.svg'))
   await drawn(frame)
   await frame.locator('#canvas').focus()

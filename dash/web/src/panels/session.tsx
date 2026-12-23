@@ -9,6 +9,7 @@ import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { LogRow } from '@/components/forge/log-row'
 import { ModelPlate } from '@/components/forge/plate'
+import { Clock } from '@/components/forge/readout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -146,11 +147,7 @@ function StepHead({ task, step }: { task: Task; step: Execution }) {
       {step.attempt !== null && <span className="mono-meta text-muted-foreground">attempt {step.attempt}</span>}
       {model?.alias && <ModelPlate model={model.alias} effort={model.effort ?? undefined} />}
       {model?.harness && <span className="mono-meta text-muted-foreground">{model.harness}</span>}
-      {time !== null && (
-        <span data-glass="" className="rounded-small px-1.5 font-mono text-[12px]">
-          {duration(time)}
-        </span>
-      )}
+      {time !== null && <Clock>{duration(time)}</Clock>}
     </div>
   )
 }

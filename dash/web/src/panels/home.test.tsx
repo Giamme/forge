@@ -18,13 +18,14 @@ afterEach(() => {
 
 const HOUR = 3600
 const now = () => Math.floor(Date.now() / 1000)
+// The page's clock is a tick behind this one: an age that a test reads is some seconds past the minute, never on it.
 
 const finished = (over: Parameters<typeof runSummary>[0] = {}) =>
   runSummary({
     key: 'k2',
     goal: 'Remove the legacy XML exporter',
     counts: { MERGED: 2 },
-    updated: now() - 2 * HOUR,
+    updated: now() - 2 * HOUR - 20,
     task_statuses: [
       { id: 'a', status: 'MERGED', difficulty: 'easy', title: 'A', accepted: false },
       { id: 'b', status: 'MERGED', difficulty: 'easy', title: 'B', accepted: false },
@@ -51,6 +52,16 @@ describe('Home', () => {
     expect(within(needs).getByRole('link', { name: 'See them: A harness' }).getAttribute('href')).toBe('#/library/harnesses/installed')
     expect(within(needs).getByRole('link', { name: 'Pick one: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
     expect(within(needs).getByText(/forge's skill is not in openclaude yet/)).toBeInTheDocument()
+  })
+
+  it('says that the default profile is one that forge cannot use, and leads to where it is mended', async () => {
+    const odd = { name: 'odd', default: true, problems: ['routing.qa: not an object of difficulties'], body: { routing: { qa: 'opus' } } }
+    const h = await renderPanel(<HomePanel />, { routes: { '/app/setup': { profiles: { default: { name: 'odd' }, profiles: [odd] } } } })
+    h.send('runs', { runs: [] })
+    h.event('harnesses', report())
+    const needs = await screen.findByRole('region', { name: 'What a run stands on' })
+    expect(needs).toHaveTextContent('forge cannot use the default profile, odd.')
+    expect(within(needs).getByRole('link', { name: 'Mend it: A default profile' }).getAttribute('href')).toBe('#/library/models/profiles')
   })
 
   it('does not say that there is no default profile where forge did not say', async () => {
@@ -92,7 +103,7 @@ describe('Home', () => {
             id: 'tests',
             title: 'Tests for the token model',
             status: 'RUNNING',
-            now: { role: 'dwarf', execution: 'e2', attempt: 1, phase: 'work', phase_started: at - 90, started: at - 90, last_output_at: at, call: { kind: 'command', tool: null, command: 'pytest -q', started: at - 80, check: 'test' } } as never,
+            now: { role: 'dwarf', execution: 'e2', attempt: 1, phase: 'work', phase_started: at - 90, started: at - 90, last_output_at: at, call: { kind: 'command', tool: null, command: 'pytest -q', started: at - 84, check: 'test' } } as never,
           }),
         ],
       }),
@@ -104,7 +115,7 @@ describe('Home', () => {
   })
 
   it('shows a plan being made as work, the very first one too, each a link to New run', async () => {
-    const making = { key: 'p1', app: true, plan_dir: '/plans/p1', state: 'planning', repo: '/src/shop', goal: 'Add CSV export', made: now() - 120 }
+    const making = { key: 'p1', app: true, plan_dir: '/plans/p1', state: 'planning', repo: '/src/shop', goal: 'Add CSV export', made: now() - 140 }
     const h = await renderPanel(<HomePanel />, { routes: { '/app/plans': { plans: [making, { ...making, key: 'p2', state: 'started', goal: 'Ran already' }] } } })
     h.send('runs', { runs: [] })
     const work = await screen.findByRole('region', { name: 'At work' })

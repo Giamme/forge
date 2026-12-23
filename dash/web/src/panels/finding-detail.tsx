@@ -184,7 +184,7 @@ function WhereTheyAre({ project, rows }: { project: ProjectRow; rows: Finding[] 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="border-b border-rule pb-2 last:border-b-0">
-      <h3 className="m-0 px-3 pt-2.5 pb-1 label-small text-muted-foreground">{title}</h3>
+      <h2 className="m-0 px-3 pt-2.5 pb-1 label-small text-muted-foreground">{title}</h2>
       <ul className="m-0 flex list-none flex-col gap-0.5 px-1.5 p-0">{children}</ul>
     </section>
   )
@@ -199,11 +199,11 @@ function Share({ of, n, on, title, onClick, children }: { of: number; n: number;
         aria-pressed={on}
         title={title}
         onClick={onClick}
-        className={cn('flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-small px-1.5 py-1 text-left hover:bg-key-hover', on && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+        className={cn('flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-small px-1.5 py-1 text-left hover:bg-key-hover', on && 'tile-on')}
       >
         <span className="flex w-full min-w-0 items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center">{children}</span>
-          <span className="flex-none font-mono text-[12.5px] text-ink-strong">{n}</span>
+          <span className="flex-none tabular-nums text-ink-strong">{n}</span>
         </span>
         <i aria-hidden="true" className="block h-1 rounded-r-full bg-muted-foreground/70" style={{ width: `${Math.max(2, of * 100)}%` }} />
       </button>

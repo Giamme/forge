@@ -8,6 +8,11 @@ import { PrefsStore } from './lib/prefs'
 import { appSocketURL, Socket } from './lib/socket'
 import './index.css'
 
+// What the page measures (a terminal's cells, the room a row has) it measures in its own faces: they are here, on this
+// computer, in a few milliseconds. A page that cannot have them shows in the system's.
+const faces = Promise.all(['400 13px Inter', '400 13px "JetBrains Mono"'].map((face) => document.fonts.load(face)))
+const soon = new Promise((done) => setTimeout(done, 1500))
+
 watchDesktop()
 watchOutsideLinks()
 guardDroppedFiles()
@@ -15,8 +20,12 @@ guardDroppedFiles()
 const socket = new Socket(appSocketURL())
 const prefs = new PrefsStore()
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App socket={socket} prefs={prefs} />
-  </StrictMode>,
-)
+void Promise.race([faces, soon])
+  .catch(() => undefined)
+  .then(() =>
+    createRoot(document.getElementById('root')!).render(
+      <StrictMode>
+        <App socket={socket} prefs={prefs} />
+      </StrictMode>,
+    ),
+  )

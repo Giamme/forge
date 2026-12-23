@@ -44,10 +44,14 @@ export function steadyHands({ mouse, keyboard }, most = 5000) {
 // other way round: a press in an extension's page that had only just opened over the app went to the app, and so did
 // one that came right after the page was scrolled by its whole length on a slow computer (macOS CI). times is 2 for a
 // double press.
+//
+// A notice of the app that lies over it is put away first, as a person does: it stays for as long as the pointer is on it.
 export async function pressOn(page, target, times = 1) {
   const on = await until(async () => {
     await target.hover({ timeout: 500 }).catch(() => {})
-    return target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)
+    if (await target.evaluate((el) => el.matches(':hover'), null, { timeout: 500 }).catch(() => false)) return true
+    await page.locator('[data-slot=toast]:hover [data-slot=toast-close]').click({ timeout: 500 }).catch(() => {})
+    return false
   })
   if (!on) throw new Error(`the pointer never came to ${target}`)
   for (let clickCount = 1; clickCount <= times; clickCount++) {
@@ -69,6 +73,20 @@ export async function onScreen(element) {
 
 // drawn waits until an extension's page has drawn what was just done to it: most draw on the next frame.
 export const drawn = (frame) => frame.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done)))))
+
+// still waits until nothing on a page comes in or fades any more: axe takes a text that is half there for too faint a
+// text, and on a slow computer a fade of 100 ms lasts longer than any pause. What moves for as long as it shows, such as
+// the lamp of a run at work, does not count.
+export const still = (page) =>
+  page
+    .waitForFunction(
+      () =>
+        !document.querySelector('[data-starting-style], [data-ending-style]') &&
+        document.getAnimations().every((one) => one.playState !== 'running' || one.effect?.getComputedTiming().iterations === Infinity),
+      null,
+      { timeout: 8000, polling: 50 },
+    )
+    .catch(() => {})
 
 // pace measures how fast an extension's page draws while work goes on in it: the median time between two drawings, which
 // may be 50 ms at most. It answers {words}, and {wrong} where that is not kept or nothing was drawn.

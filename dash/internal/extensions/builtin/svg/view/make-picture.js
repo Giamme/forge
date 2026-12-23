@@ -2,6 +2,7 @@
 // person's AI. The picture and the drawing lie over each other, and what is made of it goes to one of the project's folders.
 import { html, live, nothing, repeat, typing } from '../~kit/html.js'
 import { colorsOf, recolor } from '../doc/colors.js'
+import { lostOn } from '../doc/check.js'
 import { Draft, Drawing } from '../doc/drawing.js'
 import { isShape, viewOf } from '../doc/measure.js'
 import { ByAi } from './by-ai.js'
@@ -45,7 +46,8 @@ export class FromPicture {
     this.picture = null
     this.name = ''
     this.seen = null // what was made of it, with the colours a person gave it, over the picture
-    this.text = null // the same as it goes into the project
+    this.fitted = null // the same as it goes into the project: {seen, as, text}
+    Object.assign(this.compared, { lost: null, stays: false })
     for (const drawer of Object.values(this.drawers)) drawer.clear()
   }
 
@@ -55,6 +57,14 @@ export class FromPicture {
   }
   get result() {
     return this.drawer.result
+  }
+  // text is the drawing as it goes into the project, or null.
+  get text() {
+    const { seen, where, fitted } = this
+    if (!seen) return null
+    const { as } = where
+    if (fitted?.seen !== seen || fitted.as !== as) this.fitted = { seen, as, text: where.fit(seen) }
+    return this.fitted.text
   }
 
   // begin takes a picture: a File, one of the project's, or a copy of one. take is a result that was made of it, to go on
@@ -72,10 +82,10 @@ export class FromPicture {
     studio.draw()
   }
 
-  // finish makes the drawing what the person said besides: its colours, and what it is where it goes.
+  // finish gives the drawing the colours that the person said.
   finish() {
     const { drawer, result, where, studio } = this
-    Object.assign(this, { seen: null, text: null })
+    this.seen = null
     if (result) {
       const draft = new Draft(new Drawing(result.text))
       for (const [from, to] of drawer.swaps) {
@@ -83,8 +93,8 @@ export class FromPicture {
         if (color) draft.do((change) => recolor(change, color, to))
       }
       this.seen = draft.drawing.text
+      this.compared.lost = lostOn(draft.drawing)
       where.apart = result.kind === 'photo'
-      this.text = where.fit(this.seen)
     }
     studio.draw()
   }
@@ -93,6 +103,7 @@ export class FromPicture {
 
   put = (open) =>
     this.studio.attempt(async () => {
+      await this.where.learn()
       const { studio, name, text, where, result } = this
       const [path] = await add(studio, [{ name: name || 'drawing', text }], { folder: where.folder, title: `Draw ${name || 'a picture'} as an SVG`, open })
       if (result.take) await studio.takes.set(result.take, { kept: path })
@@ -100,6 +111,7 @@ export class FromPicture {
 
   keep = () =>
     this.studio.attempt(async () => {
+      await this.where.learn()
       const { studio, name, text, picture, result } = this
       studio.must()
       await studio.takes.add({ text, title: name || 'drawing', engine: result.engine, by: YOU, from: picture.path ?? picture.name, settings: result.settings, ...(picture.path ? {} : { picture: await addressOfCopy(picture) }) })

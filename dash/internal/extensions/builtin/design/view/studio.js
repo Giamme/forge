@@ -28,6 +28,7 @@ export class Studio {
     this.tab = 'layers'
     this.canvas = null // set by the page
     this.elsewhere = new Elsewhere(this) // who else opens a picture of the board
+    this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.clear()
   }
 
@@ -63,13 +64,18 @@ export class Studio {
   // ---- the board
 
   async list() {
-    this.boards = await boardsOf(this.bridge)
+    const { project } = this
+    const boards = await boardsOf(this.bridge)
+    if (project?.id === this.project?.id) this.boards = boards // else another project was picked meanwhile
     this.draw()
-    return this.boards
+    return boards
   }
 
+  // open shows a board, unless the person went somewhere else before it was read: then it answers null.
   async open(name) {
+    const went = ++this.went
     const board = await Board.open(this.bridge, name)
+    if (went !== this.went) return null
     this.clear()
     this.board = board
     for (const { path } of board.assets) this.elsewhere.of(path) // a menu cannot wait for the answer
@@ -80,6 +86,7 @@ export class Studio {
 
   // close goes back to the project's boards.
   close() {
+    this.went++
     this.board?.show(null)
     this.clear()
     this.draw()

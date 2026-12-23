@@ -4,9 +4,11 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
+import { TAB_SETTINGS } from '@/lib/settings'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { runSummary } from '@/test/runs'
+import { notOnPage } from '@/test/settings'
 import type { PageTab } from '@/workbench/pages'
 import DiskPanel from './disk'
 import ProjectDetailPanel from './project-detail'
@@ -114,7 +116,7 @@ describe('Worktrees', () => {
     expect(within(row('1f08/charts')).getByText('missing on disk')).toBeInTheDocument()
     const boxes = within(grid()).getAllByRole('checkbox')
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([`Select ${WT}/77b0/retry-backoff`, `Select ${WT}/9d42/exporter`, `Select ${WT}/9d42/docs`])
-    expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
+    expect(within(row('1f08/charts')).getByRole('button', { name: 'Copy prune: git -C /code/web-dashboard worktree prune' })).toHaveTextContent('Copy prune')
     expect(within(row('3c1a/ledger-import')).getByRole('button', { name: 'Show status' })).toBeInTheDocument()
     expect(screen.getByText('Tick the failed and finished ones to remove them. Never with --force.')).toBeInTheDocument()
   })
@@ -254,7 +256,7 @@ describe('Storage', () => {
     expect(await screen.findByText('10 GB')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Every repository forge ran in, measured 4 min ago.')
     expect(screen.getByText('About 3.0 GB can go')).toBeInTheDocument()
-    expect(screen.getByText('forge runs compact --all --logs')).toBeInTheDocument()
+    expect(notOnPage(TAB_SETTINGS.storage)).toEqual(['Models of extensions']) // each is found by name; no extension keeps a model here
 
     // the largest first, each with its share of the whole
     expect(lines('What takes the space').map((li) => li.textContent)).toEqual([

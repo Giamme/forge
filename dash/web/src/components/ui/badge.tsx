@@ -7,15 +7,15 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const badgeVariants = cva(
-  'inline-flex h-5 w-fit shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-small border pr-[7px] pl-1.5 text-[12px] [&>svg]:pointer-events-none',
+  'inline-flex h-5 w-fit shrink-0 items-center gap-1.5 overflow-hidden whitespace-nowrap rounded-small border px-1.5 text-[12px] [&>svg]:pointer-events-none',
   {
     variants: {
       variant: {
-        default: 'border-rule bg-key font-mono text-ink-2',
-        label: 'border-rule bg-key label-small text-[12px] text-ink-2',
-        warn: 'border-warn-ink bg-transparent label-small text-[12px] text-warn-ink',
+        default: 'border-transparent bg-module-2 tabular-nums text-ink-2',
+        label: 'border-transparent bg-module-2 label-small text-[12px] text-ink-2',
+        warn: 'border-warn-rule bg-transparent label-small text-[12px] text-warn-ink',
         toggle:
-          'cursor-pointer border-rule bg-key text-ink-2 hover:text-ink-strong aria-pressed:border-rule-2 aria-pressed:text-ink-strong',
+          'cursor-pointer border-rule bg-transparent text-ink-2 transition-colors hover:bg-key-hover hover:text-ink-strong aria-pressed:border-transparent aria-pressed:tile-on',
       },
     },
     defaultVariants: { variant: 'default' },

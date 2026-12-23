@@ -28,7 +28,7 @@ function EmptyIcon({ name, className }: { name: IconName; className?: string }) 
       aria-hidden="true"
       data-slot="empty-icon"
       className={cn(
-        'mb-1 inline-flex size-9 flex-none items-center justify-center rounded-panel border border-rule bg-module-2 text-muted-foreground group-data-compact/empty:hidden [@container_panel_(max-height:260px)]:hidden',
+        'mb-1 inline-flex size-9 flex-none items-center justify-center rounded-panel bg-module-2 text-muted-foreground group-data-compact/empty:hidden [@container_panel_(max-height:260px)]:hidden',
         className,
       )}
     >

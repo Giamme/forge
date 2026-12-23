@@ -280,7 +280,7 @@ const IN_GALLERY = {
 }
 const IN_MAKING = {
   'Ctrl Backspace': () => studio.go('gallery'),
-  D: () => studio.turn(),
+  D: () => (making.now.compared ?? studio).turn(),
   'Shift C': () => studio.check(),
 }
 // What a control that has the focus does by itself.
@@ -421,7 +421,7 @@ async function begin(project, context = null) {
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))
 forge.on('files.changed', () => studio.attempt(() => studio.reload()))
-forge.on('bus.message', ({ topic, data }) => studio.attempt(() => (topic === 'done' ? theirs.take(data) : studio.model.heard(topic, data))))
+forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
 forge.on('models.changed', ({ models }) => studio.model.took(models))
 forge.on('chat.changed', ({ chat, running, project }) => chat === 'illustrator' && project === studio.project?.root && answers(running))
 forge.on('runs.changed', () => making.ways.run.follow())
@@ -431,5 +431,5 @@ forge.on('store.changed', ({ key }) => {
 })
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context))
-await studio.attempt(() => studio.model.load())
 Object.assign(window, { studio, gallery, making }) // for the pass that drives the app in a browser
+studio.attempt(() => studio.model.load()) // the page that has it may start later than this one

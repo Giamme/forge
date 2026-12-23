@@ -338,10 +338,15 @@ describe('the files events', () => {
     h.event('extension-files', { key: 'user:other', project: '/src/shop', folder: 'design', paths: ['a.html'] }) // another extension
     h.event('extension-files', { key: 'user:github', project: '/src/other', folder: 'design', paths: ['b.html'] }) // another project
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'src', paths: ['c.go'] }) // not its folder
+    h.event('extension-files', { key: 'user:other', project: '', folder: '~own', paths: ['a.png'] }) // another's own files
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'design', paths: ['board.json'] })
-    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(1))
+    h.event('extension-files', { key: 'user:github', project: '', folder: '~own', paths: ['made/a.png'] }) // its own, whatever the project
+    await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(2))
     await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(heard.filter((m) => m.method === 'files.changed').map((m) => m.params)).toEqual([{ folder: 'design', paths: ['board.json'] }])
+    expect(heard.filter((m) => m.method === 'files.changed').map((m) => m.params)).toEqual([
+      { folder: 'design', paths: ['board.json'] },
+      { folder: '~own', paths: ['made/a.png'] },
+    ])
     port.close()
   })
 })
@@ -368,12 +373,13 @@ describe('the end of an action', () => {
 })
 
 describe('the project a frame is given', () => {
-  it('says when its folder is not there', async () => {
+  it('says when its folder is not there, and when it is back', async () => {
+    let there = false
     const reading = extension({ manifest: { ...extension().manifest!, permissions: { runs: 'read' } } })
     syncPanels([reading])
     const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
       routes: {
-        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', exists: false, runs: 1, live: 0 }] },
+        '/api/projects': { projects: [{ id: 'aaaaaaaa', name: 'shop', root: '/src/shop', get exists() { return there }, runs: 1, live: 0 }] },
         'POST /app/extensions/call': { page: true },
       },
     })
@@ -387,10 +393,14 @@ describe('the project a frame is given', () => {
     act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'ready', nonce: 'pr1' }, source: frame.contentWindow })))
     const [hello, , [port]] = posted.mock.calls[0] as unknown as [{ params: unknown }, string, MessagePort[]]
     expect(hello.params).toMatchObject({ project: { id: 'aaaaaaaa', name: 'shop', root: '/src/shop', missing: true } })
-    const heard: { id?: number; result?: unknown }[] = []
+    const heard: { id?: number; result?: unknown; method?: string; params?: unknown }[] = []
     port.onmessage = (event) => heard.push(event.data as never)
     port.postMessage({ jsonrpc: '2.0', id: 1, method: 'project.get', params: {} })
     await vi.waitFor(() => expect(heard.find((m) => m.id === 1)?.result).toMatchObject({ missing: true }))
+    // A page that asks has the app look again, and hears when the folder is back.
+    there = true
+    port.postMessage({ jsonrpc: '2.0', id: 2, method: 'project.get', params: {} })
+    await vi.waitFor(() => expect(heard.find((m) => m.method === 'project.changed')?.params).toEqual({ id: 'aaaaaaaa', name: 'shop', root: '/src/shop' }))
     port.close()
   })
 })

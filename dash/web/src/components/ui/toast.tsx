@@ -2,7 +2,7 @@
 // stack at the bottom right, above a box for messages that is there: what a person is typing stays in sight.
 // The newest three show; one before them is dead to the pointer, so it waits out of sight until there is room.
 // `toast.add({ title, data: { lamp: 'green' } })` from anywhere.
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Toast as ToastPrimitive } from '@base-ui/react/toast'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
@@ -28,8 +28,27 @@ function standClear(notices: HTMLElement) {
   notices.style.bottom = `${(window.innerHeight - Math.min(...over.map((box) => box.top)) + GAP) / zoom}px`
 }
 
+const ASKS = 500 // ms
+
+// useInFront has notices go while the user works in an extension's page. Base UI holds them all as long as the window is
+// without the keyboard, so that who comes back from another program finds them. But a window is without it too once it is
+// in a frame, and there no notice ever went: it lay over that page's keys until the user pressed outside of it.
+function useInFront(viewport: RefObject<HTMLDivElement | null>, up: boolean) {
+  useEffect(() => {
+    if (!up) return
+    const timer = setInterval(() => {
+      const notices = viewport.current
+      const inFrame = document.hasFocus() && document.activeElement instanceof HTMLIFrameElement
+      // A focus beside the notices is what Base UI lets them go on by. The pointer on one still holds them.
+      if (notices && inFrame && !notices.matches(':hover')) notices.parentElement!.dispatchEvent(new FocusEvent('focus'))
+    }, ASKS)
+    return () => clearInterval(timer)
+  }, [viewport, up])
+}
+
 function ToastList({ viewport }: { viewport: RefObject<HTMLDivElement | null> }) {
   const { toasts, close } = ToastPrimitive.useToastManager<ToastData>()
+  useInFront(viewport, toasts.length > 0)
   useLayoutEffect(() => {
     const notices = viewport.current
     if (!notices || !toasts.length) return

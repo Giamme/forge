@@ -26,7 +26,7 @@
     },
     {
       "tag": "fd-readout",
-      "about": "A value on glass, with its label and unit.",
+      "about": "A value that stands alone, with its label and unit.",
       "attributes": {
         "label": "what the value is",
         "value": "the value",
@@ -169,7 +169,7 @@
         "tip": "its accessible name and tooltip",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "the number, one of the words, a text with another unit, or null" },
+      "properties": { "value": "the number, one of the words, a text with another unit, or null", "disabled": "true or false" },
       "events": {
         "input": "detail {value}: while it moves",
         "change": "detail {value}: once, when it is done"
@@ -187,7 +187,7 @@
         "value": "the value",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "the value" },
+      "properties": { "value": "the value", "disabled": "true or false" },
       "events": {
         "input": "detail {value}: while it moves",
         "change": "detail {value}: once, when it is done"
@@ -203,7 +203,7 @@
         "bare": "present to leave the words out",
         "disabled": "present when it cannot be changed"
       },
-      "properties": { "value": "true or false" },
+      "properties": { "value": "true or false", "disabled": "true or false" },
       "events": { "change": "detail {value}: it was turned" },
       "example": "<fd-switch label=\"Snap to the grid\" checked></fd-switch>"
     },
@@ -218,7 +218,8 @@
       },
       "properties": {
         "options": "[{value, title, group}]",
-        "value": "the picked value"
+        "value": "the picked value",
+        "disabled": "true or false"
       },
       "events": { "change": "detail {value}: another was picked" },
       "example": "<fd-select label=\"Weight\" value=\"400\"></fd-select>"
@@ -234,7 +235,8 @@
       },
       "properties": {
         "options": "[{value, title, icon, keys}]",
-        "value": "the picked value, or null"
+        "value": "the picked value, or null",
+        "disabled": "true or false"
       },
       "events": { "change": "detail {value}: another was picked" },
       "example": "<fd-segmented label=\"Align\" value=\"start\"></fd-segmented>"
@@ -252,7 +254,8 @@
       "properties": {
         "value": "the colour, or null",
         "shows": "the colour a var(--token) stands for, by the function el.resolve",
-        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first"
+        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first",
+        "disabled": "true or false"
       },
       "events": {
         "input": "detail {value}: while it moves",
@@ -353,7 +356,7 @@
         "rename(id)": "starts to rename it"
       },
       "events": {
-        "select": "detail {id, add, range}",
+        "select": "detail {id, add, range, from}: add with Ctrl or Cmd, range with Shift, which picks the rows between from and id",
         "toggle": "detail {id, all}: open or close it",
         "open": "detail {id}: Enter or a double click",
         "rename": "detail {id, title}",
@@ -385,6 +388,9 @@
     { "file": "history.js", "about": "history(options): undo and redo with titles, one step after the other." },
     { "file": "css.js", "about": "parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector)." },
     { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places." },
+    { "file": "steps.js", "about": "Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text) | create | remove | move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. An undo takes back what the step did, not what others wrote since." },
+    { "file": "background.js", "about": "Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear." },
+    { "file": "desk.js", "about": "Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read, until nobody asked for a while ({close} is told of it); inside(said, project) is a path as an AI says it, as one of the project." },
     { "file": "picture.js", "about": "pictureOf(element, {scale, box, background, most}): an element as it looks now, as a canvas, with its styles, pictures and fonts; toBlob(canvas, type). For a tool that shows an AI what it drew, and for saving a picture." },
     { "file": "markdown.js", "about": "markdown(text, options): the elements <fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },

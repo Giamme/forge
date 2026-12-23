@@ -1,13 +1,13 @@
 // studio.js: what the parts of the page share: the project's drawings and which of them are marked, the results that are
 // no files yet, the drawing that is open, and how a change is made and told. gallery.js, details.js, make.js and the
 // editor's parts draw it.
+import { Steps } from '../~kit/steps.js'
 import * as acts from '../doc/acts.js'
 import { Aside } from '../doc/aside.js'
 import { Doc } from '../doc/doc.js'
 import { folderOf, HOME, Library, nameOf } from '../doc/library.js'
 import { viewOf } from '../doc/measure.js'
 import { called, rename, selectorOf } from '../doc/names.js'
-import { Steps } from '../doc/steps.js'
 import { Asks } from '../doc/asks.js'
 import { Takes } from '../doc/takes.js'
 import { idle, soon } from './soon.js'
@@ -23,6 +23,8 @@ export const GROUNDS = [
 ]
 
 export class Studio {
+  #shelf = null
+
   constructor(bridge, { readOnly = false, draw = () => {} } = {}) {
     this.bridge = bridge
     this.aside = new Aside(bridge.worker && (() => bridge.worker('./doc/worker.js', { name: 'drawings' })))
@@ -48,8 +50,18 @@ export class Studio {
     this.ring = { many: 5, inner: 0.5 } // of the last polygon or star: its corners, and how deep they are cut
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
     this.follows = true // whether the view goes along with that
+    this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.tellPicked = soon(() => this.sayPicked(), 200)
     this.clear()
+  }
+
+  // shelf is what the gallery shows of the project.
+  get shelf() {
+    return this.#shelf
+  }
+  set shelf(to) {
+    this.#shelf = to
+    this.went++
   }
 
   clear() {
@@ -206,13 +218,17 @@ export class Studio {
   go(place) {
     if (this.place === place) return
     if (this.place === 'edit' && place !== 'edit') this.leave()
+    this.went++
     this.place = place
     this.draw()
     this.tellPicked()
   }
 
+  // open shows a drawing on the canvas, unless the person went somewhere else before it was read.
   async open(path) {
+    const went = ++this.went
     const doc = await Doc.open(this.steps, path)
+    if (went !== this.went) return doc
     this.leave()
     this.doc = doc
     this.place = 'edit'
@@ -331,8 +347,10 @@ export class Studio {
     this.must()
     await doc.saved
     const path = await acts.rename(this, doc.path, name, YOU)
-    if (this.canvas) this.canvas.path = path // it stays where it is
-    await this.open(path)
+    if (doc === this.doc) {
+      if (this.canvas) this.canvas.path = path // it stays where it is
+      await this.open(path)
+    }
     return this.reload()
   }
 

@@ -153,6 +153,7 @@ export class Studio {
   // refresh looks whether something was written or committed since. It answers whether something was.
   async refresh({ said = false } = {}) {
     const { desk, compare } = this
+    if (this.project?.missing) await this.forge.project.get() // the app looks for its folder again, and tells when it is back
     if (!desk || this.work) return false
     if (this.problem || !this.atlas) {
       await this.start()

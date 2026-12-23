@@ -226,6 +226,58 @@ class AskingTheHarnesses(unittest.TestCase):
         self.assertEqual((rows['grok-4.7@grok']['alias'], rows['grok-4.7@grok']['latest']), ('grok', False))
         self.assertTrue(rows['grok-5@grok']['latest'])
 
+    def test_a_harness_that_cannot_start_loses_nobody_elses_list(self):
+        self.fake('grok', 'print("grok-5")\n')
+        # made for another kind of computer: the system refuses to start it
+        (self.bin / ('codex.exe' if os.name == 'nt' else 'codex')).write_bytes(b'\x7fELF' + bytes(200))
+        (self.bin / ('codex.exe' if os.name == 'nt' else 'codex')).chmod(0o755)
+        listed = scan.ask(scan.found_harnesses(self.env), self.env)
+        self.assertFalse(listed['codex']['ok'])
+        self.assertTrue(listed['codex']['error'].startswith('it could not be started: '), listed['codex'])
+        self.assertEqual([m['id'] for m in listed['grok']['models']], ['grok-5'])
+        if os.name != 'nt':  # what the script runs with was removed, as a version of Node is
+            (self.bin / 'codex').write_text('#!/gone/bin/node\n')
+            listed = scan.ask(scan.found_harnesses(self.env), self.env)
+            self.assertEqual(listed['codex']['error'], 'it could not be started: /gone/bin/node, which runs it, is gone')
+
+    def test_codex_says_why_it_stopped(self):
+        self.fake('codex', 'import sys\nsys.stderr.write("starting\\n\\x1b[31mconfig.toml: line 3 is not TOML\\x1b[0m\\n")\nsys.exit(1)\n')
+        listed = scan.ask(scan.found_harnesses(self.env), self.env)
+        self.assertEqual(listed['codex']['error'], 'stopped before it answered: config.toml: line 3 is not TOML')
+
+    def test_codex_answering_in_another_shape_is_a_problem_not_a_failure(self):
+        server = ('import json, sys\nfor line in sys.stdin:\n    m = json.loads(line)\n'
+                  '    if "id" in m:\n        print(json.dumps({"id": m["id"], "result": {} if m["method"] == "initialize" else %s}), flush=True)\n')
+        for result in ('["gpt-7"]', '{"data": 7}'):
+            self.fake('codex', server % result)
+            listed = scan.ask(scan.found_harnesses(self.env), self.env)
+            self.assertEqual((listed['codex']['ok'], listed['codex']['error']), (False, 'it answered in a way this forge cannot read'), result)
+        # what it says of one model may be odd: the model stays
+        self.fake('codex', server % '{"data": [{"model": "gpt-7", "displayName": {"en": "GPT 7"}, "supportedReasoningEfforts": 3}, 7]}')
+        listed = scan.ask(scan.found_harnesses(self.env), self.env)
+        self.assertEqual(listed['codex']['models'], [{'id': 'gpt-7', 'name': None, 'default': False, 'efforts': []}])
+
+    def test_the_harnesses_are_asked_side_by_side(self):
+        # each waits for all the others to have started: one after another, none would answer
+        wait = ('import os, pathlib, sys, time\nhere = pathlib.Path(%r)\n(here / ("started-%%d" %% os.getpid())).touch()\nend = time.time() + 20\n'
+                'while len(list(here.glob("started-*"))) < 3:\n    if time.time() > end: sys.exit(3)\n    time.sleep(0.02)\nprint("some/model-1")\n') % str(self.root)
+        for name in ('opencode', 'grok', 'agy'):
+            self.fake(name, wait)
+        listed = scan.ask(scan.found_harnesses(self.env), self.env)
+        self.assertEqual({h: a['error'] for h, a in listed.items()}, {'opencode': None, 'grok': None, 'antigravity': None})
+
+    def test_ids_are_read_out_of_a_list_made_for_people(self):
+        cases = {
+            '1. grok-6\n2) grok-6-fast\n(3) grok-5': ['grok-6', 'grok-6-fast', 'grok-5'],
+            '\x1b[1mModels\x1b[0m\n\x1b[32m* grok-6\x1b[0m (default)\n  \x1b[36mgrok-6-fast\x1b[0m': ['grok-6', 'grok-6-fast'],
+            '| grok-6 | the newest |\n+--------+------------+\n| `grok-5` | |': ['grok-6', 'grok-5'],
+            '2026-12-23T05:00:00Z INFO refreshing\n[1/3] loading\n3.1 s\ngrok-6': ['grok-6'],
+            'Sign-in required.\nOpen https://x.ai/login\nhttps://x.ai/login?code=1\nPlease run it again.': [],
+            'GLM-4.6\nMiniMax-M2\n4o-mini\ngrok-latest': ['GLM-4.6', 'MiniMax-M2', '4o-mini', 'grok-latest'],
+        }
+        for text, want in cases.items():
+            self.assertEqual(scan.ids_in(text), want, text)
+
     def test_scan_keeps_the_answers_for_the_next_call(self):
         self.fake('opencode', OPENCODE_MODELS)
         run = lambda *args: subprocess.run([sys.executable, str(SCRIPT), *args], env=self.env, capture_output=True, text=True, timeout=120)
@@ -241,6 +293,13 @@ class AskingTheHarnesses(unittest.TestCase):
         latest = run('--latest').stdout
         self.assertIn('github-copilot/claude-opus-6:medium:opencode', latest)
         self.assertNotIn('opus:medium:opencode', latest)
+
+    def test_answers_kept_in_another_shape_are_asked_for_again(self):
+        kept = scan.cache_path(self.env)
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        for harnesses in ({'codex': 'x'}, {'codex': {'ok': True, 'models': 7}}, {'codex': {'ok': True, 'models': [7, None]}}):
+            kept.write_text(json.dumps({'version': scan.CACHE_VERSION, 'harnesses': harnesses}), encoding='utf-8')
+            self.assertIsNone(scan.load_cache(self.env), harnesses)
 
 
 class FamiliesAndVersions(unittest.TestCase):

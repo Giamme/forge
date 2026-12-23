@@ -22,7 +22,8 @@ import (
 
 // The test binary doubles as a fake forge-ui: started with DASHTEST_FAKE_DATA=1 and the supervisor's
 // argv, it answers /api/health with the build of the code under its root, the way forge-ui does. Files
-// in the root steer it: `mode` (crash, silent, sick) and `starts` (one line per start, with its pid).
+// in the root steer it: `mode` (crash, silent, sick, busy, hangs, ending) and `starts` (one line per start, with
+// its pid).
 func TestMain(m *testing.M) {
 	if os.Getenv("DASHTEST_FAKE_DATA") == "1" {
 		os.Exit(fakeData())
@@ -77,11 +78,20 @@ func fakeData() int {
 			if n > 1 {
 				time.Sleep(time.Minute)
 			}
+		case "ending": // nobody listens on its port any more, and it is gone a moment later
+			if n > 1 {
+				fmt.Fprintln(os.Stderr, "MemoryError: no room left")
+				listener.Close()
+			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"app": "forge-ui", "version": "0.24", "build": build, "pid": os.Getpid(), "controls": true})
 	})
 	fmt.Printf("forge-ui on http://127.0.0.1:%d/ (0 runs)\n", listener.Addr().(*net.TCPAddr).Port)
 	http.Serve(listener, nil)
+	if strings.TrimSpace(string(mode)) == "ending" {
+		time.Sleep(700 * time.Millisecond)
+		return 3
+	}
 	return 0
 }
 
@@ -253,6 +263,25 @@ func TestABusyServerIsWaitedForAndOneThatHangsIsNot(t *testing.T) {
 		t.Errorf("a server that was busy for 1.2 s was started %d times: %+v", startCount(busy), s.Status())
 	}
 	waitFor(t, "a second start of the one that hangs", func() bool { return startCount(hangs) >= 2 })
+}
+
+// Its port closes before its end is seen, and later still on a busy computer. What it said last must not be lost for that.
+func TestAServerThatIsEndingSaysHowItEnded(t *testing.T) {
+	root := fakeRoot(t)
+	os.WriteFile(filepath.Join(root, "mode"), []byte("ending"), 0o644)
+	s, rec, _, _ := supervise(t, root)
+	waitFor(t, "a second start", func() bool { return startCount(root) >= 2 && s.Status().Restarts > 0 })
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	for _, st := range rec.states {
+		if st.State == Down {
+			if !strings.Contains(st.Error, "exit status 3") || !strings.Contains(st.Error, "MemoryError: no room left") {
+				t.Fatalf("it says %q", st.Error)
+			}
+			return
+		}
+	}
+	t.Fatalf("no down state was reported: %+v", rec.states)
 }
 
 func TestAStartThatNeverListensTimesOut(t *testing.T) {

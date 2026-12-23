@@ -35,14 +35,14 @@ export function report(over: Partial<Report> = {}): Report {
     found('grok', { version: '0.4.1', models: [{ alias: 'grok', model: 'grok-5' }] }),
   ]
   return {
-    at: 1_700_000_000_000,
+    at: Date.now(), // just looked at: an older look is taken again (useScanAgain)
     looked: ['~/.local/bin', '~/.opencode/bin'],
     harnesses,
     scanning: false,
     checking: false,
     checks: 'daily',
     updates: 'ask',
-    last_check: Date.now() - 9 * 60_000,
+    last_check: Date.now() - 560_000, // 9 minutes, also for a page whose clock is a tick behind
     newest: {
       codex: { version: '0.180.0', state: 'ready', checked: Date.now() - 9 * 60_000, source: 'https://registry.npmjs.org/@openai%2fcodex/latest' },
       claude: { version: '2.1.349', state: 'current', checked: Date.now() - 9 * 60_000 },

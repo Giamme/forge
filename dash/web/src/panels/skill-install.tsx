@@ -87,7 +87,7 @@ function Install({
   return (
     <div data-slot="skill-install" className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
-        <span className="font-mono text-[18px] font-semibold text-ink-strong">{entry.name}</span>
+        <h2 className="m-0 font-mono text-[18px] font-semibold wrap-anywhere text-ink-strong">{entry.name}</h2>
         <span className="mono-meta text-muted-foreground">
           {[entry.repo, entry.version ?? entry.commit?.slice(0, 12), entry.license].filter(Boolean).join(' · ')}
         </span>
@@ -101,7 +101,7 @@ function Install({
         <section className="border-t border-rule px-3 py-2.5">
           <h3 className="m-0 mb-1 label-small text-muted-foreground">Installed here</h3>
           {copies.map((c) => (
-            <div key={c.folder} className="mono-meta text-ink">
+            <div key={c.folder} className="mono-code text-ink">
               {view.short(c.folder, home)}: {c.version ?? c.commit?.slice(0, 12)}
               {c.readers?.length ? ` for ${c.readers.join(', ')}` : ''}
             </div>

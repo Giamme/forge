@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
+import { still } from './hands.mjs'
 
 const windows = process.platform === 'win32'
 const linux = process.platform === 'linux'
@@ -219,6 +220,7 @@ async function axeCheck(where, { notices = false } = {}) {
   else await page.mouse.move(1, 1)
   const fading = notices ? '[data-slot=tooltip-content]' : '[data-slot=tooltip-content], [data-slot=toast]'
   await page.waitForFunction((what) => !document.querySelector(what), fading, { timeout: 8000 }).catch(() => {})
+  await still(page)
   await page.evaluate(axe.source)
   const violations = await page.evaluate(
     async (tags) =>
@@ -239,15 +241,60 @@ async function axeCheck(where, { notices = false } = {}) {
 const unringed = new Set()
 let focusStops = 0
 
-// focusRings walks the panel with Tab, from its tab, and fails for each stop that shows no focus ring
-// (an outline, or a ring's box shadow): a keyboard user must see where the focus is. A field whose box
-// draws the ring for it (data-focus-ring="within", the chat composer: the text and its keys in one box)
-// counts when that box shows one while the field has the focus. It stops where the
-// focus leaves the panel's group or enters a terminal, which keeps Tab for the shell.
+// atFocus names the element with the focus, where it is inside `scope`, and says whether it shows the app's ring: an
+// outline of two pixels of the screen, a shadow or an edge in the ring's colour, on it, on the box that draws it for it
+// (data-focus-ring="within", the chat composer: the text and its keys in one box), on the thumb or card around a native
+// control, or on the card that a name opens (data-opens). The line and the shadow of a tile that is on are no ring: it
+// shows one as well.
+const atFocus = (scope) =>
+  page.evaluate((scope) => {
+    const node = document.activeElement
+    if (!node || node === document.body || !node.closest(scope) || node.closest('.xterm')) return null
+    // The ring's colour as the browser writes it, whole and with some of it let through.
+    const probe = document.body.appendChild(document.createElement('span'))
+    probe.style.color = 'var(--fd-route)'
+    probe.style.backgroundColor = 'color-mix(in oklab, var(--fd-route) 50%, transparent)'
+    const colours = [getComputedStyle(probe).color.replace(')', ''), getComputedStyle(probe).backgroundColor.split(' /')[0]]
+    probe.remove()
+    const inRoute = (value) => colours.some((colour) => value.includes(colour))
+    const zoom = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd-zoom')) || 1
+    const shows = (element) => {
+      const style = getComputedStyle(element)
+      const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) * zoom > 1.5 && inRoute(style.outlineColor)
+      return outline || inRoute(style.boxShadow) || (style.borderTopStyle !== 'none' && parseFloat(style.borderTopWidth) > 0 && inRoute(style.borderTopColor)) || (element.matches('[role=separator]') && inRoute(style.backgroundColor))
+    }
+    const around = [node.closest('[data-focus-ring="within"]'), ...(node.matches('input') ? [node.parentElement, node.closest('label')] : []), ...(node.matches('[data-opens]') ? [node.closest('li')] : [])]
+    const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
+    const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
+    return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: shows(node) || around.some((box) => box && shows(box)) }
+  }, scope)
+
+// walkRings presses Tab from where the focus is and fails for each stop that shows no ring: a keyboard user must see
+// where the focus is. It stops where the focus leaves `scope`, comes round, or enters a terminal, which keeps Tab.
+async function walkRings(where, scope, most) {
+  const seen = new Set()
+  for (let i = 0; i < most; i++) {
+    await page.keyboard.press('Tab')
+    let stop = await atFocus(scope)
+    if (!stop || seen.has(stop.name)) break
+    if (!stop.visible) {
+      await pause(200) // a ring that comes with the key's own movement
+      await still(page) // and one that fades in, which on a slow computer takes many times its 150 ms
+      stop = (await atFocus(scope)) ?? stop
+    }
+    seen.add(stop.name)
+    focusStops++
+    if (stop.visible || unringed.has(stop.name)) continue
+    unringed.add(stop.name)
+    fail(`${where}: no focus ring on ${stop.name}`)
+  }
+}
+
+// focusRings walks a panel, from its tab, or what stands in place of panels: the page of all workspaces.
 async function focusRings(where) {
   const started = await page.evaluate(() => {
     document.querySelectorAll('[data-e2e-group]').forEach((node) => node.removeAttribute('data-e2e-group'))
-    const group = document.querySelector('.dv-groupview.dv-active-group')
+    const group = document.querySelector('.dv-groupview.dv-active-group') ?? document.querySelector('.dv-watermark-container')
     if (!group) return false
     group.setAttribute('data-e2e-group', '')
     // The page's tabs group has no tabs of its own (the page header draws them): the walk starts at the
@@ -261,30 +308,14 @@ async function focusRings(where) {
     }
     return true
   })
-  if (!started) return
-  const seen = new Set()
-  for (let i = 0; i < 40; i++) {
-    await page.keyboard.press('Tab')
-    const stop = await page.evaluate(() => {
-      const node = document.activeElement
-      if (!node || node === document.body || !node.closest('[data-e2e-group]') || node.closest('.xterm')) return null
-      const style = getComputedStyle(node)
-      const outline = style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0
-      const ring = style.boxShadow !== 'none' && style.boxShadow !== ''
-      const box = node.closest('[data-focus-ring="within"]')
-      const boxStyle = box ? getComputedStyle(box) : null
-      const within = !!boxStyle && ((boxStyle.outlineStyle !== 'none' && parseFloat(boxStyle.outlineWidth) > 0) || (boxStyle.boxShadow !== 'none' && boxStyle.boxShadow !== ''))
-      const label = node.getAttribute('aria-label') || node.textContent?.trim().slice(0, 40) || node.getAttribute('placeholder') || ''
-      const slot = node.closest('[data-slot]')?.getAttribute('data-slot') ?? ''
-      return { name: `<${node.tagName.toLowerCase()}${node.getAttribute('role') ? ` role=${node.getAttribute('role')}` : ''}> “${label}” in ${slot || 'no slot'}`, visible: outline || ring || within }
-    })
-    if (!stop || seen.has(stop.name)) break
-    seen.add(stop.name)
-    focusStops++
-    if (stop.visible || unringed.has(stop.name)) continue
-    unringed.add(stop.name)
-    fail(`${where}: no focus ring on ${stop.name}`)
-  }
+  if (started) await walkRings(where, '[data-e2e-group]', 40)
+}
+
+// frameRings walks what stands around the panels, from the top of the bar: the bar with the open area's tile, the
+// sidebar with the open item's row, the header and its tabs.
+async function frameRings(where) {
+  await page.evaluate(() => document.querySelector('[data-slot=area-bar] a')?.focus())
+  await walkRings(where, '[data-slot=area-bar], [data-slot=sidebar], [data-slot=page-header]', 80)
 }
 
 // go shows an address, as a link or the palette would: the page follows the location's hash.
@@ -748,6 +779,7 @@ try {
       // The focus rings are the same in both themes: the first theme walks them.
       if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, `${name}-${theme}.png`) })
       const shown = await everyTab(`${address} (${theme})`, { focus: theme === THEMES[0] })
+      if (name === 'run' && theme === THEMES[0]) await frameRings(`${address}, the frame`)
       step(`${address}, ${theme}: ${shown} panels`)
     }
     // The panels no page holds, opened from the command palette beside the page, as a person would.
@@ -787,6 +819,45 @@ try {
   await put('app.motion', 'system')
   step(`animations that keep going: ${moving}; with reduced motion ${reduced}; with Less motion ${less}`)
   if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
+
+  // --- A setting by its name: the sidebar's filter leads to it. A theme being made. ---
+  step('a setting found by another word for it, and the theme editor')
+  await go('#/settings')
+  await page.getByRole('searchbox', { name: 'Filter settings' }).fill('scrollback')
+  await page.getByRole('link', { name: /^Lines kept/ }).click()
+  const led = await page
+    .waitForFunction(() => document.activeElement?.getAttribute('data-setting-name') === 'lines-kept', null, { timeout: 5000 })
+    .then(() => true, () => false)
+  if (!led) fail(`the setting found by “scrollback” does not have the focus at ${await hash()}`)
+  await page.getByRole('searchbox', { name: 'Filter settings' }).fill('')
+  await page.locator('[data-slot=app-settings]').evaluate((box) => box.scrollTo(0, box.scrollHeight))
+  const last = page.getByRole('complementary', { name: 'Settings sidebar' }).locator('[aria-current=page]').filter({ hasText: 'About' })
+  if (!(await last.waitFor({ timeout: 5000 }).then(() => true, () => false))) fail('at the end of the settings the sidebar does not mark About')
+  await page.getByRole('button', { name: /^Customise / }).click()
+  await page.getByRole('button', { name: 'Surprise me' }).click()
+  await axeCheck('the theme editor')
+  await page.getByRole('region', { name: 'Themes' }).getByRole('button', { name: 'Cancel', exact: true }).click()
+
+  // --- The first launch, by the keyboard and in half the screen of a small laptop: Enter goes from step to step,
+  // nothing is cut off, and a door of the last one leads out. ---
+  step('the first launch: its four steps by the keyboard in a narrow window, and out of it')
+  await page.setViewportSize({ width: 683, height: 700 })
+  await put('setup.done', false)
+  for (const name of ['Look', 'Harnesses', 'Models', 'Start']) {
+    const there = page.getByRole('list', { name: 'Setup steps' }).locator('[aria-current=step]').filter({ hasText: name })
+    if (!(await there.waitFor({ timeout: 10_000 }).then(() => true, () => false))) {
+      fail(`the first launch did not come to ${name}`)
+      break
+    }
+    await axeCheck(`the first launch, ${name}`)
+    const cut = await page.locator('[data-slot=setup]').evaluate((setup) => [...setup.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > innerWidth + 1).map((element) => element.textContent.trim().slice(0, 40)))
+    if (cut.length) fail(`the first launch, ${name}: the window cuts off ${JSON.stringify(cut.slice(0, 3))}`)
+    if (name !== 'Start') await page.keyboard.press('Enter')
+  }
+  await page.setViewportSize({ width: 1920, height: 1080 })
+  await page.getByRole('list', { name: 'What to do first' }).getByRole('button', { name: /^See the extensions/ }).press('Enter')
+  if (!(await reached('#/extensions'))) fail(`the first launch's door to the extensions went to ${await hash()}`)
+  if (await page.locator('[data-slot=setup]').count()) fail('the first launch still shows after one of its doors')
   step(`${focusStops} focus stops walked with Tab`)
   for (const error of pageErrors) fail(error)
   if (pageErrors.length) for (const said of await Promise.all(refusals)) if (said) console.error(`       ${said}`)

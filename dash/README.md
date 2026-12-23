@@ -75,7 +75,12 @@ get it and exits 127.
   workbench's place and gives the commands that fix it; while the data server is down, a banner over
   the workbench says why and when it tries again.
 - **Live updates** come on one websocket, `/app/ws`, on topics: `status`, `prefs`, `terminals`, the
-  run list and each run a page shows.
+  run list and each run a page shows. The rest a page reads once for each version it is about (`useRead` in
+  `web/src/lib/live.tsx`). What forge keeps in files that other programs change too (its settings, profiles, agents and
+  skills) is read with `useFresh` (`lib/fresh.ts`) instead: again when its page opens, when the person comes back to the
+  window or from a terminal, and after each change the app made. What runs add to as well (a project's findings and
+  memory, the counts of the list) has `progressOf` of its runs as its version (`lib/projects.ts`): a word that changes when
+  a task goes on or a review is in, so an answer is read again then and not at every heartbeat.
 - **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
   keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output
@@ -91,7 +96,9 @@ get it and exits 127.
   V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click opens a link. Settings
   has the text size and how many lines each terminal keeps.
 - **Settings** (theme, pages, terminals) are kept in `<config home>/forge/dash/prefs.json`, saved
-  workspaces in `layouts.json` beside it. Both reach every open window.
+  workspaces in `layouts.json` beside it. Both reach every open window. A new setting is a row of
+  `web/src/panels/setting-parts.tsx` on its page and a name in `web/src/lib/settings.ts`, which the
+  sidebar's filter and the setting's address go by.
 
 ## The workbench
 
@@ -117,6 +124,33 @@ one needs to change it, in `web/src/workbench`.
   `ExtensionFrame.tsx`. [docs/extensions.md](../docs/extensions.md) has what they may do.
 
 dockview's own keyboard docking, compass and layout history are paid features; the app does not use them.
+
+## The look
+
+One ground, and sheets on it. To change a page and keep that:
+
+- **Every value is a token** (`web/src/theme/tokens.json`), because a theme may change it: never a colour, a
+  face or a shadow by hand. `npm run tokens` writes the CSS from it, and `scripts/themes.py` the built-in themes.
+- **Two faces.** Inter is for words and for numbers, which stand in columns of equal width. JetBrains Mono is
+  for code alone: a path, a branch, an id, a command (`mono-code`). Both come with the app, cut to what it
+  needs by `scripts/fonts.py`, so it looks the same on every system. D-DIN Condensed names the models.
+- **Space before lines.** Sheets stand apart on the ground, and a part starts with its title. A line is for the
+  rows of one list, and for a head that something scrolls under.
+- **What is on is a tile with a ring of one pixel**: `tile-on` on a sheet, `tile-raised` on the ground and in the
+  groove of a bank, `tab-shown` for the tabs of a page. Never a coloured edge. In a row of choices the tile
+  glides to the next one (`components/ui/glide.tsx`).
+- **Colour says a state**, with its word beside it. **Light says that something runs**: the halo of its lamp
+  (`lamp-live`), what passes along its stage (`bar-live`). Nothing else moves by itself. Glass is for what a machine
+  says: a terminal, a session, a command before it runs.
+- **The keyboard's ring is on every element by itself** (`index.css`). A list that would cut it off draws it inside
+  (`-outline-offset-2`); `outline-none` never stands alone.
+- **One primary key in a region**. The others are plain, or ghosts.
+- **Motion has three times**: `motion-fast` under the hand, `motion-base` for what opens (`opens`, from where it was
+  asked for), `motion-slow` for what crosses the page. Where less motion is asked for they are none, in an
+  extension's page too.
+
+An extension's page gets all of it from the kit (`internal/extensions/kit/forge-kit.css`), whose tokens are the same
+file's. `~kit/gallery.js` shows its parts, as `#/gallery` shows the app's.
 
 ## Development
 
