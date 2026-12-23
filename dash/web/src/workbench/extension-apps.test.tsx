@@ -121,14 +121,19 @@ describe('an extension that is an app of its own', () => {
   it('keeps its page’s name and icon while it is off, and one that nothing knows is named in words', () => {
     registry.setLayouts([]) // the list has been read
     const m = renderShell('#/extensions/design/canvas')
-    const tab = () => within(screen.getByRole('tablist')).getByRole('tab')
+    // Its page has tabs once it holds another panel beside its own.
+    const tab = (id: string) => {
+      act(() => void m.api.addPanel({ id: 'findings', component: 'findings', title: 'Findings', position: { referencePanel: id } }))
+      return within(screen.getByRole('tablist')).getAllByRole('tab')[0]
+    }
     act(() => syncPanels([extension({ state: 'off' }, { ...MANIFEST, panels: [{ ...MANIFEST.panels![0], icon: 'palette' }] })]))
-    expect(tab().textContent).toBe('Canvas')
-    expect(tab().querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('kit:palette')
-    expect(m.api.getPanel('ext.design.canvas')?.title).toBe('Canvas')
+    const known = tab('ext.design.canvas')
+    expect(known.textContent).toBe('Canvas')
+    expect(known.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('kit:palette')
     act(() => m.store.go('#/extensions/other/kit-gallery'))
-    expect(tab().textContent).toBe('Kit gallery')
-    expect(m.api.getPanel('ext.other.kit-gallery')?.title).toBe('Kit gallery')
+    const unknown = tab('ext.other.kit-gallery')
+    expect(unknown.textContent).toBe('Kit gallery')
+    expect(unknown.querySelector('[data-icon]')?.getAttribute('data-icon')).toBe('blocks')
   })
 
   it('opens at its bare address, also one that came before the extensions’ list', () => {
