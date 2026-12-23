@@ -76,9 +76,13 @@ export class Finder {
   kind(kind) {
     return this.once(`kind ${kind}`, () => [...this.manifests].filter(([, said]) => said.kind === kind).map(([path, said]) => [dirOf(path), said, path]))
   }
+  // standing are the manifests of a kind by the folder they stand in.
+  standing(kind) {
+    return this.once(`standing ${kind}`, () => new Map(this.kind(kind).map((one) => [one[0], one])))
+  }
   // above is the nearest manifest of a kind that stands in a file's folder or over it.
   above(kind, path) {
-    const all = this.once(`above ${kind}`, () => new Map(this.kind(kind).map((one) => [one[0], one])))
+    const all = this.standing(kind)
     let folder = dirOf(path)
     while (folder && !all.has(folder)) folder = dirOf(folder)
     return all.get(folder) ?? null
@@ -138,7 +142,8 @@ export class Finder {
     // An import may say .js where the file is .ts.
     const bare = path.replace(/\.([mc]?)jsx?$/, '')
     if (bare !== path) for (const end of ['.ts', '.tsx', '.mts', '.cts']) if (this.paths.has(bare + end)) return bare + end
-    for (const end of ends) if (this.paths.has(`${path}/index${end}`)) return `${path}/index${end}`
+    const index = path ? `${path}/index` : 'index'
+    for (const end of ends) if (this.paths.has(index + end)) return index + end
     return null
   }
 
@@ -381,7 +386,10 @@ const WAYS = {
       // The types SvelteKit writes for each page.
       if (/^\.\/\$types(\.\w+)?$/.test(spec)) return NOTHING
       const path = join(dirOf(from), spec)
-      const found = look(path) ?? (path !== null && look(sourceOf(path)))
+      let found = look(path) ?? (path !== null && look(sourceOf(path)))
+      // A folder with a manifest of its own is entered where that says, as by require('..') in the tests of a package.
+      const own = this.standing('npm').get(path)
+      if (own?.[1].entry && (!found || dirOf(found) === path)) found = this.member(own) || found
       return found ? to(found) : path !== null && this.folders.has(path) ? to(path) : missing(path, spec)
     }
     const pack = this.above('npm', from)

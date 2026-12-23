@@ -25,6 +25,14 @@ describe('JavaScript and TypeScript', () => {
     expect(outsideOf(state)).toEqual(['npm:react-dom'])
     expect(lostIn(state)).toEqual(['src/main.ts:5 ./gone'])
   })
+  it('enters a folder by dots alone, that of the whole project too, and by its manifest where it has one', () => {
+    const shop = { 'lib/app.js': '', 'test/app.js': "const app = require('..')\n", 'examples/one/run.js': "const app = require('../../')\n", 'try.js': "import app from '.'\n" }
+    expect(linksIn(readProject({ ...shop, 'index.js': "module.exports = require('./lib/app')\n" }))).toEqual(['examples/one/run.js -> index.js', 'index.js -> lib/app.js', 'test/app.js -> index.js', 'try.js -> index.js'])
+    expect(linksIn(readProject({ ...shop, 'package.json': '{ "name": "shop", "main": "./lib/app" }' }))).toEqual(['examples/one/run.js -> lib/app.js', 'test/app.js -> lib/app.js', 'try.js -> lib/app.js'])
+    // Of a folder with both, the manifest says it; one that names nothing leaves it to the index.
+    const parts = { 'a/index.js': '', 'a/src/a.js': '', 'a/package.json': '{ "main": "src/a.js" }', 'b/index.js': '', 'b/src/index.js': '', 'b/package.json': '{ "type": "module" }', 'main.js': "import './a'\nimport './b/'\n" }
+    expect(linksIn(readProject(parts))).toEqual(['main.js -> a/src/a.js', 'main.js -> b/index.js'])
+  })
   it('follows the paths of tsconfig, also those of the one it extends', () => {
     const state = readProject({
       'web/tsconfig.json': `{ "extends": "../tsconfig.base.json" }`,
