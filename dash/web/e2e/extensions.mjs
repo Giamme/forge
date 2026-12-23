@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf } from './asks.mjs'
+import { pageOf, until } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -302,6 +302,12 @@ try {
     const bad = Object.entries(again).filter(wrong)
     if (again.hello !== 'open' || bad.length) fail(`after popping out: the hello ${again.hello}, ${bad.map((one) => one.join(': ')).join('; ')}`)
     else step(`popped out, connected again, and each of its ${Object.keys(again).length} tries came out as before`)
+    const heard = await until(async () => {
+      await window2.keyboard.press('j')
+      return innerFrame.evaluate(() => window.heard.includes('j'))
+    })
+    if (!heard) fail(`popped out, the panel does not get what is typed: ${await window2.evaluate(() => document.activeElement?.outerHTML.slice(0, 120))} has the keyboard`)
+    else step('what is typed in a window of its own goes into the panel, with no click in it first')
     if (popups.length > 1) fail(`more windows opened than its own: ${popups.map((one) => one.url()).join(', ')}`)
   }
 
