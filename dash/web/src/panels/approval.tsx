@@ -162,7 +162,7 @@ function Foot({ children, title, note, line }: { children: React.ReactNode; titl
         <div className="text-[13px] font-semibold text-ink-strong">{title}</div>
         {note && <div className="mt-0.5 text-[12px] text-muted-foreground">{note}</div>}
         {line && (
-          <div className="truncate mono-code text-muted-foreground" title={line}>
+          <div className="line-clamp-2 mono-code wrap-anywhere text-muted-foreground" title={line}>
             {line}
           </div>
         )}
