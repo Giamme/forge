@@ -8,18 +8,6 @@ const PATIENCE = 1000 // ms
 const FEATURES = ['shader-f16', 'subgroups', 'subgroup-size-control', 'chromium-experimental-subgroup-matrix', 'atomic-vec2u-min-max', 'timestamp-query', 'texture-formats-tier1', 'texture-formats-tier2']
 const LIMITS = ['maxBufferSize', 'maxStorageBufferBindingSize', 'maxStorageBuffersPerShaderStage', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxComputeWorkgroupSizeX']
 
-const from = performance.now()
-export function note(card, what) {
-  const all = globalThis[Symbol.for('@huggingface/webgpu/device-memory/v1')]?.get(card?.device)
-  const mb = (n) => Math.round(n / 1e6)
-  const times = card?.portions?.times?.splice(0) ?? []
-  const longest = times.toSorted((a, b) => b[0] - a[0]).slice(0, 4).map(([ms, many, name]) => `${Math.round(ms)} ms (${many}, ${name})`).join('; ')
-  const total = times.reduce((ms, [one]) => ms + one, 0)
-  const told = times.length ? ` | ${times.length} portions, ${(total / 1000).toFixed(1)} s, over 100 ms: ${times.filter(([ms]) => ms > 100).length}, over 500 ms: ${times.filter(([ms]) => ms > 500).length}, longest ${longest}` : ''
-  console.error(`PROBE ${((performance.now() - from) / 1000).toFixed(1)} ${what}${all ? ` | live ${mb(all.liveBytes)} MB, peak ${mb(all.peakBytes)} MB` : ''}${told}`)
-  if (all) all.peakBytes = all.liveBytes
-}
-
 export class Card {
   static async open(gpu = navigator.gpu) {
     const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' })
@@ -36,11 +24,10 @@ export class Card {
     this.tell = () => {} // hears how much is done of what takes the card long, from 0 to 1
     this.portions = new Portions(device, { clock, tell: (share) => this.tell(share) })
     this.ended = device.lost.then(({ reason, message }) => {
-      note(this, `LOST reason=${reason} message=${message}`)
       if (reason !== 'destroyed') this.gone = message || 'It is lost.'
     })
     device.addEventListener('uncapturederror', ({ error }) => {
-      note(this, `UNCAPTURED ${error.constructor.name} ${error.message}`)
+      console.error('The graphics card, for Imagine:', error.message)
       if (error instanceof GPUOutOfMemoryError) this.full = true
     })
   }

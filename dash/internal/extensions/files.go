@@ -191,7 +191,11 @@ func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 		return nil, callError(KindPermission, "the app is read-only: %s changes nothing", method)
 	}
 	if p.Folder == Everywhere {
-		return m.kindFiles(e, method, c, p)
+		out, err := m.kindFiles(e, method, c, p)
+		if err == nil && !read {
+			m.wroteIn(c.Project)
+		}
+		return out, err
 	}
 	root, err := m.folderOf(e, c.Project, p.Folder, method == "files.write" || method == "files.restore")
 	if err != nil {
@@ -224,8 +228,12 @@ func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	default:
 		return nil, callError(KindUnavailable, "there is no method %s", method)
 	}
-	if err == nil && p.Folder == Own {
-		m.ownChanged(e.Key, p.Path, p.To)
+	if err == nil {
+		if p.Folder == Own {
+			m.ownChanged(e.Key, p.Path, p.To)
+		} else {
+			m.wroteIn(c.Project)
+		}
 	}
 	return out, err
 }
@@ -600,8 +608,12 @@ func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, rea
 	if cerr != nil && cerr.Kind == KindTooLarge && room < most {
 		return nil, ownFull()
 	}
-	if cerr == nil && folder == Own {
-		m.ownChanged(e.Key, name)
+	if cerr == nil {
+		if folder == Own {
+			m.ownChanged(e.Key, name)
+		} else {
+			m.wroteIn(project)
+		}
 	}
 	if cerr != nil && cerr.Kind == KindTooLarge && !e.Manifest.Can(CapLargeFiles) {
 		cerr = cerr.at("/capabilities", "declare the capability large-files to write files of up to 512 MB")
@@ -895,6 +907,7 @@ type folderWatch struct {
 	last    time.Time         // when it was looked at last
 	next    time.Time         // of the whole project: when it is looked at again, at the earliest
 	looking bool              // it is being looked at
+	again   bool              // it is to be looked at once more after that: something may have changed since it began
 }
 
 func watchKey(key, project, folder string) string { return key + "\x00" + project + "\x00" + folder }
@@ -984,7 +997,7 @@ func (w *folderWatch) look() []string {
 		for _, f := range entries {
 			now[f.Path] = strconv.FormatInt(f.Modified, 10) + "/" + strconv.FormatInt(f.Size, 10)
 		}
-		w.next = time.Now().Add(max(projectEvery, projectRest*time.Since(began)))
+		w.next = time.Now().Add(restAfter(time.Since(began)))
 	} else {
 		if w.root == "" {
 			w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
@@ -1005,6 +1018,41 @@ func (w *folderWatch) look() []string {
 	w.seen, w.last = now, time.Now()
 	slices.Sort(paths)
 	return paths[:min(len(paths), 200)]
+}
+
+// restAfter is how long a watched project rests after a look that took that long: so long that looking costs next to
+// nothing, but no longer than somebody waits for a file that another program has just written.
+func restAfter(took time.Duration) time.Duration {
+	return max(projectEvery, min(projectRest*took, max(projectLong, projectLeast*took)))
+}
+
+// lookSoon ends the rest of the watched projects that which names: they are looked at with the next turn.
+func (m *Manager) lookSoon(which func(*folderWatch) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, w := range m.watches {
+		if !which(w) {
+			continue
+		}
+		if w.looking {
+			w.again = true
+		} else if soon := w.last.Add(projectEvery); soon.Before(w.next) {
+			w.next = soon
+		}
+	}
+}
+
+// Heard is told that a page listens to a topic from now on, or again: its extension was opened, or the person came back
+// to the app's window, perhaps from the program that they wrote a file with.
+func (m *Manager) Heard(topic string) {
+	if strings.HasPrefix(topic, FilesTopic+"/") {
+		m.lookSoon(func(w *folderWatch) bool { return w.topic == topic })
+	}
+}
+
+// wroteIn is told that an extension changed a file of a project: what the others show of it is old.
+func (m *Manager) wroteIn(project string) {
+	m.lookSoon(func(w *folderWatch) bool { return w.kinds != nil && w.change.Project == project })
 }
 
 // snapshot is a folder's files, deep, as size and time: 2,000 at most.
@@ -1038,8 +1086,9 @@ func snapshot(root string) map[string]string {
 }
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
-// is on. A whole project is looked at less often, beside the others. One that no page listens to rests: what
-// changes there meanwhile is told with the first look after a page listens again.
+// is on. A whole project is looked at less often, beside the others, and soon where something is likely to have changed
+// (lookSoon). One that no page listens to rests: what changes there meanwhile is told with the first look after a page
+// listens again.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
@@ -1077,7 +1126,10 @@ func (m *Manager) lookAtFolders() {
 			tell := func() {
 				paths := w.look()
 				m.mu.Lock()
-				w.looking = false
+				if w.again {
+					w.next = w.last.Add(projectEvery)
+				}
+				w.looking, w.again = false, false
 				m.mu.Unlock()
 				if len(paths) > 0 {
 					change := w.change

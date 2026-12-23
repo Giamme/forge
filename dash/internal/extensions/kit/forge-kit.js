@@ -602,7 +602,7 @@ forge.models.device = async () => {
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)
   if (!adapter) return { ...none, reason: 'The browser found no graphics card it can use for WebGPU.' }
   const { vendor, architecture, description } = adapter.info ?? {}
-  const { memory } = await forge.models.list().catch(() => ({})) // an extension with no model of its own may not ask
+  const { memory } = await forge.models.list().catch(() => ({})) // the app may be away: the card is there all the same
   return {
     gpu: true,
     wasm: true,

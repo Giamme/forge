@@ -28,7 +28,7 @@ const RUNS = () => [
     goal: 'Dark mode for the site',
     repo: '/src/site',
     repo_root: '/src/site',
-    counts: { MERGED: 1, FAIL: 1 },
+    counts: { MERGED: 2 },
     final_review: 'FAIL',
     updated: now() - 7220, // two hours, also for a page whose clock is a tick behind
   }),
@@ -46,7 +46,7 @@ describe('Runs', () => {
     const ask = within(list).getByRole('option', { name: /Split the billing module/ })
     expect(ask).toHaveTextContent('payments-api')
     expect(ask).toHaveTextContent('Needs input')
-    expect(within(list).getByRole('option', { name: /Dark mode/ })).toHaveTextContent('Review fail')
+    expect(within(list).getByRole('option', { name: /Dark mode/ })).toHaveTextContent('Review failed')
     await userEvent.click(screen.getByRole('button', { name: 'All' }))
     expect(options(list)).toEqual(['work', 'ask', 'web', 'old'])
     expect(m.saved.get('runs.scope')).toBe('all')
@@ -297,12 +297,12 @@ describe('Selected run', () => {
     expect(screen.getByRole('heading', { name: 'Add auth: middleware, token model, login route, and docs' })).toBeInTheDocument()
     const totals = screen.getByLabelText('Run totals')
     expect(within(totals).getByText('tasks').nextElementSibling).toHaveTextContent('2')
-    expect(within(totals).getByText('attempts').nextElementSibling).toHaveTextContent('4')
+    expect(within(totals).getByText('tries').nextElementSibling).toHaveTextContent('4')
     expect(within(totals).getByText('findings').nextElementSibling).toHaveTextContent('3')
     expect(screen.getByText('Kind').parentElement).toHaveTextContent('Plan')
     // Its tasks, each with what it does now, open it at that task.
     const tasks = within(screen.getByRole('region', { name: 'Tasks of this run' })).getAllByRole('button')
-    expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*merged/), expect.stringMatching(/^tests.*Dwarf/)])
+    expect(tasks.map((b) => b.textContent)).toEqual([expect.stringMatching(/^token-model.*Merged/), expect.stringMatching(/^tests.*Thinks/)])
     await userEvent.click(tasks[1])
     expect(openRun).toHaveBeenLastCalledWith('k1', 'tasks', 'tests')
     await userEvent.click(screen.getByRole('button', { name: 'Open' }))

@@ -1,7 +1,7 @@
 // The extensions' kit (#363), as a page gets it at ./~kit/: its elements in the DOM, and its bridge
 // client over a port, with the app's part played by the test. The kit is plain JavaScript served as it
 // is, so it is loaded here from its folder.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 interface Kit {
   forge: Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -73,6 +73,25 @@ describe("the kit's client", () => {
     await vi.waitFor(() => expect(calls).toHaveLength(10))
     answer(calls[9].id, { found: false })
     expect(await Promise.all(all)).toHaveLength(10)
+  })
+
+  it('says what this frame can run a model on, with the memory of the computer', async () => {
+    const adapter = { info: { vendor: 'apple', architecture: 'metal-3', isFallbackAdapter: false }, features: new Set(['shader-f16']), limits: { maxBufferSize: 4096, maxStorageBufferBindingSize: 2048 } }
+    vi.stubGlobal('navigator', { ...navigator, gpu: { requestAdapter: async () => adapter } })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const card = { gpu: true, software: false, name: 'apple metal-3', half: true, buffer: 4096, binding: 2048 }
+    const asks = async (says: (id: number) => void) => {
+      calls.length = 0
+      const device = kit.forge.models.device()
+      await vi.waitFor(() => expect(calls.at(-1)?.method).toBe('models.list'))
+      says(calls.at(-1)!.id)
+      return device
+    }
+    const known = await asks((id) => answer(id, { models: [], memory: 8 }))
+    expect(known).toMatchObject({ ...card, memory: 8 })
+    const unknown = await asks((id) => app.postMessage({ jsonrpc: '2.0', id, error: { code: -32000, message: 'the app is away', data: { kind: 'unavailable' } } }))
+    expect(unknown).toMatchObject(card)
+    expect(unknown).not.toHaveProperty('memory')
   })
 
   it('rejects with the kind of error the app gave', async () => {

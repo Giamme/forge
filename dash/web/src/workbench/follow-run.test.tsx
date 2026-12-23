@@ -256,8 +256,9 @@ describe('a task tile', () => {
       routes: { '/api/runs/k1/executions/tests-dwarf-1/transcript': { execution: 'tests-dwarf-1', role: 'dwarf', state: 'running', attempt: 1, spec: null, harness: null, source: 'log', events: [], truncated: false, warnings: [] } },
     })
     h.send('run:k1', runDetail({ kind: 'plan', tasks: [working] }))
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
-    expect(screen.getByRole('form', { name: 'Steer tests' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
+    expect(screen.getByText('Try 1, at work')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'A word to tests' })).toBeInTheDocument()
     expect(document.querySelector('[data-slot="task-tile"]')).not.toHaveAttribute('data-ended')
     h.send('run:k1', runDetail({ kind: 'plan', tasks: [{ ...working, status: 'MERGED', executions: [execution({ id: 'tests-dwarf-1', attempt: 1 })] }] }))
     expect(document.querySelector('[data-slot="task-tile"]')).toHaveAttribute('data-ended')

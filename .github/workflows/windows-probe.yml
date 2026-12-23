@@ -9,9 +9,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Imagine's own model on a graphics card
+    name: The keyboard in a window of its own on a Mac
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     defaults:
       run:
         shell: bash
@@ -31,24 +31,18 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: 3.x
-      - name: This machine
-        run: |
-          sw_vers; sysctl -n hw.memsize hw.model machdep.cpu.brand_string || true; df -h / | tail -1
-          system_profiler SPDisplaysDataType | head -30 || true
-          sudo safaridriver --enable && echo "Safari's driver is on"
       - name: npm ci
         working-directory: dash/web
         run: npm ci
       - name: Build the page
         working-directory: dash/web
         run: npm run build
-      - name: Build the binary and the window
+      - name: Build the binary
         working-directory: dash
-        run: |
-          go build -trimpath -o bin/forge-dash .
-          cd window && CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w' -o ../bin/forge-dash-window .
-      - name: The probe
-        env:
-          PICTURES: '1'
-          VOICES: 'no'
-        run: node dash/web/e2e/probe-mac/run.mjs "$RUNNER_TEMP/probe" draw 2>&1
+        run: go build -trimpath -o bin/forge-dash .
+      - name: Without a screen, as the pass
+        working-directory: dash/web
+        run: ROUNDS=5 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true
+      - name: On the screen, as a person
+        working-directory: dash/web
+        run: HEADED=1 ROUNDS=4 node e2e/pop-probe.mjs 2>&1 | grep -v "LEAK\|: blocked\|: open$" || true

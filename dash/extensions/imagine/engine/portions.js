@@ -167,7 +167,6 @@ export class Portions {
     this.learns = !portion.costs[0]
     const over = () => {
       const done = this.clock()
-      ;(this.times ??= []).push([done - Math.max(since, this.done), portion.commands.length, `${portion.commands[0].pipeline?.label ?? portion.commands[0].moves} ${portion.commands[0].size ?? ''}${portion.costs[0] ? '' : ' new'}`])
       this.learn(portion, done - Math.max(since, this.done))
       this.done = done
       this.out--

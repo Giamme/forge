@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
-import { drawn, pace, pressOn, tabThrough } from './hands.mjs'
+import { drawn, pace, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const FAR = 'https://example.invalid'
 const PANEL = 'iframe[data-extension=svg][title="SVG Studio"]'
@@ -485,7 +485,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   }
   const key = ((await app('GET', '/api/runs')).body?.runs ?? []).find((one) => resolve(one.path) === resolve(runDir))?.key
   await goTo(`#/runs/${encodeURIComponent(key)}`)
-  await page.getByRole('tab', { name: 'Run', exact: true }).click()
+  await runFacts(page)
   const ofRun = await sectionOf('changed')
   await picture('svg-run-section')
   await pressOn(page, ofRun.inner.getByRole('button', { name: /^heart, changed/ }))
@@ -508,7 +508,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
 
   // Over a task's diff stands a key that leads there, too.
   await goTo(`#/runs/${encodeURIComponent(key)}/changes?task=${encodeURIComponent(task)}`)
-  await page.locator('[data-slot=run-changes]').getByText('truck.svg').first().click()
+  await page.getByRole('navigation', { name: 'Changed files' }).getByText('truck.svg').click()
   await page.getByRole('button', { name: 'Open in SVG Studio', exact: true }).click()
   const ofDiff = await pageOf(page, 'svg', 'SVG Studio', () => window.making?.ways.run.one?.read && window.making.ways.run.one.path)
   const fromDiff = await ofDiff.evaluate(() => ({ path: window.making.now.one?.path, how: window.making.now.one?.how }))

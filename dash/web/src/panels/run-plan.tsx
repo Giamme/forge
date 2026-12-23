@@ -4,7 +4,7 @@
 import { useMemo } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
-import type { RunDetail, Task } from '@/lib/forge'
+import { triesOn, type RunDetail, type Task } from '@/lib/forge'
 import { planColumns, planLinks } from '@/lib/planmap'
 import { taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
@@ -98,7 +98,7 @@ function Block({ task, now, picked, critical, x, y, onPick }: { task: Task; now:
         <span title={task.id} className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink-strong">
           {task.id}
         </span>
-        {task.attempts_total > 1 && <span className="flex-none mono-meta text-[11px] text-muted-foreground">{task.attempts_total} tries</span>}
+        {triesOn(task) > 1 && <span className="flex-none mono-meta text-[11px] text-muted-foreground">{triesOn(task)} tries</span>}
       </span>
       <span className="line-clamp-2 text-[12px] leading-[1.3] text-ink-2">{task.title}</span>
       <span className="mt-auto flex w-full items-center gap-2">

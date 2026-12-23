@@ -332,6 +332,65 @@ func TestAWatchedProjectTellsOfItsKinds(t *testing.T) {
 	}
 }
 
+// A look at a large project takes long, and it rests for longer after that. Who comes back to the app's window, or has an
+// extension write there, does not wait for its end.
+func TestAWatchedProjectThatRestsIsLookedAtWhenSomethingMayHaveChanged(t *testing.T) {
+	changes := make(chan FilesChange, 16)
+	l := newLab(t, nil)
+	l.m.opts.FilesChanged = func(c FilesChange) { changes <- c }
+	e := l.on("drawing", drawing, "index.html")
+	answer, cerr := l.call(e.Key, "files.watch", `{"folder": "."}`)
+	if cerr != nil {
+		t.Fatal(cerr)
+	}
+	topic := answer.Result.(map[string]any)["topic"].(string)
+	rest := func() {
+		l.m.mu.Lock()
+		defer l.m.mu.Unlock()
+		for _, w := range l.m.watches {
+			w.next = time.Now().Add(time.Hour)
+		}
+	}
+	told := func(within time.Duration) string {
+		select {
+		case c := <-changes:
+			return strings.Join(c.Paths, ",")
+		case <-time.After(within):
+			return ""
+		}
+	}
+	rest()
+	put(t, filepath.Join(l.project, "icons", "a.svg"), square)
+	l.m.Heard("runs")
+	if paths := told(3 * WatchEvery); paths != "" {
+		t.Fatalf("told of %s while it rested", paths)
+	}
+	l.m.Heard(topic)
+	if paths := told(10 * time.Second); paths != "icons/a.svg" {
+		t.Fatalf("a page listens again, and was told of %q", paths)
+	}
+	rest()
+	if _, cerr := l.call(e.Key, "files.write", `{"folder": ".", "path": "icons/b.svg", "text": "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"}`); cerr != nil {
+		t.Fatal(cerr)
+	}
+	if paths := told(10 * time.Second); paths != "icons/b.svg" {
+		t.Fatalf("an extension wrote there, and the pages were told of %q", paths)
+	}
+}
+
+func TestALookThatTakesLongerRestsLonger(t *testing.T) {
+	for took, rest := range map[time.Duration]time.Duration{
+		5 * time.Millisecond:   projectEvery,
+		200 * time.Millisecond: 5 * time.Second,
+		time.Second:            10 * time.Second,
+		5 * time.Second:        50 * time.Second,
+	} {
+		if got := restAfter(took); got != rest {
+			t.Errorf("after a look of %v it rests %v, not %v", took, got, rest)
+		}
+	}
+}
+
 func TestAListingGoesOnWithNoGit(t *testing.T) {
 	root := t.TempDir()
 	put(t, filepath.Join(root, "a.svg"), square)

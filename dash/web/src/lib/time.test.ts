@@ -1,6 +1,6 @@
 // Times as the panels say them: short ones to the second or the minute, long ones in days.
 import { describe, expect, it, vi } from 'vitest'
-import { ago, clock, duration, span } from './time'
+import { ago, clock, duration, hourOf, span } from './time'
 
 const HOUR = 3600
 const DAY = 86400
@@ -22,6 +22,15 @@ describe('duration and span', () => {
   it('say that there is none', () => {
     expect([null, undefined, Number.NaN].map((s) => span(s))).toEqual(['—', '—', '—'])
     expect(duration(-3)).toBe('0s')
+  })
+})
+
+describe('clock and hourOf', () => {
+  const at = new Date(2026, 11, 23, 8, 4, 5).getTime() / 1000
+  it('say the hour one way, with the date for another day', () => {
+    expect([hourOf(at), hourOf(at, true)]).toEqual(['08:04', '08:04:05'])
+    expect(clock(at, at * 1000)).toBe('08:04')
+    expect(clock(at, (at + DAY) * 1000)).toMatch(/23.* 08:04$/)
   })
 })
 

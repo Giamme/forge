@@ -6,7 +6,7 @@ import { aboutRun } from '@/lib/extension-pieces'
 import { working, type RunSummary } from '@/lib/forge'
 import type { Verdict } from '@/lib/results'
 import { runTitle, tookOf } from '@/lib/runview'
-import { RUN_STATES, runState, runWaitingWord } from '@/lib/status'
+import { RUN_STATES, runState, runWaitingWord, type RunState } from '@/lib/status'
 import { ago, span, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { RowPieces } from '@/workbench/Pieces'
@@ -38,16 +38,18 @@ export function VerdictCell({ verdict }: { verdict: Verdict | null }) {
   )
 }
 
+const ALERTS: readonly RunState[] = ['needs-you', 'planned', 'failed']
+
 export function StateCell({ run }: { run: RunSummary }) {
   const state = runState(run)
   const waits = runWaitingWord(run)
-  return <span className={cn('block truncate text-[13px]', state === 'needs-you' || state === 'failed' ? 'text-alert-ink' : 'text-ink-2')}>{waits ?? RUN_STATES[state].word}</span>
+  return <span className={cn('block truncate text-[13px]', ALERTS.includes(state) ? 'text-alert-ink' : 'text-ink-2')}>{waits ?? RUN_STATES[state].word}</span>
 }
 
 // TookCell is how long a run took, or has worked so far.
 export function TookCell({ run }: { run: RunSummary }) {
   const live = working(run)
-  const now = useNow(live ? 30_000 : 3_600_000) / 1000
+  const now = useNow(live ? 1000 : 3_600_000) / 1000
   const took = tookOf(run, now)
   return <span className="mono-meta text-muted-foreground">{took === null ? '' : span(took)}</span>
 }

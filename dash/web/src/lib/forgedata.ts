@@ -1,10 +1,13 @@
 // forge's data for the page, kept once for every panel. The run list and each run a panel shows come
 // live over the app's socket (internal/live): a topic's first message is the whole answer and later
-// ones the changes to it, which are applied so that what did not change keeps its identity. What a
+// ones the changes to it, which are applied so that what did not change keeps its identity. A topic one comes back
+// to starts from what it had last, until the app answers, so a page seen before shows at once. What a
 // panel reads on demand (a task, an execution, its checks) goes through one cache, so two panels that
-// ask for the same thing make one request; what was asked while forge's data server was not there yet
-// is asked again once it is. Every answer is checked against its shape (lib/forge.ts): what does not
-// match is listed for the status bar, and a stand-in takes its place, so the panels go on (lib/shape.ts).
+// ask for the same thing make one request, and there is never a second one beside it: a browser has six
+// connections to the app, which a few slow answers, asked for again and again, would hold. What was asked
+// while forge's data server was not there yet is asked again once it is. Every answer is checked against
+// its shape (lib/forge.ts): what does not match is listed for the status bar, and a stand-in takes its
+// place, so the panels go on (lib/shape.ts).
 import { api, RequestError, type AppStatus } from './api'
 import { applyOps, PatchError, share, type Op } from './patch'
 import { OTHER, problemsOf, type Shape } from './shape'
@@ -66,9 +69,10 @@ interface Read {
   raw?: unknown // the answer as it came
   version: unknown // what the answer in live was read for
   reading: unknown // what is being read now
-  ticket: number // the newest request: older answers are dropped
-  asked: number // when that was, epoch ms
-  pending?: Promise<void> // the request for reading, until it ends
+  request?: AbortController // the one on its way
+  again: boolean // somebody came back while it was: read once more after it
+  asked: number // when it was asked, epoch ms
+  pending?: Promise<void> // until it ends, or the one that took its place
   lost: boolean // nobody was there to answer it: read again once somebody is
   more?: ReturnType<typeof setTimeout> // the answer was not whole yet: read again after a moment
   listeners: Set<() => void>
@@ -99,19 +103,22 @@ function isUp(status: unknown): boolean {
 }
 
 export interface ForgeDataOptions {
-  get?: (path: string) => Promise<unknown>
+  get?: (path: string, signal: AbortSignal) => Promise<unknown>
   linger?: number // how long a topic nobody watches is kept, in ms
+  last?: number // of how many topics, once let go, the last answer is kept
   keep?: number // how many answers nobody watches are kept for a panel that comes back
   now?: () => number
 }
 
 export class ForgeData {
   private readonly socket: Socket
-  private readonly get: (path: string) => Promise<unknown>
+  private readonly get: (path: string, signal: AbortSignal) => Promise<unknown>
   private readonly linger: number
+  private readonly most: number
   private readonly keep: number
   private readonly now: () => number
   private streams = new Map<string, Stream>()
+  private last = new Map<string, Live<unknown>>() // what topics nobody watches had last, the newest at the end
   private reads = new Map<string, Read>()
   private found = new Map<string, string[]>()
   private mismatchList: readonly Mismatch[] = []
@@ -122,15 +129,23 @@ export class ForgeData {
 
   constructor(socket: Socket, options: ForgeDataOptions = {}) {
     this.socket = socket
-    this.get = options.get ?? ((path) => api.get<unknown>(path))
+    this.get = options.get ?? ((path, signal) => api.get<unknown>(path, signal))
     this.linger = options.linger ?? 1000
+    this.most = options.last ?? 12
     this.keep = options.keep ?? 64
     this.now = options.now ?? Date.now
   }
 
   // stream is a topic's answer as it stands.
   stream(topic: string): Live<unknown> {
-    return this.streams.get(topic)?.live ?? LOADING
+    return this.streams.get(topic)?.live ?? this.last.get(topic) ?? LOADING
+  }
+
+  // answer is a topic's answer as forge gave it since it is watched, and undefined until it did: what the page had of
+  // it the last time is for a panel to start from, not for one who acts on it.
+  answer(topic: string): Live<unknown> | undefined {
+    const stream = this.streams.get(topic)
+    return stream?.at === undefined ? undefined : stream.live
   }
 
   // updatedAt is when the app last read the topic's data from forge, epoch ms.
@@ -143,8 +158,9 @@ export class ForgeData {
   watch(topic: string, shape: Shape<unknown>, listener: () => void): () => void {
     let stream = this.streams.get(topic)
     if (!stream) {
-      const created: Stream = { shape, live: LOADING, seq: 0, whole: false, asked: -Infinity, listeners: new Set(), stop: () => {} }
+      const created: Stream = { shape, live: this.last.get(topic) ?? LOADING, seq: 0, whole: false, asked: -Infinity, listeners: new Set(), stop: () => {} }
       this.streams.set(topic, created)
+      this.last.delete(topic)
       created.stop = this.socket.subscribe(topic, (data) => this.receive(topic, created, data))
       stream = created
     }
@@ -159,7 +175,17 @@ export class ForgeData {
         this.streams.delete(topic)
         mine.stop()
         this.note(topic, [])
+        this.keepLast(topic, mine.live)
       }, this.linger)
+    }
+  }
+
+  private keepLast(topic: string, live: Live<unknown>) {
+    if (live.value === undefined) return
+    this.last.set(topic, live)
+    for (const oldest of this.last.keys()) {
+      if (this.last.size <= this.most) break
+      this.last.delete(oldest)
     }
   }
 
@@ -246,7 +272,8 @@ export class ForgeData {
 
   // read makes sure the answer for path is the one read for version, or on its way. A panel passes as
   // version what the answer depends on: the task's summary in its live run, say, which keeps its
-  // identity until that task changes. Without a version an answer is read once; force reads it again.
+  // identity until that task changes. Without a version an answer is read once; force reads it again. The
+  // newest takes the place of the one on its way, whose answer is of something that changed since.
   // What it returns settles once that read ended, well or not (at once when there is nothing to read).
   read(path: string, shape: Shape<unknown>, version: unknown = undefined, force = false): Promise<void> {
     this.follow()
@@ -254,57 +281,67 @@ export class ForgeData {
     read.shape = shape
     if (!force && read.reading === version) return read.pending ?? Promise.resolve()
     if (!force && read.reading === NONE && read.version === version) return Promise.resolve()
+    read.request?.abort()
+    const request = new AbortController()
+    read.request = request
     read.reading = version
+    read.again = false
     read.asked = this.now()
-    const ticket = ++read.ticket
     const up = this.up
-    read.pending = this.get(path).then(
-      (answer) => {
-        if (read.ticket !== ticket || this.reads.get(path) !== read) return
-        read.reading = NONE
-        read.version = version
-        read.lost = false
-        clearTimeout(read.more)
-        if (unfinished(answer)) {
-          read.version = NEVER // nobody may look at it by then: a panel that comes later asks again
-          read.more = setTimeout(() => {
-            if (read.listeners.size && read.reading === NONE && this.reads.get(path) === read) void this.read(path, shape, version, true)
-          }, MORE)
-        }
-        const value = share(read.raw, answer)
-        if (value === read.raw && read.live.error === undefined && !read.live.loading) return
-        read.raw = value
-        read.live = this.fit(path, shape, value, read.live.value)
-        this.tell(read.listeners)
-      },
-      (error: unknown) => {
-        if (read.ticket !== ticket || this.reads.get(path) !== read) return
-        read.reading = NONE
-        read.version = version
-        const message =
-          error instanceof RequestError && error.status === 404
-            ? 'not found'
-            : error instanceof Error
-              ? error.message
-              : String(error)
-        read.live = { value: read.live.value, error: message, loading: false }
-        read.lost = nobodyThere(error)
-        this.tell(read.listeners)
-        // It may have come up between the question and this refusal: that was heard already then.
-        if (this.up !== up) this.retry(path, read)
-      },
+    const ended = (take: () => void) => {
+      if (read.request !== request) return read.pending // of the one that took its place
+      read.request = undefined
+      read.reading = NONE
+      read.version = version
+      if (this.reads.get(path) !== read) return
+      take()
+      if (!read.again) return
+      if (read.listeners.size) return this.read(path, shape, version, true)
+      read.version = NEVER // a panel that comes later asks again
+    }
+    read.pending = this.get(path, request.signal).then(
+      (answer) =>
+        ended(() => {
+          read.lost = false
+          clearTimeout(read.more)
+          if (unfinished(answer)) {
+            read.version = NEVER // nobody may look at it by then: a panel that comes later asks again
+            read.more = setTimeout(() => {
+              if (read.listeners.size && read.reading === NONE && this.reads.get(path) === read) void this.read(path, shape, version, true)
+            }, MORE)
+          }
+          const value = share(read.raw, answer)
+          if (value === read.raw && read.live.error === undefined && !read.live.loading) return
+          read.raw = value
+          read.live = this.fit(path, shape, value, read.live.value)
+          this.tell(read.listeners)
+        }),
+      (error: unknown) =>
+        ended(() => {
+          const message =
+            error instanceof RequestError && error.status === 404
+              ? 'not found'
+              : error instanceof Error
+                ? error.message
+                : String(error)
+          read.live = { value: read.live.value, error: message, loading: false }
+          read.lost = nobodyThere(error)
+          this.tell(read.listeners)
+          // It may have come up between the question and this refusal: that was heard already then.
+          if (this.up !== up) this.retry(path, read)
+        }),
     )
     return read.pending
   }
 
   // refresh reads path again, unless it was asked for at since (epoch ms) or later. The answer that it has stays until the
-  // new one is there. See lib/fresh.ts.
+  // new one is there. One that is on its way comes first: where forge takes long, one who comes and goes would else never
+  // see any. See lib/fresh.ts.
   refresh(path: string, since: number) {
     const read = this.reads.get(path)
     if (!read?.shape || read.asked >= since) return
-    const version = read.reading === NONE ? read.version : read.reading
-    if (version === NEVER) return // the next panel that shows it reads it anyway
-    void this.read(path, read.shape, version, true)
+    if (read.reading !== NONE) read.again = true
+    else if (read.version !== NEVER) void this.read(path, read.shape, read.version, true) // else the next panel that shows it does
   }
 
   // follow hears when forge's data server runs. It starts after the app, by seconds on a slow computer, and starts
@@ -329,7 +366,7 @@ export class ForgeData {
   private entry(path: string): Read {
     let read = this.reads.get(path)
     if (!read) {
-      read = { live: LOADING, version: NEVER, reading: NONE, ticket: 0, asked: -Infinity, lost: false, listeners: new Set(), used: ++this.uses }
+      read = { live: LOADING, version: NEVER, reading: NONE, again: false, asked: -Infinity, lost: false, listeners: new Set(), used: ++this.uses }
       this.reads.set(path, read)
     }
     return read
@@ -340,7 +377,8 @@ export class ForgeData {
     const idle = [...this.reads].filter(([, read]) => read.listeners.size === 0)
     if (idle.length <= this.keep) return
     idle.sort((a, b) => a[1].used - b[1].used)
-    for (const [path] of idle.slice(0, idle.length - this.keep)) {
+    for (const [path, read] of idle.slice(0, idle.length - this.keep)) {
+      read.request?.abort()
       this.reads.delete(path)
       this.note(path, [])
     }

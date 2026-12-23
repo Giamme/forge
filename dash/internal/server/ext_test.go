@@ -456,3 +456,16 @@ func TestAnExtensionsOwnFilesAreServedToItAlone(t *testing.T) {
 		t.Fatalf("after it was deleted: %d", status)
 	}
 }
+
+// A page cannot ask how much memory the computer has, which decides how it runs a model: the app says it.
+func TestTheModelsComeWithTheComputersMemory(t *testing.T) {
+	l := newExtLab(t)
+	var list struct {
+		Models []any `json:"models"`
+		Memory int   `json:"memory"`
+	}
+	l.f.json(t, "GET", "/app/extensions/models", nil, 200, &list)
+	if list.Memory < 1 || list.Memory > 1<<14 {
+		t.Fatalf("this computer has %d GB", list.Memory)
+	}
+}

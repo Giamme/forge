@@ -2,7 +2,7 @@
 // draws one picture at a time. It has two halves: one reads the words, the other paints what the first made of them. Both
 // stay on a card that has room for them. On a smaller one they take turns, which costs some seconds for new words.
 import { BLOCK, HALVES, isSmall, MODEL, STEPS, whyNot } from './about.js'
-import { Card, note } from './card.js'
+import { Card } from './card.js'
 import { diffusers } from './diffusers.js'
 import { Preview } from './preview.js'
 
@@ -75,7 +75,6 @@ export class Bonsai {
     this.card ??= await this.open()
     const { card } = this
     card.tell = () => {}
-    note(card, `BEGINS ${width} × ${height}, turns ${turns}, small ${isSmall(await this.bridge.models.device())}`)
     const unread = !this.said.has(words)
     if (turns && unread && !this.halves.words) await this.drop('paints')
     const wanted = [unread && 'words', 'paints'].filter((half) => half && !this.halves[half])
@@ -94,18 +93,14 @@ export class Bonsai {
     if (unread) {
       const reader = await read('words')
       if (!wanted.includes('paints')) tell({ stage: 'words' })
-      note(card, 'words half is there')
       const { prompt_embeds: states } = await reader.encode_prompt(words)
-      await card.idle()
-      note(card, 'words are read')
+      await card.idle() // the library does not wait for it
       if (signal?.aborted) states.destroy() // the card left them in the middle
       else this.keep(words, states)
       if (turns) await this.drop('words')
-      note(card, 'after the words')
       signal?.throwIfAborted()
     }
     const painter = await read('paints')
-    note(card, 'paints half is there')
     let step = 0
     tell({ stage: 'draws', step, steps })
     card.tell = (share) => step < steps && tell({ stage: 'draws', step: step + share, steps })
@@ -123,12 +118,10 @@ export class Bonsai {
       callback_on_step_end: (_, before, __, { latents }) => {
         if (signal?.aborted) return
         step = before + 1
-        note(card, `step ${step}`)
         tell(step === steps ? { stage: 'ends' } : { stage: 'draws', step, steps, picture: preview.after(before, latents) })
       },
     })
     signal?.throwIfAborted()
-    note(card, 'picture is there')
     if (card.full) throw new Error('The graphics card has no memory left.')
     const { data } = images[0].rgba()
     return { data, width: images[0].width, height: images[0].height, model: 'Bonsai Image 4B', turns }
