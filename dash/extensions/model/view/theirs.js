@@ -11,10 +11,11 @@ const STAYS = 9000 // ms that the line and the marks are there
 const HANDS = 4000 // ms after a person last did something in the page in which the view is theirs
 
 export class Theirs {
-  // seen(ask) answers an AI that asked to have something shown: it is.
-  constructor(studio, { seen }) {
+  // seen(ask) answers an AI that asked to have something shown: it is. visible() says whether the page is before the person.
+  constructor(studio, { seen, visible }) {
     this.studio = studio
     this.seen = seen
+    this.visible = visible
     this.told = null // { by, title, path, names, clip }: what was done last
     this.touched = -Infinity
     for (const type of ['pointerdown', 'wheel', 'keydown']) document.addEventListener(type, () => (this.touched = performance.now()), { capture: true, passive: true })
@@ -28,8 +29,12 @@ export class Theirs {
   async take({ project, by, title, path = null, names = [], clip = null, view = null, show = false, ask = null }) {
     const { studio } = this
     if (project !== studio.project?.id || !studio.loaded) return
-    if (ask) this.seen(ask)
+    // Only a page that the person looks at shows what is to be shown, and the tab of a model only that one. Where there is
+    // none, the app offers to open one.
+    const shows = this.visible() && (!studio.tab || studio.tab.path === path)
+    if (ask && shows) this.seen(ask)
     await studio.reload()
+    if (ask && !shows) return
     this.told = { by, title, path, names, clip }
     const here = !!path && studio.doc?.folder === path
     studio.marks = here ? names.filter((name) => find(studio.scene, name)) : (studio.doc?.marks ?? [])
@@ -66,7 +71,7 @@ export class Theirs {
       return
     }
     // On the wall a model that is new or changed is opened, for the person to see how it comes to be.
-    if (path && studio.place === 'wall' && !studio.find && studio.library.model(path)) await studio.open(path)
+    if (path && !studio.tab && studio.place === 'wall' && !studio.find && studio.library.model(path)) await studio.open(path)
   }
 
   done() {

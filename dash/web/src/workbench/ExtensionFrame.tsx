@@ -33,6 +33,18 @@ function useLocation(api: DockviewPanelApi): string {
   )
 }
 
+// useDocumentTitle is what the tab of a document is called, which its page may change; other panels go by their own name.
+function useDocumentTitle({ instances }: ExtensionPanelDef, api: DockviewPanelApi): string | undefined {
+  const listen = useCallback(
+    (changed: () => void) => {
+      const subscription = instances ? api.onDidTitleChange(changed) : undefined
+      return () => subscription?.dispose()
+    },
+    [instances, api],
+  )
+  return useSyncExternalStore(listen, () => (instances ? api.title : undefined))
+}
+
 export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDef; page: string; api: DockviewPanelApi; dock: DockviewApi }) {
   const key = def.extensionKey ?? ''
   const src = usePageAddress(def.host, page)
@@ -139,14 +151,15 @@ export function ExtensionFrame({ def, page, api, dock }: { def: ExtensionPanelDe
     }
   }, [api, frame])
 
-  const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
+  // Who goes from frame to frame hears first which document it is.
+  const names = [useDocumentTitle(def, api), def.title, def.extensionName].filter((name, i, all) => name && all.indexOf(name) === i)
   return (
     <div className="relative h-full">
       <iframe
         ref={frame}
         data-slot="extension-frame"
         data-extension={def.extension}
-        title={title}
+        title={names.join(', ')}
         src={src}
         sandbox={sandboxOf(def.capabilities)}
         allow={allowOf(def.capabilities)}

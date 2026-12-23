@@ -37,6 +37,7 @@ export class Studio {
     this.frame = 0
     this.stage = null // the view, once the page has one
     this.theirs = null // what an AI does meanwhile (theirs.js), once the page has it
+    this.tab = null // what the page is open for alone (tab.js); null in the page that has the wall
     this.ready = null // { name, data }: a file that was made and waits for a press to be saved (files.js)
     this.wanted = null // { why, went, choose }: what did not come in without the folder that it lies in (files.js)
     this.bench = new Bench(() => bridge.worker('./geo/worker.js', { name: 'joins' }))
@@ -56,6 +57,7 @@ export class Studio {
     this.own = false // whether the handles lie along the object's own sides
     this.pane = 'objects' // or materials: what the left pane shows
     this.follows = true // whether the view goes along with an AI
+    this.last = true // whether this is the page of Model that the person came to last
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
     this.coming = null // the path of a 3D file that takes a while to open
     this.tellPicked = soon(() => this.sayPicked(), 200)
@@ -149,7 +151,7 @@ export class Studio {
     this.forget(paths)
     const changed = await library.load()
     if (library !== this.library) return
-    if (this.doc) await this.follow()
+    await (this.doc ? this.follow() : this.tab?.show())
     if (!changed) return
     this.marked = new Set([...this.marked].filter((path) => library.model(path) || library.file(path)))
     this.draw()
@@ -164,7 +166,13 @@ export class Studio {
 
   // ---- places
 
+  // go is how a person gets to a place. The tab of one model has no wall: that is the page's.
   go(place) {
+    if (this.tab && place === 'wall') this.attempt(this.tab.wall)
+    else this.turnTo(place)
+  }
+
+  turnTo(place) {
     if (this.place === place) return
     if (this.place === 'edit') this.leave()
     this.went++
@@ -175,6 +183,7 @@ export class Studio {
 
   // open shows a model, unless the person went somewhere else before it was read.
   async open(path) {
+    if (this.tab && this.tab.path !== path) return this.tab.other(path)
     const went = ++this.went
     const doc = await Doc.open(this.steps, path)
     return went === this.went ? this.enter(doc) : null
@@ -211,8 +220,9 @@ export class Studio {
     if (!(await doc.follow())) {
       if (doc.fixed || !(await this.renamed(doc))) {
         if (doc !== this.doc) return
-        this.go('wall')
-        if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${doc.name} is not there any more`, lamp: 'amber' })
+        this.turnTo('wall')
+        if (this.tab) this.tab.lost()
+        else if (doc !== this.stepping) await this.bridge.ui.toast({ title: `${doc.name} is not there any more`, lamp: 'amber' })
         return
       }
       if (doc === this.doc) this.marked = new Set([doc.folder])
@@ -236,6 +246,7 @@ export class Studio {
       const to = steps.names(doc.folder).find((path) => library.model(path))
       if (!to) continue
       doc.folder = to
+      if (this.tab) this.tab.path = to
       return doc.follow()
     }
     return false
@@ -288,9 +299,10 @@ export class Studio {
   }
 
   // sayPicked writes down what the person has before them, for the AI's tools to work on: the first of many, and how many.
+  // Of several pages the one that they came to last says it.
   sayPicked() {
     const { project, bridge, doc, stage } = this
-    if (!project || !this.loaded) return
+    if (!project || !this.loaded || !this.last) return
     const value = doc
       ? { ...(doc.told ?? { place: 'edit', open: doc.folder }), picked: this.picked.slice(0, SAID), many: this.picked.length, look: this.look, clip: this.clip, time: this.clip ? Math.round(this.time * 1000) / 1000 : null, view: stage?.told ?? null }
       : { place: 'wall', marked: [...this.marked].slice(0, SAID), many: this.marked.size }
@@ -298,6 +310,18 @@ export class Studio {
     if (said === this.told) return
     this.told = said
     bridge.store.set({ key: 'picked', scope: 'project', value }).catch(() => {}) // the panel is closing
+  }
+
+  // came has the person come to this page, and left to another one of Model's, which says from then on what they have
+  // before them.
+  came() {
+    this.last = true
+    this.told = null
+    this.tellPicked()
+  }
+
+  left() {
+    this.last = false
   }
 
   // called is what is picked, in words.
@@ -465,12 +489,13 @@ export class Studio {
   say = (title, description, lamp = 'green') => this.bridge.ui.toast({ title, description, lamp }).catch(() => {})
 
   // back takes the last step back, or does it again: that of the open model, or of any on the wall, where the models that
-  // it was about are marked then. One that got another name has the one before again, and the other way round.
+  // it was about are marked then. One that got another name has the one before again, and the other way round. A tab whose
+  // model is gone has the steps of that one.
   async back(undo = true) {
-    const { doc, markings } = this
+    const { doc, markings, tab } = this
     this.gesture?.cancel()
     this.stepping = doc // the person knows where its file went, if this takes it away
-    const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo']())?.step
+    const step = doc ? await (undo ? doc.undo() : doc.redo()) : (await this.steps[undo ? 'undo' : 'redo'](tab?.own))?.step
     await this.reload()
     this.stepping = null
     // Who marked something else meanwhile keeps that, and of several steps the last one says what is marked.
@@ -483,8 +508,8 @@ export class Studio {
   }
 
   get canBack() {
-    const { doc, steps } = this
-    return { undo: !!(doc ? doc.undoes : steps?.undoes()), redo: !!(doc ? doc.redoes : steps?.redoes()) }
+    const { doc, steps, tab } = this
+    return { undo: !!(doc ? doc.undoes : steps?.undoes(tab?.own)), redo: !!(doc ? doc.redoes : steps?.redoes(tab?.own)) }
   }
 
   // ---- asking

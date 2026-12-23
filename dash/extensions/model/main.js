@@ -26,6 +26,7 @@ import { Stage } from './view/stage.js'
 import { Plays } from './view/plays.js'
 import { Starters } from './view/starters.js'
 import { Studio, YOU } from './view/studio.js'
+import { openTab, Tab } from './view/tab.js'
 import { Theirs } from './view/theirs.js'
 import { Thumbs } from './view/thumbs.js'
 import { Timeline } from './view/timeline.js'
@@ -40,11 +41,12 @@ const kept = { ...(await forge.state.get()).state } // how the page was left
 // ---- the parts of the page
 
 const studio = new Studio(forge, { readOnly: hello.read_only, draw })
+if (hello.document) studio.tab = new Tab(studio, hello.document)
 const stage = new Stage(studio, $('view'))
 stage.scale = hello.theme?.scale || 1
 studio.stage = stage
-const theirs = new Theirs(studio, { seen: (ask) => visible && forge.bus.send({ topic: 'seen', data: { ask } }) })
-let visible = true
+let visible = hello.visible ?? true
+const theirs = new Theirs(studio, { seen: (ask) => forge.bus.send({ topic: 'seen', data: { ask } }), visible: () => visible })
 studio.theirs = theirs
 const sides = [...document.querySelectorAll('fd-pane-key')]
 
@@ -72,7 +74,7 @@ const middleOfView = () => {
 const bar = new Bar(studio, $('bar'), { add: (anchor) => adding.open(anchor), opened: () => adding.opened })
 const outliner = new Outliner(studio, $('objects'), { menu: menuHere })
 const inspector = new Inspector(studio, $('right'), balls, {
-  more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename: () => $('right').querySelector('input.title').select(), ask }).filter((one) => one?.title !== 'Open'))),
+  more: (anchor) => (studio.picked.length || studio.doc.fixed ? menuHere(anchor) : forge.menu(anchor, modelMenu(studio, [studio.library.model(studio.doc.folder)].filter(Boolean), { rename: () => $('right').querySelector('input.title').select(), ask, open: true }))),
   rename: (name) => called(studio.doc.folder, name),
 })
 const materials = new Materials(studio, $('materials'), (look, size) => inspector.looks.ball(look, size))
@@ -106,6 +108,7 @@ const wall = new Wall(studio, $('wall'), thumbs, {
   ask: (words) => studio.attempt(() => send(words)),
   open: (model) => studio.attempt(() => studio.open(model.path)),
   file: (entry) => studio.attempt(() => viewFile(studio, entry.path)),
+  apart: (path) => studio.attempt(() => openTab(studio, path)),
   menu: (point, item) => {
     if (!studio.loaded) return undefined
     if (!item) return forge.menu(point, wallMenu(studio, { fresh: (id) => studio.attempt(() => fresh(id)), markAll }))
@@ -246,8 +249,8 @@ function about() {
 
 const tellChat = () => once('chat', { chat: CHAT, items: about() }, async (of) => answers((await forge.chat.context(of)).running))
 const tell = soon(() => {
-  const { doc } = studio
-  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null }, forge.panel.set)
+  const { doc, tab } = studio
+  once('title', { title: doc ? (doc.title ?? wordsOf(doc.name)) : null, ...(tab && { document: tab.path }) }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = doc ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : studio.loaded && !studio.readOnly ? [{ id: 'new-empty', title: 'New model: empty' }, ...STARTERS.map(({ id, title }) => ({ id: `new-${id}`, title: `New model: ${title.toLowerCase()}` })), { id: 'new-file', title: 'New model from a file' }] : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -298,6 +301,8 @@ const ON_WALL = {
   'Shift F10': () => openMenuOf(document.activeElement, $('wall').firstElementChild),
   '/': () => $('wall').querySelector('fd-search input')?.focus(),
 }
+// The tab of a model that is gone has no wall: nothing is marked or deleted there unseen.
+const WITH_NONE = studio.tab ? EVERYWHERE : ON_WALL
 const IN_MODEL = {
   ...EVERYWHERE,
   'Ctrl Backspace': () => studio.go('wall'),
@@ -314,7 +319,7 @@ document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || busy() || isTyping(event.target)) return undefined
   const keys = chord(event)
   const run = (work) => (event.preventDefault(), studio.attempt(work))
-  if (studio.place !== 'edit') return ON_WALL[keys] ? run(ON_WALL[keys]) : undefined
+  if (studio.place !== 'edit') return WITH_NONE[keys] ? run(WITH_NONE[keys]) : undefined
   if (studio.doc.problem) return EVERYWHERE[keys] || keys === 'Ctrl Backspace' ? run(IN_MODEL[keys]) : undefined
   // While something follows the pointer all keys are for that.
   if (studio.gesture) return press(studio, event) && event.preventDefault()
@@ -390,27 +395,38 @@ forge.on('theme.changed', (theme) => {
   stage.scale = theme?.scale || 1
   if (stage.painter) stage.dress()
   studio.draw()
-  starters.begin()
+  if (!studio.tab) starters.begin()
 })
 
 // ---- which project
+
+const watched = () => Promise.all(['models', '.'].map((folder) => forge.files.watch({ folder })))
+
+async function onWall() {
+  await thumbs.begin()
+  await watched()
+  studio.draw()
+  // The card makes its programs while one still looks at the wall: then the first model opens at once.
+  starters.begin().then(() => stage.warm())
+}
+
+async function inTab() {
+  await watched()
+  await studio.tab.show()
+}
 
 // context is what the page is opened with, by the app, by a piece of our own, or as somebody else wishes: from is then
 // <extension>/<page>, and nothing is made because of it.
 async function begin(project, context = null, from = '') {
   if (project?.id !== studio.project?.id || studio.project === undefined) {
     await studio.start(project ?? null)
-    if (studio.loaded) {
-      await thumbs.begin()
-      await Promise.all(['models', '.'].map((folder) => forge.files.watch({ folder })))
-      studio.draw()
-      // The card makes its programs while one still looks at the wall: then the first model opens at once.
-      starters.begin().then(() => stage.warm())
-    }
+    if (studio.loaded) await (studio.tab ? inTab() : onWall())
   }
   if (!studio.loaded || !context) return
-  const { file, run, model, make } = context
-  if (file || run || model) {
+  if (studio.tab) return void studio.show(context)
+  const { file, run, model, make, wall } = context
+  if (wall) studio.go('wall')
+  else if (file || run || model) {
     const doc = await (file ? openFile(context) : run ? openRun(studio, run, model) : studio.open(model))
     if (doc) studio.show(context)
   } else if (make && !from.includes('/')) await fresh(make)
@@ -427,9 +443,23 @@ function openFile({ file, run }) {
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context, from }) => studio.attempt(async () => begin(await forge.project.get(), context, from)))
 forge.on('files.changed', ({ folder, paths = [] }) => studio.attempt(() => studio.reload(folder === '.' ? paths : paths.map((path) => `${folder}/${path}`))))
-forge.on('bus.message', ({ topic, data }) => topic === 'done' && studio.attempt(() => theirs.take(data)))
+forge.on('bus.message', ({ topic, data }) => {
+  if (topic === 'came') studio.left()
+  if (topic === 'done') studio.attempt(() => theirs.take(data))
+})
 forge.on('chat.changed', ({ chat, running, project }) => chat === CHAT && project === studio.project?.root && answers(running))
-forge.on('visible.changed', (now) => void ({ visible } = now))
+// The tools of an AI work on what is open in the page that the person came to last: there may be one for each model.
+const came = () => {
+  studio.came()
+  forge.bus.send({ topic: 'came' }).catch(() => {}) // the panel is closing
+}
+window.addEventListener('focus', came)
+forge.on('visible.changed', (now) => {
+  ;({ visible } = now)
+  if (visible) came()
+})
+if (visible) came()
+else studio.left()
 forge.on('store.changed', ({ key }) => key === 'steps' && studio.loaded && studio.steps.load().then(() => studio.draw(), () => {}))
 studio.draw()
 await studio.attempt(async () => begin(await forge.project.get(), hello.context, hello.from))

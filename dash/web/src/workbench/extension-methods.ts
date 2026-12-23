@@ -108,6 +108,7 @@ export interface HelloParams {
   settings: Record<string, unknown>
   capabilities: readonly string[]
   read_only: boolean
+  visible?: boolean
   keys: Chord[]
   document?: string
   context?: unknown
@@ -162,6 +163,7 @@ export function helloParams(env: FrameEnv, nonce?: string): HelloParams {
     // What ui.open or a piece opened the panel with, while it was closed.
     Object.assign(hello, contextOf(env.key, (env.api && frameName(env.api.id)) ?? env.panel))
   }
+  if (env.api) hello.visible = env.api.isVisible
   const document = env.document?.()
   if (document) hello.document = document
   if (permissions.runs) {

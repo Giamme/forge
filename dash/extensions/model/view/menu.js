@@ -6,6 +6,7 @@ import { VIEWS } from './eye.js'
 import { command, lined, moveBy, spread } from './commands.js'
 import * as files from './files.js'
 import { openFilming } from './filming.js'
+import { openTab } from './tab.js'
 import { viewFile } from './viewed.js'
 
 // The app draws its menus with its own icons: the page's own ones have one there that means about the same.
@@ -113,23 +114,30 @@ export const exportMenu = (studio) => [
   { title: 'Copy it as JSON', icon: 'code', run: run(studio, () => studio.bridge.ui.copy({ text: studio.doc.text })) },
 ]
 
-// modelMenu is for models on the wall.
-export function modelMenu(studio, models, { rename, ask }) {
+// inTab offers a model or a file a tab of its own, unless this is it.
+const inTab = (studio, { path }, keys) => (studio.tab?.path === path ? [] : [{ title: 'Open in a new tab', icon: 'app-window', keys, run: run(studio, () => openTab(studio, path)) }])
+
+// modelMenu is for models on the wall, or with open for the one that is: there the keys of the wall are for what is picked.
+export function modelMenu(studio, models, { rename, ask, open = false }) {
   const one = models.length === 1 ? models[0] : null
   const { readOnly } = studio
-  return [
-    ...(one ? [{ title: readOnly ? 'Look at it' : 'Open', icon: 'box', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }, null] : []),
-    { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: 'Ctrl D', disabled: readOnly, run: run(studio, () => files.copyModels(studio, models)) },
+  const wall = (keys) => (open ? undefined : keys)
+  return tidy([
+    ...(one && !open ? [{ title: readOnly ? 'Look at it' : 'Open', icon: 'box', keys: 'Enter', run: run(studio, () => studio.open(one.path)) }] : []),
+    ...(one ? inTab(studio, one, wall('Ctrl Enter')) : []),
+    null,
+    { title: one ? 'Make a copy' : 'Make copies', icon: 'copy-plus', keys: wall('Ctrl D'), disabled: readOnly, run: run(studio, () => files.copyModels(studio, models)) },
     ...(one ? [{ title: 'Rename', icon: 'pencil', keys: 'F2', disabled: readOnly, run: rename }] : []),
     { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: models.map((model) => model.path).join('\n') })) },
     { title: `Ask your AI to change ${one ? 'it' : 'them'}`, icon: 'sparkles', disabled: readOnly, run: ask },
     null,
-    { title: 'Delete', icon: 'trash', keys: 'Del', danger: true, disabled: readOnly, run: run(studio, () => files.removeModels(studio, models)) },
-  ]
+    { title: 'Delete', icon: 'trash', keys: wall('Del'), danger: true, disabled: readOnly, run: run(studio, () => files.removeModels(studio, models)) },
+  ])
 }
 
 export const fileMenu = (studio, file) => [
   { title: 'Look at it', icon: 'eye', keys: 'Enter', run: run(studio, () => viewFile(studio, file.path)) },
+  ...inTab(studio, file, 'Ctrl Enter'),
   { title: 'Make a model of it', icon: 'box', disabled: studio.readOnly, run: run(studio, () => files.modelOf(studio, file.path)) },
   { title: 'Copy where it is', icon: 'link', run: run(studio, () => studio.bridge.ui.copy({ text: file.path })) },
 ]

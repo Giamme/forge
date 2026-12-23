@@ -961,7 +961,78 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
   else step('Ctrl K begins a new model from another page of the app, and the next key adds something to it')
 }
 
-const PARTS = { byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp }
+// inTabs has several of the project's models open at once, each in a tab of the page with its name: from the wall with the
+// middle button, with Ctrl Enter and from the menu. Each stays with its model, over a reload of the app too, and one that
+// was closed comes back with Undo.
+async function inTabs({ page, step, fail, picture, at, write, read, frame, studio, wall, card, keys, project, goTo }) {
+  const row = page.locator('[data-slot=page-tabs]')
+  const tabs = async () => (await row.getByRole('tab').evaluateAll((all) => all.map((one) => `${one.textContent.trim()}${one.getAttribute('aria-selected') === 'true' ? '*' : ''}`))).join()
+  const shows = async (wanted) => (await until(async () => (await row.count()) && (await tabs()) === wanted, 15)) || `${wanted}, not ${await tabs()}`
+  const its = (title) => pageOf(page, 'model', `${title}, Model`, () => !!window.model?.studio.doc)
+  const open = (of) => of.evaluate(() => window.model.studio.doc?.folder)
+
+  const tab = (name) => row.getByRole('tab', { name, exact: true })
+  const said = []
+  const check = (what, is, wanted) => is === wanted || said.push(`${what}: ${is}, not ${wanted}`)
+
+  await pressOn(page, card('Crane'), 1, null, 'middle')
+  let crane = await its('Crane')
+  check('the middle button', await shows('Model,Crane*'), true)
+  await tab('Model').click()
+  await card('Buoy').focus()
+  await keys('Control+Enter')
+  await its('Buoy')
+  check('Ctrl Enter', await shows('Model,Crane,Buoy*'), true)
+  await tab('Model').click()
+  await pressOn(page, wall.locator('[data-path="assets/crate.obj"]'), 1, null, 'right')
+  await pressOn(page, page.getByRole('menuitem', { name: /^Open in a new tab/ }))
+  const crate = await its('crate.obj')
+  check('the menu', await shows('Model,Crane,Buoy,crate.obj*'), true)
+  check('the file', await crate.evaluate(() => window.model.studio.doc.path), 'assets/crate.obj')
+  await drawn(crate)
+  await picture('model-tabs')
+
+  // Two beside each other.
+  await tab('Crane').click()
+  await tab('Crane').click({ modifiers: ['ControlOrMeta'] })
+  await drawn(crane)
+  await page.locator('.dv-tab', { hasText: 'Crane' }).hover()
+  await page.waitForTimeout(500)
+  await picture('model-tabs-beside')
+  await page.getByRole('button', { name: 'Reset', exact: true }).click()
+  check('Reset', await shows('Model,Buoy,crate.obj*,Crane'), true)
+
+  // One gets another name in its own page.
+  await tab('Crane').click()
+  crane = await its('Crane')
+  await crane.locator('#right input.title').fill('Harbour crane')
+  await keys('Enter')
+  check('another name', await shows('Model,Buoy,crate.obj,Harbour crane*'), true)
+  check('its file', existsSync(at('models/harbour-crane/scene.json')), true)
+
+  // They are there again when the app's page loads anew, each loading once it shows.
+  await page.reload()
+  await its('Harbour crane')
+  check('after a reload', await shows('Model,Buoy,crate.obj,Harbour crane*'), true)
+  check('pages loaded', await page.locator('iframe[data-extension=model]').count(), 2)
+  await tab('Buoy').click()
+  const buoy = await its('Buoy')
+  check('the one that waited', await open(buoy), 'models/buoy')
+
+  // Closed, and had again.
+  await pressOn(page, tab('Buoy'), 1, null, 'middle')
+  check('closed', await shows('Model,crate.obj,Harbour crane*'), true)
+  await page.locator('[data-slot=toast]', { hasText: 'Closed Buoy' }).getByRole('button', { name: 'Undo', exact: true }).click()
+  await its('Buoy')
+  check('and back', await shows('Model,Buoy*,crate.obj,Harbour crane'), true)
+  await keys('Control+Backspace')
+  check('to the wall', await shows('Model*,Buoy,crate.obj,Harbour crane'), true)
+  await page.waitForTimeout(800)
+  await picture('model-tabs-wall')
+  return fail(`${said.join('; ')} ${await tabs()}`)
+}
+
+const PARTS = { inTabs, byKeys, byHand, fromWords, fromTerminal, thatMoves, fromOutside, aFile, thatDoesNotRead, besideThePage, inPieces, looks, inTheApp }
 
 // ---- at the end of the pass, when the app was started anew
 
