@@ -125,7 +125,8 @@ one needs to change it, in `web/src/workbench`.
 - **Who has the keys** is part of every change. What a key opens has them, what closes gives them back, both
   there and then (`lib/dialog-keys.ts`; Base UI waits for a drawn frame, and what one types meanwhile is lost).
   An element that goes away or moves in the page loses them without a word: `panel-focus.ts` and
-  `lib/keys-home.ts` see to that. A dialog that the palette opens has no `autoFocus`.
+  `lib/keys-home.ts` see to that. A dialog that the palette opens has no `autoFocus`. A terminal is there a
+  moment after its key: what one types until then waits for it (`type-ahead.ts`).
 - **What waits for the person** (`lib/waiting.ts`) is read from the runs and the terminals; a note gives it only
   its words. So it is gone once it is done, and there with its kind switched off too. The bell lists it, and
   `go-to-need.ts` leads to it.

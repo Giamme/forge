@@ -7,13 +7,14 @@ import { showTerminal, type TerminalInfo } from '@/lib/terminals'
 import { fromHere } from './from-here'
 import { keysFree } from './panel-focus'
 import type { WorkbenchStore } from './store'
-import { startTerminal, type TerminalLaunch } from './tiles'
+import type { TerminalLaunch } from './tiles'
+import { startToType } from './type-ahead'
 
 export async function terminalFor(store: WorkbenchStore, launch: TerminalLaunch) {
   const way = fromHere(store)
   const free = keysFree()
   await starting(async () => {
-    const info = await startTerminal(launch)
+    const info = await startToType(launch)
     way.go(() => {
       store.openPanel('terminals')
       showTerminal(info.id, free())
@@ -26,7 +27,7 @@ export async function terminalFor(store: WorkbenchStore, launch: TerminalLaunch)
 export async function tileFor(store: WorkbenchStore, launch: TerminalLaunch) {
   const way = fromHere(store)
   await starting(async () => {
-    const info = await startTerminal(launch)
+    const info = await startToType(launch)
     way.go(() => store.openInTerminals(info), `${info.title} is open in Terminals`)
   })
 }

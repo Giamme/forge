@@ -435,11 +435,11 @@ has finished its turn, or it asks you something. **Rename** in the menu gives th
 
 A new terminal (**+** in the sidebar) takes half of the largest tile, or of the one in focus when that is as
 large, while both halves stay at least 320 by 160 pixels, and opens as a tab after that. **Split right** and
-**Split down** halve the tile they are on. Alt+Shift and an arrow moves the keys to the next tile. Closing a
-tile takes the terminal off the view and leaves it running; **End the terminal** in a tile's menu ends it, and
-asks first while something runs in it. A tile whose terminal ended, or is gone after the app restarted, offers
-**Start again** as it was started; where several are gone, one key starts them all in their places. At most
-sixteen terminals are open at once.
+**Split down** halve the tile they are on. What you type while a terminal opens waits for it, and goes into it.
+Alt+Shift and an arrow moves the keys to the next tile. Closing a tile takes the terminal off the view and
+leaves it running; **End the terminal** in a tile's menu ends it, and asks first while something runs in it. A
+tile whose terminal ended, or is gone after the app restarted, offers **Start again** as it was started; where
+several are gone, one key starts them all in their places. At most sixteen terminals are open at once.
 
 The area's tabs are views: **Scratch**, and the ones you make, rename, duplicate or delete. Each view
 keeps its own tiles at its own address (`#/terminals/<view>`). **Tiles** lays a view's terminals out at

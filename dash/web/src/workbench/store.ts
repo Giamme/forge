@@ -102,6 +102,7 @@ import {
   type TerminalLaunch,
   type Tile,
 } from './tiles'
+import { startToType } from './type-ahead'
 import {
   copyName,
   freeName,
@@ -2115,7 +2116,8 @@ export class WorkbenchStore {
   // startTile starts a terminal and shows it as a tile of this page: as openTile does, or in a tile's
   // place (Start again). When the user went elsewhere while it started, it waits for this page. It answers the tile.
   async startTile(launch: TerminalLaunch, { size, replace, quiet, ...place }: StartOptions = {}, page = this.key): Promise<string> {
-    const info = await startTerminal(launch, size ?? this.sizeOfNew(place))
+    const start = quiet ? startTerminal : startToType
+    const info = await start(launch, size ?? this.sizeOfNew(place))
     const open = () => void (replace ? this.replaceTile(replace, info, launch, quiet) : this.openTile(info, { ...place, launch }))
     if (this.key === page) {
       noteOpened(info)
