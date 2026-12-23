@@ -178,7 +178,7 @@ func Granted(e Extension, permission string) bool {
 	case "hosts":
 		return len(p.Hosts) > 0
 	case "folders":
-		return len(p.Folders) > 0 || p.Files != nil
+		return len(p.Folders) > 0 || p.Files != nil || e.Manifest.Can(CapOwnFiles)
 	case "local":
 		return len(e.Manifest.Local) > 0
 	case "secrets":
@@ -197,7 +197,7 @@ var grants = map[string][2]string{
 	"hosts":    {"/permissions/hosts", "list the hosts it reaches in permissions.hosts"},
 	"local":    {"/local", "name the program in the manifest's local, with its port, its probe and its calls"},
 	"secrets":  {"/secrets", "declare the secret in the manifest's secrets, with its header and where it goes"},
-	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files"},
+	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files; for files of its own, declare the capability own-files"},
 }
 
 // Live is the extension with key while it is on.
@@ -533,7 +533,7 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	if merr != nil {
 		return nil, callError(KindInvalid, "%v", merr)
 	}
-	if used := folderSize(m.dataDir(e)) - int64(len(kept)) + int64(len(data)); used > int64(Bridge.Limits.Storage) {
+	if used := m.storeSize(e) - int64(len(kept)) + int64(len(data)); used > int64(Bridge.Limits.Storage) {
 		return nil, callError(KindTooLarge, "the extension's storage is 5 MB at most: remove something first")
 	}
 	if err := file.Replace(data); err != nil {
@@ -545,19 +545,23 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	return map[string]any{}, nil
 }
 
-// folderSize is the size of the files in dir, its folders' too. A broken one that was moved aside is the
-// user's to mend, not the extension's to remove.
-func folderSize(dir string) int64 {
-	var total int64
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() && !strings.Contains(d.Name(), ".broken-") {
-			if info, err := d.Info(); err == nil {
-				total += info.Size()
+// storeSize is what the extension's store takes, for every project together. The rest of its data folder is not of
+// the store: its trash, its agents' skills and its own files have limits of their own. A broken store that was moved
+// aside is the user's to mend, not the extension's to remove.
+func (m *Manager) storeSize(e Extension) int64 {
+	var size int64
+	add := func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() && !strings.Contains(entry.Name(), ".broken-") {
+			if info, err := entry.Info(); err == nil {
+				size += info.Size()
 			}
 		}
 		return nil
-	})
-	return total
+	}
+	for _, kept := range []string{"projects", "store.json"} {
+		_ = filepath.WalkDir(filepath.Join(m.dataDir(e), kept), add)
+	}
+	return size
 }
 
 // ---- settings
