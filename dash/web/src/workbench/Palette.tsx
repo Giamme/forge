@@ -28,7 +28,7 @@ import { usePanelFaces } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { useProjectNow, useProjects } from '@/lib/projects'
 import { runTitle } from '@/lib/runview'
-import { runState } from '@/lib/status'
+import { runState, statusesOf } from '@/lib/status'
 import { useCatalogue } from '@/lib/skills'
 import { showTerminal, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
@@ -262,7 +262,7 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
   // What the extensions offer for what is picked: the keys and entries of the run's header, of the task and of the
   // project's row.
   const about = list?.find((r) => r.key === picked.run)
-  const task = about?.task_statuses.find((t) => t.id === picked.task)
+  const task = about && statusesOf(about).find((t) => t.id === picked.task)
   const ofRun = usePlaced('run.header', about ? aboutRun(about) : null)
   const ofTask = usePlaced('task.actions', about && task ? aboutTask(repoOf(about) ?? '', about.key, task) : null)
   const ofProject = usePlaced('project.row', root ? aboutProject(root) : null)

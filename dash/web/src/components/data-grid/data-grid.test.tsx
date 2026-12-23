@@ -35,13 +35,17 @@ interface GridProps {
   data?: Item[]
   own?: GridColumn<Item>[]
   groups?: GridGroups<Item>
+  opened?: (row: Item) => boolean
   onActivate?: (row: Item) => void
   onTick?: (row: Item) => void
   virtualizeOver?: number
 }
 
-function Grid({ data = ITEMS, own = columns, groups, onActivate, onTick, virtualizeOver }: GridProps) {
-  const table = useDataGrid({ id: 'things', columns: own, data, getRowId: (row) => row.id, getSubRows: (row) => row.children })
+const rowId = (row: Item) => row.id
+const subRows = (row: Item) => row.children
+
+function Grid({ data = ITEMS, own = columns, groups, opened, onActivate, onTick, virtualizeOver }: GridProps) {
+  const table = useDataGrid({ id: 'things', columns: own, data, getRowId: rowId, getSubRows: subRows, opened })
   const [selected, setSelected] = useState<string | null>(null)
   return (
     <div style={{ height: 400 }}>
@@ -215,8 +219,34 @@ describe('DataGrid', () => {
     fireEvent.keyDown(grid(), { key: 'ArrowLeft' }) // and closed
     expect(row('a/1')).toBeNull()
     // The key next to the name does it with the mouse.
-    await userEvent.click(within(row('a') as HTMLElement).getByRole('button', { name: 'Show its subtasks' }))
+    await userEvent.click(within(row('a') as HTMLElement).getByRole('button', { name: 'Show its parts' }))
     expect(row('a/1')).not.toBeNull()
+  })
+
+  it('keeps a row as open as the user left it when its data comes again', async () => {
+    const Live = ({ opened }: Pick<GridProps, 'opened'>) => {
+      const [data, setData] = useState(ITEMS)
+      return (
+        <>
+          <button onClick={() => setData(ITEMS.map((item) => ({ ...item, children: item.children?.map((child) => ({ ...child })) })))}>next</button>
+          <Grid data={data} opened={opened} />
+        </>
+      )
+    }
+    const row = (id: string) => grid().querySelector<HTMLElement>(`[data-row="${id}"]`)
+    const fold = (name: string) => userEvent.click(within(row('a')!).getByRole('button', { name }))
+    const next = () => userEvent.click(screen.getByRole('button', { name: 'next' }))
+    await renderPanel(<Live />)
+    await fold('Show its parts')
+    await next()
+    expect(row('a/1')).not.toBeNull()
+    cleanup()
+    // One that is open by itself stays closed once the user closed it.
+    await renderPanel(<Live opened={(item) => item.id === 'a'} />)
+    expect(row('a/1')).not.toBeNull()
+    await fold('Hide its parts')
+    await next()
+    expect(row('a/1')).toBeNull()
   })
 
   it('filters rows by the words in a column, or by one of its values, and says when none match', async () => {

@@ -6,20 +6,18 @@ import { KeyValue } from '@/components/key-value'
 import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { aboutRun } from '@/lib/extension-pieces'
-import { repoName, repoOf, type Task } from '@/lib/forge'
+import { repoName, repoOf } from '@/lib/forge'
 import { useRun, useSteady } from '@/lib/live'
 import { arrowsGo, oneStop } from '@/lib/one-stop'
 import { runTitle } from '@/lib/runview'
 import { totalsOf } from '@/lib/runtotals'
-import { RUN_STATES, runState, stripOf, taskLook } from '@/lib/status'
-import { nowText } from '@/lib/tasknow'
-import { clock, duration, useNow } from '@/lib/time'
-import { cn } from '@/lib/utils'
-import { upper } from '@/lib/words'
+import { RUN_STATES, runState, stripOf } from '@/lib/status'
+import { clock, useNow } from '@/lib/time'
 import { useCommands } from '@/workbench/context'
 import { PieceSections } from '@/workbench/PieceSections'
 import { RunChain } from './chain-parts'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
+import { TaskLine } from './task-line'
 
 const asOneStop = oneStop('button')
 
@@ -52,7 +50,7 @@ export function RunPeek({ run }: { run: string | null }) {
           <ul ref={asOneStop} className="m-0 flex list-none flex-col px-1.5 pb-2" onKeyDown={(event) => arrowsGo(event, 'button')}>
             {detail.tasks.map((task) => (
               <li key={task.id}>
-                <TaskLine task={task} now={now / 1000} onOpen={() => commands.openTask(detail.key, task.id)} />
+                <TaskLine task={task} all={detail.tasks} now={now / 1000} onOpen={() => commands.openTask(detail.key, task.id)} />
               </li>
             ))}
           </ul>
@@ -77,27 +75,5 @@ export function RunPeek({ run }: { run: string | null }) {
         </Button>
       </div>
     </div>
-  )
-}
-
-// TaskLine is one task: its lamp, its name, and what it does now or how it stands.
-function TaskLine({ task, now, onOpen }: { task: Task; now: number; onOpen: () => void }) {
-  const look = taskLook(task)
-  const words = nowText(task, now)
-  const since = task.now?.call?.started ?? task.now?.phase_started
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      title={task.title}
-      className="flex min-h-7 w-full min-w-0 cursor-pointer items-center gap-2 rounded-small px-1.5 py-1 text-left hover:bg-key-hover"
-    >
-      <Lamp state={look.lamp} label={look.word} />
-      <span className="min-w-0 truncate mono-code text-ink-strong">{task.id}</span>
-      <span className={cn('min-w-0 flex-1 truncate text-right mono-meta', words.tone === 'stop' || words.quiet ? 'text-warn-ink' : 'text-muted-foreground')}>
-        {(words.quiet && upper(words.quiet)) ?? ([words.text, words.tasks?.map((t) => t.id).join(', ')].filter(Boolean).join(' '))}
-      </span>
-      {words.tone === 'live' && since && !words.quiet ? <span className="flex-none mono-meta text-muted-foreground">{duration(now - since)}</span> : null}
-    </button>
   )
 }

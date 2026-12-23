@@ -158,13 +158,13 @@ export const named = (path) => {
 function fileMenu(page, pull, file, at, sha) {
   const { desk } = page
   const { files } = desk.changes(pull, sha)
-  page.forge.menu(at, [
+  page.menu(at, [
     { title: 'Copy its name', icon: 'copy', run: () => page.copy(file.path) },
     { title: 'Ask the maintainer about it', icon: 'bot', run: () => page.ask(`What does #${pull.number} change in ${file.path}, and is it right?`) },
     { title: 'Open it on GitHub', icon: 'external-link', disabled: file.kind === 'deleted', run: () => page.visit(`${desk.repo.url}/blob/${pull.sha}/${file.path.split('/').map(encodeURIComponent).join('/')}`) },
     null,
-    { title: 'Fold every file', icon: 'chevrons-down-up', run: () => page.foldAll(files, true) },
-    { title: 'Open every file', icon: 'chevrons-up-down', run: () => page.foldAll(files, false) },
+    { title: 'Fold every file', icon: 'chevrons-down-up', run: () => page.foldAll(pull, files, true) },
+    { title: 'Open every file', icon: 'chevrons-up-down', run: () => page.foldAll(pull, files, false) },
   ])
 }
 

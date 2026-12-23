@@ -127,16 +127,17 @@ export class Page {
     this.desk.need()
     this.save()
   }
-  state(state) {
-    Object.assign(this.desk.lists[this.desk.section], { state })
+  // state, type and order change the list before the person, or the one that a menu was opened about.
+  state(state, section = this.desk.section) {
+    Object.assign(this.desk.lists[section], { state })
     this.draw()
     this.desk.need()
   }
   // type narrows the list by what is typed. A list that was read in part does not know all that fits: GitHub's search is
   // asked too, once the person pauses, unless a term has no value yet or names are offered for it.
-  type(text) {
+  type(text, section = this.desk.section) {
     const { desk } = this
-    const list = desk.lists[desk.section]
+    const list = desk.lists[section]
     list.text = text
     this.draw()
     clearTimeout(this.finder)
@@ -151,8 +152,8 @@ export class Page {
     if (desk.section !== 'milestone' && only(query) !== null) this.openNumber(query.number, null, { tab: query.tab })
     else desk.find()
   }
-  order(part) {
-    Object.assign(this.desk.lists[this.desk.section], part)
+  order(part, section = this.desk.section) {
+    Object.assign(this.desk.lists[section], part)
     this.save()
     this.draw()
   }
@@ -165,19 +166,39 @@ export class Page {
     this.keep({})
   }
 
-  // inOrder are the rows that show, from the top down.
-  inOrder() {
-    const { groups } = this.desk.rows()
-    return groups.filter(({ id, title }) => !title || !this.kept.folded[`${this.desk.section} ${id}`]).flatMap(({ items }) => items)
+  // rows is the list as it stands: {groups, count}, each group with whether it is shut and its rows, {id, item, group}.
+  // An issue is in the group of each of its labels, so what a row is called is its own.
+  rows() {
+    const { desk, kept } = this
+    const { groups, count } = desk.rows()
+    const met = new Set()
+    const idOf = ({ kind, number }, i) => {
+      const id = `row-${kind}-${number}`
+      return met.has(id) ? `${id}-${i}` : met.add(id) && id
+    }
+    return { count, groups: groups.map((group, i) => ({ ...group, shut: !!group.title && !!kept.folded[`${desk.section} ${group.id}`], rows: group.items.map((item) => ({ id: idOf(item, i), item, group: group.id })) })) }
+  }
+
+  // inOrder are the rows that show, from the top down, and at says which of them is open: of two with the same issue the
+  // one it was opened from.
+  inOrder = ({ groups } = this.rows()) => groups.flatMap(({ shut, rows }) => (shut ? [] : rows))
+  at(rows) {
+    const open = rows.filter(({ item }) => this.desk.isShown(item))
+    return rows.indexOf(open.find(({ group }) => group === this.group) ?? open[0])
+  }
+
+  take({ item, group }, how) {
+    this.group = group
+    return this.open(item, how)
   }
 
   step(by) {
     const rows = this.inOrder()
     if (!rows.length) return
-    const at = rows.findIndex((one) => this.desk.isShown(one))
+    const at = this.at(rows)
     const to = by === Infinity ? rows.length - 1 : by === -Infinity ? 0 : at < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, at + by))
-    this.open(rows[to], { back: false })
-    this.draw(() => document.getElementById(`row-${rows[to].kind}-${rows[to].number}`)?.scrollIntoView({ block: 'nearest' }))
+    this.take(rows[to], { back: false })
+    this.draw(() => document.getElementById(rows[to].id)?.scrollIntoView({ block: 'nearest' }))
   }
 
   // finding is a key in the field over the list: Down goes into what was found, Escape leaves the field once it is empty.
@@ -195,10 +216,10 @@ export class Page {
     const by = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity, PageDown: 8, PageUp: -8 }[event.key]
     if (by) this.step(by)
     else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      const group = this.desk.rows().groups.find(({ items }) => items.some((one) => this.desk.isShown(one)))
-      if (!group?.title) return
-      const id = `${this.desk.section} ${group.id}`
-      if (!!this.kept.folded[id] !== (event.key === 'ArrowLeft')) this.fold(id)
+      const has = this.rows().groups.filter(({ title, items }) => title && items.some((one) => this.desk.isShown(one)))
+      const group = has.find(({ id }) => id === this.group) ?? has[0]
+      if (!group) return
+      if (group.shut !== (event.key === 'ArrowLeft')) this.fold(`${this.desk.section} ${group.id}`)
     } else if (event.key === 'Enter') focusOn(readingOf())
     else return
     event.preventDefault()
@@ -503,8 +524,8 @@ export class Page {
   }
 
   // foldAll folds every file of the changes, or opens them.
-  foldAll(files, shut) {
-    for (const { path } of files) this.flags.set(`file ${this.desk.shown.number} ${path}`, !shut)
+  foldAll({ number }, files, shut) {
+    for (const { path } of files) this.flags.set(`file ${number} ${path}`, !shut)
     this.draw()
   }
 
@@ -644,12 +665,12 @@ export class Page {
 
   // begin opens a form with something in it. What the person began there themselves goes only if they say so.
   async begin(form, draft) {
-    const { desk, forge } = this
+    const { desk } = this
     const { title = '', body = '', by, finding } = desk.drafts.get(form)
     const same = finding ? finding === draft.finding : !!draft.branch && desk.drafts.get(form).branch === draft.branch
     if (!same && !by && (title.trim() || body.trim())) {
-      const { confirmed } = await forge.ui.confirm({ title: form === 'issue' ? 'Write over the issue you began?' : 'Write over the pull request you began?', text: `"${title.trim() || body.trim().slice(0, 80)}" was not sent yet.`, confirm: 'Write over it', cancel: 'Keep it' })
-      if (!confirmed) return this.open({ form })
+      const yes = await this.sure({ title: form === 'issue' ? 'Write over the issue you began?' : 'Write over the pull request you began?', text: `"${title.trim() || body.trim().slice(0, 80)}" was not sent yet.`, confirm: 'Write over it', cancel: 'Keep it' })
+      if (!yes) return this.open({ form })
     }
     if (!same) desk.drafts.set(form, { title: '', body: '', branch: '', base: undefined, labels: [], people: [], milestone: null, by: null, finding: null, mark: null, ...draft })
     // The repository's own form for a pull request, once it was read.
@@ -668,11 +689,13 @@ export class Page {
   }
 
   async discard(form) {
-    const { confirmed } = await this.forge.ui.confirm({ title: 'Discard it?', text: 'What you typed is gone then.', confirm: 'Discard', danger: true })
-    if (!confirmed) return
+    if (!(await this.sure({ title: 'Discard it?', text: 'What you typed is gone then.', confirm: 'Discard', danger: true }))) return
     await this.desk.drafts.drop(form)
     this.back()
   }
+
+  // sure asks the person in a dialog of the app. Where it cannot be asked, it is no.
+  sure = (about) => this.desk.on(() => this.forge.ui.confirm(about).then(({ confirmed }) => confirmed, () => false))
 
   // made opens what a form just made: gh writes its address.
   async made(form, wrote, draft) {
@@ -690,10 +713,18 @@ export class Page {
 
   // ---- menus
 
+  // menu is a menu of the app, which stands there while the page goes on. What is picked in it once another project is
+  // here is about nothing any more: a number would mean another one's.
+  menu(at, items) {
+    const { turn } = this.desk
+    const own = (list) => list.map((one) => one && { ...one, ...(one.run && { run: () => (turn === this.desk.turn ? one.run() : undefined) }), ...(one.items && { items: own(one.items) }) })
+    this.forge.menu(at, own(items))
+  }
+
   repoMenu(at) {
     const { desk } = this
     const { repo } = desk
-    this.forge.menu(at, [
+    this.menu(at, [
       { title: 'Overview', icon: 'layout-dashboard', checked: !desk.shown, disabled: !repo, run: () => this.open(null) },
       null,
       { title: 'Open on GitHub', icon: 'external-link', disabled: !repo, run: () => this.visit(repo.url) },
@@ -706,7 +737,7 @@ export class Page {
 
   newMenu(at) {
     const { repo } = this.desk
-    this.forge.menu(at, [
+    this.menu(at, [
       repo.issues && { title: 'New issue', icon: 'circle-dot', keys: 'C', run: () => this.open({ form: 'issue' }) },
       repo.writes && { title: 'New pull request', icon: 'git-pull-request-create', run: () => this.open({ form: 'pull' }) },
       repo.writes && { title: 'New milestone', icon: 'milestone', run: () => this.open({ form: 'milestone' }) },
@@ -723,8 +754,8 @@ export class Page {
       { title: 'Open on GitHub', icon: 'external-link', run: () => this.visit(item.url) },
       { title: 'Copy the link', icon: 'link', run: () => this.copy(item.url) },
     ]
-    if (item.kind === 'milestone') return this.forge.menu(at, links)
-    return this.forge.menu(at, [
+    if (item.kind === 'milestone') return this.menu(at, links)
+    return this.menu(at, [
       ...links,
       { title: `Copy "#${number} ${clip(item.title, 40)}"`, icon: 'copy', run: () => this.copy(`#${number} ${item.title}`) },
       item.kind === 'pr' ? { title: `Copy the branch ${clip(item.head, 40)}`, icon: 'git-branch', run: () => this.copy(item.head) } : false,

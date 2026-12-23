@@ -391,6 +391,19 @@ describe('finding', () => {
     $('#picker').close()
   })
 
+  it('and asks for nothing more once the list is closed while somebody types', async () => {
+    await open(crowded)
+    press('Narrow the list')
+    item('Label').run()
+    await until(() => expect($$('#picker [role=option]').length).toBeGreaterThan(50))
+    const look = vi.spyOn(window.page.picker, 'look').mockResolvedValue()
+    await type($('#picker input'), 'zz')
+    $('#picker').close()
+    await new Promise((done) => setTimeout(done, 300)) // longer than it waits for the next letter
+    expect(look).not.toHaveBeenCalled()
+    look.mockRestore()
+  })
+
   it('and says when nothing of it could be read, not that it still reads', async () => {
     await open()
     await pull(31)

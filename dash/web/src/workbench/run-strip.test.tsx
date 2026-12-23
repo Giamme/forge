@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunSummary } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runDetail, runSummary, task } from '@/test/runs'
+import { partTask, runDetail, runSummary, splitTask, task } from '@/test/runs'
 import { RunStrip } from './RunStrip'
 
 afterEach(() => {
@@ -122,6 +122,28 @@ describe('RunStrip', () => {
     expect(screen.getByRole('heading', { name: goals.k1 })).toBeInTheDocument()
     h.send('run:k2', runDetail({ key: 'k2', goal: goals.k2 }))
     expect(screen.getByRole('heading', { name: goals.k2 })).toBeInTheDocument()
+  })
+
+  it('leads from the plan of a task that was split to the page of its run, once that has its parts', async () => {
+    const h = await renderPanel(<RunStrip runKey="cart-parts" />)
+    const open = vi.spyOn(h.store, 'openWhole')
+    h.send('runs', { runs: [] })
+    h.send('run:cart-parts', runDetail({ key: 'cart-parts', parent: { key: 'k1', task: 'cart', run_id: null, path: '/p' } }))
+    // An older forge does not send them: the plan keeps its page.
+    const cart = splitTask([partTask('cart-code')])
+    h.send('run:k1', runDetail({ tasks: [{ ...cart, decomposition: { ...cart.decomposition!, tasks: undefined } }] }))
+    expect(open).not.toHaveBeenCalled()
+    h.send('run:k1', runDetail({ tasks: [cart] }))
+    expect(open.mock.calls).toEqual([['k1', 'cart']])
+  })
+
+  it('says that the run changed nothing once git was asked', async () => {
+    const run = { key: 'k1', task_count: 1, counts: { NOCHANGES: 1 } }
+    const landing = { run: 'k1', gone: false, branch: 'main', has: false, dirty: null, change: { files: 0, added: 0, removed: 0 } }
+    const h = await renderPanel(<RunStrip runKey="k1" />, { routes: { '/api/runs/k1/landing': landing } })
+    h.send('runs', { runs: [runSummary(run)] })
+    h.send('run:k1', runDetail({ ...run, tasks: [task({ status: 'NOCHANGES' })] }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[4]).toHaveTextContent('Reviewchanged nothing'))
   })
 
   it('finds the work a person took in by hand, which only git knows', async () => {

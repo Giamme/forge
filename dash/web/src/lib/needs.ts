@@ -4,7 +4,7 @@ import { useCallback, useMemo } from 'react'
 import { waitsForApproval, type RunSummary } from './forge'
 import { usePlans, type Plan } from './plans'
 import { usePref } from './prefs'
-import { runState } from './status'
+import { runState, statusesOf } from './status'
 
 export type Need = 'question' | 'decision' | 'step' | 'stopped' | 'plan'
 
@@ -16,7 +16,7 @@ export const NEEDS: readonly { need: Need; many: string }[] = [
   { need: 'plan', many: 'Plans' },
 ]
 
-// The statuses a task waits for you in (lib/forge waitingOnYou counts the same).
+// The statuses a task waits for you in, or a part of one.
 const NEED_OF: Record<string, Need> = { NEEDS_INPUT: 'question', NEEDS_DECISION: 'decision', EXTERNAL: 'step' }
 
 // waitsOnYou tells whether a task's status waits for you, for one kind of thing when given.
@@ -66,7 +66,7 @@ export function useFailedPlans(now: number): Plan[] {
 export function needsOf(runs: readonly RunSummary[], now: number, aside: Aside = {}, failed: readonly Plan[] = []): Record<Need, number> {
   const counts: Record<Need, number> = { question: 0, decision: 0, step: 0, stopped: 0, plan: failed.length }
   for (const run of runs) {
-    for (const task of run.task_statuses) if (waitsOnYou(task.status)) counts[NEED_OF[task.status]]++
+    for (const task of statusesOf(run)) if (waitsOnYou(task.status)) counts[NEED_OF[task.status]]++
     if (waitsForApproval(run, now)) counts.plan++
     else if (stoppedOnYou(run, now, aside) && !failed.some((plan) => plan.key === run.key)) counts.stopped++
   }
@@ -86,7 +86,7 @@ export function itemsOf(runs: readonly RunSummary[], now: number, aside: Aside, 
   const has = (need: Need) => !only || only === need
   const isPlan = new Set(failed.map((plan) => plan.key))
   return {
-    waiting: runs.filter((run) => run.task_statuses.some((t) => waitsOnYou(t.status, only))),
+    waiting: runs.filter((run) => statusesOf(run).some((t) => waitsOnYou(t.status, only))),
     stopped: has('stopped') ? runs.filter((run) => stoppedOnYou(run, now, aside) && !isPlan.has(run.key)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0)) : [],
     failed: has('plan') ? [...failed] : [],
     plans: has('plan') ? runs.filter((run) => waitsForApproval(run, now)) : [],

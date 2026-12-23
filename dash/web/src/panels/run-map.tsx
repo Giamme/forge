@@ -30,6 +30,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { RunFindings } from '@/lib/files'
 import { working } from '@/lib/forge'
 import { useRead, useRun } from '@/lib/live'
+import { findTask } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { useReplay, type Replay } from '@/lib/replay'
 import {
@@ -137,7 +138,7 @@ export default function RunMapPanel() {
         )}
         <span className="flex-1" />
         <States tasks={shown.tasks} />
-        <SessionKey task={run.tasks.some((t) => t.id === picked.task) ? picked.task : null} />
+        <SessionKey task={findTask(run, picked.task)?.id ?? null} />
       </div>
       {model && replay.range && <ReplayBar replay={replay} model={model} speed={speed} onSpeed={setSpeed} />}
       {broken && drawing === '3d' && (

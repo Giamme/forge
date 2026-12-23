@@ -35,7 +35,7 @@ import {
   skillOf,
   taskLevel,
   useAgentList,
-  useControls,
+  usePlanControls,
   type Level,
   type Role,
 } from '@/lib/controls'
@@ -43,8 +43,9 @@ import { diffURL } from '@/lib/diff'
 import { aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { beyondGoal, filesText, repoOf, SkillNames, TaskDetail, type Controls, type Finding, type RunDetail, type Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
-import { useRead } from '@/lib/live'
+import { useRead, useRun } from '@/lib/live'
 import { nextOf } from '@/lib/next'
+import { findTask, homeOf, ownName, partsOf, wholeOf } from '@/lib/parts'
 import { said } from '@/lib/results'
 import { totalsOf } from '@/lib/runtotals'
 import { useSettled } from '@/lib/settled'
@@ -52,7 +53,7 @@ import { isDone, taskLook } from '@/lib/status'
 import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-story'
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
-import { atWork, capital, tryName } from '@/lib/transcript'
+import { atWork, capital } from '@/lib/transcript'
 import { begun, ended, saysMore } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
@@ -63,22 +64,23 @@ import { OneModel } from './one-model'
 import { RunChain } from './chain-parts'
 import { FindingCounts, RunModels, RunStats, RunVerdicts } from './run-facts'
 import { TaskAsk } from './task-asks'
+import { TaskLine } from './task-line'
 import { TaskWays } from './task-ways'
 
 const enc = encodeURIComponent
 
 export default function TaskControlsPanel() {
   const [picked] = usePickToDraw()
-  const data = useControls(picked.run)
-  const run = data.run.value
-  if (!run) return <Reading what="the run" error={data.run.error} />
-  const task = picked.task ? run.tasks.find((t) => t.id === picked.task) : taskToShow(run)
+  const live = useRun(picked.run)
+  const run = live.value
+  if (!run) return <Reading what="the run" error={live.error} />
+  const task = picked.task ? findTask(run, picked.task) : taskToShow(run)
   return (
     <div data-slot="task-controls" className="h-full min-h-0 overflow-auto">
       {task ? (
-        <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} controls={data.controls.value} again={data.again} />
+        <TaskPage key={`${run.key}:${task.id}`} run={run} task={task} />
       ) : picked.task ? (
-        <Say>{picked.task} is not a task of this plan: a subtask is changed in its own plan.</Say>
+        <Say>{picked.task} is not a task of this run.</Say>
       ) : (
         <RunPage run={run} />
       )}
@@ -124,23 +126,21 @@ function RunPage({ run }: { run: RunDetail }) {
   )
 }
 
-interface Props {
-  run: RunDetail
-  task: Task
-  controls: Controls | undefined
-  again: () => void
-}
-
 type Change = (request: CommandRequest, title: string, text: string, action?: string, done?: () => void) => void
 
-function TaskPage({ run, task, controls, again }: Props) {
+function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
   const busy = atWork(task)
   const now = useNow(busy ? 1000 : 3_600_000) / 1000
   const commands = useCommands()
   const [, selection] = useSelection()
   const placed = usePlaced('task.actions', aboutTask(repoOf(run) ?? '', run.key, task))
-  const [read] = useRead(`/api/runs/${enc(run.key)}/tasks/${enc(task.id)}`, TaskDetail, task)
+  const home = homeOf(run, task)
+  const [read] = useRead(`/api/runs/${enc(home.run)}/tasks/${enc(home.task)}`, TaskDetail, task)
   const detail = read.value
+  const [settings, again] = usePlanControls(run, home.run)
+  const controls = settings.value
+  const whole = wholeOf(task.id)
+  const parts = partsOf(task)
   // What its review found stands over its tries: the two come together, so that neither moves the other.
   const settled = useSettled(!task.trail.some((entry) => entry.verdict) || !!detail || !!read.error)
   const state = taskLook(task)
@@ -149,10 +149,10 @@ function TaskPage({ run, task, controls, again }: Props) {
   const time = taskTime(task, now)
   const found = lastReview(detail)
   const done = isDone(task.status)
-  // The last try of one that ended empty left nothing to see, and so did one with nothing to change.
-  const changed = done ? task.status !== 'NOCHANGES' && !task.unchanged : tries.length > (task.stopped?.why === 'empty' ? 1 : 0)
+  // forge keeps what a try changed as it goes to its review. One with nothing to change left nothing to see.
+  const changed = done ? task.status !== 'NOCHANGES' && !task.unchanged : task.trail.some((entry) => entry.verdict) || tries.some((one) => one.qa)
   const removed = controls?.removed
-  const see = (finding: string | null = null, url = diffURL.task(run.key, task.id)) => {
+  const see = (finding: string | null = null, url = diffURL.task(home.run, home.task)) => {
     selection.pickDiff({ run: run.key, url, finding })
     commands.openRun(run.key, 'changes')
   }
@@ -160,21 +160,27 @@ function TaskPage({ run, task, controls, again }: Props) {
     <div className="flex flex-col gap-4 p-3">
       <div className="flex flex-col gap-2">
         <div className="flex flex-col gap-0.5">
+          {whole && (
+            <p className="m-0 mono-meta text-muted-foreground">
+              A part of{' '}
+              <WordKey onClick={() => selection.pickTask(whole, run.key)} className="mono-meta">
+                {whole}
+              </WordKey>
+            </p>
+          )}
           <div className="flex min-w-0 items-center gap-2">
             <Lamp state={state.lamp} label={state.word} />
-            <h2 className="m-0 min-w-0 flex-1 truncate font-mono text-panel text-ink-strong">{task.id}</h2>
+            <h2 className="m-0 min-w-0 flex-1 truncate font-mono text-panel text-ink-strong">{ownName(task.id)}</h2>
             {time !== null && (
               <span title="How long agents worked on it" className="flex-none mono-meta text-muted-foreground">
                 {duration(time)}
               </span>
             )}
           </div>
-          {saysMore(task.id, task.title) && <p className="m-0 text-body text-ink">{task.title}</p>}
+          {saysMore(ownName(task.id), task.title) && <p className="m-0 text-body text-ink">{task.title}</p>}
         </div>
         <Told run={run} task={task} story={story} now={now}>
-          {!done && changed && !(busy && tries.length === 1) && (
-            <WordKey onClick={() => see()}>See its changes</WordKey>
-          )}
+          {!done && changed && <WordKey onClick={() => see()}>See its changes</WordKey>}
         </Told>
         <TaskWays run={run} task={task} onDone={again} />
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
@@ -191,6 +197,17 @@ function TaskPage({ run, task, controls, again }: Props) {
           <PieceKeys placed={placed} look="words" className="flex flex-wrap" />
         </div>
       </div>
+      {parts.length > 0 && (
+        <Part title="Its parts">
+          <ul className="m-0 -mx-1.5 flex list-none flex-col p-0">
+            {parts.map((part) => (
+              <li key={part.id}>
+                <TaskLine task={part} all={parts} now={now} onOpen={() => selection.pickTask(part.id, run.key)} />
+              </li>
+            ))}
+          </ul>
+        </Part>
+      )}
       {task.summary?.text && <p className="m-0 text-body text-ink-2">{task.summary.text}</p>}
       {settled && (
         <>
@@ -198,12 +215,12 @@ function TaskPage({ run, task, controls, again }: Props) {
             <Part title={found.title}>
               <Findings
                 findings={found.review.findings ?? []}
-                onOpen={(i) => see(`${found.review.execution ?? found.review.kind}:${i}`, found.review.execution ? diffURL.execution(run.key, found.review.execution) : undefined)}
+                onOpen={(i) => see(`${found.review.execution ?? found.review.kind}:${i}`, found.review.execution ? diffURL.execution(home.run, found.review.execution) : undefined)}
               />
             </Part>
           )}
           {tries.length > 0 && (
-            <Part title={tries.filter((t) => t.n !== null).length === 1 ? 'Its one try' : 'Its tries'}>
+            <Part title={tries.filter((t) => t.n !== null).length !== 1 ? 'Its tries' : parts.length ? 'Its parts together' : 'Its one try'}>
               <Tries run={run.key} task={task.id} tries={tries} />
             </Part>
           )}
@@ -211,9 +228,9 @@ function TaskPage({ run, task, controls, again }: Props) {
             <Fold name="task-asked" title="What it was asked to do" first={!tries.length}>
               <Asked task={task} />
             </Fold>
-            {controls?.tasks[task.id] && !removed && !done && (
+            {controls?.tasks[home.task] && !removed && !done && (
               <Fold name="task-runs" title="How forge runs it">
-                <Settings controls={controls} run={run} task={task} again={again} />
+                <Settings controls={controls} run={run} task={task} at={home.task} again={again} />
               </Fold>
             )}
           </div>
@@ -297,28 +314,25 @@ function Tries({ run, task, tries }: { run: string; task: string; tries: Try[] }
     )
   return (
     <ol className="m-0 flex list-none flex-col gap-2 p-0">
-      {tries.map((one) => {
-        const name = tryName(one.n)
-        return (
-          <li key={one.key} data-slot="try" className="flex min-w-0 items-start gap-2">
-            <Lamp state={one.lamp} decorative className="mt-[6px]" />
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
-                <span className="min-w-0 truncate text-ink">
-                  {capital(name)} {one.words}
-                  {one.findings > 0 && <span className="text-muted-foreground">, {one.findings === 1 ? '1 finding' : `${one.findings} findings`}</span>}
-                </span>
-                <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
-              </div>
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-                {one.spec && <Spec spec={one.spec} />}
-                {read('Its session', one.dwarf, `Its session, ${name}`)}
-                {read('Its review', one.qa, `Its review, ${name}`)}
-              </div>
+      {tries.map((one) => (
+        <li key={one.key} data-slot="try" className="flex min-w-0 items-start gap-2">
+          <Lamp state={one.lamp} decorative className="mt-[6px]" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
+              <span className="min-w-0 truncate text-ink">
+                {capital(one.name)} {one.words}
+                {one.findings > 0 && <span className="text-muted-foreground">, {one.findings === 1 ? '1 finding' : `${one.findings} findings`}</span>}
+              </span>
+              <span className="ml-auto flex-none mono-meta text-muted-foreground">{one.time ? duration(one.time) : ''}</span>
             </div>
-          </li>
-        )
-      })}
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              {one.spec && <Spec spec={one.spec} />}
+              {read('Its session', one.dwarf, `Its session, ${one.name}`)}
+              {read('Its review', one.qa, `Its review, ${one.name}`)}
+            </div>
+          </div>
+        </li>
+      ))}
     </ol>
   )
 }
@@ -343,7 +357,7 @@ function Asked({ task }: { task: Task }) {
         )}
         {task.deps.length > 0 && (
           <KeyValue name="Comes after">
-            <span className="mono-code wrap-anywhere text-ink-2">{task.deps.join(', ')}</span>
+            <span className="mono-code wrap-anywhere text-ink-2">{task.deps.map(ownName).join(', ')}</span>
           </KeyValue>
         )}
         {task.difficulty && <KeyValue name="Difficulty">{begun(task.difficulty)}</KeyValue>}
@@ -358,7 +372,7 @@ function Asked({ task }: { task: Task }) {
   )
 }
 
-function Settings({ controls, run, task, again }: { controls: Controls; run: RunDetail; task: Task; again: () => void }) {
+function Settings({ again, ...of }: Omit<PartProps, 'change'> & { again: () => void }) {
   const ask = useAsk()
   const change: Change = (request, title, text, action = 'Apply', done) =>
     ask({
@@ -372,7 +386,7 @@ function Settings({ controls, run, task, again }: { controls: Controls; run: Run
         again()
       },
     })
-  const props = { controls, run, task, change }
+  const props = { ...of, change }
   return (
     <div className="flex flex-col gap-3.5">
       <Pin {...props} />
@@ -385,14 +399,15 @@ function Settings({ controls, run, task, again }: { controls: Controls; run: Run
 }
 
 interface PartProps {
-  controls: Controls
+  controls: Controls // of the plan that has the task
   run: RunDetail
   task: Task
+  at: string // the task's id in that plan
   change: Change
 }
 
-function Threshold({ controls, run, task, change }: PartProps) {
-  const { level, own } = taskLevel(controls, task.id)
+function Threshold({ controls, run, task, at, change }: PartProps) {
+  const { level, own } = taskLevel(controls, at)
   const ofRun = runLevel(controls).level
   const pick = (next: Level | 'inherit') => {
     const request: CommandRequest = { kind: 'control.set', run: run.key, key: 'qa-threshold', value: next, task: task.id }
@@ -417,9 +432,9 @@ function Threshold({ controls, run, task, change }: PartProps) {
   )
 }
 
-function Budget({ controls, run, task, change }: PartProps) {
-  const own = controls.tasks[task.id]?.retry_budget ?? null
-  const used = controls.tasks[task.id]?.retries_used ?? 0
+function Budget({ controls, run, task, at, change }: PartProps) {
+  const own = controls.tasks[at]?.retry_budget ?? null
+  const used = controls.tasks[at]?.retries_used ?? 0
   const effective = own ?? controls.run.retry_budget
   const notLive = !controls.live
   const set = (value: string, title: string, done?: () => void) =>
@@ -452,8 +467,8 @@ function Budget({ controls, run, task, change }: PartProps) {
   )
 }
 
-function Pin({ controls, run, task, change }: PartProps) {
-  const info = controls.tasks[task.id]
+function Pin({ controls, run, task, at, change }: PartProps) {
+  const info = controls.tasks[at]
   const [spec, setSpec] = useKept(`ctl-${run.key}-${task.id}-pin`, '')
   if (info?.pin) {
     return (
@@ -506,14 +521,14 @@ function Pin({ controls, run, task, change }: PartProps) {
   )
 }
 
-function Agents({ controls, run, task, change }: PartProps) {
-  const listing = useAgentList(run.key)
+function Agents(props: PartProps) {
+  const listing = useAgentList(props.run.key)
   const agents = listing.value?.agents ?? []
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap gap-3">
         {ROLES.map((role) => (
-          <AgentPicker key={role} controls={controls} run={run} task={task} role={role} agents={agents} change={change} />
+          <AgentPicker key={role} {...props} role={role} agents={agents} />
         ))}
       </div>
       {listing.error && <Why>The agents could not be listed: {listing.error}.</Why>}
@@ -525,11 +540,12 @@ function AgentPicker({
   controls,
   run,
   task,
+  at,
   role,
   agents,
   change,
 }: PartProps & { role: Role; agents: { name: string; roles?: string[]; error?: string | null; check?: { errors: string[] } }[] }) {
-  const state = roleAgent(controls, task.id, role)
+  const state = roleAgent(controls, at, role)
   const value = state.own ? (state.agent ?? 'none') : 'inherit'
   const offered = agents.filter((a) => !a.roles?.length || a.roles.includes(role))
   const field = `ctl-${run.key}-${task.id}-agent-${role}`
@@ -572,8 +588,8 @@ const ROLE_CHOICES: { value: '' | Role; text: string }[] = [
   { value: 'qa', text: 'The reviewer' },
 ]
 
-function Skills({ controls, run, task, change }: PartProps) {
-  const lines = skillLines(controls, task.id)
+function Skills({ controls, run, task, at, change }: PartProps) {
+  const lines = skillLines(controls, at)
   const field = `ctl-${run.key}-${task.id}-skill`
   const [adding, setAdding] = useKept(`${field}:open`, false)
   const [name, setName] = useKept(field, '')

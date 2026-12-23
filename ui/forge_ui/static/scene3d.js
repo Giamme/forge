@@ -86,6 +86,7 @@ export async function createStage(host, cb = {}) {
   }
   function setLeds(el, statuses) {
     if (!el.leds) return;
+    el.leds.of = statuses;
     const a = el.leds.geo.attributes.color;
     for (let i = 0; i < el.leds.n; i++) {
       const s = statuses[i];
@@ -839,7 +840,7 @@ export async function createStage(host, cb = {}) {
     const m = E.noRay(new THREE.Mesh(new THREE.SphereGeometry(TS, 12, 8), beadMat)); m.visible = false; beadG.add(m);
     const gl = E.glowPoints([new THREE.Vector3()], .3); gl.visible = false; beadG.add(gl); BEADS.push({ m, gl });
   }
-  E.themeHooks.add(() => { beadMat.color.copy(E.accent); for (const el of EL.values()) { el.col = E.statusColor(el.status); halo(el); } retarget(); });
+  E.themeHooks.add(() => { beadMat.color.copy(E.accent); for (const el of EL.values()) { el.col = E.statusColor(el.status); halo(el); if (el.leds && el.leds.of) setLeds(el, el.leds.of); } retarget(); });
   /* ---------- events: what just happened, played once on the plate. A merge sends a pulse to integration, a failed
      attempt a red ring across the plate, an escalation a hop with the two models, a final review a ring in its verdict's
      colour. They play for what a live poll brings and for what a replay passes; with reduced motion the block lights
@@ -1458,7 +1459,7 @@ export async function createStage(host, cb = {}) {
     debug() {
       return {
         view: st.view, mode: st.mode, rebuilds: st.rebuilds, sel: st.sel, prog: [...PROG].map(([id, p]) => [id, p.p, p.t]), fade: !!st.fade,
-        nodes: [...EL.values()].map(el => ({ id: el.id, kind: el.kind, status: el.status, sel: el.tgt.sel, vis: el.tgt.vis })),
+        nodes: [...EL.values()].map(el => ({ id: el.id, kind: el.kind, status: el.status, col: '#' + el.col.getHexString(), sel: el.tgt.sel, vis: el.tgt.vis })),
         parts(taskId) {
           const prefix = 'p:' + taskId + ':';
           return [...EL.values()].filter(el => el.kind === 'part' && el.id.startsWith(prefix))

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -617,6 +618,84 @@ func TestTheSubtasksOfATaskAreItsRunsToTell(t *testing.T) {
 	r.tasks = []task{{"t1", "MERGED", ""}, {"t2", "FAIL", ""}}
 	if notes := f.look(r); len(notes) != 0 {
 		t.Fatalf("its end: %+v", notes)
+	}
+}
+
+func TestThePartsOfASplitTaskAreToldLikeTasks(t *testing.T) {
+	f := newFixture(t)
+	runs := func(cart, code, tests string) run {
+		r := working("a1", task{"cart", cart, "A cart"}, task{"prices", "MERGED", "Prices"})
+		r.parts = []task{{"cart/code", code, "The cart's code"}, {"cart/tests", tests, "The cart's tests"}}
+		return r
+	}
+	// Its first look at the parts of a run that it knew without them tells nothing.
+	old := runs("MERGED", "MERGED", "MERGED")
+	old.parts = nil
+	f.look(old)
+	if notes := f.look(runs("MERGED", "MERGED", "FAIL")); len(notes) != 0 {
+		t.Fatalf("%+v", notes)
+	}
+
+	f = newFixture(t)
+	f.settings["notifications.task-failed"] = true
+	r := runs("RUNNING", "RUNNING", "RUNNING")
+	r.atWork = "run"
+	f.look(r)
+	f.forge.tasks = []map[string]any{{"id": "cart", "decomposition": map[string]any{"tasks": []map[string]any{
+		{"id": "code", "needs_input": "The implementer asked:\n\nCents or euros?"}, {"id": "tests", "stopped": map[string]any{"why": "empty"}}}}}}
+	r = runs("RUNNING", "NEEDS_INPUT", "RUNNING")
+	r.atWork = "run"
+	notes := f.look(r)
+	if says(notes) != "hollow-red | Cents or euros? | catalog-service · The cart's code" || notes[0].Kind != NeedsYou || notes[0].Task != "cart/code" || !notes[0].Waiting {
+		t.Fatalf("%+v", notes)
+	}
+	if events := f.sentEvents(); events[len(events)-1].Name != EventNeedsYou || events[len(events)-1].Data["task"] != "cart/code" {
+		t.Fatalf("%+v", events)
+	}
+	notes = f.look(runs("BLOCKED", "NEEDS_INPUT", "FAIL"))
+	if says(notes) != "red | cart/tests failed | catalog-service · The cart's tests" || notes[0].Task != "cart/tests" {
+		t.Fatalf("a run that waits has not ended: %+v", notes)
+	}
+	// Its answer is in, and with its next try the run ends.
+	r = runs("RUNNING", "RUNNING", "FAIL")
+	r.atWork = "run"
+	if f.look(r); f.c.List().Notes[1].Waiting {
+		t.Fatalf("%+v", f.c.List().Notes)
+	}
+	notes = f.look(runs("BLOCKED", "MERGED", "FAIL"))
+	if says(notes) != "red | Failed: Remove the legacy XML exporter | catalog-service · cart/tests ended without changing anything" {
+		t.Fatalf("%+v", notes)
+	}
+	// A question in a part of a task that is taken as it is waits no more.
+	f.look(runs("BLOCKED", "NEEDS_INPUT", "FAIL"))
+	if n := f.c.List().Notes[0]; n.Kind != NeedsYou || !n.Waiting {
+		t.Fatalf("%+v", n)
+	}
+	f.look(runs("MERGED", "NEEDS_INPUT", "FAIL"))
+	for _, n := range f.c.List().Notes {
+		if n.Waiting {
+			t.Errorf("%+v", n)
+		}
+	}
+}
+
+func TestATaskWhosePartsBrokeCountsOnce(t *testing.T) {
+	run := summary{Tasks: []taskState{{ID: "cart", Status: "BLOCKED"}, {ID: "prices", Status: "FAIL"}, {ID: "docs", Status: "PENDING"}},
+		Counts: map[string]int{"BLOCKED": 1, "FAIL": 1, "PENDING": 1}}
+	parts := func(statuses ...string) string {
+		run.Decomposition = &struct {
+			Statuses []taskState `json:"statuses"`
+		}{}
+		for i, status := range statuses {
+			run.Decomposition.Statuses = append(run.Decomposition.Statuses, taskState{ID: "cart/" + strconv.Itoa(i), Status: status})
+		}
+		return brokenIn(run, func() *detail { return nil })
+	}
+	if got := parts("FAIL", "MERGED"); got != "cart/0 and prices failed" && got != "prices and cart/0 failed" {
+		t.Error(got)
+	}
+	if got := parts("FAIL", "ERROR"); got != "2 of 3 tasks failed" {
+		t.Error(got)
 	}
 }
 
