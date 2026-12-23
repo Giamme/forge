@@ -814,7 +814,8 @@ Every RunSummary field, plus:
 - `verdict`: `"PASS"`, `"FAIL"` or `null`, from `qa.last` as described above.
 - `accepted`: `true` when `accepted.by` is a non-empty file, on `task_statuses` and on the task.
   `status` stays what the merged marker or `status` file says (`MERGED` when the marker is there)
-  and `counts` do not change.
+  and `counts` do not change. `unchanged` is `true` on the task when a person took it as done after a try that left no
+  change (`change=none` in `accepted.by`), and absent otherwise.
 - `accepted_attempt`: the integer `attempt=` of `accepted.by`, or `null` when the key is missing
   or not an integer (not an integer is warned). On the task, not on `task_statuses`.
 - `accepted_over`: `"FAIL"` or `"UNKNOWN"` when `status=` in `accepted.by` says so; `null` for any
@@ -877,8 +878,10 @@ Every RunSummary field, plus:
 - `stopped`: what only the run dir tells of why the task stopped, absent when it has nothing to add:
   `{"why": "conflict", "files", "tried"}` for `CONFLICT` (at most 50 lines of `conflict.files`; `tried`: a retry had
   the implementer resolve it, in `remerge.d/`, and it did not hold; when no file conflicts, git did not make the merge,
-  and `said` is its reason, from `merge.out`), `{"why": "empty"}` for a `FAIL` whose last attempt
-  changed nothing new (`noretry`), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
+  and `said` is its reason, from `merge.out`), `{"why": "empty", "said"}` for a `FAIL` whose last attempt
+  left no change at all (`noretry`, an empty `changes.diff`) and `{"why": "same", "said"}` for one that left what the
+  attempt before it had (`said`: the first line of its implementer's last message, past a heading and without Markdown's
+  marks, `null` when no model worked on it), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge

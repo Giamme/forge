@@ -586,6 +586,10 @@ Four subcommands act on plans after tasks have run. Full usage and refusal condi
   when the reviewed commit is still the branch tip and the worktree still matches
   `source.fingerprint`. It records `known_issues.md` and `accepted.by`, merges through `merge_task`,
   and restores the prior state if the merge fails. The orchestrator never runs it unprompted.
+  A task whose last attempt changed nothing (`noretry` with an empty `changes.diff`) is taken as done
+  while its worktree still is its base: an empty commit merges for it, and `accepted.by` says `change=none`.
+  Tell the user what the implementer said (`dwarf.last`) before asking for this. An accepted member of a
+  `review=group` group is merged by itself, and the group's review goes on with the others.
 - **`review <plan> [--qa <spec>]`** and **`integrate --final-review <spec>`** run one QA dispatch
   over the combined result (`integration.base..tip`, or `parent..candidate`) in a disposable
   checkout with the goal, every task's requirements, known issues, drift, guard notes and the

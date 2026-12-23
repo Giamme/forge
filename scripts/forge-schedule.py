@@ -1750,14 +1750,20 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         state = gstate(gid)
         return state == 'CONFLICT' or (state == 'NEEDS_DECISION' and gread(gid, 'decision.md').startswith('reasons: oversized'))
 
+    def gmembers(gid: str) -> list:
+        """The members the group's review is about. A group merges whole, so one that is MERGED before it was merged by
+        itself: a person accepted it, and the review goes on with the others."""
+        return [name for name in rgroups[gid].members if status(name) != 'MERGED']
+
     def group_ready(gid: str) -> bool:
-        """Every member is IMPLEMENTED, nothing runs or merged it, and its status does not stop it: a group
+        """Every member left is IMPLEMENTED, nothing runs or merged it, and its status does not stop it: a group
         waiting for a person (NEEDS_DECISION, CONFLICT, ERROR) is left, an INFRA or TIMEOUT one is reviewed by the
         next run, a PASS one is merged. A FAIL whose members came back is the next round; one not yet settled
         waits for its settle."""
         if GROUP_KEY + gid in active or gmerged(gid):
             return False
-        if not all(status(m) == 'IMPLEMENTED' for m in rgroups[gid].members):
+        members = gmembers(gid)
+        if not members or any(status(m) != 'IMPLEMENTED' for m in members):
             return False
         if gid in group_again:
             return True
@@ -1778,7 +1784,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         active[GROUP_KEY + gid] = process, log
         _track_job(GROUP_KEY + gid, process.pid)
         group_again.discard(gid)
-        print('forge: reviewing group ' + gid + ' (' + ', '.join(rgroups[gid].members) + ')',
+        print('forge: reviewing group ' + gid + ' (' + ', '.join(gmembers(gid)) + ')',
               file=sys.stderr, flush=True)
 
     def start_ready_groups() -> None:

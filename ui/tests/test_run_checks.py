@@ -245,19 +245,32 @@ class AtWork(Rows):
         rows = [('t1', '-', 'a.py', 'CONFLICT'), ('t2', '-', 'b.py', 'FAIL'), ('t3', '-', 'c.py', 'ERROR'), ('t4', '-', 'd.py', 'FAIL')]
         here = str(plan / 'tasks/t3')
         data = self.detail(rows, **{
-            'tasks__t1__conflict_dot_files': 'src/a.py\nsrc/b.py\n', 'tasks__t2__noretry': '',
+            'tasks__t1__conflict_dot_files': 'src/a.py\nsrc/b.py\n', 'tasks__t2__noretry': '', 'tasks__t2__changes_dot_diff': '',
+            'tasks__t2__qa_dot_last': 'The dwarf produced no changes at all.\n',
+            'tasks__t2__dwarf_dot_last': '## Result\n\n`b.py` has it already.\n',
             'tasks__t3__task_dot_out': f'forge: t3: dwarf dispatch failed \u2014 see {here}/dwarf.out\n',
             'tasks__t3__dwarf_dot_out': f'role=dwarf\nforge: claude exited 134 \u2014 see {here}/dwarf.log\n',
             'tasks__t3__dwarf_dot_log': '{"type": "system"}\nError: out of memory\n'})
         stopped = {t['id']: t.get('stopped') for t in data['tasks']}
-        self.assertEqual(stopped, {'t1': {'why': 'conflict', 'files': ['src/a.py', 'src/b.py'], 'tried': False}, 't2': {'why': 'empty'},
+        self.assertEqual(stopped, {'t1': {'why': 'conflict', 'files': ['src/a.py', 'src/b.py'], 'tried': False}, 't2': {'why': 'empty', 'said': 'b.py has it already.'},
                                    't3': {'why': 'error', 'said': 'Error: out of memory'}, 't4': None})
         self.assertNotIn('stopped', data['tasks'][3])
+        F.write(plan / 'tasks/t2/changes.diff', 'diff --git a/b.py b/b.py\n')                   # its work is as it was before
+        F.write(plan / 'tasks/t2/qa.last', 'The retry changed nothing: the diff is byte-identical to the previous attempt.\n')
+        self.assertEqual(reader.detail(plan)['tasks'][1]['stopped'], {'why': 'same', 'said': 'b.py has it already.'})
+        F.write(plan / 'tasks/t2/qa.last', 'The script produced no changes.\n')                 # no model worked on it
+        self.assertIsNone(reader.detail(plan)['tasks'][1]['stopped']['said'])
         F.write(plan / 'tasks/t1/remerge.d/dwarf.cmd', 'claude\n')                             # its retry conflicted too
         self.assertIs(reader.detail(plan)['tasks'][0]['stopped']['tried'], True)
         (plan / 'tasks/t3/dwarf.log').unlink()                                               # the last word that is left
         (plan / 'tasks/t3/dwarf.out').unlink()
         self.assertEqual(reader.detail(plan)['tasks'][2]['stopped']['said'], 'forge: t3: dwarf dispatch failed')
+
+    def test_a_task_taken_as_done_with_no_change_says_so(self):
+        rows = [('t1', '-', 'a.py', 'MERGED'), ('t2', '-', 'b.py', 'MERGED')]
+        tasks = self.detail(rows, tasks__t1__accepted_dot_by='task=t1\nstatus=FAIL\nreason=it is there\nchange=none\n',
+                            tasks__t2__accepted_dot_by='task=t2\nstatus=FAIL\nreason=fine\n')['tasks']
+        self.assertEqual([(t['accepted'], t.get('unchanged')) for t in tasks], [(True, True), (True, None)])
 
     def test_a_merge_that_git_did_not_make_says_why(self):
         rows = [('t1', '-', 'a.py', 'CONFLICT')]

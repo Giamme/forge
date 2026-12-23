@@ -527,11 +527,14 @@ def _tasks(reader):
         # One stat: the run list needs the mtime, and detail reads the same marker again.
         merged = reader.stat(prefix + '/merged')
         status = 'MERGED' if merged is not None else reader.word(prefix + '/status') or 'PENDING'
+        accepted = _nonempty(reader, prefix + '/accepted.by')
         tasks.append(dict(id=ident, title='\t'.join(row[6:]), deps=_list(deps),
                           difficulty=difficulty, files=_list(files), dwarf=_nullable(dwarf),
                           qa=_nullable(qa), status=status,
-                          merged_at=float(merged.st_mtime) if merged is not None else None,
-                          accepted=_nonempty(reader, prefix + '/accepted.by')))
+                          merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
+        # Taken as done by a person: its last try had left no change (`accept`, scripts/forge-lib-plans.sh).
+        if accepted and executions.parse_resolved(reader.text(prefix + '/accepted.by') or '').get('change') == 'none':
+            tasks[-1]['unchanged'] = True
     _mark_stale(reader, tasks)
     return tasks
 
@@ -1536,19 +1539,35 @@ def _last_said(reader, prefix):
     return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
 
 
+_MARKS = re.compile(r'^(?:[>*+-]+\s+|\d+[.)]\s+)+')
+
+
+def _first_said(reader, prefix):
+    """How the implementer of a try that changed nothing explains it: the first line of its last message, past a heading
+    and without Markdown's marks. None when no model worked on that try: a script, or a task whose subtasks do its work."""
+    if not (reader.text(prefix + '/qa.last') or '').startswith(('The dwarf ', 'The retry ')):
+        return None
+    for line in map(str.strip, (reader.text(prefix + '/dwarf.last') or '').splitlines()):
+        said = _MARKS.sub('', line).replace('**', '').replace('`', '').strip()
+        if any(char.isalnum() for char in said) and not line.startswith(('#', '```')):
+            return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
+    return None
+
+
 def _stopped(reader, prefix, status):
     """task['stopped'], what only the run dir tells of why the task stopped, absent when it has nothing to add:
     {why: 'conflict', files, tried} for a merge that conflicted (`tried`: its retry could not bring the two
     together either) and {why: 'conflict', files: [], tried, said} for one that git did not make for another reason,
-    {why: 'empty'} for a last attempt that changed nothing new (forge does not retry it by
-    itself), {why: 'error', said} for the last words of one that broke."""
+    {why: 'empty', said} for a last attempt that left no change at all and {why: 'same', said} for one that left what the
+    one before it had (forge retries neither by itself; `said` is how its implementer explains it), {why: 'error', said}
+    for the last words of one that broke."""
     if status == 'CONFLICT':
         files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
         said = None if files else _git_said(reader, prefix + '/merge.out')
         return dict(why='conflict', files=files[:50], tried=reader.exists(prefix + '/remerge.d/dwarf.cmd'),
                     **(dict(said=said) if said else {}))
     if status == 'FAIL' and reader.exists(prefix + '/noretry'):
-        return dict(why='empty')
+        return dict(why='same' if _nonempty(reader, prefix + '/changes.diff') else 'empty', said=_first_said(reader, prefix))
     if status == 'ERROR':
         return dict(why='error', said=_last_said(reader, prefix))
     return None

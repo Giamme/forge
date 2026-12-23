@@ -188,19 +188,25 @@ def prompt(plan: Path, gid: str, threshold) -> str:
     out += ['# Group %s: %s' % (gid, group.title if group.title != '-' else gid)]
     if group.goal != '-':
         out += ['', 'Goal of the group: %s' % group.goal]
-    out += ['', 'Members, in merge order: %s.' % ', '.join(group.members), '']
+    # Those of this round: one that a person had merged by itself (`accept`) is in the base already.
+    members = [task for task in group.members if (task, current) in history] or list(group.members)
+    out += ['', 'Members, in merge order: %s.' % ', '.join(members)]
+    if len(members) < len(group.members):
+        out += ['Merged before this review, so in the base of the diff and not part of it: %s.'
+                % ', '.join(task for task in group.members if task not in members)]
+    out += ['']
     if earlier:
         number, findings, blocks = earlier
         loose = [f for f in findings if not f.get('tasks')]
         if loose:
             out += ['## Round %d findings that named no task' % number]
             out += [_finding_text(f, blocks) for f in loose] + ['']
-    for task in group.members:
+    for task in members:
         out += _member(plan, repo, task, tasks.get(task, []), gdir, current, earlier, history) + ['']
     raw_mins = _read(plan / 'qa_test_minutes').strip()
     test_minutes = int(raw_mins) if raw_mins.isdigit() else None
     # #264: each member's `## Out of scope` entries bind the review, numbered `<task>.<n>`.
-    scope = [('%s.%d' % (task, number), entry) for task in group.members
+    scope = [('%s.%d' % (task, number), entry) for task in members
              for number, entry in enumerate(contract.out_of_scope_entries(_read(plan / 'tasks' / task / 'prompt.md')), 1)]
     out += [contract.qa_text('tail', 'group', threshold, test_minutes, scope).rstrip('\n'), '']
     out += ['```diff', _combined(repo, gdir, base, commit).rstrip('\n'), '```']

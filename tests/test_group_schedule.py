@@ -130,6 +130,27 @@ class ReviewTests(ScheduleCase):
         self.assertEqual({t: self.read(p, t, 'attempt') for t in 'abc'}, {'a': '1', 'b': '2', 'c': '1'})
         self.assertTrue((p / 'groups' / 'g1' / 'merged').exists())
 
+    def test_the_review_goes_on_without_a_member_that_a_person_accepted(self):
+        p = self.plan_of([A, B, C, D])
+        accept = lambda task: self.run_script('forge-parallel.sh', 'accept', p, task, '--reason', 'fine as it is', '--approved')
+        self.scenario({'c.dwarf.1': {'no_edit': True}, 'a.qa.1': {'findings': P1_B, 'verdict': 'FAIL'}})
+        self.run_plan(p)
+        self.assertEqual(self.states(p), {'a': 'IMPLEMENTED', 'b': 'IMPLEMENTED', 'c': 'FAIL'})    # c had nothing to change
+        self.assertEqual(accept('c').returncode, 0)
+        r = self.run_plan(p)
+        self.assertIn('forge: reviewing group g1 (a, b)', r.stdout)
+        prompt = self.gread(p, 'qa.input')
+        self.assertIn('Members, in merge order: a, b.\nMerged before this review, so in the base of the diff and not part of it: c.\n', prompt)
+        self.assertNotIn('TASK_c', prompt)
+        self.assertEqual(self.states(p), {'a': 'IMPLEMENTED', 'b': 'FAIL', 'c': 'PASS'}, r.stdout)
+        self.assertEqual(accept('b').returncode, 0)                    # over what the group's review found
+        r = self.run_plan(p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.states(p, 'abcd'), dict.fromkeys('abcd', 'PASS'), r.stdout)
+        self.assertTrue((p / 'groups' / 'g1' / 'merged').exists())
+        self.assertEqual({t: len(self.dispatches(t + '.txt', 'dwarf')) for t in 'abd'}, dict.fromkeys('abd', 1))
+        self.assertEqual(len(self.dispatches('a.txt', 'qa')), 2)
+
     def test_unknown_is_reviewed_again_within_the_groups_budget_and_spends_no_member_attempt(self):
         p = self.plan_of([A, B, C])
         self.scenario({'a.qa.1': {'findings': 'I looked at it.', 'verdict': 'none'}})

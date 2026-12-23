@@ -413,6 +413,15 @@ merges through the same checks as any other
 task, and puts everything back if the merge conflicts (exit `6`). Dependents are not touched;
 `run` continues them.
 
+It also takes a task whose last attempt **changed nothing**. Forge fails such an attempt without a
+review (`noretry`), but often the work is in the code already, because an earlier task did it or it was
+there before the run. `accept` then takes the task as done: an empty commit merges for it, its
+dependents can start, and `accepted.by` says `change=none`. There is no `known_issues.md`, since there
+is no review.
+
+A member of a [group with one review](#group-review-opt-in) that you accept is merged by itself, and
+the review goes on with the others.
+
 ## Whole-run review (opt-in)
 
 Per-task QA only sees one slice. In one real run, a holistic review of the combined result still

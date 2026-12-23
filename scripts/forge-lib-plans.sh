@@ -527,6 +527,21 @@ plans_reviewer_text() { # plans_reviewer_text <tdir> <status>
   return 0
 }
 
+# A try that ended without any change was failed with nothing for a reviewer to read (`noretry`, an empty
+# changes.diff). A person who says that the code has this work already, from another task or from before the run,
+# takes the task as done: an empty commit stands for it, so it merges and its dependents start as after any other.
+plans_unchanged() { # plans_unchanged <tdir>: 0 when the task's last try left no change at all
+  [ -e "$1/noretry" ] && [ -e "$1/changes.diff" ] && [ ! -s "$1/changes.diff" ]
+}
+
+plans_commit_unchanged() { # plans_commit_unchanged <tdir> <worktree> <message>: the state a review would have saved
+  { git -C "$2" add -A -- . ':(exclude).forge' \
+      && forge_git -C "$2" -c user.name=forge -c user.email=forge@local commit --allow-empty -q -m "$3"; } >"$1/commit.out" 2>&1 || return 1
+  rm -f "$1/commit.out"
+  : > "$1/committed.diff"
+  git -C "$2" rev-parse HEAD > "$1/reviewed.commit" && forge_fingerprint "$2" > "$1/source.fingerprint"
+}
+
 do_accept() {
   local PLAN="${1:?accept needs a plan dir}" id="" reason="" approved=0
   shift
@@ -564,15 +579,23 @@ do_accept() {
     *) plans_why_not "$PLAN" "$id" "$st" ;;
   esac
 
-  # The reviewed work must be exactly what is on disk: same commit on the branch, same
-  # tree, index and HEAD in the worktree as when QA finished.
-  [ -s "$tdir/reviewed.commit" ] && [ -s "$tdir/source.fingerprint" ] \
-    || die "task '$id' has no saved review state (it never reached a reviewed commit); use 'forge-parallel.sh retry $PLAN $id'" 3
-  [ -e "$wt/.git" ] || die "task '$id': its worktree $wt is gone, so the reviewed work cannot be verified; use 'forge-parallel.sh retry $PLAN $id'" 3
-  [ "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$br" 2>/dev/null)" = "$(cat "$tdir/reviewed.commit")" ] \
-    || die "task '$id': branch $br is no longer at the commit that was reviewed — the work changed since review. Use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
-  [ "$(forge_fingerprint "$wt" 2>/dev/null)" = "$(cat "$tdir/source.fingerprint")" ] \
-    || die "task '$id': the worktree $wt changed since it was reviewed (edited, staged or committed). Accepting would sign off on code no reviewer saw; use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
+  local unchanged=0
+  if plans_unchanged "$tdir"; then
+    unchanged=1
+    [ -e "$wt/.git" ] || die "task '$id': its worktree $wt is gone; use 'forge-parallel.sh retry $PLAN $id'" 3
+    [ "$(forge_tree "$wt" 2>/dev/null)" = "$(git -C "$wt" rev-parse --verify --quiet "$(cat "$tdir/base_ref" 2>/dev/null)^{tree}")" ] \
+      || die "task '$id' changed nothing on its last try, and the worktree $wt changed since. Accepting would sign off on code no reviewer saw; use 'forge-parallel.sh retry $PLAN $id' for a review" 3
+  else
+    # The reviewed work must be exactly what is on disk: same commit on the branch, same
+    # tree, index and HEAD in the worktree as when QA finished.
+    [ -s "$tdir/reviewed.commit" ] && [ -s "$tdir/source.fingerprint" ] \
+      || die "task '$id' has no saved review state (it never reached a reviewed commit); use 'forge-parallel.sh retry $PLAN $id'" 3
+    [ -e "$wt/.git" ] || die "task '$id': its worktree $wt is gone, so the reviewed work cannot be verified; use 'forge-parallel.sh retry $PLAN $id'" 3
+    [ "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$br" 2>/dev/null)" = "$(cat "$tdir/reviewed.commit")" ] \
+      || die "task '$id': branch $br is no longer at the commit that was reviewed — the work changed since review. Use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
+    [ "$(forge_fingerprint "$wt" 2>/dev/null)" = "$(cat "$tdir/source.fingerprint")" ] \
+      || die "task '$id': the worktree $wt changed since it was reviewed (edited, staged or committed). Accepting would sign off on code no reviewer saw; use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
+  fi
 
   # Checked here, not left to merge_task: it records INVALIDATED/BLOCKED on a task it
   # refuses, and a refused accept must leave the task exactly as it was.
@@ -592,6 +615,10 @@ do_accept() {
   local who="${USER:-${LOGNAME:-unknown}}" when body n sha attempt
   when="$(date '+%Y-%m-%dT%H:%M:%S%z')"
   attempt="$(cat "$tdir/attempt" 2>/dev/null || echo 0)"
+  if [ "$unchanged" = 1 ]; then
+    plans_commit_unchanged "$tdir" "$wt" "forge($id) attempt $attempt: $(field "$T" "$id" title) (nothing to change)" \
+      || die "task '$id': git did not make its empty commit — see $tdir/commit.out" 3
+  fi
   sha="$(cat "$tdir/reviewed.commit")"
   body="$(plans_reviewer_text "$tdir" "$st")"
   n="$(printf '%s\n' "$body" | grep -c '^- ')"
@@ -600,26 +627,28 @@ do_accept() {
     IFS="$(printf '\t')" read -r gthr gdec _ _ _ _ greason < "$tdir/qa.gate" || true
   fi
   rm -f "$kibak"; [ -f "$ki" ] && cp -p "$ki" "$kibak"
-  {
-    if [ -s "$ki" ]; then cat "$ki"; echo; fi
-    if [ "${gdec:-}" = fail ] && [ "${greason:-}" = tests ]; then
-      echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but reported failing tests)"
-    elif [ "${gdec:-}" = fail ]; then
-      echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but listed findings at or above $gthr)"
-    else
-      echo "## Accepted by a human despite the reviewer's $st verdict"
-    fi
-    echo
-    echo "Reason: $reason"
-    echo "Accepted by $who on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
-    echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
-    echo
-    [ -z "$body" ] || printf '%s\n' "$body"
-    if [ "$n" = 0 ]; then
+  if [ "$unchanged" = 0 ]; then   # no change, no findings to keep with it
+    {
+      if [ -s "$ki" ]; then cat "$ki"; echo; fi
+      if [ "${gdec:-}" = fail ] && [ "${greason:-}" = tests ]; then
+        echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but reported failing tests)"
+      elif [ "${gdec:-}" = fail ]; then
+        echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but listed findings at or above $gthr)"
+      else
+        echo "## Accepted by a human despite the reviewer's $st verdict"
+      fi
       echo
-      echo "- [$st] the reviewer left no itemised findings; read tasks/$id/qa.last"
-    fi
-  } > "$tmp" && mv "$tmp" "$ki" || { rm -f "$tmp"; die "could not write $ki" 3; }
+      echo "Reason: $reason"
+      echo "Accepted by $who on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
+      echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
+      echo
+      [ -z "$body" ] || printf '%s\n' "$body"
+      if [ "$n" = 0 ]; then
+        echo
+        echo "- [$st] the reviewer left no itemised findings; read tasks/$id/qa.last"
+      fi
+    } > "$tmp" && mv "$tmp" "$ki" || { rm -f "$tmp"; die "could not write $ki" 3; }
+  fi
   {
     echo "task=$id"
     echo "status=$st"
@@ -630,6 +659,7 @@ do_accept() {
     echo "attempt=$attempt"
     echo "reviewed_commit=$sha"
     [ "${gdec:-}" != fail ] || echo "gate=fail"
+    [ "$unchanged" = 0 ] || echo "change=none"
     # Through forge control on a live run: who asked (ui or cli), as control.log has it (#138).
     [ -z "${FORGE_ACCEPT_ACTOR:-}" ] || echo "actor=$FORGE_ACCEPT_ACTOR"
   } > "$tdir/accepted.by"
@@ -646,8 +676,12 @@ do_accept() {
   rm -f "$kibak" "$tdir/decision.md" "$tdir/decision.from"
   record_attempt "$PLAN" "$id"
   write_results "$PLAN"
-  echo "$id accepted by a human and merged"
-  echo "known issues recorded in $ki"
+  if [ "$unchanged" = 1 ]; then
+    echo "$id had nothing to change: taken as done by a human, and merged"
+  else
+    echo "$id accepted by a human and merged"
+    echo "known issues recorded in $ki"
+  fi
   # A live run starts the tasks that waited on it by itself.
   if [ -z "${FORGE_ACCEPT_LIVE:-}" ]; then
     local rem

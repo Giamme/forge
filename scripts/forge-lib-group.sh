@@ -63,6 +63,14 @@ group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any ea
   git -C "$repo" worktree prune >/dev/null 2>&1
 }
 
+# A group merges whole, so a member that is MERGED while its group is not was merged by itself: a person accepted it.
+# The review is about the others.
+group_members_left() { # group_members_left <plan> <members, comma-separated>
+  local id left=""
+  for id in ${2//,/ }; do [ "$(task_status "$1" "$id")" = MERGED ] || left="${left:+$left,}$id"; done
+  printf '%s\n' "$left"
+}
+
 do_group() (
   local PLAN="${1:?usage: forge-parallel.sh _group <plan> <gid>}" gid="${2:?usage: forge-parallel.sh _group <plan> <gid>}"
   [ -d "$PLAN" ] || die "$PLAN is not a plan directory" 2
@@ -71,6 +79,8 @@ do_group() (
   [ -n "$row" ] || die "$gid is not a group of $PLAN" 2
   IFS=$'\t' read -r _ review qa members _ <<< "$row"
   [ "$review" = group ] || die "group $gid has review=$review: only a review=group group is reviewed as one" 2
+  members="$(group_members_left "$PLAN" "$members")"
+  [ -n "$members" ] || { note "group $gid: every member is merged — nothing to review"; return 0; }
 
   # 1. Status and round.
   mkdir -p "$G" || die "could not create $G" 3
@@ -394,6 +404,7 @@ do_group_settle() (
   [ -n "$row" ] || die "$gid is not a group of $PLAN" 2
   IFS=$'\t' read -r _ review _ members _ <<< "$row"
   [ "$review" = group ] || die "group $gid has review=$review: only a review=group group is settled as one" 2
+  members="$(group_members_left "$PLAN" "$members")"
   local ids=() want=() n
   IFS=, read -ra ids <<< "$members"
   # Who a person named: members, written once, in member order.
@@ -535,6 +546,7 @@ merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
   IFS=$'\t' read -r _ review _ members _ <<< "$row"
   [ "$review" = group ] || die "group $gid has review=$review: only a review=group group is merged as one" 2
   if [ -f "$G/merged" ]; then note "group $gid: already merged"; return 0; fi
+  members="$(group_members_left "$PLAN" "$members")"
   st="$(head -1 "$G/status" 2>/dev/null | tr -d '[:space:]')"
   if [ "$st" != PASS ]; then note "group $gid: ${st:-not reviewed}, not PASS — nothing to merge"; return 1; fi
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
