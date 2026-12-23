@@ -77,7 +77,8 @@ function WorkingRun({ run, now, detailed }: { run: RunSummary; now: number; deta
         </span>
         <span className="flex min-w-0 items-center gap-2.5 pl-[17px]">
           <Strip tasks={stripOf(run)} wrap />
-          <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
+          {/* The blocks of a run with many tasks go on to a second row before the name is cut to a letter. */}
+          <span className="min-w-[9ch] flex-1 truncate mono-meta text-muted-foreground">{repoName(repoOf(run))}</span>
           {tag && <span className={cn('label-small whitespace-nowrap', tag.alert ? 'text-alert-ink' : 'text-ink-2')}>{tag.text}</span>}
           <span className="mono-meta whitespace-nowrap text-muted-foreground">{runAge(run, state === 'running', now)}</span>
         </span>

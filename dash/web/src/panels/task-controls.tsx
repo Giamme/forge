@@ -147,6 +147,7 @@ function TaskPage({ run, task, controls, again }: Props) {
   const time = taskTime(task, now)
   const found = lastReview(detail)
   const done = isDone(task.status)
+  const changed = tries.length > (task.stopped?.why === 'empty' ? 1 : 0) // the last try of an empty one left nothing to see
   const removed = controls?.removed
   const see = (finding: string | null = null, url = diffURL.task(run.key, task.id)) => {
     selection.pickDiff({ run: run.key, url, finding })
@@ -168,7 +169,7 @@ function TaskPage({ run, task, controls, again }: Props) {
           {task.title !== task.id && <p className="m-0 text-body text-ink">{task.title}</p>}
         </div>
         <Told run={run} task={task} story={story} now={now}>
-          {!done && tries.length > 0 && !(busy && tries.length === 1) && (
+          {!done && changed && !(busy && tries.length === 1) && (
             <WordKey onClick={() => see()}>See its changes</WordKey>
           )}
         </Told>
