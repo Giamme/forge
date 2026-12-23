@@ -54,6 +54,12 @@ only look at files. claude and openclaude logs carry the time of every command; 
 the `dwarf.clock` file forge keeps beside it. Any other log, or a file changed after the last
 command, gives no block.
 
+With `--review-fixes` the reviewer of a first attempt also gets the implementer's last message, quoted
+at the end of its prompt (`forge-contract.py said`, 8 KB at most, without its `FORGE_` lines). It is
+there for what the message says was left open: a security hole named in it is the reviewer's to close.
+What it claims to have run or checked is no evidence. A retry's reviewer gets the message as the reply
+to the findings.
+
 A brief's `## Out of scope` section binds the reviewer (#264): `qa --part tail --brief
 tasks/<id>/prompt.md` lists its entries, numbered, and the reviewer writes a case one covers as a
 `FORGE_OUT_OF_SCOPE: <entry number> <the entry> — <file:line, the case>` line instead of a
@@ -159,7 +165,8 @@ still fails the task; its retry starts from the fixed change and is told so. One
 pass asks for what causes the problem, or the problem was there before the change, so another round
 could not settle it. What the task says must hold and what a hostile sender could do with the change
 are not such a choice, also where older code is to blame: the reviewer closes them, unless a test that
-has to pass needs them open.
+has to pass needs them open. Compatibility is no reason to leave one: the safe way becomes the default,
+and the old one stays behind a setting.
 `known_issues.md` keeps it, and the run's report lists it under "for you to decide". A review that stops
 without a verdict gives nothing to take. `tasks/<id>/review.fixes` holds the outcome,
 `review.fixes.diff` the change, and the dataset records a `review_fixes` event. No second reviewer

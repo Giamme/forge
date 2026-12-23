@@ -77,7 +77,9 @@ class ContractTests(unittest.TestCase):
                        # task said a resized PNG is 15 x 15, and one under 512 bytes never was: "there before the change".
                        'Two things are never open, also where older code is what breaks them: what the task says must hold, '
                        'and what a hostile sender can do through the change, even when the task is silent about it',
-                       'Close them, in the way that keeps every use the feature needs and every test that has to pass'):
+                       'Close them, in the way that keeps every use the feature needs and every test that has to pass',
+                       # An uploaded page ran its scripts on the site, and the request asked for compatibility.
+                       'Compatibility with an unsafe way is no reason to leave one: make the safe way the default'):
             self.assertIn(phrase, fixing)
         self.assertNotIn('DECISION', contract.qa_text('tail', 'task', 'P2'))
         ask = '- [P1][DECISION] a.txt:3 — the task asks for `open`, so its code can read any file {reach=unusual origin=new evidence=ran}\n  CONFIRMED by running it.'
@@ -121,6 +123,25 @@ class ContractTests(unittest.TestCase):
             fixing = contract.qa_text('tail', 'task', threshold, 3, ['the docs'], fixes=True)
             self.assertEqual(contract.without_fixes('Task.\n' + fixing), 'Task.\n' + contract.qa_text('tail', 'task', threshold, 3, ['the docs']))
         self.assertEqual(contract.without_fixes('Nothing of it.\n'), 'Nothing of it.\n')
+
+    def test_the_implementers_message_is_quoted_and_is_no_evidence(self):
+        # docs/bench-loop.md, "What an implementer knows": ten lost runs had named the hole that lost them in a message
+        # that no reviewer saw.
+        said = contract.said_text('Built it.\n\n- Still open: uploads run scripts.\n```diff\n+x\n```\n'
+                                  'FORGE_LEARNING: trap | x\n- FORGE_BLOCKED: b.py: why\n')
+        self.assertTrue(said.endswith('\n\n> Built it.\n>\n> - Still open: uploads run scripts.\n> ```text\n> +x\n> ```\n'), said)
+        for phrase in ('What it claims to have run or checked is no evidence.',
+                       'a hole that someone hostile could use through this change you close, unless a test that has to pass needs it'):
+            self.assertIn(phrase, ' '.join(said.split()))
+        self.assertLessEqual(max(len(line) for line in said.splitlines()), 100)
+        for nothing in ('', ' \n', 'FORGE_LEARNING: trap | x\n'):
+            self.assertEqual(contract.said_text(nothing), '')
+        long = contract.said_text('é' * 9000)
+        self.assertIn('cut here', long)
+        self.assertLess(len(long.encode()), 9000)
+        shadow = contract.without_fixes(said)
+        self.assertNotIn('you close', shadow)
+        self.assertIn('no evidence.\n\n> Built it.', shadow)
 
     def test_a_reviewer_at_low_effort_is_told_to_be_quick_and_no_other(self):
         # docs/bench-loop.md, iteration 26: nearly all of a review was one long thought before its first test.
@@ -426,6 +447,20 @@ class RunTests(unittest.TestCase):
         self.assertIn('+and finished', since)
         self.assertNotIn('-implemented', since)
 
+    def test_a_reviewer_that_repairs_reads_what_the_implementer_left_open(self):
+        p, _table = self.plan('--review-fixes', qa='sonnet:low')
+        self.scenario({'a.dwarf.1': {'message': 'Built it. Uploads still run scripts.'},
+                       'a.qa.1': {'findings': LEFT, 'verdict': 'FAIL'},
+                       'a.dwarf.2': {'files': {'a.txt': 'again\n'}, 'message': 'Now they do not.'}})
+        result = self.run_script('forge-parallel.sh', 'run', p, '--retry-failed', 1)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        prompts = [path.read_text() for path in (p / 'tasks/a/attempts').glob('qa-*/qa.prompt')]
+        first, second = sorted(prompts, key=lambda text: 'Findings from the previous review round' in text)
+        self.assertIn('\n\n' + contract.said_text('Built it. Uploads still run scripts.') + '\n' + contract.qa_text('quick'), first)
+        self.assertIn('Now they do not.', second)                  # as the reply to the findings, and once
+        self.assertEqual(second.count('Now they do not.'), 1)
+        self.assertNotIn('> Now they do not.', second)
+
     def test_a_repair_forge_refuses_opens_its_findings_again(self):
         p, _table = self.plan('--review-fixes')
         self.scenario({'a.qa.1': {'writes': {'base.txt': 'not yours\n'}, 'findings': FIXED, 'verdict': 'PASS'}})
@@ -489,6 +524,7 @@ class RunTests(unittest.TestCase):
         self.scenario({'a.qa.1': {'writes': {'a.txt': 'fixed\n'}, 'findings': FIXED, 'verdict': 'PASS'}})
         self.run_script('forge-parallel.sh', 'run', p)
         self.assertEqual((p / 'tasks/a/status').read_text().strip(), 'INVALIDATED')
+        self.assertNotIn('> implemented', (p / 'tasks/a/qa.input').read_text())        # nor does it get the implementer's message
         for flag, on in (('--review-fixes', True), ('--no-review-fixes', False)):
             self.assertEqual(self.run_script('forge-parallel.sh', 'plan', p, flag).returncode, 0)
             self.assertEqual((p / 'review_fixes').exists(), on)

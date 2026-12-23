@@ -278,7 +278,8 @@ _FIX_FINDINGS = [
     'not fail the change. Two things are never open, also where older code is what breaks them:',
     'what the task says must hold, and what a hostile sender can do through the change, even when',
     'the task is silent about it. Close them, in the way that keeps every use the feature needs and',
-    'every test that has to pass.',
+    'every test that has to pass. Compatibility with an unsafe way is no reason to leave one: make',
+    'the safe way the default, and keep the old one behind a setting.',
     '',
     'For each finding give the file and line, what breaks, and a concrete input that triggers it.',
     'Mark each CONFIRMED if you traced it in the code, or PLAUSIBLE if you could not fully verify',
@@ -551,6 +552,32 @@ _QUICK = [
 ]
 
 
+# The implementer's last message, behind the prompt of a reviewer that repairs (forge_review_said). Of 109 lost runs that
+# could have been won, ten had named the very hole in it ("files are still served inline, so uploaded HTML can run scripts"),
+# and no reviewer saw that. Replayed with the message and with the word on compatibility above, a reviewer closed such a hole
+# in five of six tries, in place of one of six. See docs/bench-loop.md, "What an implementer knows".
+_SAID = [
+    "The implementer's last message, word for word. What it claims to have run or checked is no evidence.",
+    'What it says it left open is yours to settle: a hole that someone hostile could use through this',
+    'change you close, unless a test that has to pass needs it.',
+]
+_SAID_TO_NO_FIXER = _SAID[:1]
+_SAID_CAP = 8 * 1024
+_FORGE_LINE = re.compile(r'^\W*FORGE_[A-Z_]+:')
+
+
+def said_text(message: str) -> str:
+    """The implementer's last message as a reviewer gets it, or '' for none: quoted, without the lines that are for forge.
+    No line of it may open a ```diff fence: forge-ui and the dataset take a prompt's last one as the change."""
+    kept = '\n'.join(line for line in message.splitlines() if not _FORGE_LINE.match(line)).strip().replace('```diff', '```text')
+    if not kept:
+        return ''
+    raw = kept.encode('utf-8', 'replace')
+    if len(raw) > _SAID_CAP:
+        kept = raw[:_SAID_CAP].decode('utf-8', 'ignore') + '\n[... the message continues; cut here ...]'
+    return '\n'.join(_SAID + [''] + [('> ' + line).rstrip() for line in kept.splitlines()]) + '\n'
+
+
 # The implementer's rules, short on purpose: a session reads them on every attempt and answers each one in its report.
 # docs/bench-loop.md, iterations 8 and 10, has what they earn and what they cost. Cut one only with a bench: the rule on
 # hostile input holds in full and fails in a third of its words, the others hold just as well in half of theirs.
@@ -724,7 +751,7 @@ def without_fixes(prompt: str) -> str:
     """A review prompt written with `fixes`, for a second reviewer of the same change that must not repair it
     (forge-shadow.py)."""
     return _swapped(prompt, ((_FIX_FINDINGS, _FINDINGS), (_FIX_FINDINGS_ANYWHERE, _FINDINGS), (_FIXED_FORM, []),
-                             (_CHECKED_FIXES, _CHECKED)))
+                             (_CHECKED_FIXES, _CHECKED), (_SAID, _SAID_TO_NO_FIXER)))
 
 
 def without_quick(prompt: str) -> str:
@@ -1424,6 +1451,8 @@ def _parser() -> argparse.ArgumentParser:
     dwarf.add_argument('--whole-repo', action='store_true', help='the task owns every file, so no rule about files outside it')
     dwarf.add_argument('--new-program', action='store_true',
                        help='the repository holds no program yet (see new-program), so the task asks for a whole one')
+    said = sub.add_parser('said', help="print the implementer's last message for a reviewer that repairs, nothing without one")
+    said.add_argument('--message', required=True, metavar='FILE', help='tasks/<id>/dwarf.last')
     new = sub.add_parser('new-program', help='print --new-program when the repository holds no program yet and the '
                                              'request brings no description of a service, else nothing')
     new.add_argument('--repo', required=True, metavar='DIR')
@@ -1473,6 +1502,9 @@ def main(argv=None) -> int:
         return 0
     if args.command == 'dwarf':
         _emit(dwarf_text(args.pre_review, args.verify_after_merge, args.whole_repo, args.new_program))
+        return 0
+    if args.command == 'said':
+        _emit(said_text(_read_text(args.message) or ''))
         return 0
     if args.command == 'new-program':
         _emit('--new-program\n' if whole_program(args.repo, _read_text(args.request) or '' if args.request else '') else '')

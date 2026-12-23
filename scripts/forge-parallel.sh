@@ -2844,10 +2844,9 @@ do_task_body() (
     if [ -s "$tdir/failfirst.txt" ]; then cat "$tdir/failfirst.txt"; echo; fi
     if [ -s "$tdir/prereview.txt" ]; then cat "$tdir/prereview.txt"; echo; fi
     if [ -s "$tdir/guard.txt" ]; then
-      # Facts forge observed about how the implementer worked. On a first attempt the reviewer
-      # never sees the implementer's own report (a retry's reviewer gets the reply, to check
-      # against the code), so this is how an unfinished measurement or a stray process
-      # reaches the review.
+      # Facts forge observed about how the implementer worked. The implementer's own message is
+      # no evidence, and without --review-fixes a first attempt's reviewer never sees it, so this
+      # is how an unfinished measurement or a stray process reaches the review.
       echo "Implementer guard notes (observed by forge, not claimed by the implementer):"
       sed 's/^/  - /' "$tdir/guard.txt"
       echo "A promise of later work means a check may never have run; judge the diff on its own merits."
@@ -2915,6 +2914,8 @@ for r in json.load(sys.stdin):
     fi
     echo; /bin/bash "$MEMORY" note qa
     echo "Place any learning notes before the final FORGE_VERDICT: PASS or FORGE_VERDICT: FAIL line."
+    # A retry's reviewer has the implementer's reply already, beside the findings it answers.
+    [ "${#fixes_flag[@]}" = 0 ] || [ -s "$tdir/retry_findings.md" ] || forge_review_said "$tdir"
     [ "$qa_kind" != task ] || forge_quick_review "$qa"
     # Last, so a shadow review, which gets this file without the repair instructions, carries the
     # same instruction. Its notes are not recorded: only this task's own dispatch is.

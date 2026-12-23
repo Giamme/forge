@@ -434,6 +434,12 @@ forge_quick_review() { # reviewer spec (model:effort[:harness]): the last words 
   case "${effort%%:*}" in low|minimal|none) echo; python3 "$_FORGE_ARTIFACT_DIR/forge-contract.py" qa --part quick ;; esac
 }
 
+forge_review_said() { # run or task dir: the implementer's last message, for a reviewer that may repair the change
+  local said
+  said="$(python3 "$_FORGE_ARTIFACT_DIR/forge-contract.py" said --message "$1/dwarf.last" 2>/dev/null)" || said=""
+  [ -z "$said" ] || printf '\n%s\n' "$said"
+}
+
 forge_fail_first() { # review snapshot, run or task dir, repo: advisory fail-first evidence for QA
   # Writes <dir>/failfirst.json and the reviewer's section to <dir>/failfirst.txt; never fails
   # the run and never touches the snapshot (forge-fail-first.py exports through its own index).

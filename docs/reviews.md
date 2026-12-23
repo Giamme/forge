@@ -57,6 +57,11 @@ session's log into the review prompt. The reviewer need not run them again, and 
 what they did not try. Without such a command, or from a harness whose log does not say when a command
 ran, the prompt has no such block and the reviewer tests the change itself.
 
+A reviewer that may fix what it finds also reads the implementer's last message, for what it says was left
+open. Implementers often see a hole and write it down in place of closing it. Such a hole is the reviewer's
+to close, unless a test that has to pass needs it. What the message claims to have run or checked still counts
+as no evidence.
+
 A reviewer at `low` effort, which the built-in `balanced` and `lite` profiles use, is also told to be
 quick: read the diff once, then try the two or three things it trusts least, one of them what a hostile
 sender would send first, instead of working everything out. In the benchmarks a quick review took a third
@@ -68,7 +73,8 @@ could not settle it: the task leaves the choice open, the task or a test that ha
 causes it, or the problem was there before. Such a finding never blocks, whatever its severity; the run's
 report lists it for you to decide. Two things are not left to you, also where older code is to blame: what
 the task says must hold, and what a hostile sender could do through the change. The reviewer closes them,
-unless a test that has to pass needs them open.
+unless a test that has to pass needs them open. Where something may rely on the unsafe way, it makes the safe
+one the default and keeps the old one behind a setting.
 
 Only a standalone final line counts, and the parser is shared by every runner (solo
 and decomposed). The prompt shows each verdict with a dash and its

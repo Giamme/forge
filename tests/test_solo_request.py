@@ -190,11 +190,13 @@ class ProfileTests(SoloRequestCase):
         self.assertEqual(self.specs(run), ['sonnet:low', 'sonnet:low'])
         self.assertTrue((run / 'review_fixes').exists())
         self.assertIn('make the fix in your copy', (run / 'qa.input').read_text())
+        self.assertIn("The implementer's last message, word for word.", (run / 'qa.input').read_text())
         self.git('clean', '-qfd')
         done = self.solo(run, '--repo', self.repo, '--no-review-fixes')       # the frozen profile, and one flag
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse((run / 'review_fixes').exists())
         self.assertNotIn('make the fix in your copy', (run / 'qa.input').read_text())
+        self.assertNotIn('word for word', (run / 'qa.input').read_text())
 
 
 class RepairTests(SoloRequestCase):
