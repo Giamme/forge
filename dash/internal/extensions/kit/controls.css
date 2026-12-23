@@ -1018,11 +1018,20 @@ fd-tree:focus-visible .fd-row[aria-selected="true"] {
 .fd-checker {
   background: repeating-conic-gradient(var(--fd-module-2) 0% 25%, var(--fd-key) 0% 50%) 50% / 16px 16px;
 }
+/* High contrast (a setting of Windows) takes a page's fills, rings and shadows away: what is on has an outline there, and
+   what speaks by its colour alone keeps it. */
 @media (forced-colors: active) {
   .fd-tool:is([aria-pressed="true"], [aria-checked="true"], [data-on]),
   .fd-row[aria-selected="true"],
-  fd-segmented > button[aria-checked="true"] {
+  .fd-card:is([aria-selected="true"], [aria-pressed="true"], [data-on]),
+  fd-segmented > button[aria-checked="true"],
+  fd-tabs > [role="tablist"] > button[aria-selected="true"] {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+  fd-lamp,
+  fd-progress,
+  fd-switch > button {
+    forced-color-adjust: none;
   }
 }

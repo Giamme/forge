@@ -873,6 +873,26 @@ try {
   step(`animations that keep going: ${moving}; with reduced motion ${reduced}; with Less motion ${less}`)
   if (reduced || less) fail(`animations keep going with less motion: ${reduced} (the system's), ${less} (the app's)`)
 
+  // --- High contrast, which takes a page's fills and rings away: what is on has an outline, a lamp its colour. ---
+  step('high contrast: what is on, and what the lamps say')
+  await page.emulateMedia({ forcedColors: 'active' })
+  const lost = await page.evaluate(() => {
+    const all = (selector, shows) => {
+      const found = [...document.querySelectorAll(selector)].filter((element) => element.checkVisibility())
+      return found.length > 0 && found.every((element) => shows(getComputedStyle(element)))
+    }
+    const outlined = (style) => style.outlineStyle === 'solid' && parseFloat(style.outlineWidth) >= 1
+    const says = {
+      'the area that is open': all('[data-slot=area-bar] [data-current]', outlined),
+      'the run in the sidebar': all('[data-slot=side-row][aria-current=page]', outlined),
+      'the tab in front': all('[data-slot=page-tabs] .tab-shown', outlined),
+      'the lamps': all('[data-slot=lamp]', (style) => style.forcedColorAdjust === 'none'),
+    }
+    return Object.keys(says).filter((name) => !says[name])
+  })
+  await page.emulateMedia({ forcedColors: 'none' })
+  if (lost.length) fail(`high contrast does not show ${lost.join(', ')}`)
+
   // --- A setting by its name: the sidebar's filter leads to it. A theme being made. ---
   step('a setting found by another word for it, and the theme editor')
   await go('#/settings')

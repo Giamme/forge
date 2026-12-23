@@ -62,7 +62,7 @@ quiet['dark'].update({'desk':'#171717','module':'#212121','module-2':'#2a2a2a','
   'muted':'#a3a3a3','rule':'#2c2c2c','rule-2':'#424242','tile-line':'#363636','route':'#ececec','route-ink':'#171717','plate':'#d9d9d9',
   'plate-ink':'#171717','lamp-off':'#4a4a4a'})
 quiet['light'].update({'desk':'#f9f9f9','module':'#ffffff','module-2':'#f4f4f4','panel-head':'#ffffff','key':'#ffffff',
-  'key-hover':'#ececec','field':'#ffffff','groove':'#efefef','drop-zone':'#ececec','ink-strong':'#0d0d0d','ink':'#1f1f1f','ink-2':'#5d5d5d',
+  'key-hover':'#e8e8e8','field':'#ffffff','groove':'#efefef','drop-zone':'#ececec','ink-strong':'#0d0d0d','ink':'#1f1f1f','ink-2':'#5d5d5d',
   'muted':'#676767','rule':'#e8e8e8','rule-2':'#d0d0d0','tile-line':'#dcdcdc','route':'#0d0d0d','route-ink':'#ffffff','plate':'#303030',
   'plate-ink':'#ffffff','lamp-off':'#c4c4c4','warn-ink':oklch2hex(0.45,0.10,75)})
 themes.append(quiet)

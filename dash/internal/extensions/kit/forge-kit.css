@@ -42,10 +42,13 @@ html[data-fd-fit] body {
   box-sizing: border-box;
   border-color: var(--fd-rule);
 }
-/* The bars a mouse brings, where the system does not lay them over the page: thin and in the app's own colour, as in
-   the app. */
+/* The bars a mouse brings, where the system does not lay them over the page: thin, and quiet until the pointer is over
+   the page, as in the app. */
 :root {
-  scrollbar-color: var(--fd-rule-2) transparent;
+  scrollbar-color: var(--fd-rule) transparent;
+}
+:root:hover {
+  scrollbar-color: color-mix(in oklab, var(--fd-ink-2) 45%, transparent) transparent;
 }
 * {
   scrollbar-width: thin;
@@ -600,6 +603,12 @@ fd-diff {
   font: 12px / 1.5 var(--fd-font-mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+fd-log {
+  scrollbar-color: var(--fd-glass-off) transparent;
+}
+fd-log:hover {
+  scrollbar-color: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent) transparent;
 }
 fd-diff {
   padding: 0;

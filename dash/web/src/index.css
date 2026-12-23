@@ -43,10 +43,22 @@
     border-color: var(--fd-rule);
   }
 
-  /* The bars a mouse brings, where the system does not lay them over the page: thin, in the app's own colour, and
-     with no ground of their own. */
+  /* The bars a mouse brings, where the system does not lay them over the page: thin, with no ground of their own, and
+     quiet until the pointer is over what they scroll. Glass, which is dark in both themes, has its own two shades. */
   :root {
-    scrollbar-color: var(--fd-rule-2) transparent;
+    --bar: var(--fd-rule);
+    --bar-over: color-mix(in oklab, var(--fd-ink-2) 45%, transparent);
+  }
+  [data-glass] {
+    --bar: var(--fd-glass-off);
+    --bar-over: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent);
+  }
+  :root,
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    scrollbar-color: var(--bar) transparent;
+  }
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto):hover {
+    scrollbar-color: var(--bar-over) transparent;
   }
   * {
     scrollbar-width: thin;
@@ -340,6 +352,23 @@ p[aria-busy='true']::before {
   }
 }
 
+/* High contrast (a setting of Windows) draws no fill, no ring and no shadow of a page's own. What is on has an outline
+   there, and what has the keys a wider one around it (the base layer's, which wins as an important rule). */
+@utility on-in-contrast {
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
+}
+@layer base {
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 3px solid Highlight !important;
+      outline-offset: 1px !important;
+    }
+  }
+}
+
 /* What is on has one look everywhere: a filled tile with a 1px ring. On a sheet the tile is a shade off it; on the
    app's ground, and in the groove of a bank, it stands up. The line and the shadow go through Tailwind's own variables,
    so that the ring of the keyboard (ring-2) still shows on a tile that is on. */
@@ -348,6 +377,7 @@ p[aria-busy='true']::before {
   color: var(--fd-ink-strong);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
 }
 
 @utility tile-raised {
@@ -356,6 +386,7 @@ p[aria-busy='true']::before {
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
   --tw-shadow: var(--fd-shadow-key);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
 }
 
 /* The page's tab that shows: the same tile, or what the theme chose instead (emphasis: Shown tab). */
@@ -363,4 +394,17 @@ p[aria-busy='true']::before {
   background: var(--fd-tab-active-fill);
   --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tab-active-line), inset 0 calc(-1 * var(--fd-tab-mark)) 0 var(--fd-route);
   box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
+}
+
+/* In high contrast too, what speaks by its colour alone keeps it: the lamps, the bars and columns of states, a gauge, a
+   lever, a theme's picture. The row the keys are on in a menu has the outline of what is on. */
+@media (forced-colors: active) {
+  :is([data-slot='lamp'], [class^='bg-lamp-'], [class*=' bg-lamp-'], [data-slot='progress'], [data-slot='slider'], [data-slot='switch'], [data-slot='theme-preview']) {
+    forced-color-adjust: none;
+  }
+  [data-highlighted] {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
 }

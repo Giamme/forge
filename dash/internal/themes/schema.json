@@ -123,7 +123,7 @@
    "name": "key-hover",
    "usage": "A key cap under the pointer; the current row of a menu.",
    "dark": "#282d2b",
-   "light": "#ebeeea"
+   "light": "#e0e4e0"
   },
   {
    "name": "field",
