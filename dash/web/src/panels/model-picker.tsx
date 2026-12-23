@@ -13,7 +13,8 @@ import { useOptionKeys } from '@/lib/option-keys'
 import { choicesOf, effortsOf, specOf, startEffort, usableHere, whyNot, withEffort, type Choice, type ModelScan } from '@/lib/profile-draft'
 import { cn } from '@/lib/utils'
 
-const part = 'cursor-pointer rounded-small px-1 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route'
+// A part of a chip is a key as high as the chip, so that a finger or an unsteady hand gets it too.
+const part = '-my-px inline-flex cursor-pointer items-center self-stretch rounded-small px-1.5 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route'
 
 // ModelsHere is one place's models. one holds a single model: picking gives another in its place.
 export function ModelsHere({
@@ -42,16 +43,16 @@ export function ModelsHere({
           <span
             key={spec}
             data-spec={spec}
-            className={cn('inline-flex h-[26px] max-w-full items-center rounded-small border px-0.5 font-mono text-[12px]', here ? 'border-rule-2 text-ink' : 'border-warn-ink/50 text-warn-ink')}
+            className={cn('inline-flex h-7 max-w-full items-center rounded-small border font-mono text-[12px]', here ? 'border-rule-2 text-ink' : 'border-warn-ink/50 text-warn-ink')}
             title={whyNot(spec, scan)}
           >
-            <ModelPicker title={label} choices={choices} onPick={(next) => instead(spec, next)} name={`Another model than ${alias} for ${label}`} className={cn(part, 'min-w-0 truncate')}>
-              {alias}
+            <ModelPicker title={label} choices={choices} onPick={(next) => instead(spec, next)} name={`Another model than ${alias} for ${label}`} className={cn(part, 'min-w-0')}>
+              <span className="truncate">{alias}</span>
               {!here && <span aria-hidden="true">*</span>}
             </ModelPicker>
             {efforts.length > 0 ? (
               <DropdownMenu>
-                <DropdownMenuTrigger aria-label={`Effort of ${alias} for ${label}: ${effort || 'its own'}`} className={cn(part, 'inline-flex flex-none items-center gap-0.5 text-ink-2')}>
+                <DropdownMenuTrigger aria-label={`Effort of ${alias} for ${label}: ${effort || 'its own'}`} className={cn(part, 'flex-none gap-0.5 text-ink-2')}>
                   {effort || 'effort'}
                   <Icon name="chev-d" size={10} />
                 </DropdownMenuTrigger>
@@ -66,10 +67,10 @@ export function ModelsHere({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              effort && <span className="flex-none px-1 text-ink-2">{effort}</span>
+              effort && <span className="flex-none px-1.5 text-ink-2">{effort}</span>
             )}
             {harness && <span className="flex-none pr-1 text-muted-foreground">on {harness}</span>}
-            <button type="button" aria-label={`Remove ${alias} from ${label}`} onClick={() => onChange(specs.filter((s) => s !== spec))} className={cn(part, 'grid h-5 flex-none place-items-center text-muted-foreground')}>
+            <button type="button" aria-label={`Remove ${alias} from ${label}`} onClick={() => onChange(specs.filter((s) => s !== spec))} className={cn(part, 'w-7 flex-none justify-center px-0 text-muted-foreground')}>
               <Icon name="close" size={11} />
             </button>
           </span>
@@ -81,7 +82,7 @@ export function ModelsHere({
           choices={choices}
           onPick={(spec) => onChange(one ? [spec] : [...new Set([...specs, spec])])}
           name={`${specs.length ? 'Add a model to' : 'Pick a model for'} ${label}`}
-          className="inline-flex h-[26px] cursor-pointer items-center gap-1 rounded-small px-1.5 text-[12px] text-ink-2 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-small px-1.5 text-[12px] text-ink-2 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Icon name="plus" size={11} />
           {specs.length ? 'Add' : 'Pick'}
