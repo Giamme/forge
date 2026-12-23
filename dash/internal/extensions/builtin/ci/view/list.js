@@ -37,7 +37,7 @@ function head(page) {
 }
 
 function narrow(page, at) {
-  page.forge.menu(at, [
+  page.menu(at, [
     ...Object.entries(ONLY).map(([id, title]) => ({ title, checked: page.only === id, run: () => page.narrow({ only: page.only === id ? null : id }) })),
     null,
     { title: 'Mine', icon: 'user', checked: page.mine, disabled: !page.desk.me, run: () => page.narrow({ mine: !page.mine }) },

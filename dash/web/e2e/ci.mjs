@@ -75,12 +75,16 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   await card().waitFor()
   await frame.getByRole('tab', { name: 'Log', exact: true }).click()
   const back = await until(async () => (await down()) === left)
+  // Another job, opened by key: its log has the arrows once it was read.
+  await frame.getByRole('tab', { name: 'Summary' }).click()
+  await frame.getByRole('button', { name: /^lint: / }).press('Enter')
+  const keys = await until(() => frame.locator('.log-scroll').evaluate((el) => el === document.activeElement))
   const lines = () => frame.locator('.log-line').count()
   const open = await lines()
   await page.keyboard.press('f')
   const folded = await until(async () => !(await lines()))
-  if (!why || !named || !picked || !found || !next || left < 20 || !back || !open || !folded) fail(`a failed run: why ${why}; in the header ${named}; in its log ${picked}; found ${found}, then ${next}; left at ${left}, back there ${!!back}; ${open} lines, folded ${folded}: ${await frame.locator('#pane').innerText()}`)
-  else step('a failed run says why, and its log shows at the line, is searched, stays where it was left, and folds')
+  if (!why || !named || !picked || !found || !next || left < 20 || !back || !keys || !open || !folded) fail(`a failed run: why ${why}; in the header ${named}; in its log ${picked}; found ${found}, then ${next}; left at ${left}, back there ${!!back}; the keyboard in the log of another job ${!!keys}; ${open} lines, folded ${folded}: ${await frame.locator('#pane').innerText()}`)
+  else step('a failed run says why, and its log shows at the line, is searched, stays where it was left, has the arrows, and folds')
 
   // ---- An AI in any harness: it reads why and what the log says, shows the person a line, and what would change GitHub
   // waits for the same dialog as theirs.

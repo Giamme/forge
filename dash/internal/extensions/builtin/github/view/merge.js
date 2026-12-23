@@ -115,10 +115,10 @@ function methods(page, pull, how, at) {
   const { repo } = page.desk
   const ways = waysInto(pull, repo)
   const own = { title: pull.words?.title || `${pull.title} (#${pull.number})`, body: pull.words?.body ?? '' }
-  page.forge.menu(at, [
+  page.menu(at, [
     ...repo.methods.map((one) => (ways.includes(one) ? { title: `${HOW[one][0]}: ${HOW[one][1].toLowerCase()}`, checked: one === how, run: () => page.choose({ how: one }) } : { title: clip(`${HOW[one][0]}: not into ${pull.base}`, 80), disabled: true })),
     null,
-    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { ...own, was: `${own.title}\n${own.body}` }) },
+    { title: words ? 'Let GitHub write the commit' : 'Write the commit yourself', icon: 'pencil', disabled: how === 'rebase', run: () => page.reword(words ? null : { ...own, was: `${own.title}\n${own.body}` }, pull) },
   ])
 }
 
