@@ -90,12 +90,21 @@ describe('This harness', () => {
     await waitFor(() => expect(posted(m)).toEqual([{ kind: 'harness.install', harness: 'antigravity', channel: 'brew' }]))
   })
 
-  it('offers no key that changes something in read-only mode', async () => {
-    const m = await renderPanel(<HarnessPanel def={DEF} />, {
-      values: { 'harness.picked': 'antigravity' },
-      routes: { '/app/harnesses/usage': { uses: [] }, '/app/harnesses/catalogue': catalogue() },
-    })
+  it('shows a command to copy, and runs none, in read-only mode', async () => {
+    const m = await render('antigravity', [])
+    m.event('status', { read_only: true, data_server: { state: 'up' } })
     m.event('harnesses', report({ read_only: true }))
-    expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Install' }))
+    const dialog = within(await screen.findByRole('alertdialog'))
+    expect(dialog.getByText('Read-only: copy the command')).toBeInTheDocument()
+    expect(await dialog.findByRole('button', { name: /^Copy command/ })).toBeInTheDocument()
+    expect(dialog.queryByRole('button', { name: 'Install' })).toBeNull()
+  })
+
+  it('opens no session in read-only mode', async () => {
+    const m = await render('codex', [])
+    m.event('harnesses', report({ read_only: true }))
+    expect(screen.getByRole('button', { name: 'Open a session' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Update' })).toBeEnabled()
   })
 })
