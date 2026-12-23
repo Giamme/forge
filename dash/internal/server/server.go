@@ -472,9 +472,9 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		status := http.StatusBadRequest
 		if !errors.Is(err, prefs.ErrKey) && !errors.Is(err, prefs.ErrTooLarge) && !errors.Is(err, prefs.ErrNotJSON) {
-			status = http.StatusInternalServerError
+			status = http.StatusInternalServerError // the file cannot be read or written: the page shows why
 		}
-		writeJSON(w, status, map[string]string{"error": "the setting was not saved", "detail": err.Error()})
+		writeJSON(w, status, map[string]string{"error": "the setting was not saved", "detail": sentence(err)})
 		return
 	}
 	s.prefsOut.Lock()

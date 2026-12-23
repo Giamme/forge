@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -654,6 +655,26 @@ func TestPrefsAreSavedAndSentToOtherWindows(t *testing.T) {
 	}
 	if !strings.Contains(string(read(t, conn).Data), "{}") {
 		t.Fatal("the delete was not sent")
+	}
+}
+
+func TestASettingThatIsNotSavedSaysWhyInASentence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.Mkdir(path, 0o755); err != nil { // no file anybody can read
+		t.Fatal(err)
+	}
+	f := newFixture(t, nil, func(opts *Options) { opts.Prefs, _ = prefs.Open(path) })
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/json"}
+	for _, method := range []string{"PUT", "DELETE"} {
+		response := f.do(t, method, "/app/prefs/theme", headers, `"light"`)
+		var said map[string]string
+		if err := json.NewDecoder(response.Body).Decode(&said); err != nil {
+			t.Fatal(err)
+		}
+		want := "The settings file (" + path + ") cannot be read: it is a folder; nothing is saved, so that what is in it is not lost."
+		if response.StatusCode != 500 || said["error"] != "the setting was not saved" || said["detail"] != want {
+			t.Errorf("%s: %d %q", method, response.StatusCode, said)
+		}
 	}
 }
 

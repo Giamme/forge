@@ -160,6 +160,7 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 | `internal/harness` | the harnesses on this machine: which, which version, their updates |
 | `internal/extensions` | finding extensions, checking them, what the user allowed them |
 | `internal/prefs`, `internal/layouts`, `internal/themes` | the settings file, the saved workspaces, the theme files |
+| `internal/userfile` | reading and replacing the small files kept for the user: links, edits by hand, files that cannot be read |
 | `internal/term` | the terminals: sessions on a PTY or ConPTY, their scrollback, streams and clean-up |
 | `web/src/theme` | `tokens.json` (the component library's tokens) and the CSS it gives (`npm run tokens`) |
 | `web/src/components/forge`, `components/ui` | Forge's own parts, and shadcn's restyled with the tokens |

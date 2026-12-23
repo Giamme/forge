@@ -514,6 +514,8 @@ has a key beside it that puts it back.
 
 Each group has an address (`#/settings/<section>`), and the sidebar's filter finds a setting by its name.
 The app keeps its settings in `<config home>/forge/dash/prefs.json`, and every open window follows a change.
+The file is yours to edit too, also while the app runs, and to link into your dotfiles: the app writes to the
+file the link leads to. When it cannot read the file, it says so and leaves the file as it is.
 
 ### Themes
 

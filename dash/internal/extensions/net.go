@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -455,16 +454,15 @@ func (m *Manager) unslot(key string) {
 
 func (m *Manager) secretsFile(e Extension) string { return filepath.Join(m.dataDir(e), SecretsFile) }
 
-func (m *Manager) readSecrets(e Extension) map[string]string {
-	data, err := os.ReadFile(m.secretsFile(e))
-	if err != nil {
-		return map[string]string{}
+// readSecrets are the secrets the user set for the extension. A file that is not valid holds none, and is
+// not kept beside the next as the others are: what is in it is secret.
+func (m *Manager) readSecrets(e Extension) (map[string]string, error) {
+	data, err := dataFile(m.secretsFile(e)).Read()
+	values := map[string]string{}
+	if err != nil || data == nil || json.Unmarshal(data, &values) != nil || values == nil {
+		return map[string]string{}, err
 	}
-	var values map[string]string
-	if json.Unmarshal(data, &values) != nil || values == nil {
-		return map[string]string{}
-	}
-	return values
+	return values, nil
 }
 
 // SecretValue is a secret the user set, for the broker alone.
@@ -474,8 +472,8 @@ func (m *Manager) SecretValue(e Extension, name string) (string, bool) {
 	}
 	m.secretMu.Lock()
 	defer m.secretMu.Unlock()
-	value, ok := m.readSecrets(e)[name]
-	return value, ok && value != ""
+	values, _ := m.readSecrets(e)
+	return values[name], values[name] != ""
 }
 
 // SecretsSet are the names of the extension's secrets the user set.
@@ -486,7 +484,8 @@ func (m *Manager) SecretsSet(e Extension) []string {
 	m.secretMu.Lock()
 	defer m.secretMu.Unlock()
 	var out []string
-	for name, value := range m.readSecrets(e) {
+	values, _ := m.readSecrets(e)
+	for name, value := range values {
 		if _, declared := e.Manifest.Secrets[name]; declared && value != "" {
 			out = append(out, name)
 		}
@@ -516,14 +515,16 @@ func (m *Manager) SetSecret(key, project, name, value string) (Extension, error)
 		return e, fmt.Errorf("%w: a secret is one line of %d KB at most", ErrSecret, MaxSecret>>10)
 	}
 	m.secretMu.Lock()
-	values := m.readSecrets(e)
-	if value == "" {
-		delete(values, name)
-	} else {
-		values[name] = value
+	values, err := m.readSecrets(e)
+	if err == nil {
+		if value == "" {
+			delete(values, name)
+		} else {
+			values[name] = value
+		}
+		data, _ := json.MarshalIndent(values, "", "  ")
+		err = dataFile(m.secretsFile(e)).Replace(append(data, '\n'))
 	}
-	data, _ := json.MarshalIndent(values, "", "  ")
-	err := writeFile(m.secretsFile(e), append(data, '\n'))
 	m.secretMu.Unlock()
 	if err != nil {
 		return e, err
