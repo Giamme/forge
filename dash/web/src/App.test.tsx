@@ -284,6 +284,13 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back' }))
     await waitFor(() => expect(areaOn('Home')).toHaveAttribute('aria-current', 'page'))
     expect(window.location.hash).toBe('#/home')
+    // And by the keys that every browser has for it, which are the browser's where the app has no page to go to.
+    expect(fireEvent.keyDown(window, { code: 'ArrowLeft', altKey: true })).toBe(true)
+    expect(fireEvent.keyDown(window, { code: 'ArrowRight', altKey: true })).toBe(false)
+    await waitFor(() => expect(window.location.hash).toBe('#/runs/all'))
+    expect(fireEvent.keyDown(window, { code: 'ArrowRight', altKey: true })).toBe(true)
+    expect(fireEvent.keyDown(window, { code: 'ArrowLeft', altKey: true })).toBe(false)
+    await waitFor(() => expect(window.location.hash).toBe('#/home'))
   })
 
   it('keeps a goal half written on Home while Runs shows', async () => {

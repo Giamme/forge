@@ -53,7 +53,7 @@ export function hintText(hint: string | null, harness: string | null): string | 
 // ---- the words of a log
 
 // lastWord is the line of a log that says why a command ended: the last one that forge, git or the shell calls an
-// error, else its last.
+// error, else its last. The app's notices say it too (internal/notify/words.go).
 export function lastWord(said: string | null | undefined): string | null {
   const lines = (said ?? '')
     .split('\n')
@@ -61,6 +61,9 @@ export function lastWord(said: string | null | undefined): string | null {
     .filter(Boolean)
   const told = lines.filter((line) => /^(forge[a-z-]*(\.sh|\.py)?|fatal|error|bash|git):/i.test(line))
   const line = told[told.length - 1] ?? lines[lines.length - 1]
-  const text = line?.replace(/^(forge[a-z-]*(\.sh|\.py)?|fatal|error):\s*/i, '').trim()
+  const text = line
+    ?.replace(/^(forge[a-z-]*(\.sh|\.py)?|fatal|error):\s*/i, '')
+    .replace(/(\s*\([^()]*\))?:$/, '') // it only announced the lines after it
+    .trim()
   return text ? capital(text) : null
 }

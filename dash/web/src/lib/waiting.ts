@@ -54,14 +54,14 @@ function ofRun(run: RunSummary, notes: readonly Note[], now: number): { note: No
 }
 
 function taskNote(run: RunSummary, task: TaskStatus): Note {
-  const name = task.title || task.id
+  const name = task.title === task.id ? '' : task.title
   const repo = repoName(repoOf(run))
   const [title, meta] =
     task.status === 'NEEDS_INPUT'
-      ? [`${name} needs your answer`, repo]
+      ? [`${task.id} has a question`, joined(repo, name)]
       : task.status === 'NEEDS_DECISION'
-        ? [`${name} needs your decision`, repo]
-        : [`${name} waits on a person`, joined(repo, runTitle(run))]
+        ? [`${task.id} waits for your decision`, joined(repo, name)]
+        : [`${name || task.id} waits on a person`, joined(repo, runTitle(run))]
   return { id: `task:${run.key}:${task.id}`, kind: 'needs-you', title, meta, lamp: 'hollow-red', at: 0, run: run.key, task: task.id, read: true, waiting: true }
 }
 

@@ -56,6 +56,8 @@ describe('lanesOf', () => {
     const review = { name: 'r', source: 'run', at: T, published: true, verdict: 'PASS', state: 'done', spec: 'opus', threshold: null, outdated: false, merged_since: [], findings: null, execution: null, started: T + 650, ended: T + 690, duration_s: 40 }
     const lanes = lanesOf(runDetail({ final_reviews: [review] }), T + 700)
     expect(lanes[lanes.length - 1]).toMatchObject({ name: 'Final review', bars: [{ kind: 'passed', words: 'final review by opus, passed' }] })
+    const stopped = lanesOf(runDetail({ final_reviews: [{ ...review, verdict: null, state: 'orphaned' }] }), T + 700)
+    expect(stopped[stopped.length - 1].bars).toMatchObject([{ kind: 'stopped', end: T + 690, words: 'final review by opus, cut off' }])
   })
 })
 

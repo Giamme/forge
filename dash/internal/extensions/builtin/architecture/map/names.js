@@ -1,5 +1,7 @@
 // names.js: what a part is called. People and the AI may have given it a name; else it is that of its folder or file.
+import { spelled } from '../read/hidden.js'
 import { baseOf, dirOf } from '../read/resolve.js'
+import { fileOf } from './things.js'
 
 // many says how many there are of something: '1 file', '1,240 files'.
 export const many = (count, one, more = `${one}s`) => `${count.toLocaleString('en')} ${count === 1 ? one : more}`
@@ -18,17 +20,23 @@ const namesakes = (atlas) =>
     return out
   })
 
+// named keeps a name once it was made. A letter in it that does not show, or turns the others around, stands there by its
+// number: a file can't look like another one.
+const named = (atlas, key, make) => atlas.once(key, () => spelled(make()))
+
 // titleOf is a part's name in a sentence or a list, where nothing else says which folder it is in.
 export function titleOf(atlas, id) {
   if (id === '') return atlas.name || 'the project'
+  if (atlas.get(id)?.group) return atlas.get(id).name
   return atlas.said(id).title || plainTitle(atlas, id)
 }
 // plainTitle is that name while nobody gave it one.
 function plainTitle(atlas, id) {
-  return atlas.once(`title ${id}`, () => {
+  return named(atlas, `title ${id}`, () => {
     const part = atlas.get(id)
     if (!part) return id
     if (part.outside) return part.name
+    if (part.kind === 'thing') return thingTitle(part)
     const name = nameOf(part)
     return part.over && (isCommon(name) || namesakes(atlas).get(`${part.kind} ${name}`) > 1) ? `${labelOf(atlas, part.over)}/${name}` : name
   })
@@ -37,16 +45,19 @@ function plainTitle(atlas, id) {
 // labelOf is what stands on its card, inside its folder: that needs not be said again there.
 export function labelOf(atlas, id) {
   if (id === '') return titleOf(atlas, id)
+  // Those that stand together in a crowded folder have a name of their own (crowds.js).
+  if (atlas.get(id)?.group) return atlas.get(id).name
   // By its layers a folder may show without those of its parts that have one (layered.js).
   if (atlas.get(id)?.rest) return `${labelOf(atlas.base, id)} (rest)`
   return atlas.said(id).title || plainLabel(atlas, id)
 }
 // plainLabel is that name while nobody gave it one.
 export function plainLabel(atlas, id) {
-  return atlas.once(`label ${id}`, () => {
+  return named(atlas, `label ${id}`, () => {
     const part = atlas.get(id)
     if (!part) return id
     if (part.outside) return part.name
+    if (part.kind === 'thing') return thingLabel(part)
     const name = nameOf(part)
     // Two in one folder may be called the same: one of them is in its src.
     const twin = atlas.get(part.over).parts.some((other) => other !== id && !atlas.get(other).outside && nameOf(atlas.get(other)) === name)
@@ -55,12 +66,71 @@ export function plainLabel(atlas, id) {
   })
 }
 
+// briefly are shorter ways to say that name on a card with no room for it, the best first: of a file without its ending,
+// and without what most names beside it begin with, as in forge-design, forge-review and forge-voice.
+export function briefly(atlas, id) {
+  const part = atlas.get(id)
+  if (part.group) return [part.short]
+  if (part.outside || part.kind === 'thing' || atlas.said(id).title) return []
+  return atlas.once(`brief ${id}`, () => {
+    const label = plainLabel(atlas, id)
+    const stem = part.kind === 'file' ? label.replace(/(.)\.[^.]+$/, '$1') : label
+    const [start, first] = STARTS.exec(stem) ?? []
+    return [...new Set([stem, first && first === sharedStart(atlas, part.over) ? `…${stem.slice(start.length)}` : stem])].filter((name) => name !== label)
+  })
+}
+// sharedStart is the word most names in a folder begin with, up to a hyphen, a dot or a low line; '' where they do not.
+const STARTS = /^([^-_.]+)[-_.](?=.)/
+const sharedStart = (atlas, over) =>
+  atlas.once(`shared ${over}`, () => {
+    const starts = new Map()
+    const { parts } = atlas.get(over)
+    for (const id of parts) {
+      const first = atlas.get(id).group ? null : STARTS.exec(plainLabel(atlas, id))?.[1]
+      if (first) starts.set(first, (starts.get(first) ?? 0) + 1)
+    }
+    const [first, count] = [...starts].sort((a, b) => b[1] - a[1])[0] ?? ['', 0]
+    return count >= 3 && count >= parts.length / 2 ? first : ''
+  })
+
+// thingLabel is the name of what is in a file, on its card: of small values that stand together the first two.
+// thingTitle says its class with it, as one does in a sentence: OrderStore.save.
+export function thingLabel({ name, thing }) {
+  const names = thing.names ?? [name]
+  return names.length > 1 ? `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` and ${names.length - 2} more` : ''}` : name.replace(/^['"](.*)['"]$/, '$1')
+}
+const thingTitle = (part) => {
+  const { of, kind } = part.thing
+  return of && kind !== 'start' && kind !== 'test' && kind !== 'markup' ? `${of.split('.').pop()}.${thingLabel(part)}` : thingLabel(part)
+}
+
+// nameOfThing is that of one that is not on the map, by what the reader says of it (read/inside.js).
+export const nameOfThing = (thing) => thingTitle({ name: thing.name, thing })
+
+// nameOfRef is the name of what a path stands for, null when that is not there. Of 'src/store.ts#Store.save' it is that of
+// the function, also while the file is not open.
+export function nameOfRef(atlas, path) {
+  const id = path ? atlas.at(path) : null
+  if (id === null) return null
+  const file = fileOf(path)
+  if (file === path || atlas.things.has(id)) return titleOf(atlas, id)
+  return atlas.opens(id) ? null : path.slice(file.length + 1).replace(/~\d+$/, '')
+}
+
+// refOf names a part to an AI: by its path, and what is in a file by the line where it begins. Of a group it is those in
+// it, as only the map knows that they stand together.
+export function refOf(atlas, id) {
+  const part = atlas.get(id)
+  if (part?.group) return part.first.length > 6 ? `${part.first.slice(0, 5).map((one) => refOf(atlas, one)).join(', ')} and ${part.first.length - 5} more in \`${part.path || '.'}\` that stand together` : part.first.map((one) => refOf(atlas, one)).join(', ')
+  return part?.kind === 'thing' ? `\`${titleOf(atlas, id)}\` in \`${part.path}:${part.thing.line}\`` : `\`${id}\``
+}
+
 // isCalled says whether a part goes by a name, whoever gave it.
 export const isCalled = (atlas, id, name) => [titleOf, plainTitle, plainLabel].some((of) => of(atlas, id).toLowerCase() === name.toLowerCase())
 
 // nameOf is the name of its folder or file alone. Folders that were joined are called like the innermost whose name
 // says something, ui/src is ui; where none does, by all that are more than a place for sources.
-function nameOf(part) {
+export function nameOf(part) {
   const ways = [...(part.through ?? []), part.path]
   if (ways.length === 1) return baseOf(part.path)
   const telling = ways.findLast((path) => !isCommon(path))
@@ -95,7 +165,8 @@ export function aboutOf(atlas, id) {
   const said = id === '' ? atlas.book?.about : atlas.said(id).about
   if (said) return { text: said, from: 'map' }
   const part = atlas.get(id)
-  if (!part || part.outside) return { text: '', from: '' }
+  if (!part || part.outside || part.group) return { text: '', from: '' }
+  if (part.kind === 'thing') return { text: part.thing.about ?? '', from: part.thing.about ? part.path : '', line: part.thing.top }
   return atlas.once(`about ${id}`, () => {
     let own = null
     if (part.kind === 'folder') {
@@ -111,7 +182,7 @@ export function aboutOf(atlas, id) {
 export function packOf(atlas, id) {
   return atlas.once(`pack ${id}`, () => {
     const part = atlas.get(id)
-    if (part?.kind !== 'folder') return ''
+    if (part?.kind !== 'folder' || part.group) return ''
     const folders = atlas.foldersOf(id)
     for (const [path, said] of (atlas.after ?? atlas.before).manifests) {
       const name = said.name || (said.kind === 'go' && said.module)

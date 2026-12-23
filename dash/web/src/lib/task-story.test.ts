@@ -26,11 +26,15 @@ describe('the task a run is about', () => {
 describe('what happened to a task', () => {
   it('is told in a sentence, with the last words of what broke', () => {
     expect(storyOf(task({ status: 'ERROR', stopped: { why: 'error', said: 'segmentation fault' } }), NOW)).toEqual({ text: 'It stopped with an error.', words: 'segmentation fault' })
-    expect(storyOf(task({ status: 'FAIL', attempts_total: 3, stopped: { why: 'empty' } }), NOW).text).toBe('It changed nothing new on the last of its 3 tries.')
+    expect(storyOf(task({ status: 'FAIL', attempts_total: 3, stopped: { why: 'same', said: 'The rounding is right as it is' } }), NOW).text).toBe(
+      'It changed nothing new on the last of its 3 tries. Its model said: “The rounding is right as it is.”',
+    )
+    expect(storyOf(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty' } }), NOW).text).toBe('It ended without changing anything. Its work may be in the code already.')
     expect(storyOf(task({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['a.py'] } }), NOW).text).toBe('It is ready, but work merged before it changed the same lines. In a.py.')
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1 }), NOW).text).toBe('It passed its review and is merged.')
     expect(storyOf(task({ status: 'MERGED', attempt: 3, attempts_total: 3 }), NOW).text).toBe('It passed its review on try 3, and is merged.')
     expect(storyOf(task({ status: 'MERGED', accepted: true }), NOW).text).toBe('It is merged as it was, over what its review found.')
+    expect(storyOf(task({ status: 'MERGED', accepted: true, unchanged: true }), NOW).text).toBe('It had nothing to change, and was taken as done.')
     const kept = { actor: 'ui', at: 1, chars: 10, text: 'round once,\nat the end' }
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1, steer_waiting: [kept] }), NOW).text).toBe(
       'It passed its review and is merged. It never read what was kept for its next try: “round once, at the end”.',
@@ -70,6 +74,14 @@ describe('the tries of a task', () => {
     expect([tried[2].dwarf, tried[2].qa, tried[0].qa]).toEqual(['dwarf-1', 'qa-1', null])
   })
 
+  it('say of one that changed nothing whether there was anything of it before', () => {
+    const last = (over: Partial<Task>) => triesOf(task({ status: 'FAIL', trail: [trail(2, null)], executions: [step('dwarf', 2, 90)], ...over }), NOW)[0]
+    expect(last({ stopped: { why: 'empty' } })).toMatchObject({ lamp: 'red', words: 'changed nothing' })
+    expect(last({ stopped: { why: 'same' } })).toMatchObject({ lamp: 'red', words: 'changed nothing new' })
+    // Taken as done, it is no fault any more.
+    expect(last({ status: 'MERGED', accepted: true, unchanged: true })).toMatchObject({ lamp: 'off', words: 'changed nothing' })
+  })
+
   it('say what the one at work does, and what stopped one that has no verdict', () => {
     const one = (over: Partial<Task>, ...steps: Task['executions']) => triesOf(task({ trail: [trail(1, null)], executions: steps, ...over }), NOW)[0]
     expect(one({ status: 'RUNNING' }, step('dwarf', 1, 90, { state: 'running', ended: null }))).toMatchObject({ lamp: 'amber', words: 'is at work', time: 90 })
@@ -105,7 +117,8 @@ describe('the tries of a task', () => {
 describe('the ways on for a task that stopped', () => {
   it('are the ones forge takes', () => {
     expect(waysOn(task({ status: 'FAIL', attempts_total: 2 }))).toEqual(['retry', 'dwarf', 'accept'])
-    expect(waysOn(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty' } }))).toEqual(['retry', 'dwarf'])
+    expect(waysOn(task({ status: 'FAIL', stopped: { why: 'same' } }))).toEqual(['retry', 'dwarf', 'accept'])
+    expect(waysOn(task({ status: 'FAIL', stopped: { why: 'empty' } }))).toEqual(['retry', 'dwarf', 'as-done'])
     expect(waysOn(task({ status: 'ERROR' }))).toEqual(['retry', 'dwarf'])
     expect(waysOn(task({ status: 'CONFLICT' }))).toEqual(['retry'])
     expect(waysOn(task({ status: 'PENDING', waiting: { kind: 'escalation' } }))).toEqual(['retry', 'dwarf'])

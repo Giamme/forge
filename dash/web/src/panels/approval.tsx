@@ -47,7 +47,9 @@ function PlanView({ planKey }: { planKey: string }) {
     return (
       <Empty className="h-full">
         <EmptyIcon name="list" />
-        <EmptyTitle>This plan is gone</EmptyTitle>
+        <EmptyTitle role="heading" aria-level={2}>
+          This plan is gone
+        </EmptyTitle>
         <EmptyDescription>It was discarded, or its folder was removed.</EmptyDescription>
         <EmptyContent>
           <Button variant="outline" onClick={() => store.showPlan(null, { replace: true })}>

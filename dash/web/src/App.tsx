@@ -168,8 +168,9 @@ function LoadedDesk({ layouts }: { layouts: LayoutsStore }) {
       // A dialog keeps the keys to itself: the workbench behind it does not move (Ctrl K still toggles
       // the palette).
       if (heldByDialog(event.target) && command.kind !== 'palette') return
-      // With nothing of the page's to undo, the key is the browser's.
+      // With nothing of the page's to undo, and no page of the app's to go back to, the key is the browser's.
       if ((command.kind === 'undo' && !store.canUndo()) || (command.kind === 'redo' && !store.canRedo())) return
+      if ((command.kind === 'back' && !store.history.canBack()) || (command.kind === 'forward' && !store.history.canForward())) return
       event.preventDefault()
       if (event.repeat && !goesOn(command)) return
       if (!toNoPanel(command)) root.dataset.keyboard = 'on'

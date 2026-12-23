@@ -12,6 +12,7 @@ import { actIn, changeDesk, NEW_RUN, sendFrom, useDesk, useDeskChat } from '@/li
 import { chatApi, chatTitle, specWithEffort, useChatModels, useChats, type Chat } from '@/lib/chats'
 import { repoName } from '@/lib/forge'
 import { useAppStatus } from '@/lib/live'
+import { useLookedAt } from '@/lib/looked-at'
 import { ago, useNow } from '@/lib/time'
 import { useChatPick, useCommands } from '@/workbench/context'
 import { ChatComposer } from './chat-composer'
@@ -91,6 +92,7 @@ function NewChat() {
 
 function ChatView({ chatKey }: { chatKey: string }) {
   const { live, chat } = useDeskChat(useDesk(placeOf(chatKey)), chatKey)
+  useLookedAt(`chat:${chatKey}`) // internal/chats Looked
   if (live.error === 'not found') return <Gone />
   if (!chat) return <Reading what="the chat" error={live.error} />
   return <Talk chat={chat} />

@@ -28,11 +28,22 @@ const NAMES = {
   chart4: '--fd-chart-4',
   chart5: '--fd-chart-5',
   chart6: '--fd-chart-6',
+  stageLine: '--fd-stage-line',
+}
+
+// numbers are a colour's parts. The browser is asked once for each: a theme has few, and what is mixed is in hex.
+const read = new Map()
+function numbers(colour) {
+  if (!read.has(colour)) {
+    if (read.size > 4000) read.clear()
+    read.set(colour, /^#[\da-f]{6}$/i.test(colour) ? [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16)).concat(1) : rgba(colour))
+  }
+  return read.get(colour)
 }
 
 // mix takes so much of one colour and the rest of another.
 export function mix(one, two, share) {
-  const [a, b] = [rgba(one), rgba(two)]
+  const [a, b] = [numbers(one), numbers(two)]
   if (!a || !b) return one
   return hex(a.map((value, i) => value * share + b[i] * (1 - share)))
 }
@@ -52,6 +63,7 @@ export function readColours(root = document.documentElement) {
     street: mix(c.muted, c.desk, 0.34),
     uses: c.chart1,
     used: c.chart2,
+    felt: mix(c.amber, c.desk, 0.8),
     // The same two under or as words.
     usesInk: mix(c.chart1, c.strong, 0.6),
     usedInk: mix(c.chart2, c.strong, 0.6),

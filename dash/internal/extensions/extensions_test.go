@@ -130,6 +130,9 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		fix   string
 	}{
 		{"misspelt field", func(m map[string]any) { m["permisions"] = m["permissions"] }, "/permisions", "not a field of the manifest", `did you mean "permissions"`},
+		{"a kind of file that is only read", func(m map[string]any) {
+			m["permissions"].(map[string]any)["files"] = map[string]any{"read": []any{"bin", "mtl"}, "write": []any{"glb", "bin"}}
+		}, "/permissions/files/write/1", "it must be one of", ""},
 		{"unknown nested field", func(m map[string]any) { panel(m, 0)["onclick"] = "x" }, "/panels/0/onclick", "not a field", "remove it"},
 		{"bad id", func(m map[string]any) { m["id"] = "GitHub" }, "/id", "does not match", "lower-case"},
 		{"the app's own address", func(m map[string]any) { m["id"] = "manage" }, "/id", "the app's own page of extensions", "another id"},

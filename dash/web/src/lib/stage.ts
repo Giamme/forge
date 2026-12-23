@@ -44,6 +44,7 @@ export function stageOf(run: Stated & Pick<RunSummary, 'goal'>): StageOf {
   if (run.landed) return { stage: 'shipped', alert: false }
   if (goesOn(run)) return { stage: 'review', note: 'goes on', alert: false }
   if (run.verification_status === 'FAIL') return { stage: 'review', note: 'checks fail', alert: true }
+  if (run.verification_status === 'INTERRUPTED') return { stage: 'review', note: 'checks stopped', alert: false }
   // Work merged after the review: whatever it said, the run is to be reviewed again.
   const verdict = finalVerdict(run)
   if (verdict && run.final_review_outdated) return { stage: 'review', note: 'review outdated', alert: false }

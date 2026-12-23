@@ -1461,7 +1461,7 @@ def _apply_plan_offline(plan, pid, built: dict) -> list:
 
 
 def _control_args(plan, task, actor):
-    return argparse.Namespace(plan=str(plan), task=task, json=False, actor='ui' if actor == 'ui' else 'cli')
+    return argparse.Namespace(plan=str(plan), task=task, json=False, wait=False, actor='ui' if actor == 'ui' else 'cli')
 
 
 def _dependency_order(adds: list) -> list:

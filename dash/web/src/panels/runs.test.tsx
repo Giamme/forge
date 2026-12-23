@@ -137,7 +137,7 @@ describe('the table of All runs', () => {
     expect(lines()).toEqual(['# payments-api', 'work', 'ask', 'old', '# site', 'web'])
     const row = (key: string) => grid().querySelector<HTMLElement>(`[data-row="${key}"]`)!
     expect(row('ask')).toHaveTextContent(/Split the billing module.*Needs input/)
-    expect(row('web')).toHaveTextContent(/Dark mode for the site.*Failed.*Asks changes.*2 h ago/)
+    expect(row('web')).toHaveTextContent(/Dark mode for the site.*Failed.*Failed.*2 h ago/)
     expect(grid().querySelector('[data-group="payments-api"]')).toHaveTextContent('payments-api 31 at work1 needs you')
   })
 

@@ -1,7 +1,9 @@
 // ways.js: how one part comes to another when nothing joins them directly: through which files the program itself goes.
+import { fileOf } from './things.js'
 
 // filesBetween is the shortest way from a part to another, file by file; null when there is none.
 export function filesBetween(atlas, from, to) {
+  const end = fileOf(to)
   const before = new Map(atlas.under(from).map((path) => [path, null]))
   const line = [...before.keys()]
   for (let i = 0; i < line.length; i++) {
@@ -9,7 +11,7 @@ export function filesBetween(atlas, from, to) {
       if (!link.after.length || before.has(link.to)) continue
       before.set(link.to, line[i])
       line.push(link.to)
-      if (!atlas.holds(to, link.to)) continue
+      if (!atlas.holds(end, link.to)) continue
       const files = []
       for (let at = link.to; at !== null; at = before.get(at)) files.unshift(at)
       return files

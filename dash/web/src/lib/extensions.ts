@@ -13,7 +13,7 @@ import { useTopic } from './live'
 import { usePref } from './prefs'
 import { usePickedProject, useProjects } from './projects'
 import { keepExtensions } from '@/workbench/kept-extensions'
-import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef, type ExtensionParts } from '@/workbench/registry'
+import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef, type ExtensionParts, type PanelName } from '@/workbench/registry'
 import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
 
 export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems' | 'replaced' // replaced: a copy of it is being written, and runs in its place
@@ -475,6 +475,10 @@ export function appOf(e: Extension): ExtensionApp | null {
   }
 }
 
+// namesOf is what an extension's panels and chats are called, by their ids in the workbench.
+const namesOf = (e: Extension): [string, PanelName][] =>
+  [...(e.manifest?.panels ?? []), ...(e.manifest?.chats ?? [])].map(({ id, title, icon }) => [extensionPanelId(e.id, id), { title, icon: iconOf(icon, e.frame) ?? 'blocks' }])
+
 // shown are the extensions whose panels syncPanels put in the registry; synced, the list it followed.
 const shown = new Set<string>()
 let synced: readonly Extension[] = []
@@ -503,6 +507,7 @@ export function syncPanels(list: readonly Extension[], complete = true) {
       takeIn(e, 'its app', () => appOf(e), null),
     )
   }
+  registry.setAway(new Map(list.filter((e) => !now.has(e.id)).flatMap((e) => takeIn(e, 'what its panels are called', () => namesOf(e), []))))
   for (const id of [...shown]) {
     if (now.has(id) || (!complete && !isListed(id))) continue
     registry.setExtension(id, [])
@@ -598,11 +603,6 @@ function manifestPanel(id: string): ManifestPanel | undefined {
 export function manifestScope(id: string): Scope | undefined {
   const p = manifestPanel(id)
   return p && roleOf(p) === 'main' ? p.scope : undefined
-}
-
-// manifestTitle is the name a manifest gives its panel.
-export function manifestTitle(id: string): string | undefined {
-  return manifestPanel(id)?.title
 }
 
 // listedExtensions is the list the registry follows, as it is now.

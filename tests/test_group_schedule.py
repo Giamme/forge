@@ -130,6 +130,27 @@ class ReviewTests(ScheduleCase):
         self.assertEqual({t: self.read(p, t, 'attempt') for t in 'abc'}, {'a': '1', 'b': '2', 'c': '1'})
         self.assertTrue((p / 'groups' / 'g1' / 'merged').exists())
 
+    def test_the_review_goes_on_without_a_member_that_a_person_accepted(self):
+        p = self.plan_of([A, B, C, D])
+        accept = lambda task: self.run_script('forge-parallel.sh', 'accept', p, task, '--reason', 'fine as it is', '--approved')
+        self.scenario({'c.dwarf.1': {'no_edit': True}, 'a.qa.1': {'findings': P1_B, 'verdict': 'FAIL'}})
+        self.run_plan(p)
+        self.assertEqual(self.states(p), {'a': 'IMPLEMENTED', 'b': 'IMPLEMENTED', 'c': 'FAIL'})    # c had nothing to change
+        self.assertEqual(accept('c').returncode, 0)
+        r = self.run_plan(p)
+        self.assertIn('forge: reviewing group g1 (a, b)', r.stdout)
+        prompt = self.gread(p, 'qa.input')
+        self.assertIn('Members, in merge order: a, b.\nMerged before this review, so in the base of the diff and not part of it: c.\n', prompt)
+        self.assertNotIn('TASK_c', prompt)
+        self.assertEqual(self.states(p), {'a': 'IMPLEMENTED', 'b': 'FAIL', 'c': 'PASS'}, r.stdout)
+        self.assertEqual(accept('b').returncode, 0)                    # over what the group's review found
+        r = self.run_plan(p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.states(p, 'abcd'), dict.fromkeys('abcd', 'PASS'), r.stdout)
+        self.assertTrue((p / 'groups' / 'g1' / 'merged').exists())
+        self.assertEqual({t: len(self.dispatches(t + '.txt', 'dwarf')) for t in 'abd'}, dict.fromkeys('abd', 1))
+        self.assertEqual(len(self.dispatches('a.txt', 'qa')), 2)
+
     def test_unknown_is_reviewed_again_within_the_groups_budget_and_spends_no_member_attempt(self):
         p = self.plan_of([A, B, C])
         self.scenario({'a.qa.1': {'findings': 'I looked at it.', 'verdict': 'none'}})
@@ -234,6 +255,92 @@ class ResumeTests(ScheduleCase):
         self.assertFalse((p / 'groups' / 'g1' / 'merged').exists(), r.stdout)
         self.assertNotEqual(self.read(p, 'b', 'status'), 'MERGED')
         self.assertEqual([t for t in 'abc' if (p / 'tasks' / t / 'merged').exists()], [])
+
+
+class StuckTests(ScheduleCase):
+    """A review that cannot hold its group (the members conflict, or their diff is too large) asks no reviewer. Each way
+    out that forge names has to end in a review: one per task, smaller groups, or a higher limit."""
+
+    # a and b also write shared.txt, which neither declares: their work does not merge together.
+    CLASH = {'a.dwarf.1': {'files': {'a.txt': 'a\n', 'shared.txt': 'from a\n'}},
+             'b.dwarf.1': {'files': {'b.txt': 'b\n', 'shared.txt': 'from b\n'}},
+             'a.dwarf.2': {'files': {'shared.txt': 'from a and b\n'}},
+             'b.dwarf.2': {'files': {'shared.txt': 'from a and b\n'}}}
+
+    def clash(self):
+        p = self.plan_of([A, B, C])
+        self.scenario(self.CLASH)
+        r = self.run_plan(p)
+        self.assertEqual(r.returncode, 5, r.stdout)
+        self.assertEqual(self.status(p), 'CONFLICT', r.stdout)
+        self.assertEqual(self.states(p), dict.fromkeys('abc', 'IMPLEMENTED'))
+        self.assertIn('the work of its members does not merge (shared.txt); to have each of its tasks reviewed alone: '
+                      'forge group set %s g1 --review task' % p, r.stdout)
+        self.assertEqual(self.calls().count('qa'), 0)
+        return p
+
+    def group_set(self, p, *args):
+        return subprocess.run([str(ROOT / 'forge'), 'group', 'set', str(p), 'g1', *args], cwd=self.repo, env=self.env,
+                              capture_output=True, text=True)
+
+    def plan_again(self, p, groups, *flags):
+        (p / 'groups.tsv').write_text(HEADER + groups)
+        r = self.run_script('forge-parallel.sh', 'plan', p, '--repo', self.repo, '--no-memory', *flags)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def attempts(self, p, tasks='abc'):
+        return {t: self.read(p, t, 'attempt') for t in tasks}
+
+    def merged(self, p):
+        return ''.join(t for t in 'abc' if (p / 'tasks' / t / 'merged').exists())
+
+    def test_members_that_conflict_are_reviewed_alone_and_the_second_one_is_fitted_to_the_first(self):
+        p = self.clash()
+        done = self.group_set(p, '--review', 'task')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        r = self.run_plan(p, '--max-parallel', '1')
+        self.assertEqual(r.returncode, 5, r.stdout)
+        self.assertNotIn('reviewing group', r.stdout)
+        self.assertIn('a: implemented, and no longer reviewed with its group', r.stdout)
+        # one review of its own each, of the work that was in: nobody implements anything again
+        self.assertEqual({t: (len(self.dispatches(t + '.txt', 'dwarf')), len(self.dispatches(t + '.txt', 'qa'))) for t in 'abc'},
+                         dict.fromkeys('abc', (1, 1)))
+        self.assertEqual(self.attempts(p), dict.fromkeys('abc', '1'))
+        # each merges by itself; the one that comes second is a task that passed and conflicts, which forge can retry
+        self.assertEqual((self.states(p), self.merged(p)), ({'a': 'PASS', 'b': 'CONFLICT', 'c': 'PASS'}, 'ac'))
+        self.assertIn('passed review, conflicted on merge', r.stdout)
+        r = self.run_script('forge-parallel.sh', 'retry', p, 'b')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual((self.merged(p), self.attempts(p)), ('abc', dict.fromkeys('abc', '1')))
+        integration = Path((p / 'wt_root').read_text().strip()) / '_integration'
+        self.assertEqual((integration / 'shared.txt').read_text(), 'from a and b\n')
+
+    def test_a_smaller_group_is_reviewed_and_the_task_left_out_of_it_alone(self):
+        p = self.clash()
+        self.plan_again(p, 'g1\tgroup\t-\ta,c\tTwo\tDo both\n')      # the same id: its CONFLICT was that of other members
+        refused = self.run_script('forge-parallel.sh', 'retry', p, 'b')
+        self.assertEqual(refused.returncode, 3, refused.stdout)
+        self.assertIn("b is implemented and not reviewed yet: 'forge-parallel.sh run %s' reviews it" % p, refused.stdout)
+        r = self.run_plan(p, '--max-parallel', '1')                      # one at a time: the group comes first
+        self.assertIn('forge: reviewing group g1 (a, c)', r.stdout)
+        self.assertIn('b: implemented, and no longer reviewed with its group', r.stdout)
+        self.assertEqual((self.status(p), self.merged(p), self.read(p, 'b', 'status')), ('PASS', 'ac', 'CONFLICT'), r.stdout)
+        self.assertEqual((self.calls(), self.attempts(p)), (['dwarf'] * 3 + ['qa'] * 2, dict.fromkeys('abc', '1')))
+
+    def test_a_higher_limit_reviews_the_group_that_was_too_large(self):
+        p = self.plan_of([A, B, C], flags=('--group-max-diff-kb', '1'))
+        self.scenario({t + '.dwarf.1': {'content': 'long ' * 400} for t in 'abc'})
+        r = self.run_plan(p)
+        self.assertEqual(self.status(p), 'NEEDS_DECISION', r.stdout)
+        self.assertIn('too large for one review', r.stdout)
+        self.assertIn('forge group set %s g1 --review task' % p, self.gread(p, 'decision.md'))
+        # nothing changed: it stops again, and still no reviewer is asked
+        r = self.run_plan(p)
+        self.assertEqual((self.status(p), self.calls().count('qa')), ('NEEDS_DECISION', 0), r.stdout)
+        self.plan_again(p, GROUP, '--group-max-diff-kb', '64')
+        r = self.run_plan(p)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual((self.status(p), self.merged(p), self.calls()), ('PASS', 'abc', ['dwarf'] * 3 + ['qa']))
 
 
 class UnchangedTests(ScheduleCase):

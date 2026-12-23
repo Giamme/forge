@@ -21,7 +21,7 @@ export const firstDrawing = (take) =>
     <p class="fd-caption">Imagine’s own model drew each of them from its words.</p>
   </section>`
 
-export const firstPictures = ({ project, heavy }) =>
+export const firstPictures = ({ project, heavy, files }) =>
   heavy
     ? html`<fd-empty heading="Nothing heavy" description="Every picture here loads quickly on a page."></fd-empty>`
-    : html`<fd-empty heading=${`${project?.name ?? 'The project'} has no pictures yet`} description="Draw one, and keep it: it becomes a file of the project."></fd-empty>`
+    : html`<fd-empty heading=${files?.late ? 'No pictures found' : `${project?.name ?? 'The project'} has no pictures yet`} description=${files?.late ? files.missing : 'Draw one, and keep it: it becomes a file of the project.'}></fd-empty>`

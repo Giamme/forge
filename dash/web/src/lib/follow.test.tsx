@@ -64,6 +64,52 @@ describe('useFollow', () => {
     unmount()
   })
 
+  it('is one read for all that follow the same answer, also for one that comes later or stays alone', async () => {
+    const { pending, get, wrapper } = setup()
+    const follow = (version = 1) => renderHook((props: { version: number }) => useFollow(PATH, Log, 2000, props.version), { wrapper, initialProps: { version } })
+    const [first, second] = [follow(), follow()]
+    expect(get).toHaveBeenCalledTimes(1)
+    await act(async () => pending[0]({ id: 'a' }))
+    expect([first.result.current.value, second.result.current.value]).toEqual([{ id: 'a' }, { id: 'a' }])
+
+    act(() => vi.advanceTimersByTime(900))
+    const late = follow()
+    expect(get).toHaveBeenCalledTimes(1)
+    expect(late.result.current.value).toEqual({ id: 'a' })
+    act(() => vi.advanceTimersByTime(1100))
+    expect(get).toHaveBeenCalledTimes(2)
+    await act(async () => pending[1]({ id: 'b' }))
+    act(() => vi.advanceTimersByTime(900)) // the late one's turn: it has an answer of 900 ms ago
+    expect(get).toHaveBeenCalledTimes(2)
+    expect(late.result.current.value).toEqual({ id: 'b' })
+
+    first.unmount()
+    second.unmount()
+    await act(async () => vi.advanceTimersByTime(2000))
+    expect(get).toHaveBeenCalledTimes(3)
+    late.unmount()
+  })
+
+  it('reads at once when what it depends on changed, once for all', async () => {
+    const { pending, get, wrapper } = setup()
+    const follow = () => renderHook((props: { version: number }) => useFollow(PATH, Log, 2000, props.version), { wrapper, initialProps: { version: 1 } })
+    const [first, second] = [follow(), follow()]
+    await act(async () => pending[0]({ id: 'a' }))
+    first.rerender({ version: 2 })
+    second.rerender({ version: 2 })
+    expect(get).toHaveBeenCalledTimes(2)
+    // It changed again while that one is on its way: what that one answers is old by now.
+    first.rerender({ version: 3 })
+    second.rerender({ version: 3 })
+    expect(get).toHaveBeenCalledTimes(3)
+    await act(async () => pending[1]({ id: 'old' }))
+    expect(first.result.current.value).toEqual({ id: 'a' })
+    await act(async () => pending[2]({ id: 'new' }))
+    expect([first.result.current.value, second.result.current.value]).toEqual([{ id: 'new' }, { id: 'new' }])
+    first.unmount()
+    second.unmount()
+  })
+
   it('stops reading once the view is gone', async () => {
     const { pending, get, wrapper } = setup()
     const { unmount } = renderHook(() => useFollow(PATH, Log, 2500, 'running'), { wrapper })

@@ -103,8 +103,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
     writeFileSync(at(path), content)
   }
   const git = (...args) => {
-    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8' })
-    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr}`)
+    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8', timeout: 60_000 })
+    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr || got.error}`)
     return got.stdout.trim()
   }
 
@@ -510,7 +510,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   await goTo(`#/runs/${encodeURIComponent(key)}/changes?task=${encodeURIComponent(task)}`)
   await page.getByRole('navigation', { name: 'Changed files' }).getByText('truck.svg').click()
   await page.getByRole('button', { name: 'Open in SVG Studio', exact: true }).click()
-  const ofDiff = await pageOf(page, 'svg', 'SVG Studio', () => window.making?.ways.run.one?.read && window.making.ways.run.one.path)
+  const ofDiff = await pageOf(page, 'svg', 'SVG Studio', () => window.making?.ways.run.one?.read && window.making.ways.run.one.path !== 'src/icons/heart.svg') // the one it was left on
   const fromDiff = await ofDiff.evaluate(() => ({ path: window.making.now.one?.path, how: window.making.now.one?.how }))
   if (fromDiff.path !== 'src/icons/truck.svg' || fromDiff.how !== 'new') fail(`from the diff of a drawing: ${JSON.stringify(fromDiff)}`)
   else step("the key over a drawing's diff in the run's changes opens it in the studio")
@@ -540,12 +540,14 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   else step('a drawing of the project, picked over a message, goes with it')
   await goes.getByRole('button', { name: 'Leave out kettle' }).click()
 
-  // ---- With Design, while that is on: a drawing goes from the wall onto the project's board.
+  // ---- With Design, while that is on: a drawing goes from the wall onto the project's board. A page that is open hears
+  // that Design was turned on.
+  await goTo('#/extensions/svg/studio')
+  const wallAgain = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded)
   const design = ((await app('GET', '/app/extensions')).body?.extensions ?? []).find((one) => one.key === 'built-in:design')
   await app('POST', '/app/extensions/allow', { key: design.key, digest: design.digest })
   const board = spawnSync(bin, ['board', 'new', 'Label'], { env, cwd: dir, encoding: 'utf8', timeout: 60_000 })
-  await goTo('#/extensions/svg/studio')
-  const wallAgain = await pageOf(page, 'svg', 'SVG Studio', () => window.studio?.loaded && window.studio.design)
+  await wallAgain.waitForFunction(() => window.studio.design, null, { timeout: 10_000, polling: 100 })
   // It opens where it was left: on the drawing that was pressed on the project's page.
   const stands = await until(() => wallAgain.evaluate((name) => window.studio.doc?.path.endsWith(`/${name}.svg`), first))
   await wallAgain.evaluate(() => window.studio.go('gallery'))

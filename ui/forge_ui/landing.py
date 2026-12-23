@@ -121,8 +121,21 @@ def _size(repo, base, tip):
     return _SIZES.get((base, tip), ask)
 
 
+def _commit_hooks(repo):
+    """The commit hooks the repository has, which forge's own commits leave out: as forge_commit_hooks of
+    scripts/forge-artifact.sh finds them, and none where the user has forge run them."""
+    code, out = _git(repo, 'rev-parse', '--git-path', 'hooks')
+    if code != 0 or os.environ.get('FORGE_COMMIT_HOOKS') == 'on':
+        return []
+    folder = os.path.join(repo, os.fsdecode(out).rstrip('\r\n'))
+    # husky puts a stand-in for every hook in .husky/_ and the repository's own beside that folder.
+    own = os.path.dirname(folder) if os.path.basename(folder) == '_' else folder
+    return [name for name in ('pre-commit', 'prepare-commit-msg', 'commit-msg', 'pre-merge-commit')
+            if os.access(os.path.join(folder, name), os.X_OK) and os.path.isfile(os.path.join(own, name))]
+
+
 def landing(repo, base, accepted):
-    """RunLanding (docs/api.md): {branch, has, dirty, change}, or None when the repository is not there."""
+    """RunLanding (docs/api.md): {branch, has, dirty, change, hooks}, or None when the repository is not there."""
     if not repo or not os.path.isabs(repo) or not os.path.isdir(repo):
         return None
     code, out = _git(repo, 'rev-parse', 'HEAD', '--abbrev-ref', 'HEAD')
@@ -137,8 +150,8 @@ def landing(repo, base, accepted):
         _SEEN.get(accepted, lambda: branch)
     elif has is False and seen_in(accepted) == branch:
         _SEEN.drop(accepted)
-    return dict(branch=branch, has=has,
-                dirty=_dirty(repo), change=_size(repo, base, accepted) if base and accepted else None)
+    return dict(branch=branch, has=has, dirty=_dirty(repo),
+                change=_size(repo, base, accepted) if base and accepted else None, hooks=_commit_hooks(repo))
 
 
 def whole_diff(repo, base, tip):

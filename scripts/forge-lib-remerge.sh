@@ -108,7 +108,7 @@ remerge_task() ( # remerge_task <plan> <id>
   for f in "$rd"/review-*; do forge_drop_snapshot "$f"; done
   rm -rf "$rd"; mkdir -p "$rd" || { echo CONFLICT > "$tdir/status"; return 1; }
   git -C "$wt" diff --binary "$old_base" "$reviewed" -- . ':(exclude).forge' > "$rd/reviewed.diff"
-  if git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-ff --no-edit \
+  if forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge --no-ff --no-edit \
        -m "forge($id): re-base on the integration branch at ${head:0:12}" "$head" > "$rd/merge.out" 2>&1; then
     new="$(git -C "$wt" rev-parse HEAD)"
     note "$id: its reviewed commit re-based cleanly on the integration branch — no model dispatched"
@@ -183,7 +183,7 @@ remerge_task() ( # remerge_task <plan> <id>
   fi
   if git -C "$wt" rev-parse -q --verify MERGE_HEAD >/dev/null 2>&1; then
     { git -C "$wt" add -A -- . ':(exclude).forge' &&
-      git -C "$wt" -c user.name=forge -c user.email=forge@local commit -q --no-edit; } > "$rd/commit.out" 2>&1
+      forge_git -C "$wt" -c user.name=forge -c user.email=forge@local commit -q --no-edit; } > "$rd/commit.out" 2>&1
   fi
   new="$(git -C "$wt" rev-parse HEAD)"
   if [ -n "$(git -C "$wt" status --porcelain -- . ':(exclude).forge' 2>/dev/null)" ] || [ "$new" = "$reviewed" ] \

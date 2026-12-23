@@ -235,21 +235,24 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"control.pin","run":"p1","task":"t1","spec":"sol:high:codex"}`,
 			`forge control pin '/work/runs/plan one' t1 sol:high:codex --actor ui`},
 		{`{"kind":"control.unpin","run":"p1","task":"t1"}`, `forge control unpin '/work/runs/plan one' t1 --actor ui`},
-		{`{"kind":"control.retry","run":"p1","task":"t1"}`, `forge control retry '/work/runs/plan one' t1 --actor ui`},
+		{`{"kind":"control.retry","run":"p1","task":"t1"}`, `forge control retry '/work/runs/plan one' t1 --wait --actor ui`},
 		{`{"kind":"control.retry","run":"p1","task":"t1","dwarf":"opus:high"}`,
-			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --wait --actor ui`},
 		{`{"kind":"control.retry","run":"p1","task":"t1","dwarf":"opus:high","text":"round once"}`,
-			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --steer-file - --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --steer-file - --wait --actor ui`},
 		{`{"kind":"control.answer","run":"p1","task":"t1","text":"  the value date  "}`,
-			`forge control retry '/work/runs/plan one' t1 --answer-file - --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`},
 		{`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=3","reason":"the fix is\nclose"}`,
-			`forge control retry '/work/runs/plan one' t1 --decide retry=3 '--reason=the fix is close' --approved --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --decide retry=3 '--reason=the fix is close' --approved --wait --actor ui`},
 		{`{"kind":"control.decide","run":"p1","task":"t1","files":["docs/cart.md","src/tax.py"],"reason":"the review needs them"}`,
-			`forge control retry '/work/runs/plan one' t1 --decide files+=docs/cart.md,src/tax.py '--reason=the review needs them' --approved --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --decide files+=docs/cart.md,src/tax.py '--reason=the review needs them' --approved --wait --actor ui`},
 		{`{"kind":"control.decide","run":"p1","task":"t1","dwarf":"opus:high","reason":"stronger"}`,
-			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --reason=stronger --approved --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --reason=stronger --approved --wait --actor ui`},
 		{`{"kind":"control.accept","run":"p1","task":"t1","reason":"it's fine"}`,
-			`forge control accept '/work/runs/plan one' t1 '--reason=it'\''s fine' --approved --actor ui`},
+			`forge control accept '/work/runs/plan one' t1 '--reason=it'\''s fine' --approved --wait --actor ui`},
+		{`{"kind":"control.accept","run":"p1","tasks":["t1","t2"],"reason":"it is there already"}`,
+			"forge control accept '/work/runs/plan one' t1 '--reason=it is there already' --approved --wait --actor ui\n" +
+				`forge control accept '/work/runs/plan one' t2 '--reason=it is there already' --approved --wait --actor ui`},
 		{`{"kind":"control.steer","run":"p1","task":"t1","text":"use the v2 client","now":true}`,
 			`forge control steer '/work/runs/plan one' t1 --file - --now --actor ui`},
 		{`{"kind":"control.done","run":"p1","task":"deploy","evidence":"https://ci.example/run/7  deployed"}`,
@@ -257,6 +260,7 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart","api.v2"]}`,
 			`forge group retry '/work/runs/plan one' w1 --tasks cart,api.v2`},
 		{`{"kind":"group.retry","run":"p1","group":"w1"}`, `forge group retry '/work/runs/plan one' w1`},
+		{`{"kind":"group.alone","run":"p1","group":"w1"}`, `forge group set '/work/runs/plan one' w1 --review task`},
 		{`{"kind":"runs.rm","run":"solo1","dry_run":true,"worktrees":true,"branches":true,"archive":false}`,
 			`forge runs rm /work/runs/solo --dry-run --no-archive --worktrees --branches`},
 		{`{"kind":"handoff.note","run":"solo1","text":"back after\tlunch"}`,
@@ -318,10 +322,16 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=21","reason":"x"}`:              "retry=N (1 to 20)",
 		`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=2"}`:                            "reason must not be empty",
 		`{"kind":"control.accept","run":"solo1","task":"solo","reason":"x"}`:                             "works on a plan",
+		`{"kind":"control.accept","run":"p1","reason":"x"}`:                                              "task is required",
+		`{"kind":"control.accept","run":"p1","task":"t1","tasks":["t2"],"reason":"x"}`:                   "task or tasks, not both",
+		`{"kind":"control.accept","run":"p1","tasks":["t1","t1"],"reason":"x"}`:                          "tasks must hold task ids, each once",
+		`{"kind":"control.accept","run":"p1","tasks":["t1","-t"],"reason":"x"}`:                          "tasks must hold task ids, each once",
+		`{"kind":"control.accept","run":"p1","tasks":["t1"]}`:                                            "reason must not be empty",
 		`{"kind":"control.drain","run":"gone"}`:                                                          "does not list",
 		`{"kind":"handoff.note","run":"p1","text":"-- later"}`:                                           "cannot start with -",
 		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                              "evidence must not be empty",
 		`{"kind":"group.retry","run":"p1","group":"../w1"}`:                                              "one of the plan's groups",
+		`{"kind":"group.alone","run":"p1","group":"--title"}`:                                            "one of the plan's groups",
 		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a","a"]}`:                               "tasks must hold task ids, each once",
 		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a,b"]}`:                                 "tasks must hold task ids, each once",
 		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a"],"retry":["a"]}`:                     "retry goes with go_on",
@@ -375,6 +385,28 @@ func TestEveryArgumentReachesForgeWhole(t *testing.T) {
 	}
 }
 
+func TestTheLogHasACommandBeforeItsEndIsSeen(t *testing.T) {
+	var logged []int
+	h := newHarness(t, "echo", func(o *Options) {
+		publish := o.Publish
+		o.Publish = func(topic string, data any) {
+			if state, ok := data.(State); ok && state.State == Done {
+				logged = append(logged, len(o.Log.Recent()))
+			}
+			publish(topic, data)
+		}
+	})
+	id := h.prepare(`{"kind":"control.drain","run":"p1"}`).ID
+	if _, err := h.runner.Start(id); err != nil {
+		t.Fatal(err)
+	}
+	h.finished(id)
+	h.runner.Close() // once it has told everybody
+	if len(logged) != 1 || logged[0] != 1 {
+		t.Errorf("as its end was told, the log had %v commands", logged)
+	}
+}
+
 func TestAnAnswerIsWrittenToForgesInput(t *testing.T) {
 	h := newHarness(t, "echo")
 	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"The value date.\nNot the booking date; see 'docs'."}`)
@@ -395,7 +427,7 @@ func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
 	h := newHarness(t, "echo", func(o *Options) { o.Ended = func() { ended.Add(1) } })
 	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","go_on":true,"take_over":true}`)
 	want := []string{
-		`forge control retry '/work/runs/plan one' t1 --answer-file - --actor ui`,
+		`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`,
 		`forge handoff resume '/work/runs/plan one' --harness forge-dash --take-over`,
 	}
 	if !slices.Equal(state.Steps, want) || state.Line != strings.Join(want, "\n") {
@@ -428,13 +460,42 @@ func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
 	}
 }
 
+func TestARunAtItsChecksStopsThemBeforeItTakesAnAnswer(t *testing.T) {
+	h := newHarness(t, "echo")
+	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","stop_checks":true,"go_on":true}`)
+	want := []string{
+		`forge control stop '/work/runs/plan one' --now --actor ui`,
+		`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`,
+		`forge handoff resume '/work/runs/plan one' --harness forge-dash`,
+	}
+	if !slices.Equal(state.Steps, want) {
+		t.Fatalf("steps %q", state.Steps)
+	}
+	if state.Copy != want[0]+" && printf '%s' cents | "+want[1]+" && "+want[2] {
+		t.Errorf("the copy is %q", state.Copy)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for _, segment := range h.finished(state.ID).Output {
+		if segment.Stream == "out" {
+			_, stdin := fakeSaw(t, State{Output: []Segment{segment}})
+			read = append(read, stdin)
+		}
+	}
+	if !slices.Equal(read, []string{"", "cents", ""}) {
+		t.Errorf("the three commands read %q", read)
+	}
+}
+
 func TestTheDecisionOfAGroupTriesItsTasksAgainThenGoesOn(t *testing.T) {
 	h := newHarness(t, "echo")
 	state := h.prepare(`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart"],"retry":["cart","prices"],"go_on":true}`)
 	want := []string{
 		`forge group retry '/work/runs/plan one' w1 --tasks cart`,
-		`forge control retry '/work/runs/plan one' cart --actor ui`,
-		`forge control retry '/work/runs/plan one' prices --actor ui`,
+		`forge control retry '/work/runs/plan one' cart --wait --actor ui`,
+		`forge control retry '/work/runs/plan one' prices --wait --actor ui`,
 		`forge handoff resume '/work/runs/plan one' --harness forge-dash`,
 	}
 	if !slices.Equal(state.Steps, want) {

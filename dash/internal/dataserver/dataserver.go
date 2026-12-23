@@ -294,7 +294,7 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 		return nil, err
 	}
 	proc.Group(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return nil, fmt.Errorf("cannot start the data server: %w", err)
 	}
 	c := &child{cmd: cmd, done: make(chan struct{}), stderr: newTail(20)}
@@ -320,7 +320,7 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	}()
 	go func() {
 		readers.Wait() // Wait closes the pipes: read everything first
-		c.err = cmd.Wait()
+		c.err = proc.Wait(cmd)
 		close(c.done)
 	}()
 	select {

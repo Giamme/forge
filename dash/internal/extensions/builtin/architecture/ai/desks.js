@@ -6,7 +6,9 @@ import { Desk } from '../desk.js'
 const IDLE = 300_000 // ms after which a project nobody asks about is put away
 
 export class Desks {
-  constructor() {
+  // aside does what takes a while beside the page (aside.js).
+  constructor(aside = null) {
+    this.aside = aside
     this.all = new Map() // a project's folder -> {desk, busy, idle}
   }
 
@@ -14,7 +16,7 @@ export class Desks {
   async at(call, work) {
     const project = await call.project.get()
     if (!project) throw new Error('No project is picked: pick one in the app first.')
-    const own = this.all.get(project.root) ?? { desk: new Desk(call), busy: Promise.resolve(), idle: 0 }
+    const own = this.all.get(project.root) ?? { desk: new Desk(call, { aside: this.aside }), busy: Promise.resolve(), idle: 0 }
     this.all.set(project.root, own)
     const run = own.busy.then(async () => {
       clearTimeout(own.idle)
