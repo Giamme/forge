@@ -62,6 +62,17 @@ describe('a view that follows a run', () => {
     expect(m.api.panels).toHaveLength(2)
   })
 
+  it('tiles the parts of a task that was split, each by its path', () => {
+    mounted = mountWorkbench({ [VIEWS_KEY]: [{ id: 'auth', name: 'Auth', follows: 'k1' }] }, [], '#/terminals/auth')
+    const m = mounted
+    m.store.syncFollow('auth', 'k1', at(['cart', 'cart/cart-code', 'cart/cart-tests'], ['cart/cart-code']))
+    expect(m.api.panels.map((p) => [p.id, p.title])).toEqual([[taskTileId('k1', 'cart/cart-code'), 'cart/cart-code']])
+    expect(taskOf(taskTileId('k1', 'cart/cart-code'))).toEqual({ run: 'k1', task: 'cart/cart-code' })
+    m.store.setHideEnded('auth', true)
+    m.store.syncFollow('auth', 'k1', at(['cart', 'cart/cart-code', 'cart/cart-tests'], ['cart/cart-tests']))
+    expect(m.api.panels.map((p) => p.id)).toEqual([taskTileId('k1', 'cart/cart-tests')])
+  })
+
   it('gives new tiles room until one would be under 320 by 160, then makes them tabs', () => {
     mounted = mountWorkbench({ [VIEWS_KEY]: [{ id: 'auth', name: 'Auth', follows: 'k1' }] }, [], '#/terminals/auth')
     const m = mounted

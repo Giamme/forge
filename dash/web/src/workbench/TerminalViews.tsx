@@ -28,9 +28,10 @@ import {
 import { Glide } from '@/components/ui/glide'
 import { toast } from '@/components/ui/toast'
 import { useRun } from '@/lib/live'
+import { everyTask } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { runTitle } from '@/lib/runview'
-import { atWork } from '@/lib/transcript'
+import { atWorkIn } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { format } from './address'
 import { PAGE_BY_ID, pageAddress } from './pages'
@@ -239,7 +240,11 @@ function FollowMenu({ store }: { store: WorkbenchStore }) {
 function FollowSync({ store, view }: { store: WorkbenchStore; view: TerminalViewDef }) {
   const run = view.follows!
   const live = useRun(run)
-  const tasks = useMemo(() => (live.value?.tasks ?? []).map((t) => ({ id: t.id, atWork: atWork(t) })), [live.value])
+  const tasks = useMemo(() => {
+    const all = live.value?.tasks ?? []
+    const busy = atWorkIn(all)
+    return everyTask(all).map((task) => ({ id: task.id, atWork: busy.includes(task) }))
+  }, [live.value])
   const shape = tasks.map((t) => `${t.id}:${t.atWork ? 1 : 0}`).join(' ')
   useEffect(() => {
     if (live.value) store.syncFollow(view.id, run, tasks)

@@ -201,7 +201,7 @@ function Waiting({ plan, run }: { plan: Plan; run?: RunDetail }) {
   const [draft, change] = useDraft()
   const readOnly = useAppStatus()?.read_only ?? false
   const tasks = plan.tasks ?? []
-  const dwarves = dwarvesOf(tasks, maxParallel(plan))
+  const dwarves = dwarvesOf(tasks, maxParallel(plan), run)
   const crew = many(dwarves, 'dwarf').replace('dwarfs', 'dwarves')
   const approve = () =>
     ask({

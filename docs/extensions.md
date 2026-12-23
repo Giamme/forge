@@ -576,8 +576,8 @@ of `hosts`.
 
 - **Events.** With `"runs": true`, a page hears forge's run events as they happen
   (`forge.on('run.ended', fn)`): a plan to approve, a task's status, a task that needs you, a failed
-  verification, a review's verdict, a run that ended, with the `branch` its work lands on. `runs.events`
-  catches up on what it missed.
+  verification, a review's verdict, a run that ended, with the `branch` its work lands on. A part of a task that
+  was split is told of like a task, by its path: `cart/cart-code`. `runs.events` catches up on what it missed.
 - **Notifications.** With `"notify": true`, `forge.ui.notify({ key, title, meta, panel, context })` puts a note
   in the bell, once per key, also from the background page. It leads to `panel`, a page of the extension, in the
   project the call was about; the page hears `opened` with that `context`. The bell keeps the newest 50 of
@@ -1250,7 +1250,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 
 Where a piece may show, the kinds each place takes, and the context it gives: what `when` tests, what `{context.<name>}` fills in an action's field, and what the extension's pages are given. Every value is a text, empty when the place has none. 
 
-- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them.
+- `project`: the project's root folder. `run`: a run's key, and `task`: a task's id, as `runs.list` and `runs.get` give them, or the path of a part of one that was split: `cart/cart-code`.
 - `status`: of a run, `running`, `needs-you`, `planned`, `failed`, `finished` or `stopped`; of a task, forge's word for it, such as `RUNNING` or `MERGED`; of an item in Needs you, `NEEDS_INPUT`, `NEEDS_DECISION`, `EXTERNAL` or `APPROVAL` (a plan, which has no task); of a finding, `open`, `to-file`, `filed`, `fixed`, `dismissed` and the like.
 - `branch`: the branch a run's work lands on (`forge/<run id>-integration`). `base`: the branch the repository was on when the run started.
 - `finding`: a finding's fingerprint. `file`: where a finding is, as `path:line`, or the file a diff shows.
@@ -1278,7 +1278,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 |---|---|---|---|
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
 | `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
-| `runs.get` | runs | the page | One run with its tasks: {run} |
+| `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |
 | `selection.get` | runs | the page | The picked run and task |
@@ -1373,9 +1373,9 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `sound.over` | none | A sound of sound.play has ended, or was stopped: {id} |
 | `chat.changed` | none | The agent of one of the extension's chats started or ended: {chat, running, project}; project is the root of the project it works in |
 | `plan.ready` | runs | A plan waits for its approval: data {run, goal, project, tasks} |
-| `task.status` | runs | A task's status changed: data {run, project, task, status, before} |
-| `task.needs_you` | runs | A task asks a question, needs a decision or waits on a person: data {run, project, task, which} |
-| `task.failed` | runs | A task failed; forge may still retry it: data {run, project, task, status} |
+| `task.status` | runs | The status of a task changed, or of a part of one: data {run, project, task, status, before} |
+| `task.needs_you` | runs | A task, or a part of one, asks a question, needs a decision or waits on a person: data {run, project, task, which} |
+| `task.failed` | runs | A task failed, or a part of one; forge may still retry it: data {run, project, task, status} |
 | `run.verification` | runs | A run's verification failed: data {run, project, goal} |
 | `run.review` | runs | A final review gave its verdict: data {run, project, verdict} |
 | `run.ended` | runs | A run finished, ended with failures or stopped: data {run, project, goal, outcome, branch, base}; branch is the one its work lands on, missing when it has none of its own, and base the one the repository was on when it started |

@@ -264,15 +264,20 @@ export interface ControlsData {
   again: () => void // reads the controls again now, as after a change
 }
 
-// useControls is a run's controls, read again whenever the run's details move: forge-ui stamps a run
-// `updated` when control.log or a control file changes, so a change made in a terminal shows at the
-// next update. Only a plan has controls.
+// useControls is a run's controls. Only a plan has some.
 export function useControls(key: string | null): ControlsData {
   const run = useRun(key)
-  const detail = run.value
-  const path = detail && detail.kind === 'plan' ? `/api/runs/${encodeURIComponent(detail.key)}/controls` : null
-  const [controls, again] = useRead(path, Controls, detail?.updated)
-  return { run, controls: path ? controls : NOTHING, again }
+  const [controls, again] = usePlanControls(run.value)
+  return { run, controls, again }
+}
+
+// usePlanControls are the controls of the plan that has a task of run: the run's own, or that of a task which was split.
+// They are read again whenever the run's details move: forge-ui stamps a run `updated` when control.log or a control file
+// changes in it or in the plan of such a task, so a change made in a terminal shows at the next update.
+export function usePlanControls(run: Pick<RunDetail, 'key' | 'kind' | 'updated'> | undefined, plan = run?.key): [Live<Controls>, () => void] {
+  const path = run?.kind === 'plan' && plan ? `/api/runs/${encodeURIComponent(plan)}/controls` : null
+  const [controls, again] = useRead(path, Controls, run?.updated)
+  return [path ? controls : NOTHING, again]
 }
 
 // useAgentList is the agents this machine has, for a run's pickers (its repository's and the user's).

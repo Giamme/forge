@@ -9,6 +9,7 @@ import { useChain } from '@/lib/chain'
 import type { RunDetail, RunLanding } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { heldBy, nextOf, type Act } from '@/lib/next'
+import { findTask } from '@/lib/parts'
 import { runTitle } from '@/lib/runview'
 import { retryAsk } from '@/lib/say'
 import { allDone } from '@/lib/status'
@@ -97,7 +98,7 @@ export function useRunCommands(picked: { run: string | null; task: string | null
     )
   }
 
-  const task = run.tasks.find((one) => one.id === picked.task)
+  const task = findTask(run, picked.task)
   const alone = (tasks: readonly string[]) => tasks.length === 1 && tasks[0] === task?.id
   const ways = task ? waysOn(task) : []
   if (task && ways.length > 0 && !acts.some((act) => act.do === 'go-on' && alone(act.retry))) {

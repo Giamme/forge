@@ -269,6 +269,20 @@ class ControlTests(AgentRunBase):
         self.assertIn('no agent named ghost', bad.stderr)
         self.assertEqual(self.control('agents', self.plan, 'huge', '--dwarf', 'ui').returncode, 2)
 
+    def test_agents_for_a_tier_reach_the_subtasks_of_a_split_task(self):
+        self.agent()
+        sub = self.plan / 'tasks/a/sub'
+        (sub / 'tasks/one').mkdir(parents=True)
+        (sub / 'parent.json').write_text(json.dumps({'task': 'a'}))
+        (sub / 'repo').write_text(str(self.repo) + '\n')
+        (sub / 'tasks.tsv').write_text('one\t-\tlow\tsrc\tsol\topus\tFirst\n')
+        done = self.control('agents', self.plan, 'low', '--dwarf', 'ui', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([task['task'] for task in json.loads(done.stdout)['tasks']], ['a', 'a/one'])
+        self.assertEqual((sub / 'tasks/one/agent').read_text(), 'dwarf=ui\n')
+        self.assertIn('ui', json.loads((sub / 'agents.json').read_text())['agents'])   # frozen in the plan that runs it
+        self.assertEqual(json.loads((self.plan / 'control.log').read_text())['tasks'], ['a', 'a/one'])
+
     def test_show_has_no_agents_for_a_plan_without_them(self):
         shown = json.loads(self.control('show', self.plan, '--json').stdout)
         self.assertIsNone(shown['agents'])

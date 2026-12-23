@@ -8,6 +8,7 @@
 import type { LampState } from '@/components/forge/states'
 import { NO_CHAIN, type Chain, type Link } from './chain'
 import { finalVerdict, triesOn, working, type RunDetail, type RunLanding, type Task } from './forge'
+import { partsLeft, withParts } from './parts'
 import { foundIn, foundWords, said } from './results'
 import { allDone, asksForChanges, countTasks, isDone } from './status'
 import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
@@ -59,13 +60,14 @@ const some = (names: readonly string[], total = names.length) => (total <= 3 ? l
 const BROKEN = new Set(['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'UNKNOWN', 'INVALIDATED', 'STALE'])
 const ASKS: Record<string, string> = { NEEDS_INPUT: 'has a question', NEEDS_DECISION: 'waits for your decision', EXTERNAL: 'is a step outside forge' }
 
-// heldUp are these tasks and the ones that wait, one after the other, on any of them.
-function heldUp(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): ReadonlySet<string> {
+// heldUp are these tasks and the ones that wait, one after the other, on any of them. One that was split waits for its
+// parts.
+function heldUp(all: readonly Task[], ids: readonly string[]): ReadonlySet<string> {
   const held = new Set(ids)
   for (let grown = true; grown; ) {
     grown = false
-    for (const task of run.tasks) {
-      if (held.has(task.id) || !task.deps.some((dep) => held.has(dep))) continue
+    for (const task of all) {
+      if (held.has(task.id) || !(task.deps.some((dep) => held.has(dep)) || partsLeft(task).some((part) => held.has(part.id)))) continue
       held.add(task.id)
       grown = true
     }
@@ -73,13 +75,18 @@ function heldUp(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): Readonly
   return held
 }
 
-// waitLine names the tasks that wait on any of these.
-function waitLine(run: Pick<RunDetail, 'tasks'>, ids: readonly string[]): string | null {
-  const held = heldUp(run, ids)
-  const waits = run.tasks.filter((task) => held.has(task.id) && !ids.includes(task.id)).map((task) => task.id)
+// waitLine names the tasks that wait on any of these. That the task they are a part of does goes without saying.
+function waitLine(all: readonly Task[], ids: readonly string[]): string | null {
+  const held = heldUp(all, ids)
+  const waits = all.map((task) => task.id).filter((id) => held.has(id) && !ids.some((one) => one === id || one.startsWith(`${id}/`)))
   if (!waits.length) return null
   return `${waits.length > 3 ? `${waits.length} tasks` : listed(waits)} ${waits.length === 1 ? 'waits' : 'wait'} for ${ids.length === 1 ? 'it' : 'them'}.`
 }
+
+const OFF: Record<string, string> = { INTERRUPTED: 'was cut off', INFRA: 'was stopped by the provider' }
+
+// whatHolds says why a task stopped, or that it asks something, in words that go on after its name.
+export const whatHolds = (task: Task): string => ASKS[task.status] ?? OFF[task.status] ?? whatBroke(task).what
 
 // whatBroke is what stopped a task by itself: words that go on after its name, or after the names of the many that it
 // stopped, the reason, and its last words.
@@ -135,7 +142,7 @@ export const atChecks = (run: Pick<RunDetail, 'at_work' | 'scheduler' | 'verific
 // getsReady: forge makes the run's own copy of the repository and sets it up, as .forge/setup says: npm ci, say. No task
 // began since the run was started.
 const getsReady = (run: RunDetail) =>
-  run.at_work?.command === 'run' && !run.scheduler?.live && !atChecks(run) && !run.tasks.some((task) => task.executions.some((step) => (step.started ?? 0) >= (run.at_work?.at ?? 0)))
+  run.at_work?.command === 'run' && !run.scheduler?.live && !atChecks(run) && !withParts(run.tasks).some((task) => task.executions.some((step) => (step.started ?? 0) >= (run.at_work?.at ?? 0)))
 const MOMENT = 4 // seconds that takes for most, so that nothing need be said of it
 
 // What a command of forge's own does to the whole run, in progress.
@@ -149,40 +156,40 @@ const DOING: Record<string, { text: string; why?: string }> = {
 
 const STOPPABLE = new Set(['review', 'verify', 'integrate']) // the others are done in a moment
 
-function asks(run: RunDetail, asking: Task[]): Next {
+function asks(all: readonly Task[], asking: Task[]): Next {
   const [first] = asking
   const more = asking.length - 1
   return {
     lamp: 'hollow-red',
     text: `${first.id} ${ASKS[first.status]}.`,
-    why: joined(waitLine(run, [first.id]), more > 0 && `${counted(more, 'more task')} ${more === 1 ? 'waits' : 'wait'} for you after it.`),
+    why: joined(waitLine(all, [first.id]), more > 0 && `${counted(more, 'more task')} ${more === 1 ? 'waits' : 'wait'} for you after it.`),
     ask: first.id,
     also: [],
   }
 }
 
-function broke(run: RunDetail, broken: Task[]): Next {
+function broke(run: RunDetail, all: readonly Task[], broken: Task[]): Next {
   const ids = broken.map((task) => task.id)
   const next = { lamp: 'red', act: { do: 'go-on', retry: ids } } as const
   // To take them as done is to say more than forge knows, so it stands beside another try.
   const nothing = broken.every((task) => task.stopped?.why === 'empty')
   const asDone: Act[] = nothing ? [{ do: 'as-done', tasks: ids }] : []
-  const waits = waitLine(run, ids)
-  const held = heldUp(run, ids)
-  const rest = working(run) && run.tasks.some((task) => !held.has(task.id) && !isDone(task.status)) && 'The rest of the run goes on.'
+  const waits = waitLine(all, ids)
+  const held = heldUp(all, ids)
+  const rest = working(run) && all.some((task) => !held.has(task.id) && !isDone(task.status)) && 'The rest of the run goes on.'
   if (broken.length === 1) {
     const { what, why, words } = whatBroke(broken[0])
     return { ...next, text: `${ids[0]} ${what}.`, why: joined(why, waits, rest), words, also: [...asDone, { do: 'task', task: ids[0] }] }
   }
-  const all = broken.map((task) => whatBroke(task))
+  const each = broken.map((task) => whatBroke(task))
   // What is the same for all of them is said once.
   const [together, ...others] = broken.map((task) => whatBroke(task, true).what)
   const same = others.every((what) => what === together)
   // Where they collide, too; what a review counted is each one's own.
-  const where = new Set(all.map(({ why }, i) => (broken[i].status === 'CONFLICT' ? why : undefined)))
-  const text = same ? `${some(ids)} ${together}.` : ids.length === 2 ? `${ids[0]} ${all[0].what}, and ${ids[1]} ${all[1].what}.` : `${some(ids)} did not get through.`
+  const where = new Set(each.map(({ why }, i) => (broken[i].status === 'CONFLICT' ? why : undefined)))
+  const text = same ? `${some(ids)} ${together}.` : ids.length === 2 ? `${ids[0]} ${each[0].what}, and ${ids[1]} ${each[1].what}.` : `${some(ids)} did not get through.`
   const why = nothing ? 'Their work may be in the code already.' : where.size === 1 && [...where][0]
-  return { ...next, text, why: joined(why, waits, rest), words: all.find(({ words }) => words)?.words, also: asDone }
+  return { ...next, text, why: joined(why, waits, rest), words: each.find(({ words }) => words)?.words, also: asDone }
 }
 
 // groupStuck is a review of several tasks at once that forge cannot end by itself: its tasks stay as they are until
@@ -243,8 +250,11 @@ function atWork(run: RunDetail, now: number): Next | null {
   const scheduler = run.scheduler
   if (scheduler?.stopping) return { lamp: 'hollow-amber', text: scheduler.stopping === 'now' ? 'The run is stopping.' : 'The run stops once its running tasks end.', also: [] }
   if (scheduler?.drained) return { lamp: 'hollow-amber', text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' }, also: [] }
-  // With a task at work the run is on its way, and its table says which tasks wait for a provider.
-  const pause = (run.counts.RUNNING ?? 0) > 0 ? undefined : (scheduler?.pauses.find((p) => p.needs_you) ?? scheduler?.pauses[0])
+  // With a task at work the run is on its way, and its table says which tasks wait for a provider. One that was split is at
+  // work once its parts are.
+  const all = withParts(run.tasks)
+  const pauses = all.some((task) => task.status === 'RUNNING' && !partsLeft(task).length) ? [] : [scheduler, ...all.map((task) => task.decomposition?.scheduler)].flatMap((one) => one?.pauses ?? [])
+  const pause = pauses.find((p) => p.needs_you) ?? pauses[0]
   if (!pause) return null
   const text = stopText(pause.class, providerOf(pause))
   if (pause.needs_you) return { lamp: 'hollow-red', text, why: joined(hintText(pause.hint, pause.harness)), also: [] }
@@ -258,7 +268,7 @@ function stopped(run: RunDetail, now: number): Next {
   const { total, done, pending } = countTasks(run)
   const next = { act: { do: 'go-on', retry: [] as string[] }, also: [] as Act[] } as const
   const left = `${counted(total - done, 'task')} of ${total} ${total - done === 1 ? 'is' : 'are'} left.`
-  const stops = run.tasks.flatMap((task) => task.infra ?? [])
+  const stops = withParts(run.tasks).flatMap((task) => task.infra ?? [])
   const stop = stops.find((infra) => infra.needs_you) ?? stops[0]
   if (stop) {
     const lifts = stop.reset_at
@@ -464,12 +474,13 @@ export function heldBy(landing: RunLanding | null | undefined): string | null {
   return null
 }
 
-// stuck is what holds its tasks back: a question, one that broke, a review of several that came to nothing.
+// stuck is what holds its tasks, or their parts, back: a question, one that broke, a review of several that came to nothing.
 function stuck(run: RunDetail): Next | null {
-  const asking = run.tasks.filter((task) => ASKS[task.status])
-  if (asking.length) return asks(run, asking)
-  const broken = run.tasks.filter((task) => BROKEN.has(task.status))
-  return broken.length ? broke(run, broken) : groupStuck(run)
+  const all = withParts(run.tasks)
+  const asking = all.filter((task) => ASKS[task.status])
+  if (asking.length) return asks(all, asking)
+  const broken = all.filter((task) => BROKEN.has(task.status))
+  return broken.length ? broke(run, all, broken) : groupStuck(run)
 }
 
 // nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is a solo run or

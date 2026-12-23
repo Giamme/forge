@@ -2722,6 +2722,15 @@ export class WorkbenchStore {
     this.openRun(run, 'tasks', task)
   }
 
+  // openWhole shows a plan that is that of a task which was split on the page of its run, which has its tasks as parts of
+  // that one: at the tab shown, with the part picked that was.
+  openWhole(run: string, task: string) {
+    const r = this.resolved
+    if (r?.page.id !== 'runs/run') return
+    const picked = this.address().query.task
+    this.go(pageAddress(r.page, { run }, r.tab?.id ?? null, { task: picked ? `${task}/${picked}` : task }), { replace: true })
+  }
+
   // openSession follows an agent at work in the Session panel, its run and task picked: on the page shown,
   // unless that is about another run (a run's page, a workspace that shows one); then on its run's page.
   openSession(run: string, task: string | null) {
