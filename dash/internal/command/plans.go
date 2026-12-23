@@ -28,7 +28,8 @@ import (
 //	               replaces?
 //	run.start      plan, max_parallel?, timeout?    forge run start PLAN_DIR [--max-parallel N] [--timeout S]
 //	run.discard    plan                             forge run discard PLAN_DIR
-//	run.resume     plan, retry?, take_over?         forge control retry PLAN_DIR ID --actor ui   (each task of retry)
+//	run.resume     plan, retry?, take_over?,        [forge control stop PLAN_DIR --now --actor ui]   (stop_checks)
+//	               stop_checks?                     forge control retry PLAN_DIR ID --wait --actor ui   (each task of retry)
 //	                                                forge handoff resume PLAN_DIR --harness forge-dash [--take-over]
 //	run.verify     plan                             forge run verify PLAN_DIR
 //	run.review     plan, qa?                        forge run review PLAN_DIR [--qa SPEC]
@@ -61,7 +62,7 @@ var runKinds = map[string][]string{
 	"run.next":      {"plan", "planner", "decompose_level", "max_parallel", "timeout", "replaces"},
 	"run.start":     {"plan", "max_parallel", "timeout"},
 	"run.discard":   {"plan"},
-	"run.resume":    {"plan", "retry", "take_over"},
+	"run.resume":    {"plan", "retry", "take_over", "stop_checks"},
 	"run.verify":    {"plan"},
 	"run.review":    {"plan", "qa"},
 	"run.integrate": {"plan", "final_review"},
@@ -87,6 +88,7 @@ type runRequest struct {
 	Plan           string   `json:"plan"`
 	Retry          []string `json:"retry"`
 	TakeOver       bool     `json:"take_over"`
+	StopChecks     bool     `json:"stop_checks"`
 	QA             *string  `json:"qa"`
 	FinalReview    *string  `json:"final_review"`
 }
@@ -194,6 +196,9 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 		if before, err = retries(dir, q.Retry); err != nil {
 			return State{}, err
 		}
+		if q.StopChecks {
+			before = append([][]string{stopChecks(dir)}, before...)
+		}
 		args = goOn(dir, q.TakeOver)
 		c.timeout = goOnTimeout
 	case "run.review":
@@ -210,7 +215,7 @@ func (r *Runner) prepareRun(ctx context.Context, kind string, body []byte) (Stat
 	if r.opts.Timeouts > 0 {
 		c.timeout = r.opts.Timeouts
 	}
-	r.carry(c, append(before, args), false)
+	r.carry(c, append(before, args), len(before))
 	return r.keep(c)
 }
 

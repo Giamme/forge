@@ -372,34 +372,45 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 		state: Prepared, dryRun: built.dryRun, extension: asker,
 	}
 	steps := append([][]string{built.args}, built.then...)
+	reads := 0
+	if req.StopChecks {
+		steps = append([][]string{stopChecks(run.Dir)}, steps...)
+		reads = 1
+	}
 	if req.GoOn {
 		steps = append(steps, goOn(run.Dir, req.TakeOver))
 	}
-	r.carry(c, steps, false)
+	r.carry(c, steps, reads)
 	if built.gate != "" {
 		c.gate = run.Dir + "\x00" + built.gate
 	}
 	return r.keep(c)
 }
 
-// carry sets what a command runs: forge with each of these argument lists, one after the other. Its input goes to
-// the first of them, or to each.
-func (r *Runner) carry(c *command, steps [][]string, inputToEach bool) {
-	lines := make([]string, len(steps))
+const eachReads = -1
+
+// carry sets what a command runs: forge with each of these argument lists, one after the other. The step that reads
+// gets its input, or each of them does.
+func (r *Runner) carry(c *command, steps [][]string, reads int) {
+	lines, copies := make([]string, len(steps)), make([]string, len(steps))
 	c.steps = make([]step, len(steps))
 	for i, args := range steps {
 		lines[i] = Line(append([]string{r.opts.Shown}, args...))
-		c.steps[i] = step{argv: append(append([]string{}, r.opts.Program...), args...), line: lines[i], mute: i > 0 && !inputToEach}
+		copies[i] = lines[i]
+		mute := reads != eachReads && i != reads
+		if c.input != "" && !mute {
+			copies[i] = "printf '%s' " + Quote(c.input) + " | " + lines[i]
+		}
+		c.steps[i] = step{argv: append(append([]string{}, r.opts.Program...), args...), line: lines[i], mute: mute}
 	}
 	c.argv = c.steps[0].argv
 	if len(steps) == 1 {
 		c.steps = nil // one command: no steps to show
 	}
 	c.line = strings.Join(lines, "\n")
-	c.copy = strings.Join(lines, " && ")
+	c.copy = strings.Join(copies, " && ")
 	if c.input != "" {
 		c.stdin = []byte(c.input)
-		c.copy = "printf '%s' " + Quote(c.input) + " | " + c.copy
 	}
 }
 

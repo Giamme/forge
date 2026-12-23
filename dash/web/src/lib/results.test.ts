@@ -1,7 +1,7 @@
 // How runs ended: the words of a review and a verification, and the count of each day.
 import { describe, expect, it } from 'vitest'
 import { runSummary, task } from '@/test/runs'
-import { bySeverity, countWords, endedByDay, endingOf, foundIn, reviewOf, said, sumOf, verificationOf } from './results'
+import { bySeverity, countWords, endedByDay, endingOf, foundIn, foundWords, reviewOf, said, sumOf, verificationOf } from './results'
 
 const NOW = new Date(2026, 11, 22, 15, 0).getTime()
 const at = (day: number, hour = 12) => new Date(2026, 11, day, hour).getTime() / 1000
@@ -50,6 +50,17 @@ describe('how a run ended', () => {
     expect(foundIn(task({ findings: null, trail: [tried(1, found(3)), tried(2, found(2)), tried(3, null)] }))?.confirmed).toBe(2)
     expect(foundIn(task({ findings: found(1), trail: [] }))?.confirmed).toBe(1)
     expect(foundIn(task({ findings: null, trail: [tried(1, null)] }))).toBeNull()
+  })
+
+  it('tells what a review confirmed and, apart, what it only suspects', () => {
+    expect(foundWords({ confirmed: 1, plausible: 0, worst: 'P0' })).toBe('confirmed 1 finding, a P0')
+    expect(foundWords({ confirmed: 1, plausible: 1, worst: 'P1' })).toBe('confirmed 1 finding, a P1, and suspects 1 more')
+    expect(foundWords({ confirmed: 3, plausible: 2, worst: 'P1' })).toBe('confirmed 3 findings, the worst P1, and suspects 2 more')
+    expect(foundWords({ confirmed: 2, plausible: 0, worst: null })).toBe('confirmed 2 findings') // none has a severity
+    expect(foundWords({ confirmed: 0, plausible: 1, worst: null })).toBe('is not sure of its one finding')
+    expect(foundWords({ confirmed: 0, plausible: 2, worst: null })).toBe('is not sure of any of its 2 findings')
+    expect(foundWords({ confirmed: 0, plausible: 0, worst: null })).toBeUndefined()
+    expect(foundWords(null)).toBeUndefined()
   })
 
   it('words a finding without its head', () => {

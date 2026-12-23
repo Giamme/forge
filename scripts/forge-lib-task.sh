@@ -1401,14 +1401,29 @@ prepare_prompt_retry() { # prepare_prompt_retry <plan> <id>
   rm -f "$tdir/status" "$tdir/noretry"
 }
 
+# An IMPLEMENTED task that no group reviews any more (#140): it stopped for its group's review, and its group now
+# reviews each task alone, or it is in no group since. The committed work was judged by nobody, so its next entry is a
+# QA-only resume: the implementer does not run and no attempt is spent. A worktree that changed since runs the full task.
+prepare_own_review() { # prepare_own_review <plan> <id>
+  local tdir="$1/tasks/$2"
+  echo qa > "$tdir/resume" || return 1
+  resume_check "$1" "$2" && note "$2: implemented, and no longer reviewed with its group — reviewing it alone (no attempt spent)"
+  rm -f "$tdir/status"
+}
+
 # The scheduler's `_prepare_retry` target: prepare, then clear the status so the task
 # reads as PENDING again. `retry` clears it itself, after its own preflight. With --resume it
 # prepares an infrastructure stop's resume instead (prepare_resume), and the status stays;
+# with --review the first review of its own for a task its group no longer reviews (prepare_own_review);
 # with --dwarf <spec> the spec is the explicit new implementer; --fallback <pairs> [--cause <cause> [--role qa]]
 # is prepare_fallback.
-retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
+retry_for_scheduler() { # retry_for_scheduler <plan> <id> [--resume | --review | --prompt | --dwarf <spec> | --fallback <pairs> [--cause <cause> [--role qa]]]
   if [ "${3:-}" = --prompt ]; then
     prepare_prompt_retry "$1" "$2"
+    return $?
+  fi
+  if [ "${3:-}" = --review ]; then
+    prepare_own_review "$1" "$2"
     return $?
   fi
   if [ "${3:-}" = --resume ]; then

@@ -527,11 +527,11 @@ def _tasks(reader):
         # One stat: the run list needs the mtime, and detail reads the same marker again.
         merged = reader.stat(prefix + '/merged')
         status = 'MERGED' if merged is not None else reader.word(prefix + '/status') or 'PENDING'
+        accepted = _nonempty(reader, prefix + '/accepted.by')
         tasks.append(dict(id=ident, title='\t'.join(row[6:]), deps=_list(deps),
                           difficulty=difficulty, files=_list(files), dwarf=_nullable(dwarf),
                           qa=_nullable(qa), status=status,
-                          merged_at=float(merged.st_mtime) if merged is not None else None,
-                          accepted=_nonempty(reader, prefix + '/accepted.by')))
+                          merged_at=float(merged.st_mtime) if merged is not None else None, accepted=accepted))
     _mark_stale(reader, tasks)
     return tasks
 
@@ -559,6 +559,20 @@ def run_live(reader):
         return True
     holder = _process(reader, 'schedule.holder')
     return holder is not None and holder.get('command') in _DISPATCHING_HOLDERS
+
+
+def _in_hand(reader, began):
+    """Whether what a forge command began on this plan at `began` (its checks, a final review) may still run: the
+    process that works on the plan now did so then already. One that was stopped or killed leaves no word of its own,
+    and would read as running for ever. A dir that names no process tells nothing, and is left as it reads."""
+    if not (reader.exists('schedule.holder') or reader.exists('scheduler.live')):
+        return True
+    for name, key in (('schedule.holder', 'at'), ('scheduler.live', 'started')):
+        record = _process(reader, name)
+        if record is not None:
+            since = _finite(record.get(key))
+            return since is None or began is None or since < began + 1   # the name of a review's dir has whole seconds
+    return False
 
 
 def _at_work(reader, launches):
@@ -1184,6 +1198,17 @@ def _public_attempt(row):
     return dict(at=row['at'], attempt=row['attempt'], status=row['status'], infra=row['infra'])
 
 
+def _tries(rows):
+    """How many attempts these rows tell of. One that the provider stopped spends none, and neither does a merge that came
+    after its attempt had a row: `accept`, or another try of the merge alone."""
+    total, last = 0, None
+    for row in rows:
+        if row['status'] == 'INFRA' or (row['status'] == 'MERGED' and row['attempt'] == last):
+            continue
+        total, last = total + 1, row['attempt']
+    return total
+
+
 def _attempt_view(reader, name, number_file):
     rows = _attempt_log(reader, name)
     attempt = reader.number(number_file, int) if number_file else None
@@ -1257,7 +1282,11 @@ def _solo_execs(reader, status, attempts):
 
 
 def _run_execs(reader):
-    return executions.scan(reader, 'attempts', True, ('parallel', 'verification'))
+    found = executions.scan(reader, 'attempts', True, ('parallel', 'verification'))
+    for item in found:
+        if item['state'] == 'running' and not _in_hand(reader, item['started']):
+            item['state'] = 'orphaned'
+    return found
 
 
 def _shadows(reader, ident, task_execs):
@@ -1503,10 +1532,21 @@ _TERMINAL_CODES = re.compile(r'\x1b\[[0-9;?]*[ -/]*[@-~]')
 _SAID_BYTES = 16384
 
 
+# What git puts around the reason: lines for programs, and those that only say that it stopped.
+_GIT_ASIDE = ('[GNUPG:]', 'hint:', 'fatal: failed to write commit object', 'Not committing merge;')
+
+
 def _plain_lines(text):
-    """The lines a person can read of a log: no blank ones, no colour codes, none of a harness's own JSON."""
+    """The lines a person can read of a log: no blank ones, no colour codes, none of a harness's own JSON, nor what
+    git puts around its reason."""
     lines = (_TERMINAL_CODES.sub('', line).strip() for line in re.split(r'[\r\n]+', text or ''))
-    return [line for line in lines if line and not line.startswith('{"')]
+    return [line for line in lines if line and not line.startswith('{"') and not line.startswith(_GIT_ASIDE)]
+
+
+def _git_said(reader, name):
+    """Why git did not make a merge, by the last line of what it printed."""
+    lines = _plain_lines(reader.text(name, _SAID_BYTES))
+    return reader.cap(lines[-1], name, _DETAIL_CAP) if lines else None
 
 
 def _last_said(reader, prefix):
@@ -1525,16 +1565,35 @@ def _last_said(reader, prefix):
     return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
 
 
+_MARKS = re.compile(r'^(?:[>*+-]+\s+|\d+[.)]\s+)+')
+
+
+def _first_said(reader, prefix):
+    """How the implementer of a try that changed nothing explains it: the first line of its last message, past a heading
+    and without Markdown's marks. None when no model worked on that try: a script, or a task whose subtasks do its work."""
+    if not (reader.text(prefix + '/qa.last') or '').startswith(('The dwarf ', 'The retry ')):
+        return None
+    for line in map(str.strip, (reader.text(prefix + '/dwarf.last') or '').splitlines()):
+        said = _MARKS.sub('', line).replace('**', '').replace('`', '').strip()
+        if any(char.isalnum() for char in said) and not line.startswith(('#', '```')):
+            return reader.cap(said, prefix + '/stopped_said', _DETAIL_CAP)
+    return None
+
+
 def _stopped(reader, prefix, status):
     """task['stopped'], what only the run dir tells of why the task stopped, absent when it has nothing to add:
     {why: 'conflict', files, tried} for a merge that conflicted (`tried`: its retry could not bring the two
-    together either), {why: 'empty'} for a last attempt that changed nothing new (forge does not retry it by
-    itself), {why: 'error', said} for the last words of one that broke."""
+    together either) and {why: 'conflict', files: [], tried, said} for one that git did not make for another reason,
+    {why: 'empty', said} for a last attempt that left no change at all and {why: 'same', said} for one that left what the
+    one before it had (forge retries neither by itself; `said` is how its implementer explains it), {why: 'error', said}
+    for the last words of one that broke."""
     if status == 'CONFLICT':
         files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
-        return dict(why='conflict', files=files[:50], tried=reader.exists(prefix + '/remerge.d/dwarf.cmd'))
+        said = None if files else _git_said(reader, prefix + '/merge.out')
+        return dict(why='conflict', files=files[:50], tried=reader.exists(prefix + '/remerge.d/dwarf.cmd'),
+                    **(dict(said=said) if said else {}))
     if status == 'FAIL' and reader.exists(prefix + '/noretry'):
-        return dict(why='empty')
+        return dict(why='same' if _nonempty(reader, prefix + '/changes.diff') else 'empty', said=_first_said(reader, prefix))
     if status == 'ERROR':
         return dict(why='error', said=_last_said(reader, prefix))
     return None
@@ -2396,13 +2455,16 @@ def _task_detail(reader, task, run_id, waves, branches, max_attempts, origin, re
             pass
     logged, task['attempt'] = _attempt_view(reader, prefix + '/attempts.tsv', prefix + '/attempt')
     task['attempts'] = [_public_attempt(row) for row in logged]
-    task['attempts_total'] = sum(item['status'] != 'INFRA' for item in task['attempts'])
+    task['attempts_total'] = _tries(task['attempts'])
     task['escalations'] = _history(reader, prefix + '/escalations.tsv', True)
     qa = reader.text(prefix + '/qa.last')
     task['verdict'] = _verdict(qa)
     task['qa_tail'] = reader.cap(qa, prefix + '/qa_tail', 4000, True)
     task['dwarf_tail'] = reader.cap(reader.text(prefix + '/dwarf.last'), prefix + '/dwarf_tail', 4000, True)
     task['accepted_by'] = reader.text(prefix + '/accepted.by')
+    # Taken as done by a person: its last try had left no change (`accept`, scripts/forge-lib-plans.sh).
+    if task['accepted'] and executions.parse_resolved(task['accepted_by'] or '').get('change') == 'none':
+        task['unchanged'] = True
     task['accepted_attempt'], task['accepted_over'] = _accepted_fields(
         reader, prefix + '/accepted.by', task['accepted_by'])
     texts = {}
@@ -2735,7 +2797,7 @@ def _final_review(reader, item, newest, published):
         state = 'done'
     elif reader.exists(rel + '/qa.infra'):
         state = 'infra'
-    elif newest and reader.exists(rel + '/qa.input'):
+    elif newest and reader.exists(rel + '/qa.input') and _in_hand(reader, at):
         state = 'running'
     else:
         state = 'orphaned'
@@ -2936,6 +2998,10 @@ def _verification(reader, status, verifications):
     now = time.time()
     newest = max(verifications, key=lambda item: (item['started'] is not None, item['started'] or 0.0), default=None)
     state = None if newest is None else 'running' if newest['state'] == 'running' else 'done'
+    if status is None and state == 'done':
+        # It writes its word before it ends, so it has one by now, or was stopped or killed: checks that never ran are
+        # another thing.
+        status = reader.word('verification.status') or 'INTERRUPTED'
     started = newest['started'] if newest is not None else None
     doc, info = _lanes_doc(reader)
     lanes_file = info is not None
@@ -2984,12 +3050,14 @@ def _integration(reader, tasks, integrations, reviews, published):
         if review is not None:
             ends.append(review['ended'])
         result = executions.parse_resolved(reader.text(name + '/integrate.result'))
+        state = result.get('state') or None
         conflicts = [line.strip() for line in (reader.text(name + '/conflict.files') or '').splitlines() if line.strip()]
         entries.append(dict(name=name, at=at, verification_status=reader.word(name + '/verification.status'),
                             final_review=name + '/final-review' if review is not None else None,
                             ended=max(ends) if ends and None not in ends else None,
-                            state=result.get('state') or None, branch=result.get('branch') or None,
-                            commit=result.get('commit') or None, conflicts=conflicts[:50]))
+                            state=state, branch=result.get('branch') or None,
+                            commit=result.get('commit') or None, conflicts=conflicts[:50],
+                            **(dict(said=_git_said(reader, name + '/merge.log')) if state == 'refused' else {})))
     return dict(base=base, accepted=accepted, merged=merged, integrations=entries)
 
 
@@ -3066,7 +3134,7 @@ def _solo_detail(reader, source):
                 explored=False, route=[], shadow=[],
                 prompt=reader.cap(prompt, 'tasks/solo/prompt'), approach=None,
                 retry_findings=None, needs_input=None, infra=None, lateral=[], ledger=[], decision=None, decisions=[],
-                attempts_total=sum(item['status'] != 'INFRA' for item in attempts), attempt_cap=None,
+                attempts_total=_tries(attempts), attempt_cap=None,
                 qa_tail=reader.cap(qa, 'tasks/solo/qa_tail', 4000, True),
                 dwarf_tail=reader.cap(reader.text('dwarf.last'), 'tasks/solo/dwarf_tail', 4000, True),
                 executions=execs, merged_at=None, findings=executions.summary_of(qa),
@@ -3256,6 +3324,8 @@ def detail(path, source='plan') -> dict:
     run_execs = _run_execs(reader)
     result['verification'] = _verification(reader, result['verification_status'],
                                            [item for item in run_execs if item['role'] == 'verification'])
+    if (result['verification'] or {}).get('status') == 'INTERRUPTED':
+        result['verification_status'] = 'INTERRUPTED'
     result['attribution'] = _attribution(reader)
     items, integrations = executions.review_dirs(reader)
     published = _published(reader)
@@ -4110,7 +4180,8 @@ def run_landing(path, source='plan'):
     found = landing.landing(reader.line('repo'), reader.line('integration.base'), accepted)
     if landing.seen_in(accepted) != seen:
         _SUMMARIES.drop(reader.dir)     # its `landed`: no file of the run says that somebody merged it by hand
-    return dict(found or dict(branch=None, has=None, dirty=None, change=None), run=run_key(reader.path), gone=found is None)
+    return dict(found or dict(branch=None, has=None, dirty=None, change=None, hooks=None), run=run_key(reader.path),
+                gone=found is None)
 
 
 def run_diff(path, source='plan'):

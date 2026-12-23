@@ -322,11 +322,12 @@ func TestAPageIsToldWhatTheProgramHadSet(t *testing.T) {
 	f := newFixture(t, nil, func(opts *Options) { opts.Terminals = manager })
 	var info term.Info
 	f.json(t, "POST", "/app/terminals", map[string]any{"command": []string{"/bin/sh", "-c",
-		`printf '\033[?1004h'; seq 1 20000; echo over; read go; printf '\033]9;Come and see\007'; read go`}}, http.StatusCreated, &info)
+		`read go; printf '\033[?1004h'; seq 1 20000; echo over; read go; printf '\033]9;Come and see\007'; read go`}}, http.StatusCreated, &info)
 	first := f.stream(t, info.ID, "")
 	if first.hello.State != "" {
 		t.Fatalf("a page that has it all is told %q", first.hello.State)
 	}
+	first.input("\n") // it prints only now: on a slow computer its start was gone before the page came
 	first.until("the end", func() bool { return strings.Contains(first.out.String(), "over") })
 	late := f.stream(t, info.ID, "?from=0")
 	if *late.hello.Offset == 0 || late.hello.State != "\x1b[?1004h" {

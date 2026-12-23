@@ -1,5 +1,5 @@
-// What a run adds up to: its tasks, the tries they took, their confirmed findings by severity, and how long forge has
-// worked on it.
+// What a run adds up to: its tasks, the tries they took, what its reviewers confirmed by severity, and how long forge
+// has worked on it.
 import { triesOn, working, type RunDetail } from './forge'
 import { foundIn } from './results'
 import { tookOf } from './runview'
@@ -30,11 +30,10 @@ export function workOf(run: RunDetail, now: number): number | null {
 // totalsOf adds up run at now (epoch seconds).
 export function totalsOf(run: RunDetail, now: number): Totals {
   const findings: Totals['findings'] = [0, 0, 0, 0]
-  let attempts = 0
   let confirmed = 0
-  for (const task of run.tasks) {
-    attempts += triesOn(task)
-    const found = foundIn(task)
+  // What stands: the last review of each task, and the final one unless work was merged after it.
+  const final = run.final_review?.published && !run.final_review_outdated ? run.final_review.findings : null
+  for (const found of [...run.tasks.map(foundIn), final]) {
     if (!found) continue
     findings[0] += found.P0
     findings[1] += found.P1
@@ -45,7 +44,7 @@ export function totalsOf(run: RunDetail, now: number): Totals {
   return {
     tasks: run.tasks.length,
     merged: run.tasks.filter((t) => t.status === 'MERGED').length,
-    attempts,
+    attempts: run.tasks.reduce((sum, task) => sum + triesOn(task), 0),
     findings,
     unrated: confirmed - findings.reduce((a, b) => a + b, 0),
     found: confirmed,

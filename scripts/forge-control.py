@@ -47,6 +47,9 @@
                                                  live run: its findings become known issues, it merges, its dependents
                                                  start; with no run live it merges now, and the next `run` starts them
   add   <plan> <task>                            queue a row added to tasks.tsv (with its prompt.md) into the live run
+                                                 retry, accept and add take --wait: say what the live run made of the
+                                                 request, for up to 30 seconds (exit 3 with its reason when it refused);
+                                                 before that, wait as long for a run that gets ready or is at its checks
   done  <plan> <task> --evidence TEXT [--by NAME]
                                                  mark an external step (#227, a dwarf cell of `external`) done: its
                                                  evidence (a URL or text, 1 to 4000 characters) goes to
@@ -60,7 +63,10 @@
   stop  <plan> [--now]                           start nothing new and end the run once running tasks are done
                                                  (exit 130, no verification; when every task has merged by then,
                                                  the run ends as usual: it verifies and exits 0); --now interrupts
-                                                 them like SIGTERM
+                                                 them like SIGTERM. With no scheduler live, --now ends the forge command
+                                                 at work on the plan: a run that gets ready or is at its checks, or
+                                                 verify, review, attribute, a standalone retry, or integrate (until it
+                                                 merges into your branch)
 
 `show` reports escalate-after and verify-retries at their defaults (3 and 1) when unset,
 escalate-effort, infra-fallback and pre-review-tests as on or off (off when the file is absent),
@@ -420,6 +426,22 @@ def is_live(plan):
         return forge_proc.still_running(live['pid'], live.get('id'))
     except (ValueError, KeyError, TypeError, AttributeError):
         return False
+
+
+def holder_of(plan):
+    """The forge command at work on the plan, from what each one that takes the plan lock writes down: {command, pid, at,
+    id}. None when none is."""
+    try:
+        holder = json.loads(read_file(plan, 'schedule.holder') or '')
+        if holder['command'].isidentifier() and forge_proc.still_running(holder['pid'], holder.get('id')):
+            return holder
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def held_by(holder):
+    return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
 
 
 def task_status(plan, task, strict=False):
@@ -1214,7 +1236,45 @@ def cmd_resume(args):
     return run_command(args, 'resume', 'drain', None, lambda v: 'resumed the plan')
 
 
+# The commands that `stop --now` ends when no scheduler is live. Any other is done in a moment.
+STOPPABLE = ('run', 'retry', 'verify', 'review', 'attribute', 'integrate')
+STOP_S = 30        # how long one may take to end: stop-tree kills what is left of it after 20 s
+
+
+def stop_holder(args, plan, holder):
+    """stop while no scheduler is live but a forge command works on the plan: there is no task to wait for or to cut
+    off, and no scheduler to read a stop file."""
+    command, pid = holder['command'], holder['pid']
+    if command not in STOPPABLE:
+        raise Refused(f'{held_by(holder)} is done in a moment: there is nothing to stop')
+    if not args.now:
+        raise Refused(f'no task is at work, only {held_by(holder)}, and it ends when it is done. --now ends it at once')
+    integrates = [entry for entry in os.listdir(plan) if re.fullmatch('integrate-[0-9]+-[0-9]+', entry)]
+    if command == 'integrate' and integrates and has(plan, f'{max(integrates)}/merging'):
+        raise Refused(f'{held_by(holder)} is merging into your branch now, and is done in a moment')
+    with control_lock(plan):
+        probe(plan, 'control.log')
+        audit(plan, args.actor, 'stop', None, None, 'now', None, stopped=command)
+    subprocess.run([sys.executable, os.path.join(SKILL, 'scripts', 'forge-guard.py'), 'stop-tree', str(pid)],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    end = time.monotonic() + STOP_S
+    while forge_proc.still_running(pid, holder.get('id')):
+        if time.monotonic() >= end:
+            raise Refused(f'{held_by(holder)} was told to end, and still runs')
+        time.sleep(0.05)
+    if args.json:
+        json.dump(dict(ok=True, stopped=command), sys.stdout, indent=2)
+        sys.stdout.write('\n')
+    else:
+        print(f'stopped {held_by(holder)}')
+    return 0
+
+
 def cmd_stop(args):
+    plan, _ = load(args.plan)
+    holder = None if is_live(plan) else holder_of(plan)
+    if holder:
+        return stop_holder(args, plan, holder)
     mode = 'now' if args.now else 'graceful'
     return run_command(args, 'stop', 'stop', mode, lambda v: 'stopping the run now' if args.now else
                        'stopping the run once running tasks are done')
@@ -1294,8 +1354,44 @@ def brief_changed(plan, task):
     return False
 
 
+WAIT_S = 30        # how long --wait looks for what the run made of a request
+
+
+def await_turn(plan):
+    """--wait before a request: a run that gets ready or is at its checks holds the plan, and has no scheduler to take one.
+    Either ends soon, or the person is told what to do."""
+    end = time.monotonic() + WAIT_S
+    while not is_live(plan) and (holder := holder_of(plan)):
+        if time.monotonic() >= end:
+            raise Refused(f'{held_by(holder)} is at work on the plan and takes no request now. Try again once it is done, '
+                          f'or end it: forge control stop {plan} --now')
+        time.sleep(0.05)
+
+
+def outcome_of(plan, name):
+    """What the live run made of the request `name`: (applied or refused, the reason), or None when it did not come to it
+    in WAIT_S seconds. It logs the outcome first and removes the request then."""
+    end = time.monotonic() + WAIT_S
+    while True:
+        live = is_live(plan)
+        if read_file(plan, f'{REQUESTS}/{name}') is None:
+            for line in reversed((read_file(plan, 'control.log', tail=READ_MAX) or '').splitlines()):
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict) and entry.get('request') == name and entry.get('outcome'):
+                    return entry['outcome'], entry.get('reason')
+            return None
+        if not live:
+            return 'refused', 'the run ended before it came to it'
+        if time.monotonic() >= end:
+            return None
+        time.sleep(0.05)
+
+
 def queue(args, plan, verb, task, dwarf, decision=None, accept_reason=None, answer=None, subtasks=None):
-    """Write the request under the control lock, live only; log it with its id.
+    """Write the request under the control lock, live only; log it with its id. With --wait, say what came of it.
     decision: a retry's (--decide choice or None, reason, approved) for a NEEDS_DECISION task.
     accept_reason: an accept's reason; it is given with --approved (#138).
     answer: a NEEDS_INPUT task's answer (#147); the log records that there was one, never the text.
@@ -1329,12 +1425,18 @@ def queue(args, plan, verb, task, dwarf, decision=None, accept_reason=None, answ
         write_atomic(plan, f'{REQUESTS}/{name}', body)
         audit(plan, args.actor, verb, task, None,
               'answer' if answer is not None else dwarf or (decision[0] if decision else None), None, request=name, **extra)
+    outcome, why = (outcome_of(plan, name) if args.wait else None) or (None, None)
+    if outcome == 'refused':
+        raise Refused(f'the run refused it: {why}')
     if args.json:
-        json.dump(dict(queued=True, request=name), sys.stdout)
+        json.dump(dict(queued=True, request=name, **({'outcome': outcome} if args.wait else {})), sys.stdout)
         sys.stdout.write('\n')
+        return 0
+    what = f'{verb} of task {task}' + (f' on {dwarf}' if dwarf else '') + (' with an answer' if answer is not None else '')
+    if outcome:
+        print(f'the run took it: {what}')
     else:
-        print(f'queued {verb} of task {task}' + (f' on {dwarf}' if dwarf else '') + (' with an answer' if answer is not None else '')
-              + f' (request {name}); '
+        print(f'queued {what} (request {name}); '
               'the scheduler applies or refuses it at its next pass and logs the outcome in control.log')
     return 0
 
@@ -1958,6 +2060,8 @@ def cmd_retry(args):
     require_task(rows, args.task)
     message = retry_message(args)
     answer = answer_of(args)
+    if args.wait:
+        await_turn(plan)
     if answer is not None:
         refuse_task(plan, args.task)
         status = task_status(plan, args.task, strict=True)
@@ -2017,6 +2121,8 @@ def cmd_accept(args):
         raise Invalid('--reason is limited to 2000 characters')
     if not args.approved:
         raise Invalid('accept needs --approved: it overrides the reviewer\'s verdict, and is only given on the user\'s instruction')
+    if args.wait:
+        await_turn(plan)
     status = task_status(plan, args.task, strict=True)
     if status not in ACCEPTABLE:
         raise Refused(f'task {args.task} is {status}: accept overrides a reviewer\'s verdict, so it takes a FAIL, '
@@ -2079,6 +2185,8 @@ def cmd_add(args):
     dwarf, qa = check_row(plan, rows, args.task)
     doctor(dwarf, 'dwarf')
     doctor(qa, 'qa')
+    if args.wait:
+        await_turn(plan)
     return queue(args, plan, 'add', args.task, None)
 
 
@@ -2222,6 +2330,7 @@ def parser():
     common(p)
     p.add_argument('task')
     p.set_defaults(func=cmd_unpin)
+    wait = f'say what the live run made of the request, for up to {WAIT_S} seconds; exit 3 with its reason when it refused'
     p = sub.add_parser('retry', help='retry a stopped or failed task: queued into the live run, or prepared for the next one')
     common(p)
     p.add_argument('task')
@@ -2236,6 +2345,7 @@ def parser():
     p.add_argument('--steer-file', metavar='FILE', help='that message, read from FILE (- for stdin)')
     p.add_argument('--reason', metavar='TEXT', help='why (a decision needs it)')
     p.add_argument('--approved', action='store_true', help='the decision is the user\'s (a decision needs it)')
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_retry)
     p = sub.add_parser('steer', help="queue a message for a task's next implementer attempt (it starts nothing)")
     common(p)
@@ -2270,10 +2380,12 @@ def parser():
     p.add_argument('task')
     p.add_argument('--reason', metavar='TEXT', required=False, help='why the work is acceptable despite the reviewer (required)')
     p.add_argument('--approved', action='store_true', help="the decision is the user's (required)")
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_accept)
     p = sub.add_parser('add', help='queue a row added to tasks.tsv into the live run')
     common(p)
     p.add_argument('task')
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_add)
     p = sub.add_parser('done', help='mark an external step done, with its evidence: its dependents start')
     common(p)

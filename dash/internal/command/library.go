@@ -233,7 +233,7 @@ func (r *Runner) prepareLibrary(ctx context.Context, kind string, body []byte) (
 	if p.gate != "" {
 		c.gate = "library\x00" + kind + "\x00" + p.gate
 	}
-	r.carry(c, p.steps, true)
+	r.carry(c, p.steps, eachReads)
 	return r.keep(c)
 }
 
