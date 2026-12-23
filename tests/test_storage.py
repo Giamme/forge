@@ -250,6 +250,28 @@ class DuTests(StorageCase):
         self.assertEqual(result['removed'], [])
         self.assertNotIn('Fractal', text)
 
+    def test_du_reports_what_the_removed_fractal_runtime_left_and_never_deletes_it(self):
+        # forge 0.23 removed Fractal: its state dir is reported with the command that deletes it, and stays.
+        state = self.root / 'state'
+        left = state / 'forge' / 'fractal'
+        (left / 'runtime').mkdir(parents=True)
+        (left / 'runtime' / 'blob').write_bytes(os.urandom(300 << 10))
+        env = dict(self.env, XDG_STATE_HOME=str(state))
+        done = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo), '--json'], env=env, cwd=self.root,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        result = json.loads(done.stdout)
+        [removed] = result['removed']
+        self.assertEqual((removed['name'], removed['path'], removed['since']), ('Fractal', str(left), '0.23'))
+        self.assertAlmostEqual(removed['bytes'] / self.du_bytes(left), 1, delta=0.05)
+        [command] = [c['command'] for c in result['commands'] if str(left) in c['command']]
+        self.assertTrue(command.startswith('rm -rf -- '), command)
+        text = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo)], env=env, cwd=self.root,
+                              capture_output=True, text=True, timeout=120).stdout
+        self.assertIn('left by Fractal, which forge 0.23 removed', text)
+        self.assertIn(command, text)
+        self.assertTrue((left / 'runtime' / 'blob').is_file(), 'forge du never deletes it')
+
     def test_du_tells_what_can_go_now_from_what_a_batch_leaves_for_later(self):
         def du(*args):
             done = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo), *args], env=self.env, cwd=self.root,
@@ -281,28 +303,6 @@ class DuTests(StorageCase):
         text = du()
         self.assertNotIn('can be taken back', text)
         self.assertRegex(text, r'about [\d.]+ [KM]B later: the runs that hold it are at work or changed less than an hour ago')
-
-    def test_du_reports_what_the_removed_fractal_runtime_left_and_never_deletes_it(self):
-        # forge 0.23 removed Fractal: its state dir is reported with the command that deletes it, and stays.
-        state = self.root / 'state'
-        left = state / 'forge' / 'fractal'
-        (left / 'runtime').mkdir(parents=True)
-        (left / 'runtime' / 'blob').write_bytes(os.urandom(300 << 10))
-        env = dict(self.env, XDG_STATE_HOME=str(state))
-        done = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo), '--json'], env=env, cwd=self.root,
-                              capture_output=True, text=True, timeout=120)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        result = json.loads(done.stdout)
-        [removed] = result['removed']
-        self.assertEqual((removed['name'], removed['path'], removed['since']), ('Fractal', str(left), '0.23'))
-        self.assertAlmostEqual(removed['bytes'] / self.du_bytes(left), 1, delta=0.05)
-        [command] = [c['command'] for c in result['commands'] if str(left) in c['command']]
-        self.assertTrue(command.startswith('rm -rf -- '), command)
-        text = subprocess.run([sys.executable, str(DU), '--repo', str(self.repo)], env=env, cwd=self.root,
-                              capture_output=True, text=True, timeout=120).stdout
-        self.assertIn('left by Fractal, which forge 0.23 removed', text)
-        self.assertIn(command, text)
-        self.assertTrue((left / 'runtime' / 'blob').is_file(), 'forge du never deletes it')
 
 
 class StartCheckTests(StorageCase):
