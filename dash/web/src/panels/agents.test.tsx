@@ -172,6 +172,21 @@ describe('Agent editor', () => {
     ])
   })
 
+  it('always works as one of the two', async () => {
+    await render(<AgentEditorPanel />, { 'agents.picked': '+' })
+    const boxes = () => (['Implementer', 'Reviewer'] as const).map((name) => screen.getByRole<HTMLInputElement>('checkbox', { name }).checked)
+    const press = (name: string) => fireEvent.click(screen.getByRole('checkbox', { name }))
+    await screen.findByLabelText('Name')
+    expect(boxes()).toEqual([true, true])
+    press('Implementer')
+    expect(boxes()).toEqual([false, true])
+    // the last one taken away leaves the other, and not both
+    press('Reviewer')
+    expect(boxes()).toEqual([true, false])
+    press('Reviewer')
+    expect(boxes()).toEqual([true, true])
+  })
+
   it('adds a skill with the keys, and Enter in its field never saves the agent', async () => {
     const { bodies } = await render(<AgentEditorPanel />, { 'agents.picked': '+' })
     fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'frontend' } })

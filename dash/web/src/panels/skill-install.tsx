@@ -64,7 +64,8 @@ function Install({
   onCancel: () => void
 }) {
   const ask = useAsk()
-  const [harnesses, setHarnesses] = useState<string[]>(start)
+  const [ticked, setTicked] = useState<string[] | null>(null)
+  const harnesses = ticked ?? start // which harnesses are here can be known later than the skill is
   const [force, setForce] = useState(false)
   const state = view.marketState(entry)
   const listed = entry.harnesses?.length ? entry.harnesses : view.HARNESSES
@@ -115,7 +116,7 @@ function Install({
             <input
               type="checkbox"
               checked={harnesses.includes(h)}
-              onChange={(e) => setHarnesses(e.target.checked ? [...harnesses, h] : harnesses.filter((x) => x !== h))}
+              onChange={(e) => setTicked(e.target.checked ? [...harnesses, h] : harnesses.filter((x) => x !== h))}
               className="accent-[var(--fd-route)]"
             />
             {h}
