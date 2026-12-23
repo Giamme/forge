@@ -2,16 +2,18 @@
 // nobody need have the page open. A project's answers are kept for a moment: an AI asks many small things in a row, and
 // fifty rows of a list ask for the same.
 import { Gh, Trouble, troubleIn } from '../hub/gh.js'
+import { isName } from '../hub/heads.js'
 import { keptOf } from '../hub/kept.js'
-import { sinceOf } from '../hub/past.js'
-import { readArtifacts, readAttempt, readBetween, readFirst, readFlaky, readFlow, readFlows, readHeads, readJob, readJobs, readLocal, readLog, readNotes, readRepo, readRun, readRuns, readStep, readUnbegun, readWaits } from '../hub/read.js'
-import { neverBegan } from '../hub/shapes.js'
+import { merged, sinceOf } from '../hub/past.js'
+import { readArtifacts, readAttempt, readBefore, readBetween, readEnvironments, readFirst, readFlaky, readFlow, readFlows, readHeads, readJob, readJobs, readLocal, readLog, readNamed, readRepo, readRun, readRunNotes, readRuns, readStep, readUnbegun, readWaits } from '../hub/read.js'
+import { KINDS, neverBegan } from '../hub/shapes.js'
 import { runsHere } from '../hub/ties.js'
 import { inShort, reasonOf, together } from '../hub/why.js'
 
 const YOUNG = 10_000 // ms that what goes on is given again
 const SLOW = 5 * 60_000 // the same for what seldom changes
 const LOGS = 6 // logs of a project that stay read
+const NAMED = 48 // branches that are looked up by their names in one go
 
 export class Readers {
   constructor() {
@@ -58,10 +60,16 @@ class Reader {
     }
   }
 
-  async heads() {
-    const read = await readHeads(this.gh, await this.repo(), { age: SLOW })
+  // heads are the branches GitHub has: {me, heads}, a Heads. GitHub lists a hundred of them, so names are those that
+  // have to be known wherever they stand.
+  async heads(names = []) {
+    const read = await readHeads(this.gh, await this.repo(), { names: [...new Set(names)].filter(isName).slice(0, NAMED), age: SLOW })
     this.kept.me = read.me
     return read
+  }
+  // head is one branch as it is this moment, or null.
+  async head(name) {
+    return isName(name) ? ((await readNamed(this.gh, await this.repo(), [name], { age: 0 }))[0] ?? null) : null
   }
   async me() {
     return this.kept.me ?? (await this.heads()).me
@@ -79,9 +87,23 @@ class Reader {
 
   // ---- runs
 
-  // runs are the newest: of all, of a branch, or of a workflow by its number (flow): {runs, total}.
+  // runs are the newest: of all, of a branch, of a workflow by its number (flow), or of what GitHub picks out (kind):
+  // {runs, total}.
   async runs({ age = YOUNG, ...which } = {}) {
     return readRuns(this.gh, await this.repo(), { ...which, age })
+  }
+  // narrowed are the newest of one kind (KINDS of shapes.js, or null for any), of a person or of all: {runs, total}.
+  async narrowed(kind, by = null) {
+    const read = await Promise.all((KINDS[kind] ?? [null]).map((status) => this.runs({ kind: { ...(by && { actor: by }), ...(status && { status }) } })))
+    return { runs: merged(...read.map(({ runs }) => runs)), total: read.reduce((sum, { total }) => sum + total, 0) }
+  }
+  // latest are the runs that say how the branches stand: the newest of all, and those of the main branch, of which there
+  // may be few among the others: {runs, total}.
+  async latest({ age = YOUNG } = {}) {
+    const { runs, total } = await this.runs({ age })
+    if (total <= runs.length) return { runs, total }
+    const main = await this.runs({ branch: (await this.repo()).base, age })
+    return { runs: merged(main.runs, runs), total }
   }
   async run(id, { age = YOUNG } = {}) {
     return readRun(this.gh, await this.repo(), String(id), { age })
@@ -97,8 +119,9 @@ class Reader {
   async job(id) {
     return readJob(this.gh, await this.repo(), String(id), { age: YOUNG })
   }
-  async notes(job) {
-    return readNotes(this.gh, await this.repo(), job.id, { age: SLOW })
+  // notes are what the jobs of an attempt noted on lines of the code. newest says that it is the last attempt.
+  async notes(run, jobs, newest) {
+    return readRunNotes(this.gh, await this.repo(), run, jobs, { newest, age: SLOW })
   }
   async waits(run) {
     return readWaits(this.gh, await this.repo(), run.id, { age: YOUNG })
@@ -143,18 +166,21 @@ class Reader {
   async reasons(run, bad) {
     return together(await Promise.all(bad.map((job) => this.why(job, run).then((read) => ({ job, ...read }), (error) => ({ job, log: null, why: null, trouble: troubleIn(error) })))))
   }
-  // reason is why a run failed, in a line: that of the first of its jobs that did.
+  // reason is why a run failed, in a line: that of the first of its jobs that did. It is empty for a run without one.
   async reason(run) {
     const job = (await this.jobs(run)).find(({ state }) => state.bad)
-    if (!job) return run.state.word
+    if (!job) return ''
     return inShort(job, await this.why(job, run).then(({ why }) => why, () => null))
   }
 
   // since is how a failed run stands among those of its workflow (past.js), with what was committed since it last passed.
   async since(run) {
     const repo = await this.repo()
-    const { runs } = await this.runs({ flow: run.flow, age: SLOW })
-    const since = sinceOf(run, runs, repo.base)
+    const { runs, total } = await this.runs({ flow: run.flow, age: SLOW })
+    let since = sinceOf(run, runs, repo.base)
+    if (runs.length >= total) since.whole = true
+    // The last that passed may be further back than the newest of its workflow go.
+    else if (!since.whole && run.branch) since = sinceOf(run, runs, repo.base, await readBefore(this.gh, repo, run, { age: SLOW }).catch(() => null))
     const between = since.green && !run.fork && since.green.sha !== run.sha ? await this.between(since.green.sha, run.sha).catch(() => null) : null
     return { ...since, between }
   }
@@ -172,5 +198,8 @@ class Reader {
   }
   async flaky(runs) {
     return readFlaky(this.gh, await this.repo(), runs)
+  }
+  async environments() {
+    return readEnvironments(this.gh, await this.repo(), { age: SLOW })
   }
 }

@@ -19,7 +19,7 @@ export const key = (title, press, { icon: name, variant, small = true, disabled 
 
 // headRow is the line along the top of the reading pane, beside the key that puts the list away: the way back,
 // what this is, and the keys for it.
-export const headRow = (page, what, keys = nothing) => html`<div class="head-row">${page.desk.shown ? tool('arrow-left', 'Back', () => page.desk.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${what}</div><div class="keys">${keys}</div></div>`
+export const headRow = (page, what, keys = nothing) => html`<div class="head-row">${page.desk.shown ? tool('arrow-left', 'Back', () => page.back(), { keys: 'Alt Left' }) : nothing}<div class="what">${what}</div><div class="keys">${keys}</div></div>`
 
 // fill is a bar that says how far something is, part from 0 to 1.
 export const fill = (part, label) => html`<span class="bar" role="img" aria-label=${label}><i style=${`width:${(part * 100).toFixed(1)}%`}></i></span>`
@@ -28,6 +28,8 @@ export const fill = (part, label) => html`<span class="bar" role="img" aria-labe
 export const wait = (lines = [60, 90, 75, 40], words = 'Reading from GitHub') => html`<div class="wait" role="status" aria-label=${words}>${lines.map((width) => html`<i style=${`width:${width}%`}></i>`)}</div>`
 
 // trouble says in the page what went wrong with one part of it, and offers to try again.
-export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert"><fd-lamp state="red" decorative></fd-lamp><div><b>${what.whole ? what.message : title}</b><p>${what.whole ? what.help : what.detail}</p></div>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
+export const trouble = (what, { title = 'This could not be read', again } = {}) => html`<div class="trouble" role="alert">${icon('alert', 15)}<p><b>${what.whole ? what.message : title}.</b> ${what.whole ? what.help : what.detail}</p>${again ? key('Try again', again, { icon: 'refresh-cw' }) : nothing}</div>`
+// unread is the same on the page, whose strip may say already why nothing of GitHub can be read. Then one line is enough.
+export const unread = (page, what, options) => (what.whole && page.desk.trouble?.whole ? html`<p class="unread">Not read yet. It shows once gh can read GitHub again.</p>` : trouble(what, options))
 // part draws what was read of one thing, or that it is being read, or why it was not.
-export const part = (page, entry, draw, { title, lines = [70, 52, 64], words } = {}) => (entry.value ? draw(entry.value) : entry.trouble ? trouble(entry.trouble, { title, again: () => page.desk.tryAgain(entry) }) : wait(lines, words))
+export const part = (page, entry, draw, { title, lines = [70, 52, 64], words } = {}) => (entry.value ? draw(entry.value) : entry.trouble ? unread(page, entry.trouble, { title, again: () => page.desk.tryAgain(entry) }) : wait(lines, words))
