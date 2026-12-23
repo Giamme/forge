@@ -17,7 +17,7 @@ and on Linux the window's GTK 4 and WebKitGTK 6.0, then builds what `make` build
 forge dash build             # what the build needs (asks first), then the same build as make -C dash
 make -C dash                 # the page (web/dist), bin/forge-dash, stamped with forge's version, and bin/forge-dash-window
 forge dash open              # start it, or reuse the running one, and open it in a window of its own
-forge dash status            # exit 0 when it runs, 1 when not; --json for the details
+forge dash status            # exit 0 when it runs (also when it does not answer), 1 when not; --json for the details
 forge dash stop              # stop it and everything it started; exit 0 when nothing ran
 ```
 
@@ -81,6 +81,10 @@ get it and exits 127.
   window or from a terminal, and after each change the app made. What runs add to as well (a project's findings and
   memory, the counts of the list) has `progressOf` of its runs as its version (`lib/projects.ts`): a word that changes when
   a task goes on or a review is in, so an answer is read again then and not at every heartbeat.
+- **What gets lost is asked for again** (`web/src/lib/again.ts`). A browser drops the requests that wait for a
+  connection when the computer's network changes, those to this computer too, and tells nobody when it is over.
+  A read, a setting and a panel's code are asked for again; an extension's page says what of it did not come
+  (`internal/server/watch.js`) and is loaded again (`web/src/workbench/whole-page.ts`). A command is never sent twice.
 - **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
   keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output
@@ -206,6 +210,7 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 | `internal/harness` | the harnesses on this machine: which, which version, their updates |
 | `internal/extensions` | finding extensions, checking them, what the user allowed them |
 | `internal/prefs`, `internal/layouts`, `internal/themes` | the settings file, the saved workspaces, the theme files |
+| `internal/userfile` | reading and replacing the small files kept for the user: links, edits by hand, files that cannot be read |
 | `internal/term` | the terminals: sessions on a PTY or ConPTY, their scrollback, streams and clean-up |
 | `web/src/theme` | `tokens.json` (the component library's tokens) and the CSS it gives (`npm run tokens`) |
 | `web/src/components/forge`, `components/ui` | Forge's own parts, and shadcn's restyled with the tokens |

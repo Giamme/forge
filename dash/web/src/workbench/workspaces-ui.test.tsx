@@ -224,4 +224,10 @@ describe('What moved', () => {
     renderShell()
     expect(screen.queryByRole('dialog', { name: 'What moved' })).toBeNull()
   })
+
+  it('takes no part of a setting that does not say what moved', () => {
+    renderShell({ [MOVED_KEY]: { at: 1797000000, layouts: [null] } }, '#/workspaces')
+    expect(screen.getByRole('complementary', { name: 'Workspaces sidebar' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'What moved' })).toBeNull()
+  })
 })

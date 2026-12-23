@@ -137,6 +137,12 @@ func New(opts Options) *Server {
 		opts.Logger = log.Default()
 	}
 	s := &Server{opts: opts, mux: http.NewServeMux()}
+	s.tools.tell = func(asks []ToolAsk) {
+		if opts.Hub != nil {
+			opts.Hub.Publish(ToolAskTopic, map[string]any{"asks": asks})
+		}
+	}
+	s.tools.tell([]ToolAsk{}) // a page that was here before the app started anew hears that no AI waits any more
 	if opts.Dev != nil {
 		s.static = devProxy(opts.Dev, opts.Logger)
 	} else {
@@ -175,6 +181,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/probe", s.probeExtension)
 		s.mux.HandleFunc("POST /app/extensions/new", s.newExtension)
 		s.mux.HandleFunc("POST /app/extensions/call", s.callExtension)
+		s.mux.HandleFunc("GET /app/extensions/call", s.callExtensionLong)
 		s.mux.HandleFunc("GET /app/extensions/tools", s.listTools)
 		s.mux.HandleFunc("POST /app/extensions/tool", s.callTool)
 		s.mux.HandleFunc("POST /app/extensions/tool/answer", s.answerTool)
@@ -476,9 +483,9 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		status := http.StatusBadRequest
 		if !errors.Is(err, prefs.ErrKey) && !errors.Is(err, prefs.ErrTooLarge) && !errors.Is(err, prefs.ErrNotJSON) {
-			status = http.StatusInternalServerError
+			status = http.StatusInternalServerError // the file cannot be read or written: the page shows why
 		}
-		writeJSON(w, status, map[string]string{"error": "the setting was not saved", "detail": err.Error()})
+		writeJSON(w, status, map[string]string{"error": "the setting was not saved", "detail": sentence(err)})
 		return
 	}
 	s.prefsOut.Lock()

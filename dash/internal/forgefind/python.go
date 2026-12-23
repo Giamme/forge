@@ -60,7 +60,9 @@ func pythonVersion(command []string) (version, executable string, err error) {
 	defer cancel()
 	args := append(append([]string{}, command[1:]...), "-I", "-c",
 		"import sys; print('%d.%d.%d' % sys.version_info[:3]); print(sys.executable or '')")
-	out, err := exec.CommandContext(ctx, command[0], args...).Output()
+	cmd := exec.CommandContext(ctx, command[0], args...)
+	cmd.WaitDelay = time.Second // a launcher (py, a shim) may be ended before the python that it started
+	out, err := cmd.Output()
 	if err != nil {
 		return "", "", err
 	}

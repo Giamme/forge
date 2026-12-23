@@ -14,7 +14,7 @@ import { askMenu, menuItems } from '@/lib/extension-menu'
 import { callLocal, changeLocal, LOCAL_TOPIC, LOOK_AGAIN, type LocalHears, type LocalState } from '@/lib/extension-local'
 import { changeModel, listModels, MODELS_TOPIC, sizeText, type ModelState } from '@/lib/extension-models'
 import { askConfirm, askFetch, askLine, askModel } from '@/lib/extension-prompts'
-import { inputFor } from '@/lib/frame-input'
+import { inputFor, lastInputIn } from '@/lib/frame-input'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
 import { saveBytes, saveText } from '@/lib/save'
@@ -96,6 +96,11 @@ export function appMethods(env: FrameEnv): PageMethods {
   const panelId = env.face ?? extensionPanelId(env.id, env.panel)
   const name = () => env.extension()?.name ?? env.id
   const frameUrl = () => env.extension()?.frame
+  // inputHere says whether the person's last click or key went to this frame.
+  const inputHere = () => {
+    const frame = env.frame()
+    return !!frame && lastInputIn(frame)
+  }
 
   // The panel's face, made when the frame first says something of it. It goes when the frame closes.
   const change = (part: Partial<PanelFace>, call: CallContext) => {
@@ -237,6 +242,7 @@ export function appMethods(env: FrameEnv): PageMethods {
             confirm: text(params, 'confirm', 40, false) || 'OK',
             cancel: text(params, 'cancel', 40, false) || 'Cancel',
             danger: params.danger === true,
+            unasked: !inputHere(),
           },
           call.signal,
         ),

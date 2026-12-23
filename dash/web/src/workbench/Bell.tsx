@@ -13,6 +13,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { toast } from '@/components/ui/toast'
 import { useAsk, type AskFunction } from '@/lib/ask'
 import { askAction } from '@/lib/extension-act'
+import { extensionNotice } from '@/lib/extension-notices'
 import { listedExtension } from '@/lib/extensions'
 import { useRuns, useSocket, useTopic } from '@/lib/live'
 import { openPageWith } from './press-piece'
@@ -23,14 +24,12 @@ import {
   lampOf,
   markRead,
   since,
-  SYSTEM_KEY,
-  systemPermission,
   TOPIC,
   useNotifications,
   type Note,
 } from '@/lib/notifications'
 import { usePrefsStore } from '@/lib/prefs'
-import { useSystemNotes } from '@/lib/system-notes'
+import { inFront, tellSystem, useSystemNotes } from '@/lib/system-notes'
 import { sessionOf, type TerminalList } from '@/lib/terminals'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
@@ -359,20 +358,22 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
         }
         if (fresh.length === 0) return
         for (const note of fresh) told.add(note.id)
-        const inFront = document.visibilityState === 'visible' && document.hasFocus()
-        if (!inFront && prefs.get(SYSTEM_KEY) === true && systemPermission() === 'granted') {
-          for (const note of fresh) system(store, note, ask)
+        if (!inFront()) {
+          for (const note of fresh) tellSystem(prefs, { id: note.id, title: note.title, body: note.meta }, () => openNote(store, note, ask))
         }
         if (document.visibilityState === 'visible') {
           for (const note of fresh.slice(0, MOST_TOASTS)) {
-            noticed.set(noticeOf(note), note.id)
-            toast.add({
-              id: noticeOf(note),
+            const notice = {
               title: note.title,
               description: note.meta,
               data: { lamp: lampOf(note) },
               actionProps: note.kind === 'data-down' ? undefined : { children: note.offer ? 'Review' : 'Show', onClick: () => openNote(store, note, ask) },
-            })
+            }
+            if (note.extension) extensionNotice(note.extension, notice)
+            else {
+              noticed.set(noticeOf(note), note.id)
+              toast.add({ ...notice, id: noticeOf(note) })
+            }
           }
           const more = fresh.length - MOST_TOASTS
           if (more > 0) toast.add({ title: `${more} more in the bell`, data: { lamp: 'off' } })
@@ -380,19 +381,6 @@ function useAnnounce(store: WorkbenchStore, ask: AskFunction) {
       }),
     [socket, prefs, store, ask],
   )
-}
-
-function system(store: WorkbenchStore, note: Note, ask: AskFunction) {
-  try {
-    const shown = new Notification(note.title, { body: note.meta ?? '', tag: note.id, icon: '/favicon.svg' })
-    shown.onclick = () => {
-      window.focus()
-      openNote(store, note, ask)
-      shown.close()
-    }
-  } catch {
-    // some systems allow notifications only from a service worker: the bell and the title still say it
-  }
 }
 
 // useTitleCount puts the unread count before the tab's title: (3) forge.

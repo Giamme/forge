@@ -4,15 +4,16 @@ package server
 //
 //	GET  /app/extensions/tools?project=ROOT  the tools of the extensions that are on for the project
 //	POST /app/extensions/tool                {name, project, fields, by}: call one; by names who calls
-//	POST /app/extensions/tool/answer         {id, command}: the page's answer to a change it asked about
+//	POST /app/extensions/tool/answer         {id, command}: the user's answer to a change a page asked about:
+//	                                         the command they confirmed, which this starts, or "" for no
 //	POST /app/extensions/tool/result         {id, content, error}: what the extension's background page
 //	                                         answered to a live tool (Contract 9)
 //	GET  /app/extensions/activity?key=KEY    the live tools an extension answered lately, newest first
 //
 // A tool that reads runs at once and is logged like a trigger's read. A tool that changes something
-// asks the user first: the page that runs the background pages opens the confirm dialog with the exact
-// line, and the call waits for it (ToolWait at most). The user's confirm runs it as the app's command,
-// which the call then waits for and answers with what it printed. Read-only mode refuses every change.
+// asks the user first: every page opens the confirm dialog with the exact line, and the call waits for it
+// (ToolWait at most). The first page where the user answers counts: its confirm runs the change as the app's
+// command, which the call then waits for and answers with what it printed. Read-only mode refuses every change.
 //
 // A live tool (handler: page) is answered by the extension's own background page, in the window that
 // runs the background pages: the call goes there, checked against the tool's input schema, and waits for
@@ -29,6 +30,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,8 +40,10 @@ import (
 	"github.com/Giamme/forge/dash/internal/extensions"
 )
 
-// ToolAskTopic carries a tool's change to the page that asks the user about it.
-const ToolAskTopic = "extension-tool-ask"
+// ToolAskTopic carries {asks: [ToolAsk]}: the changes that AIs wait for the user to confirm, the oldest first.
+// Every page gets them: the user finds the question in the window they look at, also after a reload, and once
+// it is answered in one window it goes from the others.
+const ToolAskTopic = "extension-tool-asks"
 
 // ToolWait is how long a change waits for the user to answer the dialog, and then for its command to end.
 var ToolWait = 10 * time.Minute
@@ -47,7 +51,7 @@ var ToolWait = 10 * time.Minute
 // toolPoll is how often a confirmed change's command is looked at until it ended.
 var toolPoll = 200 * time.Millisecond
 
-// ToolAsk is what the page is sent to ask the user about a tool's change.
+// ToolAsk is what the pages are sent to ask the user about a tool's change.
 type ToolAsk struct {
 	ID        string `json:"id"`
 	Key       string `json:"key"` // the extension's key
@@ -61,6 +65,8 @@ type ToolAsk struct {
 	Destructive bool           `json:"destructive,omitempty"`
 	Fields      map[string]any `json:"fields"`
 	Line        string         `json:"line"`
+
+	extension string // the extension's id, which its command carries
 }
 
 // ToolCallTopic carries a live tool's call to the page that runs the background pages.
@@ -115,40 +121,97 @@ type toolReply struct {
 	err     *extensions.CallError
 }
 
+// toolWait is a call that waits for a page's answer.
+type toolWait struct {
+	reply    chan toolReply
+	ask      *ToolAsk // the question it puts to the user; nil for a live tool's call
+	starting bool     // the user confirmed: no other page's answer counts, unless the change does not start
+}
+
 // toolAsks are the calls waiting for the page's answer, by id.
 type toolAsks struct {
 	mu      sync.Mutex
-	waiting map[string]chan toolReply
+	waiting map[string]*toolWait
+	order   []string             // the ids of those with a question, the oldest first
+	tell    func(asks []ToolAsk) // sends the questions to the pages; called with mu held, so the last event is how they are
 }
 
-func (t *toolAsks) open(id string) chan toolReply {
+func (t *toolAsks) open(id string, ask *ToolAsk) chan toolReply {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.waiting == nil {
-		t.waiting = map[string]chan toolReply{}
+		t.waiting = map[string]*toolWait{}
 	}
-	ch := make(chan toolReply, 1)
-	t.waiting[id] = ch
-	return ch
+	w := &toolWait{reply: make(chan toolReply, 1), ask: ask}
+	t.waiting[id] = w
+	if ask != nil {
+		t.order = append(t.order, id)
+		t.told()
+	}
+	return w.reply
+}
+
+// told sends the questions that are open now. Called with mu held.
+func (t *toolAsks) told() {
+	asks := make([]ToolAsk, 0, len(t.order))
+	for _, id := range t.order {
+		asks = append(asks, *t.waiting[id].ask)
+	}
+	t.tell(asks)
 }
 
 func (t *toolAsks) close(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.drop(id)
+}
+
+// drop takes a call off the waiting ones, and its question from the pages. Called with mu held.
+func (t *toolAsks) drop(id string) {
 	delete(t.waiting, id)
+	if at := slices.Index(t.order, id); at >= 0 {
+		t.order = slices.Delete(t.order, at, at+1)
+		t.told()
+	}
 }
 
 // answer hands the page's answer to the waiting call; false when none waits under id.
 func (t *toolAsks) answer(id string, reply toolReply) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	ch, ok := t.waiting[id]
-	if !ok {
+	w, ok := t.waiting[id]
+	if !ok || w.starting {
 		return false
 	}
-	delete(t.waiting, id)
-	ch <- reply
+	t.drop(id)
+	w.reply <- reply
 	return true
+}
+
+// confirm starts the change that the user confirmed and hands its command to the waiting call: of two windows
+// that confirm at once, one starts it. The question stays open when the change does not start. ok is false when
+// no question waits under id.
+func (t *toolAsks) confirm(id, commandID string, start func(ToolAsk) error) (ok bool, err error) {
+	t.mu.Lock()
+	w := t.waiting[id]
+	if w == nil || w.ask == nil || w.starting {
+		t.mu.Unlock()
+		return false, nil
+	}
+	w.starting = true
+	t.mu.Unlock()
+	err = start(*w.ask)
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	w.starting = false
+	if err != nil {
+		return true, err
+	}
+	if t.waiting[id] == w {
+		t.drop(id)
+	}
+	w.reply <- toolReply{command: commandID}
+	return true, nil
 }
 
 func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
@@ -203,20 +266,21 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, answer)
 		return
 	}
-	id := toolCallID()
-	waiting := s.tools.open(id)
-	defer s.tools.close(id)
-	ask := ToolAsk{ID: id, Key: tool.Key, Extension: tool.ExtensionName, Tool: tool.Name, Title: tool.Title, Project: project,
-		Action: tool.Action, ActionTitle: act.Title, Destructive: act.Destructive, Fields: sent.Fields, Line: command.Line(act.Shown)}
-	if ask.Fields == nil {
-		ask.Fields = map[string]any{}
-	}
-	if !s.opts.Hub.SendRunner(ToolAskTopic, ask) {
+	if s.opts.Hub.Subscribed()[ToolAskTopic] == 0 {
 		answer.Error = &extensions.CallError{Kind: extensions.KindUnavailable,
 			Message: "no window of the app is open to ask the user: open it (forge dash open) and call again"}
 		writeJSON(w, http.StatusOK, answer)
 		return
 	}
+	id := toolCallID()
+	ask := ToolAsk{ID: id, Key: tool.Key, Extension: tool.ExtensionName, Tool: tool.Name, Title: tool.Title, Project: project,
+		Action: tool.Action, ActionTitle: act.Title, Destructive: act.Destructive, Fields: sent.Fields, Line: command.Line(act.Shown),
+		extension: tool.Extension}
+	if ask.Fields == nil {
+		ask.Fields = map[string]any{}
+	}
+	waiting := s.tools.open(id, &ask)
+	defer s.tools.close(id)
 	ctx, cancel := context.WithTimeout(r.Context(), ToolWait)
 	defer cancel()
 	var commandID string
@@ -233,7 +297,7 @@ func (s *Server) callTool(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, answer)
 		return
 	}
-	state, err := s.waitCommand(ctx, commandID, tool)
+	state, err := s.waitCommand(ctx, commandID)
 	if err != nil {
 		answer.Error = &extensions.CallError{Kind: extensions.KindUnavailable, Message: err.Error()}
 		writeJSON(w, http.StatusOK, answer)
@@ -263,7 +327,7 @@ func (s *Server) callPage(ctx context.Context, tool extensions.ToolInfo, project
 		return answer
 	}
 	id := toolCallID()
-	waiting := s.tools.open(id)
+	waiting := s.tools.open(id, nil)
 	defer s.tools.close(id)
 	call := ToolCall{ID: id, Key: tool.Key, Tool: tool.Tool, Title: tool.Title, Project: project, Input: input, Seconds: tool.Seconds, By: by, Changes: tool.Changes}
 	if call.Input == nil {
@@ -385,16 +449,12 @@ func (s *Server) readTool(ctx context.Context, tool extensions.ToolInfo, act ext
 	return answer
 }
 
-// waitCommand waits for the command the user confirmed to end. It must be the tool's own: an extension's
-// action of that extension, asked for by that tool.
-func (s *Server) waitCommand(ctx context.Context, id string, tool extensions.ToolInfo) (command.State, error) {
+// waitCommand waits for the command the user confirmed to end.
+func (s *Server) waitCommand(ctx context.Context, id string) (command.State, error) {
 	for {
 		state, ok := s.opts.Commands.Get(id)
 		if !ok {
 			return command.State{}, errors.New("the app no longer has the command the user confirmed")
-		}
-		if state.Kind != command.ExtensionKind || state.Extension != tool.Extension || state.Tool != tool.Name {
-			return command.State{}, errors.New("the page answered with another command than the tool's")
 		}
 		switch state.State {
 		case command.Done, command.Failed, command.Timeout, command.Stopped, command.Error:
@@ -439,12 +499,44 @@ func (s *Server) answerTool(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id, command}"})
 		return
 	}
-	if !s.tools.answer(sent.ID, toolReply{command: sent.Command}) {
-		writeJSON(w, http.StatusGone, map[string]string{"error": "gone", "detail": "the AI's call no longer waits for this answer"})
+	gone := func() {
+		writeJSON(w, http.StatusGone, map[string]string{"error": "gone", "detail": "the AI no longer waits for this answer: another window gave one, or it gave up"})
+	}
+	if sent.Command == "" {
+		if !s.tools.answer(sent.ID, toolReply{}) {
+			gone()
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"told": true})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"told": true})
+	if s.readOnly() {
+		commandError(w, command.ErrReadOnly)
+		return
+	}
+	var state command.State
+	waited, err := s.tools.confirm(sent.ID, sent.Command, func(ask ToolAsk) (err error) {
+		// The command must be the tool's own: an extension's action of that extension, asked for by that tool.
+		prepared, ok := s.opts.Commands.Get(sent.Command)
+		if ok && (prepared.Kind != command.ExtensionKind || prepared.Extension != ask.extension || prepared.Tool != ask.Tool) {
+			return errOtherCommand
+		}
+		state, err = s.opts.Commands.Start(sent.Command)
+		return err
+	})
+	switch {
+	case !waited:
+		gone()
+	case errors.Is(err, errOtherCommand):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": sentence(err)})
+	case err != nil:
+		commandError(w, err)
+	default:
+		writeJSON(w, http.StatusAccepted, state)
+	}
 }
+
+var errOtherCommand = errors.New("this is another command than the one the AI asked for")
 
 func toolCallID() string {
 	var b [8]byte

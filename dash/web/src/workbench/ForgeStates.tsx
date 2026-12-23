@@ -8,6 +8,7 @@ import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import type { AppStatus } from '@/lib/api'
+import { extensionsOff, start } from '@/lib/extensions-off'
 import { FOUND_BY, sentence, type Blocker } from './blockers'
 import { useWorkbench } from './context'
 
@@ -152,6 +153,29 @@ export function DataBanner({ status }: { status?: AppStatus }) {
   return (
     <div role="status" data-slot="data-banner" className={banner ? 'px-1.5 pt-1.5' : undefined}>
       {banner}
+    </div>
+  )
+}
+
+// NoExtensionsBanner says that this window was opened with its extensions turned off (lib/extensions-off.ts), so that
+// nobody looks for what they add.
+export function NoExtensionsBanner() {
+  if (!extensionsOff()) return null
+  return (
+    <div data-slot="no-extensions-banner" className="px-1.5 pt-1.5">
+      <Banner
+        lamp={<Lamp state="off" decorative />}
+        title="This window runs without extensions."
+        action={
+          <Button size="sm" variant="outline" onClick={() => start({ extensions: true })}>
+            Start with them
+          </Button>
+        }
+      >
+        <span className="text-ink-2">
+          One that breaks the app can be turned off in <a href="#/extensions/manage">Manage</a>.
+        </span>
+      </Banner>
     </div>
   )
 }

@@ -61,7 +61,9 @@ func This(goos string) Machine {
 		Query: func(name string, args ...string) (string, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			out, err := exec.CommandContext(ctx, name, args...).Output()
+			cmd := exec.CommandContext(ctx, name, args...)
+			cmd.WaitDelay = time.Second // a program that it started may keep the output open, and never end
+			out, err := cmd.Output()
 			return string(out), err
 		},
 		Start: start,

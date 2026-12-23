@@ -18,6 +18,7 @@ import type { CommandRequest } from '@/lib/commands'
 import { canRetry, useControls } from '@/lib/controls'
 import { aboutProject, aboutRun, aboutTask } from '@/lib/extension-pieces'
 import { manageAddress, useExtensions } from '@/lib/extensions'
+import { extensionsOff, start } from '@/lib/extensions-off'
 import { repoOf } from '@/lib/forge'
 import { useHarnesses } from '@/lib/harnesses'
 import { useLaunchDir, useLaunchHarness, useLaunchModels } from '@/lib/launch'
@@ -479,6 +480,18 @@ function usePaletteItems(store: WorkbenchStore, onAsk: (about: PaletteAsk) => vo
     })
     const usual = openable.some((h) => h.id === lastOpened) ? lastOpened : openable[0]?.id
     items.push(...terminalCommands(store, terminals?.sessions ?? [], openable, usual, launchDir))
+  }
+  // This window without what its extensions add: to see whether one of them is behind what goes wrong.
+  if (extensionsOff() || extensions?.extensions?.some((e) => e.state === 'on')) {
+    const off = extensionsOff()
+    items.push({
+      id: 'command:extensions-off',
+      group: 'Do',
+      title: off ? 'Start this window with extensions again' : 'Start this window without extensions',
+      icon: 'refresh',
+      words: 'extensions off safe mode broken slow troubleshoot',
+      act: () => start({ extensions: off }),
+    })
   }
   // The shell's tour (Z29), and the sheet of what moved from the earlier app's rail and layouts.
   items.push(
