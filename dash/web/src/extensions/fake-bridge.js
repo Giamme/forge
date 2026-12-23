@@ -8,7 +8,8 @@ export const serveFiles = () => vi.stubGlobal('fetch', vi.fn(async (url) => new 
 // A project's folder and an extension's store in memory, answering as the bridge does (lib/bridge-api.ts), for
 // the tests of the built-in extensions' own modules. With rooted, a declared folder is where it is in the project: the
 // file a.md of the folder notes is notes/a.md among all files; without it, the folder's paths are the only ones there are.
-export function fakeBridge(files = {}, { rooted = false } = {}) {
+// now is the time that a file which is written gets: 1001, 1002 and so on, unless a test has it otherwise.
+export function fakeBridge(files = {}, { rooted = false, now = null } = {}) {
   const disk = new Map() // path -> {text | data, modified}
   const store = new Map()
   const trash = new Map()
@@ -18,7 +19,7 @@ export function fakeBridge(files = {}, { rooted = false } = {}) {
   const listeners = new Map() // of what the app says: an event -> Set
   let clock = 1000
   const gone = (path) => Object.assign(new Error(`there is no ${path} in the folder`), { kind: 'unavailable' })
-  const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: ++clock })
+  const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: now ? now() : ++clock })
   for (const [path, content] of Object.entries(files)) put(path, content)
   const size = (file) => (file.text ?? file.data).length
   const root = (folder) => (rooted && folder !== '.' ? `${folder}/` : '')
@@ -72,15 +73,16 @@ export function fakeBridge(files = {}, { rooted = false } = {}) {
         }
         return { path: to }
       },
-      // A folder goes, comes back and gets another name with all that is in it.
-      remove: async ({ folder, path }) => {
+      // A folder goes, comes back and gets another name with all that is in it, unless it is to be gone for good.
+      remove: async ({ folder, path, gone: forever = false }) => {
         log.push(`remove ${path}`)
         const whole = root(folder) + path
         const went = [...disk].filter(([name]) => name === whole || name.startsWith(`${whole}/`))
         if (went.length === 0) throw gone(path)
+        for (const [one] of went) disk.delete(one)
+        if (forever) return {}
         const name = `t${++clock}`
         trash.set(name, went)
-        for (const [one] of went) disk.delete(one)
         return { trash: name }
       },
       restore: async ({ folder, path, trash: name }) => {

@@ -22,6 +22,7 @@ const (
 	CapPointerLock = "pointer-lock"
 	CapClipboard   = "clipboard"
 	CapLargeFiles  = "large-files"
+	CapOwnFiles    = "own-files"
 	CapSound       = "sound"
 )
 
@@ -158,8 +159,8 @@ type (
 
 // appProblems are the check's findings about `app` and the capabilities.
 func appProblems(m *Manifest, panels map[string]bool, add adder, file fileAsk) {
-	if m.Can(CapLargeFiles) && len(m.Permissions.Folders) == 0 && m.Permissions.Files == nil {
-		add("/capabilities", "large-files lifts the limit of files.*, and no folder is asked for", "list the folders in permissions.folders, or remove large-files")
+	if m.Can(CapLargeFiles) && len(m.Permissions.Folders) == 0 && m.Permissions.Files == nil && !m.Can(CapOwnFiles) {
+		add("/capabilities", "large-files lifts the limit of files.*, and no folder is asked for", "list the folders in permissions.folders, add own-files for files of its own, or remove large-files")
 	}
 	if m.App == nil {
 		return

@@ -17,6 +17,7 @@ import { useScrollFocus } from '@/lib/scroll-focus'
 import { ago, useNow } from '@/lib/time'
 import { projectHref, runHref } from '@/workbench/pages'
 import { KeptModels } from './extension-models'
+import { KeptOwnFiles } from './extension-own-files'
 import { AddressLink } from './home-parts'
 import { Say } from './library-parts'
 import { SettingsColumn, SettingsGroup, SettingsNote } from './setting-parts'
@@ -104,6 +105,7 @@ export default function DiskPanel() {
         </>
       )}
       <KeptModels />
+      <KeptOwnFiles />
       {data && <DataHome data={data} view={view} />}
     </SettingsColumn>
   )
