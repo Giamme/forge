@@ -24,7 +24,7 @@ export default function TaskSessionTile({ api }: PanelProps) {
       data-ended={ended || undefined}
       className={cn('h-full min-h-0 transition-opacity', ended && 'opacity-60 focus-within:opacity-100 hover:opacity-100')}
     >
-      <TaskSession key={`${run.key}:${task.id}`} run={run} task={task} />
+      <TaskSession key={`${run.key}:${task.id}`} run={run} task={task} named />
     </div>
   )
 }

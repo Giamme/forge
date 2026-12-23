@@ -18,8 +18,8 @@ import { useFrontTabInSight } from './tab-in-sight'
 import { useTabName } from './tab-name'
 import { terminalFor } from './terminal-for'
 import { TerminalsHome } from './TerminalsHome'
-import { SplitKey, TileFolder, TileTitle } from './tile-chrome'
-import { isTile } from './tiles'
+import { SplitKey, TaskTileTitle, TileFolder, TileTitle } from './tile-chrome'
+import { isTile, taskOf } from './tiles'
 import { useNoTerminal, useTileName } from './use-tile'
 import { WorkspacesHome } from './WorkspacesHome'
 
@@ -28,7 +28,10 @@ const TITLE = 'relative label-plate text-[13px] text-muted-foreground group-hove
 export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number; launch?: unknown }>) {
   const face = usePanelFace(api.id)
   const title = face?.title ?? api.title ?? registry.get(api.id)?.title ?? api.id
-  const tile = isTile(api.id)
+  const terminal = isTile(api.id)
+  const task = taskOf(api.id)
+  // A tile's tab shows more than the panel's title, and names itself.
+  const tile = terminal || task !== null
   const shown = useTabName<HTMLSpanElement>(tile ? null : title, api)
   useFrontTabInSight(shown, api)
   return (
@@ -45,7 +48,9 @@ export function Tab({ api, params }: IDockviewPanelHeaderProps<{ count?: number;
       >
         <Icon name="grip" size={10} />
       </span>
-      {tile ? <TileTitle api={api} title={title} launch={params?.launch} className={TITLE} /> : <span className={TITLE}>{title}</span>}
+      {terminal && <TileTitle api={api} title={title} launch={params?.launch} className={TITLE} />}
+      {task && <TaskTileTitle api={api} {...task} className={TITLE} />}
+      {!tile && <span className={TITLE}>{title}</span>}
       {typeof params?.count === 'number' && <span className="mono-meta text-muted-foreground">{params.count}</span>}
       <PanelMarks panel={api.id} />
     </span>

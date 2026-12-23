@@ -25,7 +25,7 @@ import { platform } from '@/workbench/keys'
 import { PointMenu } from '@/workbench/PieceMenu'
 import { takesTyped } from '@/workbench/type-ahead'
 import { pointOf, type Point } from '@/workbench/use-pieces'
-import { followBox, noteDrawn, watchSight } from './terminal-box'
+import { followBox, hasRoom, noteDrawn, watchSight } from './terminal-box'
 import {
   binaryBytes,
   copiedText,
@@ -311,7 +311,7 @@ export function TerminalView({
     current.term.options.fontSize = fontSize
     current.term.options.scrollback = scrollback
     current.term.options.screenReaderMode = screenReader
-    if ((host.current?.clientWidth ?? 0) > 0) current.fit.fit()
+    if (host.current && hasRoom(host.current)) current.fit.fit()
   }, [fontSize, scrollback, screenReader])
 
   useEffect(() => {

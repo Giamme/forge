@@ -212,6 +212,23 @@ describe('a terminal stream', () => {
     ])
   })
 
+  it('says nothing of its size where the page does not show it, for another window may', () => {
+    const terminal = stream()
+    terminal.start()
+    terminal.see({ hidden: true, looked: false, held: false })
+    terminal.resize(187, 1) // a drawer that is closed, or a tab of the browser behind another
+    const wire = Wire.last()
+    wire.hello(0)
+    terminal.resize(114, 1)
+    expect(wire.json()).toEqual([{ type: 'visibility', hidden: true, looked: false, held: false }])
+    terminal.resize(114, 12)
+    terminal.see({ hidden: false, looked: true, held: false })
+    expect(wire.json().slice(1)).toEqual([
+      { type: 'visibility', hidden: false, looked: true, held: false },
+      { type: 'resize', cols: 114, rows: 12 },
+    ])
+  })
+
   it('comes back from where it was, with waits that grow', () => {
     const s = sink()
     const terminal = stream(s)

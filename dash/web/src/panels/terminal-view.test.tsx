@@ -202,6 +202,20 @@ function view({ answer = true, ...props }: Partial<TerminalViewProps> & { answer
 }
 
 describe('a terminal view', () => {
+  it('takes no size where its panel has no height, as in a drawer that is closed', () => {
+    const fit = vi.spyOn(xterm.FitAddon.prototype, 'fit')
+    let height = 0
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1368)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height)
+    const { rerender } = view()
+    const drawn = (fontSize: number) => rerender(<TerminalView session={SESSION} fontSize={fontSize} scrollback={5000} searching={false} onFocus={vi.fn()} onSearch={vi.fn()} onSearchClose={vi.fn()} onZoom={vi.fn()} onRestart={vi.fn()} onClose={vi.fn()} />)
+    drawn(14)
+    expect(fit).not.toHaveBeenCalled()
+    height = 300
+    drawn(15)
+    expect(fit).toHaveBeenCalledOnce()
+  })
+
   it('draws what the app sends, acknowledges it, and sends typing back', () => {
     const { wire, term } = view()
     expect(wire.url).toMatch(/\/app\/terminals\/t1\/stream\?from=0$/)

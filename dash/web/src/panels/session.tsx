@@ -80,22 +80,23 @@ function AtWork({ tasks, shown, onPick }: { tasks: Task[]; shown: string; onPick
   )
 }
 
-export function TaskSession({ run, task, others }: { run: RunDetail; task: Task; others?: ReactNode }) {
+// named is whether what stands over the session, the tab of a tile, says its task's name and state already.
+export function TaskSession({ run, task, others, named }: { run: RunDetail; task: Task; others?: ReactNode; named?: boolean }) {
   const steps = useMemo(() => sessionSteps(task), [task])
-  return <Session run={run} task={task} name={task.id} steps={steps} others={others} />
+  return <Session run={run} task={task} name={task.id} steps={steps} others={others} named={named} />
 }
 
-function Session({ run, task, name, steps, others }: { run: RunDetail; task: Task | null; name: string; steps: Execution[]; others?: ReactNode }) {
+function Session({ run, task, name, steps, others, named = false }: { run: RunDetail; task: Task | null; name: string; steps: Execution[]; others?: ReactNode; named?: boolean }) {
   // The step the user picked; until then the one at work now, which moves on with the task.
   const [chosen, setChosen] = useState<string | null>(null)
   const step = steps.find((s) => s.id === chosen) ?? currentStep(task, steps)
   return (
     <div data-slot="session" className="flex h-full min-h-0 flex-col">
-      <div className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1">
+      <div className={named && !step ? 'sr-only' : 'flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 px-3 py-1'}>
         {others}
-        {step && <Lamp {...stepLamp(step)} />}
-        {/* The key of a task at work says its name already. */}
-        <h2 className={others && task && atWork(task) ? 'sr-only' : `m-0 text-row text-ink-strong ${task ? 'font-mono' : ''}`}>{name}</h2>
+        {step && !named && <Lamp {...stepLamp(step)} />}
+        {/* The key of a task at work says its name already, and so does the tab of a tile. */}
+        <h2 className={named || (others && task && atWork(task)) ? 'sr-only' : `m-0 text-row text-ink-strong ${task ? 'font-mono' : ''}`}>{name}</h2>
         {step && steps.length > 1 && (
           <NativeSelect aria-label="Step" size="sm" value={step.id} onChange={(event) => setChosen(event.target.value)}>
             {steps.map((s) => (
