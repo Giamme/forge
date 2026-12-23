@@ -3841,7 +3841,7 @@ def _finding_id(review, index):
 
 
 def _findings_of(reader, review):
-    listed = findings.listing(reader.text(review['last'])) if review['last'] else None
+    listed = executions.listed(reader, review['last']) if review['last'] else None
     return [dict(id=_finding_id(review, index), severity=item['severity'], status=item['status'],
                  location=item['location'], summary=item['summary'], facts=item['facts'])
             for index, item in enumerate(listed or [])]
@@ -4221,7 +4221,8 @@ class Catalog:
         if known is None:
             return None
         found, path, source, identity = known
-        result = _with_repo(detail(path, source=source), identity)
+        with executions._CACHE.turn(('run', key)):  # its page, the notes and another window ask at the same moment
+            result = _with_repo(detail(path, source=source), identity)
         result['followed_by'] = _followers(found, result['path'])
         return result
 

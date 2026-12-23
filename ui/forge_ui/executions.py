@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import contextlib
 import hashlib
 import math
 import os
@@ -41,6 +42,7 @@ class _SigCache:
         self.size = size
         self.lock = threading.Lock()
         self.items = OrderedDict()
+        self.turns = {}      # key -> [the lock of whoever parses it now, how many hold it or wait for it]
 
     def get(self, key, sig):
         with self.lock:
@@ -57,8 +59,29 @@ class _SigCache:
             while len(self.items) > self.size:
                 self.items.popitem(last=False)
 
+    @contextlib.contextmanager
+    def turn(self, key):
+        """One at a time for what has to be parsed: whoever waited finds it parsed. Without this, a page, the list
+        of projects and the notes that read a large run at the same moment each parsed all of it, and with one
+        processor between them each took as long as the three together."""
+        with self.lock:
+            turn = self.turns.setdefault(key, [threading.Lock(), 0])
+            turn[1] += 1
+        try:
+            with turn[0]:
+                yield
+        finally:
+            with self.lock:
+                turn[1] -= 1
+                if not turn[1]:
+                    del self.turns[key]
+
 
 _CACHE = _SigCache()
+# What a reader of every run there is has parsed (_Read.keep): kept for a while, for whoever reads the same run now.
+_PASSING = _SigCache(8192)
+# The findings of the replies last listed: a run at work is listed again and again, and its old reviews stay as they are.
+_LISTED = _SigCache(2048)
 
 
 class Execution(dict):
@@ -81,7 +104,7 @@ def _signature(info):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
 
 
-def _cached(reader, name, kind, parse):
+def _cached(reader, name, kind, parse, cache=None):
     """parse(text) of one file through the cache; a hit replays the warnings the parse gave."""
     path = reader.at(name)
     try:
@@ -94,23 +117,42 @@ def _cached(reader, name, kind, parse):
         reader.warn(name, f'cannot stat ({type(exc).__name__})')
         return None
     key, sig = (kind, path), _signature(info)
+    hit = _parsed(reader, key, sig, cache)
+    if hit is None:
+        with _CACHE.turn(key):
+            hit = _parsed(reader, key, sig, cache)
+            if hit is None:
+                return _parse(reader, name, key, sig, info, parse, cache or (_CACHE if reader.keep else _PASSING))
+    reader.present_files.add(name)
+    reader.track(info)
+    for reason in hit[1]:
+        reader.warn(name, reason)
+    return hit[0]
+
+
+def _parsed(reader, key, sig, cache):
+    if cache is not None:
+        return cache.get(key, sig)
     hit = _CACHE.get(key, sig)
-    if hit is not None:
-        reader.present_files.add(name)
-        reader.track(info)
-        for reason in hit[1]:
-            reader.warn(name, reason)
-        return hit[0]
+    if hit is None:
+        hit = _PASSING.get(key, sig)
+        if hit is not None and reader.keep:
+            _CACHE.put(key, sig, hit)
+    return hit
+
+
+def _parse(reader, name, key, sig, info, parse, cache):
+    """parse(text) of the file, kept unless the file is still too young or the parse warned of another."""
     mark = len(reader.warnings)
     text = reader.text(name)
     value = None if text is None else parse(text)
     new = reader.warnings[mark:]
     prefix = name + ': '
-    if reader.keep and text is not None and all(item.startswith(prefix) for item in new) \
+    if text is not None and all(item.startswith(prefix) for item in new) \
             and abs(time.time() - info.st_mtime) > _SETTLE_S:
         try:
-            if _signature(os.stat(path)) == sig:
-                _CACHE.put(key, sig, (value, [item[len(prefix):] for item in new]))
+            if _signature(os.stat(key[1])) == sig:
+                cache.put(key, sig, (value, [item[len(prefix):] for item in new]))
         except (OSError, ValueError):
             pass
     return value
@@ -251,6 +293,11 @@ def qa_result(reader, name):
     verdict, summary = _cached(reader, name, kind,
                                lambda text: (findings.verdict(text), findings.summarize(text))) or (None, None)
     return verdict, dict(summary) if summary is not None else None
+
+
+def listed(reader, name):
+    """findings.listing of such a reply (cached): not to be changed by who asks."""
+    return _cached(reader, name, 'listing', findings.listing, _LISTED)
 
 
 def resolved_of(reader, name):

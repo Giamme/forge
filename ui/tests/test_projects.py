@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -135,14 +136,32 @@ class CountingTests(unittest.TestCase):
     def test_one_run_that_cannot_be_read_does_not_leave_the_others_uncounted(self):
         real, said = P.run_occurrences, io.StringIO()
 
-        def odd(run):
+        def odd(run, *rest):
             if run['path'].endswith('plain'):
                 raise ValueError('odd')
-            return real(run)
+            return real(run, *rest)
         with patch.object(P, 'run_occurrences', odd), redirect_stderr(said):
             self.screen.listing(self.catalog, patience=-1)
             self.assertNotIn('counting', self.settled())
         self.assertIn('cannot read the findings of', said.getvalue())
+
+    def test_the_count_waits_while_a_page_waits_for_something_else(self):
+        server = SimpleNamespace(busy=1)
+        screen = P.Screen(server)
+        with patch.object(P, 'GIVE_WAY_S', 30):
+            self.assertIs(screen.listing(self.catalog, patience=-1)['counting'], True)
+            counting = screen.counting
+            counting.join(0.3)
+            self.assertTrue(counting.is_alive())
+            self.assertEqual(screen.runs, {})
+            server.busy = 0
+            counting.join(30)
+            self.assertFalse(counting.is_alive())
+            self.assertEqual(len(screen.runs), 2)
+            # A list that waits for the count is no reason for the count to wait.
+            screen, server.busy = P.Screen(server), 1
+            self.assertNotIn('counting', screen.listing(self.catalog, patience=20))
+            self.assertEqual(screen.waiting, 0)
 
     def test_a_run_that_is_gone_is_forgotten(self):
         self.screen.listing(self.catalog)

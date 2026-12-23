@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import shutil
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -729,6 +731,73 @@ class LazyTests(FixtureCase):
             self.assertEqual([key for key in cache.items if key[0] != 'summary'], [])
             detail(self.plan)
             self.assertGreater(len(cache.items), 10)
+
+    def test_what_reads_a_run_at_the_same_moment_shares_the_work(self):
+        # The page of a large run, the bell and the list of projects ask for it at once when the app starts. Each
+        # parsed all of it, and with one interpreter between them the page came after 15 s in place of 3.
+        parsed, original = [], executions._metrics
+
+        def slow(reader_, name, text):
+            parsed.append(name)
+            time.sleep(0.002)
+            return original(reader_, name, text)
+        run = dict(path=str(self.plan), key=reader.run_key(self.plan))
+        reads = [lambda: projects.run_occurrences(run), lambda: detail(self.plan), lambda: detail(self.plan)]
+        with patch.object(executions, '_CACHE', executions._SigCache()), patch.object(executions, '_SETTLE_S', -1), \
+                patch.object(executions, '_PASSING', executions._SigCache()), patch.object(executions, '_metrics', slow):
+            found = [None] * len(reads)
+            threads = [threading.Thread(target=lambda n=n: found.__setitem__(n, reads[n]())) for n in range(len(reads))]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(60)
+            self.assertGreaterEqual(len(parsed), 20)
+            self.assertEqual(len(parsed), len(set(parsed)))
+            self.assertEqual(executions._CACHE.turns, {})
+            self.assertEqual(found[1], found[2])
+            self.assertEqual(found[1], detail(self.plan))
+            self.assertEqual(found[0], projects.run_occurrences(run))
+
+    def test_a_run_that_two_ask_for_is_read_by_one_after_the_other(self):
+        catalog = reader.Catalog(plans=[self.plan, self.solo], registry=False)
+        keys = [reader.run_key(self.plan)] * 3 + [reader.run_key(self.solo)]
+        original, at_work, most = reader.detail, [], {}
+
+        def slow(path, **options):
+            at_work.append(path)
+            most[path] = max(most.get(path, 0), at_work.count(path))
+            time.sleep(0.03)
+            try:
+                return original(path, **options)
+            finally:
+                at_work.remove(path)
+        with patch.object(reader, 'detail', slow):
+            threads = [threading.Thread(target=catalog.get, args=(key,)) for key in keys]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(60)
+        self.assertEqual(sorted(most.values()), [1, 1])
+
+    def test_the_findings_of_a_reply_are_listed_once_until_it_changes(self):
+        run = dict(path=str(self.plan), key=reader.run_key(self.plan))
+        listed, original = [], findings.listing
+
+        def counting(text):
+            listed.append(text)
+            return original(text)
+        with patch.object(findings, 'listing', counting), patch.object(executions, '_SETTLE_S', -1), \
+                patch.object(executions, '_LISTED', executions._SigCache()):
+            for line, read in ((8, lambda: run_findings(self.plan)), (1234, lambda: projects.run_occurrences(run))):
+                listed.clear()
+                first, count = read(), len(listed)
+                self.assertGreater(count, 2)
+                self.assertEqual(read(), first)
+                self.assertEqual(len(listed), count)
+                self.write(self.plan / 'tasks/reader/attempts' / F.READER_QA1 / 'qa.last',
+                           '[P0][CONFIRMED] src/a.py:%d — it is wrong\n\nFORGE_VERDICT: FAIL\n' % line)
+                self.assertNotEqual(read(), first)
+                self.assertEqual(len(listed), count + 1)
 
     def test_lazy_reads_never_open_logs_or_commands(self):
         original = reader._open

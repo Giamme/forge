@@ -42,6 +42,7 @@ SCRIPTS = ISSUES.parent
 CACHE_S = 300
 ONLINE_S = 60                    # the online listing may take this long before the offline one is read instead
 COUNT_S = 0.3                    # how long the page's project list waits for findings nobody has counted yet
+GIVE_WAY_S = 0.1                 # how long the count waits, before each task, for other requests to be answered
 _MEMORY_MAX = 32 << 20           # a memory file over this is not read, as forge_memory_list has it
 _SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 _STATE = {}
@@ -239,6 +240,11 @@ def checkouts(project):
 
 # ---- findings --------------------------------------------------------------------------------------
 
+def _listed(text):
+    """[(finding, its fingerprint)] of a reply."""
+    return [(item, fingerprint((item['text'] or '').split('\n', 1)[0])) for item in F.listing(text) or []]
+
+
 def _review_rows(rd, run, owner, reviews, names=None):
     """One occurrence per finding of each review in `reviews` (oldest first), with `superseded` set. `names`
     gives each final review's dir name; a task's reviews have none."""
@@ -247,8 +253,7 @@ def _review_rows(rd, run, owner, reviews, names=None):
     for index, review in enumerate(reviews):
         if not review['last']:
             continue
-        text = rd.text(review['last'])
-        listed = F.listing(text) if text else None
+        listed = executions._cached(rd, review['last'], 'rows', _listed, executions._LISTED)
         if not listed:
             continue
         info = rd.stat(review['last'])
@@ -263,8 +268,7 @@ def _review_rows(rd, run, owner, reviews, names=None):
             return pass_index > index
         superseded = any(later(i, r) for i, r in passes)
         final_name = names[index] if names else None
-        for n, item in enumerate(listed):
-            first = (item['text'] or '').split('\n', 1)[0]
+        for n, (item, fp) in enumerate(listed):
             fid = reader._finding_id(review, n)
             if final_name:
                 href = '#/runs/%s/final-review/%s/diff/finding/%s' % (run['key'], final_name, fid)
@@ -274,12 +278,13 @@ def _review_rows(rd, run, owner, reviews, names=None):
                             final_review=final_name, attempt=attempt, kind=review['kind'], reviewer=review['spec'],
                             verdict=review['verdict'], at=at, id=fid, severity=item['severity'],
                             confidence=item['status'], location=item['location'], summary=item['summary'],
-                            text=item['text'], fp=fingerprint(first), superseded=superseded, href=href))
+                            text=item['text'], fp=fp, superseded=superseded, href=href))
     return out
 
 
-def run_occurrences(run):
-    """Every finding of every review of one run dir, oldest review first within each task."""
+def run_occurrences(run, give_way=lambda: None):
+    """Every finding of every review of one run dir, oldest review first within each task. `give_way` is called
+    before each task."""
     rd = reader._Read(run['path'])
     rd.keep = False
     kind = reader._kind(rd.path)
@@ -288,6 +293,7 @@ def run_occurrences(run):
         return out
     tasks = None if kind == 'solo' else reader._tasks(rd)
     for task_id in ['solo'] if tasks is None else [t['id'] for t in tasks]:
+        give_way()
         ctx = reader._diff_task(rd, task_id, tasks)
         if ctx:
             out += _review_rows(rd, run, task_id, ctx['reviews'])
@@ -433,10 +439,12 @@ def _issues_call(issues, path, online):
 class Screen:
     """Cached answers for one server: per-run findings by `updated`, the CLI's by CACHE_S."""
 
-    def __init__(self):
+    def __init__(self, server=None):
+        self.server = server
         self.lock = threading.Lock()
         self.runs = {}            # run path -> (updated, occurrences)
-        self.counting = False     # a thread reads the findings of runs the list did not wait for
+        self.counting = None      # the thread that reads the findings of runs nobody has counted yet
+        self.waiting = 0          # the lists that wait for it
         self.cli = {}             # key -> (time, value)
 
     def _cli_at(self, key, call, refresh, now):
@@ -481,51 +489,72 @@ class Screen:
         """The projects, the one with the newest run first.
 
         A run's findings are read once and kept, but the first time that is every review of every run: seconds, with
-        hundreds of runs. With `patience` (seconds) the list does not wait longer than that: a project with runs not
-        read yet has `open_findings` null, the answer says `counting`, and a thread reads the rest, so that the list
-        asked for again has them. None waits for them all."""
-        until = None if patience is None else time.monotonic() + patience
+        hundreds of runs or one of hundreds of tasks. With `patience` (seconds) a thread reads them and the list does
+        not wait longer than that for it: a project with runs not read yet has `open_findings` null and the answer
+        says `counting`, so that the list asked for again has them. None reads them all here."""
         with self.lock:
-            projects = self.projects(catalog)
-            out, later = [], []
-            for p in sorted(projects.values(), key=lambda p: p['last'] or 0, reverse=True):
-                found, known = [], True
-                for run in p['runs']:
-                    hit = self.runs.get(run['path'])
-                    if (hit is None or hit[0] != run['updated']) and until is not None and time.monotonic() > until:
-                        later.append(run)
-                        known = known and hit is not None       # what it had before it changed does until then
-                        found += hit[1] if hit is not None else []
-                    else:
-                        found += self.occurrences(run)
-                # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
-                # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
-                # findings are not known here: the Findings tab's own count can be lower still.
-                out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], runs=len(p['runs']),
-                                live=p['live'], last=p['last'], path_only=p['path_only'],
-                                checkouts=len(checkouts(p)), memory_lines=_memory_lines(p['root']) if p['exists'] else None,
-                                open_findings=self._open_findings(p, collapse(found)) if known else None))
-            listed = {run['path'] for p in projects.values() for run in p['runs']}
-            if len(self.runs) > len(listed):
-                self.runs = {path: hit for path, hit in self.runs.items() if path in listed}
-            if later and not self.counting:
-                self.counting = True
-                threading.Thread(target=self._count, args=(later,), daemon=True).start()
-            return dict(projects=out, counting=True) if later else dict(projects=out)
+            projects = sorted(self.projects(catalog).values(), key=lambda p: p['last'] or 0, reverse=True)
+            if patience is not None and self.counting is None:
+                missing = [run for p in projects for run in p['runs'] if not self._counted(run)]
+                if missing:
+                    self.counting = threading.Thread(target=self._count, args=(missing,), daemon=True)
+                    self.counting.start()
+            counting = self.counting
+            if patience is None or patience <= 0 or counting is None:
+                return self._listing(projects, patience is None)
+            self.waiting += 1
+        counting.join(patience)
+        with self.lock:
+            self.waiting -= 1
+            return self._listing(projects, False)
+
+    def _counted(self, run):
+        hit = self.runs.get(run['path'])
+        return hit is not None and hit[0] == run['updated']
+
+    def _listing(self, projects, read):
+        """The list of these projects; `read`: with the findings of runs nobody has counted yet. The lock is held."""
+        out, later = [], False
+        for p in projects:
+            found, known = [], True
+            for run in p['runs']:
+                if read or self._counted(run):
+                    found += self.occurrences(run)
+                else:
+                    hit, later = self.runs.get(run['path']), True
+                    known = known and hit is not None       # what it had before it changed does until then
+                    found += hit[1] if hit is not None else []
+            # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
+            # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
+            # findings are not known here: the Findings tab's own count can be lower still.
+            out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], runs=len(p['runs']),
+                            live=p['live'], last=p['last'], path_only=p['path_only'],
+                            checkouts=len(checkouts(p)), memory_lines=_memory_lines(p['root']) if p['exists'] else None,
+                            open_findings=self._open_findings(p, collapse(found)) if known else None))
+        listed = {run['path'] for p in projects for run in p['runs']}
+        if len(self.runs) > len(listed):
+            self.runs = {path: hit for path, hit in self.runs.items() if path in listed}
+        return dict(projects=out, counting=True) if later else dict(projects=out)
+
+    def _give_way(self):
+        """The count is in nobody's way: it waits while a page waits for something else, though not for long."""
+        until = time.monotonic() + GIVE_WAY_S
+        while getattr(self.server, 'busy', 0) > self.waiting and time.monotonic() < until:
+            time.sleep(0.005)
 
     def _count(self, runs):
         """Read the findings of these runs, one at a time and without the lock, so that the pages are answered."""
         try:
             for run in runs:
                 try:
-                    found = run_occurrences(run)
+                    found = run_occurrences(run, self._give_way)
                 except Exception as exc:    # one odd run dir does not leave the others uncounted
                     print(f"forge-ui: cannot read the findings of {run['path']}: {type(exc).__name__}: {exc}", file=sys.stderr)
                     found = []
                 with self.lock:
                     self.runs[run['path']] = (run['updated'], found)
         finally:
-            self.counting = False
+            self.counting = None
 
     def _open_findings(self, p, rows):
         record = read_record(p['root']) if p['exists'] else (None, {})
@@ -785,5 +814,5 @@ def screen(server):
     with _LOCK:
         found = getattr(server, 'project_screen', None)
         if found is None:
-            found = server.project_screen = Screen()
+            found = server.project_screen = Screen(server)
         return found

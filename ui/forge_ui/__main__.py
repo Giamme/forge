@@ -93,6 +93,9 @@ def _port_taken(port):
 
 
 def main(argv=None):
+    # A thread that reads files lets go of the interpreter at each one, and waits this long to have it back from one
+    # that computes: at Python's 5 ms, two pages asked for at once took five times as long as one.
+    sys.setswitchinterval(0.001)
     parser = _parser()
     try:
         args = parser.parse_args(argv)
