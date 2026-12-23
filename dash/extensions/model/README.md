@@ -39,12 +39,15 @@ the timeline, or record: move the time, move the part. A model can have many cli
 it plays them while the pointer rests on its picture.
 
 **Bring something.** Drop a `.glb`, `.gltf` or `.obj` on it, a drawing (`.svg`), which gets a thickness, or a picture.
-A 3D file comes in one piece. Take it apart, and each of its parts is an object that you can move, recolour or leave
-out; its paint is a material of the model, and a change of it is on all that has it; and the movements it has are clips
-in your timeline, mostly in the few keys that somebody drew them with.
+Many downloads are several files, a `.gltf` with its `.bin` or an `.obj` with its `.mtl`, and pictures beside them: open
+the folder that they lie in, or drop them all together. A 3D file comes in one piece. Take it apart, and each of its
+parts is an object that you can move, recolour or leave out; its paint is a material of the model, and a change of it is
+on all that has it; and the movements it has are clips in your timeline, mostly in the few keys that somebody drew them
+with.
 
 **Look at any 3D file of the project.** The first page shows them all. A press opens one as it is, with its parts, its
 materials and its movements, and writes nothing. "Make a model of it" makes one of its parts, for you to go on with.
+Save a file or a picture again in another program, and Model shows it as it is now. What of it is missing, it says.
 
 **Take it out.** As `.glb` into the project or your downloads, with its names, materials, lights and clips; as `.stl` in
 millimetres for a printer; as a picture of the view, also without a background. When a model has changed since its
@@ -164,7 +167,7 @@ below:
 | `doc/` | A model. `scene.js` reads the file, out of the fields that `fields.js` knows, `format.js` writes it, `edit.js` is all that can be done to it, `doc.js` an open model that several write in, `check.js` what is likely wrong, `library.js` what the project has, `run.js` what a run changed |
 | `geo/` | From a shape to triangles. `shapes.js` has the shapes, `change.js` what bends and roughens them, `join.js` and `field.js` join and cut, hard and soft, `build.js` makes a scene of it |
 | `anim/` | Where everything is at a moment of a clip, and the ready movements |
-| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
+| `out/`, `in/` | `.glb`, `.stl` and pictures that move (`film.js`); files and drawings of others, one that lies in several (`pack.js`, `mtl.js`, `sets.js`), what of them is read beside the page (`aside.js`), the parts of a file (`apart.js`) and its movements (`moves.js`) |
 | `ai/` | The 25 tools, what they say, and the pictures they take |
 | `view/` | The page. `studio.js` is what its parts share, `stage.js` the view, `painter.js` what draws it, `commands.js` everything a key or a menu does, `wall.js` the first page, `pieces.js` what shows in the app's own pages |
 | `starter/` | The five starters, models as any other |
@@ -194,6 +197,9 @@ What holds it together:
 - **Joining runs beside the page** (`geo/worker.js`), so that a hand is never held up. Of several orders for one object
   only the last counts. What takes long with a file that comes in is done beside the page as well (`in/worker.js`): the
   text of a large `.obj`, and bodies that are packed with Draco.
+- **What was read is let go of again.** Files that others made can be large, and a project can have hundreds: those that
+  nobody asked for the longest go once they take more than some 200 MB (`Shelf` in `files.js`), and are read again when
+  somebody does. What the open model is made of stays.
 - **What comes late never moves a person.** After every wait the page asks whether they are still where they were
   (`studio.went`).
 

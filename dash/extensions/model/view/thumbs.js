@@ -1,7 +1,7 @@
 // thumbs.js: a small picture of every model on the wall, and of every 3D file. They are drawn one after the other when
 // the page has nothing else to do.
 import { namesOf } from '../doc/scene.js'
-import { Album, asImage, keyFor, leftOf } from './album.js'
+import { Album, asImage, drawn, keyFor } from './album.js'
 import { small } from './small.js'
 import { idle } from './soon.js'
 
@@ -10,8 +10,8 @@ export class Thumbs {
   constructor(studio, draw) {
     this.studio = studio
     this.changed = draw
-    this.known = new Map() // key -> { src, wrong, none, count, clips }, or null while it is wanted
-    this.queue = []
+    this.known = new Map() // the path of each that was drawn here -> { key, of, src, wrong, none, count, clips }
+    this.wanted = new Map() // the path of each that is to be drawn -> { key, one }
     this.album = new Album(studio.bridge, 'thumbs')
     this.album.there = (path) => !!studio.library && (studio.library.model(path) ?? studio.library.file(path)) !== null
   }
@@ -19,7 +19,7 @@ export class Thumbs {
   // begin takes what is kept for a project.
   async begin() {
     this.known.clear()
-    this.queue = []
+    this.wanted.clear()
     await this.album.begin()
   }
 
@@ -27,44 +27,35 @@ export class Thumbs {
   // not read, wrong why there is no picture, and none says that this browser draws none.
   of(one) {
     const key = keyFor(one, this.studio.stage?.painter?.colours.back)
-    if (this.known.has(key)) return this.known.get(key)
-    const saved = this.album.of(one.path)
-    if (saved?.key === key) {
-      this.known.set(key, saved)
-      return saved
+    const made = this.known.get(one.path) ?? this.album.of(one.path)
+    if (made?.key === key && this.studio.library.same(made.of)) return made
+    if (this.wanted.get(one.path)?.key !== key) {
+      this.wanted.set(one.path, { key, one })
+      if (this.wanted.size === 1) idle(() => this.work())
     }
-    this.known.set(key, null)
-    this.queue.push({ key, one })
-    if (this.queue.length === 1) idle(() => this.work())
     // Until the new one is there, the one before stands.
-    return saved
+    return made ?? null
   }
 
   async work() {
     const { studio } = this
     const { stage, library } = studio
-    if (!stage || stage.lost || !this.queue.length) return
+    if (!stage || stage.lost || !this.wanted.size) return
     if (studio.place !== 'wall') return void setTimeout(() => this.work(), 700)
-    const { key, one } = this.queue[0]
-    let made
-    try {
-      const { scene, problems } = await library.whole(one)
-      made = { ...(await this.picture(scene)), ...leftOf(problems) }
-    } catch (error) {
-      made = { wrong: error.message }
-    }
+    const [[path, { key, one }]] = this.wanted
+    const made = await drawn(key, { read: () => library.whole(one), small: (scene) => this.picture(scene), library, shelf: () => studio.shelf })
     if (library !== studio.library) return
-    this.queue.shift()
-    this.known.set(key, { ...made, key })
-    if (made.src) this.album.put(one.path, { ...made, key })
+    if (this.wanted.get(path)?.key === key) this.wanted.delete(path)
+    this.known.set(path, made)
+    if (made.src) this.album.put(path, made)
     this.changed()
-    if (this.queue.length) idle(() => this.work())
+    if (this.wanted.size) idle(() => this.work())
   }
 
   // tools are what a small picture is drawn with (small.js).
   get tools() {
-    const { bench, shelf, stage } = this.studio
-    return { painter: stage.painter, pictures: stage.pictures, join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of) }
+    const { bench, library, shelf, stage } = this.studio
+    return { painter: stage.painter, bytes: (path) => library.bytes(path), join: (tree, of) => bench.join(tree, of.materials), load: (...of) => shelf.load(...of) }
   }
 
   async picture(scene) {

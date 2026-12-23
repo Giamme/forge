@@ -4,7 +4,7 @@
 import { MOTIONS, amountFor, motionFor } from '../anim/motions.js'
 import * as acts from '../doc/acts.js'
 import * as edit from '../doc/edit.js'
-import { FILES, baseOf, folderOf, slugOf, stemOf, wordsOf } from '../doc/library.js'
+import { FILES, baseOf, folderOf, slugOf, titleOf, wordsOf } from '../doc/library.js'
 import { EMPTY, find, kindOf, namesOf, readScene, walk } from '../doc/scene.js'
 import { FOLDER } from '../doc/steps.js'
 import { take } from '../doc/take.js'
@@ -584,7 +584,7 @@ export function toolsOf(desk, { picture, starter, shown }) {
         if ((file === undefined) === (svg === undefined)) throw new Error('Say a file of the project, or give the text of an svg.')
         const doc = await bench.doc(model)
         const path = file === undefined ? null : bench.file(file, [...FILES, 'svg'])
-        const label = name ?? (path ? wordsOf(stemOf(path)) : 'Drawing')
+        const label = name ?? (path ? titleOf(path) : 'Drawing')
         const whole = Math.max(...boxSize(bench.measured(doc.scene).box), 0) || 1
         const notes = []
         let brought
@@ -705,7 +705,7 @@ const takenSay = ({ names, notes }) => {
 
 // leftSay is what a 3D file has that is not in the model, looksSay the materials that came of it, and apartSay all that
 // came of one that was taken apart.
-const leftSay = (left) => (left?.length ? [`Not in it, as Model has nothing for them: ${listed(left)}.`] : [])
+const leftSay = (left) => (left?.length ? [`Not in it, as Model has nothing for them or cannot read them: ${listed(left)}.`] : [])
 const looksSay = (looks) => (looks?.length ? [`Its materials are the scene's now, and a change of one is on all that have it: ${listed(looks)}.`] : [])
 const apartSay = (name, { names, clips, looks, left }) => [`${name} is a group of its parts now: ${listed(names)}.`, ...(clips.length ? [`It brought ${clips.length === 1 ? 'the clip' : 'the clips'} ${listed(clips)}.`] : []), ...looksSay(looks), ...leftSay(left)]
 

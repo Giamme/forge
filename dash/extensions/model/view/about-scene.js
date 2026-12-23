@@ -41,15 +41,17 @@ export class AboutScene {
   // wrong tells what was left out of the file, and what could not be made.
   wrong() {
     const { studio } = this
-    const list = studio.doc.problems.map(({ where, message }) => ({ where, message }))
+    const { nodes } = studio.stage.world
+    const list = studio.doc.problems.map(({ where, message }) => ({ where, message, show: nodes.has(where) && (() => studio.pick([where])) }))
     walk(studio.scene, (object) => {
+      const { name } = object
       const made = object.shape || object.join ? studio.builder.of(object, studio.scene) : null
       const message = made?.error ?? made?.note
-      if (message) list.push({ where: object.name, message: message.replace(`${object.name}: `, '') })
+      if (message) list.push({ where: name, message: message.replace(`${name}: `, ''), show: nodes.has(name) && (() => studio.pick([name])) })
     })
+    for (const { name, why } of studio.pictures.missing(studio.scene)) list.push({ where: name, message: `It shows without its picture: ${why}`, show: () => studio.openLook(name) })
     if (!list.length) return nothing
-    const there = (name) => studio.stage.world.nodes.has(name)
-    return html`<section class="fd-section"><h3>What is wrong</h3><ul class="wrongs">${list.slice(0, 40).map(({ where, message }) => html`<li>${there(where) ? html`<button type="button" @click=${() => studio.pick([where])}>${where}</button>` : html`<b>${cap(where)}</b>`}<span>${message}</span></li>`)}</ul></section>`
+    return html`<section class="fd-section"><h3>What is wrong</h3><ul class="wrongs">${list.slice(0, 40).map(({ where, message, show }) => html`<li>${show ? html`<button type="button" @click=${show}>${where}</button>` : html`<b>${cap(where)}</b>`}<span>${message}</span></li>`)}</ul></section>`
   }
 
   facts(stage) {

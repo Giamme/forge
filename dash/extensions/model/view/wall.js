@@ -1,7 +1,7 @@
 // wall.js: the project's models: a line to say what the AI should build, starters, every model with its picture, and the
 // other 3D files the project has.
 import { html, live, nothing, render, repeat } from '../~kit/html.js'
-import { wordsOf } from '../doc/library.js'
+import { baseOf, folderOf, stemOf, titleOf, wordsOf } from '../doc/library.js'
 import { sized } from './files.js'
 
 const IDEAS = ['A desk lamp that nods', 'A small robot that waves', 'A coffee cup with steam', 'A low-poly island with three palms', 'A chess knight in walnut', 'Our logo as a sign that turns']
@@ -122,7 +122,7 @@ export class Wall {
 
   look(one) {
     const got = this.seen.has(one.path) ? this.thumbs.of(one) : null
-    return html`<span class="shot">${got?.src ? html`<img src=${got.src} alt="" draggable="false" />` : got?.wrong ? html`<i class="wrong-look" data-tip=${got.wrong}><fd-icon name="warning" size="18"></fd-icon></i>` : got?.none ? html`<i class="wrong-look"><fd-icon name="box" size="20"></fd-icon></i>` : html`<i class="waits"></i>`}${got?.left ? html`<span class="left" data-tip=${`Not all of it reads. ${got.left}`}><fd-icon name="warning" size="14"></fd-icon></span>` : nothing}${got?.clips ? html`<span class="moves" data-tip="It moves"><fd-icon name="play" size="10"></fd-icon></span>` : nothing}</span>`
+    return html`<span class="shot">${got?.wrong ? html`<i class="wrong-look" data-tip=${got.wrong}><fd-icon name="warning" size="18"></fd-icon></i>` : got?.src ? html`<img src=${got.src} alt="" draggable="false" />` : got?.none ? html`<i class="wrong-look"><fd-icon name="box" size="20"></fd-icon></i>` : html`<i class="waits"></i>`}${got?.left ? html`<span class="left" data-tip=${`Not all of it reads. ${got.left}`}><fd-icon name="warning" size="14"></fd-icon></span>` : nothing}${got?.clips ? html`<span class="moves" data-tip="It moves"><fd-icon name="play" size="10"></fd-icon></span>` : nothing}</span>`
   }
 
   // moving says which model that moves has its picture where an element of the page is: { at, key, read }, or null. at is
@@ -149,7 +149,11 @@ export class Wall {
 
   file(one) {
     const comes = this.studio.coming === one.path
-    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} aria-busy=${comes ? 'true' : nothing} @click=${() => this.on.file(one)}>${this.look(one)}<b>${one.name}</b> <small>${comes ? 'Opens in a moment' : sized(one.size)}</small></button>`
+    const wrong = this.seen.has(one.path) && this.thumbs.of(one)?.wrong
+    // A name that says nothing, as many downloads have, stands with that of its folder, and so does one that others have.
+    const isClear = titleOf(one.path) === wordsOf(stemOf(one.path)) && !this.studio.library.others.some((other) => other !== one && other.name === one.name)
+    const called = isClear || !one.path.includes('/') ? one.name : `${baseOf(folderOf(one.path))}/${one.name}`
+    return html`<button type="button" class="card" data-path=${one.path} title=${one.path} aria-busy=${comes ? 'true' : nothing} @click=${() => this.on.file(one)}>${this.look(one)}<b>${called}</b> <small>${comes ? 'Opens in a moment' : wrong ? 'does not read' : sized(one.size)}</small></button>`
   }
 
   // ---- a person's hand

@@ -91,7 +91,7 @@ export async function remove({ steps, library }, paths, by) {
 // replaced, which is taken back as well.
 export async function put({ steps, library }, path, content, by, title) {
   await steps.run({ title, by }, async (work) => {
-    if (library.file(path)) await work.remove(path)
+    if (library.now.has(path)) await work.remove(path)
     await work.create(path, content)
   })
   await library.load()

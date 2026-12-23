@@ -1,12 +1,14 @@
 // @vitest-environment node
 // A 3D file as Model reads it: what takes long beside the page, with the same outcome as here: the text of a large .obj, and
 // bodies that are packed with Draco; and one with corners that are no numbers, which is drawn without them and says so.
+// And what is kept of what was read and built: as much as there is room for, and all that a model needs.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { check } from '../../../extensions/model/doc/check.js'
 import { EMPTY } from '../../../extensions/model/doc/scene.js'
 import { take } from '../../../extensions/model/doc/take.js'
+import { Builder, placed } from '../../../extensions/model/geo/build.js'
 import { sceneOf } from '../../../extensions/model/in/apart.js'
 import { Shelf, meshOf, readFile } from '../../../extensions/model/in/files.js'
 import { WORK } from '../../../extensions/model/in/work.js'
@@ -52,7 +54,7 @@ const silent = () => {
   return worker
 }
 
-const plain = (mesh) => JSON.parse(JSON.stringify(mesh, (_, value) => (ArrayBuffer.isView(value) ? [...value] : value)))
+const plain = (mesh) => JSON.parse(JSON.stringify(mesh, (key, value) => (key === 'uuid' ? undefined : ArrayBuffer.isView(value) ? [...value] : value)))
 
 describe('an .obj', () => {
   const long = `${TABLE}${'# nothing at all\n'.repeat(70_000)}`
@@ -82,6 +84,58 @@ describe('an .obj', () => {
       return worker
     }
     await expect(readFile(bytesOf(long), 'long.obj', undefined, wrong)).rejects.toThrow('long.obj does not read: there is no room left')
+  })
+})
+
+describe('what is kept', () => {
+  it('are the files that somebody asked for last, and those of an open model', async () => {
+    const [read, held] = [[], []]
+    const shelf = new Shelf(async (path) => (read.push(path), bytesOf(TABLE)), null, () => held)
+    const ask = async (...paths) => {
+      for (const path of paths) await shelf.load(path)
+      return [...shelf.there.keys()].sort().map((path) => path[0]).join('')
+    }
+    expect(await ask('a.obj')).toBe('a')
+    shelf.room = 2.5 * shelf.known('a.obj').bytes
+    expect(await ask('b.obj', 'a.obj', 'c.obj')).toBe('ac')
+    held.push('a.obj')
+    expect(await ask('d.obj', 'e.obj')).toBe('ade')
+    expect(await ask('b.obj')).toBe('abe')
+    expect(read.filter((path) => path.endsWith('.obj')).map((path) => path[0]).join('')).toBe('abcdeb')
+  })
+
+  const TRIANGLE = { positions: Float32Array.from([0, 0, 0, 1, 0, 0, 0, 1, 0]), normals: new Float32Array(9), uvs: new Float32Array(6), index: Uint32Array.from([0, 1, 2]), runs: [{ start: 0, count: 3 }], looks: {} } // prettier-ignore
+  const file = (name, more) => ({ name, shape: 'file', file: 'city.glb', ...more })
+  const sceneFor = (objects) => ({ ...EMPTY, objects })
+  const bodies = (scene, builder) => placed(scene, builder).filter(({ made }) => made?.mesh.index.length).length
+
+  it('are all bodies of a model, however many: each is read and joined once', async () => {
+    const [load, join] = [vi.fn(async () => TRIANGLE), vi.fn(async () => TRIANGLE)]
+    const builder = new Builder({ load, join })
+    const pins = (i) => Array.from({ length: 20 }, (_, n) => ({ name: `Pin ${i} ${n}`, shape: 'box', size: [1 + i, 1, 1 + n] }))
+    const scene = sceneFor([...Array.from({ length: 1000 }, (_, i) => file(`House ${i}`, { part: `house ${i}` })), ...Array.from({ length: 30 }, (_, i) => ({ name: `Rack ${i}`, join: 'union', children: pins(i) }))])
+    await builder.ready(scene)
+    expect([bodies(scene, builder), load.mock.calls.length, join.mock.calls.length]).toEqual([1030, 1000, 30])
+  })
+
+  it('are not all that an object ever was, where that is large', async () => {
+    const load = vi.fn(async () => ({ ...TRIANGLE, normals: new Float32Array(10 * 2 ** 20) }))
+    const builder = new Builder({ load })
+    const sized = (size) => builder.ready(sceneFor([file('Rock', { size })]))
+    for (const size of [1, 2, 3, 4, 5]) await sized(size)
+    await sized(4)
+    expect(load).toHaveBeenCalledTimes(5)
+    await sized(1)
+    expect(load).toHaveBeenCalledTimes(6)
+  })
+
+  it('is not what an object of the same name was in the model before', async () => {
+    const builder = new Builder({ load: async () => TRIANGLE })
+    await builder.ready(sceneFor([file('Lid')]))
+    const next = sceneFor([file('Lid', { part: 'lid' })])
+    expect(bodies(next, builder)).toBe(1) // until the next one of this model is read
+    builder.begin()
+    expect(bodies(next, builder)).toBe(0)
   })
 })
 

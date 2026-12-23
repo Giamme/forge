@@ -7,7 +7,7 @@ import { Skin, gapOf } from '../geo/near.js'
 import { boxSize, cross, dot, isNothing, length, moved, round, sub } from '../geo/vec.js'
 import { isBright, PLAIN } from './looks.js'
 import { find, kindOf, walk } from './scene.js'
-import { unused } from './edit.js'
+import { unused, usersOf } from './edit.js'
 
 const MOST = 60_000 // triangles of a body that are looked at closely; of a larger one only its box
 const MANY = 1500 // bodies that are set against one another
@@ -88,8 +88,9 @@ const nearBoxes = (a, b, by) => [0, 1, 2].every((k) => a.min[k] <= b.max[k] + by
 const inBox = (a, b) => [0, 1, 2].every((k) => a.min[k] >= b.min[k] && a.max[k] <= b.max[k])
 const boxGap = (a, b) => Math.hypot(...[0, 1, 2].map((k) => Math.max(a.min[k] - b.max[k], b.min[k] - a.max[k], 0)))
 
-// check looks a model over. builder has its bodies ready (Builder.ready).
-export function check(scene, builder) {
+// check looks a model over. builder has its bodies ready (Builder.ready), and missing are the pictures on its materials that
+// cannot be read (Pictures.missing).
+export function check(scene, builder, missing = []) {
   const out = []
   const say = (kind, names, text) => out.push({ kind, names, say: text })
   // several tells findings of one kind: each of the first ones by itself, the others in one line.
@@ -111,6 +112,7 @@ export function check(scene, builder) {
     if (['group', 'join'].includes(kindOf(object)) && !object.children?.length) say('empty', [object.name], `${object.name} is a group with nothing in it.`)
     return !object.join
   })
+  for (const { name, why } of missing) say('broken', usersOf(scene, name), `The material ${name} shows without its picture: ${why}.`)
   if (isNothing(whole)) return [...out, ...clipsOf(scene)]
   if (long > 1000 || long < 0.002) say('size', [], `The model is ${metres(long)} long. All is measured in metres.`)
 

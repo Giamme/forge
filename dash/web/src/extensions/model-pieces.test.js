@@ -15,6 +15,7 @@ vi.mock('../../../internal/extensions/kit/picture.js', () => ({ toBlob: async (c
 vi.mock('../../../extensions/model/view/room.js', () => ({ coloursOf: () => ({ back: '#101412' }) })) // jsdom has no canvas to read a colour with
 vi.mock('../../../extensions/model/view/small.js', () => ({
   Brush: class {
+    shelf = { partsOf: (path) => [path] }
     async small(scene, how) {
       if (stand.fails) throw new Error('no WebGL here')
       const [{ name }] = scene.objects
@@ -131,7 +132,7 @@ describe('on a project', () => {
     const kept = async () => (await lab.bridge.store.get({ key: 'thumbs', scope: 'project' })).value ?? {}
     await until(async () => expect(Object.keys(await kept())).toHaveLength(2))
     const all = await kept()
-    expect(all['models/cup']).toEqual({ src: 'data:image/webp;base64,cup', count: 1, clips: 0, key: expect.stringMatching(/^models\/cup \d+ #101412$/) })
+    expect(all['models/cup']).toEqual({ src: 'data:image/webp;base64,cup', count: 1, clips: 0, key: expect.stringMatching(/^models\/cup \d+ #101412$/), of: {} })
     expect(all['models/quay'].left).toMatch(/Wall.*bix/)
   }, 30_000)
 

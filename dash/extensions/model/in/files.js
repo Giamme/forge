@@ -5,44 +5,79 @@ import { MATERIAL } from '../doc/looks.js'
 import { determinant, round } from '../geo/vec.js'
 import { BufferAttribute, BufferGeometry, GLTFLoader, MeshoptDecoder, Texture, Vector3 } from '../vendor/three.js'
 import { Aside } from './aside.js'
+import { dressed } from './mtl.js'
 import { readObj } from './obj.js'
+import { gathered, kindOfFile, opened } from './pack.js'
 import { whole } from './whole.js'
 
 export const KINDS = ['glb', 'gltf', 'obj']
-export const kindOfFile = (path) => path.slice(path.lastIndexOf('.') + 1).toLowerCase()
 
 const MOST = 3_000_000 // corners one file may have
+const ROOM = 192 * 1024 * 1024 // bytes that files take which were read
 
-// Shelf keeps the files that were read. bytesOf(path) gives a file's bytes, or throws what is wrong; start gives a worker
-// that runs worker.js, for what takes long (aside.js).
+// Shelf keeps files that were read, as many as there is room for. bytesOf(path) gives a file's bytes, or throws what is
+// wrong; start gives a worker that runs worker.js, for what takes long (aside.js); held() are the paths of those that stay
+// in any case, as an open model's.
 export class Shelf {
-  constructor(bytesOf, start = null) {
+  constructor(bytesOf, start = null, held = () => []) {
     this.bytesOf = bytesOf
     this.start = start
-    this.files = new Map()
+    this.held = held
+    this.room = ROOM
+    this.files = new Map() // the one that was asked for last is at the end
     this.there = new Map() // those that were read
+    this.beside = new Map() // each that was ever opened -> the paths that it names beside it, also where there is none
   }
 
   // open reads a file, once: see readFile.
   open(path) {
-    if (!this.files.has(path)) {
-      const file = this.bytesOf(path).then((bytes) => readFile(bytes, path, this.bytesOf, this.start))
-      this.files.set(path, file)
-      file.then(
-        (made) => this.files.get(path) === file && this.there.set(path, made),
-        () => this.files.get(path) === file && this.files.delete(path), // it may be there the next time
-      )
+    const file = this.files.get(path) ?? this.begin(path)
+    this.files.delete(path)
+    this.files.set(path, file)
+    return file
+  }
+
+  begin(path) {
+    const beside = this.beside.get(path) ?? new Set()
+    this.beside.set(path, beside)
+    const file = this.bytesOf(path).then((bytes) => readFile(bytes, path, (part) => (beside.add(part), this.bytesOf(part)), this.start))
+    const done = (then) => (made) => this.files.get(path) === file && then(made) // or it changed meanwhile
+    file.then(
+      done((made) => {
+        this.there.set(path, made)
+        this.tidy()
+      }),
+      done(() => this.files.delete(path)), // it may be there the next time
+    )
+    return file
+  }
+
+  // tidy lets go of those that nobody asked for the longest, where all together take more room than there is. They are read
+  // again when somebody does.
+  tidy() {
+    const held = new Set(this.held())
+    let bytes = 0
+    for (const path of [...this.files.keys()].reverse()) {
+      const made = this.there.get(path)
+      if (!made) continue // it is on its way
+      made.bytes ??= bytesIn(made)
+      if (bytes && bytes + made.bytes > this.room && !held.has(path)) for (const kept of [this.files, this.there]) kept.delete(path)
+      else bytes += made.bytes
     }
-    return this.files.get(path)
   }
 
   // known is a file that was read already, or null.
   known = (path) => this.there.get(path) ?? null
 
-  // forget lets go of a file that changed.
-  forget(path) {
-    this.files.delete(path)
-    this.there.delete(path)
+  // partsOf is a file with all that it names beside it, once it was opened.
+  partsOf = (path) => [path, ...(this.beside.get(path) ?? [])]
+
+  // forget lets go of files that changed, and of those that name one of them. It answers whether any was ever opened. What
+  // they name stays known: one of them may be just being read, and who reads it asks for that afterwards.
+  forget(paths) {
+    const gone = [...this.beside.keys()].filter((file) => this.partsOf(file).some((path) => paths.includes(path)))
+    for (const file of gone) for (const kept of [this.files, this.there]) kept.delete(file)
+    return gone.length > 0
   }
 
   // load is a file, or one part of it, as a mesh: see meshOf.
@@ -55,19 +90,31 @@ export class Shelf {
   }
 }
 
+// bytesIn is about what a file takes once it was read: its numbers, and as many again as a mesh (meshOf); its pictures as a
+// screen has them, and as they lie in the file.
+function bytesIn({ three, images }) {
+  const all = new Map([...images.values()].map(({ bytes }) => [bytes, bytes.length]))
+  three.traverse(({ geometry, material }) => {
+    if (geometry) for (const one of [geometry.index, ...Object.values(geometry.attributes)]) if (one) all.set(one.array, 2 * one.array.byteLength)
+    for (const { image } of picturesOn(material)) if (image) all.set(image, 4 * image.width * image.height)
+  })
+  return [...all.values()].reduce((sum, bytes) => sum + bytes, 0)
+}
+
+// picturesOn are the pictures on a material of three.js, or on several.
+export const picturesOn = (material) => [material ?? []].flat().flatMap((one) => Object.values(one).filter((value) => value?.isTexture))
+
 // isThing says whether a size is one that a thing can have, in metres: files come in every unit.
 export const isThing = (size) => size > 0.005 && size < 200
 
 // readFile reads the bytes of a file: { three, images, clips, shares, left }: what is in it as three.js has it, the pictures
-// of its materials, its movements, the bodies in it that are no parts by themselves, and what Model has nothing for.
-// beside(path) gives the bytes of a file that it names; start is as in Shelf.
+// of its materials, its movements, the bodies in it that are no parts by themselves, and what of it is not there: Model has
+// nothing for it, or cannot read it. beside(path) gives the bytes of a file that it names; start is as in Shelf.
 export async function readFile(bytes, path, beside, start) {
-  const kind = kindOfFile(path)
-  if (!KINDS.includes(kind)) throw new Error(`${path} is no 3D file: Model reads .glb, .gltf and .obj`)
   const aside = new Aside(start)
+  const left = []
   try {
-    if (kind === 'obj') return { three: whole(await readObj(bytes, aside)), images: new Map(), clips: [], shares: new Set(), left: [] }
-    return await gltfOf(kind === 'gltf' ? await together(new TextDecoder().decode(bytes), path, beside) : bytes, aside)
+    return await gltfOf(await documentOf(bytes, path, beside, aside, left), aside, left)
   } catch (error) {
     throw unread(path, error)
   } finally {
@@ -75,11 +122,18 @@ export async function readFile(bytes, path, beside, start) {
   }
 }
 
-// gltfOf reads the bytes of a .glb: see readFile.
-async function gltfOf(bytes, aside) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(unpacker(aside))
-  const parse = () => loader.parseAsync(bytes.slice().buffer, '')
-  const left = []
+// documentOf is a file as the document of a .gltf, with all that it names in it (pack.js).
+export async function documentOf(bytes, path, beside, aside, left) {
+  const kind = kindOfFile(path)
+  if (!KINDS.includes(kind)) throw new Error(`${path} is no 3D file: Model reads .glb, .gltf and .obj`)
+  if (kind === 'obj') return dressed(await readObj(bytes, aside), path, beside, left)
+  return gathered(opened(bytes), path, beside, left)
+}
+
+// gltfOf reads such a document: see readFile.
+async function gltfOf(doc, aside, left) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setDRACOLoader(unpacker(aside)).register(atHand(doc))
+  const parse = () => loader.parseAsync(doc, '')
   const gltf = await parse().catch(async (error) => {
     // Pictures in the form of a graphics card, with no others beside them: the bodies show without.
     if (!/KTX2/.test(error.message)) throw error
@@ -103,9 +157,18 @@ async function gltfOf(bytes, aside) {
   return { three: whole(gltf.scene), images: await imagesOf(gltf.parser), clips: gltf.animations, shares, left }
 }
 
+// atHand has three.js's reader take the numbers of a document from the document itself: as they are where they have memory
+// of their own, and a copy where they lie in that of a whole file.
+const atHand = ({ buffers, bufferViews }) => (parser) => {
+  const own = ({ bytes }, start = 0, size = bytes.length) => (size === bytes.buffer.byteLength ? bytes.buffer : bytes.slice(start, start + size).buffer)
+  parser.loadBuffer = async (i) => own(buffers[i])
+  parser.loadBufferView = async (i) => own(buffers[bufferViews[i].buffer], bufferViews[i].byteOffset, bufferViews[i].byteLength)
+  return { name: 'at hand' }
+}
+
 // bare takes the pictures off a material that nothing could be made of.
 function bare(material) {
-  for (const [key, one] of Object.entries(material)) if (one?.isTexture && one.userData.mimeType === MIMES.ktx2) material[key] = null
+  for (const [key, one] of Object.entries(material)) if (one?.isTexture && one.userData.mimeType === 'image/ktx2') material[key] = null
 }
 
 // unpacker is what three.js's reader asks for a body that is packed with Draco.
@@ -128,81 +191,6 @@ function unread(path, error) {
   return new Error(`${path} does not read: ${broken ? 'it is no 3D file, or not all of it is there' : message}`, { cause: error })
 }
 
-// together makes a .glb of a .gltf: its text and all that it names, its numbers and its pictures, in one.
-async function together(text, path, beside) {
-  const doc = JSON.parse(text)
-  const folder = path.includes('/') ? path.slice(0, path.lastIndexOf('/') + 1) : ''
-  const read = async (uri) => {
-    if (uri.startsWith('data:')) return dataOf(uri)
-    const name = tidyPath(folder + decodeURIComponent(uri))
-    try {
-      return await beside(name)
-    } catch (error) {
-      throw new Error(`${path} needs ${name}, which cannot be read (${error.message}): save the model as one .glb file`, { cause: error })
-    }
-  }
-  const parts = []
-  let size = 0
-  // put adds bytes and says where they begin: at a multiple of four, as the format wants it.
-  const put = (bytes) => {
-    const at = size
-    const filled = new Uint8Array(Math.ceil(bytes.length / 4) * 4)
-    filled.set(bytes)
-    parts.push(filled)
-    size += filled.length
-    return at
-  }
-  // All its buffers are one from here on, so what lies in one of them lies further on.
-  const starts = []
-  for (const { uri } of doc.buffers ?? []) starts.push(uri ? put(await read(uri)) : 0)
-  const views = (doc.bufferViews ??= [])
-  const lies = (one) => Object.assign(one, { buffer: 0, byteOffset: (one.byteOffset ?? 0) + (starts[one.buffer] ?? 0) })
-  for (const view of views) for (const one of [view, ...Object.values(view.extensions ?? {})]) if (one.buffer !== undefined) lies(one)
-  for (const image of doc.images ?? []) {
-    const { uri } = image
-    if (!uri) continue
-    const bytes = await read(uri)
-    image.mimeType ??= uri.startsWith('data:') ? uri.slice(5, uri.search(/[;,]/)) : (MIMES[kindOfFile(uri)] ?? 'image/png')
-    image.bufferView = views.push({ buffer: 0, byteOffset: put(bytes), byteLength: bytes.length }) - 1
-    delete image.uri
-  }
-  if (size) doc.buffers = [{ byteLength: size }]
-  if (!views.length) delete doc.bufferViews
-
-  const json = new TextEncoder().encode(JSON.stringify(doc))
-  const long = Math.ceil(json.length / 4) * 4
-  const out = new Uint8Array(20 + long + (size ? 8 + size : 0))
-  const words = new DataView(out.buffer)
-  const say = (at, ...list) => list.forEach((n, i) => words.setUint32(at + i * 4, n, true))
-  say(0, 0x46546c67, 2, out.length, long, 0x4e4f534a)
-  out.fill(32, 20, 20 + long)
-  out.set(json, 20)
-  if (size) say(20 + long, size, 0x004e4942)
-  let at = 28 + long
-  for (const part of parts) {
-    out.set(part, at)
-    at += part.length
-  }
-  return out
-}
-
-const MIMES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', ktx2: 'image/ktx2' }
-
-function dataOf(uri) {
-  const at = uri.indexOf(',')
-  const text = uri.slice(at + 1)
-  return uri.slice(0, at).endsWith(';base64') ? Uint8Array.from(atob(text), (c) => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(text))
-}
-
-const tidyPath = (path) => {
-  const out = []
-  for (const part of path.split('/')) {
-    if (part === '..') out.pop()
-    else if (part && part !== '.') out.push(part)
-  }
-  return out.join('/')
-}
-
 // imagesOf are the pictures of a .glb as they lie in it, by the texture that three.js made of each.
 async function imagesOf(parser) {
   const { json } = parser
@@ -213,8 +201,7 @@ async function imagesOf(parser) {
     const at = source ?? extensions?.EXT_texture_webp?.source
     const image = json.images?.[at]
     if (!image) continue
-    const bytes = image.uri ? dataOf(image.uri) : new Uint8Array(await parser.getDependency('bufferView', image.bufferView)).slice()
-    images.set(texture, { name: image.name || `picture ${at + 1}`, mime: image.mimeType ?? image.uri.slice(5, image.uri.search(/[;,]/)), bytes })
+    images.set(texture, { name: image.name || `picture ${at + 1}`, mime: image.mimeType, bytes: new Uint8Array(await parser.getDependency('bufferView', image.bufferView)) })
   }
   return images
 }
@@ -420,13 +407,16 @@ function lookOf(material, images) {
   }
   const others = { normal: picture(material.normalMap), rough: picture(material.roughnessMap ?? material.metalnessMap), shade: picture(material.aoMap), glow: picture(material.emissiveMap) }
   if (Object.values(others).some(Boolean)) look.maps = Object.fromEntries(Object.entries(others).filter(([, one]) => one))
-  // The one it came as draws all of it, also what is not said here. Its pictures begin at the top, ours at the foot.
+  // The one it came as draws all of it, also what is not said here. Its pictures begin at the top, ours at the foot, so
+  // each of them is turned over where it lies.
   if (material.isMeshStandardMaterial) {
     for (const map of [material.map, material.normalMap, material.roughnessMap, material.metalnessMap, material.aoMap, material.emissiveMap]) {
       if (!map || map.userData.turned) continue
       map.userData.turned = true
+      map.offset.x += map.repeat.x * Math.sin(map.rotation)
+      map.offset.y += map.repeat.y * Math.cos(map.rotation)
       map.repeat.y *= -1
-      map.offset.y = 1 - map.offset.y
+      map.rotation *= -1
       map.needsUpdate = true
     }
     look.three = material

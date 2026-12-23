@@ -185,7 +185,7 @@ describe('an AI builds', () => {
     await call('create', { name: 'second', from: 'desk-lamp', objects: [{ name: 'Foot', shape: 'box' }] })
     expect(scene('second').objects.map((one) => one.name)).toEqual(['Foot', 'Arm', 'Foot 2'])
     await call('create', { name: 'chair', from: 'chair.obj' })
-    expect(scene('chair').objects).toEqual([{ name: 'Seat', shape: 'file', file: 'assets/Chair.obj', part: 'Seat', material: 'Material' }])
+    expect(scene('chair').objects).toEqual([{ name: 'Seat', shape: 'file', file: 'assets/Chair.obj', part: 'Seat' }])
     const before = scene('second')
     expect(await call('create', { name: 'second', objects: [{ name: 'Only', shape: 'box', origin: 'bottom' }], replace: true })).toContain('second is written anew. undo brings back what was there.')
     expect(scene('second').objects.map((one) => one.name)).toEqual(['Only'])
@@ -308,6 +308,15 @@ describe('an AI changes what is there', () => {
     await expect(call('material', { name: 'Red', set: { shine: 1 } })).rejects.toThrow('a material has no shine: it has color')
   })
 
+  it('a picture on a material, and hears when it is not there', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 2, height: 2, close() {} }))
+    const { call, put } = desk()
+    expect(await call('material', { model: 'desk-lamp', name: 'Red', set: { map: 'art/oak.png' } })).toContain('The check says:\n- The material Red shows without its picture: art/oak.png is not there.')
+    expect(await call('check')).toContain('The material Red shows without its picture: art/oak.png is not there.')
+    put('art/oak.png', 'x')
+    expect(await call('check')).not.toContain('picture')
+  })
+
   it('names, wherever they are said, and the model’s own with its files', async () => {
     const { call, scene, has: _, paths, steps } = desk({ ...ONE, 'models/desk-lamp/desk-lamp.glb': 'glTF', 'models/desk-lamp/parts/chair.glb': 'x', 'models/table/scene.json': model([]) })
     await call('add', { model: 'desk-lamp', objects: [{ name: 'Chair', shape: 'file', file: 'models/desk-lamp/parts/chair.glb' }, { name: 'View', camera: true, look: 'Head' }] })
@@ -421,6 +430,18 @@ describe('an AI brings things in and out', () => {
     await expect(call('read')).rejects.toThrow('Say which one: the user looks at assets/cart.glb, and you worked on desk-lamp last.')
     await has({ place: 'file', file: 'assets/gone.glb' })
     expect(await call('selection')).toBe('The user looked at assets/gone.glb, which is not there any more.')
+  })
+
+  it('a 3D file as it is now, whichever of the files that it is made of has changed', async () => {
+    const plate = 'mtllib plate.mtl\no Plate\nusemtl Oak\nv 0 0 0\nv 1 0 0\nv 0 0 1\nf 1 3 2\n'
+    const { call, put } = desk({ ...ONE, 'assets/plate.obj': plate, 'assets/plate.mtl': 'newmtl Oak\nKd 0.8 0.4 0.2\n' })
+    const said = (as) => call('read', { model: 'assets/plate.obj', ...(as ? { as } : {}) })
+    expect(await said('materials')).toContain('Oak of assets/plate.obj: color #cc6633')
+    put('assets/plate.mtl', 'newmtl Oak\nKd 0.2 0.4 0.8\n')
+    expect(await said('materials')).toContain('Oak of assets/plate.obj: color #3366cc')
+    expect(await said()).toContain('1 x 0 x 1 m')
+    put('assets/plate.obj', plate.replace('v 1 0 0', 'v 4 0 0'))
+    expect(await said()).toContain('4 x 0 x 1 m')
   })
 
   it('and the parts of one, with their movements, to change them', async () => {

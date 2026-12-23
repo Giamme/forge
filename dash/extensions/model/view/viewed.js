@@ -19,19 +19,31 @@ export class Viewed {
     Object.assign(this, { studio, file, ...made, fixed: true, problems: [], problem: null, undoes: null, redoes: null, marks: [] })
   }
 
+  // read is what there is to see of a file, and of which files it is made: { …, of }. Where it does not read, the error has
+  // them too.
+  static async read({ library, shelf }, path) {
+    const { now } = library
+    const of = () => library.which(shelf.partsOf(path), now)
+    try {
+      return { ...(await sceneOf(shelf, path)), of: of() }
+    } catch (error) {
+      throw Object.assign(error, { of: of() })
+    }
+  }
+
   // follow takes in the file as somebody else writes it; false says that it is not there any more. While it does not read,
   // as one that is only half written, it stays here as it was.
   async follow() {
-    const { library, shelf } = this.studio
+    const { library } = this.studio
     const file = library.file(this.file.path)
-    this.changed = !!file && file.modified !== this.file.modified
+    this.changed = !!file && !library.same(this.of)
     if (!this.changed) return !!file
     this.file = file
     let made
     try {
-      made = { ...(await sceneOf(shelf, file.path)), problems: [] }
+      made = { ...(await Viewed.read(this.studio, file.path)), problems: [] }
     } catch (error) {
-      made = { problems: [{ where: 'the file', message: `${error.message}. This is how it was before` }] }
+      made = { of: error.of, problems: [{ where: 'the file', message: `${error.message}. This is how it was before` }] }
     }
     if (this.file === file) Object.assign(this, made)
     return true
@@ -96,7 +108,7 @@ export class Viewed {
         ${looks.length
           ? html`<section class="fd-section"><h3>Materials</h3><ul class="changes">${looks.slice(0, LISTED).map(({ name, look, objects }) => html`<li><button type="button" data-tip="Pick what is made of it" @click=${() => studio.pick(objects)}>${ball(look, 18)}<b>${name}</b><span>${objects.length === 1 ? objects[0] : `${objects.length} parts`}</span></button></li>`)}</ul>${looks.length > LISTED ? html`<p class="quiet">And ${looks.length - LISTED} more</p>` : nothing}</section>`
           : nothing}
-        ${left.length ? html`<section class="fd-section"><h3>Left out</h3><p>${listed(left)[0].toUpperCase()}${listed(left).slice(1)}. Model has nothing for them.</p></section>` : nothing}`,
+        ${left.length ? html`<section class="fd-section"><h3>Left out</h3><p>${listed(left)[0].toUpperCase()}${listed(left).slice(1)}. Model has nothing for them, or cannot read them.</p></section>` : nothing}`,
     }
   }
 
@@ -127,7 +139,7 @@ export async function viewFile(studio, path) {
   }
   const late = setTimeout(() => say(path), LATE)
   try {
-    const made = await sceneOf(studio.shelf, path)
+    const made = await Viewed.read(studio, path)
     return went === studio.went ? studio.enter(new Viewed(studio, file, made)) : null
   } finally {
     clearTimeout(late)
