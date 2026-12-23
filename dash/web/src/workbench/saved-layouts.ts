@@ -222,6 +222,9 @@ export function migrate(
   visit(arrangement.floatingGroups)
   visit(arrangement.popoutGroups)
   visit(arrangement.edgeGroups)
+  // dockview folds a dock to a strip when its last panel leaves it, for a window of its own too, and the panel comes home
+  // to the strip. The app shows docks and hides them, and folds none.
+  for (const dock of Object.values(arrangement.edgeGroups ?? {})) if (dock) delete dock.collapsed
   return { arrangement, skipped }
 }
 

@@ -143,6 +143,23 @@ export function usePickedSkill() {
   return usePref('skills.picked', '', isName)
 }
 
+// What the Skill pane has ticked for a marketplace skill: the harnesses it is installed for, null for those
+// defaultHarnesses names, and whether folders installed by hand are replaced.
+export interface InstallChoice {
+  harnesses: string[] | null
+  force: boolean
+}
+
+const UNTOUCHED: InstallChoice = { harnesses: null, force: false }
+
+// useInstallChoice is that choice, for the pane and for the key on the skill's card: both ask for the same install.
+// It is of one skill at a time, the last one changed.
+export function useInstallChoice(): [(name: string) => InstallChoice, (name: string, next: Partial<InstallChoice>) => void] {
+  const [kept, keep] = useKept<{ name: string; choice: InstallChoice } | null>('skills:install', null)
+  const of = (name: string) => (kept?.name === name ? kept.choice : UNTOUCHED)
+  return [of, (name, next) => keep({ name, choice: { ...of(name), ...next } })]
+}
+
 // The installed skill picked (its key in skill-groups.ts), which the Skill pane shows beside the installed
 // ones; null before any pick.
 export function useInstalledPick() {

@@ -736,13 +736,16 @@ func programName(path string) string {
 
 // finish records a command's end: its state, the dry run it stands for, the log and the topics.
 func (r *Runner) finish(c *command, exit *int, state, detail string) {
+	plans := r.opts.Plans != nil && (strings.HasPrefix(c.kind, "run.") || c.kind == "triage.apply")
 	r.mu.Lock()
 	c.exit = exit
 	c.detail = detail
 	c.ended = r.opts.Now()
 	c.cmd = nil
-	c.state = state
 	c.waits = nil
+	if !plans {
+		c.state = state
+	}
 	if c.locked {
 		delete(r.busy, c.lock)
 		c.locked = false
@@ -751,23 +754,24 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		c.cleanup()
 		c.cleanup = nil
 	}
-	if c.gate != "" && c.dryRun && c.state == Done {
+	if c.gate != "" && c.dryRun && state == Done {
 		r.dryRuns[c.gate] = c.ended
 	}
-	if c.gate != "" && !c.dryRun && c.state != Error {
+	if c.gate != "" && !c.dryRun && state != Error {
 		delete(r.dryRuns, c.gate) // the next delete of this run is shown its own dry run
 	}
 	snapshot := c.snapshot(r.readOnly())
 	r.mu.Unlock()
 
-	if r.opts.Plans != nil && (strings.HasPrefix(c.kind, "run.") || c.kind == "triage.apply") {
-		// Before the end goes out: the page learns from it which plan a run.plan or an approved proposal made.
-		if key := r.opts.Plans.Ended(c.kind, c.plan, snapshot); key != c.plan {
-			r.mu.Lock()
-			c.plan = key
-			snapshot = c.snapshot(r.readOnly())
-			r.mu.Unlock()
-		}
+	if plans {
+		// Before the end is to be seen anywhere, for who asks for the command too: the page learns from it which plan
+		// a run.plan or an approved proposal made.
+		snapshot.State = state
+		key := r.opts.Plans.Ended(c.kind, c.plan, snapshot)
+		r.mu.Lock()
+		c.plan, c.state = key, state
+		snapshot = c.snapshot(r.readOnly())
+		r.mu.Unlock()
 	}
 	if c.act != nil && r.opts.Acted != nil && state != Error {
 		// Before the end goes out, too: the page that asked hears of its change before it has its answer, and

@@ -53,7 +53,6 @@ import forge_proc  # noqa: E402
 import forge_storage  # noqa: E402
 
 OK, REFUSED, BUSY, FAILED = 0, 2, 3, 4
-RECENT_S = 3600
 
 
 def _rm():
@@ -92,24 +91,6 @@ def repo_of(start: Path) -> Path:
     return start.resolve()
 
 
-def last_change(path: str) -> float:
-    """The newest mtime among the run dir's top-level entries and its task dirs (lock files aside)."""
-    newest = 0.0
-    for directory in (path, os.path.join(path, 'tasks')):
-        try:
-            with os.scandir(directory) as listing:
-                for entry in listing:
-                    if entry.name.endswith('.lock'):
-                        continue          # opened by every command that checks it: the lock, not its file, says a run is live
-                    try:
-                        newest = max(newest, entry.stat(follow_symlinks=False).st_mtime)
-                    except OSError:
-                        continue
-        except OSError:
-            continue
-    return newest
-
-
 class Outcome:
     def __init__(self, run_dir, quiet):
         self.data = dict(run_dir=run_dir, run_id=None, repo=None, status=None, steps=[], size_bytes=None, bytes_freed=0,
@@ -146,11 +127,11 @@ def compact_one(run_dir, args, batch) -> tuple[Outcome, int]:
         out.step('check', False, str(error))
         return out, REFUSED
     out.data.update(run_dir=run.path, run_id=run.run_id, repo=run.repo)
-    if batch and time.time() - last_change(run.path) < RECENT_S:
+    if batch and time.time() - forge_storage.last_change(run.path) < forge_storage.RECENT_S:
         out.data['status'] = 'recent'
         out.step('check', True, 'skipped: changed less than an hour ago')
         return out, OK
-    if args.older_than is not None and time.time() - last_change(run.path) < args.older_than * 86400:
+    if args.older_than is not None and time.time() - forge_storage.last_change(run.path) < args.older_than * 86400:
         out.data['status'] = 'recent'
         out.step('check', True, 'skipped: changed less than %g day(s) ago' % args.older_than)
         return out, OK
