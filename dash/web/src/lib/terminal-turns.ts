@@ -7,6 +7,10 @@
 
 // The part of a frame that the terminals may take, in milliseconds: to read their output, and to draw the page after it.
 const SHARE = 11
+// Where a frame takes long whatever they do (a window drawn without a graphics card), a terminal that is drawn in it may
+// read for this part of its time. A piece to a frame would hold the programs back ten times as long, and go on with what
+// they said for minutes after they were stopped.
+const PART = 1 / 3
 // What that takes until it was measured: the milliseconds to read a byte, and to draw the page for one terminal.
 const READ = 1 / (10 << 10)
 const DRAW = 1
@@ -30,6 +34,10 @@ export class TerminalTurns {
   private readonly drew = new Set<Line>() // in this frame
   private first: Line | null = null // who had the first turn in the last frame
   private used = 0 // the milliseconds that take what this frame handed on, as far as one can tell
+  private reading = 0 // and of them, those to read it
+  private long = 0 // how long a frame takes, while one follows the other at once
+  private began = 0 // this frame
+  private goesOn = false // the next frame follows this one at once
   private draw = DRAW // to draw the page, for each terminal that changed
   private frame = 0
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -52,12 +60,17 @@ export class TerminalTurns {
   // page time between its pieces.
   private fits(line: Line): boolean {
     if (this.used === 0 || document.hidden || this.used + this.cost(line) <= SHARE) return true
+    if (this.drew.has(line) && this.reading + this.toRead(line) <= this.long * PART) return true
     for (const other of this.lines) if (other !== line && (other.waiting.length > 0 || this.drew.has(other))) return false
     return true
   }
 
+  private toRead(line: Line): number {
+    return line.waiting[0].data.length * line.read
+  }
+
   private cost(line: Line): number {
-    return line.waiting[0].data.length * line.read + (this.drew.has(line) ? 0 : this.draw)
+    return this.toRead(line) + (this.drew.has(line) ? 0 : this.draw)
   }
 
   // hand gives a terminal what waits for it, as far as it fits, and says whether it got any.
@@ -66,6 +79,7 @@ export class TerminalTurns {
     const pieces: Line['waiting'] = []
     while (line.waiting.length > 0 && this.fits(line)) {
       this.used += this.cost(line)
+      this.reading += this.toRead(line)
       this.drew.add(line)
       size += line.waiting[0].data.length
       pieces.push(line.waiting.shift()!)
@@ -94,7 +108,11 @@ export class TerminalTurns {
     clearTimeout(this.timer)
     this.frame = 0
     if (drawn && this.drew.size > 0) this.time(this.drew.size)
+    const now = performance.now()
+    this.long = drawn && this.goesOn ? near(this.long, 0, now - this.began) : 0
+    this.began = now
     this.used = 0
+    this.reading = 0
     this.drew.clear()
     const waiting = [...this.lines].filter((line) => line.waiting.length > 0)
     // The terminal with the keys goes first, but not every time: the others would never have a turn while it prints.
@@ -106,7 +124,8 @@ export class TerminalTurns {
       this.lines.delete(line)
       this.lines.add(line) // it is the last one now
     }
-    if (waiting.length > 0) this.next()
+    this.goesOn = waiting.length > 0
+    if (this.goesOn) this.next()
   }
 
   // time measures the frame that draws what the last one handed on to so many terminals.

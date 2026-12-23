@@ -173,6 +173,21 @@ describe('the terminals of a window', () => {
     expect(eight.every(inOrder)).toBe(true)
   })
 
+  it('read more in a frame that takes long whatever they do', () => {
+    const turns = new TerminalTurns()
+    // To draw one takes a tenth of a second, as in a window without a graphics card, and to read a piece 8 ms.
+    const three = Array.from({ length: 3 }, () => new Terminal(page, { read: 0.25, draw: 100 }))
+    for (const terminal of three) flood(turns, terminal)
+    const done = () => three.reduce((sum, terminal) => sum + terminal.done, 0)
+    page.go(1000)
+    const before = done()
+    page.frames = []
+    page.go(4000)
+    expect(done() - before).toBeGreaterThan(1_700_000) // a piece to a frame would be 1.2 million
+    expect(Math.max(...page.frames)).toBeLessThan(400) // to draw all three is 300
+    expect(three.every(inOrder)).toBe(true)
+  })
+
   it('go by how fast each is read: a wall of text beside short lines', () => {
     const turns = new TerminalTurns()
     const [text, lines, more] = [new Terminal(page, { read: 0.04 }), new Terminal(page, { read: 0.3 }), new Terminal(page, { read: 0.3 })]
