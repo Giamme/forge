@@ -465,6 +465,20 @@ describe('Undo (Z26)', () => {
     expect(describeChange(before, tabs, title)?.label).toBe('Moved Changes into the tabs of Map')
     expect(describeChange(before, before, title)).toBeNull()
   })
+
+  it('says where several went that were dragged together', () => {
+    const title = (id: string) => ({ map: 'Map', 'terminal:one': 'claude' })[id] ?? id
+    const grid = (group: string, index: number, beside?: string): Place => ({ at: 'grid', group, index, ...(beside && { beside: { panel: beside, direction: 'right' } }) })
+    const before = new Map<string, Place>([['terminal:one', grid('g1', 0)], ['terminal:two', grid('g2', 0)], ['terminal:three', grid('g2', 1)], ['map', grid('g3', 0)]])
+    const with_ = (...places: [string, Place][]) => describeChange(before, new Map([...before, ...places]), title)?.label
+    expect(with_(['terminal:two', grid('g1', 1)], ['terminal:three', grid('g1', 2)])).toBe('Moved 2 terminals into the tabs of claude')
+    expect(with_(['terminal:two', grid('g4', 0, 'map')], ['terminal:three', grid('g4', 1, 'map')])).toBe('Moved 2 terminals beside Map')
+    expect(with_(['terminal:two', { at: 'edge', side: 'bottom', index: 0 }], ['terminal:three', { at: 'edge', side: 'bottom', index: 1 }])).toBe('Moved 2 terminals to the drawer')
+    expect(with_(['terminal:two', { at: 'popout' }], ['terminal:three', { at: 'popout' }])).toBe('Opened 2 terminals in a window of their own')
+    expect(with_(['terminal:two', { at: 'floating' }], ['map', { at: 'floating' }])).toBe('Floated 2 panels')
+    expect(with_(['terminal:two', grid('g1', 1)], ['terminal:three', { at: 'floating' }])).toBe('Moved 2 terminals')
+    expect(describeChange(before, new Map([...before].filter(([id]) => !id.startsWith('terminal:t'))), title)?.label).toBe('Closed 2 terminals')
+  })
 })
 
 describe('a panel the app no longer has (Z26)', () => {

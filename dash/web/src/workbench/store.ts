@@ -75,7 +75,7 @@ import {
 import { FLOATING, homesOf, withPopoutsHome } from './popouts'
 import { withWholeSizes } from './whole-sizes'
 import { Selection } from './selection'
-import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
+import { describeChange, rearranged, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
@@ -295,7 +295,7 @@ export class WorkbenchStore {
   private redos: Redo[] = [] // what Undo took back, for Redo: the last undone last
   private noticed: Step | null = null // the change that the notice of changes is about
   private ended = new Set<string>() // the tiles whose terminals the user ended: no Undo brings one back
-  private pending: (Pick<Step, 'key' | 'arrangement' | 'tabs' | 'wasChanged'> & { places: Map<string, Place>; told?: true }) | null = null
+  private pending: (Pick<Step, 'key' | 'arrangement' | 'tabs' | 'wasChanged'> & { places: Map<string, Place>; moved: Set<string>; told?: true }) | null = null
   private stepQueued = false
   private restoring = false
   private moving = false // the move from today's shell is under way (or done)
@@ -362,7 +362,7 @@ export class WorkbenchStore {
         this.closing = {}
         if (!this.pending && this.recording()) {
           const arrangement = this.arrangement()
-          if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before }
+          if (arrangement) this.pending = { key: this.key, arrangement, tabs: this.tabsGroup, wasChanged: this.isChanged(), places: this.before, moved: new Set() }
         }
       }),
       api.onDidRemovePanel((panel) => {
@@ -373,6 +373,7 @@ export class WorkbenchStore {
       }),
       api.onDidMovePanel(({ panel }) => {
         if (this.loading) return
+        this.pending?.moved.add(panel.id)
         if (panel.api.location.type === 'popout') this.unmarked()
         else this.windowClosed(panel)
         this.hideEmptyDocks()
@@ -1281,7 +1282,7 @@ export class WorkbenchStore {
     if (!p || !this.api || p.key !== this.key || this.loading) return
     const titleOf = (id: string) => nameOfPanel(this.api?.getPanel(id) ?? { id, title: p.arrangement.panels[id]?.title ?? registry.get(id)?.title })
     const places = this.places()
-    const change = describeChange(p.places, places, titleOf)
+    const change = describeChange(p.places, places, titleOf, rearranged(p.arrangement.grid, this.api.toJSON().grid) ? [...p.moved] : [])
     if (!change) {
       // With its window closed, a panel is back where Undo would have put it.
       const last = this.lastStep()
