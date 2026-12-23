@@ -8,6 +8,7 @@ import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { Lamp } from '@/components/forge/lamp'
 import { Clock } from '@/components/forge/readout'
+import { useLanding } from '@/lib/acts'
 import { aboutRun } from '@/lib/extension-pieces'
 import { repoName, repoOf, working, type RunSummary } from '@/lib/forge'
 import { useRun, useRuns } from '@/lib/live'
@@ -28,6 +29,7 @@ export function RunStrip({ runKey }: { runKey: string }) {
   const now = useNow(30_000)
   // The list's answer has what the strip needs; the run's own answer comes when the list has not.
   const detail = live.value
+  const landing = useLanding(detail)
   const listed = runs.value?.runs.find((r) => r.key === runKey)
   // A run the list does not hold is newer than the list, or gone: its own answer says which.
   const gone = !listed && live.error === 'not found'
@@ -44,7 +46,8 @@ export function RunStrip({ runKey }: { runKey: string }) {
     )
   }
   const look = RUN_STATES[runState(summary)]
-  const at = stageOf(summary)
+  // Work a person took in by hand is found when git is asked, which the page does while it shows (RunNext).
+  const at = stageOf(landing?.has && landing.branch && !summary.landed ? { ...summary, landed: { branch: landing.branch, at: null } } : summary)
   const now_ = STAGES.indexOf(at.stage)
   const branch = summary.repo_branch
   const atWork = working(summary)

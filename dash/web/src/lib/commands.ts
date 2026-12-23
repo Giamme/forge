@@ -34,7 +34,7 @@ export type CommandRequest =
     }
   | { kind: 'control.pin'; run: string; task: string; spec: string }
   | { kind: 'control.unpin'; run: string; task: string }
-  | ({ kind: 'control.retry'; run: string; task: string; dwarf?: string } & GoOn)
+  | ({ kind: 'control.retry'; run: string; task: string; dwarf?: string; text?: string } & GoOn)
   | ({ kind: 'control.answer'; run: string; task: string; text: string } & GoOn)
   | ({ kind: 'control.decide'; run: string; task: string; reason: string; choice?: string; files?: string[]; dwarf?: string } & GoOn)
   | ({ kind: 'control.accept'; run: string; task: string; reason: string } & GoOn)

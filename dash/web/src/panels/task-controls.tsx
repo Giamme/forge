@@ -1,4 +1,4 @@
-// Details: what the picked task is about and what to do with it, in the order one asks. What happened, in a sentence; the
+// Task: what the picked task is about and what to do with it, in the order one asks. What happened, in a sentence; the
 // ways on when it stopped; what its last review found, each finding a way into the diff; its tries, with what each agent
 // said. Folded under it are what it was asked to do and how forge runs it, which is changed there: the findings that
 // send it back, its retries, its next model, its agents and skills. Each change asks first. With no task picked it is the
@@ -83,7 +83,7 @@ export default function TaskControlsPanel() {
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-1.5">
-      <h4 className="m-0 text-row text-ink">{title}</h4>
+      <h3 className="m-0 text-row text-ink">{title}</h3>
       {children}
     </section>
   )
@@ -146,7 +146,7 @@ function TaskPage({ run, task, controls, again }: Props) {
         <div className="flex flex-col gap-0.5">
           <div className="flex min-w-0 items-center gap-2">
             <Lamp state={state.lamp} label={state.word} />
-            <h3 className="m-0 min-w-0 flex-1 truncate font-mono text-panel text-ink-strong">{task.id}</h3>
+            <h2 className="m-0 min-w-0 flex-1 truncate font-mono text-panel text-ink-strong">{task.id}</h2>
             {time !== null && (
               <span title="How long agents worked on it" className="flex-none mono-meta text-muted-foreground">
                 {duration(time)}

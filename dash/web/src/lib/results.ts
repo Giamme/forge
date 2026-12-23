@@ -1,7 +1,7 @@
 // How runs ended, for the panels that look back: what the final review and the verification said of one,
 // and how many ended on each day.
 import type { LampState } from '@/components/forge/states'
-import { finalVerdict, type RunDetail, type RunSummary } from './forge'
+import { finalVerdict, type FindingsSummary, type RunDetail, type RunSummary, type Task } from './forge'
 import { allDone, runState, type RunState } from './status'
 
 export type Ending = Extract<RunState, 'finished' | 'stopped' | 'failed'>
@@ -46,6 +46,12 @@ export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'co
     default:
       return null
   }
+}
+
+// foundIn is what the last review of a task found. The task's own count is of its latest try, which has none when that
+// try changed nothing or broke before its review.
+export function foundIn(task: Pick<Task, 'trail' | 'findings'>): FindingsSummary | null {
+  return task.trail.findLast((entry) => entry.findings)?.findings ?? task.findings
 }
 
 export interface Day {

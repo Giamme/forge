@@ -29,7 +29,9 @@ describe('stageOf', () => {
     expect(stageOf(run({ task_count: 3, counts: { PENDING: 3 }, at_work: { command: 'run', at: 1 } }))).toEqual({ stage: 'work', note: '0/3', alert: false })
     // Nothing works on it, and it is not done.
     expect(stageOf(run({ task_count: 3, counts: { MERGED: 1, PENDING: 2 } }))).toEqual({ stage: 'work', note: '1/3', alert: true })
-    expect(stageOf(run({ task_count: 3, counts: { MERGED: 1, NEEDS_INPUT: 1, RUNNING: 1 } })).alert).toBe(true)
+    // A question stops one task: the bar is red once nothing works beside it.
+    expect(stageOf(run({ task_count: 3, counts: { MERGED: 1, NEEDS_INPUT: 1, RUNNING: 1 } })).alert).toBe(false)
+    expect(stageOf(run({ task_count: 3, counts: { MERGED: 2, NEEDS_INPUT: 1 } })).alert).toBe(true)
     expect(stageOf(run({ task_count: 3, counts: { MERGED: 2, FAIL: 1 } }))).toEqual({ stage: 'work', note: '2/3', alert: true })
   })
 

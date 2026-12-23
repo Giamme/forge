@@ -59,15 +59,31 @@ export interface Try {
   qa: string | null
 }
 
-// howItEnded is what a try came to that has no verdict: the step of it that broke, else nothing it left to review.
-function howItEnded(task: Task, last: boolean, steps: Execution[]): { lamp: LampState; words: string } {
+// ENDED is what a try came to that no review judged, as forge wrote it down when the try ended.
+const ENDED: Record<string, { lamp: LampState; words: string }> = {
+  NEEDS_INPUT: { lamp: 'off', words: 'asked a question' },
+  INFRA: { lamp: 'hollow-amber', words: 'stopped by the provider' },
+  INTERRUPTED: { lamp: 'hollow-amber', words: 'was cut off' },
+  TIMEOUT: { lamp: 'red', words: 'ran out of time' },
+  ERROR: { lamp: 'red', words: 'stopped with an error' },
+  BOUNCED: { lamp: 'red', words: 'was sent back before a review' },
+  INCOMPLETE: { lamp: 'red', words: 'left it unfinished' },
+  CUTOFF: { lamp: 'red', words: 'ran out of room to finish' },
+  NOCHANGES: { lamp: 'green', words: 'found nothing to change' },
+}
+
+// howItEnded is what a try came to that has no verdict: what forge wrote down, else the step of it that broke, else
+// nothing it left to review.
+function howItEnded(task: Task, n: number, last: boolean, steps: Execution[]): { lamp: LampState; words: string } {
   if (last && task.stopped?.why === 'empty') return { lamp: 'red', words: 'changed nothing' }
+  if (last && task.status === 'NEEDS_INPUT') return { ...ENDED.NEEDS_INPUT, lamp: 'hollow-red' }
+  const ended = ENDED[task.attempts?.findLast((one) => one.attempt === n)?.status ?? '']
+  if (ended) return ended
   const broke = steps.find((step) => step.timed_out || step.infra_class || (step.exit_code !== null && step.exit_code !== 0 && step.role !== 'task'))
-  if (broke?.timed_out) return { lamp: 'red', words: 'ran out of time' }
-  if (broke?.infra_class) return { lamp: 'hollow-amber', words: 'stopped by the provider' }
-  if (broke) return { lamp: 'red', words: 'stopped with an error' }
-  if (last && task.status === 'NEEDS_INPUT') return { lamp: 'hollow-red', words: 'asked a question' }
-  if (steps.some((step) => step.state === 'orphaned')) return { lamp: 'hollow-amber', words: 'was cut off' }
+  if (broke?.timed_out) return ENDED.TIMEOUT
+  if (broke?.infra_class) return ENDED.INFRA
+  if (broke) return ENDED.ERROR
+  if (steps.some((step) => step.state === 'orphaned')) return ENDED.INTERRUPTED
   return { lamp: 'off', words: last ? 'has no review yet' : 'changed nothing' }
 }
 
@@ -87,7 +103,7 @@ export function triesOf(task: Task, now: number): Try[] {
         ? { lamp: 'green', words: 'passed its review' }
         : trail?.verdict === 'FAIL'
           ? { lamp: 'red', words: 'failed its review' }
-          : howItEnded(task, n === numbers[0], mine)
+          : howItEnded(task, n, n === numbers[0], mine)
     return {
       key: String(n),
       n,

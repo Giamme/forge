@@ -18,6 +18,7 @@ import { aboutTask } from '@/lib/extension-pieces'
 import { repoOf, type DecompositionNode, type RunDetail, type Task } from '@/lib/forge'
 import { useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
+import { foundIn } from '@/lib/results'
 import { look, taskLook } from '@/lib/status'
 import { nowRank, nowText, TASK_GROUPS, taskGroup, taskTime, type TaskGroup } from '@/lib/tasknow'
 import { duration, useNow } from '@/lib/time'
@@ -219,11 +220,11 @@ function taskColumns(summaries: boolean, where: Where, says: Says): GridColumn<T
       id: 'findings',
       header: 'Findings',
       accessorFn: (row) => {
-        const f = row.task?.findings
+        const f = row.task && foundIn(row.task)
         return f ? f.P0 * 1000 + f.P1 * 100 + f.P2 * 10 + f.P3 : 0
       },
       cell: ({ row }) => {
-        const f = row.original.task?.findings
+        const f = row.original.task && foundIn(row.original.task)
         if (!f || !f.confirmed) return null
         return (
           <span className="flex items-center gap-1">
@@ -301,7 +302,7 @@ export default function TasksPanel() {
   const key = run?.key ?? ''
   const project = (run && repoOf(run)) ?? ''
   const tries = tasks?.some((task) => task.attempts_total > 1) ?? false
-  const findings = tasks?.some((task) => task.findings?.confirmed) ?? false
+  const findings = tasks?.some((task) => foundIn(task)?.confirmed) ?? false
   const columns = useMemo(() => taskColumns(summaries, { run: key, project }, { tries, findings }), [summaries, key, project, tries, findings])
   const table = useDataGrid({ id: 'tasks', columns, data: rows, getRowId, getSubRows, hidden: HIDDEN })
   const onSelect = useCallback((id: string) => selection.pickTask(id), [selection])

@@ -73,6 +73,16 @@ describe('the tries of a task', () => {
     expect(one({ status: 'INTERRUPTED' }, step('dwarf', 1, 90, { state: 'orphaned', ended: null, exit_code: null })).words).toBe('was cut off')
   })
 
+  it('say how an earlier one ended, as forge wrote it down', () => {
+    const ended = (status: string) =>
+      triesOf(task({ status: 'RUNNING', trail: [trail(1, null)], attempts: [{ attempt: 1, status, infra: null }], executions: [step('dwarf', 1, 90), step('dwarf', 2, 20, { state: 'running', ended: null })] }), NOW)[1]
+    // Its question has its answer, so it asks for nothing.
+    expect(ended('NEEDS_INPUT')).toMatchObject({ n: 1, lamp: 'off', words: 'asked a question' })
+    expect(ended('BOUNCED').words).toBe('was sent back before a review')
+    expect(ended('INCOMPLETE').words).toBe('left it unfinished')
+    expect(ended('FAIL').words).toBe('changed nothing')
+  })
+
   it('has the merge of a conflict as a line of its own', () => {
     const merge = (over: Partial<Task>) =>
       triesOf(task({ trail: [trail(1, 'PASS')], executions: [step('dwarf', 1, 900), step('dwarf', 1, 100, { id: 'fix', purpose: 'merge' }), step('qa', 1, 80, { id: 'read', purpose: 'merge' })], ...over }), NOW)

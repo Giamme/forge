@@ -6,6 +6,7 @@
 // then the checks, the final review and the way into the user's branch.
 import type { LampState } from '@/components/forge/states'
 import { finalVerdict, working, type RunDetail, type RunLanding, type Task } from './forge'
+import { foundIn } from './results'
 import { allDone, asksForChanges, countTasks } from './status'
 import { clock, span } from './time'
 import { listed } from './words'
@@ -146,7 +147,7 @@ export function whatBroke(task: Task): { what: string; why?: string; words?: str
   }
   const tries = Math.max(task.attempts_total, task.attempt ?? 0)
   if (task.stopped?.why === 'empty') return { what: tries > 1 ? `changed nothing new on the last of its ${tries} tries` : 'ended without changing anything' }
-  const found = task.findings ?? task.trail.findLast((entry) => entry.findings)?.findings
+  const found = foundIn(task)
   const failed = task.trail.filter((entry) => entry.verdict === 'FAIL').length
   return {
     what: `failed its review${failed > 1 ? ` ${failed === 2 ? 'twice' : `${failed} times`}` : ''}`,

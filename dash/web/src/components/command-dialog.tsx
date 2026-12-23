@@ -228,6 +228,17 @@ function CommandDialog({
     onClose()
   }
 
+  // What has the focus as it opens: Cancel for what removes something, else the key that does what was asked, once its
+  // command is there. Somebody who sent a message with Enter confirms it with Enter; a key held down confirms nothing.
+  const popup = useRef<HTMLDivElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const action = useRef<HTMLButtonElement>(null)
+  const ready = canRun && !ask.destructive
+  useEffect(() => {
+    const at = document.activeElement
+    if (ready && (at === popup.current || at === document.body)) action.current?.focus()
+  }, [ready])
+
   const started = [dryState, realState].some((state) => state && state.state !== 'prepared')
   // change changes the choice or the pick while nothing ran or was asked to run: the commands are prepared again with it.
   const fixed = started || confirming !== undefined
@@ -242,7 +253,7 @@ function CommandDialog({
 
   return (
     <AlertDialog open onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent ref={popup} initialFocus={ask.destructive || readOnly ? cancel : popup}>
         <AlertDialogBody>
           <div>
             <div className={cn('label-small', readOnly ? 'text-muted-foreground' : 'text-warn-ink')}>{toneLabel}</div>
@@ -304,9 +315,11 @@ function CommandDialog({
         <AlertDialogFooter>
           {!readOnly && (!step || step.state === 'prepared') && (
             <Button
+              ref={action}
               variant={ask.destructive && !isDryStep ? 'destructive' : 'default'}
               disabled={!canRun}
               onClick={confirm}
+              onKeyDown={(event) => event.key === 'Enter' && event.repeat && event.preventDefault()}
               data-slot="command-dialog-action"
             >
               {isDryStep ? 'Dry run' : ask.action}
@@ -317,7 +330,7 @@ function CommandDialog({
               Stop waiting
             </Button>
           )}
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button ref={cancel} variant="outline" onClick={() => onOpenChange(false)}>
             {started ? 'Close' : 'Cancel'}
           </Button>
           <span className="flex-1" />

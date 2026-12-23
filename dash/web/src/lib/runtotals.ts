@@ -1,6 +1,7 @@
 // What a run adds up to: its tasks, the attempts they took, their confirmed findings by severity, and how
 // long it has run.
 import { working, type RunDetail } from './forge'
+import { foundIn } from './results'
 
 export interface Totals {
   tasks: number
@@ -20,11 +21,12 @@ export function totalsOf(run: RunDetail, now: number): Totals {
   let attempts = 0
   for (const task of run.tasks) {
     attempts += task.attempts_total
-    if (!task.findings) continue
-    findings[0] += task.findings.P0
-    findings[1] += task.findings.P1
-    findings[2] += task.findings.P2
-    findings[3] += task.findings.P3
+    const found = foundIn(task)
+    if (!found) continue
+    findings[0] += found.P0
+    findings[1] += found.P1
+    findings[2] += found.P2
+    findings[3] += found.P3
   }
   const started = run.timeline.started ?? run.created ?? null
   const ended = working(run) ? now : (run.timeline.ended ?? run.updated ?? null)

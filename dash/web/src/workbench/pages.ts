@@ -63,6 +63,7 @@ export interface PageDef {
   opensFirst?: true // an address that names no tab shows the first, not the one last in front: it is what an item is about
   detailOpen?: false // the detail pane starts hidden
   drawerOpen?: true // the drawer starts shown
+  drawerSize?: number // how high the drawer starts, in px, where the window has the room (REGION_SIZE)
   // build lays out the main area when it is not a row of tabs (Home); the tabs group is the group of
   // the panel it returns.
   build?: (api: DockviewApi) => string
@@ -124,6 +125,8 @@ export const PAGES: readonly PageDef[] = [
     detail: ['task-controls', 'inspector', 'change-log'],
     drawer: ['session', 'terminals'],
     drawerOpen: true,
+    // An agent's session is read while it works: it needs more lines than a list of terminals.
+    drawerSize: 290,
   },
   {
     id: 'projects/all',
@@ -454,12 +457,16 @@ export function regionOf(role: Role): 'main' | Region | 'sidebar' {
   return 'main'
 }
 
-// ensureRegion is the dock of a region, made (empty) when the page has none.
-export function ensureRegion(api: DockviewApi, region: Region) {
+// A drawer higher than the usual one leaves what stands over it this part of the page at least.
+const OVER_DRAWER = 0.6
+
+// ensureRegion is the dock of a region, made (empty) when the page has none, size px wide or high.
+export function ensureRegion(api: DockviewApi, region: Region, size: number = REGION_SIZE[region]) {
   const side = REGION_SIDE[region]
   const existing = api.getEdgeGroup(side)
   if (existing) return existing
-  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: REGION_SIZE[region], minimumSize: region === 'drawer' ? 120 : 220 })
+  const room = region === 'drawer' ? Math.max(REGION_SIZE.drawer, Math.round(api.height * (1 - OVER_DRAWER))) : size
+  const dock = api.addEdgeGroup(side, { id: DOCK_ID[side], initialSize: Math.min(size, room), minimumSize: region === 'drawer' ? 120 : 220 })
   dock.setHeaderPosition('top')
   return dock
 }
@@ -508,7 +515,7 @@ export function buildPage(api: DockviewApi, r: Pick<Resolved, 'page' | 'tabs' | 
   for (const region of ['detail', 'drawer'] as const) {
     const panels = (region === 'detail' ? r.page.detail : r.page.drawer) ?? []
     if (!panels.length) continue
-    const dock = ensureRegion(api, region)
+    const dock = ensureRegion(api, region, region === 'drawer' ? r.page.drawerSize : undefined)
     panels.forEach((id, index) => addPanel(api, id, { referenceGroup: dock.id }, { inactive: index > 0 }))
     const open = region === 'detail' ? r.page.detailOpen !== false : r.page.drawerOpen === true
     if (!open) api.setEdgeGroupVisible(REGION_SIDE[region], false)

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/toast'
 import { useAsk, type Ask } from '@/lib/ask'
@@ -147,6 +147,22 @@ describe('the confirm dialog', () => {
     expect(goOn).not.toHaveBeenCalled() // the person may be anywhere by now
     fireEvent.click(show)
     expect(goOn).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives the keys to its action once that can run, also beside a choice, and to Cancel when it removes something', async () => {
+    const choice = { label: 'Keep it for its next try instead', apply: (request: Ask['request']) => request }
+    const h = await open({ ...threshold, choice }, { 'POST /app/commands': command(), 'POST /app/commands/c1/run': command({ state: 'running', started: 2 }) })
+    const apply = screen.getByRole('button', { name: 'Apply' })
+    await waitFor(() => expect(apply).toHaveFocus())
+    // A key still held down from what opened the dialog confirms nothing.
+    expect(fireEvent.keyDown(apply, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(apply, { key: 'Enter' })).toBe(true)
+    expect(runs(h)).toEqual([])
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    cleanup()
+    await open({ ...threshold, destructive: true }, { 'POST /app/commands': command() })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled())
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
   })
 
   it('runs nothing on Cancel or Escape', async () => {

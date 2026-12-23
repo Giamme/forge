@@ -252,6 +252,7 @@ export const Task = obj('Task', {
   waiting: nullable(TaskWaiting),
   summary: nullable(TaskSummary),
   attempts_total: int,
+  attempts: optional(arr(obj('ended try', { attempt: int, status: str, infra: nullable(str) }))), // how each try ended, the oldest first
   attempt_cap: nullable(int),
   needs_input: nullable(str),
   decision: nullable(
@@ -579,6 +580,8 @@ const ControlChange = obj('control change', {
   previous: optional(unknown),
   outcome: optional(nullable(str)), // the scheduler's answer to a queued request: applied or refused
   reason: optional(unknown),
+  request: optional(nullable(str)), // which request it asks or answers
+  sha256: optional(unknown), // of a message for a dwarf, or a list of them: which ones it is about
 })
 export type ControlChange = Infer<typeof ControlChange>
 

@@ -1,10 +1,10 @@
 // The run page's strip: which stages are done, which one is current, and what it says of the run.
-import { cleanup, screen, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunSummary } from '@/lib/forge'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
-import { runSummary } from '@/test/runs'
+import { runDetail, runSummary, task } from '@/test/runs'
 import { RunStrip } from './RunStrip'
 
 afterEach(() => {
@@ -38,5 +38,15 @@ describe('RunStrip', () => {
     const items = await stages({ ...passed, landed: { branch: 'main', at: 1_765_900_600 } })
     expect(items[5]).toHaveTextContent('Shipped, done')
     expect(items[5]).toHaveAttribute('aria-current', 'step')
+  })
+
+  it('finds the work a person took in by hand, which only git knows', async () => {
+    const run = { key: 'k1', task_count: 1, counts: { MERGED: 1 } }
+    const landing = { run: 'k1', gone: false, branch: 'main', has: true, dirty: null, change: null }
+    const h = await renderPanel(<RunStrip runKey="k1" />, { routes: { '/api/runs/k1/landing': landing } })
+    h.send('runs', { runs: [runSummary(run)] })
+    expect(within(await screen.findByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[5]).not.toHaveTextContent('done')
+    h.send('run:k1', runDetail({ ...run, tasks: [task({ status: 'MERGED' })] }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Stages of this run' })).getAllByRole('listitem')[5]).toHaveTextContent('Shipped, done'))
   })
 })

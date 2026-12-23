@@ -1,4 +1,4 @@
-// Details: what happened to the picked task, the ways on, what its review found, its tries, and how forge runs it. Each
+// Task: what happened to the picked task, the ways on, what its review found, its tries, and how forge runs it. Each
 // change goes through the confirm dialog.
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -46,7 +46,7 @@ const dialogTitle = async (text: string) => within(await screen.findByRole('aler
 const settings = async () => userEvent.click(await screen.findByText('How forge runs it'))
 const with_ = (one: ReturnType<typeof task>, over: Partial<RunDetail> = {}) => runDetail({ tasks: [task(), one], ...over })
 
-describe('Details', () => {
+describe('Task', () => {
   it('is about the task that needs somebody while none is picked, and about the run when none does', async () => {
     const { h } = await panel(null, controlsAnswer(), with_(task({ id: 'tests', status: 'ERROR', stopped: { why: 'error', said: 'segmentation fault' } })))
     expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
@@ -93,21 +93,26 @@ describe('Details', () => {
     it('try it again, and start a run again that nothing works on', async () => {
       const { bodies } = await panel('tests', controlsAnswer({ live: false }), failed())
       const ways = await screen.findByRole('group', { name: 'What to do with tests' })
-      expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Try again', 'Another model', 'Take it as it is'])
+      expect(within(ways).getAllByRole('button').map((key) => key.textContent)).toEqual(['Try again', 'Another way', 'Take it as it is'])
       await userEvent.click(within(ways).getByRole('button', { name: 'Try again' }))
       expect(await dialogTitle('Try tests again?')).toBeInTheDocument()
       expect(await dialogTitle('It goes on from its own work so far, with what its last review found, and the run goes on.')).toBeInTheDocument()
       expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', go_on: true }])
     })
 
-    it('try it with another model, in the run at work', async () => {
+    it('try it another way: with a word to it, another model, or both, in the run at work', async () => {
       const { bodies } = await panel('tests', controlsAnswer(), failed({ at_work: { command: 'run', at: 1 } }))
-      await userEvent.click(await screen.findByRole('button', { name: 'Another model' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Another way' }))
       expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled()
-      await userEvent.type(screen.getByLabelText('The model for tests'), 'opus:high')
-      await userEvent.click(screen.getByRole('button', { name: 'Try it' }))
+      await userEvent.type(screen.getByLabelText('What tests should do differently'), 'Read the spec first')
+      expect(screen.getByRole('button', { name: 'Try it' })).toBeEnabled()
+      await userEvent.type(screen.getByLabelText('The model for tests'), 'opus high')
+      expect(screen.getByRole('button', { name: 'Try it' })).toBeDisabled()
+      expect(screen.getByLabelText('The model for tests')).toHaveAttribute('title', 'one spec, with no spaces or commas')
+      await userEvent.clear(screen.getByLabelText('The model for tests'))
+      await userEvent.type(screen.getByLabelText('The model for tests'), 'opus:high{Enter}')
       expect(await dialogTitle('Try tests again with opus:high?')).toBeInTheDocument()
-      expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high' }])
+      expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', dwarf: 'opus:high', text: 'Read the spec first' }])
     })
 
     it('take its work as it is, with the reason', async () => {
@@ -207,7 +212,7 @@ describe('Details', () => {
     await waitFor(() => expect(within(dwarf).getAllByRole('option').map((o) => o.textContent)).toEqual(["the plan's (none)", 'none', 'backend']))
     expect(within(screen.getByLabelText('Agent of its reviewer')).getAllByRole('option').map((o) => o.textContent)).toEqual(["the plan's (none)", 'none', 'strict'])
     await userEvent.selectOptions(dwarf, 'backend')
-    expect(await dialogTitle("Run tests's implementer with agent backend?")).toBeInTheDocument()
+    expect(await dialogTitle("Run tests's dwarf with agent backend?")).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'control.agent', run: 'k1', task: 'tests', agent: 'backend', role: 'dwarf' }])
   })
 

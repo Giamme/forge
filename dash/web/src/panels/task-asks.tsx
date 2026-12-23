@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode } from 'react'
 import { Clamp } from '@/components/clamp'
 import { Lamp } from '@/components/forge/lamp'
 import { Markdown } from '@/components/forge/markdown'
+import { MessageLine } from '@/components/message-line'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -14,6 +15,7 @@ import { askOf, decisionOf, type Way } from '@/lib/asks'
 import type { CommandRequest } from '@/lib/commands'
 import type { RunDetail, Task } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
+import { answerAsk, STEER_MAX } from '@/lib/say'
 import { listed } from '@/lib/words'
 
 interface AskProps {
@@ -49,34 +51,21 @@ export function TaskAsk({ small, ...props }: AskProps & { small: ReactNode }) {
 function AnswerForm({ run, task, onSent }: AskProps) {
   const ask = useAsk()
   const [answer, setAnswer] = useKept(`answer:${run.key}:${task.id}`, '')
-  const send = (event: FormEvent) => {
-    event.preventDefault()
-    const text = answer.trim()
-    if (!text) return
-    const { go, ...words } = goingOn(run, `${task.id} starts again with your answer`)
-    ask({
-      title: `Send this answer to ${task.id}?`,
-      ...words,
-      action: 'Send',
-      closeOnDone: true,
-      request: { kind: 'control.answer', run: run.key, task: task.id, text, ...go },
-      onDone: () => {
-        setAnswer('')
-        onSent()
-      },
-    })
+  const done = () => {
+    setAnswer('')
+    onSent()
   }
-  const field = `answer-${run.key}-${task.id}`
   return (
-    <form className="flex max-w-[84ch] gap-1.5" onSubmit={send}>
-      <label htmlFor={field} className="sr-only">
-        Your answer to {task.id}
-      </label>
-      <Input id={field} className="flex-1" placeholder="Your answer" value={answer} onChange={(event) => setAnswer(event.target.value)} />
-      <Button type="submit" disabled={!answer.trim()}>
-        Send
-      </Button>
-    </form>
+    <MessageLine
+      className="max-w-[84ch]"
+      label={`Your answer to ${task.id}`}
+      hint="Your answer"
+      action="Send"
+      value={answer}
+      onChange={setAnswer}
+      onSend={(text) => ask({ ...answerAsk(run, task, text), onDone: done })}
+      max={STEER_MAX}
+    />
   )
 }
 
