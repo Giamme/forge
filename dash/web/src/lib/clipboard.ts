@@ -4,6 +4,7 @@
 // goes first. It resolves when the text is on the clipboard, and rejects when nothing could put it there.
 import { api } from './api'
 import { inDesktop } from './desktop'
+import { returnFocus } from './frame-focus'
 
 async function browserClipboard(text: string) {
   if (!navigator.clipboard?.writeText) throw new Error('no clipboard')
@@ -17,7 +18,7 @@ function copyCommand(text: string) {
   area.style.position = 'fixed'
   area.style.opacity = '0'
   area.style.inset = '0'
-  const focused = document.activeElement as HTMLElement | null
+  const focused = document.activeElement
   document.body.append(area)
   area.select()
   let done: boolean
@@ -25,7 +26,7 @@ function copyCommand(text: string) {
     done = document.execCommand('copy')
   } finally {
     area.remove()
-    focused?.focus?.()
+    if (returnFocus(focused)) (focused as HTMLElement | null)?.focus?.()
   }
   if (!done) throw new Error('the copy command was refused')
 }

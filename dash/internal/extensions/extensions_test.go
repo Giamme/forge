@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -138,6 +139,9 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		{"same panel id", func(m map[string]any) { panel(m, 1)["id"] = "prs" }, "/panels/1/id", "another panel", ""},
 		{"command opens nothing known", func(m map[string]any) { command(m, 0)["open"] = "nope" }, "/commands/0/open", `no panel "nope"`, ""},
 		{"command does nothing", func(m map[string]any) { delete(command(m, 0), "open") }, "/commands/0", "neither opens", ""},
+		{"command context for no panel", func(m map[string]any) { command(m, 1)["context"] = map[string]any{"new": true} }, "/commands/1/context", "for the panel that opens", ""},
+		{"command context too deep", func(m map[string]any) { command(m, 0)["context"] = map[string]any{"new": []any{1}} }, "/commands/0/context/new", "", ""},
+		{"command needs nothing known", func(m map[string]any) { command(m, 0)["needs"] = "sun" }, "/commands/0/needs", "", ""},
 		{"command field unknown", func(m map[string]any) { command(m, 1)["fields"] = map[string]any{"nope": "1"} }, "/commands/1/fields/nope", `has no field "nope"`, ""},
 		{"program not listed", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"git", "log"} }, "/actions/pr-view/run/0", "not listed in permissions.programs", `add "git"`},
 		{"program is a path", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"/usr/bin/gh"} }, "/actions/pr-view/run/0", "is a path", ""},
@@ -317,6 +321,7 @@ func newLab(t *testing.T, builtIn fstest.MapFS) *lab {
 	if note != "" {
 		t.Fatal(note)
 	}
+	t.Cleanup(m.Close)
 	l.m = m
 	return l
 }
@@ -445,6 +450,34 @@ func TestAProjectsConsentIsForThatClone(t *testing.T) {
 		if e.State != StateConsent {
 			t.Fatalf("another clone is %s", e.State)
 		}
+	}
+}
+
+// A host of its own keeps an extension's pages apart from those of every other, one with the same id in another project
+// too, whatever a valid id is.
+func TestEachExtensionHasAHostOfItsOwn(t *testing.T) {
+	l := newLab(t, nil)
+	const id = "xn--an-id-as-long-as-one-may-be0"
+	label := regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$`)
+	hosts := map[string]bool{}
+	for _, root := range []string{l.project, t.TempDir()} {
+		dir := filepath.Join(root, ProjectFolder, id)
+		writeExtension(t, dir, `{"forge_dash_extension": 1, "id": "`+id+`", "name": "Long"}`)
+		e := l.one("project:"+dir, root)
+		if e.Host != "" || len(e.Problems) != 0 {
+			t.Fatalf("before it is on: %q %v", e.Host, e.Problems)
+		}
+		e, err := l.m.Allow(e.Key, root, e.Digest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !label.MatchString(e.Host) || e.Host[2:4] == "--" {
+			t.Errorf("%q is no name of a host", e.Host)
+		}
+		hosts[e.Host] = true
+	}
+	if len(hosts) != 2 {
+		t.Errorf("two extensions share a host: %v", hosts)
 	}
 }
 

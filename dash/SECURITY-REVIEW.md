@@ -19,7 +19,7 @@ own browser tab get the token, or get the app to act without it?
 | **Pages in the user's browser**: another site, or a page served by another local server | Send requests to `127.0.0.1` with the user's cookies (CSRF), make their own domain resolve to `127.0.0.1` (DNS rebinding), open websockets, frame the app, open it in a window | Reading the app's answers, unless a check below fails |
 | **Other users of the machine** | Connect to any loopback port, and read every process's command line (`ps`, `/proc/*/cmdline`) | The user's files (0600 in 0700 folders) and a process's environment |
 | **Other programs of the same user** | Everything the user can do, including reading the app's state folder | Not a boundary: they are the user. The app still never hands its token to the programs it starts. |
-| **Other machines** | Nothing: the app and its data server listen on `127.0.0.1` only | |
+| **Other machines** | Nothing: the app and its data server listen on loopback addresses only | |
 
 ## Checks
 
@@ -28,6 +28,9 @@ own browser tab get the token, or get the app to act without it?
 - The app binds `127.0.0.1` (`server.Listen`). If the port it prefers is taken, it falls back to a free
   one. A probe catches a `0.0.0.0` or `[::]` listener that macOS would let share the port.
   Test: `TestListenFallsBackToAFreePortAndStaysOnLoopback`.
+- It binds the same port on `[::1]` too (`server.ListenNames`), where browsers lead `localhost` and the names of
+  extensions' pages first (addendum below), so no other program of the machine can answer there in its place. If one
+  has the port there already, no page gets a name. Test: `TestNamesNeedThePortOnBothAddresses`.
 - The data server (forge-ui) binds `127.0.0.1` and has no host option (forge-ui's
   `test_there_is_no_host_option`).
 
@@ -55,8 +58,9 @@ own browser tab get the token, or get the app to act without it?
 
 ### `Origin`, `Host` and requests from other pages
 
-- `Host` must be `127.0.0.1` or `localhost`, on any port, which stops DNS rebinding. Test:
-  `TestOnlyLocalHostNamesAreServed`.
+- `Host` must be `127.0.0.1` or `localhost`, on any port, which stops DNS rebinding. Only the files of extensions are
+  served under names of their own as well (addendum below). Tests: `TestOnlyLocalHostNamesAreServed`,
+  `TestANameOpensNothingElse`.
 - An `Origin` header, when sent, must be the app's own. Fetch metadata (`Sec-Fetch-Site`) must be
   `same-origin` or `none`. The one exception is a plain navigation to a page, which is never allowed
   for `/app/` or `/api/`. The websocket library checks the origin a second time. Test:
@@ -245,6 +249,8 @@ outside its folders, or turn itself on. The guide is [docs/extensions.md](../doc
 |---|---|---|
 | The token | An extension's pages are served from `/ext/<id>/<key>/`, where the key is 32 random bytes made at each start of the app. That address opens only the extension's own files (no dot file, no link) and no `/app/` or `/api/` route, and wants no token, since a sandboxed frame sends no cookie. Every call goes through one `MessagePort` to the page, which posts it to the server with the token itself. | `TestAnExtensionsKeyOpensOnlyItsOwnFiles`, `TestAnExtensionThatIsOffAnswersNothing` |
 | The frame | `sandbox="allow-scripts allow-forms"` (opaque origin: no cookie, no storage of the app's), and the answer's own `Content-Security-Policy`: `sandbox`, `default-src 'none'`, scripts, styles, pictures and fetches from its own address only (the kit is served under it), `frame-ancestors` the app, no workers, objects, forms or base. The one script written in a page is the app's (`watch.js`, allowed by its hash): it posts to the page around it that the page came, and which of its files did not. The app asks for such a file again only when it is in the extension's own folder. The kit's `~kit/watch.js` comes after it, an ordinary file of the page: it posts what kept the page from running, which the app shows as text. | `TestTheExtensionRoutesHaveTheirOwnHeaders`, `TestAPageOfAnExtensionTellsWhatOfItDidNotCome`, `whole-page.test.ts`, `watch.test.ts` |
+| A name for each | Where the browser holds sites apart, an extension's pages come from `http://x-<id>-<mark>.localhost:<port>`: a site, and so a process, of their own. Under such a name only the `/ext/` routes answer, with an extension's files only under its own, and no token opens anything. The app's policy lets its page frame `*.localhost` at its own port, and ask one address there, `forge.localhost`, for a word that the server makes at each start: no name is used until that came, so not one that leads elsewhere (through a tunnel, or in a browser that asks a name server). Only the app's own page is told the word. | `TestAnExtensionsPageHasANameOfItsOwn`, `TestANameOpensNothingElse`, `TestTheAppsPageCanSeeThatANameLeadsHere` |
+| A click in the frame | What needs one (a copy, a link, a saved file, a terminal, a message to a chat, the box for a secret) asks the browser whether somebody pressed something in that very frame a moment ago. The app gives the keyboard to a page as it opens, and that is no press. The kit tells the app of each press in the page; Chrome says itself whether such a message comes from a frame somebody pressed in, and elsewhere its word counts only once the browser showed a press in a page of that extension. | `frame-input.test.ts`, `bridge-host.test.ts`, the hostile extension below |
 | The broker | The server checks every call: the extension is on, the method is known, the manifest grants it. A refusal is answered as an error, listed on the extension with its field and fix, and never reaches the program, host or file. | `TestACallWithoutItsPermissionIsRefusedAndListed`, `TestEveryRefusalIsAProblemWithAFix` |
 | Actions | Only declared command lines run, as an argument list with no shell. The program is a bare name in `permissions.programs`; shells, interpreters, `env`, `xargs`, `sudo`, `ssh` and the like are refused. A field fills one whole argument, matches its pattern and never starts with `-`; `git -c`, `--exec` and aliases are refused. A command that prints a sign-in token (`gh auth token`, `gh auth status -t`, `git credential`, a token from `glab config`) is never run. The environment is a short list, without `SSH_AUTH_SOCK` or anything of the app's. A changing verb of `git`, `gh` or `glab` must be declared `changes: true`. | `TestAnActCallIsCheckedAgainstItsAction`, `TestTheCheckSaysWhatIsWrongAndHowToFixIt`, `TestTheAppTellsWhichCommandsChangeSomething`, `TestAReadEndsWithItsTimeAndItsOutputIsCapped` |
 | Changes ask first | A changing action, a non-GET fetch, a run control and a trigger's changing action go to the page's confirm dialog with the exact command line, and into the command log with the extension's id. Read-only mode refuses each of them in the server. | `TestAChangeIsLeftToTheConfirmDialog`, `TestAChangeIsAskedForAndReadOnlyRefusesIt`, `TestARunControlOnTheListIsLeftToTheConfirmDialog` |
@@ -260,7 +266,8 @@ outside its folders, or turn itself on. The guide is [docs/extensions.md](../doc
 The e2e (`npm run e2e:extensions`, on the three systems in CI) loads a hostile extension that tries
 each way out (the app's routes and websocket with and without credentials, the cookie, local storage,
 `window.parent` and `top`, navigating the top window, a pop-up, another site, a frame and a form post of
-its own, methods it was not granted, a link with no click) and fails on any that works. Design's steps
+its own, methods it was not granted, a link and a copy with no click, while it has the keyboard and says that it
+was clicked) and fails on any that works. Design's steps
 (`e2e/design.mjs`) put a page on the canvas that holds everything that runs or loads with no script of its own,
 play a probe page that tries nine ways out of its frame, and press a link that leads out, behind a proxy that
 fails on any host but Chrome's own services.

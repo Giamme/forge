@@ -5,15 +5,19 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import type { IDockviewPanelProps } from 'dockview-react'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ExtensionPrompts } from '@/components/extension-prompts'
+import { piecesOf } from '@/lib/extension-pieces'
 import { panelsOf, syncPanels, type Extension } from '@/lib/extensions'
 import { statusItems } from '@/lib/extension-status'
+import * as frameFocus from '@/lib/frame-focus'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { mountWorkbench } from '@/test/workbench'
+import { BackgroundFrames } from './BackgroundFrames'
 import { contextOf } from './extension-frames'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
-import { registry, type ExtensionApp } from './registry'
-import { WorkbenchStore } from './store'
+import { PieceFrame } from './PieceFrame'
+import { registry } from './registry'
+import { Renewed } from './Renewed'
 
 afterEach(() => {
   cleanup()
@@ -105,36 +109,57 @@ describe('an extension’s frame', () => {
     expect(api.setRenderer).toHaveBeenCalledWith('always')
   })
 
-  it('has the keys once it shows on the page of its own app, unless one went elsewhere meanwhile', async () => {
-    const shown = vi.spyOn(WorkbenchStore.prototype, 'appShown').mockReturnValue({ tabs: ['ext.github.prs'] } as unknown as ExtensionApp)
-    const [tile, field] = [document.createElement('button'), document.createElement('input')]
-    document.body.append(tile, field)
-    onTestFinished(() => (shown.mockRestore(), tile.remove(), field.remove()))
-    const dress = async () => {
-      const frame = screen.getByTitle('Pull requests, GitHub')
-      await act(async () => {
-        frame.setAttribute('data-dressed', '')
-        await Promise.resolve()
-      })
-      return frame
+  it('has the keys at once in a window of its own, where its page loads anew', async () => {
+    await renderFrame()
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const given = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    fireEvent.load(frame)
+    expect(given).not.toHaveBeenCalled() // in the app's window it waits until one goes to it
+    const own = document.body.appendChild(document.createElement('iframe'))
+    onTestFinished(() => own.remove())
+    own.contentDocument!.body.append(frame.closest('body > *')!) // as dockview moves it
+    fireEvent.load(frame)
+    expect(given).toHaveBeenCalledExactlyOnceWith(frame)
+  })
+
+  it('has them again when they come to its window with nothing chosen there', async () => {
+    const api = Object.assign(fakeApi('ext.github.prs'), { isActive: true })
+    await renderFrame(api)
+    const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+    const given = vi.spyOn(frameFocus, 'intoFrame').mockImplementation(() => {})
+    const own = document.body.appendChild(document.createElement('iframe'))
+    onTestFinished(() => own.remove())
+    const { document: there, setTimeout: after } = own.contentWindow! as Window & typeof globalThis
+    const toWindow = async () => {
+      given.mockClear()
+      own.contentWindow!.dispatchEvent(new Event('focus'))
+      expect(given).not.toHaveBeenCalled() // not while the window tells of it
+      await new Promise((done) => after(done, 5))
     }
-    tile.focus()
-    const h = await renderFrame()
-    expect(document.activeElement).toBe(tile)
-    const frame = await dress()
-    expect(document.activeElement).toBe(frame)
-    // Somebody pressed the tile, and then wrote in a field before the page was there.
-    tile.focus()
-    h.comeBack()
-    field.focus()
-    await dress()
-    expect(document.activeElement).toBe(field)
-    // In a panel beside another page the keys stay where they are.
-    shown.mockReturnValue(undefined)
-    tile.focus()
-    h.comeBack()
-    await dress()
-    expect(document.activeElement).toBe(tile)
+    const place = frame.closest('body > *')!
+    there.body.append(place)
+    fireEvent.load(frame)
+    await toWindow()
+    expect(given).toHaveBeenCalledExactlyOnceWith(frame)
+
+    // Something in the window was chosen: a tab, a key of its head.
+    const key = there.body.appendChild(there.createElement('button'))
+    key.focus()
+    await toWindow()
+    expect(given).not.toHaveBeenCalled()
+    key.remove()
+
+    // Another panel is in front of it there.
+    Object.assign(api, { isActive: false })
+    await toWindow()
+    expect(given).not.toHaveBeenCalled()
+
+    // The panel came back to the app's window.
+    Object.assign(api, { isActive: true })
+    document.body.append(place)
+    fireEvent.load(frame)
+    await toWindow()
+    expect(given).not.toHaveBeenCalled()
   })
 
   it('loads its page again when the extension’s files change', async () => {
@@ -149,7 +174,7 @@ describe('an extension’s frame', () => {
   })
 
   it('says what its page asks for and the app does not have, and tries again', async () => {
-    const h = await renderFrame(undefined, { [`HEAD ${window.location.origin}/ext/github/KEY/view/list.js`]: new Response(null, { status: 404 }) })
+    const h = await renderFrame(undefined, { 'HEAD /ext/github/KEY/view/list.js': new Response(null, { status: 404 }) })
     const frame = screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
     act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'here' }, source: frame.contentWindow })))
     act(() => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'lost', file: `${window.location.origin}/ext/github/KEY/view/list.js` }, source: frame.contentWindow })))
@@ -195,6 +220,71 @@ describe('an extension’s frame', () => {
     expect(posted).toHaveBeenCalledTimes(2)
     ;(posted.mock.calls[1] as unknown as [unknown, string, MessagePort[]])[2][0].close()
     transfer[0].close()
+  })
+})
+
+describe('an extension’s pages under a name of its own', () => {
+  const HOST = 'x-github-0123456789abcdef'
+  const NAMED = `http://${HOST}.localhost:3000/ext/github/KEY/`
+  const TRIAL = 'http://forge.localhost:3000/ext/~names'
+
+  // named shows a panel, a piece and the page in the background, once the app says that they may have names.
+  async function named(word: string, answer: unknown, browser = true) {
+    if (browser) {
+      Object.defineProperty(MessageEvent.prototype, 'userActivation', { value: null, configurable: true })
+      onTestFinished(() => void Reflect.deleteProperty(MessageEvent.prototype, 'userActivation'))
+    }
+    const { manifest } = extension()
+    const one = extension({ host: HOST, manifest: { ...manifest!, background: 'back.html', pieces: [{ id: 'state', slot: 'run.overview', kind: 'section', title: 'Pull request', page: 'piece.html' }] } })
+    syncPanels([one])
+    const api = fakeApi('ext.github.prs')
+    const ui = (
+      <>
+        <ExtensionPanel api={api} containerApi={dockOf(api)} params={{}} />
+        <Renewed>
+          <PieceFrame piece={piecesOf(one)[0]} context={{ project: '' }} face="a piece" />
+        </Renewed>
+        <BackgroundFrames />
+      </>
+    )
+    const h = await renderPanel(ui, { routes: { [`GET ${TRIAL}`]: answer } })
+    h.event('background-runner', { on: true })
+    const list = (names: string) => h.event('extensions', { dir: '/x', extensions: [one], names })
+    list(word)
+    return { list, asked: () => h.fetch.mock.calls.filter(([path]) => path === TRIAL).length }
+  }
+  const addresses = () => [...document.querySelectorAll('iframe')].map((frame) => frame.getAttribute('src'))
+
+  it('come from there once this window knows that it leads to the app, and wait until then', async () => {
+    let say = (_word: string) => {}
+    const answer = () => new Promise((resolve) => (say = (word) => resolve(new Response(word))))
+    const { list, asked } = await named('one', answer)
+    expect(addresses()).toEqual([])
+    say('one')
+    await waitFor(() => expect(addresses()).toEqual([`${NAMED}prs.html`, `${NAMED}piece.html`, `${NAMED}back.html`]))
+    list('one')
+    expect([asked(), addresses().length]).toEqual([1, 3])
+    // The app started again: another program may have the port by now.
+    list('two')
+    expect(addresses()).toEqual([])
+    say('one')
+    await waitFor(() => expect(addresses()).toHaveLength(3))
+    expect(addresses()[0]).toBe('/ext/github/KEY/prs.html')
+    expect(asked()).toBe(2)
+  })
+
+  it('come from the app’s own address where such a name leads nowhere, and are not kept waiting', async () => {
+    const lost = () => {
+      throw new TypeError('Failed to fetch')
+    }
+    await named('three', lost)
+    await waitFor(() => expect(addresses()).toEqual(['prs', 'piece', 'back'].map((page) => `/ext/github/KEY/${page}.html`)))
+  })
+
+  it('are not looked for in a browser that is not known to hold them apart', async () => {
+    const { asked } = await named('four', new Response('four'), false)
+    expect(addresses()).toHaveLength(3)
+    expect([asked(), addresses()[0]]).toEqual([0, '/ext/github/KEY/prs.html'])
   })
 })
 
@@ -278,6 +368,59 @@ describe('a page that does not start', () => {
     expect(screen.queryByRole('status')).toBeNull()
     expect(reports(h)).toHaveLength(10)
     expect(reports(h)[0]).toEqual({ key: 'user:github', method: 'script', kind: 'script', problem: 'main.js:3: Error: 0' })
+  })
+})
+
+describe('a page that does not answer any more', () => {
+  const frame = () => screen.getByTitle('Pull requests, GitHub') as HTMLIFrameElement
+  const say = (forge: string) => act(() => void window.dispatchEvent(new MessageEvent('message', { data: { forge }, source: frame().contentWindow })))
+  // The browser gives the pointer to the page in a frame. Here it comes to the frame itself, as when there is no page in it.
+  const crashed = () => {
+    fireEvent.mouseMove(frame())
+    act(() => void vi.advanceTimersByTime(3000))
+    fireEvent.mouseMove(frame())
+  }
+  const rendered = async () => {
+    const h = await renderFrame()
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    say('here')
+    return h
+  }
+
+  it('says so in its place, and a key there puts in a new frame', async () => {
+    const h = await rendered()
+    crashed()
+    expect(screen.getByRole('status')).toHaveTextContent('Pull requests stoppedIts page does not answer any more.')
+    expect(frame()).toHaveClass('invisible')
+    expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
+      { key: 'user:github', method: 'script', kind: 'script', problem: expect.stringMatching(/^prs\.html: it does not answer: /) },
+    ])
+    const was = frame()
+    fireEvent.click(screen.getByRole('button', { name: 'Load it again' }))
+    expect(screen.queryByTitle('Pull requests, GitHub')).toBeNull()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(frame()).not.toBe(was)
+    expect(frame().getAttribute('src')).toBe('/ext/github/KEY/prs.html')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('shows again when it answers after all', async () => {
+    await rendered()
+    crashed()
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    say('there')
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(frame()).not.toHaveClass('invisible')
+  })
+
+  it('is found when its files change and it does not come again', async () => {
+    const h = await rendered()
+    h.event('extensions', { dir: '/x', extensions: [extension({ hash: 'sha256:saved' })] })
+    act(() => void vi.advanceTimersByTime(9000))
+    expect(screen.queryByRole('status')).toBeNull()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(screen.getByRole('status')).toHaveTextContent('Pull requests stopped')
   })
 })
 
@@ -463,6 +606,34 @@ describe('the files events', () => {
       { folder: '~own', paths: ['made/a.png'] },
     ])
     port.close()
+  })
+})
+
+describe('a folder that a frame watches', () => {
+  it('is listened to for as long as the frame is there', async () => {
+    const filing = extension({ manifest: { ...extension().manifest!, permissions: { folders: ['design'] } } })
+    syncPanels([filing])
+    const h = await renderPanel(<ExtensionPanel api={fakeApi('ext.github.prs')} containerApi={undefined as never} params={{}} />, {
+      routes: {
+        '/api/projects': { projects: [{ id: 'p1', name: 'shop', root: '/src/shop', exists: true, runs: 0, live: 0 }] },
+        'POST /app/extensions/call': (body: { project: string; params: { folder: string } }) =>
+          body.params.folder === 'design' ? { result: { watching: true, topic: `extension-files/${body.project}` } } : { error: { kind: 'permission', message: 'not its folder' } },
+      },
+    })
+    h.event('extensions', { dir: '/x', extensions: [filing] })
+    const { call } = connect()
+    // The picked project is read before the frame asks.
+    await vi.waitFor(() => expect(h.fetch.mock.calls.some(([path]) => path === '/api/projects')).toBe(true))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const said = (type: string) => (h.ws.sent as { type: string; topics?: string[] }[]).filter((m) => m.type === type).flatMap((m) => m.topics ?? [])
+    expect((await call('files.watch', { folder: 'src' })).error?.data.kind).toBe('permission')
+    expect(said('subscribe')).not.toContain('extension-files//src/shop')
+    expect((await call('files.watch', { folder: 'design' })).result).toEqual({ watching: true })
+    expect(said('subscribe')).toContain('extension-files//src/shop')
+    h.comeBack() // another page and back: a new frame, which has not asked yet
+    await vi.waitFor(() => expect(said('unsubscribe')).toContain('extension-files//src/shop'))
   })
 })
 

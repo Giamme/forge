@@ -78,7 +78,7 @@ func Reference() string {
 		panic(err)
 	}
 	b.WriteString("\n### The bridge's methods\n\n")
-	b.WriteString("`forge.call(method, params)` in the kit, or the kit's helpers. \"After a click\" means the user's own click or key in the frame just before.\n\n")
+	b.WriteString("`forge.call(method, params)` in the kit, or the kit's helpers. \"After a click\" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet.\n\n")
 	b.WriteString("| Method | Permission | Answered by | What it does |\n|---|---|---|---|\n")
 	for _, m := range api.Methods {
 		perm := m.Permission
@@ -375,8 +375,11 @@ func cell(s string) string {
 }
 
 func quantity(name string, v int) string {
-	if name == "calls" {
+	switch name {
+	case "calls":
 		return fmt.Sprintf("%d calls at once per extension", v)
+	case "depth":
+		return fmt.Sprintf("parameters nest %d levels deep", v)
 	}
 	switch {
 	case v >= 1<<20 && v%(1<<20) == 0:

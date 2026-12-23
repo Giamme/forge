@@ -14,10 +14,13 @@ function start(sounds) {
     {
       tell: vi.fn(),
       fail: vi.fn(),
-      audio: () => {
-        const element = { currentTime: 0, playbackRate: 1, play: vi.fn(async () => void (element.runs = true)), pause: vi.fn(() => void (element.runs = false)) }
-        played.push(element)
-        return element
+      players: {
+        take: () => {
+          const element = { currentTime: 0, playbackRate: 1, play: vi.fn(async () => void (element.runs = true)), pause: vi.fn(() => void (element.runs = false)) }
+          played.push(element)
+          return element
+        },
+        give: vi.fn((element) => element.pause()),
       },
     },
   )
@@ -42,7 +45,7 @@ afterEach(() => {
 
 describe('the player', () => {
   it('plays each piece of a line, then the next line after the pause', async () => {
-    const { speaker, over } = start({ a: sound(2), b: sound(1) })
+    const { speaker, played, over } = start({ a: sound(2), b: sound(1) })
     speaker.play([line('a', 2), line('b')])
     await tick()
     expect(speaker).toMatchObject({ state: 'plays', place: { id: 'a', at: 0 } })
@@ -59,6 +62,7 @@ describe('the player', () => {
     await over()
     expect(speaker).toMatchObject({ state: 'still', now: null, place: null })
     expect(URL.revokeObjectURL).toHaveBeenCalledTimes(3)
+    expect(speaker.players.give.mock.calls).toEqual(played.map((element) => [element])) // for the next sound
   })
 
   it('waits for what is not there yet, and says which lines it wants', async () => {
@@ -142,10 +146,10 @@ describe('the player', () => {
     expect(speaker.state).toBe('still')
     expect(speaker.fail.mock.calls[0][0].message).toBe('no room')
     all.a = sound(1)
-    speaker.audio = () => ({ currentTime: 0, pause() {}, play: async () => { throw Object.assign(new Error('x'), { name: 'NotAllowedError' }) } })
+    speaker.players.take = () => ({ currentTime: 0, pause() {}, play: async () => { throw Object.assign(new Error('x'), { name: 'NotAllowedError' }) } })
     speaker.play([line('a')])
     await tick()
     expect(speaker.state).toBe('paused')
-    expect(speaker.fail.mock.calls[1][0].message).toContain('clicked in the app')
+    expect(speaker.fail.mock.calls[1][0].message).toContain('clicked in this page')
   })
 })

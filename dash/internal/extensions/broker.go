@@ -99,6 +99,8 @@ const (
 type CallError struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
+	// Off: the extension is not on, any more: the page that called goes a moment later, and hears nothing of this.
+	Off bool `json:"off,omitempty"`
 	// field and fix make a refusal a problem its author can act on: where in the manifest, if there,
 	// and what to do. They stay in the Problems list, not in the frame's answer.
 	field, fix string
@@ -226,7 +228,7 @@ func (m *Manager) liveLocked(key string) (Extension, bool) {
 func (m *Manager) Call(c Call) (Answer, *CallError) {
 	e, ok := m.Live(c.Key)
 	if !ok {
-		return Answer{}, callError(KindUnavailable, "the extension is not on")
+		return Answer{}, &CallError{Kind: KindUnavailable, Message: "the extension is not on", Off: true}
 	}
 	def, ok := Method(c.Method)
 	if !ok {
@@ -466,8 +468,13 @@ func dataName(e Extension) string {
 	if e.Source != SourceProject {
 		return e.ID
 	}
-	sum := sha256.Sum256([]byte(e.Key))
-	return e.ID + "." + hex.EncodeToString(sum[:8])
+	return e.ID + "." + keyMark(e.Key)
+}
+
+// keyMark is an extension's key in 16 characters that a folder and a host may have.
+func keyMark(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:8])
 }
 
 func storeKey(key string) bool {

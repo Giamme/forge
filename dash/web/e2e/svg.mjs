@@ -444,7 +444,8 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   if (!put || icons.length || !inTab || !vector || !allBack) fail(`an app's icons: made ${put}, wrong: ${icons.join(', ') || 'none'}, favicon.ico ${inTab}, favicon.svg ${vector}, taken back ${!!allBack}`)
   else step("a mark becomes an app's icons for the browser, iPhone and Android, each file of its size in its place, and one step takes them back")
 
-  // ---- Every page as axe reads it, dark and light. Nothing may move while it does.
+  // ---- Every page as axe reads it, dark and light. By now the AI is done, and the studio says so.
+  if (!(await until(() => frame.evaluate(() => window.studio.running === false), 30))) fail('SVG Studio still says that its AI is at work, half a minute after its last words')
   const theme = (await app('GET', '/app/prefs/theme')).body?.value
   const PAGES = {
     'the wall': () => window.studio.go('gallery'),
@@ -461,7 +462,6 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
     await frame.waitForFunction((mode) => document.documentElement.dataset.theme === mode, mode, { polling: 50 })
     for (const [name, open] of Object.entries(PAGES)) {
       await frame.evaluate(open)
-      await frame.waitForFunction(() => document.getAnimations().every((moving) => moving.playState !== 'running'), null, { polling: 50 })
       await drawn(frame)
       wrong.push(...(await serious(frame, axe)).map((found) => `${name}, ${mode}: ${found}`))
     }

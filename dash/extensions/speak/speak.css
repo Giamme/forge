@@ -95,7 +95,7 @@ h3 {
   border-radius: var(--fd-radius-small);
   background: none;
   color: var(--fd-ink-2);
-  font: 13px / 1 var(--fd-font-sans);
+  font: 13px / normal var(--fd-font-sans);
   text-align: left;
   cursor: pointer;
 }
@@ -339,7 +339,7 @@ speak-wave > .heard {
   align-items: center;
   gap: 10px;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
 }
 .sound > speak-wave {
@@ -449,7 +449,7 @@ speak-wave > .heard {
   border-radius: var(--fd-radius-small);
   background: none;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   cursor: pointer;
 }
 .who > b {
@@ -477,7 +477,7 @@ speak-wave > .heard {
   border-radius: var(--fd-radius-small);
   background: none;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
   cursor: grab;
   touch-action: none;
@@ -543,7 +543,7 @@ speak-wave > .heard {
   border-radius: var(--fd-radius-small);
   background: none;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -670,7 +670,7 @@ speak-wave > .heard {
 .player > .time {
   min-width: 34px;
   color: var(--fd-muted);
-  font: 12px / 1 var(--fd-font-sans);
+  font: 12px / normal var(--fd-font-sans);
   font-variant-numeric: tabular-nums;
 }
 .player > .now {
@@ -764,7 +764,7 @@ speak-wave > .heard {
   border-radius: var(--fd-radius-small);
   background: none;
   color: var(--fd-ink-2);
-  font: 13px / 1 var(--fd-font-sans);
+  font: 13px / normal var(--fd-font-sans);
   cursor: pointer;
 }
 .person:hover,
@@ -877,7 +877,7 @@ speak-wave > .heard {
   border: 0;
   background: none;
   color: var(--fd-ink);
-  font: 13px / 1 var(--fd-font-sans);
+  font: 13px / normal var(--fd-font-sans);
   cursor: pointer;
 }
 .says {

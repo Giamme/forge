@@ -81,11 +81,30 @@ export function scannedAgo(when: string | null | undefined, now = Date.now()): s
 
 let shared: ModelScan | null = null
 let asked = -Infinity // when it was last asked for, epoch ms
+let asking: Promise<void> | undefined // until the answer that is on its way is there
 const listeners = new Set<() => void>()
 
 function publish(scan: ModelScan) {
   shared = scan
   for (const listener of listeners) listener()
+}
+
+// ask has the shared answer be one that was asked for at since (epoch ms) or later. One question is on its way at a time,
+// whatever panels come and go: forge takes seconds on a slow computer, and each would hold one of the browser's few
+// connections as long.
+function ask(since: number): Promise<void> {
+  if (asking) return asked >= since ? asking : asking.catch(() => {}).then(() => ask(since))
+  asked = Date.now()
+  const mine: Promise<void> = api
+    .get<ModelScan>('/app/models')
+    .then((scan) => {
+      if (asking === mine) publish(scan)
+    })
+    .finally(() => {
+      if (asking === mine) asking = undefined
+    })
+  asking = mine
+  return mine
 }
 
 function subscribe(listener: () => void) {
@@ -131,28 +150,20 @@ export function useModels({ read = true }: { read?: boolean } = {}): ModelsState
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState<ScanWay | null>(null)
   const [failed, setFailed] = useState<string>()
-  const [round, setRound] = useState(0)
+  const [since, setSince] = useState(-Infinity) // what is on its way will do as it opens
   useEffect(() => {
     if (!read) return
     let current = true
-    asked = Date.now()
-    api.get<ModelScan>('/app/models').then(
-      (value) => {
-        if (current) {
-          setError(undefined)
-          publish(value)
-        }
-      },
+    ask(since).then(
+      () => current && setError(undefined),
       (e: unknown) => current && setError(e instanceof Error ? e.message : String(e)),
     )
     return () => {
       current = false
     }
-  }, [read, round])
+  }, [read, since])
   useLookAgain((since) => {
-    if (!read || asked >= since) return
-    asked = Date.now()
-    setRound((n) => n + 1)
+    if (read && asked < since) setSince(since)
   })
   const scanNow = useCallback(async (way: ScanWay = 'scan') => {
     setBusy(way)
@@ -171,7 +182,7 @@ export function useModels({ read = true }: { read?: boolean } = {}): ModelsState
       setBusy(null)
     }
   }, [])
-  const again = useCallback(() => setRound((n) => n + 1), [])
+  const again = useCallback(() => setSince(Date.now()), [])
   return { scan, error, busy, failed, scanNow, again }
 }
 
@@ -186,6 +197,7 @@ export function claimAutoScan(): boolean {
 // forgetSharedScan forgets the shared answer and the scan made by itself, between tests.
 export function forgetSharedScan() {
   shared = null
+  asking = undefined
   asked = -Infinity
   autoScanned = false
 }

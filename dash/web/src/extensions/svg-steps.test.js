@@ -50,6 +50,16 @@ describe('steps', () => {
     expect(other.undoes(touches('icons/b.svg')).title).toBe('Theirs')
   })
 
+  it('are those that read, whatever else the store has among them', async () => {
+    const { bridge, steps, text } = await start()
+    await steps.run({ title: 'Mine', by: 'you' }, (work) => work.write('icons/a.svg', A.replace('4', '5')))
+    await bridge.store.update({ key: 'steps', scope: 'project' }, ({ list }) => ({ list: [null, 5, {}, ...list] }))
+    await steps.load()
+    expect(steps.undoes().title).toBe('Mine')
+    await steps.undo()
+    expect(text('icons/a.svg')).toBe(A)
+  })
+
   it('are all kept when two pages write them at the same moment', async () => {
     const { bridge, steps, paths } = await start({})
     const other = await Steps.open(bridge)

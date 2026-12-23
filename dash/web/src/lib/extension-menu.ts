@@ -10,7 +10,7 @@ export interface MenuEntry {
   id: string
   title: string
   icon?: IconName
-  keys?: string // shown on the right, as the page writes it: Ctrl D
+  keys?: string // shown on the right: Ctrl D, which a Mac shows as ⌘D
   checked?: boolean // a tick, or its room
   disabled?: boolean
   danger?: boolean

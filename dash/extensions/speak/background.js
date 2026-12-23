@@ -2,6 +2,7 @@
 // scripts and with the same voices as the page, and says aloud what the person wants to hear while they look elsewhere.
 import { Desk } from './~kit/desk.js'
 import { forge } from './~kit/forge-kit.js'
+import { AppPlayers } from './~kit/sound.js'
 import { Bench } from './ai/bench.js'
 import { toolsOf } from './ai/tools.js'
 import { Crier } from './aloud/crier.js'
@@ -11,7 +12,7 @@ import { Engine } from './engine/engine.js'
 const REST = 60_000 // ms after which the voices leave the memory: the page has its own
 
 const engine = new Engine(forge, { rest: REST })
-const crier = new Crier(forge, engine)
+const crier = new Crier(forge, engine, { players: new AppPlayers(forge) })
 const desk = new Desk((call, project, before) => (before ?? new Bench(project, engine)).open(call))
 
 forge.tools.handle(toolsOf(desk, { forge, engine, crier }))

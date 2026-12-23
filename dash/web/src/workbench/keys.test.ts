@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, type Command } from './keys'
+import { chordFor, describe as describeChord, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, written, type Command } from './keys'
 
 function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement | null, mac = false) {
   const event = new KeyboardEvent('keydown', {
@@ -226,6 +226,12 @@ describe('describe', () => {
     expect(describeChord({ code: 'ArrowLeft', ctrl: true, alt: true, shift: true }, false)).toBe('Ctrl Alt Shift ←')
     expect(describeChord({ code: 'KeyM', alt: true, shift: true }, true)).toBe('⌥⇧M')
     expect(describeChord({ code: 'KeyK', ctrl: true }, true)).toBe('⌘K')
+  })
+
+  it('writes the keys of an extension’s menu in the same way', () => {
+    const all = ['Ctrl D', 'Ctrl Alt Shift V', 'Shift F10', 'Del', 'Ctrl Backspace', 'Page up']
+    expect(all.map((keys) => written(keys, false))).toEqual(all)
+    expect(all.map((keys) => written(keys, true))).toEqual(['⌘D', '⌘⌥⇧V', '⇧F10', '⌫', '⌘⌫', 'Page up'])
   })
 
   it('names each command the same way the table does', () => {

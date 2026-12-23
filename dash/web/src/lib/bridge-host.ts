@@ -8,6 +8,8 @@
 // The other way round, ask sends the frame a request of the app's (REQUESTS: a live tool's call, a
 // slot's marks), which the page's kit answers over the same port. What the frame calls while it answers
 // one, naming it (for), works in that request's scope: the project the AI works in.
+// @ts-expect-error -- plain JavaScript, the kit's own: a page asks the same before it sends
+import { unfit as unfitFor } from '../../../internal/extensions/kit/fit.js'
 import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 
@@ -22,7 +24,7 @@ export class BridgeError extends Error {
 export interface BrokerAnswer {
   page?: boolean
   result?: unknown
-  error?: { kind: ErrorKind; message: string }
+  error?: { kind: ErrorKind; message: string; off?: boolean } // off: the extension is not on any more
 }
 
 // CallScope is the request of the app's a call is made to answer: its project, which need not be the
@@ -53,13 +55,16 @@ export interface HostOptions {
   report: (method: string, kind: ErrorKind | 'script', problem: string) => void
   methods: PageMethods
   // activated: the user clicked or typed in the frame just now (the browser's user activation, and the
-  // focus in the frame).
-  activated: () => boolean
+  // focus in the frame); 'soon' while that is not known yet.
+  activated: () => boolean | 'soon'
   timeout?: number // ms; a call not answered by then ends with timeout
   heard?: () => void // the frame's page said its first word over the port, so it has read its hello
 }
 
 const encoder = new TextEncoder()
+
+// unfit is why a value a page sent is not to be written as JSON, kept or handed on; '' when it is fit for that.
+const unfit = (value: unknown) => (unfitFor as (value: unknown, limits: typeof LIMITS) => 'large' | 'deep' | '')(value, LIMITS)
 
 // sizeOf is a message's size in bytes, as JSON; Infinity when it does not turn into JSON.
 export function sizeOf(value: unknown): number {
@@ -87,6 +92,7 @@ const CARRY = new Map([
   ['ui.save', 'data'],
   ['local.fetch', 'body'],
   ['local.stream', 'body'],
+  ['sound.play', 'data'],
 ])
 
 // carriedBy is the parameter of a call that holds bytes, if one does.
@@ -166,8 +172,9 @@ export class BridgeHost {
     for (const waiting of [...this.asked.values()]) waiting.reject(new BridgeError('unavailable', 'the page went away'))
     for (const controller of this.calls.values()) controller.abort()
     this.calls.clear()
-    for (const undo of this.kept.values()) undo()
+    const kept = [...this.kept.values()]
     this.kept.clear()
+    for (const undo of kept) undo()
     this.port.onmessage = null
     this.port.close()
   }
@@ -224,7 +231,13 @@ export class BridgeHost {
       return
     }
     const carried = carriedBy(method, params as Params)
-    if (sizeOf(carried ? { ...message, params: { ...params, [carried]: null } } : message) > LIMITS.message) {
+    const told = carried ? { ...params, [carried]: null } : params
+    const why = unfit(told)
+    if (why === 'deep') {
+      this.refuse(id, method, 'invalid', `the parameters of a ${method.slice(0, 64)} call nest over ${LIMITS.depth} levels deep`)
+      return
+    }
+    if (why || sizeOf({ id, method, params: told }) > LIMITS.message) {
       this.refuse(id, method, 'too_large', `a ${method.slice(0, 64)} call over 1 MB`)
       return
     }
@@ -271,7 +284,9 @@ export class BridgeHost {
     const asked = this.asked.get(id)
     if (!asked) return
     if (!('error' in message)) {
-      asked.resolve(message.result)
+      const why = unfit(message.result)
+      if (why) asked.reject(new BridgeError('invalid', why === 'deep' ? `the page's answer nests over ${LIMITS.depth} levels deep` : "the page's answer holds too much"))
+      else asked.resolve(message.result)
       return
     }
     const error = (message.error && typeof message.error === 'object' ? message.error : {}) as { message?: unknown; data?: { kind?: unknown } }
@@ -291,6 +306,9 @@ export class BridgeHost {
       const carried = carriedBy(method, params)
       const told = carried ? { ...params, [carried]: undefined } : params
       const answer = await this.options.broker(method, told, signal, scope)
+      // It was turned off meanwhile, and its page goes with it: an answer would only be an error in that. Should the
+      // page stay, the call ends with its time.
+      if (answer.error?.off) return new Promise<never>(() => {})
       if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? answer.error.kind : 'unavailable', answer.error.message)
       if (!answer.page) return answer.result
     }
@@ -300,8 +318,9 @@ export class BridgeHost {
       scope,
       emit: (event, data) => this.emit(event, data),
       keep: (name, undo) => {
-        this.kept.get(name)?.()
+        const last = this.kept.get(name)
         this.kept.delete(name)
+        last?.()
         if (undo) {
           if (this.closed) undo()
           else this.kept.set(name, undo)
@@ -314,13 +333,14 @@ export class BridgeHost {
 
 // A frame of another process (an extension's, with its opaque origin) tells the page of its click
 // through the browser, and that can reach the page a moment after the frame's own message about it:
-// activatedSoon looks again for a short while before it says no.
+// activatedSoon looks again for a short while before it says no, and for as long as that only shows soon.
 export const ACTIVATION_GRACE = 250
 
-async function activatedSoon(activated: () => boolean): Promise<boolean> {
+async function activatedSoon(activated: () => boolean | 'soon'): Promise<boolean> {
   for (let waited = 0; ; waited += 25) {
-    if (activated()) return true
-    if (waited >= ACTIVATION_GRACE) return false
+    const now = activated()
+    if (now === true) return true
+    if (!now && waited >= ACTIVATION_GRACE) return false
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
 }

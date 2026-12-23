@@ -1,8 +1,9 @@
 // What an extension adds besides its panels (#366): palette commands with keys it may take, layouts in
 // the layout bank, and one hidden background page, all only while it is on.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { App } from '@/App'
+import { toast } from '@/components/ui/toast'
 import { commandsOf, parseChord, problemsOf, syncContributions } from '@/lib/extension-contributions'
 import { syncPanels, type Extension } from '@/lib/extensions'
 import { faceOf } from '@/lib/panel-face'
@@ -10,8 +11,11 @@ import { PrefsStore } from '@/lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
 import { BackgroundFrames, ProbeFrames } from './BackgroundFrames'
+import { runExtensionCommand, worksIn } from './extension-commands'
+import { contextOf } from './extension-frames'
 import { registry } from './registry'
 import { PANELS_VERSION } from './saved-layouts'
+import type { WorkbenchStore } from './store'
 
 afterEach(() => {
   cleanup()
@@ -99,6 +103,20 @@ describe('an extension’s palette commands', () => {
     expect(second.commands.map((c) => [c.id, c.keys])).toEqual([['ext:ci:jobs', undefined]])
     expect(second.problems).toEqual([{ command: 'Jobs', keys: 'Shift+Alt+G', problem: 'Alt Shift G is GitHub’s already' }])
     expect(commandsOf(extension({ state: 'off', frame: undefined }), new Map()).commands).toEqual([])
+  })
+
+  it('tell the page what to begin, and wait for a project where they need one', () => {
+    const manifest = { commands: [{ id: 'new', title: 'New board', open: 'prs', context: { new: true }, needs: 'project' as const }] }
+    const [command] = commandsOf(extension({}, manifest), new Map()).commands
+    const store = { openPanel: vi.fn() } as unknown as WorkbenchStore
+    const add = vi.spyOn(toast, 'add')
+    expect([worksIn(command, ''), worksIn(command, '/work/shop')]).toEqual([false, true])
+    runExtensionCommand(store, command, { ask: vi.fn(), project: '' }) // its key, with no project
+    expect(store.openPanel).not.toHaveBeenCalled()
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'New board: pick a project first' }))
+    runExtensionCommand(store, command, { ask: vi.fn(), project: '/work/shop' })
+    expect(store.openPanel).toHaveBeenCalledWith('ext.github.prs')
+    expect(contextOf('user:github', 'prs')).toEqual({ context: { new: true }, from: 'command' })
   })
 
   it('have the icon of the panel they open, or else the extension’s', () => {
@@ -258,6 +276,45 @@ describe('an extension’s background page', () => {
     expect(h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => JSON.parse(String(init?.body)) as unknown)).toEqual([
       { key: 'user:github', method: 'due.html', kind: 'stopped', problem: 'due.js:1: a mistake' },
     ])
+  })
+
+  it('comes back by itself when it does not answer, three times in an hour, and never while it is being written', async () => {
+    const h = await renderPanel(<BackgroundFrames />, { routes: { 'POST /app/extensions/report': {} } })
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const told = () => h.fetch.mock.calls.filter(([path]) => path === '/app/extensions/report').map(([, init]) => (JSON.parse(String(init?.body)) as { problem: string }).problem)
+    const passes = (seconds: number) => act(() => void vi.advanceTimersByTime(seconds * 1000))
+    const frame = () => screen.queryByTitle('GitHub, background')
+    h.event('background-runner', { on: true })
+    h.event('extensions', { dir: '/x', extensions: [extension({}, { background: 'watch.html' })] })
+    for (let n = 1; n <= 3; n++) {
+      const was = frame()
+      passes(129)
+      expect(frame()).toBe(was)
+      passes(1)
+      expect(frame()).toBeNull()
+      passes(1)
+      expect(frame()).toBeInstanceOf(HTMLIFrameElement)
+      expect(told()).toHaveLength(n)
+      expect(told()[n - 1]).toMatch(/^watch\.html: it does not answer: .*It was loaded again$/)
+    }
+    const last = frame()
+    passes(600)
+    expect(frame()).toBe(last)
+    expect(told()).toHaveLength(4)
+    expect(told()[3]).not.toMatch(/loaded again/)
+    // An hour after the first time it may again.
+    h.event('extensions', { dir: '/x', extensions: [] })
+    passes(3600)
+    h.event('extensions', { dir: '/x', extensions: [extension({ source: 'dev' }, { background: 'watch.html' })] })
+    const written = frame()
+    passes(600)
+    expect(frame()).toBe(written)
+    h.event('extensions', { dir: '/x', extensions: [extension({}, { background: 'watch.html' })] })
+    h.event('background-runner', { on: false })
+    h.event('background-runner', { on: true })
+    passes(130)
+    expect(frame()).toBeNull()
   })
 
   it('stops in a page that is no longer the runner', async () => {

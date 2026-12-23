@@ -185,7 +185,6 @@ func (l *toolLab) post(path string, body any, into any) int {
 // page is a page of the app with its user, who answers each question of an AI with the next of answers (true: Run,
 // false: Cancel); it runs the background pages too.
 type page struct {
-	conn  *websocket.Conn
 	asked chan server.ToolAsk
 	// live answers a live tool's call, as the extension's background page would.
 	live atomic.Pointer[func(server.ToolCall) map[string]any]
@@ -212,9 +211,16 @@ func (l *toolLab) connect(topics ...string) *websocket.Conn {
 func (l *toolLab) openPage(answers ...bool) *page {
 	l.t.Helper()
 	conn := l.connect("background-runner", server.ToolAskTopic, server.ToolCallTopic)
-	p := &page{conn: conn, asked: make(chan server.ToolAsk, 8)}
-	runner := make(chan struct{})
+	p := &page{asked: make(chan server.ToolAsk, 8)}
+	runner, gone := make(chan struct{}), make(chan struct{})
+	// The page goes before the app does, once it is done with what it was in the middle of: the AI has an answer
+	// before the page hears that it arrived.
+	l.t.Cleanup(func() {
+		_ = conn.CloseNow()
+		<-gone
+	})
 	go func() {
+		defer close(gone)
 		var once sync.Once
 		next, seen := 0, map[string]bool{}
 		for {
@@ -461,7 +467,6 @@ func TestAHarnessCallsAnExtensionsToolsUnderItsRules(t *testing.T) {
 	if code, _, errOut := runCLI("ext", "call", "tagger__tag", "name=-x", "--project", l.project); code != exitRefused || errOut == "" {
 		t.Fatalf("ext call off the pattern: %d %q", code, errOut)
 	}
-	_ = p.conn.CloseNow()
 }
 
 // Every window has the question, one opened meanwhile too. The first answer counts, and takes it from the others.
@@ -590,6 +595,22 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 		t.Fatalf("the page's refusal: %+v", r)
 	}
 	<-calls
+	// An answer that is none is told at once: the AI does not wait until the tool's time is over.
+	odd := func(call server.ToolCall) map[string]any {
+		calls <- call
+		return map[string]any{"content": []any{map[string]any{"type": "text", "text": map[string]any{}}}}
+	}
+	p.live.Store(&odd)
+	if r := h.call("drawer__look", nil); !r.IsError || !strings.Contains(r.Content[0].Text, "texts and pictures only") {
+		t.Fatalf("an answer that is none: %+v", r)
+	}
+	<-calls
+	p.live.Store(&answer)
+	// One that is too large to take says so, for the page to tell the AI.
+	huge := map[string]any{"id": "x", "content": []any{map[string]any{"type": "text", "text": strings.Repeat("x", 23<<20)}}}
+	if status := l.post("/app/extensions/tool/result", huge, nil); status != http.StatusRequestEntityTooLarge {
+		t.Fatalf("an answer of 23 MB: %d", status)
+	}
 	// The input is held to the schema before the page hears of it.
 	for _, input := range []map[string]any{{}, {"shape": 3}, {"shape": "circle", "colour": "red"}} {
 		if r := h.call("drawer__draw", input); !r.IsError {
@@ -636,7 +657,6 @@ func TestAHarnessUsesALiveToolOfThePage(t *testing.T) {
 		t.Fatalf("the user was asked: %+v", ask)
 	default:
 	}
-	_ = p.conn.CloseNow()
 }
 
 // withStdin gives the program text as its standard input.

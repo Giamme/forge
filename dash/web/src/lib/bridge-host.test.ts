@@ -13,6 +13,7 @@ interface Reply {
 
 const hosts: BridgeHost[] = []
 afterEach(() => {
+  vi.useRealTimers()
   for (const h of hosts.splice(0)) h.close()
 })
 
@@ -64,6 +65,23 @@ describe('the bridge host', () => {
     expect(refused.error).toEqual({ code: -32003, message: 'runs.list needs the permission runs', data: { kind: 'permission' } })
     expect((await t.answer(2)).result).toEqual({ found: false })
     expect((await t.answer(3)).result).toEqual({ found: false })
+  })
+
+  // Seen in the browser pass: "ForgeError: the extension is not on", an error in a page that goes away just then.
+  it('leaves a call unanswered once the extension was turned off, and its page goes', async () => {
+    vi.useFakeTimers()
+    const t = setup({
+      broker: vi.fn(async (method: string): Promise<BrokerAnswer> =>
+        method === 'runs.list' ? { error: { kind: 'unavailable', message: 'the extension is not on', off: true } } : { result: { found: false } },
+      ),
+    })
+    t.call(1, 'runs.list')
+    t.call(2, 'store.get', { key: 'a' })
+    await t.answer(2)
+    expect(t.replies.map((reply) => reply.id)).toEqual([2])
+    // A page that stays all the same is not kept waiting for ever.
+    vi.advanceTimersByTime(30_000)
+    expect((await t.answer(1)).error?.data.kind).toBe('timeout')
   })
 
   it('runs a page method the broker allowed, and says so of one still to come', async () => {
@@ -130,6 +148,34 @@ describe('the bridge host', () => {
     t.call(1, 'ui.toast', { title: 'x'.repeat(1 << 20) })
     expect((await t.answer(1)).error?.data.kind).toBe('too_large')
     expect(t.report).toHaveBeenCalledWith('ui.toast', 'too_large', expect.any(String))
+  })
+
+  it('refuses parameters that nest too deep to be kept', async () => {
+    const nested = (levels: number) => Array.from({ length: levels }).reduce((inner) => [inner], 'x')
+    const set = vi.fn()
+    const t = setup({}, { 'state.set': set })
+    t.call(1, 'state.set', { state: nested(200) })
+    expect((await t.answer(1)).error?.data.kind).toBe('invalid')
+    expect(t.report).toHaveBeenCalledWith('state.set', 'invalid', 'the parameters of a state.set call nest over 200 levels deep')
+    expect(set).not.toHaveBeenCalled()
+    t.call(2, 'state.set', { state: nested(199) })
+    expect((await t.answer(2)).error).toBeUndefined()
+  })
+
+  it('refuses what is small to send and has no end as JSON, in a call and in an answer', async () => {
+    let twice: unknown = 'x'
+    for (let i = 0; i < 60; i++) twice = [twice, twice]
+    const set = vi.fn()
+    const t = setup({}, { 'state.set': set })
+    t.call(1, 'state.set', { state: twice })
+    expect((await t.answer(1)).error?.data.kind).toBe('too_large')
+    expect(set).not.toHaveBeenCalled()
+    t.send({ jsonrpc: '2.0', id: 2, method: 'state.set', params: {}, more: twice }) // what nobody asked for is not looked at
+    expect((await t.answer(2)).error).toBeUndefined()
+    const asked = t.host.ask('piece.state', {})
+    await vi.waitFor(() => expect(t.replies.some((r) => r.method === 'piece.state')).toBe(true))
+    t.send({ jsonrpc: '2.0', id: t.replies.find((r) => r.method === 'piece.state')!.id, result: { states: twice } })
+    await expect(asked).rejects.toMatchObject({ kind: 'invalid' })
   })
 
   it('hands over whatever the app answers and tells, as large as its source allows', async () => {

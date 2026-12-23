@@ -275,7 +275,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   await frame.getByRole('button', { name: /^Refresh/ }).click()
   const out = await shown(frame.locator('#strip'), /gh is not signed in\. What you see was read/)
   await picture('signed-out')
-  await frame.getByRole('button', { name: 'Sign in in a terminal' }).click()
+  await pressOn(page, frame.getByRole('button', { name: 'Sign in in a terminal' })) // which leaves this page
   const terminal = await until(async () => ((await app('GET', '/app/terminals')).body?.sessions ?? []).find((one) => one.title.startsWith('Sign in to GitHub')))
   if (terminal) await app('DELETE', `/app/terminals/${terminal.id}`)
   // Another project, whose folder is gone; then the shop as one that is not on GitHub.

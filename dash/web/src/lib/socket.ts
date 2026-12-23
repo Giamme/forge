@@ -24,7 +24,8 @@ const LINGER = 1000
 
 export class Socket {
   state: SocketState = 'closed'
-  hello: unknown = null
+  hello: unknown = null // the app's first word on this connection: its version and build
+  came: unknown = null // the same on the page's first connection: the app that the page came from
 
   private readonly url: string
   private readonly open: (url: string) => WebSocket
@@ -162,6 +163,7 @@ export class Socket {
       }
       if (message.type === 'hello') {
         this.hello = message.data ?? null
+        this.came ??= this.hello
         this.notify()
       } else if (message.type === 'event' && message.topic) {
         const handlers = this.topics.get(message.topic)

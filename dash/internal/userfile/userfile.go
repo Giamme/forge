@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/Giamme/forge/dash/internal/paths"
@@ -36,22 +35,10 @@ type UnreadError struct {
 }
 
 func (e *UnreadError) Error() string {
-	return fmt.Sprintf("%s (%s) cannot be read: %s; nothing is saved, so that what is in it is not lost", e.Name, e.Path, reason(e.Err))
+	return fmt.Sprintf("%s (%s) cannot be read: %s; nothing is saved, so that what is in it is not lost", e.Name, e.Path, paths.Reason(e.Err))
 }
 
 func (e *UnreadError) Unwrap() error { return e.Err }
-
-// reason is an error without the call and the path that a sentence names already.
-func reason(err error) string {
-	var at *fs.PathError
-	var link *os.LinkError
-	if errors.As(err, &at) {
-		err = at.Err
-	} else if errors.As(err, &link) {
-		err = link.Err
-	}
-	return strings.TrimSuffix(err.Error(), ".") // Windows ends its own with one
-}
 
 // Read is the file's text, nil when there is no file. The byte order mark that some editors put before a
 // text is left out. The error, an UnreadError, is for a file that is there and cannot be read.
@@ -121,7 +108,7 @@ func (f *File) Replace(data []byte) error {
 // because says an error by its reason alone.
 type because struct{ err error }
 
-func (b *because) Error() string { return reason(b.err) }
+func (b *because) Error() string { return paths.Reason(b.err) }
 func (b *because) Unwrap() error { return b.err }
 
 func (f *File) replace(data []byte) error {
