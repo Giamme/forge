@@ -57,7 +57,7 @@ export function groupPicked(studio) {
 export function ungroupPicked(studio) {
   const draft = studio.doc.draft()
   const keys = ungroup(draft, studio.nodes.filter((node) => kindOf(node) === 'g').map((node) => node.key))
-  if (draft.drawing.text === studio.doc.text) return studio.say('It stays a group', 'What it holds would look otherwise without it.', 'hollow-amber')
+  if (draft.drawing.text === studio.doc.text) return studio.say('It stays a group', 'What it holds would look different without it.', 'hollow-amber')
   return studio.commit(draft, `Ungroup ${studio.called()}`, { pick: keys })
 }
 
@@ -79,7 +79,7 @@ const joined = (way) => (studio) => {
   const draft = studio.doc.draft()
   const key = combine(draft, studio.picked, way)
   studio.commit(draft, `${JOINS[way]} ${studio.called()}`, { pick: key ? [key] : [] })
-  if (!key) studio.say('Nothing of them was left', 'The shapes have no part in common.', 'hollow-amber')
+  if (!key) studio.say('Nothing was left of them', 'The shapes have no part in common.', 'hollow-amber')
 }
 
 // separate makes a shape of each part of a path that stands apart; a hole stays with what it is cut from.
@@ -109,7 +109,7 @@ function fewer(studio) {
     ;[before, after] = [before + had.length, after + d.length]
     draft.do((change, drawing) => change.set(drawing.get(node.key), 'd', d))
   }
-  if (!before) return studio.say('It has no point too many')
+  if (!before) return studio.say('Nothing to simplify', 'It has no more points than it needs.')
   studio.commit(draft, `Simplify ${studio.called()}`)
   return studio.say('Simplified', `Its path is ${Math.round((1 - after / before) * 100)} % shorter.`)
 }

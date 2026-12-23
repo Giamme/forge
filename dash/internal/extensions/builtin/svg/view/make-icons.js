@@ -143,7 +143,7 @@ export class FromIcons {
     const draw = () => studio.draw()
     const say = (name) => ({ detail }) => this.set({ [name]: detail.value })
     return html`<section class="fd-section">
-        <h3>How they look<span class="fd-spacer"></span>${Object.keys(own).length ? html`<button type="button" class="more" @click=${() => ((this.own = {}), draw())}>${set ? 'As those there' : 'As at first'}</button>` : nothing}</h3>
+        <h3>How they look<span class="fd-spacer"></span>${Object.keys(own).length ? html`<button type="button" class="more" @click=${() => ((this.own = {}), draw())}>${set ? 'As the others there' : 'Reset'}</button>` : nothing}</h3>
         <div class="rows-of">
           <div class="fd-props">
             <fd-number label="Size" tip="How large they are" unit="px" min="8" max="512" digits="0" .value=${live(style.width)} @change=${({ detail }) => this.set({ width: detail.value, height: detail.value })}></fd-number>

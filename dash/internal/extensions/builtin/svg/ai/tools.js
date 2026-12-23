@@ -410,7 +410,7 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const WORDS = { join: 'Join', cut: 'Cut', overlap: 'Keep the overlap of', exclude: 'Exclude', split: 'Take apart', path: 'Make paths of' }
         const done = await bench.change(entry, title ?? `${WORDS[how]} ${elements.length === 1 ? 'a shape' : `${elements.length} shapes`}`, (draft) => shape(bench, draft, { elements, how }))
         if (!done) return 'Nothing changed: it was so already.'
-        return tell(bench, done, { look, head: done.keys.length ? '' : 'Nothing of them was left: the shapes have no part in common.' })
+        return tell(bench, done, { look, head: done.keys.length ? '' : 'Nothing was left of them: the shapes have no part in common.' })
       })
     },
 

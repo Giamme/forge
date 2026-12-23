@@ -349,7 +349,7 @@ export function checkBoard(board) {
   if (start && !board.frame(start)) say('The prototype starts nowhere', `start says ${start}, which is no frame of the board.`)
   for (const { name, file, page } of componentsOf(board)) {
     if (shownOn(page).length > 1) say('A component of two things', `${file} holds more than one element: only the first is the component.`)
-    if (isApart(board, file)) say(`The copies of ${name} look otherwise`, `${file} dresses it in a <style> of its own, which no copy reads. It belongs in components.css.`, { grave: true, mend: { title: 'Move it there', work: (draft) => settle(draft, file) } })
+    if (isApart(board, file)) say(`The copies of ${name} look different`, `${file} dresses it in a <style> of its own, which no copy reads. It belongs in components.css.`, { grave: true, mend: { title: 'Move it there', work: (draft) => settle(draft, file) } })
   }
   return found
 }

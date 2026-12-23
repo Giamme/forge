@@ -42,7 +42,7 @@ export function waysSay(ways) {
   for (const { how, n, ref } of ways) last.set(`${ref} ${how in WAYS && !/^(stack|wrap|closer)$/.test(how) ? how : 'row'}`, { ref, name: WAYS[how] ?? `in ${n} columns` })
   const said = Map.groupBy(last.values(), ({ name }) => name)
   const some = (refs) => (refs.length > 12 ? `${refs.slice(0, 12).join(', ')} and ${refs.length - 12} more` : list(refs))
-  return said.size ? `What had too little room there gave way, at its width alone: ${[...said].map(([name, those]) => `${some(those.map(({ ref }) => ref))} ${name}`).join('; ')}. Look at it, and change there what should be otherwise.` : ''
+  return said.size ? `What had too little room there gave way, at its width alone: ${[...said].map(([name, those]) => `${some(those.map(({ ref }) => ref))} ${name}`).join('; ')}. Look at it, and change there what should be different.` : ''
 }
 
 // widthsSay says of a change where it holds, and what another width keeps. styled are the styles it gave, {keys, names}, reach is
