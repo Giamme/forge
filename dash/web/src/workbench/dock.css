@@ -141,6 +141,17 @@
   outline-offset: -2px;
 }
 
+/* What follows the pointer as a tab is dragged is a small tile, to read over whatever lies under it: dockview copies the
+   tab with its colours, and dark letters without a ground went over a dark terminal. */
+.dv-tab-ghost-drag {
+  background: var(--fd-module) !important;
+  border-radius: var(--fd-radius-key) !important;
+}
+.dv-tab-ghost-drag::after {
+  outline: 1px solid var(--fd-rule-2) !important;
+  border-radius: inherit;
+}
+
 /* What is drawn over its group (an extension's frame, below) keeps to the round corners of its sheet. */
 .dockview-theme-forge .dv-render-overlay > * {
   border-radius: calc(var(--fd-radius-panel) - 1px);

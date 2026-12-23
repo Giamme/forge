@@ -79,7 +79,7 @@ import { describeChange, UNDO_DEPTH, type ChangeKind } from './undo-steps'
 import { BAR_LABELS_KEY, BAR_VIEWS_KEY, barViewsOf, MAX_BAR_VIEWS, newViewId, type BarView } from './bar-views'
 import { BLANK, TEMPLATE_BY_ID, templateMark, templateOf } from './templates'
 import { draggedTab, endTabDrag, isTabDrag } from './tab-drag'
-import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, leaveGroup, takesFocus } from './panel-focus'
+import { focusEmptyGroup, focusEmptyView, focusGroup, focusPanel, focusSidebar, inSidebar, keepFocus, keysFree, leaveGroup, takesFocus } from './panel-focus'
 import { didNotStart, terminalFor } from './terminal-for'
 import {
   draggedSession,
@@ -161,6 +161,7 @@ export interface StartOptions {
   beside?: string
   prefer?: 'right' | 'below'
   replace?: string // the tile whose place it takes
+  quiet?: boolean // it takes the tile's place, and no keys
 }
 const TILES_PLACED = 20 // the closed tiles whose places a page keeps: the last ones
 
@@ -1850,7 +1851,10 @@ export class WorkbenchStore {
     if (!(key in all)) return
     delete all[key]
     void this.prefs.set(LOCKED, all)
-    if (key === this.key) this.applyLock()
+    if (key === this.key) {
+      this.applyLock()
+      this.catchUp()
+    }
     this.changed()
   }
 
@@ -2095,9 +2099,9 @@ export class WorkbenchStore {
 
   // startTile starts a terminal and shows it as a tile of this page: as openTile does, or in a tile's
   // place (Start again). When the user went elsewhere while it started, it waits for this page. It answers the tile.
-  async startTile(launch: TerminalLaunch, { size, replace, ...place }: StartOptions = {}, page = this.key): Promise<string> {
+  async startTile(launch: TerminalLaunch, { size, replace, quiet, ...place }: StartOptions = {}, page = this.key): Promise<string> {
     const info = await startTerminal(launch, size ?? this.sizeOfNew(place))
-    const open = () => void (replace ? this.replaceTile(replace, info, launch) : this.openTile(info, { ...place, launch }))
+    const open = () => void (replace ? this.replaceTile(replace, info, launch, quiet) : this.openTile(info, { ...place, launch }))
     if (this.key === page) {
       noteOpened(info)
       open()
@@ -2113,24 +2117,23 @@ export class WorkbenchStore {
   }
 
   // startAllAgain starts the terminals of these tiles again, each in its tile's place: they were lost together, as the
-  // app was closed. The tabs in front stay in front, and the tile named has the keys.
+  // app was closed. The tabs in front stay in front. The tile named has the keys once it has started, unless the person
+  // went to type somewhere else; no other one takes them.
   async startAllAgain(tiles: readonly Tile[], keys: string) {
     const page = this.key
-    const fronts = (this.api?.groups ?? []).map((group) => group.activePanel?.id ?? '')
-    const started = new Map<string, string>()
+    const free = keysFree()
     const failures: unknown[] = []
     // One after another, so that they are numbered as they stand.
     for (const { panel, launch } of tiles) {
       if (!launch) continue
-      await this.startTile(launch, { replace: panel }, page).then(
-        (id) => started.set(panel, id),
+      await this.startTile(launch, { replace: panel, quiet: true }, page).then(
+        (id) => {
+          if (panel === keys && this.key === page && free()) this.focusTile(id)
+        },
         (error: unknown) => failures.push(error),
       )
     }
     if (failures.length) didNotStart(failures[0])
-    if (this.key !== page) return
-    for (const front of [...fronts, keys]) this.api?.getPanel(started.get(front) ?? '')?.api.setActive()
-    this.focusActiveTab()
   }
 
   // sizeOfNew is the size, in characters, of the terminal of a tile that is about to open.
@@ -2166,20 +2169,31 @@ export class WorkbenchStore {
     return (roomiest(groups, focused) ?? focused)?.activePanel ?? undefined
   }
 
-  // replaceTile puts a new terminal in a tile's place, and takes the old tile out.
-  replaceTile(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
-    return this.quietly(() => this.replaceTileNow(panel, info, launch))
+  // replaceTile puts a new terminal in a tile's place, and takes the old tile out. It has the keys then, unless it is
+  // quiet.
+  replaceTile(panel: string, info: TerminalInfo, launch?: TerminalLaunch, quiet = false): string {
+    return this.quietly(() => this.replaceTileNow(panel, info, launch, quiet))
   }
 
-  private replaceTileNow(panel: string, info: TerminalInfo, launch?: TerminalLaunch): string {
+  private replaceTileNow(panel: string, info: TerminalInfo, launch: TerminalLaunch | undefined, quiet: boolean): string {
     const api = this.api
     const old = api?.getPanel(panel)
-    if (!api || !old) return this.openTile(info, { launch })
-    const index = old.group.panels.indexOf(old)
-    const id = this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launch ?? launchOf(info) }, beside: panel, direction: 'within' })
+    if (!api || !old) return this.openTile(info, { launch, focus: !quiet })
+    const { group } = old
+    const index = group.panels.indexOf(old)
+    const front = group.activePanel === old
+    this.inactive = quiet
+    let id: string
+    try {
+      id = this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launch ?? launchOf(info) }, beside: panel, direction: 'within' })
+    } finally {
+      this.inactive = false
+    }
     const added = api.getPanel(id)
-    if (added && added.group.id === old.group.id) added.api.moveTo({ group: old.group, position: 'center', index })
+    if (added && added.group.id === group.id) added.api.moveTo({ group, position: 'center', index, skipSetActive: quiet })
+    if (quiet && front && added) group.model.openPanel(added, { skipSetGroupActive: true })
     this.removeQuietly(panel)
+    if (quiet) return id
     added?.api.setActive()
     focusPanel(id)
     return id
@@ -2959,9 +2973,48 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  // lockRefuses: the command would open, move or close something in a page that is locked.
+  private lockRefuses(command: Command): boolean {
+    if (!this.locked()) return false
+    const panel = this.api?.activePanel
+    switch (command.kind) {
+      case 'terminal':
+        return this.resolved?.page.tiles === true
+      case 'split':
+        return !!panel && isTile(panel.id)
+      case 'move':
+      case 'float':
+      case 'popout':
+      case 'close':
+        return !!panel
+      default:
+        return false
+    }
+  }
+
+  // sayLocked answers a command that a locked page refuses, with the way out.
+  private sayLocked() {
+    const page = this.key
+    toast.add({
+      id: 'page-locked',
+      title: 'This page is locked',
+      description: 'Nothing opens, moves or closes in it.',
+      data: { lamp: 'off' },
+      actionProps: {
+        children: 'Unlock',
+        onClick: () => {
+          toast.close('page-locked')
+          this.unlock(page)
+          this.keepKeys()
+        },
+      },
+    })
+  }
+
   run(command: Command) {
     if (command.kind === 'palette') return this.setPalette(!this.paletteOpen)
     if (command.kind === 'keys') return this.setKeys(true)
+    if (this.lockRefuses(command)) return this.sayLocked()
     if (command.kind === 'zoom') {
       const now = this.prefs.get(UI_SCALE_KEY)
       void this.prefs.set(UI_SCALE_KEY, stepScale(isUIScale(now) ? now : DEFAULT_UI_SCALE, command.by))
@@ -3003,7 +3056,6 @@ export class WorkbenchStore {
       case 'focus':
         return this.focusThatWay(panel.group, command.direction)
       case 'move': {
-        if (this.locked()) return
         // Out of the detail pane and the drawer an arrow moves a panel, into them its menu does: beside them it
         // splits the page.
         const at = panel.api.location.type
@@ -3027,7 +3079,6 @@ export class WorkbenchStore {
         void this.popout(panel)
         return
       case 'close':
-        if (this.locked()) return
         panel.api.close()
         return this.keepKeys()
       case 'next-tab':

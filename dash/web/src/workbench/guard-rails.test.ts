@@ -499,4 +499,26 @@ describe('a locked page (Z26)', () => {
     m.store.run({ kind: 'close' })
     expect(m.store.hasPanel('change-log')).toBe(true)
   })
+
+  it('says why a key does nothing in it, and unlocks it', async () => {
+    const add = vi.spyOn(toast, 'add')
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    m.api.getPanel('change-log')!.api.setActive()
+    m.store.setLocked(true)
+    m.store.run({ kind: 'focus', direction: 'left' }) // changes nothing in the page
+    expect(add).not.toHaveBeenCalled()
+    m.api.getPanel('change-log')!.api.setActive()
+    m.store.run({ kind: 'float' })
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'page-locked', title: 'This page is locked' }))
+    expect(where(m.api, 'change-log')).not.toBe('floating')
+    const { actionProps } = add.mock.lastCall![0] as { actionProps: { onClick: () => void } }
+    actionProps.onClick()
+    expect(m.store.locked()).toBe(false)
+    add.mockClear()
+    m.store.run({ kind: 'float' })
+    expect(add).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'page-locked' }))
+    expect(where(m.api, 'change-log')).toBe('floating')
+  })
 })

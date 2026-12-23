@@ -422,6 +422,24 @@ describe('a tile', () => {
     expect(m.api.activePanel?.id).toBe(tileId('g4')) // the one whose key was pressed
   })
 
+  it('gives no keys to the others that start, nor takes them from who types somewhere else meanwhile', async () => {
+    let n = 3
+    const { m, send } = await renderTile([info('h1', { title: 'zsh' }), info('h2', { title: 'zsh' }), info('h3', { title: 'zsh' })], { 'POST /app/terminals': () => info(`h${++n}`, { title: 'zsh' }) })
+    send(list([]))
+    const active = vi.fn()
+    const said = m.api.onDidActivePanelChange((change) => active(change?.panel?.id))
+    const field = document.body.appendChild(document.createElement('input'))
+    await userEvent.click(screen.getByRole('button', { name: 'Start all 3 again' }))
+    field.focus()
+    await waitFor(() => expect(m.api.getPanel(tileId('h6'))).toBeDefined())
+    await settled()
+    expect(field).toHaveFocus()
+    expect(active.mock.calls.flat()).not.toEqual(expect.arrayContaining([tileId('h5')]))
+    expect(active.mock.calls.flat()).not.toEqual(expect.arrayContaining([tileId('h6')]))
+    said.dispose()
+    field.remove()
+  })
+
   it('says why one of them did not start, and starts the others', async () => {
     const add = vi.spyOn(toast, 'add').mockReturnValue('')
     let n = 1

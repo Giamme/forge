@@ -8,13 +8,16 @@ import type { Sight } from '@/lib/terminals'
 export function watchSight(element: HTMLElement, tell: (sight: Sight) => void): () => void {
   let intersecting = typeof IntersectionObserver === 'undefined'
   let home: Document | null = null
+  let stopped = false
   const look = () => {
+    if (stopped) return
     if (home !== element.ownerDocument) {
       leave()
       home = element.ownerDocument
       home.addEventListener('visibilitychange', look)
       home.defaultView?.addEventListener('focus', look)
       home.defaultView?.addEventListener('blur', look)
+      home.addEventListener('focusin', keys)
     }
     const hidden = !intersecting || home.visibilityState === 'hidden'
     const looked = !hidden && home.hasFocus()
@@ -24,8 +27,10 @@ export function watchSight(element: HTMLElement, tell: (sight: Sight) => void): 
     home?.removeEventListener('visibilitychange', look)
     home?.defaultView?.removeEventListener('focus', look)
     home?.defaultView?.removeEventListener('blur', look)
+    home?.removeEventListener('focusin', keys)
   }
-  // The keys go from one element to another by way of none: what counts is where they are after.
+  // The keys go from one element to another by way of none: what counts is where they are after. An element that has them
+  // and is taken out of the page, if only for a moment, says nothing: the next one that takes them does.
   const keys = () => queueMicrotask(look)
   const sight =
     typeof IntersectionObserver === 'undefined'
@@ -35,15 +40,13 @@ export function watchSight(element: HTMLElement, tell: (sight: Sight) => void): 
           look()
         })
   sight?.observe(element)
-  element.addEventListener('focusin', keys)
   element.addEventListener('focusout', keys)
   look()
   return () => {
+    stopped = true
     sight?.disconnect()
-    element.removeEventListener('focusin', keys)
     element.removeEventListener('focusout', keys)
     leave()
-    home = null
   }
 }
 
