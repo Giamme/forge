@@ -609,7 +609,8 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     }
     return I;
   }
-  // the last framing, redone when the stage changes size, until the user moves the camera themselves
+  // The last framing, redone when the stage changes size, until the user moves the camera themselves. inset is what
+  // the page's overlays cover, or a list of such: what is shown stands where it is largest.
   let autoFrame = null;
   function frameBox(bx, dur = 900, minEl = 26, dirOverride = null, inset = null) {
     resize();                                               // the host may have just been shown or moved: fit its real size
@@ -619,7 +620,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     dir = dir.lengthSq() > 1e-8 ? dir.normalize() : DIR_ISO.clone();
     const el = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)), lo = THREE.MathUtils.degToRad(minEl);
     if (el < lo) { const hz = Math.hypot(dir.x, dir.z) || 1; dir.set(dir.x / hz * Math.cos(lo), Math.sin(lo), dir.z / hz * Math.cos(lo)); }
-    const { c, D } = fitFor(bx, dir, inset);
+    const { c, D } = [].concat(inset).map(one => fitFor(bx, dir, one)).reduce((a, b) => b.D < a.D ? b : a);
     const to = { t: c, off: dir.clone().multiplyScalar(D), zoom: camera === ortho ? orthoH / (D * fovK()) : null };
     if (reduceMotion || dur <= 1) {
       controls.target.copy(to.t); camera.position.copy(to.t).add(to.off);

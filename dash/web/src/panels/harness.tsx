@@ -236,7 +236,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
           <p className="m-0 text-body text-ink">
             {entry.pitch.text} <span className="text-ink-2">By </span>
             <Source href={entry.maker.source}>{entry.maker.text}</Source>
-            <span className="text-ink-2"> · </span>
+            <span className="text-ink-2">{'\u00a0· '}</span>
             <Source href={entry.licence.source}>{entry.licence.text}</Source>
           </p>
         )}
