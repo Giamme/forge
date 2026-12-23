@@ -354,6 +354,8 @@ A grok reviewer has not been proven live yet.
 
 Claude's fast mode is billed as extra usage. Without that extra usage the CLI does not refuse: the run stays at standard speed and exits 0. The `result` event's `usage.speed` is `fast` or `standard`, and `fast_mode_disabled_reason` (for example `extra_usage_disabled` or `sdk_opt_in_required`) says why it was not fast. Forge reports the miss with one line, `forge: claude ran at standard speed: fast mode is unavailable (extra_usage_disabled)`.
 
+Opus 5.6, today's `opus`, has no fast mode on a Claude plan or the Claude API, and no Sonnet has one: such a run stays at standard speed too. For a fast role on claude, name `opus-5.5`.
+
 Codex's fast tier is not available with EU data residency for GPT-6 models, and it uses plan usage or credits faster. An unsupported tier is an `item.completed` error whose message contains `is not advertised as supported for model`; the CLI then continues at the default tier and exits 0. Forge records that speed as `default` and prints one note. When the stream says nothing about the tier, the speed is unknown and no note is printed. The note never changes the exit code.
 
 The attempt's `metrics.json` always carries `service_tier` (what `<role>.resolved` asked, else null), `speed` (what the log showed) and `speed_reason`, null when the log does not say.

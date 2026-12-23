@@ -1,4 +1,5 @@
 // help.js: the keys of the page, in a dialog.
+import { caps } from '../~kit/controls.js'
 import { html, render } from '../~kit/html.js'
 
 const PARTS = [
@@ -25,7 +26,7 @@ export function openHelp() {
   render(
     html`<header><h2>The keys</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>
       <div class="fd-scroll" tabindex="0">
-        ${PARTS.map(([title, keys]) => html`<section><h3>${title}</h3><dl>${keys.map(([key, words]) => html`<div><dt>${key.split(' ').map((one) => html`<kbd>${one}</kbd>`)}</dt><dd>${words}</dd></div>`)}</dl></section>`)}
+        ${PARTS.map(([title, keys]) => html`<section><h3>${title}</h3><dl>${keys.map(([key, words]) => html`<div><dt>${caps(key).map((one) => html`<kbd>${one}</kbd>`)}</dt><dd>${words}</dd></div>`)}</dl></section>`)}
         <section><h3>What the search field takes</h3><dl>${FIND.map(([key, words]) => html`<div><dt><code>${key}</code></dt><dd>${words}</dd></div>`)}</dl></section>
       </div>`,
     dialog,

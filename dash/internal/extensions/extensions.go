@@ -168,7 +168,11 @@ type Options struct {
 	// FilesChanged, when set, is told what came, changed or went in a folder an extension watches
 	// (files.watch); nil: files.watch is unavailable.
 	FilesChanged func(FilesChange)
-	Now          func() time.Time
+	// Listeners, when set, is how many of the app's pages listen to each topic: a watched folder that none
+	// listens to is not looked at. Hidden, when set, says whether nobody sees any of the pages.
+	Listeners func() map[string]int
+	Hidden    func() bool
+	Now       func() time.Time
 	// Data is the folder of the extensions' own data (their stores and settings), one folder per id;
 	// "" puts it beside the consent file, in extension-data.
 	Data string
@@ -226,12 +230,13 @@ type Manager struct {
 	firedHour map[string][]time.Time
 	fired     map[string][]FiredRecord
 	// The project files: the project each extension's frames were last given (by its Key), every
-	// project it was given by id (projectID), the folders watched, whether a goroutine looks at them, and
-	// the extensions that watch their own files.
+	// project it was given by id (projectID), the folders watched, whether a goroutine looks at them, that one
+	// and the looks it began, and the extensions that watch their own files.
 	projectOf  map[string]string
 	projectsOf map[string]map[string]string
 	watches    map[string]*folderWatch
 	watching   bool
+	looks      sync.WaitGroup
 	ownWatched map[string]bool
 	ownMost    int64 // OwnMax; less in a test
 	// models keeps the files of the extensions' models; nil without a folder for them.
@@ -339,13 +344,14 @@ func (m *Manager) readConsent() (note string) {
 	return ""
 }
 
-// Close ends the programs that the extensions' calls run now, with what these started, and lets no other start:
-// the app stops.
+// Close ends the programs that the extensions' calls run now, with what these started, and lets no other start, and
+// looks at the watched folders no more: the app stops.
 func (m *Manager) Close() {
 	m.mu.Lock()
 	m.end()
 	m.mu.Unlock()
 	m.reads.Wait()
+	m.looks.Wait()
 }
 
 // Folder is the extensions folder.

@@ -122,6 +122,10 @@ body.fd-app {
   min-height: 0;
   overflow: auto;
 }
+/* What opens over the page is as high as what is in it, and WebKit counts a part that shares out a height as nothing there. */
+:where(dialog, [popover]) > .fd-scroll {
+  flex-basis: auto;
+}
 .fd-section {
   padding: 0 var(--fd-space-3) var(--fd-space-3);
   border-top: 1px solid var(--fd-rule);

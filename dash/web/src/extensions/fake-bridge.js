@@ -75,13 +75,16 @@ export function fakeBridge(files = {}, { rooted = false, now = null, base64 = fa
       move: async ({ folder, path, to }) => {
         log.push(`move ${path} ${to}`)
         const [from, there] = [root(folder) + path, root(folder) + to]
-        if (!disk.has(from)) throw gone(path)
-        if (disk.has(there)) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
-        disk.set(there, disk.get(from))
-        disk.delete(from)
+        const goes = [...disk].filter(([name]) => name === from || name.startsWith(`${from}/`))
+        if (goes.length === 0) throw gone(path)
+        if ([...disk.keys()].some((name) => name === there || name.startsWith(`${there}/`))) throw Object.assign(new Error(`${to} is there already`), { kind: 'invalid' })
+        for (const [name, file] of goes) {
+          disk.delete(name)
+          disk.set(there + name.slice(from.length), file)
+        }
         return { path: to }
       },
-      // A folder goes and comes back with all that is in it, unless it is to be gone for good.
+      // A folder goes, comes back and gets another name with all that is in it, unless it is to be gone for good.
       remove: async ({ folder, path, gone: forever = false }) => {
         log.push(`remove ${path}`)
         const whole = root(folder) + path

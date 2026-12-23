@@ -82,7 +82,7 @@ function showTip(target) {
     document.body.append(tip)
   }
   tip.replaceChildren(document.createTextNode(text))
-  for (const key of (target.dataset.keys ?? '').split(' ').filter(Boolean)) {
+  for (const key of caps(target.dataset.keys ?? '')) {
     const cap = make('kbd')
     cap.textContent = key
     tip.append(cap)
@@ -748,23 +748,47 @@ export const hex = ([r, g, b, a = 1]) => `#${two(r)}${two(g)}${two(b)}${a < 1 ? 
 
 // ---- keys
 
+const isMac = () => /^(Mac|iP)/.test(navigator.platform)
+
+// The signs of an English keyboard whose keys write a letter on others, by their place.
+const SIGNS = { BracketLeft: '[', BracketRight: ']', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/', Backslash: '\\', Minus: '-', Equal: '=' }
+
 // chord writes a key press as data-keys and the app's menus do: 'Ctrl Shift G'. Cmd counts as Ctrl.
+//
+// What the key writes is what counts, on every keyboard: many need Shift for / and, on a Mac, Option for [, which belong
+// to the sign then.
 export function chord(event) {
+  const { key, code, altKey, shiftKey } = event
+  const bracket = { '[': '[', '{': '[', ']': ']', '}': ']' }[key]
+  const sign = bracket ?? (/^[/?]$/.test(key) || (key === '-' && !shiftKey) || (key === '+' && !/^Digit/.test(code)) ? key : undefined)
+  const shift = bracket ? /^[{}]$/.test(key) || (shiftKey && /^Bracket/.test(code)) : shiftKey && !sign
   const parts = []
   if (event.ctrlKey || event.metaKey) parts.push('Ctrl')
-  if (event.altKey) parts.push('Alt')
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(event.code)?.[1]
-  const bracket = /^[[\]{}]$/.test(event.key) ? { BracketLeft: '[', BracketRight: ']' }[event.code] : null
-  // With Alt a Mac writes another letter: the key itself says which it was.
-  const letter = event.altKey ? /^Key([A-Z])$/.exec(event.code)?.[1] : null
-  const key = digit ?? bracket ?? letter ?? (event.key.length === 1 ? event.key.toUpperCase() : event.key)
-  if (event.shiftKey && !/^[?+]$/.test(key)) parts.push('Shift')
-  return [...parts, key].join(' ')
+  if (altKey && !(bracket && isMac())) parts.push('Alt')
+  if (shift) parts.push('Shift')
+  return [...parts, sign ?? nameOf(event)].join(' ')
 }
+
+// nameOf is a key's letter, digit or name. A digit goes by its place, since with Shift its key writes a sign, on a
+// French keyboard without. So does what writes no letter of ours: on a Greek, a Russian or an Arabic keyboard, and with
+// Option on a Mac.
+function nameOf({ key, code, altKey }) {
+  const foreign = !/^[ -~]+$/.test(key) || /^(Dead|Process|Unidentified)$/.test(key)
+  if (key.length > 1 && !foreign) return key // Enter, F2
+  const [, letter, digit] = /^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(code) ?? []
+  const place = foreign || (altKey && isMac()) ? (letter ?? SIGNS[code]) : undefined
+  return digit ?? place ?? key.toUpperCase()
+}
+
+// caps are the keys of a chord as this computer's keyboard has them: 'Ctrl Shift G' is ⌘ ⇧ G on a Mac, where chord takes
+// Cmd for Ctrl. The app writes its own keys in the same way.
+export const onMac = isMac()
+const MAC_CAPS = { Ctrl: '⌘', Alt: '⌥', Shift: '⇧', Delete: '⌫', Del: '⌫', Backspace: '⌫' }
+export const caps = (keys, mac = onMac) => keys.split(' ').filter(Boolean).map((key) => (mac && MAC_CAPS[key]) || key)
 
 // On a Mac, Ctrl and the left button are the right one: the browser asks for the menu as they are pressed. Who reads
 // event.button hears so as well, and does not take it for a press with Ctrl on top of the menu.
-if (/^(Mac|iP)/.test(navigator.platform)) {
+if (onMac) {
   for (const type of ['pointerdown', 'mousedown']) {
     window.addEventListener(type, (event) => event.button === 0 && event.ctrlKey && Object.defineProperty(event, 'button', { value: 2 }), { capture: true })
   }
@@ -1207,7 +1231,8 @@ const STEP = 14 // px that a row stands in for each depth
 // fd-tree draws rows given flat, in order: {id, depth, title, icon, open (true or false for one with
 // rows below it), dim, note, actions: [{id, icon, title, on}], locked}. Only the rows in view are in the
 // page, so a document of ten thousand parts scrolls as one of ten. It tells:
-//   select {id, add, range}    a click, with Ctrl or Cmd, with Shift; also the arrows
+//   select {id, add, range, from}  a click, with Ctrl or Cmd, with Shift; also the arrows. A range goes from the row
+//                              from to id, and its beginning stays while Shift and the arrows move its end
 //   toggle {id}                its arrow, or Left and Right
 //   rename {id, title}         F2 or a double click, with the attribute renames
 //   action {id, action}        one of the row's own keys
@@ -1244,6 +1269,9 @@ define(
     }
     set selected(ids) {
       this._selected = new Set(ids ?? [])
+      // The keyboard is on the row that was picked last, and a range begins at another, as long as both are picked.
+      if (!this._selected.has(this._at)) this._at = null
+      if (!this._selected.has(this._from)) this._from = null
       this.draw()
     }
     get selected() {
@@ -1256,6 +1284,13 @@ define(
     }
     tell(name, detail) {
       this.dispatchEvent(new CustomEvent(name, { detail }))
+    }
+    // pick tells that a row is picked. The next key goes on from it, though the app has not drawn it as picked yet.
+    pick(id, { add = false, range = false } = {}) {
+      this._at = id
+      if (range) this._from ??= [...this.selected][0] ?? id
+      else this._from = id
+      this.tell('select', { id, add, range, from: this._from })
     }
     // show scrolls the row into view when it is out of it.
     show(id) {
@@ -1307,7 +1342,7 @@ define(
         else this.space.insertBefore(node, next)
       }
       this._drawing = false
-      const active = rows.find((row) => this.selected.has(row.id))
+      const active = rows.find((row) => row.id === this._at) ?? rows.find((row) => this.selected.has(row.id))
       if (active) this.setAttribute('aria-activedescendant', this.idOf(active.id))
       else this.removeAttribute('aria-activedescendant')
     }
@@ -1398,7 +1433,7 @@ define(
         if (event.button !== 0 || this._renaming === row.id) return
         this.focus({ preventScroll: true })
         const add = event.ctrlKey || event.metaKey
-        if (!chosen || add || event.shiftKey) this.tell('select', { id: row.id, add, range: event.shiftKey })
+        if (!chosen || add || event.shiftKey) this.pick(row.id, { add, range: event.shiftKey })
         if (this.hasAttribute('moves')) this.drag(event, row, chosen && !add && !event.shiftKey)
       })
       node.addEventListener('dblclick', (event) => {
@@ -1408,7 +1443,7 @@ define(
       })
       node.addEventListener('contextmenu', (event) => {
         event.preventDefault()
-        if (!this.selected.has(row.id)) this.tell('select', { id: row.id })
+        if (!this.selected.has(row.id)) this.pick(row.id)
         this.tell('menu', { id: row.id, x: event.clientX, y: event.clientY })
       })
       return node
@@ -1477,7 +1512,7 @@ define(
         end()
         const ids = this.selected.has(row.id) ? this.rows.filter((r) => this.selected.has(r.id)).map((r) => r.id) : [row.id]
         if (drop && !ids.includes(drop.to)) this.tell('move', { ids, ...drop })
-        else if (!drop && wasChosen && this.selected.size > 1) this.tell('select', { id: row.id })
+        else if (!drop && wasChosen && this.selected.size > 1) this.pick(row.id)
       }
       const stop = (event) => {
         if (event.key !== 'Escape' || !this._line) return
@@ -1493,13 +1528,14 @@ define(
     key(event) {
       if (event.target !== this || event.ctrlKey || event.metaKey || event.altKey) return
       const rows = this.rows
-      const at = rows.findLastIndex((row) => this.selected.has(row.id))
+      const here = rows.findIndex((row) => row.id === this._at)
+      const at = here < 0 ? rows.findLastIndex((row) => this.selected.has(row.id)) : here
       const row = rows[at]
       const page = Math.max(1, Math.floor(this.clientHeight / ROW) - 1)
       const go = (i) => {
         const next = rows[clamp(i, 0, rows.length - 1)]
         if (!next) return
-        this.tell('select', { id: next.id, range: event.shiftKey })
+        this.pick(next.id, { range: event.shiftKey })
         this.show(next.id)
       }
       if (event.key === 'ArrowDown') go(at + 1)

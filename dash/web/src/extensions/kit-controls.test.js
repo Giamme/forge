@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
+import { caps, chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -254,6 +254,39 @@ describe('a key press', () => {
     expect(chord(event('}', { code: 'BracketRight', ctrlKey: true, shiftKey: true }))).toBe('Ctrl Shift ]')
     expect(chord(event('?', { shiftKey: true }))).toBe('?')
     expect(chord(event('Escape'))).toBe('Escape')
+    expect(chord(event('End', { code: 'Numpad1' })), 'the number pad without its numbers').toBe('End')
+  })
+  it('is the same wherever the keyboard has its letters and signs', () => {
+    // a sign that needs Shift, or a digit that does not
+    expect(chord(event('/', { code: 'Digit7', shiftKey: true })), 'German').toBe('/')
+    expect(chord(event('&', { code: 'Digit1' })), 'French').toBe('1')
+    expect(chord(event('-', { code: 'Digit6' })), 'French').toBe('-')
+    expect(chord(event('+', { code: 'BracketRight', ctrlKey: true })), 'German').toBe('Ctrl +')
+    expect(chord(event('+', { code: 'Digit1', shiftKey: true })), 'Swiss').toBe('Shift 1')
+    expect(chord(event('a', { code: 'KeyQ', altKey: true })), 'French').toBe('Alt A')
+    // another alphabet, or a letter that is still to come
+    expect(chord(event('\u044f', { code: 'KeyZ', ctrlKey: true })), 'Russian').toBe('Ctrl Z')
+    expect(chord(event('\u0445', { code: 'BracketLeft', ctrlKey: true })), 'Russian').toBe('Ctrl [')
+    expect(chord(event('\u0644\u0627', { code: 'KeyB' })), 'Arabic').toBe('B')
+    expect(chord(event('Dead', { code: 'Semicolon' })), 'Greek').toBe(';')
+    // AltGr, which the browser says apart from Ctrl and Alt, and Option on a Mac
+    expect(chord(event('[', { code: 'Digit8' })), 'German').toBe('[')
+    expect(chord(event('{', { code: 'Digit7', ctrlKey: true })), 'German').toBe('Ctrl Shift [')
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    expect(chord(event('[', { code: 'Digit5', altKey: true })), 'German').toBe('[')
+    expect(chord(event('[', { code: 'Digit5', altKey: true, shiftKey: true, metaKey: true })), 'French').toBe('Ctrl [')
+    expect(chord(event('\u201c', { code: 'BracketLeft', altKey: true })), 'English').toBe('Alt [')
+    expect(chord(event('@', { code: 'KeyL', altKey: true })), 'German').toBe('Alt L')
+    expect(chord(event('Dead', { code: 'KeyE', altKey: true })), 'English').toBe('Alt E')
+    platform.mockRestore()
+  })
+  it('stands in a tip and in a list of keys as this computer’s keyboard has it', () => {
+    expect(caps('Ctrl Shift G', false)).toEqual(['Ctrl', 'Shift', 'G'])
+    expect(caps('Ctrl Alt Shift G', true)).toEqual(['⌘', '⌥', '⇧', 'G'])
+    expect(caps('Ctrl click', true)).toEqual(['⌘', 'click'])
+    expect(caps('F2', true)).toEqual(['F2'])
+    expect(caps('Ctrl Backspace', true)).toEqual(['⌘', '⌫'])
+    expect(caps('')).toEqual([])
   })
   it('is text in a field, and in what is written over', () => {
     const area = Object.assign(document.createElement('textarea'), {})
@@ -289,6 +322,52 @@ describe('a tree', () => {
     expect(told.mock.calls).toEqual([[{ id: 'a', title: 'Two dots' }]])
     expect(el.querySelector('.fd-rename')).toBe(null)
     expect(row(el, 'a').getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('has its rows in the page in the order that they show in, whichever of them changes, and leaves the others alone', () => {
+    const el = tree()
+    const ids = () => [...el.querySelectorAll('[role=treeitem]')].map((one) => one.dataset.id).join()
+    const [a, b] = [row(el, 'a'), row(el, 'b')]
+    el.rows = [{ id: 'a', depth: 0, title: 'Card', note: 'moves' }, { id: 'b', depth: 0, title: 'Leaf' }]
+    expect([ids(), row(el, 'a') === a, row(el, 'b') === b]).toEqual(['a,b', false, true])
+    el.rows = [el.rows[1], { id: 'c', depth: 0, title: 'Stem' }, el.rows[0]]
+    expect(ids()).toBe('b,c,a')
+    el.hovered = 'c'
+    expect(ids()).toBe('b,c,a')
+  })
+
+  it.each([['ContextMenu', false], ['F10', true]])('asks for the menu of the picked row at %s', (key, shiftKey) => {
+    const el = tree()
+    const told = vi.fn()
+    el.addEventListener('menu', ({ detail }) => told(detail.id))
+    el.selected = ['b']
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', bubbles: true }))
+    expect(told).not.toHaveBeenCalled()
+    el.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true }))
+    expect(told.mock.calls).toEqual([['b']])
+  })
+
+  it('goes on from the row that a key went to, drawn as picked or not, and keeps where a range begins', () => {
+    const el = tree()
+    el.rows = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, depth: 0, title: id }))
+    const told = []
+    el.addEventListener('select', ({ detail: { id, range, from } }) => told.push(range ? `${from}-${id}` : id))
+    const press = (...keys) => {
+      told.length = 0
+      for (const key of keys) el.dispatchEvent(new KeyboardEvent('keydown', { key: key.replace('Shift ', ''), shiftKey: key.startsWith('Shift '), bubbles: true }))
+      return told.join(' ')
+    }
+    expect(press('ArrowDown', 'ArrowDown', 'ArrowDown')).toBe('a b c')
+    el.selected = ['c']
+    expect(press('Shift ArrowUp')).toBe('c-b')
+    el.selected = ['b', 'c'] // as an app gives a range back: from the top
+    expect(document.getElementById(el.getAttribute('aria-activedescendant')).dataset.id).toBe('b')
+    expect(press('Shift ArrowUp')).toBe('c-a')
+    el.selected = ['a', 'b', 'c']
+    expect(press('Shift ArrowDown', 'Shift ArrowDown', 'Shift ArrowDown')).toBe('c-b c-c c-d')
+    // Something else is picked, not from here: the keys go on from that.
+    el.selected = ['e']
+    expect(press('Shift ArrowUp', 'ArrowUp')).toBe('e-d c')
   })
 
   it('tells of a picked row, and not of the text that is picked in a name', () => {
@@ -388,4 +467,20 @@ it('a key that is held does no more than gets done, and ends when it is let go',
   expect(await Promise.all([next, own])).toEqual([2, 3])
   await expect(steady({ repeat: false }, () => Promise.reject(new Error('no')))).rejects.toThrow('no')
   expect(await steady({ repeat: true }, () => 'again')).toBe('again')
+})
+
+describe('choices that are handed over again', () => {
+  const given = () => [{ value: 'left', title: 'Left' }, { value: 'right', title: 'Right' }]
+  it.each([['fd-segmented', 'button'], ['fd-select', 'option']])('%s keeps what somebody may be pressing', (tag, each) => {
+    const one = document.createElement(tag)
+    one.options = given()
+    one.value = 'left'
+    document.body.replaceChildren(one)
+    const there = [...one.querySelectorAll(each)]
+    one.options = given()
+    expect([...one.querySelectorAll(each)]).toEqual(there)
+    expect(there.every((el) => el.isConnected)).toBe(true)
+    one.options = [...given(), { value: 'middle', title: 'Middle' }]
+    expect(one.querySelectorAll(each)).toHaveLength(3)
+  })
 })

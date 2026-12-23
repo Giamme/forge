@@ -14,6 +14,7 @@ import { syncPanels, type Extension } from '@/lib/extensions'
 import { jobNow, stopJob } from '@/lib/jobs'
 import { faceOf } from '@/lib/panel-face'
 import type { Socket } from '@/lib/socket'
+import { hearPresses, playSound, pressedInFrame } from '@/lib/sounds'
 import { talkOver } from '@/lib/windows'
 import { renderPanel, type PanelHarness } from '@/test/panel'
 import { BackgroundFrames } from './BackgroundFrames'
@@ -22,6 +23,8 @@ import { ExtensionPanel } from './ExtensionPanel'
 import { HeaderKeys } from './HeaderKeys'
 import { LiveTools } from './LiveTools'
 import { registry } from './registry'
+
+vi.mock('@/lib/sounds', () => ({ hearPresses: vi.fn(), playSound: vi.fn(), pressedInFrame: vi.fn() }))
 
 const MODEL = { extension: 'user:draw', id: 'svg', title: 'Unlimited-SVG', license: 'MIT', hosts: ['huggingface.co'], size: 2_600_000_000, have: 0, state: 'missing', files: ['a.onnx'] }
 
@@ -277,6 +280,18 @@ describe('the app’s menus and dialogs, for a frame', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
     expect((await p.call('ui.menu', { x: 1, y: 1, items: [{ title: 'No id' }] })).error?.data.kind).toBe('invalid')
     p.close()
+  })
+
+  it.each([['Linux x86_64', 'DuplicateCtrl D'], ['MacIntel', 'Duplicate⌘D']])('write the keys of its menu as they are on %s', async (platform, shown) => {
+    const on = vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    const p = page(canvas(), 'mk')
+    const answer = p.send('ui.menu', { x: 1, y: 1, items: [{ id: 'dup', title: 'Duplicate', keys: 'Ctrl D' }] })
+    const entry = await screen.findByRole('menuitem', { name: /Duplicate/ })
+    expect(entry).toHaveTextContent(shown)
+    fireEvent.click(entry)
+    await answer()
+    p.close()
+    on.mockRestore()
   })
 
   it('have the keyboard back from their menu, also once a press beside it has taken it to the page', async () => {
@@ -607,6 +622,61 @@ describe('the models and jobs of an extension', () => {
     p.close()
     cleanup()
     expect(jobNow()).toBeNull()
+  })
+})
+
+describe('a sound that the app plays for an extension', () => {
+  it('is for one that may be heard', async () => {
+    const p = page(canvas(), 's1')
+    expect((await p.call('sound.play', { data: new ArrayBuffer(8) })).error?.data.kind).toBe('permission')
+    expect(hearPresses).not.toHaveBeenCalled()
+    p.close()
+  })
+
+  it('is told when it begins and when it is over, and goes with its page', async () => {
+    act(() => syncPanels([extension(['sound'])]))
+    h.event('extensions', { extensions: [extension(['sound'])] })
+    const p = page(background(), 's2')
+    expect(hearPresses).toHaveBeenCalled()
+    const press = (source: Window | null) => window.dispatchEvent(new MessageEvent('message', { data: { forge: 'pressed' }, source }))
+    press(window) // not from an extension's page
+    expect(pressedInFrame).not.toHaveBeenCalled()
+    press(canvas().contentWindow)
+    expect(pressedInFrame).toHaveBeenCalledTimes(1)
+    const playing: { over: () => void; stop: ReturnType<typeof vi.fn> }[] = []
+    vi.mocked(playSound).mockImplementation(async (_data, over) => {
+      const stop = vi.fn(over)
+      playing.push({ over, stop })
+      return { seconds: 1.5, stop }
+    })
+    const play = async () => (await p.call('sound.play', { data: new ArrayBuffer(8) })).result as { id: string; seconds: number }
+    const [one, two, three] = [await play(), await play(), await play()]
+    expect([one.seconds, new Set([one.id, two.id, three.id]).size]).toEqual([1.5, 3])
+    playing[0]!.over()
+    await waitFor(() => expect(p.events('sound.over')).toEqual([{ id: one.id }]))
+    await p.call('sound.stop', { id: two.id })
+    await p.call('sound.stop', { id: two.id })
+    expect([1, 2].map((i) => playing[i]!.stop.mock.calls.length)).toEqual([1, 0])
+    await waitFor(() => expect(p.events('sound.over')).toEqual([{ id: one.id }, { id: two.id }]))
+    cleanup()
+    expect(playing[2]!.stop).toHaveBeenCalledTimes(1)
+    p.close()
+  })
+
+  it('is refused before a press, and for what is no sound, and where too many play', async () => {
+    act(() => syncPanels([extension(['sound'])]))
+    h.event('extensions', { extensions: [extension(['sound'])] })
+    const p = page(background(), 's3')
+    const play = (data: unknown = new ArrayBuffer(8)) => p.call('sound.play', { data })
+    vi.mocked(playSound).mockResolvedValue(null)
+    expect((await play()).result).toEqual({ refused: true })
+    expect((await play('la la la')).error?.data.kind).toBe('invalid')
+    vi.mocked(playSound).mockRejectedValue(new Error('EncodingError'))
+    expect((await play()).error).toMatchObject({ message: 'the browser cannot play this sound', data: { kind: 'invalid' } })
+    vi.mocked(playSound).mockResolvedValue({ seconds: 1, stop: () => {} })
+    for (let i = 0; i < 4; i++) expect((await play()).error).toBeUndefined()
+    expect((await play()).error?.data.kind).toBe('busy')
+    p.close()
   })
 })
 

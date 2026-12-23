@@ -22,6 +22,8 @@ export interface ExtensionCommand {
   extensionKey: string
   icon: IconName // of the panel it opens, else the extension's
   open?: string // the panel's id in the workbench
+  begin?: { panel: string; context: Record<string, string | number | boolean> } // what its page is told as it opens: the panel's id in the extension
+  needs?: 'project' // offered only while a project is picked
   act?: { action: string; fields: Record<string, string> }
   chord?: Chord
   keys?: string // the chord as the app writes it
@@ -97,8 +99,11 @@ export function commandsOf(e: Extension, taken: Map<string, string>): { commands
     const opens = e.manifest.panels?.find((p) => p.id === c.open)
     const icon = iconOf(opens?.icon, e.frame) ?? extensionIcon(e)
     const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key, icon }
-    if (c.open && panels.has(c.open)) command.open = extensionPanelId(e.id, c.open)
-    else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
+    if (c.needs) command.needs = c.needs
+    if (c.open && panels.has(c.open)) {
+      command.open = extensionPanelId(e.id, c.open)
+      if (c.context) command.begin = { panel: c.open, context: c.context }
+    } else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
     else continue
     if (c.keys) {
       const chord = parseChord(c.keys)

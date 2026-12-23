@@ -67,6 +67,8 @@
           "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
           "title": { "type": "string", "minLength": 1, "maxLength": 80 },
           "open": { "description": "A panel of this extension to open.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+          "context": { "description": "With open: what to begin there, such as {\"new\": true}. The panel's page gets it as opened {context, from: \"command\"}, or in its hello.", "type": "object", "maxProperties": 16, "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,31}$" }, "additionalProperties": { "type": ["string", "number", "boolean"], "maxLength": 256 } },
+          "needs": { "description": "Offered only while a project is picked.", "enum": ["project"] },
           "act": { "description": "An action of this extension to act, with fixed fields.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
           "fields": { "type": "object", "maxProperties": 16, "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "additionalProperties": { "type": "string", "maxLength": 256 } },
           "keys": { "description": "A key chord; it never overrides an app shortcut.", "type": "string", "maxLength": 32 }

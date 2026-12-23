@@ -1,4 +1,5 @@
 // help.js: every key, and what the lines and colours of the map mean, in a dialog.
+import { caps } from '../~kit/controls.js'
 import { html, render } from '../~kit/html.js'
 import { COMMANDS } from './commands.js'
 
@@ -34,7 +35,7 @@ export function openHelp() {
   const dialog = document.createElement('dialog')
   dialog.className = 'help'
   dialog.setAttribute('aria-label', 'Keys and signs')
-  const row = (keys, title) => html`<div><dt>${keys.split(' ').map((key) => html`<kbd>${key}</kbd>`)}</dt><dd>${title}</dd></div>`
+  const row = (keys, title) => html`<div><dt>${caps(keys).map((key) => html`<kbd>${key}</kbd>`)}</dt><dd>${title}</dd></div>`
   const groups = [...Map.groupBy(COMMANDS.filter((one) => one.keys), (one) => one.group)]
   render(
     html`<header><h2>Keys and signs</h2><button type="button" class="fd-tool" aria-label="Close" @click=${() => dialog.close()}><fd-icon name="x" size="16"></fd-icon></button></header>

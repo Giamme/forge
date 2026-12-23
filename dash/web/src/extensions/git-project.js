@@ -1,13 +1,13 @@
-// A project's repository on the disk, for the tests of what the built-in extensions read with git: their own actions, as
-// the manifest writes them, on commits that a test makes.
+// A project's repository on the disk, for the tests of what forge's extensions read with git: their own actions, as the
+// manifest writes them, on commits that a test makes.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = import.meta.url // on its own, or the bundler of the tests writes another address in its place
-const BUILTIN = fileURLToPath(new URL('../../../internal/extensions/builtin/', here))
+const HOMES = ['../../../internal/extensions/builtin/', '../../../extensions/'].map((at) => fileURLToPath(new URL(at, here))) // in the program, and beside it
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')))
 const SETTINGS = ['user.name=Ada', 'user.email=ada@example.invalid', 'core.autocrlf=false', 'commit.gpgsign=false', 'init.defaultBranch=main'].flatMap((one) => ['-c', one])
 
@@ -36,7 +36,7 @@ export function gitProject() {
     },
     // actOf runs the actions of an extension as the app's broker does: each field in its place, and what git says as it is.
     actOf(extension) {
-      const { actions } = JSON.parse(readFileSync(join(BUILTIN, extension, 'forge-extension.json'), 'utf8'))
+      const { actions } = JSON.parse(readFileSync(HOMES.map((home) => join(home, extension, 'forge-extension.json')).find(existsSync), 'utf8'))
       return async (name, fields = {}) => {
         const { run, fields: declared } = actions[name]
         for (const [field, value] of Object.entries(fields)) if (!new RegExp(declared[field].pattern, 'u').test(value)) throw Object.assign(new Error(`${field}: ${value}`), { kind: 'invalid' })

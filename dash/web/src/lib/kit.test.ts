@@ -10,7 +10,9 @@ interface Kit {
 
 let kit: Kit
 let app: MessagePort
+let near: MessagePort // the kit's end of it
 const calls: { id: number; method: string; params: unknown }[] = []
+const askers: (() => void)[] = []
 
 beforeAll(async () => {
   // The kit asks its parent (here the window itself) for the hello; the test answers with a port.
@@ -26,7 +28,9 @@ beforeAll(async () => {
   const nonce = await asked
   const channel = new MessageChannel()
   app = channel.port1
+  near = channel.port2
   app.onmessage = (event) => {
+    if (event.data === 'that was all') return askers.shift()!()
     const data = event.data as { id: number; method: string; params: unknown }
     if (data.id !== undefined) calls.push(data)
   }
@@ -42,6 +46,15 @@ beforeAll(async () => {
 afterAll(() => app.close())
 
 const answer = (id: number, result: unknown) => app.postMessage({ jsonrpc: '2.0', id, result })
+
+// heard waits until all has come that the kit has said so far. A timeout cannot tell: on a slow machine it ends first.
+const heard = () => new Promise<void>((done) => (askers.push(done), near.postMessage('that was all')))
+
+// A page has eight calls on their way at most: what a test leaves without an answer would hold the next one's back.
+afterEach(async () => {
+  await heard()
+  for (const { id } of calls.splice(0)) answer(id, {})
+})
 
 describe("the kit's client", () => {
   it('sets the theme from the hello', () => {
@@ -135,6 +148,42 @@ describe("the kit's client", () => {
     await vi.waitFor(() => expect(heard).toHaveBeenCalledWith({ visible: false }))
     await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
     off()
+  })
+
+  it('begins what is asked from outside once the page has the keyboard, and Tab lands on its last control', async () => {
+    document.body.innerHTML = '<button id="one">One</button><button id="two">Two</button>'
+    for (const el of document.querySelectorAll('button')) el.getClientRects = () => [{}] as unknown as DOMRectList // jsdom lays nothing out
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    const told: string[] = []
+    const heard = vi.fn()
+    const offs = [kit.forge.on('command.run', ({ id }: { id: string }) => told.push(id)), kit.forge.on('visible.changed', heard)]
+    const say = (method: string, params: unknown) => app.postMessage({ jsonrpc: '2.0', method, params })
+
+    say('command.run', { id: 'new' })
+    say('focus.entered', { from: 'end' })
+    say('visible.changed', { visible: true })
+    await vi.waitFor(() => expect(heard).toHaveBeenCalled())
+    expect(told).toEqual([])
+    expect(document.activeElement).toBe(document.body)
+    window.dispatchEvent(new Event('focus'))
+    expect(told).toEqual(['new'])
+    expect(document.activeElement?.id).toBe('two')
+
+    // Another part of the app kept the keys: it is told all the same, a moment later.
+    say('command.run', { id: 'open' })
+    await vi.waitFor(() => expect(told).toEqual(['new', 'open']))
+
+    // With the keys in hand, at once.
+    has.mockReturnValue(true)
+    say('focus.entered', { from: 'start' })
+    say('command.run', { id: 'save' })
+    say('visible.changed', { visible: false })
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2))
+    expect(told).toEqual(['new', 'open', 'save'])
+    expect(document.activeElement?.id).toBe('one')
+    for (const off of offs) off()
+    has.mockRestore()
+    document.body.innerHTML = ''
   })
 
   it('starts a section’s page again when what it is about changed, unless the page follows it', async () => {
@@ -360,6 +409,38 @@ describe("the kit's client", () => {
     input.remove()
   })
 
+  it('leaves a field its own keys, and a Mac all but those with Cmd', () => {
+    const box = make('<textarea></textarea><p tabindex="0">Here</p><div></div>')
+    const field = box.querySelector('textarea')!
+    const inside = document.createElement('input')
+    box.querySelector('div')!.attachShadow({ mode: 'open' }).append(inside)
+    // stays says that the kit leaves a key to the browser, and does not hand it to the app.
+    const stays = (key: string, more: KeyboardEventInit, el: Element = field) => {
+      const event = new KeyboardEvent('keydown', { key, ...more, bubbles: true, cancelable: true, composed: true })
+      el.dispatchEvent(event)
+      return !event.defaultPrevented
+    }
+    const ctrl = { ctrlKey: true }
+    for (const key of ['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Insert', 'a', 'Z']) expect(stays(key, ctrl), key).toBe(true)
+    expect(stays('ArrowLeft', { ...ctrl, shiftKey: true }), 'a word is picked').toBe(true)
+    expect(stays('ArrowLeft', ctrl, inside), 'a field in a shadow').toBe(true)
+    expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }), 'undo on a Russian keyboard').toBe(true)
+    expect(stays('k', ctrl), 'the palette').toBe(false)
+    expect(stays('b', ctrl), 'the sidebar').toBe(false)
+    expect(stays('ArrowRight', { altKey: true, shiftKey: true }), 'the next panel').toBe(false)
+    expect(stays('ArrowLeft', { ...ctrl, altKey: true, shiftKey: true }), 'a tab goes left').toBe(false)
+    expect(stays('ArrowLeft', ctrl, box.querySelector('p')!), 'outside of a field').toBe(false)
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    expect(stays('@', { altKey: true, code: 'KeyL' }), '@ on a German keyboard').toBe(true)
+    expect(stays('ArrowLeft', { altKey: true }), 'a word to the left').toBe(true)
+    expect(stays('k', ctrl), 'to the end of the line').toBe(true)
+    expect(stays('ArrowLeft', { metaKey: true }), 'the begin of the line').toBe(true)
+    expect(stays('k', { metaKey: true }), 'the palette on a Mac').toBe(false)
+    expect(stays('@', { altKey: true, code: 'KeyL' }, box.querySelector('p')!), 'outside of a field').toBe(false)
+    platform.mockRestore()
+    box.remove()
+  })
+
   it('has a field being typed in take its value before a key of the header is pressed', async () => {
     const box = make('<input value="4"><p tabindex="0">Here</p>')
     const input = box.querySelector('input')!
@@ -409,18 +490,15 @@ describe('the keyboard in a page', () => {
   const el = (id: string) => box.querySelector<HTMLElement>(`#${id}`)!
   const here = () => document.activeElement!.id || 'nothing'
   const page = (html: string) => (box = make(html))
-  const tab = (from?: string, shiftKey = false) => {
+  const tab = async (from?: string, shiftKey = false) => {
     if (from) el(from).focus()
     const before = calls.length
     const event = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey, bubbles: true, cancelable: true })
     document.activeElement!.dispatchEvent(event)
-    return new Promise((done) =>
-      setTimeout(() => {
-        const handed = calls.slice(before)
-        for (const { id } of handed) answer(id, { handled: true })
-        done(handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser')
-      }),
-    )
+    await heard()
+    const handed = calls.slice(before)
+    for (const { id } of handed) answer(id, { handled: true })
+    return handed.length ? `the app ${JSON.stringify([handed[0].method, (handed[0].params as { shift: boolean }).shift])}` : event.defaultPrevented ? here() : 'the browser'
   }
   const back = (from: string) => tab(from, true)
   // The app takes the keyboard out of the page for a menu of its own, and gives it back to the page's window.
