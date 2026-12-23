@@ -59,10 +59,13 @@ function drawn(finder, from, said, near) {
   const here = finder.join(over(from), want)
   const right = some.filter((one) => placeOf(one) === here || (!beside && placeOf(one) === want))
   const rooted = beside || right.length ? right : some.filter((one) => placeOf(one).endsWith(`/${want}`) && FOLDERS.test(placeOf(one).slice(0, -want.length)))
-  // The nearest of several; there every way it is written in, and for code what stands for it in another language of
+  // The nearest of several, and of two as near the one below a folder called like the page's own: Django has templates/
+  // and jinja2/ side by side. There every way it is written in, and for code what stands for it in another language of
   // templates.
-  const under = (place) => (place.endsWith(`/${want}`) ? over(place.slice(0, -want.length - 1)) : place)
-  const [best] = rooted.map(placeOf).sort((a, b) => near(`${b}/x`, from) - near(`${a}/x`, from) || a.length - b.length)
+  const root = (place) => (place.endsWith(`/${want}`) ? place.slice(0, -want.length - 1) : place)
+  const under = (place) => (root(place) === place ? place : over(root(place)))
+  const own = (place) => Number(from.split('/').includes(last(root(place))))
+  const [best] = rooted.map(placeOf).sort((a, b) => near(`${b}/x`, from) - near(`${a}/x`, from) || own(b) - own(a) || a.length - b.length)
   // A name without a folder says little: it means what stands close by, or the only one that is called so in two words.
   if (best === undefined || (!all && !want.includes('/') && !(some.length === 1 && /\w[_-]\w/.test(want)) && near(`${under(best)}/x`, from) < under(best).split('/').length - 1)) return []
   const there = rooted.filter((one) => placeOf(one) === best || (!right.length && !isView(from) && under(placeOf(one)) === under(best)))
