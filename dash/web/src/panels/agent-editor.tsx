@@ -174,10 +174,8 @@ function Editor({
   })
   const bothRoles = draft.roles.length === 0 || draft.roles.length === 2
   const hasRole = (role: 'dwarf' | 'qa') => bothRoles || draft.roles.includes(role)
-  const toggleRole = (role: 'dwarf' | 'qa', on: boolean) => {
-    const now = (['dwarf', 'qa'] as const).filter((r) => (r === role ? on : hasRole(r)))
-    set({ roles: now.length === 2 ? [] : now })
-  }
+  // One is always ticked: ticking the other makes it both, and taking the last one away leaves the other.
+  const toggleRole = (role: 'dwarf' | 'qa', on: boolean) => set({ roles: on ? [] : [role === 'dwarf' ? 'qa' : 'dwarf'] })
   const line = `forge agents create ${draft.name || 'NAME'} --level ${draft.level}${draft.editing ? ' --force' : ''} …`
 
   const fields = (): AgentFields => ({
