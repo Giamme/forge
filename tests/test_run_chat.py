@@ -437,9 +437,27 @@ class SetupTests(ChatCase):
         self.assertIn('--mcp-config', command)
         self.assertIn('mcp__forge', command)
         self.assertIn('--disallowed-tools', command)      # still read-only in the repository
+        self.assertIn('--allowedTools Bash', command)     # and free to run what it reads with
         self.assertTrue((turn / 'side.skillset' / '.claude' / 'skills' / 'design-canvas' / 'SKILL.md').is_file())
         listed = self.state(self.chat('list'))['chats']
         self.assertEqual(listed[0]['about'], {'extension': 'design', 'chat': 'designer'})
+
+    def test_an_agent_somebody_else_wrote_is_held_to_reading(self):
+        folder, _ = self.new('opus')
+        self.answers('One.')
+        said = self.chat('say', folder, '--text-file', '-', '--setup', self.setup_file(commands='read'), stdin='Hi')
+        self.assertEqual(said.returncode, 0, said.stderr + said.stdout)
+        command = (folder / 'turns' / '1' / 'side.cmd').read_text()
+        self.assertIn('--permission-mode default', command)
+        self.assertNotIn('Bash', command)
+        self.assertIn('mcp__forge', command)
+        # Also when a brief is all there is of it.
+        folder, _ = self.new('opus')
+        self.answers('Two.')
+        said = self.chat('say', folder, '--text-file', '-', '--setup',
+                         self.setup_file(agent=None, servers=[], commands='read'), stdin='Hi')
+        self.assertEqual(said.returncode, 0, said.stderr + said.stdout)
+        self.assertNotIn('Bash', (folder / 'turns' / '1' / 'side.cmd').read_text())
 
     def test_the_session_goes_on_until_the_agent_changes(self):
         folder, _ = self.new()
@@ -488,7 +506,7 @@ class SetupTests(ChatCase):
         folder, _ = self.new()
         bad = self.root / 'bad.json'
         for data in ([], {'agent': {}}, {'agent': {'name': 'x', 'skills': [{'path': 'relative'}]}}, {'agent': {'name': 'x', 'mode': 'loud'}},
-                     {'servers': [{'name': 'forge'}]}, {'who': 1}, {'about': 'x'}, {'brief': 7}):
+                     {'servers': [{'name': 'forge'}]}, {'who': 1}, {'about': 'x'}, {'brief': 7}, {'commands': 'some'}):
             bad.write_text(json.dumps(data))
             result = self.chat('say', folder, '--text-file', '-', '--setup', bad, stdin='hi')
             self.assertEqual(result.returncode, 2, (data, result.stderr))

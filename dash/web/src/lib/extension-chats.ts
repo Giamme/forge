@@ -3,12 +3,23 @@
 // extension's frames reach over the bridge (chat.open, chat.send). Here is what its page says the chat is
 // about now (chat.context), which chats there are, and the agents at work.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { ContextItem } from './chat-desk'
+import { toast } from '@/components/ui/toast'
+import { changeDesk, deskAt, type ContextItem } from './chat-desk'
 import { useAllChats, type ChatSummary } from './chats'
 
 // chatPlace names a chat panel's desk in a project: what is written there stays there.
 export function chatPlace(extension: string, chat: string, project: string): string {
   return `${extension}\n${chat}\n${project}`
+}
+
+// writeFor writes words in a chat's composer for the person, who sends them, and gives it the keys. What they were
+// writing there comes back with Undo.
+export function writeFor(place: string, words: string) {
+  const { text } = deskAt(place)
+  const write = (next: string) => changeDesk(place, { text: next, focus: deskAt(place).focus + 1 })
+  write(words)
+  if (!text.trim() || text.trim() === words.trim()) return
+  toast.add({ title: 'These words took the place of what you were writing', actionProps: { children: 'Undo', onClick: () => write(text) } })
 }
 
 // About is what the extension's page says a chat is about, and what of it the user took off: off stays off

@@ -463,6 +463,14 @@ describe('the confirm dialog', () => {
     expect(writeText).toHaveBeenCalledWith(answer.copy)
   })
 
+  it('writes the letters of that input which do not show by their numbers', async () => {
+    const input = 'the value date\u200b\u202e'
+    await open({ title: 'Send this answer?', action: 'Send', request: { kind: 'control.answer', run: 'k1', task: 't1', text: input } }, {
+      'POST /app/commands': command({ kind: 'control.answer', line: 'forge control retry /runs/p1 t1 --answer-file - --actor ui', input }),
+    })
+    expect(await screen.findByLabelText('Its input')).toHaveTextContent('the value date<U+200B U+202E>')
+  })
+
   it('shows a harness update step by step, waits for what uses it, and can stop waiting', async () => {
     const steps = ['npm install -g @openai/codex@latest', 'codex --version', 'forge doctor']
     const update = command({

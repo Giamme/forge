@@ -64,6 +64,8 @@ commands:
   ext list           the extensions, their state and key (--project DIR: with that project's own)
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
   ext rm ID          delete an extension of the extensions folder, and its consent
+  ext models         the models that the extensions that are on bring, and what of each is here; you
+                     get and delete them in the app
   ext tools          the tools the extensions that are on offer AIs in this project (--project DIR)
   ext call TOOL [FIELD=VALUE…]
                      call a tool through the running app (a VALUE of - is read from the standard
@@ -72,7 +74,8 @@ commands:
                      is refused, 1 when its program fails)
   ext dir            print the extensions folder
   ext schema         print the manifest's schema, the places a piece may show, the bridge's methods and
-                     the kit's elements and icons as one JSON text
+                     the kit's elements and icons as one JSON text (--types: the kit's types instead,
+                     for an extension written in TypeScript)
   board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
                      board.json, one frame, tokens.css, components.css, comments.json
   board check PATH…  check design boards as Design shows them: problems (exit 5), such as a page that

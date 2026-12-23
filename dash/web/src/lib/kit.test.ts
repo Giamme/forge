@@ -124,6 +124,14 @@ describe("the kit's client", () => {
     expect(unknown).not.toHaveProperty('memory')
   })
 
+  it('says how many threads WebAssembly can have: one where threads share no memory', async () => {
+    vi.stubGlobal('navigator', { ...navigator, gpu: undefined, hardwareConcurrency: 8 })
+    onTestFinished(() => void vi.unstubAllGlobals())
+    expect(await kit.forge.models.device()).toMatchObject({ gpu: false, wasm: true, threads: 1 })
+    vi.stubGlobal('crossOriginIsolated', true)
+    expect(await kit.forge.models.device()).toMatchObject({ gpu: false, wasm: true, threads: 8 })
+  })
+
   it('ends a call that cannot be sent, and goes on with the others', async () => {
     calls.length = 0
     // As many as are on their way at once, and one more: none of them keeps its place.
@@ -614,6 +622,9 @@ describe("the kit's client", () => {
     expect(stays('\u044f', { ...ctrl, code: 'KeyZ' }, text), 'undo on a Russian keyboard, outside of a field').toBe(false)
     expect(stays('b', { ...ctrl, ...b }, name), 'bold').toBe(true)
     expect(stays('k', { ...ctrl, ...k }, name), 'the palette').toBe(false)
+    expect(stays('2', { ...ctrl, code: 'Digit2' }, name), 'the second area').toBe(false)
+    Object.defineProperty(name, 'contentEditable', { value: 'plaintext-only' })
+    expect(stays('b', { ...ctrl, ...b }, name), 'the sidebar, where no word can be bold').toBe(false)
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     expect(stays('@', { altKey: true, code: 'KeyL' }), '@ on a German keyboard').toBe(true)
     expect(stays('ArrowLeft', { altKey: true, ...left }), 'a word to the left').toBe(true)
@@ -650,6 +661,25 @@ describe("the kit's client", () => {
     expect(document.activeElement).toBe(box.querySelector('p'))
     off()
     box.remove()
+  })
+
+  it('runs the entry that was picked in the app’s menu, a Paste with the text of the clipboard', async () => {
+    const [copy, paste] = [vi.fn(), vi.fn()]
+    const entries = [{ title: 'Copy', keys: 'Ctrl C', run: copy }, null, false, { paste: true, run: paste }]
+    const picks = async (picked: Record<string, unknown>) => {
+      const entry = kit.forge.menu({ x: 4, y: 5 }, entries)
+      await heard()
+      const [{ id, method, params }] = calls.splice(0)
+      expect({ method, params }).toEqual({ method: 'ui.menu', params: { x: 4, y: 5, items: [{ id: '0', title: 'Copy', keys: 'Ctrl C' }, { separator: true }, { id: '1', paste: true }] } })
+      answer(id, picked)
+      return entry
+    }
+    expect(await picks({ picked: '1', text: '<svg/>' })).toBe(entries[3])
+    expect(paste.mock.calls).toEqual([['<svg/>']])
+    expect(await picks({ picked: '0' })).toBe(entries[0])
+    expect(copy.mock.calls).toEqual([[entries[0]]])
+    expect(await picks({ picked: null })).toBeNull()
+    expect([copy, paste].map((run) => run.mock.calls.length)).toEqual([1, 1])
   })
 
   describe('does a press that the browser gave to the app', () => {
@@ -837,6 +867,16 @@ describe('the keyboard in a page', () => {
     expect([await back('beside'), await back('last'), await back('first')]).toEqual(['the browser', 'the browser', 'the app ["ui.key",true]'])
     // WebKit on Linux has no name for Shift and Tab.
     expect(await tab('first', true, 'Unidentified')).toBe('the app ["ui.key",true]')
+  })
+
+  it('stops where one writes too, though its tabIndex does not say so', async () => {
+    page('<button id="first"></button><div id="script" contenteditable="plaintext-only"></div>')
+    Object.defineProperty(el('script'), 'isContentEditable', { value: true }) // jsdom does not know it
+    expect(await tab('first')).toBe('the browser')
+    el('script').tabIndex = -1 // jsdom gives the keys to nothing else, and takes it for no stop
+    el('script').focus()
+    el('script').removeAttribute('tabindex')
+    expect([await back(''), await tab()]).toEqual(['the browser', 'the app ["ui.key",false]'])
   })
 
   it('goes from a key into the small panel that it opened, and on from there', async () => {

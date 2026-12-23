@@ -29,6 +29,10 @@ describe('what is said', () => {
     expect(EVENTS['task.needs_you']({ task: 'api', which: 'question' }, RUN)).toEqual({ kind: 'needs', text: 'The run, Add a discount field to the checkout, has a question for you. May a code be used twice?' })
     expect(says('task.needs_you', { task: 'api', which: 'decision' }, { goal: 'X', tasks: [{ id: 'api', decision: { text: 'Two ways are open.' } }] })).toBe('The run, X, needs a decision of yours. Two ways are open.')
     expect(says('task.needs_you', { task: 'gone', which: 'person' }, null)).toBe('A run waits for you.')
+    // A part of a task that was split goes by its path, and stands under that task.
+    const parts = [{ id: 'cart-code', needs_input: 'Round up or down?' }, { id: 'cart-tests' }]
+    expect(says('task.needs_you', { task: 'cart/cart-code', which: 'question' }, { goal: 'X', tasks: [{ id: 'cart', decomposition: { tasks: parts } }] })).toBe('The run, X, has a question for you. Round up or down?')
+    expect(says('task.needs_you', { task: 'cart/gone', which: 'question' }, { goal: 'X', tasks: [{ id: 'cart' }] })).toBe('The run, X, has a question for you.')
     expect(EVENTS['plan.ready']({ goal: 'Add a field', tasks: 3 })).toEqual({ kind: 'needs', text: 'The plan for Add a field is ready, with 3 tasks. It starts once you approve it.' })
   })
 

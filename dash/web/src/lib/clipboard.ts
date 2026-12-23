@@ -45,6 +45,12 @@ export function copyFromProgram(text: string): Promise<void> {
   return tryEach(text, inDesktop() ? [appClipboard, browserClipboard] : [browserClipboard, appClipboard])
 }
 
+// pastedText is the text on the clipboard, for a Paste of the app's own that was just pressed in win: only the window with
+// the focus may read it. Safari and Firefox show theirs once more at the pointer, and Chrome asks the first time.
+export function pastedText(win: Window | null | undefined = window): Promise<string> {
+  return win?.navigator.clipboard?.readText?.() ?? Promise.reject(new Error('no clipboard'))
+}
+
 async function tryEach(text: string, ways: ((text: string) => Promise<void> | void)[]): Promise<void> {
   let last: unknown = null
   for (const way of ways) {

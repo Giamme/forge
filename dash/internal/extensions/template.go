@@ -153,3 +153,10 @@ func SchemaText() []byte {
 	}{Version, SchemaJSON, Slots, apiJSON, componentsJSON, strings.Join(IconNames, " ")}, "", "  ")
 	return append(text, '\n')
 }
+
+// KitTypes is the kit's forge-kit.d.ts, for an extension written in TypeScript: its pages load the kit from the app, so
+// the tools that check and build it have no file to read the types from.
+func KitTypes() []byte {
+	text, _ := fs.ReadFile(Kit, "forge-kit.d.ts")
+	return text
+}

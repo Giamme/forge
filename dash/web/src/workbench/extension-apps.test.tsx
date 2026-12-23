@@ -305,10 +305,10 @@ describe('an extension that is an app of its own', () => {
     expect(crumbNames()).toEqual(['Design', 'Landing page', ''])
     expect(screen.getByRole('img', { name: 'Not saved' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Play the prototype' }))
-    expect(f.press).toHaveBeenLastCalledWith('play', undefined)
+    expect(f.press).toHaveBeenLastCalledWith('play', undefined, undefined)
     await userEvent.click(screen.getByRole('button', { name: 'Export' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'As PNG' }))
-    expect(f.press).toHaveBeenLastCalledWith('share', 'png')
+    expect(f.press).toHaveBeenLastCalledWith('share', 'png', undefined)
   })
 
   it('has its panel’s commands at the head of the palette, and itself among the places', async () => {

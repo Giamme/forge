@@ -23,6 +23,11 @@ export function watchTyping(): () => void {
   return () => window.removeEventListener('keydown', note, true)
 }
 
+// typedIn notes a key in an extension's page, which this window does not see: the page's kit says so.
+export function typedIn(frame: HTMLIFrameElement) {
+  typed = { field: frame, at: performance.now() }
+}
+
 // typingFor is how much longer the person counts as typing, in ms: 0 when they do not type. A field they left, such
 // as the palette's once its command runs, is not typed in any more.
 function typingFor(): number {
@@ -51,7 +56,7 @@ export function useOnceQuiet<T>(item: T | undefined, waits: boolean): T | undefi
 
 // holdBack keeps what the person does in win from a dialog that just came up: every key, until there was no key and
 // no press for a moment, which free is told; and after that an Enter, a Space or an Escape that comes in a row with
-// other keys, as in a line that is typed blindly. What it returns ends it.
+// other keys, as in a line that is typed blindly, unless they went to a field of the dialog. What it returns ends it.
 export function holdBack(win: Window, free: () => void): () => void {
   let last = performance.now()
   let held = true
@@ -68,7 +73,8 @@ export function holdBack(win: Window, free: () => void): () => void {
   timer = setTimeout(look, HOLD_MS)
   const key = (event: KeyboardEvent) => {
     const now = performance.now()
-    if (held || (ANSWERS.has(event.key) && now - last < HOLD_MS)) {
+    // What they type into a field of the dialog, they typed for it.
+    if (held || (ANSWERS.has(event.key) && now - last < HOLD_MS && !isField(event.target))) {
       event.preventDefault()
       event.stopImmediatePropagation()
       if (!held) return // pressed again a moment later, it counts

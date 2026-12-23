@@ -173,6 +173,9 @@ func TestAnExtensionsChatIsAnsweredByItsOwnAgent(t *testing.T) {
 		len(setup.Agent.Skills) != 1 || setup.Agent.Skills[0].Name != "design-canvas" || !strings.Contains(setup.Brief, "the AI of Design") {
 		t.Errorf("who answers: %+v, %+v", setup, setup.Agent)
 	}
+	if setup.Commands != chats.CommandsRead {
+		t.Errorf("the extension's agent may run %q", setup.Commands)
+	}
 	if setup.About["extension"] != "design" || setup.About["chat"] != "designer" || setup.About["title"] != "Design with AI" {
 		t.Errorf("what the chat is about: %v", setup.About)
 	}

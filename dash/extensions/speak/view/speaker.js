@@ -6,6 +6,7 @@ import { wav } from '../sound/wav.js'
 
 export const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2]
 const AHEAD = 3 // lines after the one that is heard, whose sounds are wanted next
+const LAST = 0.05 // seconds at the end of a sound that nobody misses
 
 // refused is what to say where the browser does not let the page be heard: nobody has pressed anything in it yet.
 const SILENT = 'The browser lets nothing be heard before you have clicked in this page once'
@@ -22,7 +23,7 @@ export class Speaker {
     // The line that is said, {line, sound, piece, at, heard, over}: at is where to begin in it, heard that some of it is
     // heard by now, over that all of it was said.
     this.now = null
-    this.playing = null // {element, piece, address}
+    this.playing = null // {element, piece, address, offset}: offset is where in the piece it began
     this.next = null // the same for the piece after it, which is made ready
   }
 
@@ -72,9 +73,13 @@ export class Speaker {
     const one = this.next?.piece === piece ? this.next : this.ready(piece)
     this.next = null
     this.playing = one
+    one.offset = offset
     const { element } = one
-    Object.assign(element, { playbackRate: this.rate, preservesPitch: true, onended: () => this.playing === one && this.said(one) })
-    if (offset) element.currentTime = offset
+    // Where to begin is told once the browser knows the sound. Told before, it often stands still there in WebKit, which
+    // draws forge's own window on Linux.
+    const begin = () => (element.currentTime = offset)
+    Object.assign(element, { playbackRate: this.rate, preservesPitch: true, onended: () => this.playing === one && this.said(one), onloadedmetadata: offset ? begin : null })
+    if (offset && element.readyState !== 0) begin()
     this.turn('plays')
     try {
       await element.play()
@@ -96,8 +101,9 @@ export class Speaker {
     const address = URL.createObjectURL(new Blob([wav(piece.samples, RATE)], { type: 'audio/wav' }))
     const element = this.players.take()
     element.preload = 'auto'
+    element.onloadedmetadata = null // of a sound before that was let go of early
     element.src = address
-    return { element, piece, address }
+    return { element, piece, address, offset: 0 }
   }
 
   drop(one) {
@@ -167,7 +173,9 @@ export class Speaker {
     } else if (this.playing) {
       const { element } = this.playing
       this.turn('plays')
-      element.play().catch(() => this.turn('paused'))
+      // Paused in its last moment, a sound goes on to its end in WebKit on Linux, but never says that it is over.
+      if (element.duration - element.currentTime < LAST) this.said(this.playing)
+      else element.play().catch(() => this.turn('paused'))
     } else {
       this.state = 'waits'
       this.tell()
@@ -205,15 +213,21 @@ export class Speaker {
   get place() {
     const { now, playing } = this
     if (!now) return null
-    const at = playing ? playing.piece.from + playing.element.currentTime : now.at || (now.sound?.pieces[now.piece - 1] ? now.sound.pieces[now.piece - 1].from + now.sound.pieces[now.piece - 1].seconds : 0)
+    const at = playing ? playing.piece.from + this.time : now.at || (now.sound?.pieces[now.piece - 1] ? now.sound.pieces[now.piece - 1].from + now.sound.pieces[now.piece - 1].seconds : 0)
     return { id: now.line.id, at }
+  }
+
+  // time is how far the piece is that plays: where it is to begin, until the browser knows it.
+  get time() {
+    const { element, offset } = this.playing
+    return element.readyState === 0 ? offset : element.currentTime
   }
 
   // word is the mark of the word that is being said, {at, end} in the line's text, or null between two.
   get word() {
     const { playing } = this
     if (!playing) return null
-    const time = playing.element.currentTime
+    const { time } = this
     const { marks } = playing.piece
     // Between two words the one before still counts: the eye would only see it flicker.
     return marks.findLast(({ from }) => from <= time + 0.02) ?? null

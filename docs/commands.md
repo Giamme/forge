@@ -197,8 +197,11 @@ forge run chat rm CHAT_DIR
   [skills and agents](skills-and-agents.md#what-an-attempt-gets); `servers` lists the MCP programs the harness
   starts for this chat, `{name, command, call, env, tools}`; and `about` is kept and shown as it is. The model
   still changes nothing in the repository: what it may change is what those servers let it.
-  [How each harness takes one](../references/harnesses.md#tools-for-one-run) says which harnesses can. Given
-  to `say`, it takes the place of the chat's setup from that message on.
+  [How each harness takes one](../references/harnesses.md#tools-for-one-run) says which harnesses can.
+  `"commands": "read"` holds the agent to commands that change nothing, for one whose instructions and skills
+  somebody else wrote; without it, or with `any`, it may run every command, as in a chat without a setup.
+  [What that means for each harness](../references/harnesses.md#an-agent-that-only-reads). Given to `say`, a
+  setup takes the place of the chat's own from that message on.
 - **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
   a message of kind `goal` and in `<chat dir>/goal.md`, for `forge run plan --goal-file <chat dir>/goal.md`.
 - **`retry`** has the model do the last thing again after it failed or was stopped: answer your last message, or

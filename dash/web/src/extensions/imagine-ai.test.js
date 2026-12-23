@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
-import { drawing, imagineWorld, Painter, until, written } from './imagine-world.js'
+import { browser, drawing, imagineWorld, Painter, until, written } from './imagine-world.js'
 
 const manifest = JSON.parse(readFileSync('../extensions/imagine/forge-extension.json', 'utf8'))
 
@@ -230,6 +230,14 @@ describe('fit', () => {
     // It is one step, whatever it changed.
     await call('undo')
     expect([world.has('public/img/hero.png'), world.has('public/img/hero.webp'), world.has('tests/shots/a.png')]).toEqual([true, false, true])
+  })
+
+  it('writes what the browser can where nobody names a kind', async () => {
+    browser.writes = ['image/png', 'image/jpeg'] // WebKit, in the app's own window
+    expect(await call('fit', { pictures: ['public/img/hero.png'], width: 800 })).toContain(', as public/img/hero-800.jpg')
+    const { ref } = await draws()
+    expect(await call('keep', { picture: ref, path: 'public/img/kettle' })).toMatch(/^public\/img\/kettle\.jpg: /)
+    await expect(call('keep', { picture: ref, path: 'public/img/kettle.webp' })).rejects.toThrow('This browser cannot write WebP: take JPEG or PNG.')
   })
 
   it('makes others beside the old ones, whose names say how wide they are', async () => {

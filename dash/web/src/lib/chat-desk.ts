@@ -213,7 +213,7 @@ async function pictureFrom(file: Blob, name = 'Picture'): Promise<Picture> {
   return { id: ++pictures, name, url }
 }
 
-function dataUrl(blob: Blob): Promise<string> {
+export function dataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result))

@@ -29,6 +29,8 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 		Agent:   &Agent{Name: "Designer", Instructions: "Draw.", Skills: []Skill{{Path: "/ext/skills/canvas", Name: "design-canvas"}}, Mode: "isolated"},
 		Servers: []Server{{Name: "forge", Command: []string{"forge-dash", "mcp"}, Tools: []ServerTool{{Name: "design__add"}}}},
 		About:   map[string]any{"extension": "design", "chat": "designer"},
+
+		Commands: CommandsRead,
 	}
 	context_ := []Item{{Title: "Frame: Login", Text: "id=f1 390 by 844", Icon: "frame"}}
 	pictures := []Picture{{Data: []byte("first")}, {Data: []byte("second")}}
@@ -60,6 +62,9 @@ func TestAMessageHandsForgeItsSetupContextAndPictures(t *testing.T) {
 	}
 	if got := flag(last, "--model"); !reflect.DeepEqual(got, []string{"opus:high"}) {
 		t.Errorf("--model %q", got)
+	}
+	if !strings.Contains(read["--setup"], `"commands":"read"`) {
+		t.Errorf("the setup as forge reads it: %s", read["--setup"])
 	}
 	if read["--image"] != "first|second|" {
 		t.Errorf("pictures %q", read["--image"])
