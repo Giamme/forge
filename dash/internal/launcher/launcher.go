@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -40,6 +41,8 @@ const (
 	lockWait  = 10 * time.Second
 	startWait = 15 * time.Second
 	stopWait  = 5 * time.Second
+	// An app that is there may take long to answer: a computer that swaps, or one that just woke up.
+	silentWait = 10 * time.Second
 )
 
 // Options are what `forge dash open`, `status` and `stop` act on.
@@ -57,7 +60,10 @@ type Options struct {
 	Browser  bool   // open: open a browser
 	Tab      bool   // open: in a tab of the default browser, not a window of its own
 	JSON     bool   // status: print JSON
-	Force    bool   // open, stop: end the running app even when it has terminals open
+	Force    bool   // open, stop: end the running app even when it has terminals open, or does not answer
+	// Patience is how long open, status and stop wait for a running app that does not answer; the
+	// default is silentWait.
+	Patience time.Duration
 
 	// Ask puts a yes/no question to the person at the keyboard; nil when nobody is there to answer
 	// (the command's input is not a terminal), and then the answer is no.
@@ -148,25 +154,100 @@ func RequestContext(ctx context.Context, state *State, method, path string, body
 // Confirm is the health answer of the recorded server when it is alive, answers as this app, and is
 // the process the record names. A record whose pid now belongs to something else is never signalled.
 func Confirm(state *State) *Health {
+	health, _ := look(state)
+	return health
+}
+
+// look is Confirm, and says when there is no answer although the recorded server still runs: it is not
+// gone then, and another one beside it would leave it, its terminals and what its extensions do to run on
+// where no command finds them.
+func look(state *State) (health *Health, silent bool) {
 	if state == nil || !proc.Alive(state.PID) {
-		return nil
+		return nil, false
 	}
+	health = &Health{}
 	response, err := request(http.MethodGet, state, "/app/health")
+	if err == nil {
+		defer response.Body.Close()
+		err = json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(health)
+	}
 	if err != nil {
-		return nil
+		// Refused, or no health: another program has the pid or the port by now. Only silence can be the app.
+		var late net.Error
+		return nil, errors.As(err, &late) && late.Timeout() && state.isProcess()
 	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil
+	if response.StatusCode != http.StatusOK || health.App != "forge-dash" || health.PID != state.PID {
+		return nil, false
 	}
-	var health Health
-	if json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&health) != nil {
-		return nil
+	return health, false
+}
+
+// isProcess says whether the process with the record's pid runs the program that was started as the
+// server. After a restart of the computer the pid may be anything's.
+func (s *State) isProcess() bool {
+	started := []string{"forge-dash"}
+	if s.Program != "" {
+		started = []string{programName(s.Program)}
+		if real, err := filepath.EvalSymlinks(s.Program); err == nil {
+			started = append(started, programName(real)) // which of the two a system tells differs
+		}
 	}
-	if health.App != "forge-dash" || health.PID != state.PID {
-		return nil
+	program := proc.Program(s.PID)
+	return program != "" && slices.Contains(started, programName(program))
+}
+
+func programName(path string) string {
+	return strings.TrimSuffix(strings.ToLower(filepath.Base(path)), ".exe")
+}
+
+// await is look, with patience for an app that is there and does not answer.
+func (o *Options) await(state *State) (health *Health, silent bool) {
+	patience := o.Patience
+	if patience == 0 {
+		patience = silentWait
 	}
-	return &health
+	deadline := time.Now().Add(patience)
+	health, silent = look(state)
+	if silent && time.Now().Before(deadline) {
+		o.say("the running app (pid %d) does not answer yet; waiting for it", state.PID)
+	}
+	for silent && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+		health, silent = look(state)
+	}
+	return health, silent
+}
+
+// endSilent ends an app that does not answer, when --force or the person at the keyboard says so: it
+// cannot say which terminals are open in it. command is the one to run again with --force.
+func (o *Options) endSilent(state *State, command string) bool {
+	if !o.Force {
+		if o.Ask == nil {
+			o.say("error: the running app (pid %d) does not answer, so it cannot say whether terminals are open in it. "+
+				"Try again in a moment, or run `forge dash %s --force` to end it and whatever runs in it.", state.PID, command)
+			return false
+		}
+		if !o.Ask(fmt.Sprintf("forge dash: the running app (pid %d) does not answer, so it cannot say whether terminals are open in it. "+
+			"End it and whatever runs in it?", state.PID)) {
+			return false
+		}
+	}
+	if !end(state.PID) {
+		o.say("error: the running app (pid %d) did not end", state.PID)
+		return false
+	}
+	return true
+}
+
+// end signals pid, and kills it when that did not end it: a program that hangs hears no signal. True once
+// it is gone.
+func end(pid int) bool {
+	_ = proc.Terminate(pid)
+	if proc.WaitGone(pid, 2*time.Second) {
+		return true
+	}
+	_ = proc.Kill(pid)
+	return proc.WaitGone(pid, 2*time.Second)
 }
 
 // Link is the address that opens the app: the token goes in the query, and the server swaps it for a
@@ -220,7 +301,11 @@ func Open(o Options) int {
 // ensure returns the running server, reused or newly started. Called with the lock held.
 func (o *Options) ensure() (*State, int) {
 	state := ReadState(o.StateDir)
-	if health := Confirm(state); health != nil {
+	health, silent := o.await(state)
+	if silent && !o.endSilent(state, "open") {
+		return nil, ExitInUse
+	}
+	if health != nil {
 		same := state.Build == o.Build && health.Build == o.Build && state.ReadOnly == o.ReadOnly &&
 			health.ReadOnly == o.ReadOnly && (o.Forge == "" || state.Forge == o.Forge)
 		if same {
@@ -345,7 +430,7 @@ func (o *Options) start() (*State, error) {
 			}
 			port, _ := strconv.Atoi(string(match[1]))
 			return &State{
-				PID: cmd.Process.Pid, Port: port, Build: o.Build, Version: o.Version, Token: token,
+				PID: cmd.Process.Pid, Program: o.Self, Port: port, Build: o.Build, Version: o.Version, Token: token,
 				ReadOnly: o.ReadOnly, Forge: o.Forge, Log: logPath,
 				Started: time.Now().UTC().Format(time.RFC3339),
 			}, nil
@@ -389,11 +474,7 @@ func stopServer(state *State) bool {
 	if response, err := request(http.MethodPost, state, "/app/shutdown"); err == nil {
 		response.Body.Close()
 	}
-	if proc.WaitGone(state.PID, stopWait) {
-		return true
-	}
-	_ = proc.Terminate(state.PID)
-	return proc.WaitGone(state.PID, 2*time.Second)
+	return proc.WaitGone(state.PID, stopWait) || end(state.PID)
 }
 
 // StatusInfo is what `status --json` prints.
@@ -408,12 +489,23 @@ type StatusInfo struct {
 	Log      string `json:"log,omitempty"`
 	ReadOnly bool   `json:"read_only,omitempty"`
 	Forge    string `json:"forge,omitempty"`
+	// Silent: it runs, and does not answer.
+	Silent bool `json:"silent,omitempty"`
 }
 
 // Status reports the running app: exit 0 when it runs, 1 when not.
 func Status(o Options) int {
 	state := ReadState(o.StateDir)
-	health := Confirm(state)
+	health, silent := look(state)
+	if silent {
+		if o.JSON {
+			data, _ := json.Marshal(StatusInfo{Running: true, Silent: true, PID: state.PID, Port: state.Port, Started: state.Started, Log: state.Log})
+			fmt.Fprintln(o.Stdout, string(data))
+		} else {
+			fmt.Fprintf(o.Stdout, "forge dash: running (pid %d, started %s) and not answering; `forge dash stop --force` ends it\n", state.PID, state.Started)
+		}
+		return ExitOK
+	}
 	if health == nil {
 		if o.JSON {
 			fmt.Fprintln(o.Stdout, `{"running": false}`)
@@ -452,7 +544,13 @@ func Stop(o Options) int {
 	}
 	defer lock.Release()
 	state := ReadState(o.StateDir)
-	if health := Confirm(state); health != nil {
+	health, silent := o.await(state)
+	if silent {
+		if !o.endSilent(state, "stop") {
+			return ExitInUse
+		}
+		fmt.Fprintln(o.Stdout, "forge dash: stopped")
+	} else if health != nil {
 		if !o.mayEnd(health, "stopping it") {
 			return ExitInUse
 		}

@@ -94,9 +94,9 @@ options of open:
   --port N      the preferred port (default FORGE_DASH_PORT or 8766; a taken one falls back to a free one)
   --read-only   an app that shows everything and changes nothing (also FORGE_DASH_READONLY=1)
   --force       when the running app must be replaced (another mode, build or forge) and has
-                terminals open, end them without asking
+                terminals open, or does not answer, end it without asking
 options of stop:
-  --force       end the app's open terminals without asking
+  --force       end the app without asking when it has terminals open or does not answer
 options of status:
   --json        print the answer as JSON
 options of theme check:
@@ -108,8 +108,8 @@ options of board:
 
 Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR is not a run, 4 the app's state or start
 failed, or an ext or board command could not be done, 5 a theme file or an extension has problems (theme check,
-theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open and was left running (open, stop:
-answer no, or no terminal to ask on; --force ends them).
+theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open, or does not answer, and was left
+running (open, stop: answer no, or no terminal to ask on; --force ends it).
 `
 
 // serveUsage is serve's own help: the launcher runs it, people run open.
@@ -343,7 +343,7 @@ func stop(args []string, stdout, stderr io.Writer) int {
 // asker puts a yes/no question on stderr and reads the answer from in, when in is a terminal; nil when
 // it is not (a script, a pipe): nobody is there to answer, and the launcher says what to run instead.
 func asker(in *os.File, stderr io.Writer) func(string) bool {
-	if info, err := in.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+	if !isTerminal(in) {
 		return nil
 	}
 	return func(question string) bool {

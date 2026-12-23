@@ -86,6 +86,10 @@ mode (read-only or not) or reads another forge checkout; `stop` ends it. Either 
 terminals end with it, so when some are open the command names them and asks first. With no terminal
 to ask on it leaves the app running and exits 6; `--force` ends them without asking.
 
+An app that runs and does not answer (it hangs, or the computer is too busy) is not taken for one that
+is gone: `open` and `stop` wait 10 seconds for it, then ask whether to end it, as it cannot say which
+terminals are open in it. `status` says so too.
+
 | Option | Effect |
 |---|---|
 | `--tab`, `FORGE_DASH_BROWSER=tab` | open it in a tab of your default browser, not in a window of its own |
@@ -93,13 +97,14 @@ to ask on it leaves the app running and exits 6; `--force` ends them without ask
 | `--no-browser`, `FORGE_DASH_BROWSER=off` | print the link and open nothing (also, by itself, on Linux with no display) |
 | `--port N`, `FORGE_DASH_PORT` | the port to try first (8766); a taken one falls back to a free one |
 | `--read-only`, `FORGE_DASH_READONLY=1` | show everything, change nothing (see [Read-only mode](#read-only-mode)) |
-| `--force` (`open`, `stop`) | end the running app's open terminals without asking, when it must be replaced or stopped |
+| `--force` (`open`, `stop`) | end the running app without asking when it must be replaced or stopped, also with terminals open in it or when it does not answer |
 | `FORGE_DASH_CHROME` | the browser for the Chrome window, a path or a command: one the app does not look for (Vivaldi, a Flatpak's command), or one of several |
 | `FORGE_DASH_WINDOW` | the desktop window's program, when it is not the `forge-dash-window` beside `forge-dash` (a build of your own) |
 
 Exit codes: 0 done, 1 not running (`status`), 2 a usage error, 3 the directory is not a run, 4 the
 app's state folder or its start failed (the message names `server.log`), 6 the running app has
-terminals open and was left running (answered no, or nothing to ask on: `--force` ends them).
+terminals open, or does not answer, and was left running (answered no, or nothing to ask on: `--force`
+ends it).
 
 **Quit the app** (in the Settings menu, and in the command palette) does what `stop` does, from the
 app: it names the terminals that end with it, and forge's runs go on, as they run outside the app.
@@ -665,6 +670,7 @@ waits.
 | It opens in a Chrome window, not the desktop window | `open` says why; on Linux, install GTK 4 and WebKitGTK 6.0 (`sudo apt install libgtk-4-1 libwebkitgtk-6.0-4`); `window.log` in the state folder has the window's own words |
 | It opens in a tab, not a window | install Chrome, Edge, Brave or Chromium, or name your Chromium-based browser in `FORGE_DASH_CHROME` |
 | Port 8766 is taken | nothing to do: the app takes a free port and prints its link |
+| `forge dash` says that the running app does not answer | wait a moment and try again; when it stays so, `forge dash stop --force` ends it and what runs in its terminals |
 
 The app's security review is [dash/SECURITY-REVIEW.md](../dash/SECURITY-REVIEW.md), its
 accessibility notes and the screen reader checks are [dash/ACCESSIBILITY.md](../dash/ACCESSIBILITY.md),

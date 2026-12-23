@@ -17,7 +17,7 @@ and on Linux the window's GTK 4 and WebKitGTK 6.0, then builds what `make` build
 forge dash build             # what the build needs (asks first), then the same build as make -C dash
 make -C dash                 # the page (web/dist), bin/forge-dash, stamped with forge's version, and bin/forge-dash-window
 forge dash open              # start it, or reuse the running one, and open it in a window of its own
-forge dash status            # exit 0 when it runs, 1 when not; --json for the details
+forge dash status            # exit 0 when it runs (also when it does not answer), 1 when not; --json for the details
 forge dash stop              # stop it and everything it started; exit 0 when nothing ran
 ```
 
