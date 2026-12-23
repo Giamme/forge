@@ -1,4 +1,5 @@
-// A drag on the canvas of Design and of SVG Studio: it is over once the pointer is let go, however fast the hand was.
+// A drag on the canvas of Design and of SVG Studio: it is over once the pointer is let go, however fast the hand was. And
+// a press on the edge of what is picked that turns out to be none.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Canvas as Board } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { Canvas as Drawing } from '../../../internal/extensions/builtin/svg/view/canvas.js'
@@ -59,5 +60,42 @@ describe.each([['Design', Board], ['SVG Studio', Drawing]])('%s', (_, Canvas) =>
     expect(seen).toHaveBeenCalledOnce()
     expect(canvas.studio.gesture).toBe(null)
     expect(waiting.size).toBe(0)
+  })
+})
+
+describe('a press on an edge that did not pull it', () => {
+  const picks = () => ({ pick: vi.fn(), toggle: vi.fn() })
+  const press = (x, y, keys = {}) => ({ clientX: x, clientY: y, ...keys })
+
+  it('means what lies there in Design, and at the line itself nothing', () => {
+    const [heading, words, main] = ['heading', 'words', 'main'].map((key) => ({ frame: 'home', key }))
+    const studio = { ...picks(), picked: [heading] }
+    let under = words
+    const canvas = Object.assign(Object.create(Board.prototype), {
+      studio, at: () => null, item: () => under, boxOf: () => ({ x: 0, y: 0, width: 100, height: 20 }),
+      contains: (outer, item) => outer === item || outer === main,
+      stage: { at: { zoom: 0.5 }, world: ({ clientX: x, clientY: y }) => ({ x: x * 2, y: y * 2 }) },
+    })
+    canvas.through(press(20, 11))
+    expect(studio.pick).not.toHaveBeenCalled()
+    canvas.through(press(20, 14))
+    expect(studio.pick).toHaveBeenCalledExactlyOnceWith([words])
+    canvas.through(press(20, 11, { shiftKey: true }))
+    expect(studio.toggle).toHaveBeenCalledExactlyOnceWith(words)
+    // What holds the picked thing lies under its edge everywhere: that is no other thing.
+    for (under of [main, heading, null]) canvas.through(press(20, 14, { shiftKey: true }))
+    expect(studio.toggle).toHaveBeenCalledOnce()
+  })
+
+  it('means what lies there in SVG Studio', () => {
+    const studio = { ...picks(), picked: ['a'] }
+    let under = 'b'
+    const canvas = Object.assign(Object.create(Drawing.prototype), { studio, item: () => under, within: (key, one) => key === one })
+    canvas.through(press(0, 0))
+    expect(studio.pick).toHaveBeenLastCalledWith(['b'])
+    canvas.through(press(0, 0, { shiftKey: true }))
+    expect(studio.pick).toHaveBeenLastCalledWith(['a', 'b'])
+    for (under of ['a', null]) canvas.through(press(0, 0))
+    expect(studio.pick).toHaveBeenCalledTimes(2)
   })
 })

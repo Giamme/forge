@@ -422,7 +422,7 @@ async function begin(project, context = null) {
   } finally {
     beginning--
   }
-  keepSoon()
+  keep() // at once: who goes on with a key leaves the page before it would be kept
   if (stayed) await grant()
   if (stayed && fresh) boards.ask()
   if (stayed && wanted && !there) throw new Error(`There is no board ${wanted}`)

@@ -76,6 +76,7 @@ export function size(canvas, event, side) {
       studio.gesture = { kind: 'size', keys, lines }
     },
     drop: () => studio.commit(last, `Resize ${studio.called(keys)}`),
+    click: (at) => canvas.through(at),
   })
 }
 
@@ -102,6 +103,7 @@ export function turn(canvas, event) {
       studio.gesture = { kind: 'turn', keys, say: `${plain(((whole + 540) % 360) - 180, 1)}°` }
     },
     drop: () => studio.commit(last, `Turn ${studio.called(keys)}`),
+    click: (at) => canvas.through(at),
   })
 }
 

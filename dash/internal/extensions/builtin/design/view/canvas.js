@@ -523,6 +523,19 @@ export class Canvas {
     `
   }
 
+  // through is a press on an edge of what is picked that did not pull it: it means what lies there, when that is another
+  // thing. Right at the line it may be the first of two presses, which fit the thing to what it holds.
+  through(event) {
+    const { studio } = this
+    const item = this.item(this.at(event))
+    if (!item?.key || studio.picked.some((p) => this.contains(item, p))) return undefined
+    if (event.shiftKey || event.ctrlKey || event.metaKey) return studio.toggle(item)
+    const box = this.boxOf(studio.picked[0])
+    const p = this.stage.world(event)
+    const off = Math.max(box.x - p.x, p.x - box.x - box.width, box.y - p.y, p.y - box.y - box.height) * this.stage.at.zoom
+    return off > 2 && studio.pick([item])
+  }
+
   size(event, side) {
     if (event.button !== 0) return
     event.stopPropagation()

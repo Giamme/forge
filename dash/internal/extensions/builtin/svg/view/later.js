@@ -1,7 +1,8 @@
 // later.js: what takes a while to work out about the open drawing. It is begun once the drawing has stood still for a
 // moment; until it is there, what was known of the version before stands.
 export class Later {
-  // work gets a version of a drawing, done is called when something new is known, wait is how long it stands still first.
+  // work gets a version of a drawing and the document it is of, which may be closed by then; done is called when something new
+  // is known, wait is how long it stands still first.
   constructor(work, done, wait) {
     this.work = work
     this.done = done
@@ -29,7 +30,7 @@ export class Later {
     if (this.busy) return void (this.again = true)
     const { doc, wanted: drawing } = this
     this.busy = true
-    const value = await this.work(drawing).catch(() => null)
+    const value = await this.work(drawing, doc).catch(() => null)
     this.busy = false
     if (this.doc === doc && value) {
       this.known = { value, drawing }
