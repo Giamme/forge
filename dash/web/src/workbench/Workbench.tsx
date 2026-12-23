@@ -1,13 +1,14 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
 import { lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
-import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { DockviewReact, type DockviewTheme, type DroptargetOverlayModel, type IDockviewPanelProps } from 'dockview-react'
 import { watchTheme } from '@/lib/bridge-theme'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
 import { detailOver, useDetailOver } from './detail-over'
 import { InItsWindow } from './InItsWindow'
+import { landingSides } from './landing'
 import { useNarrow } from './narrow'
 import { PanelFrame } from './PanelFrame'
 import { ExtensionPanel } from './ExtensionPanel'
@@ -38,6 +39,9 @@ const THEME: DockviewTheme = {
   dndOverlayMounting: 'absolute',
   dndPanelOverlay: 'group',
 }
+
+// At the edge of the page a panel lands along its whole side, and has about a third of it beside the others.
+const EDGES: DroptargetOverlayModel = { size: { type: 'percentage', value: 33 }, activationSize: { type: 'pixels', value: 10 } }
 
 // The space between two panels is the theme's own (its gutter, as around them), which dockview wants as a number.
 const gutter = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd-gutter')) || 8
@@ -152,6 +156,8 @@ export function Workbench() {
         popoutUrl="/popout.html"
         floatingGroupBounds="boundedWithinViewport"
         floatingGroupDragHandle="tabbar"
+        dropPositionResolver={landingSides}
+        dndEdges={EDGES}
         tabGroupAccent="off"
         singleTabMode="default"
         // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's

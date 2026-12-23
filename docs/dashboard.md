@@ -201,8 +201,9 @@ Ctrl Enter adds it and keeps the list open, to fill a page in one go.
 Going somewhere never rearranges a page, and what you were writing on it and where you had scrolled
 are there when you come back. Each page keeps one arrangement (every run's page shares one; **One
 arrangement per project** keeps one per repository): drag a tab, from the page header or a group, to
-split, move or float it, and the page shows **Customized** with **Reset** beside it (Reset can be
-undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back where
+split, move or float it. Where it would land is lit, and says in words what comes of it ("Changes,
+right of Tasks"); at the very edge of the page it takes that whole side. The page then shows
+**Customized** with **Reset** beside it (Reset can be undone from its notice). A panel opens on the page it belongs to; a panel you closed comes back where
 it was. Each change of an arrangement (a move, a split, a close, a float, **Add panel**, a Reset)
 says what it did with **Undo** beside it ("Moved Changes beside Tasks"), and the page's menu undoes
 the last 20, newest first; going somewhere is no change, and an **Undo** pressed on another page goes

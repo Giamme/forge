@@ -44,6 +44,25 @@ describe('Undo (Z26)', () => {
     expect(m.store.canUndo()).toBe(false)
   })
 
+  it('undoes a tab dropped at the edge of the page, in one step', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    await settled()
+    const tasks = m.api.getPanel('tasks')!
+    m.store.dropFromHeader('run-map', tasks.group, 'right')
+    await settled()
+    m.store.dropFromHeader('conversation', undefined, 'bottom')
+    await settled()
+    const conversation = m.api.getPanel('conversation')!
+    expect(conversation.group.panels).toHaveLength(1)
+    expect(conversation.group.width).toBeGreaterThanOrEqual(tasks.group.width + m.api.getPanel('run-map')!.group.width)
+    m.store.undo()
+    expect(m.api.getPanel('conversation')!.group.id).toBe(m.api.getPanel('tasks')!.group.id)
+    expect(m.api.getPanel('run-map')!.group.id).not.toBe(m.api.getPanel('tasks')!.group.id)
+    m.store.undo()
+    expect(m.store.isChanged()).toBe(false)
+  })
+
   it('undoes a close, an Add panel and a Reset, newest first', async () => {
     const m = mount()
     m.store.go('#/runs/k1/tasks')

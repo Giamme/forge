@@ -105,7 +105,8 @@ export function PageHeader() {
           </Tip>
         </span>
         <nav aria-label="Where you are" className="flex min-w-0 flex-[1_1_120px] items-center gap-1.5">
-          {/* Without the room, the names between the area and what is shown give way. */}
+          {/* Without the room, the names between the area and what is shown give way. The last one is the page's heading,
+              unless a run's or a project's own name stands below. */}
           {trail.map((crumb, index) => {
             const last = index === trail.length - 1
             return (
@@ -410,6 +411,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
   const found = registry.get(panelId)
   const own = isExtensionPanel(found) ? found : undefined
   const count = useTabCount(panelId)
+  const [carried, setCarried] = useState(false)
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0) return
     event.preventDefault()
@@ -426,6 +428,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
     startTabDrag(panelId)
     event.dataTransfer.setData(TAB_DRAG_TYPE, panelId)
     event.dataTransfer.effectAllowed = 'move'
+    setTimeout(() => setCarried(true)) // after the browser took its picture of the tab
   }
   return (
     <a
@@ -436,7 +439,10 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
       data-tab={panelId}
       draggable={!store.locked()}
       onDragStart={onDragStart}
-      onDragEnd={endTabDrag}
+      onDragEnd={() => {
+        endTabDrag()
+        setCarried(false)
+      }}
       onClick={onClick}
       tabIndex={current ? 0 : -1}
       onKeyDown={(event) => {
@@ -449,6 +455,7 @@ function PageTabKey({ store, panelId, def, current }: { store: WorkbenchStore; p
       className={cn(
         'relative inline-flex h-key-small flex-none cursor-pointer items-center gap-1.5 rounded-small px-2.5 label-plate text-[13px] whitespace-nowrap text-ink-2 no-underline outline-none transition-colors box-border hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
         current && 'font-(--fd-tab-active-weight) text-ink-strong',
+        carried && 'opacity-45',
       )}
     >
       {ext && <Icon name={own?.icon ?? 'blocks'} size={12} />}

@@ -1,8 +1,8 @@
 /* dockview in the Forge look. Every value is a Forge token: panels are sheets on the app's ground, with a
    hairline edge and round corners, 8px apart, and their tabs stand on the sheet itself; the active panel's
    edge turns route while the keyboard moves in it (and is a shade stronger where a theme asks for it:
-   emphasis, Panels); a dragged panel's landing zone is the drop-zone ground with a route border; floating
-   panels lift with the float shadow. */
+   emphasis, Panels); where a dragged panel would land, the drop-zone ground lies over the page with a
+   route border and says what comes of it; floating panels lift with the float shadow. */
 
 .dockview-theme-forge {
   color-scheme: inherit;
@@ -27,17 +27,14 @@
   --dv-paneview-header-border-color: var(--fd-rule);
   --dv-paneview-active-outline-color: var(--fd-route);
   --dv-sash-color: transparent;
-  --dv-active-sash-color: var(--fd-muted);
-  --dv-active-sash-transition-duration: 0.1s;
-  --dv-active-sash-transition-delay: 0.2s;
-  --dv-sash-border-radius: 1px;
-  --dv-drag-over-background-color: var(--fd-drop-zone);
+  --dv-active-sash-color: transparent;
+  --dv-drag-over-background-color: color-mix(in oklab, var(--fd-drop-zone) 82%, transparent);
   --dv-drag-over-border-color: var(--fd-route);
   --dv-drag-over-border: 1.5px solid var(--fd-route);
   --dv-edge-dock-indicator-color: var(--fd-route);
   --dv-floating-box-shadow: var(--fd-shadow-float);
-  --dv-floating-border: 1px solid var(--fd-route);
-  --dv-floating-group-border: 1px solid var(--fd-route);
+  --dv-floating-border: 1px solid var(--fd-rule-2);
+  --dv-floating-group-border: 1px solid var(--fd-rule-2);
   --dv-floating-titlebar-background-color: var(--fd-panel-head-fill);
   --dv-floating-titlebar-border-bottom: 1px solid var(--fd-panel-head-line);
   --dv-icon-hover-background-color: var(--fd-key);
@@ -129,24 +126,77 @@
   overflow: clip;
 }
 
-/* The gutter between panels is the splitter: a short bar shows on hover. */
-.dockview-theme-forge .dv-sash {
+/* The gutter between two panels is what one drags to give them more or less room: a thin line with round ends shows
+   there under a pointer that stays, and is lit while it is held. It ends where the corners of the panels begin. */
+.dockview-theme-forge .dv-sash:not(.dv-disabled)::after {
+  content: '';
+  position: absolute;
   border-radius: 1px;
+  background: var(--fd-muted);
+  opacity: 0;
+  transition: opacity var(--fd-motion-fast) var(--fd-ease-out);
+}
+.dockview-theme-forge .dv-horizontal > .dv-sash-container > .dv-sash::after {
+  inset: var(--fd-radius-panel) calc(50% - 1px);
+}
+.dockview-theme-forge .dv-vertical > .dv-sash-container > .dv-sash::after {
+  inset: calc(50% - 1px) var(--fd-radius-panel);
+}
+.dockview-theme-forge .dv-sash:hover::after {
+  opacity: 1;
+  transition-delay: 0.15s;
+}
+.dockview-theme-forge .dv-sash:active::after {
+  background: var(--fd-route);
+  opacity: 1;
+  transition-delay: 0s;
 }
 
-/* Floating panels and the drop zone. */
+/* A floating panel stands off the page by its shadow. Its edge is the route's colour only for the keyboard, as that of a
+   panel on the page. */
 .dockview-theme-forge .dv-resize-container {
   border-radius: var(--fd-radius-panel);
-  border: 1px solid var(--fd-route);
+  border: 1px solid var(--fd-rule-2);
   box-shadow: var(--fd-shadow-float);
+}
+[data-keyboard] .dockview-theme-forge .dv-resize-container:has(:focus-visible),
+[data-keyboard='on'] .dockview-theme-forge .dv-resize-container:has(.dv-groupview.dv-active-group) {
+  border-color: var(--fd-route);
 }
 
 .dockview-theme-forge .dv-resize-container .dv-groupview {
   border: 0;
 }
 
+/* Where a dragged panel would land. What is there still shows through, and the zone says in words what comes of it
+   (landing.ts, which also sets right where dockview draws it). From one place to the next it goes as everything goes
+   that crosses the page. */
 .dockview-theme-forge .dv-drop-target-anchor {
+  translate: var(--landing-off, 0 0);
   border-radius: var(--fd-radius-panel);
+  transition: var(--fd-motion-base) var(--fd-ease-out);
+  transition-property: opacity, translate, top, left, width, height;
+}
+.dockview-theme-forge :is(.dv-drop-target-content, .dv-drop-target-edge)::after {
+  content: var(--landing, none);
+  position: absolute;
+  inset: 0;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--fd-gutter));
+  height: fit-content;
+  margin: auto;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-module-2);
+  box-shadow:
+    inset 0 0 0 1px var(--fd-tile-line),
+    var(--fd-shadow-pop);
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.4 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A page without panels, such as all workspaces or a view with no terminal yet, is a sheet too. In an empty group the

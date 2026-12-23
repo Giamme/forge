@@ -728,6 +728,53 @@ try {
   }
   await page.unrouteAll({ behavior: 'wait' })
 
+  // --- A tab dragged with the mouse: the place it would land at is drawn over the panel it is for, whatever the interface
+  // size (90% here), and says in words what comes of it. ---
+  step('a page tab dragged over the detail pane, then dropped on the right of Tasks')
+  const zoneAt = () =>
+    page.evaluate(() => {
+      const zone = document.querySelector('.dv-drop-target-anchor')
+      const pane = [...document.querySelectorAll('.dv-groupview')].find((group) => group.querySelector('.dv-tab')?.textContent.includes('Inspector'))
+      const [at, over] = [zone, pane].map((element) => element?.getBoundingClientRect())
+      if (!zone || zone.style.visibility === 'hidden' || !over) return { words: null }
+      const beside = Math.max(...['left', 'top', 'right', 'bottom'].map((side) => Math.abs(at[side] - over[side])))
+      return { words: JSON.parse(getComputedStyle(zone, '::after').content), beside: Math.round(beside) }
+    })
+  // held keeps the tab over a place until the zone there says `words` and has come to rest.
+  async function held(x, y, words, rests = () => true) {
+    let zone
+    for (let i = 0; i < 25; i++) {
+      await page.mouse.move(x + (i % 2), y)
+      await pause(150)
+      zone = await zoneAt()
+      if (zone.words === words && rests(zone)) return
+    }
+    fail(`held at ${Math.round(x)}, ${Math.round(y)}, the tab lands with ${JSON.stringify(zone)}, not “${words}”`)
+  }
+  const boxOf = (name) =>
+    page.evaluate((name) => {
+      const group = [...document.querySelectorAll('.dv-groupview')].find((g) => (g.querySelector('.dv-tab.dv-active-tab')?.textContent ?? '').includes(name))
+      const r = group?.getBoundingClientRect()
+      return r && { x: r.x, y: r.y, width: r.width, height: r.height }
+    }, name)
+  const [paneBox, tasksBox] = [await boxOf('Inspector'), await boxOf('Tasks')]
+  const carried = await page.locator('[data-slot=page-tabs] [role=tab]', { hasText: 'Conversation' }).boundingBox()
+  if (!paneBox || !tasksBox || !carried) fail(`no detail pane, no Tasks or no tab to drag: ${JSON.stringify({ paneBox, tasksBox, carried })}`)
+  else {
+    const before = await arrangement()
+    await page.mouse.move(carried.x + 12, carried.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(carried.x + 30, carried.y + 40, { steps: 4 })
+    await held(paneBox.x + paneBox.width / 2, paneBox.y + paneBox.height / 2, 'Conversation, in the detail pane', (zone) => zone.beside <= 2)
+    await held(tasksBox.x + tasksBox.width * 0.86, tasksBox.y + tasksBox.height / 2, 'Conversation, right of Tasks')
+    await page.mouse.up()
+    await pause(400)
+    const after = await arrangement()
+    if (after.split(' ').length !== before.split(' ').length + 1) fail(`dropped on the right of Tasks, Conversation made no place of its own: ${before} became ${after}`)
+    await page.getByRole('button', { name: 'Reset', exact: true }).click()
+    await pause(300)
+  }
+
   // --- A panel scrolled: another tab, another run and another page later, it is where the user left it. ---
   step('a diff scrolled, then another tab, another run and Home: back at its place; a log is at its end')
   await go(`#/runs/${picked.key}/changes`)

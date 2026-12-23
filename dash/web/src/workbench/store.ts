@@ -54,6 +54,7 @@ import {
   type Region,
   type Resolved,
 } from './pages'
+import { showLanding } from './landing'
 import { build as buildTemplate, ensureDock } from './layouts'
 import { planV1 } from './migrate-v1'
 import type { PanelDef } from './panels'
@@ -145,6 +146,7 @@ export interface InstanceOptions {
   params?: Record<string, unknown>
   beside?: string // the panel it opens beside
   direction?: 'right' | 'below' | 'left' | 'above' | 'within'
+  along?: 'right' | 'below' | 'left' | 'above' // or the side of the whole page it takes
 }
 
 // StartOptions are the size a new terminal starts at, and where its tile goes (startTile).
@@ -352,6 +354,7 @@ export class WorkbenchStore {
         if (this.key && Object.keys(this.closing).length) this.keepPlaces(this.closing)
         this.queueStep()
       }),
+      api.onWillShowOverlay((zone) => showLanding(api, zone, (panel) => this.tabTitle(panel))),
       // A page tab dragged out of the page header: dockview offers its drop zones, and the store moves the
       // panel where it lands.
       api.onUnhandledDragOver((event) => {
@@ -866,6 +869,13 @@ export class WorkbenchStore {
   tabPanels(): IDockviewPanel[] {
     const group = this.tabsGroup ? this.api?.getGroup(this.tabsGroup) : undefined
     return group && group.api.location.type === 'grid' ? [...group.panels] : []
+  }
+
+  // tabTitle is what a panel's tab says: among the page's tabs the page's own word for it, else the panel's title.
+  private tabTitle(id: string): string {
+    const panel = this.api?.getPanel(id)
+    const tab = panel?.group.id === this.tabsGroup ? this.resolved?.tabs.find((t) => t.panel === id) : undefined
+    return tab?.title ?? panel?.title ?? registry.get(id)?.title ?? id
   }
 
   // addedTabs are the panels among the page's tabs that are none of its own: the user added them. New
@@ -1789,7 +1799,7 @@ export class WorkbenchStore {
   // openInstance shows a panel instance (Z19), <kind>:<key>: the one on the page, else a new one with
   // its title and parameters, beside the panel named (split that way, or as a tab of its group), else
   // where it was when it closed here, else in its kind's region. It answers the instance's id.
-  openInstance(kind: string, key: string, { title, params, beside, direction = 'right' }: InstanceOptions = {}): string {
+  openInstance(kind: string, key: string, { title, params, beside, direction = 'right', along }: InstanceOptions = {}): string {
     const id = instanceId(kind, key)
     const api = this.api
     if (!api || !registry.get(id)) return id
@@ -1802,6 +1812,7 @@ export class WorkbenchStore {
     const extra = { ...(title ? { title } : {}), ...(params ? { params } : {}) }
     const next = beside && api.getPanel(beside)
     if (next) this.add(api, id, { referencePanel: beside, direction }, extra)
+    else if (along) this.add(api, id, { direction: along }, extra)
     else {
       this.addHere(id)
       const added = api.getPanel(id)
@@ -1987,16 +1998,17 @@ export class WorkbenchStore {
 
   // dropSession tiles a terminal dragged from the sidebar where it was dropped: beside a tile, or as a
   // tab of it; a terminal the view shows already moves there.
-  dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
+  dropSession(info: TerminalInfo, group: DockviewGroupPanel | undefined, position: Dropped) {
     const api = this.api
     if (!api || this.locked()) return
     const id = tileId(info.id)
     const shown = api.getPanel(id)
     if (shown) {
-      if (!(group && group.id === shown.group.id && position === 'center')) shown.api.moveTo({ group, position })
+      if (!(group && group.id === shown.group.id && position === 'center')) moveWhereDropped(api, shown, group, position)
     } else if (group?.activePanel) {
-      const direction = position === 'center' ? 'within' : position === 'top' ? 'above' : position === 'bottom' ? 'below' : position
-      this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launchOf(info) }, beside: group.activePanel.id, direction })
+      this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launchOf(info) }, beside: group.activePanel.id, direction: TOWARDS[position] })
+    } else if (!group && position !== 'center') {
+      this.openInstance(TILE_KIND, info.id, { title: info.title, params: { launch: launchOf(info) }, along: TOWARDS[position] })
     } else {
       this.openTile(info, { focus: false })
     }
@@ -2845,12 +2857,12 @@ export class WorkbenchStore {
 
   // dropFromHeader puts a page tab dragged out of the page header where it was dropped: beside a group
   // (a split) or in it (a tab).
-  dropFromHeader(panelId: string, group: DockviewGroupPanel | undefined, position: 'top' | 'bottom' | 'left' | 'right' | 'center') {
+  dropFromHeader(panelId: string, group: DockviewGroupPanel | undefined, position: Dropped) {
     const api = this.api
     const panel = api?.getPanel(panelId)
     if (!api || !panel || this.locked()) return
     if (group && group.id === panel.group.id && position === 'center') return
-    panel.api.moveTo({ group, position })
+    moveWhereDropped(api, panel, group, position)
     this.applyTabsHeader()
   }
 }
@@ -2858,6 +2870,15 @@ export class WorkbenchStore {
 function listen<K extends keyof WindowEventMap>(target: Window, type: K, handler: (event: WindowEventMap[K]) => void): { dispose(): void } {
   target.addEventListener(type, handler, true)
   return { dispose: () => target.removeEventListener(type, handler, true) }
+}
+
+// Where something was dropped: in the middle of a group, on one side of it, or, with no group, on one side of the page.
+type Dropped = 'top' | 'bottom' | 'left' | 'right' | 'center'
+const TOWARDS = { top: 'above', bottom: 'below', left: 'left', right: 'right', center: 'within' } as const
+
+function moveWhereDropped(api: DockviewApi, panel: IDockviewPanel, group: DockviewGroupPanel | undefined, position: Dropped) {
+  if (group) panel.api.moveTo({ group, position })
+  else if (position !== 'center') panel.api.moveTo({ group: api.addGroup({ direction: TOWARDS[position] }), position: 'center' })
 }
 
 function versionOf(shape: object): number {

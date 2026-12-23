@@ -208,6 +208,20 @@ describe('tilings', () => {
     m.store.dropSession(info('t3'), m.api.getPanel(tileId('t2'))!.group, 'center')
     expect(m.api.getPanel(tileId('t3'))!.group.id).toBe(m.api.getPanel(tileId('t2'))!.group.id)
   })
+
+  it('takes a session dropped at the edge of the page along that whole side', () => {
+    mounted = mountWorkbench({}, [], '#/terminals')
+    const m = mounted
+    const width = (id: string) => m.api.getPanel(tileId(id))!.group.width
+    m.store.openTile(info('t1'))
+    m.store.dropSession(info('t2'), m.api.getPanel(tileId('t1'))!.group, 'right')
+    m.store.dropSession(info('t3'), undefined, 'bottom')
+    expect(shape(m)).toEqual(['t1', 't2', 't3'])
+    expect(width('t3')).toBeGreaterThanOrEqual(width('t1') + width('t2'))
+    // One the view shows moves there.
+    m.store.dropSession(info('t3'), undefined, 'left')
+    expect(shape(m)).toEqual(['t3', 't1', 't2'])
+  })
 })
 
 // renderTerminals draws the sidebar and the page header on the Terminals page, with the app's terminals.
