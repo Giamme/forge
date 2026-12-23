@@ -98,7 +98,7 @@ export const METHODS: MethodDef[] = [
     answers: 'page',
     long: true,
     about:
-      'The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it',
+      'The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds',
   },
   { name: 'ui.confirm', permission: '', answers: 'page', long: true, about: 'Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page' },
   {
@@ -319,7 +319,7 @@ export const EVENTS: EventDef[] = [
   { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them' },
   { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
   { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
-  { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
+  { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item, text}; item is the picked entry of its menu, text what an entry with paste gives' },
   {
     name: 'action.ended',
     permission: '',
@@ -410,8 +410,8 @@ export function kitApiText(): string {
 // KIT_EXTRAS is what forge-kit.js adds to the bridge's methods, for its types.
 const KIT_EXTRAS: { top: string[]; groups: Record<string, string[]> } = {
   top: [
-    "  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries. Answers the picked entry, or null. */",
-    '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | null | false | undefined)[]): Promise<MenuEntry | null>',
+    "  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries, { paste: true, run } the app's own Paste. Answers the picked entry, or null. */",
+    '  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>',
     '  /** A canvas, a Blob or a data: address as a picture a tool may answer with. */',
     '  picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>',
     '  /** Starts a Web Worker from a module of the extension (the capability workers). */',
@@ -537,7 +537,9 @@ export function kitTypesText(): string {
     'export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }',
     '/** The bridge, for the project the rows are of: its calls work in that project. */',
     'export type PieceCall = Omit<Forge, \'hello\' | \'tools\' | \'pieces\'> & { signal: AbortSignal }',
-    'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }',
+    'export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | PasteEntry | null)[]; run?(entry: MenuEntry): unknown }',
+    '/** The app’s own Paste, for the capability clipboard: run gets the text that the clipboard holds. */',
+    'export interface PasteEntry { paste: true; disabled?: boolean; run?(text: string): unknown }',
     'export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: \'missing\' | \'waiting\' | \'getting\' | \'paused\' | \'ready\' | \'failed\'; have: number; size: number; rate?: number; problem?: string; url?: string }',
     'export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }',
     '',

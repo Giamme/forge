@@ -51,7 +51,7 @@ const CHAT = 'modeller'
 const send = (text) => forge.chat.send({ chat: CHAT, text })
 const ask = (text) => studio.attempt(() => forge.chat.open({ chat: CHAT, ...(typeof text === 'string' ? { text } : {}) }))
 const rename = () => (studio.pane === 'objects' && studio.picked.length === 1 ? outliner.edit(studio.picked[0]) : $('right').querySelector('input.title')?.select())
-const paste = async () => files.paste(studio, await navigator.clipboard.readText())
+const paste = (text) => files.paste(studio, text)
 const at = (anchor) => anchor ?? { x: innerWidth / 2, y: innerHeight / 2 }
 const menuHere = (anchor) => forge.menu(at(anchor), objectMenu(studio, { ask, rename, paste }))
 

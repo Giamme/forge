@@ -21,7 +21,7 @@ Do not draw a title, a menu bar, a dialog or a notice in the page. Ask the app, 
 |---|---|
 | the open document's name, "not saved" | `forge.panel.set({ title, dirty, badge })` |
 | keys in the header (8 at most): make, undo, redo, a mode | `forge.panel.actions({ actions: [{ id, title, icon, on, disabled, primary, menu }] })`, and `forge.on('panel.action', ({ id, item }) => …)` |
-| a menu, on a right click or under a key | `forge.menu(event, [{ title, icon, keys, danger, run }, null, …])`; `null` is a line |
+| a menu, on a right click or under a key | `forge.menu(event, [{ title, icon, keys, danger, run }, null, …])`; `null` is a line. `{ paste: true, run: (text) => … }` is the app's own Paste, with the capability `clipboard`: no page can read the clipboard itself |
 | a question, a line of text | `forge.ui.confirm({ title, text, danger })`, `forge.ui.prompt({ title, label, value })` |
 | a notice | `forge.ui.toast({ title, lamp })` |
 | commands in Ctrl K while the page is open | `forge.commands.set({ commands })`, and `command.run` |

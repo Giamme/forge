@@ -14,7 +14,7 @@
     "about": { "description": "One paragraph, shown as plain text on the consent card.", "type": "string", "maxLength": 600 },
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$" },
     "capabilities": {
-      "description": "What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page.",
+      "description": "What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard lets a page write to it on a click or key, and has the app's own Paste in its menus, which gives the text: no page reads the clipboard by itself; large-files lifts the 2 MB limit of files.* to 512 MB; own-files keeps up to 2 GB of files of its own on this computer, no project's, in the folder ~own of files.*; sound lets a page be heard with no click in it, also the background page.",
       "type": "array",
       "maxItems": 8,
       "uniqueItems": true,

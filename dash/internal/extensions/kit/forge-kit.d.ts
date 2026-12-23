@@ -72,7 +72,9 @@ export type Row = Record<string, string>
 export interface Mark { lamp?: Lamp; text?: string; title?: string; hidden?: boolean; disabled?: boolean }
 /** The bridge, for the project the rows are of: its calls work in that project. */
 export type PieceCall = Omit<Forge, 'hello' | 'tools' | 'pieces'> & { signal: AbortSignal }
-export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | null)[]; run?(entry: MenuEntry): unknown }
+export interface MenuEntry { title: string; icon?: string; keys?: string; checked?: boolean; disabled?: boolean; danger?: boolean; items?: (MenuEntry | PasteEntry | null)[]; run?(entry: MenuEntry): unknown }
+/** The app’s own Paste, for the capability clipboard: run gets the text that the clipboard holds. */
+export interface PasteEntry { paste: true; disabled?: boolean; run?(text: string): unknown }
 export interface Model { id: string; title: string; about?: string; license: string; home?: string; hosts: string[]; files: string[]; state: 'missing' | 'waiting' | 'getting' | 'paused' | 'ready' | 'failed'; have: number; size: number; rate?: number; problem?: string; url?: string }
 export interface Device { gpu: boolean; wasm: boolean; reason?: string; name?: string; software?: boolean; half?: boolean; buffer?: number; binding?: number; memory?: number }
 
@@ -83,8 +85,8 @@ export interface Forge {
   call(method: Method, params?: Params, options?: CallOptions): Promise<any>
   /** Listens to an event; answers the function that stops listening. */
   on(event: EventName, listener: (params: any) => void): () => void
-  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries. Answers the picked entry, or null. */
-  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | null | false | undefined)[]): Promise<MenuEntry | null>
+  /** The app's own menu, at an event, an element or a point; the picked entry's run runs. null is a line between entries, { paste: true, run } the app's own Paste. Answers the picked entry, or null. */
+  menu(at: Event | Element | { x: number; y: number }, entries: (MenuEntry | PasteEntry | null | false | undefined)[]): Promise<MenuEntry | PasteEntry | null>
   /** A canvas, a Blob or a data: address as a picture a tool may answer with. */
   picture(source: HTMLCanvasElement | OffscreenCanvas | Blob | string, options?: { type?: string; quality?: number }): Promise<Picture>
   /** Starts a Web Worker from a module of the extension (the capability workers). */
@@ -143,7 +145,7 @@ export interface Forge {
     openUrl(params?: Params, options?: CallOptions): Promise<any>
     /** Copies text: {text}. Only after a click or key in the frame. */
     copy(params?: Params, options?: CallOptions): Promise<any>
-    /** The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. */
+    /** The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds. */
     menu(params?: Params, options?: CallOptions): Promise<any>
     /** Asks the user in the app’s dialog: {title, text, confirm, cancel, danger}. Answers {confirmed}. After three noes in a row the extension’s questions are busy for a minute, or until the user presses something in its page. */
     confirm(params?: Params, options?: CallOptions): Promise<any>

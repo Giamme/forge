@@ -129,7 +129,7 @@
       "permission": "",
       "answers": "page",
       "long": true,
-      "about": "The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it"
+      "about": "The app’s own menu, at a point of the frame the user just pressed in: {x, y, items: [{id, title, icon, keys, checked, disabled, danger, items} or {separator: true}]}. Answers {picked}: the id, or null when the user closed it. An entry {id, paste: true, disabled} is the app’s own Paste, for the capability clipboard: with its id comes text, what the clipboard holds"
     },
     {
       "name": "ui.confirm",
@@ -533,7 +533,7 @@
     {
       "name": "panel.action",
       "permission": "",
-      "about": "A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu"
+      "about": "A key of panel.actions was pressed: {id, item, text}; item is the picked entry of its menu, text what an entry with paste gives"
     },
     {
       "name": "action.ended",

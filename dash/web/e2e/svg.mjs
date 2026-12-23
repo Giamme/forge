@@ -374,7 +374,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   // anew begins a drawing, from the key in the app's header.
   const anew = async (way) => {
     await page.getByRole('button', { name: 'New drawing', exact: true }).click()
-    await pressOn(page, page.getByRole('menuitem', { name: way, exact: true }))
+    await pressOn(page, page.getByRole('menuitem', { name: way, exact: true })) // exact is for a name, not for a pattern
   }
   await anew('From a picture')
   await pressOn(page, frame.locator('#make').getByRole('button', { name: BADGE, exact: true }))
@@ -390,6 +390,29 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   const shapes = (badgeAt ? read(badgeAt).match(/<(path|circle|ellipse|rect)\b/g) : null)?.length ?? 0
   if (!badgeAt || read(badgeAt).trim() !== traced.trim() || shapes !== 3 || !/viewBox="0 0 24 24"/.test(read(badgeAt))) fail(`a picture drawn as an SVG: ${badgeAt}, ${shapes} shapes: ${traced.slice(0, 600)}`)
   else step('a PNG becomes three shapes in an SVG, as large as the icons of the folder it goes to')
+
+  // ---- From the clipboard: its text comes with the app's own Paste, from the key in the header and from a menu of this
+  // page. That page may not read it itself, also once the browser lets the app do so, as after a Paste in a terminal.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin })
+  const flag = '<svg viewBox="0 0 24 24"><path id="flag" d="M5 3v18M5 4h13l-3 4 3 4H5"/></svg>'
+  const flags = () => ['pasted', 'pasted-2'].filter((name) => existsSync(at(`src/icons/${name}.svg`)) && read(`src/icons/${name}.svg`).includes('M5 3v18'))
+  await page.getByRole('button', { name: 'New drawing', exact: true }).focus() // who writes to the clipboard has the focus
+  await page.evaluate((text) => navigator.clipboard.writeText(text), flag)
+  await anew(/^Paste/)
+  const fromKey = await until(() => flags().length === 1)
+  const itself = await frame.evaluate(async () => [document.featurePolicy.allowsFeature('clipboard-read'), await navigator.clipboard.readText().catch(({ name }) => name)])
+  await frame.locator('#gallery .wall').click({ button: 'right', position: { x: 6, y: 6 } })
+  const paste = page.getByRole('menuitem', { name: /^Paste/ })
+  await paste.hover({ position: { x: 4, y: 4 } }) // a pointer that goes through the menu: it is no second press of a double click
+  await pressOn(page, paste)
+  const fromMenu = await until(() => flags().length === 2)
+  await frame.locator('#gallery').getByRole('listbox').focus()
+  for (let left = 1; left >= 0; left--) {
+    await page.keyboard.press('ControlOrMeta+KeyZ')
+    await until(() => flags().length === left)
+  }
+  if (!fromKey || !fromMenu || flags().length || `${itself}` !== 'false,NotAllowedError') fail(`what was copied: ${JSON.stringify({ fromKey, fromMenu, left: flags(), itself })}`)
+  else step('what was copied becomes a drawing with Paste, from the header and from a menu of the studio, and goes again; the studio itself cannot read the clipboard')
 
   // ---- From words: the person asks in the studio, the app's chat has their AI (the stand-in claude, which calls the
   // tools as the real one does) draw two ideas, and one of them goes into the project.

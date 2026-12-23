@@ -28,7 +28,7 @@ export interface PanelFace {
   keys: readonly HeaderKey[]
   commands: readonly FrameCommand[]
   extension: string // the extension's name, beside its commands
-  press(key: string, item?: string): void
+  press(key: string, item?: string, pasted?: Promise<string>): void // pasted: the clipboard's text, for a Paste of its menu
   run(command: string): void
   focus(): void // gives its page the keyboard
 }

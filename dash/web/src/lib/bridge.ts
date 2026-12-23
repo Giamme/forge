@@ -16,11 +16,13 @@ export function sandboxOf(capabilities: readonly string[] | undefined): string {
 const SOUND = 'autoplay *'
 
 // allowOf is the frame's permissions policy: nothing, but what a capability gives it. The frame's origin
-// is opaque, which only * names; the address is the extension's own, and it cannot navigate away.
+// is opaque, which only * names; the address is the extension's own, and it cannot navigate away. None may read the
+// clipboard: what the browser once allowed the app, it would let each of them do at any time. A page has what the person
+// pastes, with the keys or with the app's own Paste (lib/extension-menu.ts).
 export function allowOf(capabilities: readonly string[] | undefined): string {
   const allow: string[] = []
   if (capabilities?.includes('fullscreen')) allow.push('fullscreen *')
-  if (capabilities?.includes('clipboard')) allow.push('clipboard-read *', 'clipboard-write *')
+  if (capabilities?.includes('clipboard')) allow.push('clipboard-write *')
   if (capabilities?.includes('sound')) allow.push(SOUND)
   return allow.join('; ')
 }

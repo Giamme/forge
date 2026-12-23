@@ -1,6 +1,6 @@
 // What the menus of SVG Studio offer that other extensions of the app do.
 import { expect, it } from 'vitest'
-import { drawingsMenu, findDesign, pictureMenu } from '../../../internal/extensions/builtin/svg/view/menu.js'
+import { canvasMenu, drawingsMenu, findDesign, pictureMenu, waysMenu } from '../../../internal/extensions/builtin/svg/view/menu.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
 
@@ -26,4 +26,20 @@ it('a drawing or a picture goes on a board, while the app has an extension for t
   openers = []
   await findDesign(studio)
   expect(titles(menu(library.entries)).join()).not.toContain('board')
+})
+
+it('what was copied comes with the app’s own Paste, on the wall and on the canvas', async () => {
+  const { bridge } = fakeBridge({ 'a.svg': ICON })
+  const studio = studioOn(bridge)
+  await studio.start({ id: 'p', name: 'Shop', root: '/' })
+  const made = []
+  const ways = waysMenu(studio, (...what) => made.push(what))
+  expect(ways.filter((way) => way.paste)).toHaveLength(1)
+  ways.find((way) => way.paste).run('<svg/>')
+  ways.find(({ title }) => title === 'From words').run(ways[0]) // any other entry is given itself
+  expect(made).toEqual([['paste', '<svg/>'], ['words', undefined]])
+  await studio.open('a.svg')
+  const { run, title } = canvasMenu(studio, {}).find((one) => one?.paste)
+  await run('<svg viewBox="0 0 24 24"><circle id="dot" cx="3" cy="3" r="2"/></svg>')
+  expect([title, studio.doc.drawing.byId('dot')?.name]).toEqual([undefined, 'circle'])
 })

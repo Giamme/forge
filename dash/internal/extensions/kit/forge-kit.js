@@ -600,7 +600,8 @@ forge.pieces.handle = (id, handler) => handle('piece', id, handler)
 
 // menu opens the app's own menu at an event, an element or a point, and runs the picked entry's run:
 //   forge.menu(event, [{ title: 'Rename', icon: 'pencil', keys: 'F2', run: rename }, null, { … }])
-// null is a line between entries. It answers the picked entry, or null.
+// null is a line between entries, and { paste: true, run } the app's own Paste (the capability clipboard): its run gets
+// the text of the clipboard, which no page may read by itself. It answers the picked entry, or null.
 async function menu(at, entries) {
   const byId = new Map()
   const plain = (list) =>
@@ -608,7 +609,8 @@ async function menu(at, entries) {
       if (entry === null) return { separator: true }
       const id = String(byId.size)
       byId.set(id, entry)
-      const { title, icon, keys, checked, disabled, danger, items } = entry
+      const { title, icon, keys, checked, disabled, danger, paste, items } = entry
+      if (paste) return { id, paste, disabled }
       return { id, title, icon, keys, checked, disabled, danger, ...(items ? { items: plain(items) } : {}) }
     })
   let { x, y } = at ?? {}
@@ -623,9 +625,9 @@ async function menu(at, entries) {
     x = box.left
     y = box.bottom + 4
   }
-  const { picked } = await call('ui.menu', { x: Math.round(x), y: Math.round(y), items: plain(entries) })
+  const { picked, text } = await call('ui.menu', { x: Math.round(x), y: Math.round(y), items: plain(entries) })
   const entry = picked === null || picked === undefined ? null : (byId.get(picked) ?? null)
-  if (entry?.run) await entry.run(entry)
+  if (entry?.run) await entry.run(entry.paste ? text : entry)
   return entry
 }
 

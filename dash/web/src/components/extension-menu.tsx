@@ -2,7 +2,7 @@
 // the frame names, over whatever is there, so a menu in a small panel is not cut at the panel's edge. A
 // frame in a window of its own has its menu in that window. ExtensionMenu is mounted once; MenuItems
 // draws the same entries under a key of the page header.
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Icon } from '@/components/icons'
 import {
   DropdownMenu,
@@ -14,7 +14,8 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
-import { endMenu, useOpenMenu, type MenuEntry, type MenuItem, type OpenMenu } from '@/lib/extension-menu'
+import { pastedText } from '@/lib/clipboard'
+import { endMenu, useOpenMenu, type MenuEntry, type MenuItem, type OpenMenu, type Picked } from '@/lib/extension-menu'
 import { backInto } from '@/lib/frame-focus'
 import { written } from '@/workbench/keys'
 
@@ -32,7 +33,27 @@ function giveBack(frame: HTMLIFrameElement) {
   setTimeout(() => page.activeElement === page.body && backInto(frame))
 }
 
+// aim learns whether the person can have meant what they press in a menu. A page says where its menu opens, which can be
+// right under the second press of a double click: the clipboard is theirs only once the pointer moved over the menu, a key
+// went through it, or the time of a double click is over.
+const DOUBLE_CLICK_MS = 500
+const STILL_PX = 4
+function aim() {
+  const opened = performance.now()
+  let first: { x: number; y: number } | undefined
+  let meant = false
+  return {
+    move({ clientX: x, clientY: y }: { clientX: number; clientY: number }) {
+      first ??= { x, y }
+      meant ||= Math.hypot(x - first.x, y - first.y) > STILL_PX
+    },
+    key: ({ key }: { key: string }) => void (meant ||= key.startsWith('Arrow')),
+    taken: () => meant || performance.now() - opened > DOUBLE_CLICK_MS,
+  }
+}
+
 function FrameMenu({ menu }: { menu: OpenMenu }) {
+  const [aimed] = useState(aim)
   // The point in the window: the frame's own pixels are the window's times the interface's size, which
   // the frame's box tells (its layout width against the width it is drawn with).
   const anchor = useMemo(
@@ -46,7 +67,7 @@ function FrameMenu({ menu }: { menu: OpenMenu }) {
     [menu],
   )
   return (
-    <DropdownMenu open onOpenChange={(open) => !open && endMenu(menu.id, null)}>
+    <DropdownMenu open onOpenChange={(open) => !open && endMenu(menu.id)}>
       <DropdownMenuContent
         data-extension-menu
         side="bottom"
@@ -55,18 +76,26 @@ function FrameMenu({ menu }: { menu: OpenMenu }) {
         anchor={anchor}
         container={menu.frame.ownerDocument.body}
         className="min-w-44"
+        onPointerMove={aimed.move}
+        onKeyDownCapture={aimed.key}
         finalFocus={() => {
           giveBack(menu.frame)
           return false
         }}
       >
-        <MenuItems items={menu.items} pick={(id) => endMenu(menu.id, id)} />
+        <MenuItems items={menu.items} pick={(picked) => endMenu(menu.id, picked)} pastes={aimed.taken} />
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
 
-export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id: string): void }) {
+interface MenuItemsProps {
+  items: readonly MenuItem[]
+  pick(picked: Picked & { id: string }): void
+  pastes?(): boolean // whether a press on Paste counts by now
+}
+
+export function MenuItems({ items, pick, pastes }: MenuItemsProps) {
   // One entry with a tick gives every entry of the list its room, so the titles stand in a line.
   const ticks = items.some((item) => item?.checked !== undefined)
   return items.map((item, index) => {
@@ -78,7 +107,7 @@ export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id
             <Face item={item} ticks={ticks} />
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="min-w-40">
-            <MenuItems items={item.items} pick={pick} />
+            <MenuItems items={item.items} pick={pick} pastes={pastes} />
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       )
@@ -89,7 +118,11 @@ export function MenuItems({ items, pick }: { items: readonly MenuItem[]; pick(id
         disabled={item.disabled}
         variant={item.danger ? 'destructive' : 'default'}
         {...(item.checked === undefined ? {} : { role: 'menuitemcheckbox', 'aria-checked': item.checked })}
-        onClick={() => pick(item.id)}
+        onClick={(event) => {
+          if (!item.paste) return pick({ id: item.id })
+          if (pastes?.() === false) return event.preventBaseUIHandler() // the menu stays, for a press that is meant
+          pick({ id: item.id, pasted: pastedText(event.currentTarget.ownerDocument.defaultView) }) // only within the press
+        }}
       >
         <Face item={item} ticks={ticks} />
         {item.keys && <DropdownMenuShortcut>{written(item.keys)}</DropdownMenuShortcut>}

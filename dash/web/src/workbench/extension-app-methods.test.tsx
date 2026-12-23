@@ -164,7 +164,7 @@ const background = () => document.querySelector<HTMLIFrameElement>('[data-slot="
 describe('an extension’s frames', () => {
   it('get what their capabilities open, and are told so', () => {
     expect(canvas().getAttribute('sandbox')).toBe('allow-scripts allow-forms allow-pointer-lock')
-    expect(canvas().getAttribute('allow')).toBe('fullscreen *; clipboard-read *; clipboard-write *')
+    expect(canvas().getAttribute('allow')).toBe('fullscreen *; clipboard-write *') // to read it is the app's (its own Paste)
     expect(background().getAttribute('allow')).toBe('')
     // The background page is laid out, so it can measure, but takes no click and no focus.
     expect(background().parentElement).toHaveAttribute('inert')
@@ -487,6 +487,93 @@ describe('a file that a frame gives the user', () => {
     expect(saved.map(({ size }) => size)).toEqual([2 << 20, 3])
     expect((await p.call('ui.save', { name: 'nothing.svg' })).error?.data.kind).toBe('invalid')
     expect((await p.call('ui.save', { name: '../a.svg', text: 'x' })).error?.data.kind).toBe('invalid')
+    p.close()
+  })
+})
+
+describe('the app’s own Paste, for a page', () => {
+  const clipboard = (readText: () => Promise<string>) => {
+    Object.defineProperty(navigator, 'clipboard', { value: { readText }, configurable: true })
+    onTestFinished(() => void Reflect.deleteProperty(navigator, 'clipboard'))
+  }
+  const over = (el: HTMLElement) => [1, 9].forEach((at) => fireEvent.pointerMove(el, { clientX: at, clientY: at }))
+  const items = [{ id: 'in', title: 'Show the time', icon: 'clock', danger: true, paste: true }, { id: 'a', title: 'A' }]
+  const open = async (p: ReturnType<typeof page>) => {
+    pressIn(canvas())
+    const answer = p.send('ui.menu', { x: 1, y: 1, items })
+    return { answer, paste: await screen.findByRole('menuitem', { name: /^Paste/ }) }
+  }
+
+  it('gives the clipboard’s text with the entry of a menu, which has the app’s words and not the page’s', async () => {
+    const readText = vi.fn(async () => '<svg/>')
+    clipboard(readText)
+    const p = page(canvas(), 'cp1')
+    const { answer, paste } = await open(p)
+    expect(paste).toHaveTextContent('PasteCtrl V')
+    expect(screen.queryByText('Show the time')).toBeNull()
+    expect(readText).not.toHaveBeenCalled()
+    over(paste)
+    fireEvent.click(paste)
+    expect((await answer()).result).toEqual({ picked: 'in', text: '<svg/>' })
+    expect(readText).toHaveBeenCalledTimes(1)
+    // Another entry of the same menu brings nothing with it.
+    const next = await open(p)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'A' }))
+    expect((await next.answer()).result).toEqual({ picked: 'a' })
+    expect(readText).toHaveBeenCalledTimes(1)
+    p.close()
+  })
+
+  it('takes no second press of a double click, over which a page can open its menu', async () => {
+    const readText = vi.fn(async () => 'a password')
+    clipboard(readText)
+    const p = page(canvas(), 'cp2')
+    const { answer, paste } = await open(p)
+    fireEvent.pointerMove(paste, { clientX: 5, clientY: 5 })
+    fireEvent.pointerMove(paste, { clientX: 6, clientY: 5 })
+    fireEvent.click(paste)
+    expect(readText).not.toHaveBeenCalled()
+    expect(screen.getByRole('menuitem', { name: /^Paste/ })).toBeInTheDocument()
+    // A key through the menu says that it is meant.
+    fireEvent.keyDown(paste, { key: 'ArrowDown' })
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Paste/ }))
+    expect((await answer()).result).toEqual({ picked: 'in', text: 'a password' })
+    p.close()
+  })
+
+  it('is no pick where the browser refuses, and the person hears which keys do it', async () => {
+    clipboard(async () => {
+      throw new Error('NotAllowedError')
+    })
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    onTestFinished(() => told.mockRestore())
+    const p = page(canvas(), 'cp3')
+    const { answer, paste } = await open(p)
+    over(paste)
+    fireEvent.click(paste)
+    expect((await answer()).result).toEqual({ picked: null })
+    expect(told).toHaveBeenCalledWith(expect.objectContaining({ title: 'Nothing was pasted', description: 'This window may not read the clipboard: press Ctrl V in Draw' }))
+    p.close()
+  })
+
+  it('stands in the menu of a header key too', async () => {
+    clipboard(async () => 'M0 0h4')
+    const p = page(canvas(), 'cp4')
+    await p.call('panel.actions', { actions: [{ id: 'new', title: 'New', icon: 'plus', menu: [{ id: 'words', title: 'From words' }, { id: 'paste', paste: true }] }] })
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Paste/ }))
+    await waitFor(() => expect(p.events('panel.action')).toEqual([{ id: 'new', item: 'paste', text: 'M0 0h4' }]))
+    p.close()
+  })
+
+  it('is for an extension that says so on its card', async () => {
+    act(() => syncPanels([extension(['fullscreen'])]))
+    h.event('extensions', { dir: '/x', extensions: [extension(['fullscreen'])] })
+    const p = page(canvas(), 'cp5')
+    pressIn(canvas())
+    for (const [method, params] of [['ui.menu', { x: 1, y: 1, items }], ['panel.actions', { actions: [{ id: 'new', title: 'New', menu: items }] }]] as const) {
+      expect((await p.call(method, params)).error, method).toMatchObject({ message: 'an entry that pastes needs the capability clipboard in the manifest', data: { kind: 'permission' } })
+    }
     p.close()
   })
 })

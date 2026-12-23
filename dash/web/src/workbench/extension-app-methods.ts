@@ -25,6 +25,7 @@ import { playSound } from '@/lib/sounds'
 import { MOST_SAID } from '@/lib/socket'
 import { tellApp, tellFrames, tellHere } from './extension-frames'
 import type { FrameEnv } from './extension-methods'
+import { written } from './keys'
 import { extensionPanelId, registry } from './registry'
 
 const MAX_KEYS = 8
@@ -123,6 +124,15 @@ export function appMethods(env: FrameEnv): PageMethods {
   const panelId = env.face ?? extensionPanelId(env.id, env.panel)
   const name = () => env.extension()?.name ?? env.id
   const frameUrl = () => env.extension()?.frame
+  const menuOf = () => ({ frame: frameUrl(), pastes: !!env.extension()?.manifest?.capabilities?.includes('clipboard') })
+
+  // toPaste is what goes to the page with the app's own Paste. Where the browser gives nothing the person is told what does,
+  // and it was no pick.
+  const toPaste = (pasted: Promise<string>): Promise<string | null> =>
+    pasted.catch(() => {
+      extensionNotice(env.id, { title: 'Nothing was pasted', description: `This window may not read the clipboard: press ${written('Ctrl V')} in ${name()}`, data: { lamp: 'amber' } })
+      return null
+    })
 
   // The panel's face, made when the frame first says something of it. It goes when the frame closes.
   const change = (part: Partial<PanelFace>, call: CallContext) => {
@@ -132,9 +142,10 @@ export function appMethods(env: FrameEnv): PageMethods {
       ...faceOf(panelId),
       ...part,
       extension: name(),
-      press: (id, item) => {
+      press: (id, item, pasted) => {
         inputFor(env.frame())
-        call.emit('panel.action', item === undefined ? { id } : { id, item })
+        if (!pasted) return call.emit('panel.action', item === undefined ? { id } : { id, item })
+        void toPaste(pasted).then((text) => text !== null && call.emit('panel.action', { id, item, text }))
       },
       run: (id) => {
         inputFor(env.frame())
@@ -244,12 +255,14 @@ export function appMethods(env: FrameEnv): PageMethods {
       if (!(await call.here())) throw new BridgeError('unavailable', 'a menu opens where the user just pressed: they are not at this page')
       const { x, y } = params
       if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) throw new BridgeError('invalid', 'x and y are a point of the frame, in its pixels')
-      const items = menuItems(params.items, frameUrl())
+      const items = menuItems(params.items, menuOf())
       if (!items.length) throw new BridgeError('invalid', 'a menu has an entry at least')
       const within = (value: number, most: number) => Math.min(Math.max(0, value), most)
-      const picked = await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal)
-      if (picked !== null) inputFor(frame)
-      return { picked }
+      const { id, pasted } = await askMenu({ frame, x: within(x, frame.clientWidth), y: within(y, frame.clientHeight), items }, call.signal)
+      if (id !== null) inputFor(frame)
+      if (!pasted) return { picked: id }
+      const text = await toPaste(pasted)
+      return text === null ? { picked: null } : { picked: id, text }
     },
 
     'ui.confirm': async (params, call) => {
@@ -323,7 +336,7 @@ export function appMethods(env: FrameEnv): PageMethods {
           on: typeof a.on === 'boolean' ? a.on : undefined,
           disabled: a.disabled === true,
           primary: a.primary === true,
-          menu: given(a, 'menu') ? menuItems(a.menu, frameUrl()) : undefined,
+          menu: given(a, 'menu') ? menuItems(a.menu, menuOf()) : undefined,
         }),
       )
       change({ keys }, call)

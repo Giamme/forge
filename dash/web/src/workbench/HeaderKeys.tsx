@@ -27,7 +27,7 @@ export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined
       className="flex flex-none items-center gap-1 in-[[data-short~=rows]]:order-1 in-[[data-short~=rows]]:shrink in-[[data-short~=rows]]:basis-full in-[[data-short~=rows]]:flex-wrap"
     >
       {face.keys.map((key) => (
-        <Key key={key.id} def={key} quiet={quiet} press={(item) => face.press(key.id, item)} focus={face.focus} />
+        <Key key={key.id} def={key} quiet={quiet} press={(item, pasted) => face.press(key.id, item, pasted)} focus={face.focus} />
       ))}
     </div>
   )
@@ -37,7 +37,7 @@ export function HeaderKeys({ panel, quiet = false }: { panel: string | undefined
 // itself would. Did the press first take it into the app's page, a page that moves the focus as its answer
 // could lose it again: a press on Play, and Escape did nothing. (The kit has a field being typed in take its
 // value before the press.) Pressed from the keyboard, a key keeps the focus.
-function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; press(item?: string): void; focus(): void }) {
+function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; press(item?: string, pasted?: Promise<string>): void; focus(): void }) {
   const picked = useRef(false)
   const words = def.label && !quiet
   const main = def.primary && !quiet
@@ -72,9 +72,9 @@ function Key({ def, quiet, press, focus }: { def: HeaderKey; quiet: boolean; pre
         <DropdownMenuContent align="end" className="min-w-44" finalFocus={left}>
           <MenuItems
             items={def.menu}
-            pick={(item) => {
+            pick={({ id, pasted }) => {
               picked.current = true
-              press(item)
+              press(id, pasted)
             }}
           />
         </DropdownMenuContent>

@@ -553,6 +553,25 @@ describe("the kit's client", () => {
     box.remove()
   })
 
+  it('runs the entry that was picked in the app’s menu, a Paste with the text of the clipboard', async () => {
+    const [copy, paste] = [vi.fn(), vi.fn()]
+    const entries = [{ title: 'Copy', keys: 'Ctrl C', run: copy }, null, false, { paste: true, run: paste }]
+    const picks = async (picked: Record<string, unknown>) => {
+      const entry = kit.forge.menu({ x: 4, y: 5 }, entries)
+      await heard()
+      const [{ id, method, params }] = calls.splice(0)
+      expect({ method, params }).toEqual({ method: 'ui.menu', params: { x: 4, y: 5, items: [{ id: '0', title: 'Copy', keys: 'Ctrl C' }, { separator: true }, { id: '1', paste: true }] } })
+      answer(id, picked)
+      return entry
+    }
+    expect(await picks({ picked: '1', text: '<svg/>' })).toBe(entries[3])
+    expect(paste.mock.calls).toEqual([['<svg/>']])
+    expect(await picks({ picked: '0' })).toBe(entries[0])
+    expect(copy.mock.calls).toEqual([[entries[0]]])
+    expect(await picks({ picked: null })).toBeNull()
+    expect([copy, paste].map((run) => run.mock.calls.length)).toEqual([1, 1])
+  })
+
   describe('does a press that the browser gave to the app', () => {
     const NAMES = ['pointerdown', 'mousedown', 'focus', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']
     const WHOLE = ['pointerdown 0', 'mousedown 1', 'focus', 'pointerup 0', 'mouseup 1', 'click 1']
