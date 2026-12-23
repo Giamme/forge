@@ -492,6 +492,14 @@ class MainTests(TempCase):
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(made.call_args.kwargs['token'], token)
 
+    def test_a_program_that_starts_it_hears_the_address_before_a_run_is_read(self):
+        read = []
+        with patch.dict(os.environ, {'FORGE_UI_TOKEN': 'k' * 40}), self.serve_once_then_ctrl_c(), \
+                patch('forge_ui.reader.Catalog.runs', lambda catalog: read.append(catalog) or []):
+            code, out, err = self.run_main(['--no-registry', '--plan', str(PLAN), '--port', '0'])
+        self.assertEqual((code, err, read), (0, '', []))
+        self.assertRegex(out, r'^forge-ui on http://127\.0\.0\.1:\d+/\n$')
+
     def test_a_malformed_token_is_exit_2(self):
         for bad in ['short', 'has space' + 'x' * 40, '\u00e9' * 40]:
             with patch.dict(os.environ, {'FORGE_UI_TOKEN': bad}):

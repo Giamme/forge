@@ -8,14 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"maps"
 	"regexp"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
-	"github.com/Giamme/forge/dash/internal/paths"
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // MaxBytes caps the whole file: settings, not data.
@@ -33,11 +32,16 @@ var ErrNotJSON = errors.New("the value is not JSON")
 var ErrTooLarge = fmt.Errorf("the settings would be larger than %d bytes", MaxBytes)
 
 // Store is the settings file. Its methods are safe for concurrent use; the file is replaced whole on
-// every change, so a crash leaves the old or the new settings, never half of them.
+// every change, so a crash leaves the old or the new settings, never half of them. The file is the
+// user's too: one that was edited meanwhile is read again before a change goes into it, one that cannot
+// be read is not written over, and what the app does not know in it stays.
 type Store struct {
 	path   string
 	mu     sync.Mutex
+	file   userfile.File
 	values map[string]json.RawMessage
+	other  map[string]json.RawMessage // under names that are no setting's
+	unread error                      // why the file that is there was not read; nothing is written then
 }
 
 // Path is the settings file's path: other files of the user's settings sit beside it.
@@ -46,27 +50,51 @@ func (s *Store) Path() string {
 }
 
 // Open reads the settings at path. A missing file is no settings; a file that is not a JSON object is
-// moved aside to <path>.broken-<time> (the returned note says so) and the settings start empty.
+// moved aside to <path>.broken-<time> (the returned note says so) and the settings start empty; one
+// that cannot be read is left as it is, and until it can be read every change is refused.
 func Open(path string) (*Store, string) {
-	s := &Store{path: path, values: map[string]json.RawMessage{}}
-	data, err := os.ReadFile(path)
+	s := &Store{path: path, file: userfile.File{Path: path, Name: "the settings file", Most: MaxBytes}, values: map[string]json.RawMessage{}}
+	return s, s.read()
+}
+
+// read takes the settings from the file. Without one, or with one that is moved aside, the store keeps
+// those it has. Called with mu held.
+func (s *Store) read() (note string) {
+	data, err := s.file.Read()
+	s.unread = err
 	if err != nil {
-		return s, ""
+		return err.Error()
+	}
+	if data == nil {
+		return ""
 	}
 	var values map[string]json.RawMessage
 	if err := json.Unmarshal(data, &values); err != nil || values == nil {
-		aside := fmt.Sprintf("%s.broken-%s", path, time.Now().Format("20060102-150405"))
-		if os.Rename(path, aside) == nil {
-			return s, fmt.Sprintf("the settings file was not valid JSON; it was moved to %s", aside)
+		aside, err := s.file.Aside(time.Now())
+		if err != nil {
+			s.unread = fmt.Errorf("the settings file (%s) is not valid JSON and could not be moved aside: %w", s.path, err)
+			return s.unread.Error()
 		}
-		return s, "the settings file is not valid JSON and could not be moved aside"
+		return fmt.Sprintf("the settings file was not valid JSON; it was moved to %s", aside)
 	}
+	s.values, s.other = map[string]json.RawMessage{}, map[string]json.RawMessage{}
 	for key, value := range values {
 		if keyPattern.MatchString(key) {
 			s.values[key] = value
+		} else {
+			s.other[key] = value
 		}
 	}
-	return s, ""
+	return ""
+}
+
+// current reads the file again when it is another than the one last read or written: it was edited, or it
+// could not be read then. Called with mu held, before a change.
+func (s *Store) current() error {
+	if s.unread != nil || s.file.Changed() {
+		s.read()
+	}
+	return s.unread
 }
 
 // All is every setting.
@@ -118,6 +146,9 @@ func (s *Store) Set(key string, value []byte) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.current(); err != nil {
+		return err
+	}
 	next := make(map[string]json.RawMessage, len(s.values)+1)
 	for k, v := range s.values {
 		next[k] = v
@@ -133,6 +164,9 @@ func (s *Store) Delete(key string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.current(); err != nil {
+		return err
+	}
 	if _, ok := s.values[key]; !ok {
 		return nil
 	}
@@ -147,49 +181,23 @@ func (s *Store) Delete(key string) error {
 
 // write replaces the file with values and, once that worked, the store's copy. Called with mu held.
 func (s *Store) write(values map[string]json.RawMessage) error {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
+	all := make(map[string]json.RawMessage, len(values)+len(s.other))
+	maps.Copy(all, s.other)
+	maps.Copy(all, values)
 	var buf bytes.Buffer
-	buf.WriteString("{\n")
-	for i, key := range keys {
-		name, _ := json.Marshal(key)
-		fmt.Fprintf(&buf, "  %s: %s", name, values[key])
-		if i < len(keys)-1 {
+	buf.WriteString("{")
+	for i, key := range slices.Sorted(maps.Keys(all)) {
+		if i > 0 {
 			buf.WriteString(",")
 		}
-		buf.WriteString("\n")
+		name, _ := json.Marshal(key)
+		fmt.Fprintf(&buf, "\n  %s: %s", name, all[key])
 	}
-	buf.WriteString("}\n")
+	buf.WriteString("\n}\n")
 	if buf.Len() > MaxBytes {
 		return ErrTooLarge
 	}
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".prefs-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0o600); err != nil && !errors.Is(err, errors.ErrUnsupported) {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(buf.Bytes()); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := paths.Replace(tmp.Name(), s.path); err != nil {
+	if err := s.file.Replace(buf.Bytes()); err != nil {
 		return err
 	}
 	s.values = values

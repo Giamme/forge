@@ -3,7 +3,7 @@
 // keeps the rest in its More menu; every piece can be hidden from its own menu (use-own-menu.tsx). In a list
 // the keys stand over the right end of the row the pointer is on, and the keyboard reaches the same through
 // the row's menu (RowMenu.tsx).
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
@@ -171,25 +171,26 @@ export function RowPieces({ placed, beside, className }: { placed: Placed; besid
 // which take a press too. They are for the pointer alone: the row's menu has the same for the keyboard, and
 // an option of a list holds no control.
 export function RowKeys({ placed, className }: { placed: Placed; className?: string }) {
-  const place = useRef<HTMLSpanElement>(null)
   const [over, setOver] = useState(false)
   const [held, setHeld] = useState(false)
   const any = placed.keys.length > 0 || placed.more.length > 0
-  useEffect(() => {
-    const row = place.current?.closest('[data-row]')
-    if (!any || !row) return
+  const attach = useCallback((place: HTMLSpanElement | null) => {
+    const row = place?.closest('[data-row]')
+    if (!row) return
     const enter = () => setOver(true)
     const leave = () => setOver(false)
+    // An extension that answers late has its keys come under a pointer that is on the row already, and rests there.
+    setOver(row.matches(':hover'))
     row.addEventListener('pointerenter', enter)
     row.addEventListener('pointerleave', leave)
     return () => {
       row.removeEventListener('pointerenter', enter)
       row.removeEventListener('pointerleave', leave)
     }
-  }, [any])
+  }, [])
   if (!any) return null
   return (
-    <span ref={place} aria-hidden="true" onClick={stop} onDoubleClick={stop} className={cn('absolute z-[1] flex', className)}>
+    <span ref={attach} aria-hidden="true" onClick={stop} onDoubleClick={stop} className={cn('absolute z-[1] flex', className)}>
       {(over || held) && (
         <span data-slot="row-keys" className="inline-flex items-center gap-0.5 rounded-key border border-rule-2 bg-module-2 p-0.5 shadow-key">
           <KeysOf placed={placed} quiet onHeld={setHeld} />

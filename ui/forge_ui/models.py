@@ -312,6 +312,7 @@ def _reviews(key, ident, execs, shadows):
 
 def _facts(path, summary, root):
     rd = reader._Read(path)
+    rd.keep = False
     key = summary['key']
     base_row = dict(run=key, repo=summary['repo'], repo_root=root, created=summary['created'])
     tasks, reviews = [], []
@@ -387,8 +388,7 @@ def collect(found):
     # One computation at a time: a cold cache reads every run once, not once per request.
     with _LOCK:
         now = time.time()
-        listed, identities = reader.batch(found)
-        runs = [(path, reader.summarize(path, source), identities[entry[0]]) for path, source, entry in listed]
+        runs = [(path, summary, identity) for path, _source, summary, identity in reader.summaries(found)]
         runs.sort(key=lambda item: item[1]['updated'] if item[1]['updated'] is not None else float('-inf'), reverse=True)
         tasks, reviews, warnings, count, truncated = [], [], [], 0, False
         for path, summary, identity in runs:

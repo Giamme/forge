@@ -50,10 +50,17 @@ def repo_for(args) -> str | None:
     return forge_skills.git_top(args.repo or os.getcwd())
 
 
-def build(args) -> dict:
+def look(args) -> tuple:
+    """(catalogue, kept): a fresh scan, and whether it was saved; why it was not goes to stderr."""
     catalogue = forge_skills.scan(repo=repo_for(args))
-    forge_skills.save(catalogue)
-    return catalogue
+    unkept = forge_skills.keep(catalogue)
+    if unkept:
+        print(f'forge skills: {unkept}', file=sys.stderr)
+    return catalogue, not unkept
+
+
+def build(args) -> dict:
+    return look(args)[0]
 
 
 def current(args) -> tuple:
@@ -77,11 +84,11 @@ def current(args) -> tuple:
 
 
 def cmd_scan(args) -> int:
-    catalogue = build(args)
+    catalogue, kept = look(args)
     if args.json:
         print(json.dumps(catalogue, indent=1, sort_keys=True))
     elif args.quiet:
-        print(f'forge skills: {len(catalogue["skills"])} skills catalogued in {forge_skills.path()}')
+        print(f'forge skills: {len(catalogue["skills"])} skills ' + (f'catalogued in {forge_skills.path()}' if kept else 'found'))
     else:
         print('\n'.join(forge_skills.matrix_lines(catalogue)))
     return 0

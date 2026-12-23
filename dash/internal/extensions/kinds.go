@@ -135,7 +135,7 @@ func (m *Manager) kindFiles(e Extension, method string, c Call, p fileParams) (a
 		if cerr := bringsCode(target, p.Path, written64(p)); cerr != nil {
 			return nil, cerr
 		}
-		return writeProjectFile(root, p)
+		return writeProjectFile(root, p, nil)
 	case "files.move":
 		// Another kind would let a file in that this one does not look into.
 		if fileKind(p.Path) != fileKind(p.To) {
@@ -225,8 +225,8 @@ func listKinds(ctx context.Context, root, href, sub string, kinds []string) (ent
 		if DotPart(name) || !localPath(name) || sub != "" && !strings.HasPrefix(name, path.Clean(sub)+"/") {
 			continue
 		}
-		// One that was deleted, or a link out of the project.
-		real, err := Inside(root, filepath.FromSlash(name))
+		// One that was deleted, or a link out of the project or to a dot file.
+		real, err := shown(root, filepath.FromSlash(name))
 		if err != nil {
 			continue
 		}

@@ -210,6 +210,19 @@ class AskingTheHarnesses(unittest.TestCase):
         self.assertEqual((six['spec'], six['family'], six['latest']), ('github-copilot/claude-opus-6:medium:opencode', 'claude-opus', True))
         self.assertIsNone(rows['ollama/qwen3:8b@opencode']['spec'])
 
+    def test_what_a_scan_found_is_shown_when_it_cannot_be_kept(self):
+        self.fake('codex', CODEX_APP_SERVER)
+        config = self.root / 'config'
+        config.mkdir()
+        (config / 'forge').write_text('a file where the folder goes, as good as a full disk')
+        env = dict(self.env, PATH=str(self.bin) + os.pathsep + os.environ['PATH'], PYTHONUTF8='1')
+        done = subprocess.run([sys.executable, str(SCRIPT), '--json', '--scan', '--harness', 'codex'], env=dict(os.environ, **env),
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        result = json.loads(done.stdout)
+        self.assertEqual(result['harnesses']['codex']['listed']['count'], 3)
+        self.assertRegex(result['problems'][-1], 'what the harnesses answered was not kept in .*: .+')
+
     def test_a_harness_that_fails_is_a_problem_and_the_rest_still_answer(self):
         self.fake('codex', 'import sys\nsys.stderr.write("not signed in\\n")\nsys.exit(1)\n')
         self.fake('grok', 'print("Available models:")\nprint("  * grok-5 (default)")\nprint("  - grok-4.7")\n')

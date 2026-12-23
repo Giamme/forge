@@ -27,8 +27,10 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import forge_flock as fcntl  # noqa: E402
+import forge_identity  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_side  # noqa: E402
+from forge_findings import fingerprint  # noqa: E402
 
 DISPATCH = SCRIPTS / "forge-dispatch.sh"
 PLANNER = SCRIPTS / "forge-planner.py"
@@ -230,6 +232,33 @@ def read_state(dest) -> dict | None:
         lost["reason"] = "lost"
         return lost
     return state
+
+
+def read_proposals(dest, ident) -> dict | None:
+    """proposals.json of one triage dir, None when it has no proposals (yet).
+
+    A fingerprint counts the repository's GitHub name in: a finding of a triage made under another name has the one it
+    has now, as in the finding record (store.carried), and a proposal that names it has the hash that goes with that.
+    """
+    data = read_json(Path(dest) / "proposals.json")
+    if not isinstance(data, dict) or not isinstance(data.get("proposals"), list):
+        return None
+    given = read_json(Path(dest) / "findings.json")
+    rows = given.get("findings") if isinstance(given, dict) else None
+    name = forge_identity.github_slug(ident) or ""
+    now = {row["fp"]: fingerprint(name, row["file"], row["text"]) for row in rows or []
+           if isinstance(row, dict) and all(isinstance(row.get(key), str) for key in ("fp", "file", "text"))}
+    for item in data["proposals"]:
+        if not isinstance(item, dict):
+            continue
+        named = {key: item[key] for key in ("fp", "of") if isinstance(item.get(key), str)}
+        named = {key: now.get(fp, fp) for key, fp in named.items()}
+        if isinstance(item.get("fps"), list):
+            named["fps"] = [now.get(fp, fp) if isinstance(fp, str) else fp for fp in item["fps"]]
+        if any(item[key] != value for key, value in named.items()):
+            item.update(named)
+            item["hash"] = proposal_hash(item)
+    return data
 
 
 # --- the findings and the prompt -------------------------------------------------------------------

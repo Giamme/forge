@@ -9,7 +9,8 @@ package extensions
 // refused in read-only mode. What is removed goes to the extension's own trash, from where it can be
 // put back; a folder goes as a whole when it holds nothing but such files. A frame shows a folder's files at
 // ~project/<folder>/<path>, under its extension's own address and headers. The folder "." is the whole
-// project, for the kinds of files in permissions.files (kinds.go).
+// project, for the kinds of files in permissions.files (kinds.go), and "~own" holds the extension's own files,
+// which are no project's (ownfiles.go).
 
 import (
 	"bytes"
@@ -30,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Giamme/forge/dash/internal/paths"
@@ -75,6 +77,7 @@ type fileParams struct {
 	Deep   bool     `json:"deep"`
 	To     string   `json:"to"`    // files.move: the new path in the same folder
 	Trash  string   `json:"trash"` // files.restore: what files.remove answered
+	Gone   bool     `json:"gone"`  // files.remove: one of its own files is deleted, and goes to no trash
 	Text   *string  `json:"text"`
 	Data   *string  `json:"data"`  // base64, for a file that is not text
 	Kinds  []string `json:"kinds"` // files.list across the project: only files of these
@@ -82,8 +85,12 @@ type fileParams struct {
 
 // folderOf checks a call's folder and project: the folder is one the manifest lists, the project is the
 // picked one's root, and the folder is there, or is made now when the call writes in it. It answers the
-// folder's real path; one that is not there is a refusal with missing set.
-func folderOf(e Extension, project, folder string, write bool) (string, *CallError) {
+// folder's real path; one that is not there is a refusal with missing set. The extension's own files need no
+// project.
+func (m *Manager) folderOf(e Extension, project, folder string, write bool) (string, *CallError) {
+	if folder == Own {
+		return m.ownRoot(e, write)
+	}
 	if project == "" {
 		return "", callError(KindUnavailable, "no project is picked, or its folder is not there: files.* works in the picked project's folders").at("", "")
 	}
@@ -91,7 +98,7 @@ func folderOf(e Extension, project, folder string, write bool) (string, *CallErr
 		return "", callError(KindPermission, "%q is not a folder the extension lists in permissions.folders", clipText(folder, 200)).
 			at("/permissions/folders", "list the folder in permissions.folders, relative to the project's root")
 	}
-	real, err := Inside(project, filepath.FromSlash(folder))
+	real, err := shown(project, filepath.FromSlash(folder))
 	if errors.Is(err, fs.ErrNotExist) && write {
 		real, err = makeFolder(project, filepath.FromSlash(folder))
 	}
@@ -102,6 +109,9 @@ func folderOf(e Extension, project, folder string, write bool) (string, *CallErr
 	}
 	if errors.Is(err, ErrOutside) {
 		return "", callError(KindPermission, "the folder %s leads out of the picked project", folder)
+	}
+	if errors.Is(err, errHidden) {
+		return "", callError(KindPermission, "the folder %s is a dot folder in the picked project, or leads to one", folder)
 	}
 	if err != nil {
 		return "", callError(KindUnavailable, "the folder %s could not be opened: %v", folder, err)
@@ -116,7 +126,7 @@ func folderOf(e Extension, project, folder string, write bool) (string, *CallErr
 // it that is there must be inside the project before anything is made below it.
 func makeFolder(project, folder string) (string, error) {
 	for up := filepath.Dir(folder); ; up = filepath.Dir(up) {
-		_, err := Inside(project, up)
+		_, err := shown(project, up)
 		if errors.Is(err, fs.ErrNotExist) && up != "." {
 			continue
 		}
@@ -128,7 +138,7 @@ func makeFolder(project, folder string) (string, error) {
 	if err := os.MkdirAll(filepath.Join(project, folder), 0o755); err != nil {
 		return "", err
 	}
-	return Inside(project, folder)
+	return shown(project, folder)
 }
 
 // localPath checks a path inside a folder: relative, '/' between parts, no '..', no '\'.
@@ -137,14 +147,31 @@ func localPath(name string) bool {
 }
 
 // DotPart says whether a part of a '/' path starts with a dot: a dot file or folder (.git, .env,
-// .forge…), which files.* never lists, reads, writes or serves, and a folder may not be.
+// .forge…), which files.* never lists, reads, writes or serves, and a folder may not be. A character that
+// shows nothing hides no dot: an older Mac's disk reads past it.
 func DotPart(name string) bool {
 	for _, part := range strings.Split(name, "/") {
-		if strings.HasPrefix(part, ".") {
+		if strings.HasPrefix(strings.TrimLeftFunc(part, func(r rune) bool { return unicode.Is(unicode.Cf, r) }), ".") {
 			return true
 		}
 	}
 	return false
+}
+
+// errHidden is shown's answer for a dot file and for anything in a dot folder.
+var errHidden = errors.New("it is a dot file or in a dot folder")
+
+// shown is Inside for what files.* touches: never a dot file nor anything in a dot folder, whatever the name
+// it is asked for by. A link can lead to one, and Windows gives each a short name too: GIT~1 is .git.
+func shown(root, name string) (string, error) {
+	real, rel, err := inside(root, name)
+	if err != nil {
+		return "", err
+	}
+	if rel != "." && DotPart(filepath.ToSlash(rel)) {
+		return "", errHidden
+	}
+	return real, nil
 }
 
 // files carries out files.list, files.read and the methods that change files.
@@ -160,7 +187,7 @@ func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	if p.Folder == Everywhere {
 		return m.kindFiles(e, method, c, p)
 	}
-	root, err := folderOf(e, c.Project, p.Folder, method == "files.write" || method == "files.restore")
+	root, err := m.folderOf(e, c.Project, p.Folder, method == "files.write" || method == "files.restore")
 	if err != nil {
 		if err.missing && method == "files.list" {
 			// A folder nobody wrote in yet is an empty one, and says so.
@@ -170,21 +197,31 @@ func (m *Manager) files(e Extension, method string, c Call) (any, *CallError) {
 	}
 	switch method {
 	case "files.list":
-		return listFolder(root, hrefOf(c)+p.Folder+"/", p.Folder, p.Path, p.Deep)
+		return listFolder(root, folderHref(c, p.Folder), p.Folder, p.Path, p.Deep)
 	case "files.read":
-		return readFile(root, hrefOf(c)+p.Folder+"/", p.Path)
+		return readFile(root, folderHref(c, p.Folder), p.Path)
 	}
+	var out any
 	switch method {
 	case "files.write":
-		return writeProjectFile(root, p)
+		if p.Folder == Own {
+			out, err = writeProjectFile(root, p, m.ownRoom)
+		} else {
+			out, err = writeProjectFile(root, p, nil)
+		}
 	case "files.move":
-		return moveProjectFile(root, p)
+		out, err = moveProjectFile(root, p)
 	case "files.remove":
-		return m.removeProjectFile(e, root, p)
+		out, err = m.removeProjectFile(e, root, p)
 	case "files.restore":
-		return m.restoreProjectFile(e, root, p)
+		out, err = m.restoreProjectFile(e, root, p)
+	default:
+		return nil, callError(KindUnavailable, "there is no method %s", method)
 	}
-	return nil, callError(KindUnavailable, "there is no method %s", method)
+	if err == nil && p.Folder == Own {
+		m.ownChanged(e.Key, p.Path, p.To)
+	}
+	return out, err
 }
 
 // hrefOf is where a frame loads the files of a call's project: ~project/, the project the page shows,
@@ -194,6 +231,14 @@ func hrefOf(c Call) string {
 		return "~projects/" + projectID(c.Project) + "/"
 	}
 	return "~project/"
+}
+
+// folderHref is where a frame loads the files of a folder: its own files are at one address, whatever the project.
+func folderHref(c Call, folder string) string {
+	if folder == Own {
+		return Own + "/"
+	}
+	return hrefOf(c) + folder + "/"
 }
 
 // projectID names a project's root in an address of an extension's frame.
@@ -208,7 +253,7 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 		if !localPath(sub) || DotPart(sub) {
 			return nil, callError(KindInvalid, "path is relative to the folder, with '/' between parts and no '..'")
 		}
-		real, err := Inside(root, filepath.FromSlash(sub))
+		real, err := shown(root, filepath.FromSlash(sub))
 		if err != nil {
 			return nil, outsideOrMissing(err, sub)
 		}
@@ -232,8 +277,8 @@ func listFolder(root, href, folder, sub string, deep bool) (any, *CallError) {
 				continue
 			}
 			full := filepath.Join(dir, name)
-			// A link is listed only when it stays inside the folder.
-			real, err := Inside(root, mustRel(root, full))
+			// A link is listed only when it stays inside the folder, and leads to no dot file.
+			real, err := shown(root, mustRel(root, full))
 			if err != nil {
 				continue
 			}
@@ -278,6 +323,9 @@ func outsideOrMissing(err error, name string) *CallError {
 	if errors.Is(err, fs.ErrNotExist) {
 		return callError(KindUnavailable, "there is no %s in the folder", clipText(name, 200))
 	}
+	if errors.Is(err, errHidden) {
+		return callError(KindPermission, "%s is a dot file or in a dot folder, which files.* does not touch", clipText(name, 200))
+	}
 	return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
 }
 
@@ -288,7 +336,7 @@ func readFile(root, href, name string) (any, *CallError) {
 	if DotPart(name) {
 		return nil, callError(KindPermission, "files.read reads no dot file or folder (%s)", clipText(name, 200))
 	}
-	real, err := Inside(root, filepath.FromSlash(name))
+	real, err := shown(root, filepath.FromSlash(name))
 	if err != nil {
 		return nil, outsideOrMissing(err, name)
 	}
@@ -316,8 +364,9 @@ func readFile(root, href, name string) (any, *CallError) {
 	return answer, nil
 }
 
-// writeProjectFile writes a file of the folder from text or base64.
-func writeProjectFile(root string, p fileParams) (any, *CallError) {
+// writeProjectFile writes a file of the folder from text or base64. room is how much of it there is room for,
+// for an extension's own files; a project's have no such limit (nil).
+func writeProjectFile(root string, p fileParams, room func(root, target string) int64) (any, *CallError) {
 	target, dir, cerr := writable(root, "files.write", p.Path)
 	if cerr != nil {
 		return nil, cerr
@@ -337,6 +386,9 @@ func writeProjectFile(root string, p fileParams) (any, *CallError) {
 	}
 	if len(data) > FileMax {
 		return nil, callError(KindTooLarge, "files.write writes 2 MB at most").at("", "send the bytes with files.put, and declare the capability large-files")
+	}
+	if room != nil && int64(len(data)) > room(root, target) {
+		return nil, ownFull()
 	}
 	return place(target, dir, p.Path, bytes.NewReader(data), FileMax)
 }
@@ -359,8 +411,13 @@ func writable(root, method, name string) (target, dir string, cerr *CallError) {
 		return "", "", cerr
 	}
 	// A link where the file goes is not followed: it is refused, whatever it points at.
-	if info, err := os.Lstat(target); err == nil && !info.Mode().IsRegular() {
-		return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
+	if info, err := os.Lstat(target); err == nil {
+		if !info.Mode().IsRegular() {
+			return "", "", callError(KindPermission, "%s is not a plain file", clipText(name, 200))
+		}
+		if _, err := shown(root, mustRel(root, target)); err != nil {
+			return "", "", outsideOrMissing(err, name)
+		}
 	}
 	return target, dir, nil
 }
@@ -372,7 +429,9 @@ func staysIn(root, dir, name string) *CallError {
 		if _, err := os.Lstat(up); err != nil {
 			continue
 		}
-		if _, err := Inside(root, mustRel(root, up)); err != nil {
+		if _, err := shown(root, mustRel(root, up)); errors.Is(err, errHidden) {
+			return outsideOrMissing(err, name)
+		} else if err != nil {
 			return callError(KindPermission, "%s leads out of the folder", clipText(name, 200))
 		}
 		break
@@ -490,7 +549,7 @@ func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, rea
 	if folder == Everywhere {
 		root, body, cerr = m.putKind(e, project, name, body, most)
 	} else {
-		root, cerr = folderOf(e, project, folder, true)
+		root, cerr = m.folderOf(e, project, folder, true)
 	}
 	if cerr != nil {
 		return nil, m.refuse(e, "files.put", cerr, Problem{})
@@ -500,7 +559,17 @@ func (m *Manager) PutFile(key, project, folder, name string, body io.Reader, rea
 		return nil, m.refuse(e, "files.put", cerr, Problem{})
 	}
 	m.sawProject(e.Key, project, !tool)
-	out, cerr := place(target, dir, name, body, most)
+	room := most
+	if folder == Own {
+		room = min(most, m.ownRoom(root, target))
+	}
+	out, cerr := place(target, dir, name, body, room)
+	if cerr != nil && cerr.Kind == KindTooLarge && room < most {
+		return nil, ownFull()
+	}
+	if cerr == nil && folder == Own {
+		m.ownChanged(e.Key, name)
+	}
 	if cerr != nil && cerr.Kind == KindTooLarge && !e.Manifest.Can(CapLargeFiles) {
 		cerr = cerr.at("/capabilities", "declare the capability large-files to write files of up to 512 MB")
 	}
@@ -578,6 +647,9 @@ const (
 var trashName = regexp.MustCompile(`^[0-9]{13}-[0-9a-f]{8}$`)
 
 func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any, *CallError) {
+	if p.Gone && p.Folder != Own {
+		return nil, callError(KindInvalid, "only the extension's own files are deleted for good: what files.remove takes out of a project goes to its trash")
+	}
 	from, cerr := wholeFolder(root, "files.remove", p.Path)
 	if from == "" && cerr == nil {
 		from, _, cerr = writable(root, "files.remove", p.Path)
@@ -589,6 +661,13 @@ func (m *Manager) removeProjectFile(e Extension, root string, p fileParams) (any
 		return nil, outsideOrMissing(err, p.Path)
 	}
 	size := weigh(from)
+	if p.Gone {
+		if err := os.RemoveAll(from); err != nil {
+			return nil, callError(KindUnavailable, "it could not be deleted: %v", err)
+		}
+		pruneEmpty(root, filepath.Dir(from))
+		return map[string]any{"path": path.Clean(p.Path), "size": size}, nil
+	}
 	name := fmt.Sprintf("%013d-%s", m.opts.Now().UnixMilli(), hex8())
 	into := filepath.Join(m.dataDir(e), trashFolder, name)
 	if err := os.MkdirAll(into, 0o700); err != nil {
@@ -725,23 +804,30 @@ func (m *Manager) ProjectFile(e Extension, id, name string) (*os.File, error) {
 		if !ok || !localPath(rest) || DotPart(rest) {
 			continue
 		}
-		root, err := folderOf(e, project, folder, false)
+		root, err := m.folderOf(e, project, folder, false)
 		if err != nil {
 			return nil, fs.ErrNotExist
 		}
-		real, ierr := Inside(root, filepath.FromSlash(rest))
-		if ierr != nil {
-			return nil, fs.ErrNotExist
-		}
-		return os.Open(real)
+		return openShown(root, rest)
 	}
 	// A file of a kind it opens wherever it is.
 	if e.Manifest.Permissions.Files.reads(name) && localPath(name) && !DotPart(name) {
-		if real, err := Inside(project, filepath.FromSlash(name)); err == nil {
-			return os.Open(real)
-		}
+		return openShown(project, name)
 	}
 	return nil, fs.ErrNotExist
+}
+
+// openShown opens a file that files.* may touch, or answers fs.ErrNotExist.
+func openShown(root, name string) (*os.File, error) {
+	real, err := shown(root, filepath.FromSlash(name))
+	if err != nil {
+		return nil, fs.ErrNotExist
+	}
+	file, err := openReal(real)
+	if err != nil {
+		return nil, fs.ErrNotExist
+	}
+	return file, nil
 }
 
 // sawProject keeps a project the page gave a call of the extension, so its files can be served: the one
@@ -785,6 +871,9 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 	if err := params(c.Params, &p); err != nil {
 		return nil, err
 	}
+	if p.Folder == Own {
+		return m.watchOwn(e)
+	}
 	w := &folderWatch{change: FilesChange{Key: e.Key, Project: c.Project, Folder: p.Folder}, since: time.Now()}
 	if p.Folder == Everywhere {
 		kinds, root, err := kindRoot(e, c.Project)
@@ -793,7 +882,7 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 		}
 		w.root, w.kinds = root, kinds.all()
 	} else {
-		root, err := folderOf(e, c.Project, p.Folder, false)
+		root, err := m.folderOf(e, c.Project, p.Folder, false)
 		if err != nil && !err.missing {
 			return nil, err
 		}
@@ -860,7 +949,7 @@ func (w *folderWatch) look() []string {
 		w.next = time.Now().Add(max(projectEvery, projectRest*time.Since(began)))
 	} else {
 		if w.root == "" {
-			w.root, _ = Inside(w.change.Project, filepath.FromSlash(w.change.Folder))
+			w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
 		}
 		now = snapshot(w.root)
 	}

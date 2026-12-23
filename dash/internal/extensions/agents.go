@@ -51,7 +51,7 @@ func (m *Manager) ChatAgent(key, project, chat string) (ChatAgent, error) {
 		return ChatAgent{}, ErrNoChat
 	}
 	out.Agent = agent
-	text, err := fs.ReadFile(e.FS(), agent.File)
+	text, err := readLimited(e.FS(), agent.File, MaxAgentFile)
 	if err != nil {
 		return ChatAgent{}, fmt.Errorf("the instructions of %s cannot be read: %w", agent.Title, err)
 	}

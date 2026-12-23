@@ -7,7 +7,6 @@ package extensions
 
 import (
 	"fmt"
-	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -22,6 +21,7 @@ const (
 	CapPointerLock = "pointer-lock"
 	CapClipboard   = "clipboard"
 	CapLargeFiles  = "large-files"
+	CapOwnFiles    = "own-files"
 	CapSound       = "sound"
 )
 
@@ -158,8 +158,8 @@ type (
 
 // appProblems are the check's findings about `app` and the capabilities.
 func appProblems(m *Manifest, panels map[string]bool, add adder, file fileAsk) {
-	if m.Can(CapLargeFiles) && len(m.Permissions.Folders) == 0 && m.Permissions.Files == nil {
-		add("/capabilities", "large-files lifts the limit of files.*, and no folder is asked for", "list the folders in permissions.folders, or remove large-files")
+	if m.Can(CapLargeFiles) && len(m.Permissions.Folders) == 0 && m.Permissions.Files == nil && !m.Can(CapOwnFiles) {
+		add("/capabilities", "large-files lifts the limit of files.*, and no folder is asked for", "list the folders in permissions.folders, add own-files for files of its own, or remove large-files")
 	}
 	if m.App == nil {
 		return
@@ -208,7 +208,7 @@ func (m *Manifest) hasChat(id string) bool {
 const MaxAgentFile = 64 << 10
 
 // agentProblems are the check's findings about agents and chats.
-func agentProblems(m *Manifest, fsys fs.FS, root string, panels map[string]bool, add adder, file fileAsk) {
+func agentProblems(m *Manifest, ask asker, panels map[string]bool, add adder, file fileAsk) {
 	used := map[string]bool{}
 	for i, c := range m.Chats {
 		at := pointer("/chats", i)
@@ -234,11 +234,11 @@ func agentProblems(m *Manifest, fsys fs.FS, root string, panels map[string]bool,
 		a := m.Agents[name]
 		at := pointer("/agents", name)
 		file(at+"/file", a.File, "the instructions")
-		if info, err := fs.Stat(fsys, a.File); err == nil && info.Size() > MaxAgentFile {
-			add(at+"/file", fmt.Sprintf("the instructions are over %d KB", MaxAgentFile>>10), "shorten them: what an agent rarely needs goes in a skill")
+		if problem := ask(question{name: a.File, limit: MaxAgentFile}); problem != "" {
+			add(at+"/file", "the instructions are "+problem, "shorten them: what an agent rarely needs goes in a skill")
 		}
 		for i, folder := range a.Skills {
-			if problem := fileProblem(fsys, root, path.Join(folder, "SKILL.md")); problem != "" {
+			if problem := ask(question{name: path.Join(folder, "SKILL.md")}); problem != "" {
 				add(pointer(at+"/skills", i), fmt.Sprintf("the skill folder %q has no SKILL.md", folder), "a skill is a folder with SKILL.md in it")
 			}
 		}

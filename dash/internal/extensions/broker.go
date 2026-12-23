@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -179,7 +178,7 @@ func Granted(e Extension, permission string) bool {
 	case "hosts":
 		return len(p.Hosts) > 0
 	case "folders":
-		return len(p.Folders) > 0 || p.Files != nil
+		return len(p.Folders) > 0 || p.Files != nil || e.Manifest.Can(CapOwnFiles)
 	case "local":
 		return len(e.Manifest.Local) > 0
 	case "secrets":
@@ -198,7 +197,7 @@ var grants = map[string][2]string{
 	"hosts":    {"/permissions/hosts", "list the hosts it reaches in permissions.hosts"},
 	"local":    {"/local", "name the program in the manifest's local, with its port, its probe and its calls"},
 	"secrets":  {"/secrets", "declare the secret in the manifest's secrets, with its header and where it goes"},
-	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files"},
+	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files; for files of its own, declare the capability own-files"},
 }
 
 // Live is the extension with key while it is on.
@@ -484,17 +483,21 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	if method != "store.keys" && !storeKey(p.Key) {
 		return nil, callError(KindInvalid, "%s takes a key of 1 to 256 characters", method)
 	}
-	file, err := m.storeFile(e, p.Scope, c.Project)
+	at, err := m.storeFile(e, p.Scope, c.Project)
 	if err != nil {
 		return nil, err
 	}
 	m.storeMu.Lock()
 	defer m.storeMu.Unlock()
+	file := dataFile(at)
 	values := map[string]json.RawMessage{}
-	if data, err := os.ReadFile(file); err == nil {
-		if json.Unmarshal(data, &values) != nil {
-			values = map[string]json.RawMessage{} // a broken file starts again
-		}
+	kept, rerr := file.Read()
+	if rerr == nil && kept != nil && json.Unmarshal(kept, &values) != nil {
+		values = map[string]json.RawMessage{} // it starts again, and what is broken stays beside it
+		_, rerr = file.Aside(m.opts.Now())
+	}
+	if rerr != nil {
+		return nil, callError(KindUnavailable, "the store cannot be used: %v", rerr)
 	}
 	switch method {
 	case "store.get":
@@ -530,17 +533,10 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	if merr != nil {
 		return nil, callError(KindInvalid, "%v", merr)
 	}
-	before := int64(0)
-	if info, err := os.Stat(file); err == nil {
-		before = info.Size()
-	}
-	if used := folderSize(m.dataDir(e)) - before + int64(len(data)); used > int64(Bridge.Limits.Storage) {
+	if used := m.storeSize(e) - int64(len(kept)) + int64(len(data)); used > int64(Bridge.Limits.Storage) {
 		return nil, callError(KindTooLarge, "the extension's storage is 5 MB at most: remove something first")
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
-	}
-	if err := writeFile(file, data); err != nil {
+	if err := file.Replace(data); err != nil {
 		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
 	}
 	if method == "store.remove" {
@@ -549,18 +545,23 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	return map[string]any{}, nil
 }
 
-// folderSize is the size of the files in dir, its folders' too.
-func folderSize(dir string) int64 {
-	var total int64
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
-			if info, err := d.Info(); err == nil {
-				total += info.Size()
+// storeSize is what the extension's store takes, for every project together. The rest of its data folder is not of
+// the store: its trash, its agents' skills and its own files have limits of their own. A broken store that was moved
+// aside is the user's to mend, not the extension's to remove.
+func (m *Manager) storeSize(e Extension) int64 {
+	var size int64
+	add := func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() && !strings.Contains(entry.Name(), ".broken-") {
+			if info, err := entry.Info(); err == nil {
+				size += info.Size()
 			}
 		}
 		return nil
-	})
-	return total
+	}
+	for _, kept := range []string{"projects", "store.json"} {
+		_ = filepath.WalkDir(filepath.Join(m.dataDir(e), kept), add)
+	}
+	return size
 }
 
 // ---- settings
@@ -576,7 +577,7 @@ func (m *Manager) settingsOf(e Extension) map[string]any {
 		return out
 	}
 	set := map[string]any{}
-	if data, err := os.ReadFile(filepath.Join(m.dataDir(e), SettingsFile)); err == nil && len(data) <= 1<<20 {
+	if data, err := dataFile(filepath.Join(m.dataDir(e), SettingsFile)).Read(); err == nil && data != nil {
 		_ = json.Unmarshal(data, &set)
 	}
 	for name, s := range e.Manifest.Settings {
@@ -623,11 +624,7 @@ func (m *Manager) SetSettings(key, project string, values map[string]any) (Exten
 	if err != nil {
 		return e, err
 	}
-	dir := m.dataDir(e)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return e, err
-	}
-	if err := writeFile(filepath.Join(dir, SettingsFile), append(data, '\n')); err != nil {
+	if err := dataFile(filepath.Join(m.dataDir(e), SettingsFile)).Replace(append(data, '\n')); err != nil {
 		return e, err
 	}
 	m.mu.Lock()

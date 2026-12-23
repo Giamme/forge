@@ -105,6 +105,9 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if !want(1, "one folder, or a repository: owner/repo[@ref]") {
 			return launcher.ExitUsage
 		}
+		// Ctrl C ends the fetch, git and all, and what it had fetched goes away.
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
 		return c.add(ctx, positional[0], flags["path"], flags["replace"] == "true")
 	case "index":
 		if !want(0, "no argument") {
@@ -122,6 +125,8 @@ func ext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if flags["ref"] != "" && name == "" {
 			return usageError(stderr, "ext update --ref needs the extension it is for")
 		}
+		ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+		defer stop()
 		return c.update(ctx, name, flags["ref"], flags["check"] == "true")
 	case "list":
 		if !want(0, "no argument") {
