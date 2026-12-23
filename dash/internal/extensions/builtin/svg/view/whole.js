@@ -22,7 +22,7 @@ export class Whole {
     const { studio } = inspector
     this.inspector = inspector
     this.studio = studio
-    this.found = new Later((drawing) => studio.aside.look(drawing.text, nameOf(studio.doc.path), { only: true }), () => studio.draw(), 150)
+    this.found = new Later((drawing, { path }) => studio.aside.look(drawing.text, nameOf(path), { only: true }), () => studio.draw(), 150)
     this.smaller = new Later((drawing) => tidied(studio.aside, drawing), () => studio.draw(), 700)
   }
 

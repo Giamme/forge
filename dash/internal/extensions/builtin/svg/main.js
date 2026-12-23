@@ -449,7 +449,9 @@ async function begin(project, context = null) {
   } finally {
     beginning--
   }
-  keepSoon()
+  // Kept at once, on a canvas that is drawn: who goes on with a key leaves the page before it would be kept.
+  studio.now()
+  keep()
 }
 forge.on('project.changed', (project) => studio.attempt(() => begin(project)))
 forge.on('opened', ({ context }) => studio.attempt(async () => begin(await forge.project.get(), context)))

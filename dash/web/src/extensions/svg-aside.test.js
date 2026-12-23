@@ -4,6 +4,7 @@ import { Aside } from '../../../internal/extensions/builtin/svg/doc/aside.js'
 import { Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
 import * as work from '../../../internal/extensions/builtin/svg/doc/work.js'
 import { Later } from '../../../internal/extensions/builtin/svg/view/later.js'
+import { Whole } from '../../../internal/extensions/builtin/svg/view/whole.js'
 
 const page = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${body}</svg>`
 const LOOSE = page('<!-- made by hand --><g><g><path id="mark" fill="#ff0000" d="M2.00000 2.0000 L 20.000 2 L 20 20 z"/></g></g><path d=""/>')
@@ -115,6 +116,18 @@ describe('what is worked out about the open drawing', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(asked.map((one) => one.drawing)).toEqual(['one', 'four', 'six'])
     expect(later.of(doc)).toEqual({ value: 'fourth', drawing: 'four' })
+  })
+
+  it('is about its own document, which may be closed by the time it is looked over', async () => {
+    const look = vi.fn(async () => ({}))
+    const doc = { path: 'art/logo.svg', drawing: { text: '<svg/>' } }
+    const studio = { aside: { look }, draw() {}, doc }
+    const whole = new Whole({ studio })
+    whole.found.of(doc)
+    studio.doc = null
+    await vi.advanceTimersByTimeAsync(0)
+    expect(look).toHaveBeenCalledWith('<svg/>', 'logo', { only: true })
+    expect(whole.found.of(doc)).toEqual({ value: {}, drawing: doc.drawing })
   })
 
   it('is not another document’s', async () => {

@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { canvasOf, changed, designOf } from './design.mjs'
-import { pressOn, until } from './hands.mjs'
+import { drawn, pressOn, until } from './hands.mjs'
 
 const html = (title, css, body) => `<!doctype html>
 <html lang="en">
@@ -99,11 +99,15 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
 
   const { over, go } = await canvasOf(page, frame, element)
   const written = (path, was) => until(() => read(path) !== was && read(path))
-  const deep = async (id, selector, more = []) => {
-    for (const key of ['Control', ...more]) await page.keyboard.down(key)
-    await page.mouse.click(...(await over(id, selector)))
-    for (const key of ['Control', ...more]) await page.keyboard.up(key)
+  // pick presses a thing, and goes on once the panes are drawn for it: on a slow computer the next key would else go to a
+  // field that is still about the thing before. With keys, a press goes deeper, or adds to what is picked.
+  const pick = async (id, selector, spot, keys = []) => {
+    for (const key of keys) await page.keyboard.down(key)
+    await page.mouse.click(...(await over(id, selector, spot)))
+    for (const key of keys) await page.keyboard.up(key)
+    await drawn(frame)
   }
+  const deep = (id, selector, more = []) => pick(id, selector, undefined, ['Control', ...more])
   // Where each thing of a page stands, in the page's own pixels.
   const places = (id) =>
     frame.evaluate((one) => {
@@ -125,13 +129,13 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   else step('two things put into a box, and taken out of it, stand where they stood')
 
   // ---- A row dragged in the layers moves the thing in the page.
-  const rows = frame.locator('#layers [role=treeitem]')
+  // The list opens at what is picked, two things in a card, once it is drawn: only then is something else picked.
+  const cards = frame.locator('#layers [role=treeitem]').filter({ hasText: 'card' })
   await frame.locator('#head').getByRole('radio', { name: 'Layers' }).click()
+  await until(async () => (await cards.count()) === 3)
   await go('shop')
-  await page.keyboard.press('Enter')
-  await until(async () => (await rows.filter({ hasText: 'card' }).count()) === 3)
   const beforeDrag = read('frames/shop.html')
-  const [from, to] = [await rows.filter({ hasText: 'card' }).nth(2).boundingBox(), await rows.filter({ hasText: 'card' }).nth(0).boundingBox()]
+  const [from, to] = [await cards.nth(2).boundingBox(), await cards.nth(0).boundingBox()]
   await page.mouse.move(from.x + 60, from.y + from.height / 2)
   await page.mouse.down()
   await page.mouse.move(from.x + 62, from.y - 4, { steps: 4 })
@@ -152,7 +156,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   const was = await look('shop', '.card:nth-of-type(2) h2')
   await page.keyboard.press('Control+KeyC')
   await go('tea')
-  await page.mouse.click(...(await over('tea', '#name', [0.05, 0.5])))
+  await pick('tea', '#name', [0.05, 0.5])
   const tea = read('frames/tea.html')
   await page.keyboard.press('Control+KeyV')
   const pasted = await written('frames/tea.html', tea)
@@ -161,7 +165,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   else step(`what is copied to another page keeps its look (${was})`)
 
   // ---- A width in the unit that a person writes; Ctrl Z in the field takes it back.
-  await page.mouse.click(...(await over('tea', '#name', [0.05, 0.5])))
+  await pick('tea', '#name', [0.05, 0.5])
   const width = frame.locator('#right').getByLabel('Width', { exact: true })
   await width.fill('50%')
   await width.press('Enter')
@@ -172,7 +176,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
   else step('a width of 50% stands in the page as it was written, and Ctrl Z in its field takes it back')
 
   // ---- The project's own logo stands in the assets, and a press puts it on the page.
-  await page.mouse.click(...(await over('tea', '#name', [0.05, 0.5])))
+  await pick('tea', '#name', [0.05, 0.5])
   await frame.locator('#head').getByRole('radio', { name: 'Assets' }).click()
   await pressOn(page, frame.locator('#left').getByRole('button', { name: 'logo.svg', exact: true }))
   const shown = await until(() => existsSync(at('assets/logo.svg')) && /<img[^>]+src="\.\.\/assets\/logo\.svg"/.test(read('frames/tea.html')))
@@ -182,7 +186,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
 
   // ---- Cards that look alike become copies of one component.
   await go('shop')
-  await page.mouse.click(...(await over('shop', '.card:nth-of-type(1)', [0.5, 0.05])))
+  await pick('shop', '.card:nth-of-type(1)', [0.5, 0.05])
   await page.keyboard.press('Control+Alt+KeyA')
   const three = await until(() => frame.evaluate(() => window.studio.picked.length === 3))
   await page.keyboard.press('Control+Alt+KeyK')
@@ -218,7 +222,7 @@ export async function designHands({ page, app, step, fail, shots, bin, env, proj
 
   // ---- Another page of the app and back: the same things are picked, in the same place.
   const place = () => frame.evaluate(() => JSON.stringify([window.studio.words(), Object.values(window.studio.canvas.stage.at).map((one) => Math.round(one * 10) / 10)]))
-  await page.mouse.click(...(await over('tea', '#name', [0.05, 0.5])))
+  await pick('tea', '#name', [0.05, 0.5])
   const left = await place()
   await again()
   const back = await until(async () => (await place().catch(() => null)) === left)
