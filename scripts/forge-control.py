@@ -47,6 +47,8 @@
                                                  live run: its findings become known issues, it merges, its dependents
                                                  start; with no run live it merges now, and the next `run` starts them
   add   <plan> <task>                            queue a row added to tasks.tsv (with its prompt.md) into the live run
+                                                 retry, accept and add take --wait: say what the live run made of the
+                                                 request, for up to 30 seconds (exit 3 with its reason when it refused)
   done  <plan> <task> --evidence TEXT [--by NAME]
                                                  mark an external step (#227, a dwarf cell of `external`) done: its
                                                  evidence (a URL or text, 1 to 4000 characters) goes to
@@ -1294,8 +1296,33 @@ def brief_changed(plan, task):
     return False
 
 
+WAIT_S = 30        # how long --wait looks for what the run made of a request
+
+
+def outcome_of(plan, name):
+    """What the live run made of the request `name`: (applied or refused, the reason), or None when it did not come to it
+    in WAIT_S seconds. It logs the outcome first and removes the request then."""
+    end = time.monotonic() + WAIT_S
+    while True:
+        live = is_live(plan)
+        if read_file(plan, f'{REQUESTS}/{name}') is None:
+            for line in reversed((read_file(plan, 'control.log', tail=READ_MAX) or '').splitlines()):
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict) and entry.get('request') == name and entry.get('outcome'):
+                    return entry['outcome'], entry.get('reason')
+            return None
+        if not live:
+            return 'refused', 'the run ended before it came to it'
+        if time.monotonic() >= end:
+            return None
+        time.sleep(0.05)
+
+
 def queue(args, plan, verb, task, dwarf, decision=None, accept_reason=None, answer=None, subtasks=None):
-    """Write the request under the control lock, live only; log it with its id.
+    """Write the request under the control lock, live only; log it with its id. With --wait, say what came of it.
     decision: a retry's (--decide choice or None, reason, approved) for a NEEDS_DECISION task.
     accept_reason: an accept's reason; it is given with --approved (#138).
     answer: a NEEDS_INPUT task's answer (#147); the log records that there was one, never the text.
@@ -1329,12 +1356,18 @@ def queue(args, plan, verb, task, dwarf, decision=None, accept_reason=None, answ
         write_atomic(plan, f'{REQUESTS}/{name}', body)
         audit(plan, args.actor, verb, task, None,
               'answer' if answer is not None else dwarf or (decision[0] if decision else None), None, request=name, **extra)
+    outcome, why = (outcome_of(plan, name) if args.wait else None) or (None, None)
+    if outcome == 'refused':
+        raise Refused(f'the run refused it: {why}')
     if args.json:
-        json.dump(dict(queued=True, request=name), sys.stdout)
+        json.dump(dict(queued=True, request=name, **({'outcome': outcome} if args.wait else {})), sys.stdout)
         sys.stdout.write('\n')
+        return 0
+    what = f'{verb} of task {task}' + (f' on {dwarf}' if dwarf else '') + (' with an answer' if answer is not None else '')
+    if outcome:
+        print(f'the run took it: {what}')
     else:
-        print(f'queued {verb} of task {task}' + (f' on {dwarf}' if dwarf else '') + (' with an answer' if answer is not None else '')
-              + f' (request {name}); '
+        print(f'queued {what} (request {name}); '
               'the scheduler applies or refuses it at its next pass and logs the outcome in control.log')
     return 0
 
@@ -2222,6 +2255,7 @@ def parser():
     common(p)
     p.add_argument('task')
     p.set_defaults(func=cmd_unpin)
+    wait = f'say what the live run made of the request, for up to {WAIT_S} seconds; exit 3 with its reason when it refused'
     p = sub.add_parser('retry', help='retry a stopped or failed task: queued into the live run, or prepared for the next one')
     common(p)
     p.add_argument('task')
@@ -2236,6 +2270,7 @@ def parser():
     p.add_argument('--steer-file', metavar='FILE', help='that message, read from FILE (- for stdin)')
     p.add_argument('--reason', metavar='TEXT', help='why (a decision needs it)')
     p.add_argument('--approved', action='store_true', help='the decision is the user\'s (a decision needs it)')
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_retry)
     p = sub.add_parser('steer', help="queue a message for a task's next implementer attempt (it starts nothing)")
     common(p)
@@ -2270,10 +2305,12 @@ def parser():
     p.add_argument('task')
     p.add_argument('--reason', metavar='TEXT', required=False, help='why the work is acceptable despite the reviewer (required)')
     p.add_argument('--approved', action='store_true', help="the decision is the user's (required)")
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_accept)
     p = sub.add_parser('add', help='queue a row added to tasks.tsv into the live run')
     common(p)
     p.add_argument('task')
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_add)
     p = sub.add_parser('done', help='mark an external step done, with its evidence: its dependents start')
     common(p)

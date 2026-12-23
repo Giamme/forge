@@ -387,7 +387,8 @@ Five more commands steer a live scheduler (exit 3 when none is live):
 - `retry <plan> <task> [--dwarf <spec>]` and `add <plan> <task>` only queue a request, one JSON
   file in `control.requests/`. At its next pass the scheduler applies or refuses it and appends
   an outcome line to `control.log` with the same `request` id (`actor` `scheduler`, `outcome`
-  `applied|refused`, `reason`). `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
+  `applied|refused`, `reason`). `--wait` (`accept` too) waits for that line, for up to 30 seconds, and exits 3
+  with the reason when the request was refused. `retry` takes a `FAIL`, `UNKNOWN`, `TIMEOUT`, `ERROR`,
   `BLOCKED`, `INTERRUPTED` or `STALE` task that is neither running nor waiting. A `STALE`
   task is re-dispatched with the changed prompt on the same implementer, and `--dwarf` is
   refused. The others are prepared exactly as `forge-parallel.sh retry` does. A

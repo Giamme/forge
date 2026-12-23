@@ -347,11 +347,23 @@ class SchedulerTests(Base):
         self.wait_for(lambda: (self.plan / 'tasks/a/calls').exists(), 'a to start')
         request = self.queue('retry', 'a')
         self.wait_for(lambda: self.outcomes(), 'the outcome line')
+        told = self.control('retry', self.plan, 'a', '--wait')     # --wait says it to who asked
         (self.plan / 'release').write_text('')
         proc.communicate(timeout=60)
-        [line] = self.outcomes()
+        line = self.outcomes()[0]
         self.assertEqual((line['request'], line['outcome'], line['reason']), (request, 'refused', 'the task is running'))
+        self.assertEqual((told.returncode, told.stdout), (3, ''))
+        self.assertIn('the run refused it: the task is running', told.stderr)
         self.assertEqual(self.events().count('a start 1 trigger='), 1)
+
+    def test_waiting_for_a_run_that_is_gone_ends_with_it(self):
+        self.task('x', status='FAIL')
+        with subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(1)']) as gone:
+            threading.Thread(target=gone.wait).start()     # else it stays in the list of processes
+            (self.plan / 'scheduler.live').write_text(json.dumps({'pid': gone.pid, 'started': time.time()}))
+            told = self.control('retry', self.plan, 'x', '--wait')
+        self.assertEqual(told.returncode, 3, told.stdout)
+        self.assertIn('the run ended before it came to it', told.stderr)
 
     def test_a_row_added_mid_run_runs_after_its_dependency(self):
         self.task('a')
@@ -456,18 +468,23 @@ class AcceptSchedulerTests(Base):
                          ('refused', "task 'x': the worktree changed since it was reviewed"))
         self.assertEqual(self.status('x'), 'NEEDS_DECISION')
 
-    def test_an_accept_of_a_running_task_is_refused(self):
-        self.task('a')
+    def test_an_accept_of_a_task_that_is_ending_waits_for_its_end(self):
+        self.task('a', outcomes=('FAIL',))
         (self.plan / 'hooks/a.1').write_text('echo FAIL > "$t/status"; waitfor "$plan/release"\n')
         proc = self.start()
         self.wait_for(lambda: self.status('a') == 'FAIL', 'a to write its verdict')
-        self.accept('a')
-        self.wait_for(lambda: self.outcomes(), 'the outcome line')
+        told = subprocess.Popen([sys.executable, str(CONTROL), 'accept', str(self.plan), 'a', '--reason', 'tolerable', '--approved', '--wait'],
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=self.env)
+        self.wait_for(self.requests, 'the request')
+        time.sleep(0.3)
+        self.assertEqual((self.outcomes(), told.poll()), ([], None))     # its process is still there
         (self.plan / 'release').write_text('')
+        out, err = told.communicate(timeout=60)
+        self.assertEqual((told.returncode, out), (0, 'the run took it: accept of task a\n'), err)
         proc.communicate(timeout=60)
-        [line] = self.outcomes()
-        self.assertEqual((line['outcome'], line['reason']), ('refused', 'the task is running'))
-        self.assertNotIn('a accepted', ' '.join(self.events()))
+        self.assertEqual([(line['outcome'], line['reason']) for line in self.outcomes()], [('applied', None)])
+        events = self.events()
+        self.assertLess(events.index('a end FAIL'), events.index('a accepted --reason tolerable --approved actor=cli'))
 
 
 class LockMessageTests(unittest.TestCase):

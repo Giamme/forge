@@ -441,7 +441,10 @@ refuses it at its next pass and logs the outcome in `control.log` under the same
 control show` lists the log). A retry is prepared exactly as `forge-parallel.sh retry` prepares one,
 so a task the policy stopped needs `--dwarf`; it spends no automatic retry budget. An added row
 may depend only on tasks the run already knows. Neither outlives the run that was live when it
-was queued, and both are refused once the run is stopping.
+was queued, and both are refused once the run is stopping. A request about a task that has just
+ended waits until its process is gone. With `--wait` the command says what came of the request: it
+ends once the run took or refused it (exit 3, with the reason), or after 30 seconds. `accept` takes
+`--wait` too.
 `accept` is `forge-parallel.sh accept` for a live run, which holds the plan lock that command
 needs. It takes a `FAIL`, `UNKNOWN` or `NEEDS_DECISION` task that is neither running nor queued,
 with `--reason` and `--approved`: the findings become known issues, the task merges, and the tasks

@@ -1688,14 +1688,21 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 _warn('sweep task ' + name + ' was not queued: ' + str(reason))
         return queued
 
+    def ending(name: str) -> bool:
+        """It has written how it ended, and its process is not gone yet: who reads the status can be that quick."""
+        return name in active and status(name) not in ('RUNNING', 'PENDING')
+
     def handle_requests() -> None:
-        """Apply or refuse each queued request; the outcome is logged under the control lock."""
+        """Apply or refuse each queued request; the outcome is logged under the control lock. One about a task that is
+        ending waits for the next pass."""
         for name in list_requests(plan):
             request = read_request(plan, name)
             if request is None:
                 outcome, reason = 'refused', 'not a valid request'
             elif interrupted or graceful:
                 outcome, reason = 'refused', 'run is stopping'
+            elif ending(request['task']):
+                continue
             elif request['verb'] == 'retry':
                 outcome, reason = apply_retry(request)
             elif request['verb'] == 'accept':
