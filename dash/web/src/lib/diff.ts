@@ -124,11 +124,12 @@ export function whereOf(url: string, run: Pick<RunDetail, 'tasks'>): DiffWhere |
 }
 
 const VERDICT: Record<string, string> = { PASS: 'passed', FAIL: 'asks for changes' }
+const NO_VERDICT: Record<string, string> = { running: 'at work', infra: 'stopped by the provider', orphaned: 'cut off' }
 
 // reviewLabel names a final review by what it read, and when: "Final review, 14:02 · asks for changes".
 export function reviewLabel(review: Pick<FinalReviewSummary, 'source' | 'name' | 'verdict' | 'state' | 'at'>, now: number): string {
   const what = review.source === 'integrate' || isIntegration(review.name) ? 'Review on the way in' : 'Final review'
-  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : review.state === 'running' ? 'at work' : 'no verdict'
+  const how = review.verdict ? (VERDICT[review.verdict] ?? review.verdict.toLowerCase()) : (NO_VERDICT[review.state] ?? 'no verdict')
   return `${what}, ${clock(review.at, now)} · ${how}`
 }
 

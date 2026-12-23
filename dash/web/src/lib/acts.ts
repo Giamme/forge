@@ -5,7 +5,7 @@ import { NO_CHAIN, type Chain } from './chain'
 import type { CommandRequest, GoOn } from './commands'
 import { RunLanding, type RunDetail, type Task } from './forge'
 import { useFollow } from './live'
-import { driverOf, type Act } from './next'
+import { atChecks, driverOf, type Act } from './next'
 import { allDone } from './status'
 import { agoSaid } from './time'
 import { listed, quoted } from './words'
@@ -38,6 +38,8 @@ export function actLabel(act: Act, run: RunDetail, landing?: RunLanding | null):
       return act.tasks.length === 1 ? 'Take it as done' : 'Take them as done'
     case 'carry-on':
       return 'Go on'
+    case 'stop-work':
+      return STOPS[workOf(run)]?.label ?? 'Stop it'
     case 'settle':
       return groupOf(act.group, run)?.status === 'NEEDS_DECISION' ? 'Say who fixes it' : 'Review it again'
     case 'alone':
@@ -111,6 +113,10 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
         choice,
       }
     }
+    case 'stop-work': {
+      const { title, text } = STOPS[workOf(run)] ?? { title: 'Stop what forge does on this run?', text: 'It is cut off.' }
+      return { ...base, title, text, destructive: true, request: { kind: 'control.stop', run: run.key, now: true } }
+    }
     case 'carry-on':
       return { ...base, title: 'Let the run go on?', text: 'Tasks that wait start again as there is room for them.', request: { kind: 'control.resume', run: run.key } }
     case 'checks':
@@ -152,11 +158,27 @@ export function askOfAct(act: Act, run: RunDetail, landing?: RunLanding | null, 
   return null
 }
 
-// takingOver is what going on says and adds when another session drives the run.
-function takingOver(run: RunDetail): [string, Pick<GoOn, 'take_over'>] {
-  const driver = driverOf(run)
-  return driver ? [` ${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true }] : ['', {}]
+// What forge does on a run while none of its tasks is at work, and how one stops it.
+const workOf = (run: RunDetail) => (atChecks(run) ? 'verify' : (run.at_work?.command ?? ''))
+const STOPS: Record<string, { label: string; title: string; text: string }> = {
+  verify: { label: 'Stop the checks', title: 'Stop the checks?', text: 'They are cut off. You can run them again at any time.' },
+  review: { label: 'Stop the review', title: 'Stop the final review?', text: 'Its reviewer is cut off. You can have the run reviewed again at any time.' },
+  integrate: { label: 'Stop it', title: 'Stop taking this run in?', text: 'Your branch stays as it is. You can take the run in again at any time.' },
 }
+
+const CHECKS_STOP = ' The checks that run now stop, and run again at the end.'
+
+// takingOver is what going on says and adds when another session drives the run, or when its checks run.
+function takingOver(run: RunDetail): [string, Pick<GoOn, 'take_over' | 'stop_checks'>] {
+  const driver = driverOf(run)
+  const [checks, stop] = atChecks(run) ? [CHECKS_STOP, { stop_checks: true }] : ['', {}]
+  return driver
+    ? [`${checks} ${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}: this takes it over.`, { take_over: true, ...stop }]
+    : [checks, stop]
+}
+
+// takes: a run at work takes what one asks of its tasks by itself, but for one at its checks.
+const takes = (run: RunDetail) => !!run.at_work && !atChecks(run)
 
 // Hold is what one can do with a run at work: have it start nothing new for a while, end it once its tasks at work are
 // done, or cut those off.
@@ -196,19 +218,19 @@ function askOfGroup(id: string, run: RunDetail, base: Pick<Ask, 'action' | 'clos
   if (!group) return null
   const name = quoted(group.title ?? id)
   const [taken, over] = takingOver(run)
-  const on = run.at_work ? {} : { go_on: true, ...over }
+  const on = takes(run) ? {} : { go_on: true, ...over }
   const asked = { kind: 'group.retry', run: run.key, group: id } as const
   if (group.status !== 'NEEDS_DECISION') return { ...base, title: `Have ${name} reviewed again?`, text: `Its tasks stay as they are. Then the run goes on.${taken}`, request: { ...asked, ...on } }
   const members = group.members ?? []
   const found = group.implicated ?? []
   const request = (one: string): CommandRequest => {
     const tasks = one === ALL ? members : [one]
-    return { ...asked, tasks, ...on, ...(run.at_work ? {} : { retry: members.filter((task) => tasks.includes(task) || found.includes(task)) }) }
+    return { ...asked, tasks, ...on, ...(takes(run) ? {} : { retry: members.filter((task) => tasks.includes(task) || found.includes(task)) }) }
   }
   return {
     ...base,
     title: `Who fixes what the review of ${name} found?`,
-    text: `The task you pick gets another try with what was found${found.length ? `, and so ${found.length === 1 ? 'does' : 'do'} ${listed(found)}` : ''}. Then the group is reviewed again.${run.at_work ? '' : taken}`,
+    text: `The task you pick gets another try with what was found${found.length ? `, and so ${found.length === 1 ? 'does' : 'do'} ${listed(found)}` : ''}. Then the group is reviewed again.${takes(run) ? '' : taken}`,
     request: request(members[0]),
     pick: {
       label: 'Task',
@@ -220,14 +242,16 @@ function askOfGroup(id: string, run: RunDetail, base: Pick<Ask, 'action' | 'clos
 }
 
 // goingOn is what an answer says of the run, and adds to the request, by who works on it: a run at work takes the answer
-// itself; one that stopped is started again; one that another session drives goes on there, unless you say otherwise.
+// itself; one that stopped is started again, after its checks were stopped when they run; one that another session drives
+// goes on there, unless you say otherwise.
 export function goingOn(run: RunDetail, then: string): { text: string; go: GoOn; choice?: Ask['choice'] } {
-  if (run.at_work) return { text: `${then} as soon as the run has room for it.`, go: {} }
+  if (takes(run)) return { text: `${then} as soon as the run has room for it.`, go: {} }
   const driver = driverOf(run)
-  if (!driver) return { text: `${then}, and the run goes on.`, go: { go_on: true } }
+  const [checks, stop] = atChecks(run) ? [CHECKS_STOP, { stop_checks: true }] : ['', {}]
+  if (!driver) return { text: `${then}, and the run goes on.${checks}`, go: { go_on: true, ...stop } }
   return {
-    text: `${then}.`,
-    go: {},
+    text: `${then}.${checks}`,
+    go: stop,
     choice: {
       label: 'Go on with the run from here',
       hint: `${driver.harness} drives this run and was last seen ${agoSaid(Date.now() - driver.last_seen * 1000)}. Without this, it is the one to go on.`,

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { diffDetail, diffFile } from '@/test/diffs'
 import { execution, runDetail, task } from '@/test/runs'
-import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, oddOf, oddWords, placeOf, reviewWords, whereOf } from './diff'
+import { cutShort, defaultDiff, DiffDetail, diffModel, diffURL, fileWords, FIRST, foldedFiles, foldersOf, inFolders, lastMerged, noDiff, oddOf, oddWords, placeOf, reviewLabel, reviewWords, whereOf } from './diff'
 import type { Task } from './forge'
 import { problemsOf } from './shape'
 
@@ -215,6 +215,15 @@ describe('diff sources', () => {
   it('names the review a finding comes from', () => {
     expect(reviewWords({ kind: 'primary', attempt: 2, spec: 'opus:xhigh' })).toBe('review, try 2 · opus:xhigh')
     expect(reviewWords({ kind: 'final', attempt: null, spec: null })).toBe('final review')
+  })
+
+  it('names a final review by what it read, when, and what came of it', () => {
+    const at = 1760601600
+    const label = (verdict: string | null, state: string, name = 'final-review-1') => reviewLabel({ source: 'review', name, verdict, state, at }, at).replace(/^(.*?), .*? · /, '$1 · ')
+    expect(label('FAIL', 'done')).toBe('Final review · asks for changes')
+    expect(label(null, 'running', 'integrate-1')).toBe('Review on the way in · at work')
+    expect(label(null, 'orphaned')).toBe('Final review · cut off')
+    expect(label('UNKNOWN', 'done')).toBe('Final review · unknown')
   })
 
   it('has a shape the test answers meet', () => {

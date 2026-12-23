@@ -236,6 +236,11 @@ func (d *detail) started(w *work) *launch {
 
 const launchTakes = 60 // seconds, at most, from the start of a command until it says that it works
 
+// cut: it was told to end while it was at work, by forge control stop --now or Ctrl C.
+func (l *launch) cut() bool {
+	return l.Exit != nil && (*l.Exit == 130 || *l.Exit == 137 || *l.Exit == 143)
+}
+
 // lastTry is how the last try to take the run in ended, unless that was before the command l.
 func (d *detail) lastTry(l *launch) landing {
 	if d == nil || d.Integration == nil || len(d.Integration.Tries) == 0 {

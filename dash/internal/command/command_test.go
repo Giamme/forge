@@ -405,7 +405,7 @@ func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
 	h := newHarness(t, "echo", func(o *Options) { o.Ended = func() { ended.Add(1) } })
 	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","go_on":true,"take_over":true}`)
 	want := []string{
-		`forge control retry '/work/runs/plan one' t1 --answer-file - --actor ui`,
+		`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`,
 		`forge handoff resume '/work/runs/plan one' --harness forge-dash --take-over`,
 	}
 	if !slices.Equal(state.Steps, want) || state.Line != strings.Join(want, "\n") {
@@ -438,13 +438,42 @@ func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
 	}
 }
 
+func TestARunAtItsChecksStopsThemBeforeItTakesAnAnswer(t *testing.T) {
+	h := newHarness(t, "echo")
+	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","stop_checks":true,"go_on":true}`)
+	want := []string{
+		`forge control stop '/work/runs/plan one' --now --actor ui`,
+		`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`,
+		`forge handoff resume '/work/runs/plan one' --harness forge-dash`,
+	}
+	if !slices.Equal(state.Steps, want) {
+		t.Fatalf("steps %q", state.Steps)
+	}
+	if state.Copy != want[0]+" && printf '%s' cents | "+want[1]+" && "+want[2] {
+		t.Errorf("the copy is %q", state.Copy)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for _, segment := range h.finished(state.ID).Output {
+		if segment.Stream == "out" {
+			_, stdin := fakeSaw(t, State{Output: []Segment{segment}})
+			read = append(read, stdin)
+		}
+	}
+	if !slices.Equal(read, []string{"", "cents", ""}) {
+		t.Errorf("the three commands read %q", read)
+	}
+}
+
 func TestTheDecisionOfAGroupTriesItsTasksAgainThenGoesOn(t *testing.T) {
 	h := newHarness(t, "echo")
 	state := h.prepare(`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart"],"retry":["cart","prices"],"go_on":true}`)
 	want := []string{
 		`forge group retry '/work/runs/plan one' w1 --tasks cart`,
-		`forge control retry '/work/runs/plan one' cart --actor ui`,
-		`forge control retry '/work/runs/plan one' prices --actor ui`,
+		`forge control retry '/work/runs/plan one' cart --wait --actor ui`,
+		`forge control retry '/work/runs/plan one' prices --wait --actor ui`,
 		`forge handoff resume '/work/runs/plan one' --harness forge-dash`,
 	}
 	if !slices.Equal(state.Steps, want) {

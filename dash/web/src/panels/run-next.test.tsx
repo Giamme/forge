@@ -163,6 +163,26 @@ describe('what comes next, on the run page', () => {
     await waitFor(() => expect(bodies.at(-1)).toEqual({ kind: 'group.alone', run: 'k1', group: 'w1', go_on: true }))
   })
 
+  it('stops the checks of a run for what goes on from there, or by themselves', async () => {
+    const failed = task({ id: 'cart', status: 'FAIL', merged_at: null, trail: [{ attempt: 1, dwarf: null, verdict: 'FAIL', findings: null, worst: null, reason: '', executions: [] }] })
+    const run = done({
+      tasks: [merged('prices'), failed],
+      counts: { MERGED: 1, FAIL: 1 },
+      at_work: { command: 'run', at: 1 },
+      verification_status: null,
+      verification: { ...runDetail().verification!, state: 'running' },
+    })
+    const { bodies } = await next(run)
+    await userEvent.click(await key('Try again'))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText(/Then the run goes on\. The checks that run now stop, and run again at the end\.$/)).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'run.resume', plan: 'k1', retry: ['cart'], stop_checks: true })
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(await key('Stop the checks'))
+    expect(await screen.findByText('Stop the checks?')).toBeInTheDocument()
+    expect(bodies.at(-1)).toEqual({ kind: 'control.stop', run: 'k1', now: true })
+  })
+
   it('takes tasks that had nothing to change as done, all at once', async () => {
     const empty = (id: string) => task({ id, status: 'FAIL', merged_at: null, attempts_total: 1, attempt: 1, stopped: { why: 'empty', said: 'It is there already.' } })
     const run = runDetail({ tasks: [empty('prices'), empty('cart'), empty('coupons')], counts: { FAIL: 3 }, task_count: 3 })

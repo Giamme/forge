@@ -2,7 +2,7 @@
 // forge-ui's meaning (runmodel.js: DONE, BAD and WAITING); the lamps follow the app's own rule that a
 // lamp means one thing (components/forge/states.ts). status.test.ts checks every word forge-ui knows.
 import type { LampState } from '@/components/forge/states'
-import { finalVerdict, working, type RunDetail, type RunSummary } from './forge'
+import { finalVerdict, working, type FinalReviewSummary, type RunDetail, type RunSummary } from './forge'
 
 export interface Look {
   lamp: LampState
@@ -53,6 +53,10 @@ export function look(status: string | null | undefined): Look {
   if (!status) return STATUS.PENDING
   return STATUS[status] ?? { lamp: 'off', word: status.toLowerCase().replace(/_/g, ' ') }
 }
+
+// reviewLook is a final review's: its verdict, or how it stands without one.
+const STANDS: Record<string, string> = { running: 'RUNNING', infra: 'INFRA', orphaned: 'INTERRUPTED' }
+export const reviewLook = (review: Pick<FinalReviewSummary, 'verdict' | 'state'>): Look => look(review.verdict ?? STANDS[review.state])
 
 // taskLook: accepting a merge does not change a task's status, only what the page says once merged.
 export function taskLook(task: { status: string; accepted: boolean; unchanged?: boolean }): Look {

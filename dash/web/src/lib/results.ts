@@ -43,6 +43,8 @@ export function verificationOf(run: Pick<RunSummary, 'verification_status' | 'co
       return { text: 'Checks fail', word: 'Failed', lamp: 'red', alert: true }
     case 'RUNNING':
       return { text: 'Checks run', word: 'Running', lamp: 'amber', alert: false }
+    case 'INTERRUPTED':
+      return { text: 'Checks stopped', word: 'Stopped', lamp: 'hollow-amber', alert: false }
     default:
       return null
   }

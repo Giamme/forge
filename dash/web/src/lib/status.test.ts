@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { runSummary } from '@/test/runs'
 import type { RunSummary } from './forge'
-import { look, runState, STATUS, stripOf, taskLook } from './status'
+import { look, reviewLook, runState, STATUS, stripOf, taskLook } from './status'
 
 // forge-ui's own vocabulary: its run model's sets, and the words its reader writes.
 function forgeUiWords(): string[] {
@@ -45,6 +45,12 @@ describe('status words', () => {
     expect(taskLook({ status: 'MERGED', accepted: true })).toEqual(STATUS.ACCEPTED)
     expect(taskLook({ status: 'MERGED', accepted: true, unchanged: true })).toEqual(STATUS.NOCHANGES)
     expect(taskLook({ status: 'FAIL', accepted: true })).toEqual(STATUS.FAIL)
+  })
+
+  it('say of a final review its verdict, or how it stands without one', () => {
+    const words = (verdict: string | null, state: string) => reviewLook({ verdict, state }).word
+    expect([words('PASS', 'done'), words('FAIL', 'done'), words(null, 'running'), words(null, 'orphaned')]).toEqual(['passed', 'failed', 'running', 'interrupted'])
+    expect([reviewLook({ verdict: null, state: 'orphaned' }).lamp, words(null, 'infra')]).toEqual(['hollow-amber', 'stopped by the provider'])
   })
 
   it('name a run by what it most needs', () => {

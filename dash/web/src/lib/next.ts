@@ -28,6 +28,7 @@ export type Act =
   | { do: 'settle'; group: string } // a review of several tasks at once: who has to change, or the review once more
   | { do: 'alone'; group: string } // a review for each of them instead
   | { do: 'carry-on' } // a live run that starts nothing new (forge control resume)
+  | { do: 'stop-work' } // the checks, a review or a way into your branch, while no task is at work
   | { do: 'checks' }
   | { do: 'review' }
   | { do: 'take-in' }
@@ -127,6 +128,10 @@ export function driverOf(run: Pick<RunDetail, 'handoff'>): { harness: string; la
   return driver && !driver.stale && driver.harness !== 'forge-dash' ? { harness: HARNESSES[driver.harness] ?? driver.harness, last_seen: driver.last_seen } : null
 }
 
+// atChecks: the tasks of the run are over and its checks run. It takes no request then: they have to stop for one.
+export const atChecks = (run: Pick<RunDetail, 'at_work' | 'scheduler' | 'verification'>) =>
+  run.at_work?.command === 'run' && !run.scheduler?.live && run.verification?.state === 'running'
+
 // What a command of forge's own does to the whole run, in progress.
 const DOING: Record<string, { text: string; why?: string }> = {
   review: { text: 'The final review reads the whole run.' },
@@ -135,6 +140,8 @@ const DOING: Record<string, { text: string; why?: string }> = {
   retry: { text: 'A task is being made ready for another try.' },
   accept: { text: 'A task is being merged as it is.' },
 }
+
+const STOPPABLE = new Set(['review', 'verify', 'integrate']) // the others are done in a moment
 
 function asks(run: RunDetail, asking: Task[]): Next {
   const [first] = asking
@@ -219,7 +226,11 @@ function groupStuck(run: RunDetail): Next | null {
 
 // atWork is what holds up a live run, or null while it simply goes on.
 function atWork(run: RunDetail, now: number): Next | null {
-  if (allDone(run)) return { lamp: 'amber', text: 'Every task is in. The checks run on all of it.', also: [] }
+  const checks = atChecks(run)
+  if (checks || allDone(run)) {
+    const text = allDone(run) ? 'Every task is in. The checks run on all of it.' : 'The checks run on what is in.'
+    return { lamp: 'amber', text, since: run.verification?.live?.started, also: checks ? [{ do: 'stop-work' }] : [] }
+  }
   const scheduler = run.scheduler
   if (scheduler?.stopping) return { lamp: 'hollow-amber', text: scheduler.stopping === 'now' ? 'The run is stopping.' : 'The run stops once its running tasks end.', also: [] }
   if (scheduler?.drained) return { lamp: 'hollow-amber', text: 'Nothing new starts until you let the run go on.', act: { do: 'carry-on' }, also: [] }
@@ -254,6 +265,32 @@ function stopped(run: RunDetail, now: number): Next {
   return { ...next, lamp: 'hollow-amber', text: `The run stopped with ${total - done} of ${counted(total, 'task')} to go.`, why: joined(gone) }
 }
 
+// What of them was ended while it was at it: by the user, for the most part.
+const CUT_OFF: Record<string, { text: string; act: Act }> = {
+  review: { text: 'The final review was stopped before it was done.', act: { do: 'review' } },
+  verify: { text: 'The checks were stopped before they were done.', act: { do: 'checks' } },
+  integrate: { text: 'Taking the run in was stopped, and your branch is as it was.', act: { do: 'take-in' } },
+}
+const SIGNALS = [130, 137, 143] // exit codes of one that was told to end: forge control stop --now, Ctrl C
+
+function cutOff(run: RunDetail): Next | null {
+  const { launch } = run
+  const own = launch && CUT_OFF[launch.command]
+  // Not one of them: the run was stopped at its checks.
+  if (!own) return run.verification_status === 'INTERRUPTED' ? { lamp: 'hollow-amber', ...CUT_OFF.verify, also: [] } : null
+  if (launch.exit === null || !SIGNALS.includes(launch.exit) || toldLater(run)) return null
+  return { lamp: 'hollow-amber', ...own, tried: launch.at, also: [] }
+}
+
+// toldLater: a later try says how things stand, and so does the last command itself where it wrote down how it went.
+function toldLater(run: RunDetail): boolean {
+  const { launch } = run
+  const last = run.integration?.integrations[0]
+  if (!launch) return false
+  if (Math.max(run.final_review?.at ?? 0, last?.at ?? 0) > launch.at + 1) return true
+  return launch.command === 'integrate' && !!last?.state && last.state !== 'trying' && last.at >= launch.at - 1
+}
+
 // What could not even begin, of the commands that end a run: forge refused it, or it broke before its own work.
 const REFUSED: Record<string, { text: string; act: Act }> = {
   review: { text: 'The final review could not start.', act: { do: 'review' } },
@@ -265,13 +302,9 @@ const ANSWERS = [0, 5, 6] // exit codes of one that did its work, whatever it ca
 function notStarted(run: RunDetail): Next | null {
   const launch = run.launch
   const refused = launch && REFUSED[launch.command]
-  if (!refused || (launch.exit !== null && ANSWERS.includes(launch.exit))) return null
-  const last = run.integration?.integrations[0]
-  // A later try says how things stand, and so does this one where it wrote down how it went. One that ended without a
-  // word was ended from outside.
-  if (Math.max(run.final_review?.at ?? 0, last?.at ?? 0) > launch.at + 1) return null
-  if (launch.command === 'integrate' && last?.state && last.state !== 'trying' && last.at >= launch.at - 1) return null
+  if (!refused || (launch.exit !== null && ANSWERS.includes(launch.exit)) || toldLater(run)) return null
   const words = lastWord(launch.said)
+  // One that ended without a word was ended from outside.
   return { lamp: 'red', text: refused.text, tried: launch.at, words: words ?? undefined, why: words ? undefined : 'Its process is gone: the computer went to sleep or restarted, or something ended it.', act: refused.act, also: [] }
 }
 
@@ -372,6 +405,11 @@ function finished(run: RunDetail, landing: RunLanding | null | undefined, { befo
       also: [{ do: 'see', tab: 'verification', label: 'See what failed' }, { do: 'checks' }],
     }
   }
+  const cut = cutOff(run)
+  if (cut) {
+    const takes = cut.act?.do === 'take-in'
+    return { ...cut, why: held ?? undefined, held: takes && !!held, also: [...(takes || held ? [] : [{ do: 'take-in' } as const]), see] }
+  }
   const refused = notStarted(run)
   // What holds it now says more than why forge refused it then.
   if (refused && !held) return { ...refused, also: refused.act?.do === 'take-in' ? [see] : [{ do: 'take-in' }, see] }
@@ -415,6 +453,14 @@ export function heldBy(landing: RunLanding | null | undefined): string | null {
   return null
 }
 
+// stuck is what holds its tasks back: a question, one that broke, a review of several that came to nothing.
+function stuck(run: RunDetail): Next | null {
+  const asking = run.tasks.filter((task) => ASKS[task.status])
+  if (asking.length) return asks(run, asking)
+  const broken = run.tasks.filter((task) => BROKEN.has(task.status))
+  return broken.length ? broke(run, broken) : groupStuck(run)
+}
+
 // nextOf is what comes next on a run, or null when there is nothing to say: its work goes on, or it is a solo run or
 // the subtasks of a task, which their owner looks after. now is in epoch seconds; landing is where its work would go,
 // once it is done, and chain the runs around it.
@@ -423,13 +469,9 @@ export function nextOf(run: RunDetail, now: number, landing?: RunLanding | null,
   if (run.approval === 'waiting') return { lamp: 'hollow-red', text: 'The plan waits for your approval.', why: 'Nothing runs before that.', act: { do: 'plan', label: 'Review plan' }, also: [] }
   if (run.approval === 'failed') return { lamp: 'red', text: 'The planning failed.', why: 'New run has what the planner said.', act: { do: 'plan', label: 'See the plan' }, also: [] }
   const doing = run.at_work && DOING[run.at_work.command]
-  if (doing) return { lamp: 'amber', ...doing, since: run.at_work?.at, also: [] }
-  const asking = run.tasks.filter((task) => ASKS[task.status])
-  if (asking.length) return asks(run, asking)
-  const broken = run.tasks.filter((task) => BROKEN.has(task.status))
-  if (broken.length) return broke(run, broken)
-  const group = groupStuck(run)
-  if (group) return group
+  if (doing) return { lamp: 'amber', ...doing, since: run.at_work?.at, also: STOPPABLE.has(run.at_work!.command) ? [{ do: 'stop-work' }] : [] }
+  const held = stuck(run)
+  if (held) return atChecks(run) ? { ...held, why: joined(held.why, 'The checks run on the rest now.'), also: [...held.also, { do: 'stop-work' }] } : held
   if (working(run)) return atWork(run, now)
   return allDone(run) ? finished(run, landing, chain) : stopped(run, now)
 }

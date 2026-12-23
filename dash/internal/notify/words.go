@@ -227,6 +227,8 @@ func refusalNote(run summary, own *launch, at int64) *Note {
 func wellWords(run summary) string {
 	checked, reviewed := run.Verification == "PASS", strings.EqualFold(run.FinalReview, "PASS") && !run.Outdated
 	switch {
+	case run.Verification == "INTERRUPTED":
+		return "its checks were stopped"
 	case checked && reviewed:
 		return "the checks and the final review pass"
 	case checked:
@@ -439,6 +441,8 @@ func lastWord(said string) string {
 func checksNote(run summary, own *launch, d *detail, at int64) *Note {
 	n := &Note{Kind: Verification, Lamp: "red", Meta: repoName(run), At: at, Run: run.Key}
 	switch goal := goalOf(run); {
+	case own != nil && own.cut():
+		n.Title, n.Lamp = "The checks were stopped: "+goal, "hollow-amber"
 	case own != nil && own.refused():
 		n.Title, n.Meta = "The checks could not start: "+goal, join(n.Meta, lastWord(own.Said))
 	case run.Verification == "FAIL":
@@ -455,6 +459,8 @@ func checksNote(run summary, own *launch, d *detail, at int64) *Note {
 func reviewNote(run summary, own *launch, d *detail, at int64) *Note {
 	n := &Note{Kind: Review, Lamp: "red", Meta: repoName(run), At: at, Run: run.Key}
 	switch goal := goalOf(run); {
+	case own != nil && own.cut():
+		n.Title, n.Lamp = "The final review was stopped: "+goal, "hollow-amber"
 	case own != nil && own.refused():
 		n.Title, n.Meta = "The final review could not start: "+goal, join(n.Meta, lastWord(own.Said))
 	case strings.EqualFold(run.FinalReview, "PASS"):
@@ -501,6 +507,10 @@ func landNote(run summary, own *launch, d *detail, at int64) *Note {
 		why = "the final review asks for changes"
 	case "moved":
 		why = branchOf(branch) + " moved on while the checks ran"
+	default:
+		if own.cut() {
+			n.Lamp, why = "hollow-amber", "it was stopped"
+		}
 	}
 	n.Title = "Not taken into " + branchOf(firstNonEmpty(branch, run.RepoBranch)) + ": " + goalOf(run)
 	n.Meta = join(repoName(run), why)

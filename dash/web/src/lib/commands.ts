@@ -7,10 +7,12 @@ import { api } from './api'
 import { useSocket } from './live'
 
 // GoOn is on a change to a task of a run that nothing works on: go_on starts the run again after it, and take_over
-// does so though another session drives the run.
+// does so though another session drives the run. stop_checks is for a run at its checks, which takes no change: they are
+// stopped first.
 export interface GoOn {
   go_on?: boolean
   take_over?: boolean
+  stop_checks?: boolean
 }
 
 // A request names a kind and that kind's fields (internal/command/kinds.go lists them).
@@ -74,7 +76,7 @@ export type CommandRequest =
   // What goes on with a run that stopped (each task of retry made ready for another try first), and what ends one:
   // its checks again, a final review by one model (qa: a model spec, else the run's own), and its work taken into the
   // branch checked out in its repository.
-  | { kind: 'run.resume'; plan: string; retry?: string[]; take_over?: boolean }
+  | { kind: 'run.resume'; plan: string; retry?: string[]; take_over?: boolean; stop_checks?: boolean }
   | { kind: 'run.verify'; plan: string }
   | { kind: 'run.review'; plan: string; qa?: string }
   | { kind: 'run.integrate'; plan: string; final_review?: string }

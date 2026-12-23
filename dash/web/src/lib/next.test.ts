@@ -213,9 +213,50 @@ describe('what comes next on a run', () => {
     expect(nextOf(run(tasks, { launch }), NOW)).toMatchObject({ text: 'The run stopped with 1 of 2 tasks to go.', why: expect.stringContaining('Its process is gone') })
   })
 
-  it('names the command that works on the whole run', () => {
-    const next = nextOf(run([merged('a')], { at_work: { command: 'integrate', at: NOW - 5 } }), NOW)
-    expect(next).toEqual({ lamp: 'amber', text: 'The run is being taken into your branch.', why: 'The checks run on both together first.', since: NOW - 5, also: [] })
+  it('names the command that works on the whole run, and stops one that takes long', () => {
+    const next = (command: string) => nextOf(run([merged('a')], { at_work: { command, at: NOW - 5 } }), NOW)
+    expect(next('integrate')).toEqual({ lamp: 'amber', text: 'The run is being taken into your branch.', why: 'The checks run on both together first.', since: NOW - 5, also: [{ do: 'stop-work' }] })
+    for (const command of ['verify', 'review']) expect(next(command)?.also).toEqual([{ do: 'stop-work' }])
+    expect(next('accept')?.also).toEqual([])
+  })
+
+  it('says that a run is at its checks, whatever became of its tasks', () => {
+    const verification = { ...runDetail().verification!, state: 'running', live: { started: NOW - 90, step: null, last_line: null, last_output_at: null, idle_s: null, log: null } } as RunDetail['verification']
+    const checks = (tasks: Task[], over: Partial<RunDetail> = {}) => nextOf(run(tasks, { at_work: { command: 'run', at: NOW - 900 }, scheduler: { ...LIVE, live: false }, verification_status: null, verification, ...over }), NOW)
+    expect(checks([merged('a')])).toEqual({ lamp: 'amber', text: 'Every task is in. The checks run on all of it.', since: NOW - 90, also: [{ do: 'stop-work' }] })
+    expect(checks([merged('a'), task({ id: 'b', status: 'PENDING', merged_at: null })])?.text).toBe('The checks run on what is in.')
+    expect(checks([merged('a'), failed('b'), blocked('c', ['b'])])).toMatchObject({
+      text: 'b failed its review twice.',
+      why: 'c waits for it. The checks run on the rest now.',
+      act: { do: 'go-on', retry: ['b'] },
+      also: [{ do: 'task', task: 'b' }, { do: 'stop-work' }],
+    })
+    // The checks of an earlier time say nothing about a run whose tasks are at work.
+    expect(checks([merged('a'), failed('b')], { scheduler: LIVE })?.also).toEqual([{ do: 'task', task: 'b' }])
+  })
+
+  it('says what was stopped, and offers it again', () => {
+    const at = NOW - 100
+    const cut = (command: string, exit: number, over: Partial<RunDetail> = {}, where = landing()) =>
+      nextOf(run([merged('a')], { verification_status: 'PASS', launch: { command, at, ended: at + 1, exit, said: 'one test' }, ...over }), NOW, where)
+    const see = { do: 'see', tab: 'changes', label: 'See the changes' }
+    expect(cut('verify', 143, { verification_status: null })).toEqual({
+      lamp: 'hollow-amber',
+      text: 'The checks were stopped before they were done.',
+      tried: at,
+      act: { do: 'checks' },
+      held: false,
+      also: [{ do: 'take-in' }, see],
+    })
+    expect(cut('review', 143)).toMatchObject({ text: 'The final review was stopped before it was done.', act: { do: 'review' } })
+    expect(cut('integrate', 137)).toMatchObject({ text: 'Taking the run in was stopped, and your branch is as it was.', act: { do: 'take-in' }, also: [see] })
+    // The run itself, stopped at its checks.
+    expect(cut('run', 130, { verification_status: 'INTERRUPTED' })).toMatchObject({ text: 'The checks were stopped before they were done.', act: { do: 'checks' } })
+    const dirty = landing({ dirty: { total: 1, paths: ['README.md'] } })
+    expect(cut('verify', 143, {}, dirty)).toMatchObject({ act: { do: 'checks' }, held: false, also: [see] })
+    expect(cut('integrate', 143, {}, dirty)).toMatchObject({ act: { do: 'take-in' }, held: true, why: expect.stringContaining('Commit or stash') })
+    // A later try says more.
+    expect(cut('review', 143, { final_review: { verdict: 'PASS', published: true, at: NOW - 5 } as RunDetail['final_review'] })?.text).toBe('The task is in. The checks and the final review pass.')
   })
 
   it('takes a finished run in, once its checks pass', () => {

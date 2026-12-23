@@ -123,10 +123,12 @@ func TestTheEndOfARunSaysHowItWent(t *testing.T) {
 		want string
 		kind string
 	}{
-		"all is well":    {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the checks pass"},
-		"no checks":      {end: run{tasks: three("MERGED", "NOCHANGES", "MERGED")}, want: "green | Finished: Orders | shop · 3 tasks"},
-		"only a review":  {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the final review passes"},
-		"an old review":  {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "FAIL", outdated: true}, want: "green | Finished: Orders | shop · 3 tasks"},
+		"all is well":   {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the checks pass"},
+		"no checks":     {end: run{tasks: three("MERGED", "NOCHANGES", "MERGED")}, want: "green | Finished: Orders | shop · 3 tasks"},
+		"only a review": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "PASS"}, want: "green | Finished: Orders | shop · 3 tasks · the final review passes"},
+		"an old review": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), review: "FAIL", outdated: true}, want: "green | Finished: Orders | shop · 3 tasks"},
+		"its checks were stopped": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "INTERRUPTED"}, more: exit(130, "forge: stopped"),
+			want: "green | Finished: Orders | shop · 3 tasks · its checks were stopped"},
 		"already landed": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), landed: "main"}, want: "green | Finished: Orders | shop · 3 tasks · in main"},
 		"the checks fail": {end: run{tasks: three("MERGED", "MERGED", "MERGED"), verification: "FAIL"}, kind: Verification,
 			more: map[string]any{"verification": map[string]any{"failing": []map[string]any{{"known": false}, {"known": true}, {"known": false}}}},
@@ -487,6 +489,9 @@ func TestWhatTheUserHasDoneWithADoneRunIsTold(t *testing.T) {
 		"the checks pass now": {verification: "FAIL", command: "verify", exit: 0, end: func(r *run) { r.verification = "PASS" },
 			want: "green | The checks pass" + goal, kind: Verification, outcome: stateFinished},
 		"the checks could not start": {verification: "PASS", command: "verify", exit: 3, said: "forge: the run is at work", want: "red | The checks could not start" + goal + " · The run is at work", kind: Verification},
+		"the checks were stopped":    {verification: "PASS", command: "verify", exit: 143, said: "one test", end: func(r *run) { r.verification = "" }, want: "hollow-amber | The checks were stopped" + goal, kind: Verification},
+		"the review was stopped":     {command: "review", exit: 143, want: "hollow-amber | The final review was stopped" + goal, kind: Review},
+		"taking it in was stopped":   {command: "integrate", exit: 143, more: landing("trying"), want: "hollow-amber | Not taken into main" + goal + " · it was stopped", kind: RunEnded},
 		"the review passes":          {command: "review", exit: 0, end: func(r *run) { r.review = "PASS" }, want: "green | The final review passes" + goal, kind: Review},
 		"the review asks for changes": {command: "review", exit: 5, end: func(r *run) { r.review = "FAIL" },
 			more: map[string]any{"final_review": map[string]any{"findings": map[string]any{"confirmed": 1, "worst": ""}}},
