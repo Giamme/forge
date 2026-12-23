@@ -426,11 +426,11 @@ The **Terminals** area tiles terminals. A view with no tile offers the ways to o
 harness on this machine, with the model it starts with, and one for a shell, all in the folder named above
 them (the repositories runs worked in, or any folder you browse to); then the sessions still running with
 no tile there, and the runs at work to follow. Each terminal is a tile you can drag, split, put as a tab of
-another, float or pop out, like any panel; the empty part of a tile's head drags it with all its tabs. Its
-tab, and its row in the sidebar, show what its program says it is doing (the window title it sets: Claude Code
-names its task there, most shells their folder), or else the folder it started in. A lamp beside the name says
-whose turn it is: a harness works, it has finished its turn, or it asks you something. **Rename** in the menu
-gives the terminal a name of your own.
+another, float or pop out, like any panel; the empty part of a tile's head drags it with all its tabs, and
+what you drop on an edge of the page takes that whole side. Its tab, and its row in the sidebar, show what its
+program says it is doing (the window title it sets: Claude Code names its task there, most shells their
+folder), or else the folder it started in. A lamp beside the name says whose turn it is: a harness works, it
+has finished its turn, or it asks you something. **Rename** in the menu gives the terminal a name of your own.
 
 A new terminal (**+** in the sidebar) takes half of the largest tile, or of the one in focus when that is as
 large, while both halves stay at least 320 by 160 pixels, and opens as a tab after that. **Split right** and
