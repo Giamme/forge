@@ -21,10 +21,10 @@ import {
 } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Icon, type IconName } from '@/components/icons'
+import { SearchField } from '@/components/search-field'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useChats, chatTitle } from '@/lib/chats'
 import { extensionIcon } from '@/lib/extension-icons'
@@ -190,25 +190,17 @@ export function Sidebar() {
         </Tip>
       </div>
       <div className="flex-none px-2">
-        <Input
+        <SearchField
           ref={field}
-          size="sm"
-          type="search"
-          aria-label={`Filter ${title.toLowerCase()}`}
-          placeholder="Filter"
-          className="w-full"
+          label={`Filter ${title.toLowerCase()}`}
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
+          onValue={setFilter}
           onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              event.preventDefault()
-              list.current?.querySelector<HTMLElement>('[data-slot="side-row"]')?.focus()
-            }
-            if (event.key === 'Escape' && filter) {
-              event.stopPropagation()
-              setFilter('')
-            }
+            if (event.key !== 'ArrowDown') return
+            event.preventDefault()
+            list.current?.querySelector<HTMLElement>('[data-slot="side-row"]')?.focus()
           }}
+          className="max-w-none"
         />
       </div>
       <div

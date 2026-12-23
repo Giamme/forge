@@ -6,9 +6,9 @@ import { useCallback, useMemo } from 'react'
 import { GridColumnsMenu } from '@/components/data-grid/columns-menu'
 import { Icon } from '@/components/icons'
 import { Reading } from '@/components/say'
+import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { aboutRun } from '@/lib/extension-pieces'
@@ -75,16 +75,8 @@ export default function EveryRunPanel() {
       {!!all?.length && (
         <div className="flex flex-none flex-col gap-1.5 border-b border-rule px-2.5 py-1.5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <Input
-              size="sm"
-              type="search"
-              aria-label="Find runs"
-              placeholder="Find by goal, repository or branch"
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              className="min-w-[120px] flex-[1_1_180px]"
-            />
-            <span className="flex flex-none items-center gap-2">
+            <SearchField label="Find runs" placeholder="Find by goal, repository or branch" value={text} onValue={setText} />
+            <span className="ml-auto flex flex-none items-center gap-2">
               {view === 'table' && (
                 <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
                   Group by

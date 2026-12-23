@@ -9,7 +9,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { Strip } from '@/components/forge/strip'
 import { AgainKey } from '@/components/again-key'
 import { Reading, Say } from '@/components/say'
-import { Input } from '@/components/ui/input'
+import { SearchField } from '@/components/search-field'
 import { aboutProject } from '@/lib/extension-pieces'
 import type { RunSummary } from '@/lib/forge'
 import { useKept } from '@/lib/kept'
@@ -73,7 +73,7 @@ export default function ProjectsPanel() {
   return (
     <div data-slot="projects" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 flex-none flex-wrap items-center gap-2 border-b border-rule px-2.5 py-1.5">
-        <Input size="sm" type="search" aria-label="Find a project" placeholder="Find by name or folder" value={text} onChange={(event) => setText(event.target.value)} className="min-w-[120px] flex-[0_1_260px]" />
+        <SearchField label="Find a project" placeholder="Find by name or folder" value={text} onValue={setText} />
         <span className="flex-1" />
         <span aria-live="polite" className="mono-meta text-muted-foreground">
           {rows.length < projects.length ? `${rows.length} of ` : ''}
