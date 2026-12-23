@@ -44,6 +44,7 @@ export class Studio {
 
   clear() {
     this.abort?.abort()
+    clearTimeout(this.soon)
     this.film.clear()
     Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null })
     this.letGo()
@@ -91,7 +92,6 @@ export class Studio {
     this.fields.fresh()
     this.project = project ?? null
     this.fresh = true
-    clearTimeout(this.soon)
     this.soon = setTimeout(() => {
       this.fresh = false
       this.draw()

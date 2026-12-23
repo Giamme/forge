@@ -1,6 +1,6 @@
 // The lines behind what the map says, in the panel under it: a file as it is or was, and what changed in it; also of the
 // files that have no place on the map. The commits are real ones, in a small repository of their own.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import manifest from '../../../internal/extensions/builtin/architecture/forge-extension.json'
 import { Code } from '../../../internal/extensions/builtin/architecture/view/code.js'
 import { holds, piecesOf } from '../../../internal/extensions/builtin/architecture/view/diff.js'
@@ -42,6 +42,7 @@ beforeEach(async () => {
   beside = new Inspector(studio, document.createElement('div'))
   await studio.open({ id: 'p1', name: 'shop' })
 })
+afterEach(() => studio.clear())
 const compare = (from, to) => studio.compareWith({ from, to, title: 'What came', called: ['then', 'now'] })
 const pane = () => {
   beside.draw()

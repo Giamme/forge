@@ -40,6 +40,7 @@ export class Solid extends Painter {
     this.passed = this.clocked ? Math.min(60, performance.now() - this.clocked) : 16
     this.clocked = performance.now()
     this.raised = []
+    this.roofs = null
     super.draw(what)
     this.flags()
   }
@@ -692,7 +693,8 @@ export class Solid extends Painter {
     return all
   }
   // post has that name stand over the corner of the floor, higher than what would hide it, on a flag: they are drawn last,
-  // over the bows that pass there. A flag that the edge of the window would cut moves in, off its post.
+  // over the bows that pass there. It flies to the other side of its post where it would lie over another name, and moves
+  // in, off its post, where the edge of the window would cut it.
   post(card, sign, hides, alpha) {
     const { ctx, colours, atlas, size, free, z } = this
     const { id, at, round } = card
@@ -704,19 +706,32 @@ export class Solid extends Painter {
       const width = widthOf(ctx, words) + 33
       const roofs = hides.map(([{ x: left, y: top, width: wide, height: long }, high]) => [[left, top], [left + wide, top], [left + wide, top + long], [left, top + long]].map(([px, py]) => this.seenAt(px, py, z + high)))
       const over = (from, to) => Math.min(...roofs.map((roof) => topOf(roof, from, to)))
-      const home = x - 5
       const [first, last] = [(free.left ?? 0) + 6, size.width - (free.right ?? 0) - 6 - width]
-      const place = home > first - width && home < last + width ? Math.max(first, Math.min(last, home)) : home
-      const foot = Math.min(y - 10, over(place, place + width) - 4)
-      this.signs.push({ x: place, y: foot - 21, width, height: 21 })
-      this.raised.push(() => this.flag(id, words, { x: place, width, foot, pole: place === home ? [x, Math.min(y, over(x, x))] : null, strong }))
+      const flies = (from) => {
+        const left = from > first - width && from < last + width ? Math.max(first, Math.min(last, from)) : from
+        return { x: left, y: Math.min(y - 10, over(left, left + width) - 4) - 21, width, height: 21 }
+      }
+      const [right, left] = [flies(x - 5), flies(x + 5 - width)]
+      const turned = this.share(`${id} left`, this.covers(left) + 1 < this.covers(right))
+      const flag = turned ? flies(x - 5 + (10 - width) * turned) : right
+      this.signs.push(flag)
+      this.raised.push(() => this.flag(id, words, { ...flag, pole: x > flag.x && x < flag.x + width ? [x, Math.min(y, over(x, x))] : null, strong }))
     })
+  }
+  // covers says how much of a flag would lie over the roofs around it, which bear names, and over the flags there are, by
+  // some of its places.
+  covers({ x, y, width, height }) {
+    this.roofs ??= [...this.cards].filter(([id]) => !this.opened.includes(id)).map(([, card]) => this.corners({ card }))
+    const places = [0.02, 0.18, 0.34, 0.5, 0.66, 0.82, 0.98].flatMap((share) => [0, 0.5, 1].map((down) => [x + width * share, y + height * down]))
+    const under = [...this.roofs, ...this.signs.map((one) => [[one.x, one.y], [one.x + one.width, one.y], [one.x, one.y + one.height]])]
+    return places.filter((place) => under.some((roof) => holds(roof, place))).length
   }
   flags() {
     for (const raise of this.raised.splice(0)) raise()
   }
-  flag(id, words, { x, width, foot, pole, strong }) {
+  flag(id, words, { x, y, width, height, pole, strong }) {
     const { ctx, colours, atlas } = this
+    const foot = y + height
     ctx.save()
     this.window()
     ctx.globalAlpha = strong
@@ -730,7 +745,7 @@ export class Solid extends Painter {
       ctx.stroke()
     }
     ctx.beginPath()
-    ctx.roundRect(x, foot - 21, width, 21, 5)
+    ctx.roundRect(x, y, width, height, 5)
     ctx.fillStyle = colours.module2
     ctx.fill()
     ctx.strokeStyle = colours.rule2
@@ -958,6 +973,12 @@ export class Solid extends Painter {
   }
 }
 
+// holds says whether a place lies on a roof, by one of its corners and the two next to that.
+export function holds([[ax, ay], [bx, by], [cx, cy]], [x, y]) {
+  const whole = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+  const [along, down] = [((x - ax) * (cy - ay) - (y - ay) * (cx - ax)) / whole, ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / whole]
+  return along >= 0 && along <= 1 && down >= 0 && down <= 1
+}
 // crosses says whether a line from a place on goes over a box.
 export function crosses({ x, y, width, height }, [px, py], [dx, dy]) {
   let [from, to] = [0, 1]

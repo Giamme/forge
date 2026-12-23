@@ -318,6 +318,28 @@ describe('the map that stands up', () => {
     // Where its corner is far from the window, it does not come along.
     expect(flag(-x - width - 40).x).toBeCloseTo(-width - 40, 6)
   })
+  it('has such a flag fly to the other side of its post where it would lie over another name', () => {
+    const atlas = atlasOf({ ...FILES, ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`store/${i}.js`, lines(90)])) })
+    const near = { zoom: 'store', look: { heights: { of: () => 1 } } }
+    const flag = (covers) => {
+      const asked = vi.spyOn(Solid.prototype, 'covers').mockImplementation(covers)
+      const [one] = drawn(atlas, near).painter.signs
+      asked.mockRestore()
+      return one
+    }
+    const { x, width } = flag(() => 0)
+    const post = x + 5
+    expect(flag((box) => (box.x > post - 10 ? 6 : 0)).x).toBeCloseTo(post + 5 - width, 6)
+    // It stays where it is no better there.
+    expect(flag(() => 6).x).toBeCloseTo(x, 6)
+    // What it would lie over are the roofs of what is shut, and the other flags.
+    const { painter } = drawn(atlas, near)
+    const [left, top, wide, high] = Object.values(painter.roof({ card: painter.cards.get('core') }))
+    const all = painter.covers(painter.signs[0])
+    expect(all).toBeGreaterThan(20)
+    expect(painter.covers({ x: left + wide / 2 - 3, y: top + high / 2 - 3, width: 6, height: 6 })).toBe(all)
+    expect(painter.covers({ x: left - 60, y: top - 60, width: 20, height: 20 })).toBe(0)
+  })
   it('has that name over the steps of a flow that pass there, and their numbers off it', () => {
     const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`store/${i}.js`, lines(90)]))
     const flow = { steps: [{ to: 'store/0.js', says: 'a' }, { from: 'store/0.js', to: 'store/9.js', says: 'b' }, { from: 'store/9.js', to: 'store/2.js', says: 'c' }] }

@@ -1,6 +1,6 @@
 // Where the page of Architecture goes when it is opened for something, by another page, an extension or an AI, and what it
 // says of itself from then on: by name to the tools of an AI, in words to the Architect.
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import manifest from '../../../internal/extensions/builtin/architecture/forge-extension.json'
 import { aboutOf, openNow } from '../../../internal/extensions/builtin/architecture/view/about.js'
 import { Arrivals } from '../../../internal/extensions/builtin/architecture/view/arrive.js'
@@ -42,6 +42,7 @@ beforeEach(async () => {
   ;[say, find] = [vi.fn(), vi.fn()]
   arrivals = new Arrivals(studio, { find, say })
 })
+afterEach(() => studio.clear())
 const about = () => Object.fromEntries(aboutOf(studio).map(({ id, text }) => [id, text]))
 const now = () => openNow(studio, studio.map.here)
 

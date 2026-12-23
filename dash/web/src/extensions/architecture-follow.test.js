@@ -42,6 +42,7 @@ beforeEach(async () => {
 }, 30_000)
 afterEach(() => {
   expect(studio.forge.ui.toast).not.toHaveBeenCalled()
+  studio.clear()
   repo.end()
 })
 // written puts files into the project and has it read again.
