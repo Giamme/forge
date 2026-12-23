@@ -122,6 +122,14 @@ func TestAnExtensionsKeyOpensOnlyItsOwnFiles(t *testing.T) {
 	if status != 200 || !strings.Contains(body, "<title>hello</title>") || headers.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatalf("the page: %d %q %s", status, headers.Get("Content-Type"), body)
 	}
+	// It starts with the script that tells the app when nothing else of the page runs.
+	watch := `<script src="` + base + `~kit/watch.js"></script>`
+	if before, _, found := strings.Cut(body, watch); !found || strings.Contains(before, "<title>") {
+		t.Fatalf("no watch.js at the head of the page: %s", body)
+	}
+	if status, _, body := raw(t, l.f, "GET "+base+"~kit/watch.js"); status != 200 || !strings.Contains(body, "forgeWatch") {
+		t.Fatalf("watch.js: %d %s", status, body)
+	}
 	if status, _, body := raw(t, l.f, "GET "+base+"~kit/forge-kit.js"); status != 200 || !strings.Contains(body, "export function connect") {
 		t.Fatalf("the kit: %d %s", status, body)
 	}

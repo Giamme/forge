@@ -12,6 +12,7 @@ import { useExtensions } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
 import type { FramePiece } from './extension-methods'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
+import { NotStarted } from './NotStarted'
 
 // About is what a piece's slot is about, for the frame's methods: they are made once, and read it as it is.
 class About {
@@ -34,6 +35,7 @@ class About {
 }
 
 const DRAWN = 600 // ms after a page has loaded
+const STOPPED = 104 // px
 
 export interface PieceFrameProps {
   piece: Piece
@@ -81,7 +83,7 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
     [id, slot, open, fit, picks, about],
   )
   const src = piece.src ?? ''
-  const { frame, connection, listen } = useFrameBridge({
+  const { frame, connection, listen, stopped, again } = useFrameBridge({
     extension,
     key: piece.extensionKey,
     id: piece.extension,
@@ -92,6 +94,11 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
     ask: useAsk(),
     project: context.project || undefined,
   })
+
+  // A section that says no height of its own has room for the words that say it did not start.
+  useEffect(() => {
+    if (stopped) told.current.onHeight?.(STOPPED)
+  }, [stopped])
 
   const text = JSON.stringify(context)
   useEffect(() => {
@@ -120,8 +127,9 @@ export function PieceFrame({ piece, context, face, onHeight, onPick, className }
           listen()
           setLoaded(true)
         }}
-        className={cn('block w-full border-0 bg-transparent transition-opacity duration-150', UNDRESSED, !drawn && 'opacity-0', className)}
+        className={cn('block w-full border-0 bg-transparent transition-opacity duration-150', UNDRESSED, !drawn && 'opacity-0', stopped && 'invisible', className)}
       />
+      {stopped && <NotStarted compact extension={piece.extensionKey} name={piece.title} why={stopped} again={again} />}
     </>
   )
 }

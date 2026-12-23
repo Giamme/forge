@@ -280,7 +280,7 @@ type checked struct {
 	Dir      string               `json:"dir"`
 	Problems []extensions.Problem `json:"problems"`
 	Warnings []extensions.Problem `json:"warnings"`
-	// Live, with --live: what its panels met in the running app (script errors, refusals), and why
+	// Live, with --live: what its pages met in the running app (script errors, refusals), and why
 	// nothing could be seen when that is so.
 	Live     []extensions.Problem `json:"live,omitempty"`
 	LiveNote string               `json:"live_note,omitempty"`
@@ -340,9 +340,12 @@ func (c *extCmd) check(ctx context.Context, paths []string, live bool) int {
 }
 
 func (c *extCmd) report(out io.Writer, path string, r checked) {
-	if r.OK {
+	switch {
+	case r.OK:
 		fmt.Fprintf(out, "%s: an extension the app takes (%s, %q)\n", path, r.ID, r.Name)
-	} else {
+	case len(r.Problems) == 0:
+		fmt.Fprintf(out, "%s: the app takes it (%s, %q), and %d thing(s) went wrong in its pages\n", path, r.ID, r.Name, len(r.Live))
+	default:
 		fmt.Fprintf(out, "%s: %d problem(s), the app would not run it\n", path, len(r.Problems))
 	}
 	for _, p := range r.Problems {
@@ -651,6 +654,8 @@ func (c *extCmd) list(project string) int {
 			line = fmt.Sprintf("  %-9s %-20s %s", e.State, "-", e.Key)
 		}
 		switch {
+		case len(e.Problems) > 0 && e.Dir == "": // a built-in one: there is no folder to check
+			line += " (" + e.Problems[0].Problem + ")"
 		case len(e.Problems) > 0:
 			line += fmt.Sprintf(" (%d problem(s): forge dash ext check %s)", len(e.Problems), e.Dir)
 		case e.State == extensions.StateConsent || e.State == extensions.StateChanged:
@@ -838,6 +843,8 @@ func (c *extCmd) dev(ctx context.Context, folder string) int {
 		return c.fail(launcher.ExitState, "%v", err)
 	}
 	say(e, checkFolder(abs))
+	told := map[string]bool{}
+	key, looked := e.Key, time.Now()
 	if !c.json {
 		fmt.Fprintln(c.stdout, "Watching for saves; Ctrl C stops, and the app lets the folder go.")
 	}
@@ -856,9 +863,14 @@ func (c *extCmd) dev(ctx context.Context, folder string) int {
 		}
 		now := signature(abs)
 		if now == last {
+			if time.Since(looked) >= 2*devEvery {
+				c.met(key, told)
+				looked = time.Now()
+			}
 			continue
 		}
 		last = now
+		told = map[string]bool{}
 		e, err := load()
 		if err != nil {
 			if launcher.Confirm(app) == nil {
@@ -867,6 +879,32 @@ func (c *extCmd) dev(ctx context.Context, folder string) int {
 			return c.fail(launcher.ExitState, "%v", err)
 		}
 		say(e, checkFolder(abs))
+	}
+}
+
+// met prints what went wrong in the app with the extension as it is now, each once: what kept a page from starting, a
+// script error, a call that was refused.
+func (c *extCmd) met(key string, told map[string]bool) {
+	list, err := installed("")
+	if err != nil {
+		return // the app is busy, or going: the next load says so
+	}
+	for _, e := range list.Extensions {
+		if e.Key != key {
+			continue
+		}
+		for _, p := range slices.Backward(e.Runtime) {
+			if told[p.Method+p.Problem] {
+				continue
+			}
+			told[p.Method+p.Problem] = true
+			if c.json {
+				body, _ := json.Marshal(map[string]any{"at": time.UnixMilli(p.At).UTC().Format(time.RFC3339), "key": key, "problem": p})
+				fmt.Fprintln(c.stdout, string(body))
+			} else {
+				fmt.Fprintf(c.stdout, "  in the app: %s\n", p)
+			}
+		}
 	}
 }
 

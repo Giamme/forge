@@ -87,8 +87,10 @@ const (
 	KindTimeout     = "timeout"
 	KindCancelled   = "cancelled"
 
-	// KindScript is a script error of a page, kept in the Problems list: no call ends with it.
-	KindScript = "script"
+	// KindScript is a script error of a page, and KindStopped what kept a page's script from running at all; they are
+	// kept in the Problems list: no call ends with one.
+	KindScript  = "script"
+	KindStopped = "stopped"
 )
 
 // CallError is a call the broker refused or could not carry out.
@@ -294,12 +296,14 @@ func (m *Manager) Report(key, method, kind, problem string) bool {
 		KindInvalid:    "send what api.json says the method takes",
 		KindPermission: "call it from a click or a key in the frame, as api.json marks the method (click)",
 		KindScript:     "fix the page's script there: the error stopped what it was doing",
+		KindStopped:    "mend it there: until then nothing of the page runs",
 	}[kind]
 	m.refuse(e, method, callError(kind, "%s", clipText(problem, 300)), Problem{File: ".", Fix: fix})
 	return true
 }
 
-// refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts.
+// refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts. It is one of the
+// files as they are now: once they change, it is not told any more.
 func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) *CallError {
 	if err.field != "" {
 		p.File, p.Field = ManifestName, err.field
@@ -316,11 +320,10 @@ func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) 
 	p.Method = clipText(method, 64)
 	p.Problem = err.Message
 	p.Count = 1
-	p.At = m.opts.Now().UnixMilli()
+	p.At, p.hash = m.opts.Now().UnixMilli(), e.Hash
 	m.mu.Lock()
-	list := m.runtime[e.Key]
 	kept := []Problem{p}
-	for _, q := range list {
+	for _, q := range m.runtimeOf(e.Key, e.Hash) {
 		if q.Method == p.Method && q.Problem == p.Problem {
 			kept[0].Count += q.Count
 			continue
@@ -336,13 +339,15 @@ func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) 
 	return err
 }
 
-// runtimeOf is the extension's runtime problems. Called with mu held.
-func (m *Manager) runtimeOf(key string) []Problem {
-	list := m.runtime[key]
-	if len(list) == 0 {
-		return nil
+// runtimeOf is the extension's runtime problems, with its files as hash has them. Called with mu held.
+func (m *Manager) runtimeOf(key, hash string) []Problem {
+	var list []Problem
+	for _, p := range m.runtime[key] {
+		if p.hash == hash {
+			list = append(list, p)
+		}
 	}
-	return append([]Problem(nil), list...)
+	return list
 }
 
 // broker carries out a method the broker answers.

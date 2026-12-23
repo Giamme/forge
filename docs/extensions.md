@@ -89,6 +89,18 @@ forge dash ext check my-panel                # what is wrong, each problem with 
 and its panels are in the palette and the Extensions sidebar. Each save reloads them. A change to what
 it asks for shows the card again.
 
+### When something is wrong
+
+A mistake in a module keeps the whole page from running. The page then says so in its place, with the
+file and the line, such as `main.js:11: SyntaxError: Unexpected token '='`, or `nots.js, which main.js
+imports, is not there`, and **Try again** loads it once more. So does a page that stays empty after an
+error. The same words are printed by `dev` as they come, and stand under **Problems** in Extensions,
+Manage, with every other script error and every call that the app refused, until the files change. A tool
+whose background page did not start answers with them too, and `ext tools` marks it.
+
+`forge dash ext check --live PATH` loads every page of the extension in the running app, out of sight,
+and exits with 5 when one met a problem.
+
 ### Where a panel shows
 
 A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's
@@ -110,9 +122,8 @@ When the panel meets a problem, **Send to the AI** types it into that session, a
 For an AI elsewhere, the app copies the prompt instead.
 
 `forge dash ext schema` prints the manifest's schema, the places a piece may show, the bridge's methods
-and the kit's elements and icons as one JSON text, which is what an AI reads. `forge dash ext check
---live` also loads each panel in the running app and reports what its pages met, so an AI can check its
-own work.
+and the kit's elements and icons as one JSON text, which is what an AI reads, and with `forge dash ext
+check --live` it can check its own work.
 
 ## An app of its own
 
@@ -814,13 +825,13 @@ folder a short name stands for.
 | Command | What it does |
 |---|---|
 | `forge dash ext new NAME [--in DIR] [--template panel\|app]` | Writes a starter extension: a panel, or an app of its own |
-| `forge dash ext check PATH… [--live]` | The check, with each problem's field and fix (exit 5 on problems) |
-| `forge dash ext dev PATH` | Loads a folder in the running app and reloads it on every save |
+| `forge dash ext check PATH… [--live]` | The check, with each problem's field and fix (exit 5 on problems); `--live` also loads its pages in the running app |
+| `forge dash ext dev PATH` | Loads a folder in the running app, reloads it on every save, and prints what goes wrong there |
 | `forge dash ext add PATH \| owner/repo[@ref] [--path DIR] \| ID` | Installs from a folder, a repository or the index |
 | `forge dash ext update [ID] [--ref REF] [--check]` | Puts in a newer commit, when you ask |
 | `forge dash ext index [--refresh]` | Lists the index |
 | `forge dash ext list`, `enable ID`, `disable ID`, `rm ID`, `dir` | The installed set |
-| `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project |
+| `forge dash ext tools [--project DIR]` | The tools the extensions that are on offer AIs in the project, and which of them do not answer |
 | `forge dash ext call TOOL [FIELD=VALUE…] [--fields JSON] [--project DIR]` | Calls a tool through the running app; `--fields -` reads the JSON from the standard input; a change waits for your confirm (exit 4 when declined or refused) |
 | `forge dash mcp [--project DIR] [--tools A,B]` | The tools as an MCP server, for a harness |
 | `forge dash ext schema` | The schema, the slots, the bridge's methods, and the kit's elements and icons, as JSON |

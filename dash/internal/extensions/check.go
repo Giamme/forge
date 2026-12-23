@@ -47,10 +47,14 @@ type Problem struct {
 	Method string `json:"method,omitempty"`
 	Count  int    `json:"count,omitempty"`
 	At     int64  `json:"at,omitempty"`
+	hash   string // of the files it was found with
 }
 
 func (p Problem) String() string {
 	at := p.File
+	if p.Method != "" && at == "." { // met while it ran, and not of one file: a call, or the page it was in
+		at = p.Method
+	}
 	if p.Field != "" {
 		at += " " + p.Field
 	}

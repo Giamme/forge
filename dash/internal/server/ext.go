@@ -34,6 +34,8 @@ import (
 // sends no cookie, and keep the Host check. Anything wrong (another extension's key, a path out of the
 // folder, a link out of it, a file type not served, an extension turned off) answers 404 alike.
 //
+// A page of the extension's own gets the kit's watch.js at its head (live.go).
+//
 // Their answers carry their own headers in place of the app's: the page runs sandboxed even when its
 // address is opened in a tab, loads scripts, styles and images only from its own folder, connects
 // nowhere else, and may be framed only by the app's own page. A capability the manifest declares
@@ -113,14 +115,20 @@ func (s *Server) serveExtension(w http.ResponseWriter, r *http.Request) {
 	}
 	kind := strings.ToLower(path.Ext(name))
 	w.Header().Set("Content-Type", extensions.FileTypes[kind])
-	if scheme != "" && schemed[kind] && info.Size() <= mostSchemed {
+	own := kind == ".html" && scheme == "" && !strings.HasPrefix(name, "~")
+	if (own || scheme != "" && schemed[kind]) && info.Size() <= mostSchemed {
 		data, err := io.ReadAll(file)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		if data = inScheme(data, scheme); kind == ".html" {
-			data = withLive(data)
+		switch {
+		case own:
+			data = withWatch(data, "/ext/"+id+"/"+key+"/")
+		case kind == ".html":
+			data = withLive(inScheme(data, scheme))
+		default:
+			data = inScheme(data, scheme)
 		}
 		http.ServeContent(w, r, "", info.ModTime(), bytes.NewReader(data))
 		return

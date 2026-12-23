@@ -9,8 +9,10 @@ An extension for forge's dashboard app: plain web files, no build step.
 
 Commands:
 
-- `forge dash ext check .` checks it as the app will (exit 5 when it has problems).
-- `forge dash ext dev .` loads this folder in the running app and reloads its panel on every save.
+- `forge dash ext check .` checks it as the app will (exit 5 when it has problems); `--live` also loads
+  its panel in the running app and says what it met.
+- `forge dash ext dev .` loads this folder in the running app, reloads its panel on every save, and
+  prints what goes wrong there.
 - `forge dash ext add .` copies it into the extensions folder. The app then shows its card, and it
   runs only once the card is accepted.
 - `forge dash ext schema` prints the manifest's schema, the bridge's methods and the kit's elements.

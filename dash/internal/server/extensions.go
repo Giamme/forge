@@ -293,9 +293,9 @@ func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch sent.Kind {
-	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission, extensions.KindScript:
+	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission, extensions.KindScript, extensions.KindStopped:
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid, permission or script"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid, permission, script or stopped"})
 		return
 	}
 	if !s.opts.Extensions.Report(sent.Key, sent.Method, sent.Kind, sent.Problem) {

@@ -112,12 +112,12 @@ Either may also have these. Read the page before you use one:
    used, or a call the app would refuse. Check again until it says "an extension the app takes".
    `--json` gives the same as JSON. Exit 5 means problems.
 7. **Try it in the app,** when the app is running.
-   - Run `forge dash ext dev <dir>` in the background. It loads the folder and reloads its panels on
-     every save.
+   - Run `forge dash ext dev <dir>` in the background. It loads the folder, reloads its panels on
+     every save, and prints `in the app: …` for what goes wrong there: read its output after a save.
    - The person accepts its card once, in the Extensions panel.
-   - Then run `forge dash ext check --live <dir>`. It loads each panel, hidden, for a few seconds and
-     reports what they met: script errors, and calls the app refused, each with a fix. Fix them and
-     check again.
+   - Then run `forge dash ext check --live <dir>`. It loads each page, hidden, for a few seconds and
+     reports what they met: a mistake or a missing file that keeps a page from running, script errors,
+     and calls the app refused, each with a fix. Fix them and check again.
    - Exit 4 means it could not look: the app is not running, no page of it is open, or the card is
      not accepted yet. Its words say which.
 8. **Add it:** `forge dash ext add <dir>` (`--replace` updates one with the same id). Tell the person
@@ -168,8 +168,8 @@ your own.
 |---|---|
 | `forge dash ext schema` | the manifest's schema, the slots, the bridge, and the kit's elements and icons |
 | `forge dash ext new NAME --in DIR` | a starter in a new folder: a panel, or an app with `--template app` |
-| `forge dash ext check DIR…` | problems (exit 5) and warnings, as the app checks; `--live` also loads its panels in the running app |
-| `forge dash ext dev DIR` | loads the folder in the running app, and reloads on every save, until Ctrl C |
+| `forge dash ext check DIR…` | problems (exit 5) and warnings, as the app checks; `--live` also loads its pages in the running app |
+| `forge dash ext dev DIR` | loads the folder in the running app, reloads on every save, and prints what goes wrong there, until Ctrl C |
 | `forge dash ext add DIR` | copies it into the extensions folder, where the app shows its card |
 | `forge dash ext list` | the extensions, their state and their problems (`--json`) |
 | `forge dash ext tools` | the tools the extensions that are on offer |

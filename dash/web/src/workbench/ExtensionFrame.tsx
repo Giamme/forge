@@ -9,6 +9,7 @@ import { useExtensions } from '@/lib/extensions'
 import { cn } from '@/lib/utils'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
 import { FOCUS_ENTER } from './frame-tab'
+import { NotStarted } from './NotStarted'
 import type { ExtensionPanelDef } from './registry'
 
 // The frames open now, per extension: its status item goes when the last one closes.
@@ -32,7 +33,7 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
   // Read from the dock: a panel that came back with its layout has them there, and its own api says it has none
   // until the first change of them (dockview's getParameters).
   const params = useCallback(() => dock.getPanel(api.id)?.params, [dock, api])
-  const { frame, connection, listen } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
+  const { frame, connection, listen, stopped, again } = useFrameBridge({ extension, key, id: def.extension, panel: def.panel, src, api, params, ask: useAsk(), where })
 
   useEffect(() => {
     openFrames.set(key, (openFrames.get(key) ?? 0) + 1)
@@ -67,17 +68,20 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
 
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (
-    <iframe
-      ref={frame}
-      data-slot="extension-frame"
-      data-extension={def.extension}
-      title={title}
-      src={src}
-      sandbox={sandboxOf(def.capabilities)}
-      allow={allowOf(def.capabilities)}
-      referrerPolicy="no-referrer"
-      onLoad={listen}
-      className={cn('block h-full w-full border-0 bg-transparent', UNDRESSED)}
-    />
+    <div className="relative h-full">
+      <iframe
+        ref={frame}
+        data-slot="extension-frame"
+        data-extension={def.extension}
+        title={title}
+        src={src}
+        sandbox={sandboxOf(def.capabilities)}
+        allow={allowOf(def.capabilities)}
+        referrerPolicy="no-referrer"
+        onLoad={listen}
+        className={cn('block h-full w-full border-0 bg-transparent', UNDRESSED, stopped && 'invisible')}
+      />
+      {stopped && <NotStarted extension={key} name={def.title} why={stopped} again={again} />}
+    </div>
   )
 }

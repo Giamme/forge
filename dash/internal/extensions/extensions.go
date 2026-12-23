@@ -123,8 +123,8 @@ type Extension struct {
 	// Frame is the address its panels' pages are under while it is on: /ext/<id>/<key>/, where the key
 	// is 32 random bytes, new at each start of the app, that open this extension's files and nothing else.
 	Frame string `json:"frame,omitempty"`
-	// Settings are its settings in effect, while it is on; Runtime the calls the broker refused since
-	// the app started, newest first.
+	// Settings are its settings in effect, while it is on; Runtime what went wrong since its files last changed or the
+	// app started: the calls the broker refused, and its pages' script errors, newest first.
 	Settings map[string]any `json:"settings,omitempty"`
 	Runtime  []Problem      `json:"runtime,omitempty"`
 	// Programs are the programs it may run, each with the full path PATH gives it now ("" when PATH
@@ -753,7 +753,7 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 		e.State = StateOn
 	}
 	e.FilesChanged = allowed && r.Hash != e.Hash
-	e.Runtime = m.runtimeOf(key)
+	e.Runtime = m.runtimeOf(key, e.Hash)
 	if e.State == StateOn || e.State == StateOff {
 		e.Settings = m.settingsOf(e)
 	}

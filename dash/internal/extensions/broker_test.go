@@ -334,6 +334,33 @@ func TestThePageReportsWhatItRefused(t *testing.T) {
 	}
 }
 
+func TestAProblemGoesWithTheFilesItWasFoundIn(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("notes", `{
+  "forge_dash_extension": 1, "id": "notes", "name": "Notes",
+  "background": "background.html",
+  "panels": [{ "id": "main", "title": "Notes", "page": "index.html" }],
+  "tools": { "list": { "handler": "page", "title": "List", "description": "The notes" } }
+}`, "index.html", "background.html")
+	const said = "background.js:1: SyntaxError: Unexpected token '='"
+	l.m.Report(e.Key, "background.html", KindStopped, said)
+	if got := l.one(e.Key, "").Runtime; len(got) != 1 || got[0].String() != "background.html: "+said+" (mend it there: until then nothing of the page runs)" {
+		t.Fatalf("got %+v", got)
+	}
+	if tools := l.m.Tools(""); len(tools) != 1 || tools[0].Problem != said {
+		t.Fatalf("its tools: %+v", tools)
+	}
+	if err := os.WriteFile(filepath.Join(l.m.Folder(), "notes", "background.js"), []byte("const a = 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.one(e.Key, "").Runtime; len(got) != 0 {
+		t.Fatalf("it is still told of the files as they are now: %+v", got)
+	}
+	if tools := l.m.Tools(""); len(tools) != 1 || tools[0].Problem != "" {
+		t.Fatalf("its tools: %+v", tools)
+	}
+}
+
 func TestRunEventsAreAskedFromTheStreamWithRuns(t *testing.T) {
 	l := newLab(t, nil)
 	e := l.on("github", good, goodFiles...)

@@ -5,15 +5,16 @@
 // It talks to the app over one MessagePort, sent with the hello when the page's kit asks for it
 // (forge-kit.js posts {forge: 'ready', nonce} to its parent until it is answered); a new page, after a
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
-// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request,
-// and only from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides
-// what needs a permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings,
-// project and selection changes go to the frame as events, and the frames of an extension reach each other
-// through extension-frames.ts.
-import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
+// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request
+// and what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js), and only from
+// this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a
+// permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings, project and
+// selection changes go to the frame as events, and the frames of an extension reach each other through
+// extension-frames.ts.
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import type { AskFunction } from '@/lib/ask'
-import { helloFor, readyNonce } from '@/lib/bridge'
+import { brokenOf, helloFor, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
@@ -25,7 +26,7 @@ import { clearFace } from '@/lib/panel-face'
 import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
 import { useCommands } from './context'
-import { joined, tellFrames } from './extension-frames'
+import { didNotStart, joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { extensionPanelId } from './registry'
 
@@ -33,11 +34,11 @@ import { extensionPanelId } from './registry'
 const RUN_EVENTS_TOPIC = 'run-events'
 
 // The page's own refusals are reported once in a while, not at every call of a frame that loops. A
-// script error goes each time: each is its own, and a page tells ten at most (BridgeHost).
+// script error goes each time: each is its own, and a page tells ten at most (BridgeHost, useHello).
 const reported = new Map<string, number>()
 
-function report(key: string, method: string, kind: ErrorKind | 'script', problem: string) {
-  if (kind !== 'script') {
+function report(key: string, method: string, kind: ErrorKind | 'script' | 'stopped', problem: string) {
+  if (kind !== 'script' && kind !== 'stopped') {
     const at = `${key} ${method} ${kind}`
     const now = Date.now()
     if ((reported.get(at) ?? 0) > now - 5000) return
@@ -48,6 +49,11 @@ function report(key: string, method: string, kind: ErrorKind | 'script', problem
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ key, method, kind, problem }),
   }).catch(() => {})
+}
+
+// reportStopped reports what kept the page at an address from starting, under the name the manifest has for the page.
+export function reportStopped(key: string, src: string, problem: string) {
+  report(key, src.replace(/^\/ext\/[^/]+\/[^/]+\//, '').replace(/[?#].*$/, ''), 'stopped', problem)
 }
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
@@ -129,8 +135,11 @@ function useHello(
   env: FrameEnv,
   latest: RefObject<Latest>,
   where: string,
+  src: string,
+  broke: (why: string | null) => void,
 ) {
   const listening = useRef(new Map<Window, (event: MessageEvent) => void>())
+  const broken = useRef<number[]>([]) // when the page last told of errors without its kit
 
   // disconnect closes the page's end: what it said of its panel goes with it.
   const disconnect = useCallback(() => {
@@ -145,11 +154,28 @@ function useHello(
     const element = frameNow()
     const view = element?.ownerDocument.defaultView
     if (!element || !view || listening.current.has(view)) return
+    // wrong takes what a page tells of itself on the window. One that did not start has no use for the port of the page
+    // before it; one that is empty goes on, and only a panel's place says so: nobody sees a background page, and a piece
+    // may have nothing to show.
+    const wrong = ({ text, stopped, empty }: Broken) => {
+      if (empty !== undefined) return void (env.api && broke(empty ? text : null))
+      const now = Date.now()
+      broken.current = broken.current.filter((at) => at > now - 10_000)
+      if (broken.current.push(now) > 10) return
+      if (!stopped) return report(key, 'script', 'script', text)
+      reportStopped(key, src, text)
+      disconnect()
+      broke(text)
+    }
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
+      if (!target || event.source !== target) return
+      const problem = brokenOf(event.data)
+      if (problem) return wrong(problem)
       const nonce = readyNonce(event.data)
-      if (!target || event.source !== target || !nonce || connectionRef.current?.nonce === nonce) return
+      if (!nonce || connectionRef.current?.nonce === nonce) return
       disconnect()
+      broke(null)
       const channel = new MessageChannel()
       const host: BridgeHost = new BridgeHost(channel.port1, {
         key,
@@ -171,7 +197,7 @@ function useHello(
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connectionRef, disconnect, key, env, latest])
+  }, [frameNow, connectionRef, disconnect, key, env, latest, src, broke])
 
   useEffect(() => {
     const views = listening.current
@@ -338,7 +364,8 @@ export interface FrameSpec {
   where?: string // changes when the frame goes to another window
 }
 
-// useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load.
+// useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load. stopped is why its page
+// did not start, when it did not, and again loads it once more.
 export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, ask, project: at, where = '' }: FrameSpec) {
   const { frame, frameNow, reload } = useFrameElement(src)
   const connection = useRef<Connection | null>(null)
@@ -348,6 +375,19 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const prefs = usePrefsStore()
   const [project, there, projectAt, lookAgain] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
+  const [stopped, setStopped] = useState<string | null>(null)
+  const broke = useCallback(
+    (why: string | null) => {
+      setStopped(why)
+      didNotStart(key, panel, why)
+    },
+    [key, panel],
+  )
+  useEffect(() => () => didNotStart(key, panel, null), [key, panel])
+  const again = useCallback(() => {
+    broke(null)
+    reload()
+  }, [broke, reload])
   const env = useMemo<FrameEnv>(
     () => ({
       key,
@@ -374,10 +414,10 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     }),
     [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
-  const listen = useHello(frameNow, connection, key, env, latest, where)
-  useFrameEvents(connection, extension, reload)
+  const listen = useHello(frameNow, connection, key, env, latest, where, src, broke)
+  useFrameEvents(connection, extension, again)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
-  return { frame, connection, listen }
+  return { frame, connection, listen, stopped, again }
 }

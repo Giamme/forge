@@ -26,7 +26,15 @@ var liveScript string
 var pageStart = regexp.MustCompile(`(?is)^\x{FEFF}?(?:\s+|<!--.*?-->|<!doctype\b[^>]*>|<(?:html|head)\b(?:"[^"]*"|'[^']*'|[^'">])*>)*`)
 
 // withLive puts the script at the head of a page.
-func withLive(page []byte) []byte {
+func withLive(page []byte) []byte { return atHead(page, "<script>"+liveScript+"</script>") }
+
+// withWatch puts the kit's watch.js at the head of an extension's own page, which is under base: when the page's
+// script does not run at all, it is what tells the app why.
+func withWatch(page []byte, base string) []byte {
+	return atHead(page, `<script src="`+base+`~kit/watch.js"></script>`)
+}
+
+func atHead(page []byte, script string) []byte {
 	at := len(pageStart.Find(page))
-	return slices.Concat(page[:at], []byte("<script>"+liveScript+"</script>"), page[at:])
+	return slices.Concat(page[:at], []byte(script), page[at:])
 }

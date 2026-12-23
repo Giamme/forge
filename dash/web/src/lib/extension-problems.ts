@@ -11,8 +11,8 @@ export interface ExtensionProblems {
   count: number
 }
 
-// placeOf is where in its files a problem is: "forge-extension.json /panels/0/page line 12".
-export const placeOf = (p: ExtensionProblem) => [p.file, p.field, p.line ? `line ${p.line}` : ''].filter(Boolean).join(' ')
+// placeOf is where a problem is: "forge-extension.json /panels/0/page line 12", or the call or page that met it.
+export const placeOf = (p: ExtensionProblem) => [p.file === '.' && p.method ? p.method : p.file, p.field, p.line ? `line ${p.line}` : ''].filter(Boolean).join(' ')
 
 export function useExtensionProblems(e: Extension | undefined): ExtensionProblems {
   const given = useContributionProblems(e?.key ?? '')
