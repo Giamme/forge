@@ -1,7 +1,7 @@
 // What a click on the workbench does, besides dragging. On a panel's head: a click gives the keys to the terminal
-// there; a right click, on a tab or beside the tabs, opens the panel's menu at the pointer; a middle click closes the
-// tab, if it has a key for that; a double click has the panel fill the page, and puts it back. On the gap between two
-// panels a double click evens them out.
+// there, and so does a drag; a right click, on a tab or beside the tabs, opens the panel's menu at the pointer; a middle
+// click closes the tab, if it has a key for that; a double click has the panel fill the page, and puts it back. On the
+// gap between two panels a double click evens them out.
 import { useState, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type Ref } from 'react'
 import type { DockviewApi, IDockviewPanel } from 'dockview-react'
 import { useWorkbench } from './context'
@@ -34,6 +34,14 @@ export function DeskClicks({ children, ...props }: HTMLAttributes<HTMLDivElement
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' && (event.target as Element).matches('.dv-tab')) toType(event.target)
   }
+  // The press that begins a drag gives the keys to the tab, and the tab goes with its panel: no click comes to say so,
+  // and what one types next went nowhere. dockview is done with the drop once its events are over.
+  const onDragged = () =>
+    setTimeout(() => {
+      const at = document.activeElement
+      const front = store.api?.activePanel
+      if (front && takesFocus(front.id) && (!at || at === document.body || at.matches('.dv-tab'))) focusPanel(front.id)
+    })
   const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
     const at = panelAt(store.api, event.target)
     if (!at) return
@@ -58,7 +66,17 @@ export function DeskClicks({ children, ...props }: HTMLAttributes<HTMLDivElement
   }
   return (
     <>
-      <div {...props} onClick={(event) => toType(event.target)} onKeyDown={onKeyDown} onContextMenu={onContextMenu} onMouseDown={onMouseDown} onAuxClick={onAuxClick} onDoubleClick={onDoubleClick}>
+      <div
+        {...props}
+        onClick={(event) => toType(event.target)}
+        onKeyDown={onKeyDown}
+        onContextMenu={onContextMenu}
+        onMouseDown={onMouseDown}
+        onAuxClick={onAuxClick}
+        onDoubleClick={onDoubleClick}
+        onDropCapture={onDragged}
+        onDragEndCapture={onDragged}
+      >
         {children}
       </div>
       {menu && store.api?.getPanel(menu.panel.id) && (
