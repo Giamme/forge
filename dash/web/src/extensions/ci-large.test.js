@@ -143,7 +143,7 @@ describe('a branch', () => {
       ;[, , old] = add(data, { branch: 'feat/old', sha: hex(77), at: ago(0.04) }, { flow: 'Part 0', branch: 'feat/old', sha: hex(77), at: ago(500) }, { flow: 'Part 0', branch: 'feat/old', sha: hex(77), at: ago(900), jobs: RED })
     })
     await run(old)
-    expect(words($('.top .pill'))).toBe('failed')
+    expect(words($('.top .pill'))).toBe('Failed')
     expect(window.desk.branch('feat/old').state.word).toBe('passed')
     await show({ kind: 'branch', name: 'feat/old' }) // where all of its runs are read
     expect(window.desk.branch('feat/old').state.word).toBe('passed')
