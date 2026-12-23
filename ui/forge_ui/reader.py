@@ -3164,7 +3164,7 @@ def _threshold(reader):
 
 
 _SOLO_SETTINGS = ('explore', 'shadow_rate', 'shadow_qa', 'timeout', 'max_parallel', 'qa_threshold',
-                  'escalate_after', 'verify_retries', 'final_qa')
+                  'escalate_after', 'verify_retries', 'final_qa', 'planner')
 
 
 def _frozen_profile(reader):
