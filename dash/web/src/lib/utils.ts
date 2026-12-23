@@ -2,12 +2,14 @@ import { clsx, type ClassValue } from 'clsx'
 import { extendTailwindMerge } from 'tailwind-merge'
 
 // tailwind-merge has to know the Forge type styles, or it takes `text-item` for a colour and drops it
-// next to `text-ink-strong`; and the Forge sizes (theme.css --spacing-*), or it keeps `h-key` beside
-// the `h-auto` that should replace it.
+// next to `text-ink-strong`; and the Forge sizes, corners and shadows (tokens.css --spacing-*, --radius-*,
+// --shadow-*), or it keeps `h-key` beside the `h-auto` that should replace it.
 const merge = extendTailwindMerge<'forge-type'>({
   extend: {
     theme: {
       spacing: ['gutter', 'header', 'rail', 'panel-head', 'status', 'key', 'key-large', 'key-small', 'row', 'lamp'],
+      radius: ['plate', 'small', 'key', 'panel'],
+      shadow: ['key', 'toast', 'pop', 'float'],
     },
     classGroups: {
       'font-size': [{ text: ['screen', 'panel', 'item', 'row', 'body'] }],
@@ -16,9 +18,11 @@ const merge = extendTailwindMerge<'forge-type'>({
         'label-key',
         'label-plate',
         'label-small',
+        'label-caps',
         'mono-readout',
         'mono-value',
         'mono-meta',
+        'mono-code',
       ],
     },
   },

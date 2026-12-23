@@ -1,8 +1,9 @@
-// The window's buttons at the header's end, in the app's desktop window where the system draws none:
-// Linux and Windows (macOS keeps its own, inset in the header). The header is the window's title bar
-// (lib/desktop.ts); the buttons sit at its top right whatever it wraps to, and the header leaves them
-// their room (index.css).
+// The window's buttons at its top right, in the app's desktop window where the system draws none: Linux and Windows
+// (macOS keeps its own, inset at the top left). They are the window's and not the page's, so they stand once, beside the
+// app, and above whatever lies over it: a question, the palette, the word that the app stopped. The page's top row is the
+// window's title bar (lib/desktop.ts) and leaves them their room (index.css).
 import type { ComponentType, ReactElement, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Tip } from '@/components/tooltip-button'
 import { useDesktop, windowCommand, type WindowCommand } from '@/lib/desktop'
 import { useCloseWindow } from '@/lib/quit'
@@ -57,11 +58,19 @@ function Controls({ close, Named }: { close: () => void; Named: Named }) {
       </button>
     </Named>
   )
-  return (
-    <div role="group" aria-label="Window" data-slot="window-controls" className="absolute top-0 right-0 flex h-header">
+  return createPortal(
+    // A press on them leaves the keyboard where it is, as on any window's own buttons.
+    <div
+      role="group"
+      aria-label="Window"
+      data-slot="window-controls"
+      onMouseDown={(event) => event.preventDefault()}
+      className="fixed top-0 right-0 z-[1001] flex h-header"
+    >
       {control('minimise', 'Minimise', 'minimise')}
       {control('maximise', restore ? 'Restore' : 'Maximise', restore ? 'restore' : 'maximise')}
       {control('close', 'Close', 'close')}
-    </div>
+    </div>,
+    document.body,
   )
 }

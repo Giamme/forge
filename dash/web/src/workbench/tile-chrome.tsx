@@ -12,6 +12,7 @@ import { findTask } from '@/lib/parts'
 import { taskLook } from '@/lib/status'
 import { namesOf } from '@/lib/terminal-names'
 import { terminalLamp } from '@/lib/terminals'
+import { saysMore } from '@/lib/words'
 import { Launcher } from '@/panels/terminal-launcher'
 import { useWorkbench } from './context'
 import { shortcut } from './keys'
@@ -55,7 +56,7 @@ export function TaskTileTitle({ api, run, task, className }: { api: DockviewPane
   const { value } = useRun(run)
   const found = value && findTask(value, task)
   const look = found ? taskLook(found) : ({ lamp: 'off', word: 'gone' } as const)
-  const about = found && found.title !== task ? found.title : ''
+  const about = saysMore(task, found?.title)
   const shown = useTabName<HTMLSpanElement>([task, about].filter(Boolean).join(' '), api)
   return (
     <>

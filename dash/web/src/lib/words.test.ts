@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { begun, listed, quoted, sentence, upper } from './words'
+import { begun, listed, quoted, saysMore, sentence, upper } from './words'
 
 describe('upper', () => {
   it('begins a sentence', () => {
@@ -14,6 +14,17 @@ describe('begun', () => {
 
   it('leaves a program and a file as they are typed', () => {
     expect(['forge is missing', 'config.toml', 'gh'].map(begun)).toEqual(['forge is missing', 'config.toml', 'gh'])
+  })
+})
+
+describe('saysMore', () => {
+  it('leaves out a title that is the name again', () => {
+    expect([saysMore('docs', 'Docs'), saysMore('csv-reader', 'CSV reader'), saysMore('t1', 't1'), saysMore('t1', null), saysMore('t1', undefined)]).toEqual(['', '', '', '', ''])
+  })
+
+  it('keeps one that says more, in any script', () => {
+    expect(saysMore('docs', 'API docs for auth')).toBe('API docs for auth')
+    expect(saysMore('t1', '検索を速くする')).toBe('検索を速くする')
   })
 })
 

@@ -12,6 +12,7 @@ import { taskLook } from '@/lib/status'
 import { taskTime } from '@/lib/tasknow'
 import { duration } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { saysMore } from '@/lib/words'
 
 // The blocks have one size, so the lines know where each stands (px).
 const WIDTH = 188
@@ -103,7 +104,7 @@ function Block({ task, now, picked, critical, x, y, onPick }: { task: Task; now:
         </span>
         {triesOn(task) > 1 && <span className="flex-none mono-meta text-[11px] text-muted-foreground">{triesOn(task)} tries</span>}
       </span>
-      <span className="line-clamp-2 text-[12px] leading-[1.3] text-ink-2">{task.title}</span>
+      <span className="line-clamp-2 text-[12px] leading-[1.3] text-ink-2">{saysMore(task.id, task.title)}</span>
       <span className="mt-auto flex w-full items-center gap-2">
         {parts ? <span className="mono-meta text-[11px] text-muted-foreground">in {parts} parts</span> : model && <ModelPlate model={model} effort={effort} />}
         <span className="flex-1" />

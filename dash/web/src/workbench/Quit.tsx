@@ -63,7 +63,8 @@ export function QuitDialog() {
             <AlertDialogBody>
               <AlertDialogTitle>The app keeps running</AlertDialogTitle>
               <AlertDialogDescription>
-                {`Closing the window leaves the app running${running.length ? `, and its ${terminalWords(running)} with it` : ''}: forge dash open brings the window back. Quit stops the app. This is said once.`}
+                {`Closing the window leaves the app running${running.length ? `, and its ${terminalWords(running)} with it` : ''}. `}
+                <code className="mono-code">forge dash open</code> brings the window back. Quit stops the app. This is said once.
               </AlertDialogDescription>
             </AlertDialogBody>
             <AlertDialogFooter>
@@ -84,7 +85,10 @@ export function QuitDialog() {
           <>
             <AlertDialogBody>
               <AlertDialogTitle>Quit the app?</AlertDialogTitle>
-              <AlertDialogDescription>{`${ends} forge's runs go on: they do not run in the app. forge dash open starts it again.`}</AlertDialogDescription>
+              <AlertDialogDescription>
+                {`${ends} forge's runs go on: they do not run in the app. `}
+                <code className="mono-code">forge dash open</code> starts it again.
+              </AlertDialogDescription>
               <Problem text={failed && `It did not quit: ${failed}`} />
             </AlertDialogBody>
             <AlertDialogFooter>

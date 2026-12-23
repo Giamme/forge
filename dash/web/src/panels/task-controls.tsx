@@ -54,7 +54,7 @@ import { lastReview, storyOf, taskToShow, triesOf, type Try } from '@/lib/task-s
 import { taskTime } from '@/lib/tasknow'
 import { clock, duration, useNow } from '@/lib/time'
 import { atWork, capital } from '@/lib/transcript'
-import { begun, ended } from '@/lib/words'
+import { begun, ended, saysMore } from '@/lib/words'
 import { useAddress, useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { PieceKeys } from '@/workbench/Pieces'
 import { PieceSections } from '@/workbench/PieceSections'
@@ -177,7 +177,7 @@ function TaskPage({ run, task }: { run: RunDetail; task: Task }) {
               </span>
             )}
           </div>
-          {task.title !== task.id && <p className="m-0 text-body text-ink">{task.title}</p>}
+          {saysMore(ownName(task.id), task.title) && <p className="m-0 text-body text-ink">{task.title}</p>}
         </div>
         <Told run={run} task={task} story={story} now={now}>
           {!done && changed && <WordKey onClick={() => see()}>See its changes</WordKey>}

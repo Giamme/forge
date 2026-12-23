@@ -16,8 +16,9 @@ function DropdownMenuTrigger(props: MenuPrimitive.Trigger.Props) {
   return <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
 }
 
+// The room that is there is measured on the page, which is not scaled as the menu itself is.
 const popup =
-  'z-50 flex max-h-(--available-height) min-w-48 origin-(--transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-rule-2 bg-module-2 p-1 text-ink-strong shadow-pop outline-none opens one-column'
+  'z-50 flex max-h-[calc(var(--available-height)/var(--fd-zoom,0.9))] min-w-48 origin-(--transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-rule-2 bg-module-2 p-1 text-ink-strong shadow-pop outline-none opens one-column'
 
 // Where the tick of an entry is: the place of an icon, so that both stand in one line.
 const mark = 'pointer-events-none absolute left-2 inline-flex size-3.5 items-center justify-center'

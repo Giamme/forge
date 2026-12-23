@@ -37,7 +37,7 @@ import { aboutRun } from '@/lib/extension-pieces'
 import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
-import { findTask, homeOf } from '@/lib/parts'
+import { findTask, homeOf, ownName } from '@/lib/parts'
 import { usePref } from '@/lib/prefs'
 import { bySeverity, said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
@@ -51,7 +51,7 @@ import { triesOf, type Try } from '@/lib/task-story'
 import { clock, duration, useNow } from '@/lib/time'
 import { compact } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { begun, listed } from '@/lib/words'
+import { begun, listed, saysMore } from '@/lib/words'
 import { useCommands, useOpenConversation, usePickToDraw, useSelection } from '@/workbench/context'
 import { copyText } from '@/lib/clipboard'
 import { PickTask } from '@/workbench/PickInPlace'
@@ -161,6 +161,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
   const openConversation = useOpenConversation(run.key)
   const tries = triesOf(task, now)
   const read = (execution: string) => openConversation(task.id, execution)
+  const about = task.summary?.text ?? saysMore(ownName(task.id), task.title)
   return (
     <div data-slot="inspector-task">
       <div className="flex flex-col gap-0.5 px-3 pt-3 pb-2.5">
@@ -172,7 +173,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         <div className="pl-[17px] mono-meta text-muted-foreground">
           {[state.word, tryOf(task), task.wave !== null && `wave ${task.wave}`].filter(Boolean).join(' · ')}
         </div>
-        <p className="m-0 mt-1 pl-[17px] text-body text-ink">{task.summary?.text ?? task.title}</p>
+        {about && <p className="m-0 mt-1 pl-[17px] text-body text-ink">{about}</p>}
       </div>
       <Section title="Tries">
         {tries.length === 0 && <span className="mono-meta text-muted-foreground">No try yet.</span>}

@@ -8,8 +8,8 @@ import (
 // The page and the window talk through the bridge Wails puts in every page it loads,
 // window._wails.invoke(message): the page sends Wails' own messages (wails:drag, wails:resize:<edge>,
 // wails:drag:doubleclick) and the events below, bare names with nothing attached
-// (AllowSimpleEventEmit); the window answers through window.__forgeWindowState. The page's side is
-// dash/web/src/lib/desktop.ts.
+// (AllowSimpleEventEmit), and one word with something in it, the colour of its ground (ground.go); the
+// window answers through window.__forgeWindowState. The page's side is dash/web/src/lib/desktop.ts.
 const (
 	eventReady    = "forge:window:ready" // the page found the window: its header drags it
 	eventMinimise = "forge:window:minimise"

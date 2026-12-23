@@ -3,6 +3,7 @@
 import { act, cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { App } from './App'
+import { watchDesktop } from './lib/desktop'
 import { PrefsStore } from './lib/prefs'
 import { FakeWebSocket, fakeSocket, stubFetch } from './test/fakes'
 import { report } from './test/harnesses'
@@ -71,6 +72,27 @@ describe('App', () => {
     await waitFor(() => expect(document.title).toBe('Skills · Library · Forge'))
     look.disconnect()
     expect([...states]).toEqual(['Library, sidebar, page-header'])
+  })
+
+  it('has the buttons of its own window once, and before its settings are there', async () => {
+    const sent: string[] = []
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'linux' } }
+    const leave = watchDesktop()
+    let answer: (settings: unknown) => void = () => {}
+    stubFetch({ 'GET /app/prefs': () => new Promise((resolve) => (answer = resolve)) })
+    try {
+      render(<App socket={fakeSocket()} prefs={new PrefsStore()} />)
+      expect(document.querySelector('[data-window-drag][aria-busy=true]')).not.toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+      expect(sent.at(-1)).toBe('wails:event:emit:forge:window:close')
+      await act(async () => answer({ 'setup.done': true }))
+      await waitFor(() => expect(document.querySelector('[data-slot=page-header]')).not.toBeNull())
+      expect(screen.getAllByRole('group', { name: 'Window' })).toHaveLength(1)
+    } finally {
+      cleanup()
+      leave()
+      delete window._wails
+    }
   })
 
   it('goes on without the layouts when their answer holds none', async () => {
@@ -167,6 +189,14 @@ describe('App', () => {
     expect(document.documentElement.dataset.keyboard).toBe('tab')
     fireEvent.keyDown(window, { code: 'Digit2', ctrlKey: true })
     expect(document.documentElement.dataset.keyboard).toBe('on')
+  })
+
+  it('puts no ring on a panel for a key that opens the palette or sizes the app', async () => {
+    await renderApp()
+    fireEvent.keyDown(window, { code: 'Equal', ctrlKey: true })
+    fireEvent.keyDown(window, { code: 'KeyK', ctrlKey: true })
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    expect(document.documentElement.dataset.keyboard).toBeUndefined()
   })
 
   it('opens once for a key that is held down', async () => {

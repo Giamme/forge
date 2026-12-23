@@ -18,6 +18,7 @@ import { usePref } from '@/lib/prefs'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
+import { saysMore } from '@/lib/words'
 import { RunPlan } from './run-plan'
 
 type View = 'list' | 'map'
@@ -118,7 +119,7 @@ function Row({ task, ...picks }: Picks & { task: PlannedTask }) {
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate font-mono text-[13px] text-ink-strong">{ownName(task.id)}</span>{' '}
-          {task.title !== task.id && <span className="line-clamp-2 text-[12px] leading-4 text-ink-2">{task.title}</span>}
+          {saysMore(ownName(task.id), task.title) && <span className="line-clamp-2 text-[12px] leading-4 text-ink-2">{task.title}</span>}
         </span>{' '}
         <span className="flex-none pt-px">{parts.length ? <span className="mono-meta text-muted-foreground">in {parts.length} parts</span> : <Spec spec={task.dwarf} />}</span>
       </button>
@@ -196,7 +197,7 @@ function Brief({ task, tasks, run, onPick }: { task: PlannedTask; tasks: readonl
           <div className="flex flex-col gap-1">
             {whole && <p className="m-0 text-[12px] leading-4 text-muted-foreground">A part of {go(whole)}</p>}
             <h3 className="m-0 font-mono text-[15px] leading-5 font-semibold break-words text-ink-strong">{ownName(task.id)}</h3>
-            {task.title !== task.id && <p className="m-0 text-[14px] leading-5 text-ink">{task.title}</p>}
+            {saysMore(ownName(task.id), task.title) && <p className="m-0 text-[14px] leading-5 text-ink">{task.title}</p>}
           </div>
           <dl className="m-0 flex flex-col gap-2">
             {parts.length > 0 && (
