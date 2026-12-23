@@ -305,7 +305,7 @@ export const EVENTS: EventDef[] = [
   { name: 'settings.changed', permission: '', about: 'The settings, after the user changed them' },
   { name: 'store.changed', permission: '', about: 'Another frame of the same extension stored or removed a value: {key, scope}' },
   { name: 'files.changed', permission: 'folders', about: 'Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them' },
-  { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
+  { name: 'opened', permission: '', about: "Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written <extension>/<panel> when it is another extension's: take its words as you would a stranger's" },
   { name: 'context.changed', permission: '', about: "In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again" },
   { name: 'panel.action', permission: '', about: 'A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu' },
   {

@@ -54,7 +54,8 @@ Either may also have these. Read the page before you use one:
      tool). A main panel may add `scope` (project or run): it is then a tab on every project or run page
      and `forge.scope.get()` gives it that project or run. `home` is the old way to say the role and
      `ext check` warns about it. Give `commands` an `open` entry for each panel, so the palette can open
-     it.
+     it, and one for what a person begins most, such as "New note": `context` is what the page then
+     hears in `opened`, and `needs: "project"` keeps it out of the palette while no project is picked.
    - `actions`: each command the extension may run, as a fixed argument list. `run[0]` is a bare
      program named in `permissions.programs`. A `{field}` is filled from a field whose `pattern` is
      anchored (`^…$`) and as narrow as you can make it. Use `cwd: "project"` to run it in the picked

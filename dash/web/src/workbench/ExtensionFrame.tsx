@@ -8,9 +8,11 @@ import { useAsk } from '@/lib/ask'
 import { allowOf, sandboxOf } from '@/lib/bridge'
 import { clearStatus } from '@/lib/extension-status'
 import { useExtensions } from '@/lib/extensions'
+import { intoFrame } from '@/lib/frame-focus'
 import { cn } from '@/lib/utils'
 import { UNDRESSED, useFrameBridge } from './frame-bridge'
-import { FOCUS_ENTER } from './frame-tab'
+import { FOCUS_ENTER, PAGE_HERE } from './frame-tab'
+import { onPanelFocus } from './panel-focus'
 import type { ExtensionPanelDef } from './registry'
 import type { PageLoss } from './whole-page'
 
@@ -67,6 +69,19 @@ export function ExtensionFrame({ def, src, api, dock }: { def: ExtensionPanelDef
     element.addEventListener(FOCUS_ENTER, entered)
     return () => element.removeEventListener(FOCUS_ENTER, entered)
   }, [frame, connection])
+
+  // The keys go into its page: at the page's first word, or once it has loaded where it says none.
+  useEffect(() => {
+    const element = frame.current
+    if (!element) return
+    let stop: (() => void) | undefined
+    const here = () => void (stop ??= onPanelFocus(api.id, (then) => intoFrame(element, then)))
+    for (const name of [PAGE_HERE, 'load']) element.addEventListener(name, here)
+    return () => {
+      for (const name of [PAGE_HERE, 'load']) element.removeEventListener(name, here)
+      stop?.()
+    }
+  }, [api, frame])
 
   const title = def.extensionName && def.extensionName !== def.title ? `${def.title}, ${def.extensionName}` : def.title
   return (

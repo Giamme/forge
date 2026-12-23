@@ -97,13 +97,13 @@ does as it starts such that it can start twice.
 ### Where a panel shows
 
 A panel's `role` says what it is, and the app places it: `main` is a tab of a page (the extension's
-own page, `#/extensions/<id>/<panel>`), `detail` opens in the detail pane, `stream` in the drawer and
-`tool` in the detail pane beside the page. A main panel with a `scope` of `project` or `run` is also a
-tab on every project page or run page, after the app's own tabs; `forge.scope.get()` gives it the
-project or run that page shows, and `scope.changed` tells it when the page shows another. Role and
-scope are on the consent card. The older `home` still works and is read as a role; `ext check` warns
-about it. Under Extensions, Manage, an extension's page lists each of its panels, commands and
-workspaces with where it shows, and a switch hides any one of them.
+own page, `#/extensions/<id>/<panel>`; `#/extensions/<id>` leads to its first), `detail` opens in the
+detail pane, `stream` in the drawer and `tool` in the detail pane beside the page. A main panel with a
+`scope` of `project` or `run` is also a tab on every project page or run page, after the app's own tabs;
+`forge.scope.get()` gives it the project or run that page shows, and `scope.changed` tells it when the
+page shows another. Role and scope are on the consent card. The older `home` still works and is read as a
+role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
+commands and workspaces with where it shows, and a switch hides any one of them.
 
 ### With your AI
 
@@ -138,6 +138,20 @@ its bottom. The page draws its own surface; the app draws what is around it, as 
 | `forge.commands.set({ commands })` | commands in Ctrl K while the page is open |
 | `forge.ui.save({ name, data })` | a file among your downloads |
 | `forge.jobs.start({ title })` | something long in the status bar, with how far it is and a Stop key |
+
+What the manifest lists as `commands` is in Ctrl K at all times, also while no page of the extension is
+open:
+
+```json
+"commands": [
+  { "id": "open", "title": "Open Notes", "open": "notes" },
+  { "id": "new", "title": "New note", "open": "notes", "context": { "new": true }, "needs": "project" }
+]
+```
+
+`context` is what to begin there: the page gets it as `opened` with `{ context, from: "command" }`, or as
+`hello.context` when it opens for it. One that `needs` a project is left out while none is picked. When the
+open page offers a command of the same `id` itself, that one stands there alone.
 
 Its pages, and the background page that runs while none is open, tell one another things with
 `forge.bus.send({ topic, data })`, in every window of the app. With `here: true` it stays in this window
@@ -934,9 +948,11 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `commands` | list |  | at most 64 |  |
 | `commands[]` | object |  |  |  |
 | `commands[].act` | string |  | `^[a-z][a-z0-9-]{0,31}$` | An action of this extension to act, with fixed fields. |
+| `commands[].context` | object |  | at most 16 | With open: what to begin there, such as {"new": true}. The panel's page gets it as opened {context, from: "command"}, or in its hello. |
 | `commands[].fields` | object |  | at most 16 |  |
 | `commands[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
 | `commands[].keys` | string |  | at most 32 characters | A key chord; it never overrides an app shortcut. |
+| `commands[].needs` | one of the values |  | `project` | Offered only while a project is picked. |
 | `commands[].open` | string |  | `^[a-z][a-z0-9-]{0,31}$` | A panel of this extension to open. |
 | `commands[].title` | string | yes | not empty; at most 80 characters |  |
 | `layouts` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.json$`; at most 16 | Files in the app's layout export format (forge_dash_layout: 1). |
@@ -1171,7 +1187,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `settings.changed` | none | The settings, after the user changed them |
 | `store.changed` | none | Another frame of the same extension stored or removed a value: {key, scope} |
 | `files.changed` | folders | Files of a watched folder came, changed or went: {folder, paths}. For "~own", no path at all says that the user deleted every one of them |
-| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
+| `opened` | none | Something opened this panel with a context: {context, from}; from is the piece's id, file for a file, bell for a notification, command for a command of the manifest, or the panel that called ui.open, written &lt;extension>/&lt;panel> when it is another extension's: take its words as you would a stranger's |
 | `context.changed` | none | In a section: what it is about now, when the panel it is in shows another run or project, or the run's status changed: {context}, as hello.context. A page that does not listen to it is loaded again |
 | `panel.action` | none | A key of panel.actions was pressed: {id, item}; item is the picked entry of its menu |
 | `action.ended` | none | An action of the extension that changes something ran, whoever asked for it: {action, fields, project, code, tool, trigger}. project is the root of the project it ran for; tool names the extension's tool an AI called, trigger the run event whose offer the user took. The page that asked hears it before its act answers. Show anew what it may have changed |

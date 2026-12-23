@@ -29,6 +29,7 @@ import { hearPresses, pressedInFrame } from '@/lib/sounds'
 import { useCommands } from './context'
 import { joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
+import { PAGE_HERE } from './frame-tab'
 import { extensionPanelId } from './registry'
 import { WatchedFolders } from './watched-folders'
 import { WholePage, type PageLoss } from './whole-page'
@@ -176,6 +177,7 @@ function useHello(
         activated: () => !!env.ask && clickedIn(element),
         heard: () => element.hasAttribute('data-dressed') || requestAnimationFrame(() => dress(element)),
       })
+      element.dispatchEvent(new Event(PAGE_HERE))
       target.postMessage(helloFor(helloParams(env, nonce), nonce), '*', [channel.port2])
       const left = joined({ key, panel: env.panel, host })
       const leave = () => {

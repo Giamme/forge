@@ -201,6 +201,8 @@ export function Watermark({ group }: IWatermarkPanelProps) {
       </Empty>
     )
   }
+  // An extension's bare address, while the app reads its extensions: which page it is, their list says.
+  if (!dock && store.resolved?.page.id === 'extensions/panel' && !store.resolved.params.panel) return <div data-slot="extension-waits" className="h-full" aria-busy="true" />
   return (
     <Empty className="h-full">
       <EmptyIcon name="layout" />

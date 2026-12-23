@@ -9,7 +9,8 @@
     { "id": "notes", "title": "Notes", "summary": "The project's notes, and the one that is open.", "page": "index.html", "icon": "notebook-pen", "role": "main" }
   ],
   "commands": [
-    { "id": "open", "title": "Open __NAME__", "open": "notes" }
+    { "id": "open", "title": "Open __NAME__", "open": "notes" },
+    { "id": "make", "title": "New note", "open": "notes", "context": { "make": true }, "needs": "project" }
   ],
   "pieces": [
     { "id": "write", "slot": "runs.row", "kind": "menu", "title": "Write a note about it", "icon": "notebook-pen", "open": "notes" },

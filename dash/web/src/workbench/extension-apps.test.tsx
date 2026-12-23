@@ -4,6 +4,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { syncContributions } from '@/lib/extension-contributions'
 import { syncPanels, type Extension, type Manifest } from '@/lib/extensions'
 import { atWork } from '@/lib/extension-activity'
 import { clearFace, setFace, type PanelFace } from '@/lib/panel-face'
@@ -116,6 +117,45 @@ describe('an extension that is an app of its own', () => {
     expect(m.saved.has('page.ext.design')).toBe(false) // a page that was only a placeholder is not kept
   })
 
+  it('opens at its bare address, also one that came before the extensions’ list', () => {
+    mounted = mountWorkbench({}, [], '#/extensions/design')
+    const m = mounted
+    expect(window.location.hash).toBe('#/extensions/design')
+    expect(m.api.panels).toHaveLength(0)
+    act(() => syncPanels([extension()]))
+    expect(window.location.hash).toBe('#/extensions/design/canvas')
+    expect(m.store.key).toBe('app:design')
+    expect(where(m.api, 'ext.design.canvas')).toBe('grid')
+    act(() => m.store.go('#/home'))
+    act(() => m.store.go('#/extensions/design'))
+    expect(window.location.hash).toBe('#/extensions/design/canvas')
+  })
+
+  it('has its first panel at the bare address of an extension that is no app', () => {
+    mounted = mountWorkbench({}, [], '#/extensions/notes')
+    const m = mounted
+    const notes: Manifest = {
+      forge_dash_extension: 1,
+      id: 'notes',
+      name: 'Notes',
+      panels: [
+        { id: 'side', title: 'Beside', page: 'side.html', role: 'detail' },
+        { id: 'all', title: 'All notes', page: 'all.html', role: 'main' },
+      ],
+    }
+    act(() => syncPanels([extension({}, notes)]))
+    expect(window.location.hash).toBe('#/extensions/notes/all')
+    expect(where(m.api, 'ext.notes.all')).toBe('grid')
+  })
+
+  it('is on its page under Manage, which says why, where it shows no page of its own', () => {
+    mounted = mountWorkbench({}, [], '#/extensions/design')
+    act(() => syncPanels([extension({ state: 'off' })]))
+    expect(window.location.hash).toBe('#/extensions/design') // more may still come
+    act(() => registry.setLayouts([]))
+    expect(window.location.hash).toBe('#/extensions/manage/design')
+  })
+
   it('is laid out anew when the extension changed its panels, unless the user arranged it', async () => {
     mounted = mountWorkbench({}, [], '#/extensions/design/canvas')
     const m = mounted
@@ -217,7 +257,28 @@ describe('an extension that is an app of its own', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Search or run a command' })
     expect(within(dialog).getAllByRole('group')[0]).toHaveAccessibleName('On this page')
     await userEvent.click(within(dialog).getByRole('option', { name: /Tidy the frames/ }))
+    expect(f.focus).toHaveBeenCalled() // it has the keys before it hears the command
     expect(f.run).toHaveBeenCalledWith('tidy')
     await waitFor(() => expect(m.store.paletteOpen).toBe(false))
+  })
+
+  it('has a command of the manifest in the palette where it can work, and once when its open page offers it too', async () => {
+    const m = renderShell('#/extensions/design/canvas', {}, true)
+    const commands = ['new', 'tidy', 'import'].map((id) => ({ id, title: `Design: ${id}`, open: 'canvas', context: { begin: id }, ...(id === 'import' ? { needs: 'project' as const } : {}) }))
+    const e = extension({}, { ...MANIFEST, commands })
+    act(() => {
+      syncPanels([e])
+      syncContributions([e])
+      setFace('ext.design.canvas', face({ commands: [{ id: 'tidy', title: 'Design: tidy' }] }))
+      m.store.setPalette(true)
+    })
+    const dialog = await screen.findByRole('dialog', { name: 'Search or run a command' })
+    await userEvent.type(within(dialog).getByRole('combobox'), 'design:')
+    const names = within(dialog)
+      .getAllByRole('option')
+      .map((option) => /Design: (new|tidy|import)/.exec(option.textContent ?? '')?.[1])
+      .filter(Boolean)
+    expect(names.sort()).toEqual(['new', 'tidy'])
+    act(() => syncContributions([]))
   })
 })

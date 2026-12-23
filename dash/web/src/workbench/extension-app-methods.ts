@@ -14,6 +14,7 @@ import { askMenu, menuItems } from '@/lib/extension-menu'
 import { callLocal, changeLocal, LOCAL_TOPIC, LOOK_AGAIN, type LocalHears, type LocalState } from '@/lib/extension-local'
 import { changeModel, listModels, MODELS_TOPIC, sizeText, type ModelState } from '@/lib/extension-models'
 import { askConfirm, askFetch, askLine, askModel } from '@/lib/extension-prompts'
+import { intoFrame } from '@/lib/frame-focus'
 import { inputFor, lastInputIn } from '@/lib/frame-input'
 import { endJob, progressJob, startJob } from '@/lib/jobs'
 import { faceOf, setFace, type FrameCommand, type HeaderKey, type PanelFace } from '@/lib/panel-face'
@@ -121,7 +122,7 @@ export function appMethods(env: FrameEnv): PageMethods {
         inputFor(env.frame())
         call.emit('command.run', { id })
       },
-      focus: () => env.frame()?.contentWindow?.focus(),
+      focus: (then) => intoFrame(env.frame(), then),
     }
     setFace(panelId, face)
   }

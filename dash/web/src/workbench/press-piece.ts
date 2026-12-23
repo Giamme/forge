@@ -12,6 +12,7 @@ import { filled, type Piece, type SlotContext } from '@/lib/extension-pieces'
 import { sameFolder, type ProjectList } from '@/lib/projects'
 import { runAction } from './extension-commands'
 import { openedWith } from './extension-frames'
+import { goInto } from './go-into'
 import { extensionPanelId, isExtensionPanel, registry } from './registry'
 import type { WorkbenchStore } from './store'
 
@@ -25,9 +26,12 @@ export async function pressPiece(store: WorkbenchStore, piece: Piece, context: S
   if (project) await pickProjectAt(store, project)
   const panel = extensionPanelId(piece.extension, piece.open)
   const def = registry.get(panel)
-  if (isExtensionPanel(def) && def.chat) setAbout(piece.extension, piece.open, [{ id: `piece:${piece.piece}`, title: nameOf(context), icon: 'target', text: words(context) }])
-  else openedWith(piece.extensionKey, piece.open, context, piece.piece)
-  store.openPanel(panel)
+  if (isExtensionPanel(def) && def.chat) {
+    setAbout(piece.extension, piece.open, [{ id: `piece:${piece.piece}`, title: nameOf(context), icon: 'target', text: words(context) }])
+    return store.openPanel(panel)
+  }
+  const { extensionKey, open } = piece
+  goInto(store, panel, () => openedWith(extensionKey, open, context, piece.piece))
 }
 
 // FileContext is what the page of an extension that opens a file is told: the file's path in the project, and the
@@ -48,8 +52,7 @@ export function openFileWith(store: WorkbenchStore, opener: Opener, { project, .
 // it is opened with and by whom.
 export async function openPageWith(store: WorkbenchStore, at: Pick<Opener, 'key' | 'page' | 'panel'>, context: unknown, from: string, project?: string): Promise<void> {
   if (project) await pickProjectAt(store, project)
-  if (context !== undefined) openedWith(at.key, at.page, context, from)
-  store.openPanel(at.panel)
+  goInto(store, at.panel, context === undefined ? undefined : () => openedWith(at.key, at.page, context, from))
 }
 
 // pickProjectAt picks the project with that root folder; one forge does not list leaves the pick as it is.

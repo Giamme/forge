@@ -251,6 +251,7 @@ async function begin(project, context = null) {
   if (context?.file?.startsWith(`${FOLDER}/`) && /\.md$/i.test(context.file)) await studio.open(context.file.slice(FOLDER.length + 1))
   else if (context?.file && /\.(md|txt)$/i.test(context.file)) await studio.read(context.file)
   else if (context?.script) await studio.open(context.script)
+  else if (context?.new && !studio.locked) await fresh()
   else if (context?.text) {
     Object.assign(studio.draft, { text: String(context.text), voice: voiceById(context.voice)?.id ?? studio.draft.voice })
     studio.go('home')

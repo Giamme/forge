@@ -83,7 +83,7 @@ export function PageHeader() {
   const here = format(store.address())
   const app = r?.app
   // The panel an extension's page is about: the one in front of its tabs.
-  const front = r?.page.id === 'extensions/panel' ? (store.frontPanel()?.id ?? extensionPanelId(r.params.extension, r.params.panel)) : undefined
+  const front = r?.page.id === 'extensions/panel' && r.params.panel ? (store.frontPanel()?.id ?? extensionPanelId(r.params.extension, r.params.panel)) : undefined
   const face = usePanelFace(front)
   const placed = usePlaced('app.header', aboutProject(usePickedRoot()))
   const trail = r ? crumbs(r, name) : []

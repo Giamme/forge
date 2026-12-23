@@ -575,7 +575,13 @@ export class WorkbenchStore {
     this.nameExtensions()
     const r = this.resolved
     if (r && this.api && !this.loading && !this.showing) {
-      const now = resolve(this.history.current())
+      const at = this.history.current()
+      // The bare address of an extension waited for this list to say which page it is.
+      if (canonical(at) !== at) {
+        this.key = ''
+        return this.show(at)
+      }
+      const now = resolve(at)
       const again = now?.page.id === r.page.id ? now : null
       if (r.page.id === 'extensions/panel') {
         if (again) this.extensionChanged(again)

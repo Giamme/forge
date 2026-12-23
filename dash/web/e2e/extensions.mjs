@@ -1437,5 +1437,14 @@ async function appStarter(page, axeIn, shots) {
   if (!opened.endsWith(run?.goal.split('\n')[0].replace(/[:,]/g, '')) || !marked || marks !== same) fail(`the app starter on a run's row: opened ${JSON.stringify(opened)}, marked ${marked}, ${marks} marks`)
   else step(`from a run's row its menu entry writes the note about that run (${opened}), and the row's mark says it has one`)
   if (shots) await page.screenshot({ path: join(shots, 'app-starter-row.png') })
+
+  // From another page of the app: the manifest's command in Ctrl K opens its page, which begins a new note.
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Search or run a command' }).fill('new note')
+  await page.getByRole('option', { name: /^New note/ }).click()
+  await page.getByLabel('Its name').fill('From anywhere')
+  await page.keyboard.press('Enter')
+  if (!(await holds('From anywhere', /^# From anywhere/))) fail('the app starter: “New note” of Ctrl K made none')
+  else step('Ctrl K begins a new note from another page of the app')
   await app('POST', '/app/extensions/disable', { key: entry.key })
 }
