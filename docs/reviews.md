@@ -45,10 +45,8 @@ before it is decoded or resolved, as its reader will see it. Then it asks what t
 The implementer gets the same rules: escape free text, allow the names, identifiers and paths the
 feature needs and refuse the rest, check a value in the form that is used, bound what a value sets, and
 give away nothing its reader may not know. It is also told to guard a place the way the program already
-guards others like it, and gets a list of the usual kinds of holes, each with the way to build such a
-thing safely: an address to fetch, a token, a login, a certificate, a session, an archive and nine more.
-`forge-contract.py dwarf` prints it. In the benchmarks an implementer that is told of a kind mostly
-closes it, and a reviewer that finds one on its own mostly leaves it to you
+guards others like it. `forge-contract.py dwarf` prints these rules. In the benchmarks an implementer that
+is told of a kind mostly closes it, and a reviewer that finds one on its own mostly leaves it to you
 ([what the rules earn](bench-loop.md#what-the-implementers-rules-earn)).
 
 The reviewer does not take the implementer's word for what was tested, but it does get the evidence. forge

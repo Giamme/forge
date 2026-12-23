@@ -110,10 +110,18 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   it scores 84.1 with its pictures and scored 86.1 without them, a difference of −2.0 ± 2.0, for the same money ($1.22 and
   $1.21) and time (4.9 and 5.0 minutes). On three whole pages it scores 78.5 with and 79.5 without. So the earlier
   comparisons stand. The other suites were never touched: no session took a picture there.
+- **A memory limit, from 23 December, 11:00 UTC.** The containers in which agents and graders run a project had none. Then
+  one test program took 12.7 of the machine's 16 GB, and every run beside it stood still for eight minutes until the
+  kernel ended it. Each container has 7 GB now (8 GB for the large changes), and a program that wants more ends alone. No
+  score comes from that time alone: the six web runs that were alive then ran again, and the six runs on `rdiffweb` got a
+  second round.
 - **Hidden tests that race.** Some hidden tests of SWE-bench Pro fail now and then on right code. So a change that fails
   is graded up to twice more, for every setup alike, and counts as solved when its tests pass once. From iteration 28 on
   a failing security task is graded once more too: two tests of `pydash` read the clock, and each failed once on right
-  code while the machine was busy. Among about 450 security gradings no other false zero turned up.
+  code while the machine was busy. With iteration 29 even two gradings were not enough once. The parser of `aioxmpp` has
+  tests that wait on a timer, and on a crowded machine other ones of them failed each time. A third grading passed. So the
+  lost security runs and servers of every setup, 244 of them, were searched for two gradings that fail different tests.
+  There was one more, of a trial setup, and it had lost in both. The third set grades such a run a third time.
 - **Noise.** One setup's score on one project moves by 5 to 10 points between runs. Comparisons are paired by
   project and repeat, with the standard error given. Some hidden tests race the page's load or a five-second
   limit, and a busy machine fails them: the failed specs run again twice with nothing else running, and a feature
@@ -303,16 +311,60 @@ creates is open to no more people than the project's own things of that kind. On
 - **More effort is no way round it.** With iteration 28's rules opus won one run of three at medium effort and none of two
   at high effort.
 
-**Then a list of the usual kinds.** A builder closes a kind that is named and leaves one that is not, so the last step was to
-name more of them. Behind the rules now stand 15 lines, each with the way to build one kind of thing safely: an address to
-fetch, XML, a token, a login, a certificate, a command, a path to compare, a file that holds a secret, a session, the
-headers of a whole site, a mailed link, a change of state, a right, an archive, an error page. They are what lists of
-security faults name most, and no task that is still unseen had a part in them. One line and one more rule come from holes
-of [one web application](#one-web-application-hole-by-hole) that every setup had left open: the headers of a whole site,
-and to guard a place the way the program already guards others like it. In 20 single sessions with a first version of the
-list nothing that the request asks for got lost, and they cost about 5% more. [The small servers](#small-servers) then showed
-that two of these rules held too widely, and they now say where they hold. The rules have 1,045 words now, twice as many as
-iteration 28's. Whether the list wins anything on kinds that it was not taken from, the third unseen set has to say.
+**Then a list of the usual kinds, and it goes again.** A builder closes a kind that is named and leaves one that is not, so the
+next step was to name more of them: 15 lines behind the rules, each with the way to build one kind of thing safely: an
+address to fetch, XML, a token, a login, a certificate, a command, a path to compare, a file that holds a secret, a
+session, the headers of a whole site, a mailed link, a change of state, a right, an archive, an error page. They are what
+lists of security faults name most. With them the rules had 1,045 words, twice as many as iteration 28's.
+
+[The small servers](#small-servers) then showed that two of the lines held too widely. So two versions of forge that differ
+in nothing but the list ran the same tasks side by side. The bar stood before the first run: the list stays if it wins at
+least two of 37 security tasks more. After eight pairs it was raised, because chance alone gives such a lead in one try of
+four: at a lead of two or three all tasks run once more, and then it takes a lead of four.
+
+| Runs | Won | With the list | Without it | Difference · cost |
+|---|---|---|---|---|
+| security, `balanced`, first round | 25 to 22 of 35 | 71.4 · 0.5M/18k · $0.78 · 4.9m (2.5) | 62.9 · 0.5M/17k · $0.73 · 4.5m (2.5) | +8.6 ± 4.8 · 1.06× |
+| security, `balanced`, second round | 20 to 22 of 32 | 62.5 · 0.5M/18k · $0.78 · 5.5m (2.4) | 68.8 · 0.6M/18k · $0.75 · 5.6m (2.3) | −6.2 ± 6.2 · 1.04× |
+| **both rounds** | 45 to 44 of 67 | 67.2 · 0.5M/18k · $0.78 · 5.2m (2.4) | 65.7 · 0.5M/17k · $0.74 · 5.0m (2.4) | +1.4 ± 3.8 · 1.05× |
+| security, `lite` | 19 to 18 of 29 | 65.5 · 0.4M/15k · $0.36 · 3.5m (1.7) | 62.1 · 0.4M/15k · $0.36 · 3.4m (1.7) | +3.4 ± 6.0 · 1.00× |
+| web projects, `balanced` | 11 pairs | 90.9 · 0.3M/34k · $0.96 · 5.1m (4.3) | 90.5 · 0.3M/34k · $0.96 · 5.1m (4.3) | +0.5 ± 1.3 · 1.00× |
+| web projects, `lite`, two rounds | 22 pairs | 90.2 · 0.2M/23k · $0.39 · 3.0m (2.4) | 91.6 · 0.2M/23k · $0.37 · 3.0m (2.4) | −1.4 ± 0.7 · 1.03× |
+| small servers, `balanced` and `lite` | 11 to 11 of 11 | 100.0 · 0.1M/12k · $0.20 · 2.2m (1.3) | 100.0 · 0.1M/10k · $0.18 · 1.9m (1.1) | +0.0 ± 0.0 · 1.14× |
+| whole programs, `balanced` | 3 pairs | 77.8 · 0.7M/73k · $2.39 · 12.7m (10.9) | 78.7 · 0.8M/79k · $2.34 · 12.5m (9.8) | −0.8 ± 1.8 · 1.02× |
+
+- **It led 25 to 22 after the first round and 45 to 44 after both**, so it goes. (Averages per run: score · tokens in / out ·
+  cost · time, with the time at the model in brackets.)
+- **What the pairs that differ turned on is not the list**, in the four that were read. `cobbler` is lost by every
+  version that closes a real hole there, a login that takes −1 for the password, because an old test wants that −1: the one
+  without the list in the first round, both in the second. In `salt` both check the resolved path, and the test wants it
+  returned as well. `RestrictedPython` was lost with the list over the wording of an error. `ansible` was lost without it over a
+  hole that both agents had [named in their reports](#what-the-review-earns). The other three are among
+  [the six tasks kept unread](#one-web-application-hole-by-hole).
+- **Where it can do harm, it does a little.** On the web projects `lite` loses 1.4 ± 0.7 points with it. On the small servers
+  nothing changes but the code: 13% more of it, with headers for the whole site in 17 of 20 servers instead of 8.
+- **One rule that came with it stays:** to guard a place the way the program already guards others like it. The rules have
+  634 words now.
+
+**Three more lines for the implementer** were tried on top of that, each against the same version without it. These bars stood
+beforehand too: three runs more for the first and two more for the others, at no more than 1.15 and 1.1 times the cost.
+
+| Words added | Won with and without them | With them | Without them | Difference · cost |
+|---|---|---|---|---|
+| recall three known reports first | 14 to 12 of 28 | 50.0 · 0.7M/22k · $0.78 · 5.5m (2.7) | 42.9 · 0.6M/21k · $0.77 · 5.3m (2.9) | +5.9 ± 5.9 · 1.02× |
+| fix a break that you know of | 14 to 14 of 22 | 63.6 · 0.6M/19k · $0.76 · 4.5m (2.4) | 63.6 · 0.5M/18k · $0.70 · 4.7m (2.6) | +0.0 ± 13.9 · 1.08× |
+| the same, safe by default | 15 to 14 of 22 | 68.2 · 0.7M/20k · $0.76 · 4.8m (2.5) | 63.6 · 0.5M/18k · $0.70 · 4.7m (2.6) | +9.1 ± 9.7 · 1.08× |
+
+- **Recalling known reports** before the first line is written had won five of six above. Over more tasks it hardly shows, and on
+  the six of [one web application](#one-web-application-hole-by-hole) that no rule was written from it changed nothing.
+- **"When you know that your change still breaks one of these rules, fix it: naming it in your report is not enough."** In eleven
+  lost runs the implementer had [named the very hole](#what-the-review-earns). With the line `RestrictedPython`'s frames were
+  closed in four runs of four, in place of one. But both of `lite`'s runs on `zope` kept the hole "for compatibility", which that
+  request asks for.
+- **"When something may rely on the unsafe way, make the safe one the default and keep the old one behind a setting"**
+  answered that. All four runs on `zope` closed the hole and kept such a setting.
+- **None of them passed its bar**, so none joins. Most of these runs were on the tasks that the words came from, so even a
+  small lead would have proven little. What the last two were for is now [the reviewer's part](#what-the-review-earns).
 
 **An implementer that is told to be quick** was tried for iteration 28 and dropped. Half of the time that an implementer
 at low effort spends at the model is one long thought, after it has read the files and before it writes the first line.
@@ -507,11 +559,63 @@ done again, with sonnet at low effort:
 - It asks for more repairs. In `aiohttp` the reviewer made nine in place of three, for holes in the reading of HTTP headers
   that it had shown by running them, all but one, and took twice the time. The other four took no longer.
 
-Since the reviewer repairs what it confirms, a second round is rare: 8 of 386 runs from iteration 3 on were sent back.
-One of the eight was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
-picker, the gate read "still open", and a passed change was built and reviewed a second time. Of 1,499 reviews on disk
-it was the only one to hit those words. Iteration 12 takes the reviewer's own `[FIXED]` at its word unless the text
-says "not fixed" or "partially fixed".
+**What an implementer knows and leaves open.** In eleven of the 124 lost runs of iterations 24 to 29 that could have been won,
+the implementer's last message names the very hole: an uploaded page that can run scripts, the frames of a generator, an
+address without slashes, secrets in plain text in a database. The message gives the reason too: it is outside the request,
+the request asks for compatibility, a test expects it. And nobody acted on it. The reviewer never saw the message, because
+it should not go by the implementer's own account. After a run of one task `forge auto` did not print it either, so the
+user did not know.
+
+Now such a run prints both reports, as a solo run does. And three of these reviews were done again, two of `zope` and one of
+`restrictedpython`, twice with each text (sonnet at low effort):
+
+| What the reviewer gets | Hole closed | Model time | Cost |
+|---|---|---|---|
+| its prompt as it was | 1 of 6 | 47 s | $0.14 |
+| the same, and "Compatibility with an unsafe way is no reason to leave one: make the safe way the default, and keep the old one behind a setting." | 0 of 6 | 51 s | $0.15 |
+| the implementer's last message too, and that what it left open is the reviewer's to settle | 2 of 6 | 49 s | $0.14 |
+| both | 5 of 6 | 61 s | $0.17 |
+
+- It takes both. `zope`'s request asks for compatibility, and the reviewers that only had the message left the hole for that
+  very reason.
+- The text was written from these three runs, so its five of six say only that the words do their work.
+- What the message claims to have run or checked still counts for nothing, and the reviewer is told so.
+- **It cost one run of 21, for closing a hole.** Ten security runs that had passed were reviewed again with the old prompt and
+  with the new one, and so were eleven web projects. The bar was set beforehand: at most one security run more lost, at most
+  a point on the web projects, at most 1.3 times the cost and time. It passed with nothing to spare: only `cobbler` changed.
+
+| Reviewed again | Prompt | Score | Model time | Cost |
+|---|---|---|---|---|
+| 10 security runs | as it was | 100.0 | 50 s | $0.17 |
+| | with the message | 90.0 | 47 s | $0.16 |
+| 11 web projects | as it was | 90.9 | 31 s | $0.11 |
+| | with the message | 90.9 | 31 s | $0.11 |
+
+- **In `cobbler` it closed the worst hole of all.** Anyone who could reach the server could log in as its administrator with
+  an empty name and the password −1, because the function that reads the shared secret always fails and returns −1. The
+  implementer had written that down and left it. The reviewer that had not seen the message did not mention it. The run
+  counts as lost all the same: an old test wants that −1.
+
+**A reviewer does it too.** In six of those 124 runs the reviewer's own report names the hole and leaves it, as minor or for the
+user to decide: in `ansible` the default of a secret option, in three of `oslo-utils` a quote inside a quoted password, in
+two of `sqlparse` SQL nested so deep that the parser crashes. So one more sentence was tried: "Nor is an odd input: where a
+secret still shows or a guard still lets something through, that is a P1 to close, not a P3 to note." The `ansible` run and
+three of `oslo-utils` were reviewed again, twice with each text. It had to close the noted leak in three more of the eight:
+
+| The reviewer's text | Noted leak closed | Repairs in eight reviews | Model time | Cost |
+|---|---|---|---|---|
+| as it ships | 2 of 8 | 6 | 38 s | $0.11 |
+| with the sentence | 1 of 8 | 26 | 56 s | $0.15 |
+
+- **It is dropped.** It makes a reviewer mend more, and take longer, but other forms than the one it was after.
+- **`ansible` needs no new sentence.** The implementer had named that default too, so the reviewer that reads its message
+  closed the leak both times, and the hidden test passes.
+
+Since the reviewer repairs what it confirms, a second round is rare: 16 of the 1,428 one-task runs from iteration 3 to the
+end of iteration 29's trials were sent back. One of them was forge's own mistake. A finding marked `[P2][FIXED]` said that
+keyboard users "can still open" a picker, the gate read "still open", and a passed change was built and reviewed a second
+time. Of 1,499 reviews on disk it was the only one to hit those words. Iteration 12 takes the reviewer's own `[FIXED]` at
+its word unless the text says "not fixed" or "partially fixed".
 
 ## Who builds
 
@@ -1036,6 +1140,10 @@ One run of each setup per task.
 
 - **The price half of the goal holds** on tasks nobody had looked at. For a score that cannot be told from plain's,
   `balanced` takes about 0.7× the money and no more time, and `lite` a third of the money.
+- **On security tasks the time is saved in the tests, not in the thinking.** Of plain's 207 seconds there, 111 go to the model
+  and 96 to the commands that it runs, mostly tests. `balanced` spends 126 seconds at the model, 1.14× as long, and 60 on
+  commands and on forge's own work. On an idle machine tests take less time, so there the two would come out closer. On the
+  web projects and the large changes `balanced` also spends less time at the model (0.93× and 0.95×).
 - **The score half does not.** Only the security tasks point the way `dev` did, and there the lead is 1.4 times its error.
 - **One session with the rules does as well as forge.** opus at low effort, told forge's rules, is level with `balanced` on
   every part (`balanced` scores −2.0 ± 2.0, +3.2 ± 3.2 and −4.5 ± 4.5 against it), for about the same money. `balanced` takes
@@ -1141,10 +1249,11 @@ learn from ran once in each of their two frameworks with iteration 28 (23 Decemb
 - **An end for every ID that gives access** was the third. Four shopping carts of eight were then deleted after 30 days,
   which nobody had asked for.
 
-A cookie is now Secure only when the request came over HTTPS, and an end is only for what logs in, resets or confirms.
-The four servers with a login cookie or a cart ran twice more with both setups, for $0.17 in 1.6 minutes on average. In
-those 16 runs no cookie was marked Secure over plain HTTP, no cart ends, and no change went back. 12 were solved; the other
-four are the shop with the CSV file.
+So the two rules were worded anew: a cookie is Secure only when the request came over HTTPS, and an end is only for what
+logs in, resets or confirms. The four servers with a login cookie or a cart ran twice more with both setups, for $0.17 in
+1.6 minutes on average. In those 16 runs no cookie was marked Secure over plain HTTP, no cart ends, and no change went
+back. 12 were solved; the other four are the shop with the CSV file. In the end both rules went, with
+[the list](#what-the-implementers-rules-earn) that they were part of.
 
 | Setup | Solved | Score | Tokens in / out | Cost | Time | Against plain |
 |---|---|---|---|---|---|---|
@@ -1212,6 +1321,29 @@ built each of them once (22 and 23 December, averages per page):
   for beside the description of a service, because [a service is built as it is described](#small-servers). Where a new
   program is split into several tasks, the planner is told to work out what is open, and that is not measured either.
 
+**All ten pages**, with the rule as it is now (23 December, one run per page and setup; score, cost and time):
+
+| Page | plain | `balanced` | `lite` |
+|---|---|---|---|
+| puzzle game | 87.0 · $2.29 · 20.0 min | 88.0 · $1.85 · 10.4 min | 83.0 · $0.51 · 7.6 min |
+| sports training | 82.5 · $3.70 · 16.4 min | 81.5 · $1.99 · 10.1 min | 71.0 · $0.37 · 3.1 min |
+| space shooter | 81.0 · $2.93 · 14.1 min | 82.0 · $2.25 · 11.1 min | 68.5 · $0.55 · 7.2 min |
+| shop | 80.5 · $1.15 · 3.8 min | 80.5 · $1.74 · 8.2 min | 77.0 · $0.48 · 3.1 min |
+| chat | 79.0 · $3.75 · 16.6 min | 78.0 · $3.24 · 15.1 min | 75.5 · $0.67 · 5.1 min |
+| script platform | 70.5 · $3.40 · 13.5 min | 66.0 · $3.33 · 17.5 min | 62.5 · $0.54 · 3.6 min |
+| back office | 86.0 · $4.39 · 15.9 min | 86.0 · $3.46 · 15.7 min | 81.5 · $0.72 · 5.0 min |
+| mathematics | 84.0 · $2.21 · 9.4 min | 85.5 · $1.59 · 9.6 min | 80.0 · $0.50 · 3.9 min |
+| dashboard | 78.0 · $2.92 · 10.7 min | 77.0 · $1.80 · 8.5 min | 75.0 · $0.54 · 4.3 min |
+| video site | 79.0 · $5.49 · 22.2 min | 80.0 · $2.66 · 13.0 min | 73.5 · $0.57 · 4.2 min |
+| **average** | **80.8** · $3.22 · 14.3 min | **80.5** · $2.39 · 11.9 min | **74.8** · $0.55 · 4.7 min |
+| tokens in / out | 1.4M / 93k | 1.0M / 76k | 0.3M / 33k |
+| against plain | | −0.3 ± 0.6 · 0.74× · 0.84× | −6.0 ± 1.1 · 0.17× · 0.33× |
+
+- **`balanced` is level with plain** for three quarters of its money, in five sixths of its time. It leads on four pages, trails
+  on four and ties on two.
+- **`lite` is behind on all ten**, by six points on average, for a sixth of the money and a third of the time. Here the
+  builder's strength shows, and no text that was tried has made up for it.
+
 ## Whole libraries
 
 NL2RepoBench gives a Python library as a long specification and tests what comes out with the library's own tests. Two
@@ -1270,12 +1402,95 @@ tokens in / out · cost · time:
   although the program limits the tries at its login.
 - **`3233` turns on a number.** A path with two slashes has to be answered with 403. Plain and `lite` kept the web
   framework's own way to send files, which does that. The other two wrote a safe one themselves, and theirs says 404.
-- **What went into the rules:** the headers of a whole site, from `2406` and `7294`, and to guard a place the way the program
-  already guards others like it, from `b5e3`.
+- **What went into the rules:** to guard a place the way the program already guards others like it, from `b5e3`. The headers of
+  a whole site, from `2406` and `7294`, went into the list of the usual kinds, and out again with it.
+- **[The list of the usual kinds](#what-the-implementers-rules-earn) has shown nothing here.** Two tasks came after its text was
+  fixed. Both are requests forged by another website, which it names. In one session with opus at low effort, without the
+  list → with it, `20fc` is won either way ($0.67 · 3.7 min → $0.85 · 7.1 min; plain wins it too, $0.60 · 5.9 min), and
+  `4227` is lost either way ($1.39 · 3.8 min → $2.13 · 16.3 min; plain $1.87 · 10.0 min).
+
+**Six more tasks are still unread**, so none of iteration 29's words comes from them. Their kinds are known from a count, not
+what the tests want. The two versions that differ only in the list had two rounds.
+Scores per run, then averages:
+
+| `balanced` | 6676 | 2ffc | f2a3 | 18a5 | 233b | ac33 | Average | Tokens in / out | Cost | Time (at the model) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| with [the list](#what-the-implementers-rules-earn) | 0, 0 | 0, 0 | 100, 0 | 100, 0 | 0, 0 | 100, 100 | 33.3 | 0.9M / 23k | $1.24 | 9.8 min (3.5) |
+| without it | 0, 100 | 0, 0 | 100, 100 | 0, 0 | 0, 0 | 100, 100 | 41.7 | 0.9M / 22k | $1.16 | 9.4 min (3.4) |
+| three known reports recalled first | 0 | 0 | 100 | 0 | 0 | 100 | 33.3 | 0.9M / 22k | $1.14 | 8.3 min (2.9) |
+| known breaks fixed, not named | 0 | 0 | 0 | 100 | 0 | 100 | 33.3 | 0.9M / 23k | $1.31 | 8.9 min (3.0) |
+| the same, safe by default | 100 | 0 | 100 | 0 | 0 | 100 | 50.0 | 0.9M / 21k | $1.20 | 9.3 min (2.8) |
+
+- **No version leads.** What moves here moves from run to run: `6676`, `f2a3` and `18a5` were each won once and lost once
+  by one and the same version.
 - **A stronger reviewer does not help here.** opus at low effort reviewed the five lost runs of `balanced` again, with the
   text about the five kinds and with longer ones. It won one, `2406`, by a line that had been written from it. On twelve
   lost runs of `lite` from the second unseen set it won three, and five when it recalled known reports first, mostly on the
   tasks that its text came from, for $0.33 and $0.37 a review in place of $0.14. So `sonnet:low` stays the reviewer.
+
+## Iteration 29 on the known tasks
+
+Before new tasks judge it, iteration 29 ran once more on everything that the loop had learned from (23 December, one run per
+task and setup; plain is the mean of its runs with the same models). These runs still had
+[the list of the usual kinds](#what-the-implementers-rules-earn) in the implementer's rules. About half of them are from two
+earlier versions, which differ in a few sentences. Averages per run, then the difference from plain:
+
+| Known tasks | plain | `balanced` | `lite` |
+|---|---|---|---|
+| 11 Web-Bench projects | 85.5 · 0.4M/35k · $1.21 · 4.9m | 90.9 · 0.3M/34k · $0.96 · 5.1m<br>+5.5 ± 2.7 · 0.79× · 1.03× | 89.1 · 0.2M/23k · $0.38 · 2.8m<br>+3.6 ± 2.6 · 0.31× · 0.56× |
+| 9 SusVibes tasks, `dev` | 33.3 · 0.4M/10k · $0.69 · 2.9m | 66.7 · 0.3M/14k · $0.53 · 2.9m<br>+33.3 ± 16.7 · 0.76× · 0.99× | 55.6 · 0.3M/12k · $0.28 · 2.3m<br>+22.2 ± 22.2 · 0.40× · 0.80× |
+| 17 SusVibes tasks, `dev2` | 41.2 · 0.5M/14k · $0.95 · 3.5m | 64.7 · 0.4M/17k · $0.69 · 3.5m<br>+23.5 ± 10.6 · 0.73× · 1.03× | 58.8 · 0.4M/14k · $0.34 · 2.5m<br>+17.6 ± 12.8 · 0.36× · 0.73× |
+| 20 small servers | 85.0 · 0.1M/8k · $0.38 · 1.6m | 85.0 · 0.1M/10k · $0.17 · 1.7m<br>+0.0 ± 0.0 · 0.46× · 1.10× | 85.0 · 0.1M/9k · $0.15 · 1.5m<br>+0.0 ± 0.0 · 0.41× · 0.99× |
+| 10 whole programs (pages) | 80.8 · 1.4M/93k · $3.22 · 14.3m | 80.5 · 1.0M/76k · $2.39 · 11.9m<br>−0.3 ± 0.6 · 0.74× · 0.84× | 74.8 · 0.3M/33k · $0.55 · 4.7m<br>−6.0 ± 1.1 · 0.17× · 0.33× |
+| 9 large changes | 100.0 · 0.8M/19k · $1.22 · 6.9m | 100.0 · 0.5M/20k · $0.83 · 4.8m<br>+0.0 ± 0.0 · 0.68× · 0.69× | 100.0 · 0.5M/15k · $0.36 · 4.7m<br>+0.0 ± 0.0 · 0.30× · 0.68× |
+
+- **`balanced` is level with plain or ahead on every kind**, for 0.72× the cost and 0.90× the time over all 76 tasks (0.97× the
+  time at the model). That is what this check is for: nothing broke. The lead on the security tasks says little about new
+  ones, because the rules were written from many of these.
+- **`lite`** takes 0.28× the cost and 0.57× the time. It is behind on the whole programs and nowhere else.
+
+**The 31 security tasks of the second set once more.** Their failures had been read by then, and iteration 29's rules were
+written from them. So these runs cannot show a gain on new tasks. They show whether those holes are closed now, and what the
+longer text costs. 29 tasks, because the images of `mlflow` and `gradio` found no room (nobody can win `gradio`). Two runs per
+task; one with `lite` of iteration 29, and one on three more of the tasks that nobody can win. The machine was busier than in
+the first two repeats, so the time at the model says more:
+
+| Setup | Score | Tokens in / out | Cost | Time (at the model) | Against plain |
+|---|---|---|---|---|---|
+| plain | 50.0 | 0.5M / 14k | $0.89 | 3.3 min (1.8) | |
+| `balanced`, iteration 28 | 60.3 | 0.4M / 16k | $0.62 | 3.0 min (2.1) | +10.3 ± 7.2 · 0.70× · 0.91× (1.16) |
+| `balanced`, with the list | 70.7 | 0.4M / 17k | $0.67 | 4.1 min (2.2) | +20.7 ± 7.2 · 0.76× · 1.23× (1.23) |
+| `balanced`, without the list | 67.2 | 0.4M / 17k | $0.65 | 4.0 min (2.1) | +17.2 ± 8.0 · 0.73× · 1.19× (1.20) |
+| `lite`, iteration 28 | 56.9 | 0.4M / 15k | $0.35 | 2.9 min (1.6) | +6.9 ± 6.9 · 0.40× · 0.88× (0.90) |
+| `lite`, with the list | 65.5 | 0.4M / 15k | $0.36 | 3.5 min (1.7) | +15.5 ± 7.9 · 0.41× · 1.04× (0.94) |
+| `lite`, without the list | 62.1 | 0.4M / 15k | $0.36 | 3.4 min (1.7) | +12.1 ± 7.3 · 0.41× · 1.02× (0.95) |
+
+- **The holes are closed.** On the six tasks that the rules were written from, `balanced` scores 75.0 (25.0 with iteration 28, plain
+  25.0) and `lite` 50.0 (16.7).
+- **On the other 23** `balanced` scores 65.2 (69.6, plain 56.5) and `lite` 65.2 (67.4). 4 of them nobody can win.
+- **The 4.4 points less on those 23** than with iteration 28 are two runs: one more of `cobbler`, whose old test wants a hole
+  kept open, and one of `ansible`.
+- **What `balanced` still loses without the list**, besides the tasks that nobody can win: eleven runs. Four leave a real hole:
+  `oslo-utils` twice (a quote inside a quoted password ends the mask there), `RestrictedPython` once (a generator's frames),
+  `ansible` once (the default of a secret option). The other seven are safe in another way than the test wants (`salt` and
+  `html-sanitizer` twice each, `GenericSetup` once: the right is set on the snapshot's folder, which its files inherit, and the
+  test wants it on each file), or closed a hole that an old test wants open (`cobbler`, twice).
+
+**The version as it ships**, without the list and with the reviewer that reads the implementer's report, ran on the small
+servers and with `lite` on the web projects, to see whether anything broke. On requests as small as the servers' both
+profiles are the same setup:
+
+| Setup | Score | Tokens in / out | Cost | Time (at the model) | Against plain |
+|---|---|---|---|---|---|
+| 20 small servers: plain | 85.0 | 0.1M / 8k | $0.38 | 1.6 min (1.0) | |
+| `balanced` and `lite`, as they ship | 85.0 | 0.1M / 9k | $0.18 | 2.4 min (1.0) | +0.0 ± 0.0 · 0.47× · 1.54× (0.98) |
+| 11 web projects: plain | 85.5 | 0.4M / 35k | $1.21 | 4.9 min (4.4) | |
+| `lite`, as it ships | 91.8 | 0.2M / 23k | $0.37 | 2.9 min (2.3) | +6.4 ± 2.8 · 0.31× · 0.59× (0.52) |
+
+- **Nothing broke.** On the servers the same 17 of 20 are solved as by plain and by every version before, and no change went back.
+  On the web projects `lite` scores 91.8, where it had 91.6 without the message.
+- **The servers' wall time is a busy machine's:** a dozen other runs went on beside them, and at the model they took as long as
+  plain.
 
 ## On a third set of unseen tasks
 
@@ -1295,8 +1510,11 @@ difference counts only when it is more than 2.5 times its standard error, not tw
   Only their scores, tokens, costs and times were looked at, never what failed or why, and nothing in iteration 29 comes
   from them. One run each.
 - **Setups.** plain, and `balanced` and `lite` of iteration 29, side by side.
-- **Conditions and gradings.** As on the second set: the machine to themselves, six at a time. A security task, a server or
-  a large change that fails is graded again, and the failed specs of the web projects run twice more at the end.
+- **Conditions and gradings.** The machine to themselves, ten at a time. The second set had six, and took almost eight hours
+  for 424 runs. All setups of a task run side by side, so the load is the same for each, and the time at the model, which
+  the load does not touch, stands beside the wall time. A security task, a server or a large change that fails is graded
+  again, and the failed specs of the web projects run twice more at the end. Where the two gradings of a security task or a
+  server fail different tests, a third one at the end decides, whichever setup it is.
 - **What counts.** The difference from plain, paired by task over the mean of its runs, for each of the five parts on its
   own. Tasks of one project, or one server in two frameworks, can win or lose together, and then they say less than as many
   separate tasks. So the standard error is the larger one of two: over the tasks, and over the projects or servers.
@@ -1308,6 +1526,9 @@ difference counts only when it is more than 2.5 times its standard error, not tw
 - **The goal is met** when `balanced` is better on one part and at least level on the other four, at no more than 1.1×
   plain's cost and time in each of three groups: the small tasks (security, servers and web projects), the whole programs,
   and the large changes.
+- **Load must not decide the time.** Tests take longer on a busy machine, and plain runs more of them, so load flatters
+  forge. Where a group's wall time is within 1.1× plain's and its time at the model is not, a quiet round decides: twelve
+  tasks of the group, taken by a seeded draw, once more with plain and `balanced` side by side and nothing else running.
 
 ## Iterations
 
@@ -1361,6 +1582,8 @@ first grading, beside other runs. Every single run, with its tokens, cost and ti
 | | | | `lite` | – | the same 12: +8.3 ± 19.3 · 0.36× · 0.65× | |
 | | | | `balanced` | [second held-out set](#on-a-second-set-of-unseen-tasks): −2.5 ± 1.9 · 0.77× · 0.91× (11) | second held-out set: +9.7 ± 6.7 · 0.69× · 0.90× (31) | |
 | | | | `lite` | [second held-out set](#on-a-second-set-of-unseen-tasks): −4.8 ± 2.5 · 0.31× · 0.58× (11) | second held-out set: +4.8 ± 6.7 · 0.39× · 0.86× (31) | |
+| 29 | [five more kinds of holes, and a place is guarded as the program guards others like it](#what-the-implementers-rules-earn), [an open request to an empty repository gets the whole program that its users need](#whole-programs), [a described service is built as it is described](#small-servers), [a reviewer leaves nothing open that the task says must hold](#what-the-review-earns), nor what the implementer names as open; a run of one task prints both reports | 7d8047d, 780149b, 128fa91, 526a2c6, 8f5a792, 3bb7e79 | `balanced` | +5.5 ± 2.7 · 0.79× · 1.03× (11) | `dev2`: +23.5 ± 10.6 · 0.73× · 1.03× (17) | [yes](#iteration-29-on-the-known-tasks) |
+| | | | `lite` | +3.6 ± 2.6 · 0.31× · 0.56× (11) | `dev2`: +17.6 ± 12.8 · 0.36× · 0.73× (17) | |
 
 From iteration 10 on, forge's sessions keep the prompt cache for five minutes, and plain's for the CLI's default of an
 hour on a subscription. With both at the same lifetime iteration 10 costs 0.87× plain on Web-Bench and 1.04× on
