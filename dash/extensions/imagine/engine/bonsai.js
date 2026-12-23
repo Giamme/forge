@@ -47,12 +47,14 @@ export class Bonsai {
   }
 
   // draw makes a picture, {data, width, height, model, turns}, of what is wanted, {words, width, height, seed, steps}. tell
-  // is told how far it is: {stage: reads (with a share) | words | draws (with step, steps and, after each, the picture as it
-  // is) | ends}.
+  // is told how far it is: {stage: reads (with a share) | words | draws (with step, 1.5 in the middle of the second, steps
+  // and, after each, the picture as it is) | ends}.
   // Where the card gives up with both halves on it, they take turns and it draws once more.
   async draw(what, how = {}) {
     for (;;) {
       const turns = await this.turns()
+      const skip = () => this.card?.skip()
+      how.signal?.addEventListener('abort', skip)
       try {
         return await this.drawn(what, how, turns)
       } catch (error) {
@@ -62,6 +64,8 @@ export class Bonsai {
         if (turns) throw new Error('The graphics card gave up while it drew. Close other programs that use it, or draw a smaller picture.', { cause: error })
         this.gaveUp = Date.now()
         await this.bridge.store.set({ key: GAVE_UP, scope: 'global', value: this.gaveUp }).catch(() => {}) // it knows until the app ends
+      } finally {
+        how.signal?.removeEventListener('abort', skip)
       }
     }
   }
@@ -69,6 +73,8 @@ export class Bonsai {
   async drawn({ words, width, height, seed, steps = STEPS }, { signal, tell = () => {} }, turns) {
     if (this.card?.gone) await this.close() // while it rested, as when the computer slept
     this.card ??= await this.open()
+    const { card } = this
+    card.tell = () => {}
     const unread = !this.said.has(words)
     if (turns && unread && !this.halves.words) await this.drop('paints')
     const wanted = [unread && 'words', 'paints'].filter((half) => half && !this.halves[half])
@@ -87,12 +93,17 @@ export class Bonsai {
     if (unread) {
       const reader = await read('words')
       if (!wanted.includes('paints')) tell({ stage: 'words' })
-      this.keep(words, (await reader.encode_prompt(words)).prompt_embeds)
+      const { prompt_embeds: states } = await reader.encode_prompt(words)
+      await card.idle() // the library does not wait for it
+      if (signal?.aborted) states.destroy() // the card left them in the middle
+      else this.keep(words, states)
       if (turns) await this.drop('words')
       signal?.throwIfAborted()
     }
     const painter = await read('paints')
-    tell({ stage: 'draws', step: 0, steps })
+    let step = 0
+    tell({ stage: 'draws', step, steps })
+    card.tell = (share) => step < steps && tell({ stage: 'draws', step: step + share, steps })
     const { Generator } = await this.library()
     const start = new Generator().manual_seed(seed).randn((128 * width * height) / BLOCK ** 2)
     const preview = new Preview(start, { width, height, steps })
@@ -104,12 +115,14 @@ export class Bonsai {
       latents: start,
       signal,
       callback_on_step_end_tensor_inputs: ['latents'],
-      callback_on_step_end: (_, step, __, { latents }) => {
-        const last = step + 1 === steps
-        tell(last ? { stage: 'ends' } : { stage: 'draws', step: step + 1, steps, picture: preview.after(step, latents) })
+      callback_on_step_end: (_, before, __, { latents }) => {
+        if (signal?.aborted) return
+        step = before + 1
+        tell(step === steps ? { stage: 'ends' } : { stage: 'draws', step, steps, picture: preview.after(before, latents) })
       },
     })
-    if (this.card.full) throw new Error('The graphics card has no memory left.')
+    signal?.throwIfAborted()
+    if (card.full) throw new Error('The graphics card has no memory left.')
     const { data } = images[0].rgba()
     return { data, width: images[0].width, height: images[0].height, model: 'Bonsai Image 4B', turns }
   }

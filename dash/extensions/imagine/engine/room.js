@@ -111,7 +111,7 @@ export class Room {
         signal,
         tell: ({ picture, share: read, ...how }) => {
           if (read === 0) for (const mark in marks) delete marks[mark] // it reads the model again, and draws the picture anew
-          marks[`${how.stage}${how.step ?? ''}`] ??= performance.now()
+          marks[how.stage] ??= performance.now()
           this.set(order, { ...how, ...(read !== undefined && { read }) })
           job.progress(share(order), said(order))
           if (picture) this.becomes(order, how.step, picture)
@@ -139,7 +139,7 @@ export class Room {
   // whether it reads it for all new words (turns), and seconds for a million pixels.
   async paced(engine, { width, height }, marks, { turns }) {
     const now = performance.now()
-    const begins = marks.draws0 ?? marks.draws ?? now
+    const begins = marks.draws ?? now
     const drew = (now - begins) / 1000 / ((width * height) / 1e6)
     const reads = marks.reads && (begins - marks.reads) / 1000
     await this.library.change((all) => {

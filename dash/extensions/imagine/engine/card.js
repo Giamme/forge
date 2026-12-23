@@ -1,5 +1,7 @@
 // card.js: the graphics card while the model is on it. The device is Imagine's own and not the library's: so the two halves
-// of the model can take turns on it, and Imagine learns when the card gives up.
+// of the model can take turns on it, it gets its work in short portions, and Imagine learns when the card gives up.
+import { Portions } from './portions.js'
+
 const PATIENCE = 1000 // ms
 
 // What the model's programs use where a card has it, as the library would ask for it.
@@ -15,10 +17,12 @@ export class Card {
     return new Card(await adapter.requestDevice({ label: 'Imagine', requiredFeatures, requiredLimits }))
   }
 
-  constructor(device, { patience = PATIENCE } = {}) {
+  constructor(device, { patience = PATIENCE, clock } = {}) {
     Object.assign(this, { device, patience })
     this.full = false // something that was asked of it found no memory: what is drawn with it is not to be trusted
     this.gone = null // why the browser took it away
+    this.tell = () => {} // hears how much is done of what takes the card long, from 0 to 1
+    this.portions = new Portions(device, { clock, tell: (share) => this.tell(share) })
     this.ended = device.lost.then(({ reason, message }) => {
       if (reason !== 'destroyed') this.gone = message || 'It is lost.'
     })
@@ -32,6 +36,16 @@ export class Card {
   async gaveUp() {
     if (!this.full) await Promise.race([this.ended, new Promise((done) => setTimeout(done, this.patience))])
     return this.full || this.gone !== null
+  }
+
+  // idle is once it has done all that it was asked for.
+  idle() {
+    return this.device.queue.onSubmittedWorkDone()
+  }
+
+  // skip has it leave what it is at, as nobody wants the picture any more.
+  skip() {
+    this.portions.skip()
   }
 
   // close gives the card back all that was put on it.
