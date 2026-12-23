@@ -43,7 +43,7 @@ export class Studio {
   clear() {
     this.abort?.abort()
     this.film.clear()
-    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null, reached: null, listed: null })
+    Object.assign(this, { desk: null, state: null, sketch: false, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, older: null, trailing: null, hinted: null, before: null, reached: null, listed: null })
     this.letGo()
   }
   // letGo picks nothing.
@@ -241,13 +241,15 @@ export class Studio {
   }
   // settle puts a map in the place of the one before. What was picked stays, as far as it is still there.
   settle(atlas, how = {}) {
-    const { desk, compare } = this
+    const { desk, compare, ways } = this
     const flow = this.atlas && this.openFlow
     this.atlas = atlas
     this.hinted = null
     const shut = this.unfold()
+    // An open flow of the state before stays until it is worked out of this one.
+    const late = flow?.found && this.found !== ways ? flow : null
+    if (late) this.ways.late.set(late.id, late)
     this.lay()
-    if (flow?.found && !this.openFlow) this.attempt(() => this.again(flow))
     if (compare) {
       compare.changes = changesOf(this.atlas)
       compare.headline = headline(this.atlas, compare.changes)
@@ -258,10 +260,17 @@ export class Studio {
     this.picked = this.picked.filter((id) => this.atlas.get(id))
     if (this.road && !(this.atlas.get(this.road.from) && this.atlas.road(this.road.from, this.road.to))) this.road = null
     if (this.record) this.record = recordNow(this.record, this.atlas)
-    if (this.aimed && !this.felts.has(this.aimed)) this.atlas.get(this.aimed) ? this.attempt(() => this.feel(this.aimed)) : (this.aimed = null)
+    const follow = () => {
+      this.aim()
+      if (late) this.attempt(() => this.again(late))
+    }
+    if (!shut.length) follow()
     this.map?.show(this.scene, how)
     this.draw()
-    if (shut.length) this.attempt(() => this.enter(shut, { pick: lost }))
+    if (shut.length) this.attempt(async () => {
+      await this.enter(shut, { pick: lost })
+      if (desk === this.desk && this.atlas?.after === atlas.after) follow()
+    })
     // An AI, or another hand on the map's file, may have chosen a picture that was never drawn here.
     learn(desk.book.data).then((news) => news && desk === this.desk && this.draw())
   }
@@ -579,14 +588,16 @@ export class Studio {
     if (step && before) {
       if (before.opened.join('\n') !== opened.join('\n')) {
         this.opened = before.opened
-        this.unfold()
+        const shut = this.unfold()
         this.arrange()
+        if (shut.length) this.attempt(() => this.enter(shut))
       }
       if (back) map?.back(before.place)
       // One goes on where one saw what the change reaches.
       if (before.felt) {
         Object.assign(this, { picked: before.picked.filter((id) => this.atlas.get(id)), aimed: before.aimed })
         this.view = { ...this.view, tab: before.tab }
+        this.aim()
       }
     }
     this.draw()
@@ -615,7 +626,9 @@ export class Studio {
     return this.finding ? (this.findings.find((one) => one.id === this.finding) ?? null) : null
   }
   get openFlow() {
-    return this.step ? (this.book?.flows.find((flow) => flow.id === this.step.flow) ?? this.ways?.known.get(this.step.flow) ?? null) : null
+    if (!this.step) return null
+    const { book, ways, step: { flow: id } } = this
+    return book?.flows.find((flow) => flow.id === id) ?? ways?.known.get(id) ?? ways?.late.get(id) ?? null
   }
   get openStep() {
     return this.openFlow?.steps?.[this.step.step] ?? null
@@ -626,9 +639,15 @@ export class Studio {
 
   // ---- the flows the code itself tells of (map/found.js)
 
-  // found works them out, of the state the map shows.
+  // found works them out, of the state the map shows. The list has those of the state before until as many of this one are
+  // there.
   get found() {
-    return (this.ways = this.desk.found(this.atlas.after))
+    const found = this.desk.found(this.atlas.after)
+    if (found !== this.ways) {
+      found.wanted = Math.max(found.wanted, this.ways?.wanted ?? 0)
+      Object.assign(this, { ways: found, older: this.ways })
+    }
+    return found
   }
   // doorFor is where a way begins that somebody names: the address, the page, the command or the message that comes in, by
   // its id or its text, or a function, 'path#name'; null where there is none.
@@ -660,14 +679,41 @@ export class Studio {
       this.draw()
     }
   }
-  // again works an open one out anew, when the project was read again; the old one stays until then.
+  // openFound opens one of the list, which may be older than what the map shows.
+  async openFound(flow) {
+    const door = await this.doorNow(flow)
+    return door ? this.trail(door) : this.note(`${flow.title} is no longer in the project`, 'info')
+  }
+  // doorNow is where one begins now; what is answered in another file since is still the same address.
+  async doorNow({ id, door: { kind, text } }) {
+    return (await this.doorFor(id)) ?? (text && kind !== 'function' ? this.doorFor(text) : null)
+  }
+  // again works an open one out anew, when the project was read again. Who looks at it stays where they are, unless the
+  // step they are at is no longer one.
   async again(old) {
     const { found, atlas } = this
-    found.known.set(old.id, old)
-    if (old.felt) return
-    const door = old.door.at ? old.door : (doorsOf(atlas).find(({ id }) => id === old.id) ?? old.door)
-    const flow = await found.way(atlas, door, { anew: true })
-    if (this.ways === found && this.step?.flow === old.id) this.pickStep(old.id, Math.min(this.step.step, flow.steps.length - 1))
+    let flow
+    if (old.felt) {
+      // How far the change is felt is looked for first: feel() comes back here once that is known.
+      const felt = this.felts.get(old.of)
+      if (!felt && old.of && atlas.get(old.of)) return this.feel(old.of)
+      if (felt ? !felt.done : !old.of) return undefined
+      flow = felt?.doors.some(({ id }) => id === old.door.id) ? await this.wayOfFelt(felt, old.door.id) : null
+    } else {
+      const door = await this.doorNow(old)
+      flow = door && (await found.way(atlas, door))
+    }
+    if (this.ways !== found || this.step?.flow !== old.id) return undefined
+    if (!flow) {
+      this.leaveFlow()
+      return this.note(old.felt ? `${old.title} no longer leads to what changed` : `${old.title} is no longer in the project`, 'info')
+    }
+    found.known.set(flow.id, flow)
+    const { step } = this.step
+    const now = step < 0 ? -1 : flow.steps.findIndex(({ from, to }) => to === old.steps[step].to && from === old.steps[step].from)
+    if (step >= 0 && now < 0) return this.pickStep(flow.id, Math.min(step, flow.steps.length - 1))
+    this.step = { flow: flow.id, step: now }
+    return this.draw()
   }
   // hint has the map show a flow while the pointer is on its name.
   hint(flow) {
@@ -708,6 +754,15 @@ export class Studio {
     if (!on()) return
     if (this.radius === felt) this.spread()
     this.draw()
+    const { openFlow: flow } = this
+    if (flow?.felt && flow.of === id && !felt.flows.has(flow)) this.attempt(() => this.again(flow))
+  }
+  // aim has it worked out for the part one asked it of, where that is not done yet of this state.
+  aim() {
+    const { aimed } = this
+    if (!aimed || this.felts.has(aimed)) return
+    if (this.atlas.get(aimed)) this.attempt(() => this.feel(aimed))
+    else this.aimed = null
   }
   startsAt(id) {
     const { path, thing } = this.atlas.get(id)
@@ -719,7 +774,7 @@ export class Studio {
   reach(id = this.compare ? '' : this.picked[0]) {
     if (id === '') this.compare.reach = !this.compare.reach
     else this.aimed = this.aimed === id ? null : id
-    if (id && this.aimed && !this.felts.has(id)) this.attempt(() => this.feel(id))
+    this.aim()
     if (this.radius) this.spread()
     this.draw()
   }
@@ -778,7 +833,9 @@ export class Studio {
     const { scene, picked, road, change, finding, step, guest, hinted, radius, aimed } = this
     if (!scene) return null
     const name = JSON.stringify([picked, road, change, finding, step, guest, hinted?.id, radius && [radius.of, radius.nodes.size, radius.done, aimed]])
-    if (this.lights?.name !== name || this.lights.scene !== scene || this.lights.history !== this.history) this.lights = { name, scene, history: this.history, spot: this.makeSpot() }
+    const { history, lights } = this
+    const flow = this.openFlow ?? hinted
+    if (lights?.name !== name || lights.scene !== scene || lights.flow !== flow || lights.history !== history) this.lights = { name, scene, flow, history, spot: this.makeSpot() }
     return this.lights.spot
   }
   makeSpot() {

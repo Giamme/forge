@@ -78,12 +78,13 @@ function ownIn({ id, diff }, pairs) {
 // Felt is what was found, and grows while it is looked for:
 //   doors  [{ id, door, far, was, title }], what people see first, and of a kind the nearest first
 //   tests  [{ path, line, to }], the nearest first; untold are the starts that no test comes to
+//   flows  the ways from a door to the change that were asked of it
 //   far    Map(id of a part of the map -> how many calls away the nearest of it is)
 //   links  the pairs of files the change goes over: Set of 'path of the one that calls\npath of the one it calls'
 export class Felt {
   // of: what it is about, '' for a comparison or the id of a part; from as startsOf answers it
   constructor(atlas, deep, { of = '', starts, lines = new Map(), also = [], some = null }) {
-    Object.assign(this, { of, deep, starts, lines, also, some, busy: false, done: false, left: 0, doors: [], tests: [], untold: [], far: new Map(), links: new Set(), found: new Map(), nodes: new Map() })
+    Object.assign(this, { of, deep, starts, lines, also, some, busy: false, done: false, left: 0, doors: [], tests: [], untold: [], far: new Map(), links: new Set(), found: new Map(), nodes: new Map(), flows: new Set() })
     this.news = new Map(doorsOf(atlas).map((door) => [door.id, door]))
     this.had = new Set([...atlas.files.values()].flatMap(({ before }) => (before?.said.offers ?? []).map(([, kind, text]) => `${kind} ${text.replace(/^ANY /, '')}`)))
   }
@@ -153,7 +154,9 @@ export class Felt {
       return { path, id, thing: (id && things?.[places.get(id)]) || null }
     }
     const steps = nodes.slice(1).map((node, i) => ({ from: at(nodes[i]), to: at(node), line: nodes[i].line, how: nodes[i].how, far: i, data: [] }))
-    return { ...flowOf(atlas, this.deep, one.door, { start: at(nodes[0]), data: [], steps, left: 0 }), id: `felt ${this.of} ${id}`, felt: true }
+    const flow = { ...flowOf(atlas, this.deep, one.door, { start: at(nodes[0]), data: [], steps, left: 0 }), id: `felt ${this.of} ${id}`, felt: true, of: this.of }
+    this.flows.add(flow)
+    return flow
   }
 }
 

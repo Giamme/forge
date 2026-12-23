@@ -164,7 +164,8 @@ describe('a life that is read', () => {
   it('asks git once for each content, and keeps apart what only an older commit had', async () => {
     const { desk, past } = await pastOf()
     await past.read()
-    await desk.keepsPast.save()
+    // What the last commit holds is kept with what is there now, the rest apart; both are still being written.
+    await Promise.all([desk.keep.save(), desk.keepsPast.save()])
     expect(project.paths().filter((path) => path.endsWith('/past-0.bin'))).toHaveLength(1)
     const asked = forge.asked.length
     const other = new Desk(forge)

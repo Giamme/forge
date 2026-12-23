@@ -166,14 +166,15 @@ export class Found {
   constructor(deep) {
     this.deep = deep
     this.known = new Map() // the id of a door to its flow
+    this.late = new Map() // flows of the state before that were open when this one came, until they are worked out anew
     this.shown = [] // the flows of the list, those that were worked out first before the others
     this.wanted = BATCH // how many the list is to have
     this.tried = 0
     this.busy = false
   }
   // way answers the flow that begins at a door; at of one that is a function is the place as read/walk.js takes it.
-  async way(atlas, door, { anew = false } = {}) {
-    if (this.known.has(door.id) && !anew) return this.known.get(door.id)
+  async way(atlas, door) {
+    if (this.known.has(door.id)) return this.known.get(door.id)
     const { deep } = this
     const start = door.at ?? (await doorAt(deep, door))
     const partOf = (path) => (atlas.at(path) === null ? '' : (atlas.chain(atlas.at(path)).at(-2) ?? ''))

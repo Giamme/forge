@@ -20,6 +20,20 @@ function inBlocks(lines, digits, draw) {
 }
 const inked = (line) => line.map(([words, what]) => (what ? html`<em data-ink=${what}>${words}</em>` : words))
 
+// rowsOf are the lines of a file, or of what changed in it, by their numbers: [{ n, words, gone }].
+const rowsOf = ({ view, text, pieces }) =>
+  view === 'diff'
+    ? pieces.flatMap(({ lines }) => lines.map(({ was, n, ink }) => ({ n, words: ink.map(([words]) => words).join(''), gone: was === 'gone' })))
+    : text.split('\n').map((words, i) => ({ n: i + 1, words, gone: false }))
+// lineNow is where the line one came for is after the file was written again: the nearest one that says the same.
+function lineNow(then, now) {
+  const { line, view, side } = then
+  const gone = view === 'diff' && side === 'before'
+  const old = rowsOf(then).find((row) => row.n === line && row.gone === gone)
+  const same = old && rowsOf(now).filter((row) => row.gone === gone && row.words === old.words)
+  return same?.length ? same.reduce((best, row) => (Math.abs(row.n - line) < Math.abs(best.n - line) ? row : best)).n : line
+}
+
 // unmappedAt is a file that changed and has no place on the map, by its path.
 const unmappedAt = (atlas, path) => atlas.unmapped.find((one) => one.path === path)
 
@@ -34,16 +48,21 @@ export class Code {
   async open({ path, line = 0, side }) {
     const { studio } = this
     const { compare, atlas } = studio
-    const file = atlas.files.get(path) ?? [...atlas.files.values()].find((one) => one.before?.path === path)
-    // Of one that came or went all lines are news: it is shown as it is.
-    const apart = file || !compare ? null : unmappedAt(atlas, path)
-    const changed = !!compare && (apart ? apart.was === 'changed' : !!file?.before && !!file.after && atlas.get(file.after.path)?.was === 'changed')
+    const { file, changed } = this.placed(path)
     const view = !compare ? 'after' : changed ? 'diff' : file && !file.after ? 'before' : file && !file.before ? 'after' : (side ?? 'after')
     this.at = { path, line, side: side ?? 'after', view, changed, text: null, of: compare }
     studio.now()
     // It lies over the foot of the map: what one looks at goes up.
     studio.sight(studio.subject.length ? studio.subject : [atlas.at(file?.after?.path ?? path)].filter(Boolean))
     await this.read()
+  }
+  // placed is what the map knows of a file: { file, changed }.
+  placed(path) {
+    const { compare, atlas } = this.studio
+    const file = atlas.files.get(path) ?? [...atlas.files.values()].find((one) => one.before?.path === path)
+    // Of one that came or went all lines are news: it is shown as it is.
+    const apart = file || !compare ? null : unmappedAt(atlas, path)
+    return { file, changed: !!compare && (apart ? apart.was === 'changed' : !!file?.before && !!file.after && atlas.get(file.after.path)?.was === 'changed') }
   }
   close() {
     this.at = null
@@ -57,36 +76,49 @@ export class Code {
     await this.read()
   }
 
-  async read() {
+  // shown is what there is to read: the map shows other states once the project was read again.
+  get shown() {
+    const { compare, state } = this.studio
+    return [compare?.before, compare?.after ?? state]
+  }
+  // read gets the lines. Where there were some already, anew, those stay until then, and so does the place one is at.
+  async read({ anew = false } = {}) {
     const { studio, at } = this
     const { compare, desk, atlas } = studio
+    const mine = (at.reading = {})
+    at.shown = this.shown
+    const { file, changed } = this.placed(at.path)
+    const got = { changed, view: anew && at.view === 'diff' && !changed ? 'after' : at.view, text: null, problem: null, same: null }
     try {
-      const file = atlas.files.get(at.path) ?? [...atlas.files.values()].find((one) => one.before?.path === at.path)
-      if (at.view === 'diff') {
+      if (got.view === 'diff') {
         const [now, then] = file ? [file.after.path, file.before.path] : [at.path, unmappedAt(atlas, at.path)?.from ?? at.path]
         const text = await desk.git.diff(compare.one, compare.now ? null : compare.two, now, then)
         const pieces = piecesOf(at.path, text)
-        if (/^Binary files .* differ$/m.test(text)) at.problem = 'It changed, but there is no text in it to show.'
-        else if (!pieces.length) at.same = now === then ? 'Only its permissions changed.' : `It was ${then}.`
+        if (/^Binary files .* differ$/m.test(text)) got.problem = 'It changed, but there is no text in it to show.'
+        else if (!pieces.length) got.same = now === then ? 'Only its permissions changed.' : `It was ${then}.`
         // The line one came for may stand where nothing changed.
-        else if (at.line && !holds(pieces, at.line, at.side)) {
+        else if (!anew && at.line && !holds(pieces, at.line, at.side)) {
+          if (this.at !== at || at.reading !== mine) return undefined
           at.view = at.side === 'before' ? 'before' : 'after'
-          if (this.at === at) return this.read()
-        } else Object.assign(at, { text, pieces })
+          return this.read()
+        } else Object.assign(got, { text, pieces })
       } else {
-        const state = at.view === 'before' ? compare.before : (compare?.after ?? studio.state)
-        const path = at.view === 'before' ? (file?.before?.path ?? unmappedAt(atlas, at.path)?.from ?? at.path) : (file?.after?.path ?? at.path)
+        const state = got.view === 'before' ? compare.before : (compare?.after ?? studio.state)
+        const path = got.view === 'before' ? (file?.before?.path ?? unmappedAt(atlas, at.path)?.from ?? at.path) : (file?.after?.path ?? at.path)
         const blob = state.all.get(path)?.blob
-        at.text = blob ? await desk.git.blob(blob) : ((await desk.git.now([path])).get(path) ?? null)
-        if (at.text === null) at.problem = 'This file is not in that version, or is too large to show.'
-        else if (at.text.includes('\0')) [at.text, at.problem] = [null, 'There is no text in this file to show.']
+        got.text = blob ? await desk.git.blob(blob) : ((await desk.git.now([path])).get(path) ?? null)
+        if (got.text === null) got.problem = 'This file is not in that version, or is too large to show.'
+        else if (got.text.includes('\0')) [got.text, got.problem] = [null, 'There is no text in this file to show.']
       }
     } catch (error) {
-      at.problem = error.message
+      got.problem = error.message
     }
-    if (this.at !== at) return
+    if (this.at !== at || at.reading !== mine) return undefined
+    const line = anew && at.line && at.view === got.view && got.text !== null && at.text !== null ? lineNow(at, got) : at.line
+    Object.assign(at, got, { line })
     studio.draw()
-    requestAnimationFrame(() => this.el.querySelector('[data-here]')?.scrollIntoView({ block: 'center' }))
+    if (!anew) requestAnimationFrame(() => this.el.querySelector('[data-here]')?.scrollIntoView({ block: 'center' }))
+    return undefined
   }
 
   draw() {
@@ -94,6 +126,7 @@ export class Code {
     // It was opened to show something of what the map showed then.
     if (this.at && this.at.of !== studio.compare) this.at = null
     const { at } = this
+    if (at?.shown && this.shown.some((state, i) => state !== at.shown[i])) studio.attempt(() => this.read({ anew: at.text !== null || !!at.problem || !!at.same }))
     this.el.hidden = !at
     if (!at) return render(nothing, this.el)
     const { compare } = studio

@@ -82,7 +82,7 @@ export class Flows {
   }
   row(flow, { icon, said }) {
     const { studio } = this
-    return html`<li><button type="button" class="row" @click=${() => studio.pickStep(flow.id, -1)} @pointerenter=${() => studio.hint(flow)} @pointerleave=${() => studio.hint(null)}><span class="top"><fd-icon name=${icon} size="14"></fd-icon><b class=${faceOf(flow.door?.kind)} title=${flow.title}>${flow.door ? broken(flow.title) : flow.title}</b><small>${plural(flow.steps?.length ?? 0, 'step')}</small></span>${said ? html`<span class="said">${said}</span>` : nothing}</button></li>`
+    return html`<li><button type="button" class="row" @click=${() => (flow.found ? studio.attempt(() => studio.openFound(flow)) : studio.pickStep(flow.id, -1))} @pointerenter=${() => studio.hint(flow)} @pointerleave=${() => studio.hint(null)}><span class="top"><fd-icon name=${icon} size="14"></fd-icon><b class=${faceOf(flow.door?.kind)} title=${flow.title}>${flow.door ? broken(flow.title) : flow.title}</b><small>${plural(flow.steps?.length ?? 0, 'step')}</small></span>${said ? html`<span class="said">${said}</span>` : nothing}</button></li>`
   }
 
   // fromCode are the ways the code tells of. They are worked out while somebody looks at the list, a few at a time.
@@ -94,14 +94,16 @@ export class Flows {
     const here = () => studio.view.tab === 'flows' && studio.ways === found && !studio.step
     const how = { on: here, news: () => studio.draw() }
     if (found.short) studio.attempt(() => found.fill(atlas, how).then(() => studio.draw()))
+    const { older } = studio
+    const shown = older?.shown.length && (found.short || found.busy) ? older.shown : found.shown
     return html`<h3>Found in the code</h3>
-      <ul class="rows">${found.shown.map((flow) => this.row(flow, { icon: DOOR_ICONS[flow.door.kind], said: passesWords(atlas, flow) }))}</ul>
+      <ul class="rows">${shown.map((flow) => this.row(flow, { icon: DOOR_ICONS[flow.door.kind], said: passesWords(atlas, flow) }))}</ul>
       ${found.busy
-        ? html`<p class="fd-caption looking" role="status"><fd-icon class="turning" name="loader" size="13"></fd-icon>Following the code</p>`
+        ? shown !== found.shown ? nothing : html`<p class="fd-caption looking" role="status"><fd-icon class="turning" name="loader" size="13"></fd-icon>Following the code</p>`
         : found.ended
           ? found.shown.length ? nothing : html`<p class="fd-caption">None of the ${plural(doors.length, 'address', 'addresses')}, pages and commands leads far. Pick any function on the map and press Follow it.</p>`
-          : html`<button type="button" class="more" @click=${() => studio.attempt(() => { const more = found.more(atlas, how); studio.draw(); return more.then(() => studio.draw()) })}>More</button>`}
-      ${found.shown.length ? html`<p class="fd-caption">${number(doors.length)} ${doors.length === 1 ? 'place' : 'places'} where something comes in. The search finds each of them.</p>` : nothing}`
+          : html`<button type="button" class="more" @click=${() => studio.attempt(() => { studio.older = null; const more = found.more(atlas, how); studio.draw(); return more.then(() => studio.draw()) })}>More</button>`}
+      ${shown.length ? html`<p class="fd-caption">${number(doors.length)} ${doors.length === 1 ? 'place' : 'places'} where something comes in. The search finds each of them.</p>` : nothing}`
   }
 
   hits() {
