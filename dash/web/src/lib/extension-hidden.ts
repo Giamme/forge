@@ -4,6 +4,8 @@
 // no palette entry, no sidebar row, no workspace and no place in a panel; the rest of its extension runs as
 // before (an app without its tile keeps its page). Kept in the app's settings
 // under HIDDEN_KEY.
+import { own } from './own'
+
 export const HIDDEN_KEY = 'extensions.hidden'
 
 export type HiddenPieces = Record<string, string[]>
@@ -30,12 +32,12 @@ export function setHidden(next: HiddenPieces): boolean {
 
 // isHidden says whether the user hid an extension's piece.
 export function isHidden(extension: string, name: string, from: HiddenPieces = hidden): boolean {
-  return from[extension]?.includes(name) ?? false
+  return own(from, extension)?.includes(name) ?? false
 }
 
 // withPiece is the settings' value with a piece hidden or shown again.
 export function withPiece(from: HiddenPieces, extension: string, name: string, shown: boolean): HiddenPieces {
-  const rest = (from[extension] ?? []).filter((p) => p !== name)
+  const rest = (own(from, extension) ?? []).filter((p) => p !== name)
   const mine = shown ? rest : [...rest, name]
   const next = { ...from }
   if (mine.length) next[extension] = mine

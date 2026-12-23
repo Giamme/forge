@@ -3,10 +3,12 @@ package extensions
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Giamme/forge/dash/internal/notify"
@@ -156,6 +158,91 @@ func TestTheStoreKeepsValuesPerExtensionAndProject(t *testing.T) {
 		if _, err := l.call(e.Key, "store.get", bad); err == nil || err.Kind != KindInvalid {
 			t.Errorf("%s: %v", bad, err)
 		}
+	}
+}
+
+// Two pages of an extension that read a value, change it and write it back at the same moment: the one that comes second
+// is refused and reads it again, so neither loses what the other wrote.
+func TestAStoredValueIsWrittenOnlyOverTheVersionItWasMadeFor(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("plain", plain, "index.html")
+	call := func(method, params string) (map[string]any, *CallError) {
+		answer, err := l.call(e.Key, method, params)
+		data, _ := json.Marshal(answer.Result)
+		var out map[string]any
+		_ = json.Unmarshal(data, &out)
+		return out, err
+	}
+	version := func(params string) string {
+		t.Helper()
+		got, err := call("store.get", params)
+		said, ok := got["version"].(string)
+		if err != nil || !ok {
+			t.Fatalf("store.get %s: %v %v", params, got, err)
+		}
+		return said
+	}
+	if v := version(`{"key": "list"}`); v != "" {
+		t.Errorf("what is not there has the version %q", v)
+	}
+	// Spaces and letters that JSON writes in other ways are the same value once it is read.
+	first, err := call("store.set", `{"key": "list", "value": [ 1,  "<b> & é" ], "version": ""}`)
+	if err != nil || first["version"] == "" || first["version"] != version(`{"key": "list"}`) {
+		t.Fatalf("the first: %v %v", first, err)
+	}
+	if _, err := call("store.set", `{"key": "list", "value": [], "version": ""}`); err == nil || err.Kind != KindChanged {
+		t.Errorf("made for nothing being there: %v", err)
+	}
+	second, err := call("store.set", `{"key": "list", "value": [1, 2], "version": "`+first["version"].(string)+`"}`)
+	if err != nil || second["version"] == first["version"] {
+		t.Fatalf("the second: %v %v", second, err)
+	}
+	if _, err := call("store.set", `{"key": "list", "value": [1, 3], "version": "`+first["version"].(string)+`"}`); err == nil || err.Kind != KindChanged {
+		t.Errorf("made for the first: %v", err)
+	}
+	if got, _ := call("store.get", `{"key": "list"}`); fmt.Sprint(got["value"]) != "[1 2]" {
+		t.Errorf("what is left: %v", got)
+	}
+	// It is no fault of the extension's: its list of problems says nothing of it.
+	if got := l.one(e.Key, "").Runtime; len(got) != 0 {
+		t.Errorf("runtime problems %+v", got)
+	}
+	// One that names no version writes over what is there, as ever.
+	if _, err := call("store.set", `{"key": "list", "value": 5}`); err != nil {
+		t.Error(err)
+	}
+
+	// Many at once: every one of them is on the list in the end.
+	var all sync.WaitGroup
+	for n := range 8 {
+		all.Go(func() {
+			for i := range 5 {
+				for {
+					got, err := l.call(e.Key, "store.get", `{"key": "many"}`)
+					if err != nil {
+						t.Error(err)
+						return
+					}
+					data, _ := json.Marshal(got.Result)
+					var now struct {
+						Value   []string `json:"value"`
+						Version string   `json:"version"`
+					}
+					_ = json.Unmarshal(data, &now)
+					next, _ := json.Marshal(map[string]any{"key": "many", "value": append(now.Value, fmt.Sprint(n, i)), "version": now.Version})
+					if _, err := l.call(e.Key, "store.set", string(next)); err == nil {
+						break
+					} else if err.Kind != KindChanged {
+						t.Error(err)
+						return
+					}
+				}
+			}
+		})
+	}
+	all.Wait()
+	if got, _ := call("store.get", `{"key": "many"}`); len(got["value"].([]any)) != 40 {
+		t.Errorf("%d of 40 are kept", len(got["value"].([]any)))
 	}
 }
 
@@ -331,6 +418,33 @@ func TestThePageReportsWhatItRefused(t *testing.T) {
 	got := l.one(e.Key, "").Runtime
 	if len(got) != 1 || got[0].Problem != "9 calls at once" || !strings.Contains(got[0].Fix, "8 calls") {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAProblemGoesWithTheFilesItWasFoundIn(t *testing.T) {
+	l := newLab(t, nil)
+	e := l.on("notes", `{
+  "forge_dash_extension": 1, "id": "notes", "name": "Notes",
+  "background": "background.html",
+  "panels": [{ "id": "main", "title": "Notes", "page": "index.html" }],
+  "tools": { "list": { "handler": "page", "title": "List", "description": "The notes" } }
+}`, "index.html", "background.html")
+	const said = "background.js:1: SyntaxError: Unexpected token '='"
+	l.m.Report(e.Key, "background.html", KindStopped, said)
+	if got := l.one(e.Key, "").Runtime; len(got) != 1 || got[0].String() != "background.html: "+said+" (mend it there: until then nothing of the page runs)" {
+		t.Fatalf("got %+v", got)
+	}
+	if tools := l.m.Tools(""); len(tools) != 1 || tools[0].Problem != said {
+		t.Fatalf("its tools: %+v", tools)
+	}
+	if err := os.WriteFile(filepath.Join(l.m.Folder(), "notes", "background.js"), []byte("const a = 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := l.one(e.Key, "").Runtime; len(got) != 0 {
+		t.Fatalf("it is still told of the files as they are now: %+v", got)
+	}
+	if tools := l.m.Tools(""); len(tools) != 1 || tools[0].Problem != "" {
+		t.Fatalf("its tools: %+v", tools)
 	}
 }
 

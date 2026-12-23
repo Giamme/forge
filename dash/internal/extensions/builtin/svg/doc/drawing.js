@@ -1,6 +1,6 @@
 // drawing.js: one version of a drawing: its text, its elements by key, and what a change makes of it. A key stays with
 // its element from one version to the next, also when the file was changed elsewhere; the file knows nothing of it.
-import { attr, isElement, parse, quoted, walk } from './xml.js'
+import { attr, isElement, namesIn, parse, quoted, spelled, walk } from './xml.js'
 
 let last = 0
 const fresh = () => `e${(++last).toString(36)}`
@@ -26,9 +26,13 @@ export class Drawing {
     return this.elements.get(key)
   }
 
-  // source is an element as the file writes it.
+  // source is an element as the file writes it, and elsewhere the same as another file can have it.
   source(node) {
     return this.text.slice(node.from, node.to)
+  }
+  elsewhere(node) {
+    this.names ??= namesIn(this.text.slice(0, this.root.from))
+    return spelled(this.source(node), this.names)
   }
 
   byId(id) {
@@ -276,11 +280,12 @@ export class Change {
     return this.remove(...all)
   }
 
-  // ungroup puts what an element holds in its place. What the element said of them is the caller's to give them first.
+  // ungroup puts what an element holds in its place, but for the words that say what it is. What it said of them is the
+  // caller's to give them first.
   ungroup(node) {
     const { drawing } = this
     const indent = indentOf(drawing, node)
-    const parts = node.kids.filter((kid) => isElement(kid) || kid.kind === 'comment').map((kid) => (isElement(kid) ? kid : drawing.text.slice(kid.from, kid.to)))
+    const parts = node.kids.filter((kid) => (isElement(kid) ? !/^(title|desc|metadata)$/.test(kid.name) : kid.kind === 'comment')).map((kid) => (isElement(kid) ? kid : drawing.text.slice(kid.from, kid.to)))
     const { text, carry } = lay(drawing, parts, indent)
     this.pieces.push({ from: node.from - indent.length, to: node.to, text, carry })
     return this
@@ -319,6 +324,7 @@ export class Change {
 // their keys, which outlive them all.
 export class Draft {
   constructor(drawing) {
+    this.base = drawing // as it was when the draft was begun
     this.drawing = drawing
   }
 

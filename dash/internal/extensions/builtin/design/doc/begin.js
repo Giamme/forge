@@ -1,13 +1,14 @@
 // begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
 // through here.
-import { at, Draft, FOLDER, slug, unique } from './board.js'
-import { addFrame } from './edit.js'
+import { inCss, leads } from './addresses.js'
+import { at, Draft, FOLDER, slug, stepsKey, unique } from './board.js'
+import { addFrame, within } from './edit.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
 const here = import.meta.url
 const starter = async (name) => (await fetch(new URL(`../starter/${name}`, here))).text()
 
-// freeName is a folder for a board of that name that no other has.
+// freeName is a folder for a board of that name that no other has. One that had it before left its steps behind.
 async function freeName(bridge, title) {
   let entries = []
   try {
@@ -15,19 +16,41 @@ async function freeName(bridge, title) {
   } catch (error) {
     if (error.kind !== 'unavailable') throw error
   }
-  return unique(slug(title) || 'board', (name) => entries.some((entry) => entry.path.toLowerCase() === name))
+  const name = unique(slug(title) || 'board', (one) => entries.some((entry) => entry.path.toLowerCase() === one))
+  await bridge.store.remove(stepsKey(name))
+  return name
+}
+
+const TOKENS = 'tokens.css'
+
+// looksOf is what a new board takes from another one to look like it: its tokens, and the files that they name, such as
+// those of its typefaces. read(path) answers the bytes of one.
+export async function looksOf(board, read) {
+  const from = board.tokensPath
+  const text = from && board.text(from)
+  if (!text) throw new Error(`${board.title} has no tokens to take`)
+  const named = new Set()
+  const lead = leads(from, TOKENS)
+  const tokens = inCss(text, (address) => {
+    named.add(within(from, address))
+    return lead(address)
+  })
+  const files = new Map()
+  for (const { path } of board.assets) if (named.has(path)) files.set(path, await read(path))
+  return { tokens, files }
 }
 
 // newBoard makes a board with a first frame, an empty one unless its HTML is given, and answers its name.
-// tokens is the text of the tokens it starts with, when they are not the starter's.
-export async function newBoard(bridge, { title, about = '', tokens, frame = { title: 'Home', width: 1280, height: 800 } }) {
+// tokens is the text of the tokens it starts with, when they are not the starter's, and files what they name.
+export async function newBoard(bridge, { title, about = '', tokens, files = new Map(), frame = { title: 'Home', width: 1280, height: 800 } }) {
   const name = await freeName(bridge, title)
   const draft = new Draft({ texts: new Map(), assets: [], pageOf: () => null })
-  const data = { forge_design_board: 1, name: title, about: about || undefined, tokens: 'tokens.css', frames: [] }
+  const data = { forge_design_board: 1, name: title, about: about || undefined, tokens: TOKENS, frames: [] }
   draft.write('board.json', `${JSON.stringify(data, null, 2)}\n`)
-  draft.write('tokens.css', tokens ?? (await starter('tokens.css')))
+  draft.write(TOKENS, tokens ?? (await starter('tokens.css')))
   draft.write('components.css', await starter('components.css'))
   if (frame) draft.set(null, { start: addFrame(draft, { x: 0, y: 0, ...frame }) })
+  for (const [path, data] of files) await bridge.files.put({ ...at(name, path), data })
   // board.json is what makes the folder a board: it comes last.
   for (const [path, text] of [...draft.texts].sort((a) => (a[0] === 'board.json' ? 1 : -1))) await bridge.files.write({ ...at(name, path), text })
   return name

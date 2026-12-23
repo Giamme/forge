@@ -5,16 +5,16 @@
 // It talks to the app over one MessagePort, sent with the hello when the page's kit asks for it
 // (forge-kit.js posts {forge: 'ready', nonce} to its parent until it is answered); a new page, after a
 // reload or a move to another window, asks with a new nonce and gets a new port, and the old one closes.
-// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request,
-// what came of its page (whole-page.ts) and that somebody pressed something in it (lib/sounds.ts), and only
-// from this frame. Calls on the port go to a BridgeHost (lib/bridge-host.ts): the broker decides what needs a
-// permission, the workbench's methods (extension-methods.ts) do the rest. Theme, settings, project and
-// selection changes go to the frame as events, and the frames of an extension reach each other through
-// extension-frames.ts.
+// Nothing secret goes in the hello, and nothing the frame sends on the window is read but that one request, what came of
+// its page (whole-page.ts), what is wrong with a page whose kit does not run ({forge: 'broken'}, the kit's watch.js), and
+// that somebody pressed something in it (lib/sounds.ts), and only from this frame. Calls on the port go to a BridgeHost
+// (lib/bridge-host.ts): the broker decides what needs a permission, the workbench's methods (extension-methods.ts) do
+// the rest. Theme, settings, project and selection changes go to the frame as events, and the frames of an extension
+// reach each other through extension-frames.ts.
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
 import type { AskFunction } from '@/lib/ask'
-import { helloFor, isPress, readyNonce } from '@/lib/bridge'
+import { brokenOf, helloFor, isPress, readyNonce, type Broken } from '@/lib/bridge'
 import { RUN_EVENTS, type ErrorKind } from '@/lib/bridge-api'
 import { BridgeHost } from '@/lib/bridge-host'
 import { frameTheme, watchTheme } from '@/lib/bridge-theme'
@@ -27,7 +27,7 @@ import { usePrefsStore } from '@/lib/prefs'
 import { sameFolder, usePickedProject, useProjects } from '@/lib/projects'
 import { hearPresses, pressedInFrame } from '@/lib/sounds'
 import { useCommands } from './context'
-import { joined, tellFrames } from './extension-frames'
+import { didNotStart, joined, tellFrames } from './extension-frames'
 import { frameMethods, helloParams, type FrameEnv, type FramePiece, type FrameProject } from './extension-methods'
 import { PAGE_HERE } from './frame-tab'
 import { extensionPanelId } from './registry'
@@ -38,11 +38,11 @@ import { WholePage, type PageLoss } from './whole-page'
 const RUN_EVENTS_TOPIC = 'run-events'
 
 // The page's own refusals are reported once in a while, not at every call of a frame that loops. A
-// script error goes each time: each is its own, and a page tells ten at most (BridgeHost).
+// script error goes each time: each is its own, and a page tells ten at most (BridgeHost, useHello).
 const reported = new Map<string, number>()
 
-function report(key: string, method: string, kind: ErrorKind | 'script', problem: string) {
-  if (kind !== 'script') {
+function report(key: string, method: string, kind: ErrorKind | 'script' | 'stopped', problem: string) {
+  if (kind !== 'script' && kind !== 'stopped') {
     const at = `${key} ${method} ${kind}`
     const now = Date.now()
     if ((reported.get(at) ?? 0) > now - 5000) return
@@ -53,6 +53,11 @@ function report(key: string, method: string, kind: ErrorKind | 'script', problem
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ key, method, kind, problem }),
   }).catch(() => {})
+}
+
+// reportStopped reports what kept the page at an address from starting, under the name the manifest has for the page.
+export function reportStopped(key: string, src: string, problem: string) {
+  report(key, src.replace(/^\/ext\/[^/]+\/[^/]+\//, '').replace(/[?#].*$/, ''), 'stopped', problem)
 }
 
 // useFrameProject is the project a page is about: the one with the root folder at, else the picked one, as
@@ -134,9 +139,12 @@ function useHello(
   env: FrameEnv,
   latest: RefObject<Latest>,
   where: string,
+  src: string,
   whole: WholePage,
+  broke: (stopped: Stopped | null) => void,
 ) {
   const listening = useRef(new Map<Window, (event: MessageEvent) => void>())
+  const broken = useRef<number[]>([]) // when the page last told of errors without its kit
 
   // disconnect closes the page's end: what it said of its panel goes with it.
   const disconnect = useCallback(() => {
@@ -151,6 +159,20 @@ function useHello(
     const element = frameNow()
     const view = element?.ownerDocument.defaultView
     if (!element || !view || listening.current.has(view)) return
+    // wrong takes what a page tells of itself on the window. One that did not start has no use for the port of the page
+    // before it; one that is empty goes on, and only a panel's place says so: nobody sees a background page, and a piece
+    // may have nothing to show.
+    const wrong = ({ text, stopped, empty }: Broken) => {
+      if (empty !== undefined) return void (env.api && broke(empty ? { why: text } : null))
+      const now = Date.now()
+      broken.current = broken.current.filter((at) => at > now - 10_000)
+      if (broken.current.push(now) > 10) return
+      if (!stopped) return report(key, 'script', 'script', text)
+      reportStopped(key, src, text)
+      whole.stop() // what is wrong with it is known: loaded again it is no better
+      disconnect()
+      broke({ why: text })
+    }
     const receive = (event: MessageEvent) => {
       const target = element.contentWindow
       if (!target || event.source !== target) return
@@ -159,9 +181,12 @@ function useHello(
         return pressedInFrame()
       }
       whole.heard(event.data)
+      const problem = brokenOf(event.data)
+      if (problem) return wrong(problem)
       const nonce = readyNonce(event.data)
       if (!nonce || connectionRef.current?.nonce === nonce) return
       disconnect()
+      broke(null)
       const channel = new MessageChannel()
       const folders = new WatchedFolders(env)
       if (env.extension()?.manifest?.capabilities?.includes('sound')) hearPresses()
@@ -192,7 +217,7 @@ function useHello(
     }
     view.addEventListener('message', receive)
     listening.current.set(view, receive)
-  }, [frameNow, connectionRef, disconnect, key, env, latest, whole])
+  }, [frameNow, connectionRef, disconnect, key, env, latest, src, whole, broke])
 
   useEffect(() => {
     const views = listening.current
@@ -254,16 +279,35 @@ function useFrameEvents(connection: RefObject<Connection | null>, entry: Extensi
   }, [hash, reload])
 }
 
-// useWholePage has a frame that lost its page, or a file of it, load it again. lost is what cannot be had, when the page
-// is nothing without it: the page itself, or a script of one whose kit never said a word.
-function useWholePage(src: string, reload: () => void, frameNow: () => HTMLIFrameElement | null, connection: RefObject<Connection | null>, key: string) {
-  const [lost, setLost] = useState<PageLoss | null>(null)
+// Stopped is why a page is not there: what kept it from starting, or, with loss, what of it did not come.
+export interface Stopped {
+  why: string
+  loss?: PageLoss
+}
+
+const lostWords = ({ file, gone }: PageLoss) => {
+  if (!file) return gone ? 'the extension no longer has this page' : 'its page did not come'
+  return gone ? `${file} is not in its folder, and a page of it asks for it` : `${file} did not come, or a script that it imports`
+}
+
+// useWholePage has a frame that lost its page, or a file of it, load it again. What cannot be had stops the page when it
+// is nothing without it: the page itself, or a script of one whose kit never said a word. The kit's watch.js knows more of
+// a script that is not there, so what it said of the page stands.
+function useWholePage(
+  src: string,
+  reload: () => void,
+  frameNow: () => HTMLIFrameElement | null,
+  connection: RefObject<Connection | null>,
+  key: string,
+  stoppedNow: () => Stopped | null,
+  broke: (stopped: Stopped | null) => void,
+) {
   const whole = useMemo(
     () =>
       new WholePage({
         page: src,
         load: () => {
-          setLost(null)
+          broke(null)
           frameNow()?.removeAttribute('data-dressed')
           reload()
         },
@@ -272,22 +316,24 @@ function useWholePage(src: string, reload: () => void, frameNow: () => HTMLIFram
           if (element) window.setTimeout(dress, 2 * QUIET, element)
         },
         lost: (loss) => {
-          const { file, gone, sheet } = loss
-          if (file) report(key, 'script', 'script', gone ? `${file} is not in its folder, and a page of it asks for it` : `${file} did not come, or a script that it imports`)
-          if (!connection.current && !sheet) setLost(loss)
+          const stopped = stoppedNow()
+          if (stopped && !stopped.loss) return
+          const why = lostWords(loss)
+          if (loss.file) report(key, 'script', 'script', why)
+          if (!connection.current && !loss.sheet) broke({ why, loss })
         },
       }),
-    [src, reload, frameNow, connection, key],
+    [src, reload, frameNow, connection, key, stoppedNow, broke],
   )
   useEffect(() => () => whole.stop(), [whole])
   const back = useSocketState() === 'open'
   const comeBack = useEffectEvent(() => {
-    if (lost) whole.again()
+    if (stoppedNow()?.loss) whole.again()
   })
   useEffect(() => {
     if (back) comeBack()
   }, [back])
-  return { whole, lost }
+  return whole
 }
 
 // useFrameElement is the frame's element, a getter for it, and reload, which loads its page again.
@@ -394,7 +440,8 @@ export interface FrameSpec {
   where?: string // changes when the frame goes to another window
 }
 
-// useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load.
+// useFrameBridge serves the page of a frame: put frame on the iframe, and listen on its load. stopped is why its page
+// did not start, when it did not, and again loads it once more.
 export function useFrameBridge({ extension, key, id, panel, src, api, params, piece, face, ask, project: at, where = '' }: FrameSpec) {
   const { frame, frameNow, reload } = useFrameElement(src)
   const connection = useRef<Connection | null>(null)
@@ -404,6 +451,18 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
   const prefs = usePrefsStore()
   const [project, there, projectAt, lookAgain] = useFrameProject(at)
   const { latest, onProject } = useLatest(extension, project, there)
+  const [stopped, setStopped] = useState<Stopped | null>(null)
+  const why = useRef<Stopped | null>(null) // the same, as it is told
+  const stoppedNow = useCallback(() => why.current, [])
+  const broke = useCallback(
+    (now: Stopped | null) => {
+      why.current = now
+      setStopped(now)
+      didNotStart(key, panel, now?.why ?? null)
+    },
+    [key, panel],
+  )
+  useEffect(() => () => didNotStart(key, panel, null), [key, panel])
   const env = useMemo<FrameEnv>(
     () => ({
       key,
@@ -430,11 +489,12 @@ export function useFrameBridge({ extension, key, id, panel, src, api, params, pi
     }),
     [key, id, panel, face, data, socket, store, prefs, api, params, piece, latest, projectAt, lookAgain, onProject, frameNow, ask],
   )
-  const { whole, lost } = useWholePage(src, reload, frameNow, connection, key)
-  const listen = useHello(frameNow, connection, key, env, latest, where, whole)
-  useFrameEvents(connection, extension, reload)
+  const whole = useWholePage(src, reload, frameNow, connection, key, stoppedNow, broke)
+  const again = useCallback(() => whole.again(), [whole])
+  const listen = useHello(frameNow, connection, key, env, latest, where, src, whole, broke)
+  useFrameEvents(connection, extension, again)
   useRunEvents(connection, latest)
   useFileEvents(connection, latest)
   useActEvents(connection, latest)
-  return { frame, connection, listen, lost, again: () => whole.again() }
+  return { frame, connection, listen, stopped, again }
 }

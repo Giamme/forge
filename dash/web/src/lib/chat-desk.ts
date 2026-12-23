@@ -147,14 +147,20 @@ export interface Outgoing {
 // chat, or null.
 export async function sendFrom(place: string, { text, items = [], to, model, project, extension }: Outgoing): Promise<Chat | null> {
   const { pictures, attached } = deskAt(place)
-  const all = within([...items, ...attached].slice(0, MAX_ITEMS), MAX_CONTEXT)
+  const about = [...items, ...attached].slice(0, MAX_ITEMS)
+  const looks = about.flatMap((item) => (item.image ? [{ item, image: item.image }] : [])).slice(0, MAX_PICTURES - pictures.length)
+  // Each says first which of the pictures shows it, by the name that forge gives them.
+  const told = about.map((item) => {
+    const n = looks.findIndex((look) => look.item === item)
+    return n < 0 ? item : { ...item, text: [`picture-${pictures.length + n + 1} shows it.`, item.text].filter(Boolean).join('\n') }
+  })
+  const all = within(told, MAX_CONTEXT)
   const context = all.map((i) => ({ title: i.title, ...(i.text ? { text: i.text } : {}), ...(i.icon ? { icon: i.icon } : {}) }))
   changeDesk(place, { text: '', attached: [], pictures: [], sending: { text, context, pictures: pictures.map((p) => p.url) } })
   const sent = await actIn(
     place,
     async () => {
-      const looks = all.flatMap((i) => (i.image ? [{ image: i.image, title: i.title }] : [])).slice(0, MAX_PICTURES - pictures.length)
-      const images = [...pictures, ...(await Promise.all(looks.map((l) => pictureFrom(l.image, l.title))))].map((p) => ({ data: bytesOf(p.url) }))
+      const images = [...pictures, ...(await Promise.all(looks.map(({ item, image }) => pictureFrom(image, item.title))))].map((p) => ({ data: bytesOf(p.url) }))
       const more = { ...(context.length ? { context } : {}), ...(images.length ? { pictures: images } : {}), ...(extension ? { extension } : {}) }
       if (!to) return chatApi.create(project, model, text, more)
       return chatApi.say(to.key, text, model === to.model ? undefined : model, extension ? { ...more, repo: project } : more)

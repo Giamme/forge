@@ -67,6 +67,8 @@ type ToolInfo struct {
 	Page     bool `json:"page,omitempty"`
 	Document bool `json:"document,omitempty"`
 	Seconds  int  `json:"seconds,omitempty"`
+	// Problem is what kept that page from starting, when something did: the tool does not answer.
+	Problem string `json:"problem,omitempty"`
 }
 
 // toolProblems are the check's findings about tools.
@@ -305,8 +307,18 @@ func pageToolInfo(e Extension, name string, t Tool) ToolInfo {
 	return ToolInfo{
 		Name: e.ID + ToolSeparator + name, Extension: e.ID, ExtensionName: e.Name, Key: e.Key, Tool: name,
 		Title: title, Description: description, Changes: t.Changes == ChangesDocument, Input: input,
-		Page: true, Document: t.Changes == ChangesDocument, Seconds: seconds,
+		Page: true, Document: t.Changes == ChangesDocument, Seconds: seconds, Problem: e.stopped(),
 	}
+}
+
+// stopped is what kept the extension's background page from starting, "" when nothing did.
+func (e Extension) stopped() string {
+	for _, p := range e.Runtime {
+		if e.Manifest != nil && p.Method != "" && p.Method == e.Manifest.Background {
+			return p.Problem
+		}
+	}
+	return ""
 }
 
 // FindTool is the tool name among those on for project; ok is false when none has it.

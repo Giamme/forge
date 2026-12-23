@@ -6,7 +6,6 @@
   --pick-ink: color-mix(in srgb, var(--pick) 60%, var(--fd-ink-strong));
   --measure: var(--fd-chart-5);
   --theirs: var(--fd-chart-2);
-  --made: var(--fd-chart-4);
 }
 
 #middle {
@@ -255,6 +254,19 @@
   left: -5px;
   cursor: nwse-resize;
 }
+/* A thing a few pixels high or wide has them around it, so that a press on the thing means the thing. */
+.handles[data-low] > :is([data-side="n"], [data-side="ne"], [data-side="nw"]) {
+  top: -9px;
+}
+.handles[data-low] > :is([data-side="s"], [data-side="se"], [data-side="sw"]) {
+  bottom: -9px;
+}
+.handles[data-narrow] > :is([data-side="e"], [data-side="ne"], [data-side="se"]) {
+  right: -9px;
+}
+.handles[data-narrow] > :is([data-side="w"], [data-side="nw"], [data-side="sw"]) {
+  left: -9px;
+}
 .link-from {
   width: 14px;
   height: 14px;
@@ -442,6 +454,7 @@
 }
 .hint > p {
   max-width: 240px;
+  overflow-wrap: anywhere;
   margin: 0;
   padding: var(--fd-space-3);
   border-radius: var(--fd-radius-panel);
@@ -530,10 +543,6 @@ kbd {
 .find {
   flex: none;
   padding: var(--fd-space-2);
-}
-.fd-row[data-tone="made"],
-.fd-row[data-tone="made"] > svg {
-  color: var(--made);
 }
 .fd-section > * + .fd-props,
 .fd-section > * + .sides,
@@ -934,6 +943,10 @@ design-view {
   display: block;
   width: 100%;
   height: 52px;
+  padding: 5px;
+  /* A grey on which dark ink shows as well as light ink does, in both themes. */
+  background: color-mix(in oklab, Canvas 74%, CanvasText);
+  color-scheme: light;
   object-fit: contain;
 }
 .fd-card > .fd-caption {
@@ -1055,9 +1068,6 @@ design-view {
   background: var(--fd-module-2);
   color: var(--fd-ink-2);
   font: 12px / 1.3 var(--fd-font-sans);
-}
-.made > fd-icon {
-  color: var(--made);
 }
 .made > span {
   flex: 1;
@@ -1619,7 +1629,7 @@ dialog h2 {
   border-color: var(--fd-ink-strong);
 }
 .sizes > label:has(:focus-visible) {
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 1px;
 }
 .help[open] {

@@ -13,6 +13,7 @@ export const STATES: Record<ExtensionState, { lamp: LampState; word: string }> =
   consent: { lamp: 'hollow-red', word: 'waits for your OK' },
   changed: { lamp: 'hollow-red', word: 'asks for something new' },
   problems: { lamp: 'red', word: 'has problems' },
+  replaced: { lamp: 'off', word: 'stands back' },
 }
 
 export const SOURCES: { source: ExtensionSource; title: string }[] = [
@@ -78,6 +79,13 @@ export function piecesOf(e: Extension): Piece[] {
     title: registry.layout(`x-${e.id}-${i + 1}`)?.name ?? path,
   }))
   return [...tile, ...panels, ...chats, ...inside, ...commands, ...workspaces]
+}
+
+// opensOn is the piece a press on Open shows of an extension that is no app of its own: its first panel that is
+// no tab of a project's or a run's page, and that is not hidden.
+export function opensOn(e: Extension): Piece | undefined {
+  if (e.state !== 'on' || e.manifest?.app) return undefined
+  return piecesOf(e).find((p) => p.opens && !p.slot.endsWith('.tabs') && registry.get(p.opens))
 }
 
 const count = (n: number, one: string, many = `${one}s`) => (n ? `${n} ${n === 1 ? one : many}` : '')

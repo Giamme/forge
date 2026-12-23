@@ -285,7 +285,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'panel.set': (params, call) => {
-      if (!env.ask) throw new BridgeError('unavailable', 'a background page has no panel')
+      if (!env.ask && !env.api) throw new BridgeError('unavailable', 'a background page has no panel')
       const part: Partial<PanelFace> = {}
       if ('title' in params) part.title = given(params, 'title') ? text(params, 'title', 120) : undefined
       if ('badge' in params) part.badge = given(params, 'badge') ? String(params.badge).slice(0, 8) : undefined
@@ -295,7 +295,7 @@ export function appMethods(env: FrameEnv): PageMethods {
     },
 
     'panel.actions': (params, call) => {
-      if (!env.ask) throw new BridgeError('unavailable', 'a background page has no panel')
+      if (!env.ask && !env.api) throw new BridgeError('unavailable', 'a background page has no panel')
       const keys = listOf(params, 'actions', MAX_KEYS).map(
         (a): HeaderKey => ({
           id: text(a, 'id', 64),

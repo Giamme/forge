@@ -4,7 +4,7 @@
 // the panel registry (workbench/registry.ts) while the extension is on, and out when it is not.
 import { useEffect, useSyncExternalStore } from 'react'
 import { api } from './api'
-import { syncContributions } from './extension-contributions'
+import { syncContributions, takeIn, takenAnew } from './extension-contributions'
 import { HIDDEN_KEY, isHidden, isHiddenPieces, piece, setHidden } from './extension-hidden'
 import { iconOf } from './extension-icons'
 import { piecesOf } from './extension-pieces'
@@ -15,7 +15,7 @@ import { usePickedProject, useProjects } from './projects'
 import { extensionPanelId, registry, type ExtensionApp, type ExtensionPanelDef } from '@/workbench/registry'
 import { ROLE_OF_HOME, type Home, type Role, type Scope } from '@/workbench/panels'
 
-export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems'
+export type ExtensionState = 'on' | 'off' | 'consent' | 'changed' | 'problems' | 'replaced' // replaced: a copy of it is being written, and runs in its place
 export type ExtensionSource = 'dev' | 'built-in' | 'user' | 'project'
 
 // A Problem is one thing wrong with an extension, as `forge dash ext check --json` gives it.
@@ -246,6 +246,7 @@ export interface Extension {
   dir?: string
   project?: string
   state: ExtensionState
+  replaced_by?: string // the key of the copy being written that runs in its place
   hash: string
   files_changed?: boolean
   draft?: boolean // started in the app (New extension): Remove deletes its folder
@@ -298,6 +299,7 @@ export interface IndexEntry {
   local?: IndexProgram[]
   installed?: string // the key of the installed extension with this id
   current?: boolean // that one is the index's, at the commit the index pins now
+  elsewhere?: boolean // that one did not come from the index
 }
 
 // A model an extension of the index runs on the user's computer: whose it is, and what the app fetches for it once the
@@ -478,10 +480,14 @@ export function syncPanels(list: readonly Extension[]) {
   synced = list
   const now = new Set<string>()
   for (const e of list) {
-    const panels = panelsOf(e)
+    const panels = takeIn(e, 'its panels', () => panelsOf(e), [])
     if (!panels.length || now.has(e.id)) continue
     now.add(e.id)
-    registry.setExtension(e.id, panels, appOf(e))
+    registry.setExtension(
+      e.id,
+      panels,
+      takeIn(e, 'its app', () => appOf(e), null),
+    )
   }
   for (const id of shown) if (!now.has(id)) registry.setExtension(id, [])
   shown.clear()
@@ -554,8 +560,9 @@ let whole = false
 // panels, commands, layouts.
 export function syncAll(list: readonly Extension[], complete: boolean) {
   whole = complete
+  takenAnew()
   syncPanels(list)
-  registry.setPieces(list.flatMap(piecesOf))
+  registry.setPieces(list.flatMap((e) => takeIn(e, 'its pieces', () => piecesOf(e), [])))
   syncContributions(list, complete)
 }
 

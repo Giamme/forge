@@ -243,7 +243,7 @@
     },
     {
       "tag": "fd-color",
-      "about": "A colour: a chip that opens a picker (shade, hue, opacity, the screen, the document's own colours) beside a field that takes any CSS colour.",
+      "about": "A colour: a chip that opens a picker (shade, hue, opacity, the screen, the document's own colours) beside a field that takes any CSS colour, or a token by its name.",
       "attributes": {
         "label": "its accessible name",
         "value": "a CSS colour, or var(--token)",
@@ -254,7 +254,7 @@
       "properties": {
         "value": "the colour, or null",
         "shows": "the colour a var(--token) stands for, by the function el.resolve",
-        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first",
+        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first; those with a token are listed with their names",
         "disabled": "true or false"
       },
       "events": {
@@ -387,8 +387,8 @@
     { "file": "snap.js", "about": "snap(box, others, reach): how far to move a box for it to line up with others, and the lines to show; spread(…): the same for even gaps; distances(box, other), union, inside, touch, middle." },
     { "file": "history.js", "about": "history(options): undo and redo with titles, one step after the other." },
     { "file": "css.js", "about": "parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector)." },
-    { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places." },
-    { "file": "steps.js", "about": "Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text) | create | remove | move), undo(touches(path)), redo(…). An undo takes back what the step did, not what others wrote since." },
+    { "file": "patch.js", "about": "diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change)." },
+    { "file": "steps.js", "about": "Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) | create | remove | move), undo(touches(path)), redo(…). With from, the text that was read, a write keeps what others wrote meanwhile. An undo takes back what the step did, not what others wrote since." },
     { "file": "background.js", "about": "Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear." },
     { "file": "sound.js", "about": "Players: the <audio> elements that a page's sounds play in, one after the other. Safari, and forge's own window on Linux, let a page be heard only through an element that was loaded at a press: new Players() as the page starts, element = players.take(), players.give(element) once the sound is over. For a background page, which nobody can press anything in, new AppPlayers(forge) with the same take and give: the app's own page plays them." },
     { "file": "desk.js", "about": "Desk: a project as an AI's live tools work on it: new Desk(async (call, project, before) => …) and desk.on(call, (mine) => …) take one call after the other for each project and keep what was read; inside(said, project) is a path as an AI says it, as one of the project." },
@@ -396,7 +396,7 @@
     { "file": "markdown.js", "about": "markdown(text, options): the elements <fd-markdown> shows; tasksIn(text) counts the boxes of its task lists, {all, done}; tick(text, line, on) ticks one." },
     { "file": "icons.js", "about": "ICONS: the drawings by name. controls.js exports icon(name, size), an <svg>." },
     { "file": "lucide.js", "about": "icons(): every icon of Lucide, about 2,200, for a page that puts icons in what it makes; findIcons(all, words); iconHtml(drawing)." },
-    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field." }
+    { "file": "controls.js", "about": "Beside the elements: sum(text) reads a number or a sum, rgba(colour) and hex([r, g, b, a]) read and write colours, chord(event) writes a key press as data-keys does ('Ctrl Shift G'), isTyping(element) says that keys pressed there are text, isWriting() that somebody is in the middle of typing in a field, undoes(event) that a key press is the page's undo or redo, in a field too while nobody types there; steady(event, work) runs what a key does, and when the key is held no faster than that gets done, so that an undo ends when the key is let go." }
   ],
   "attributes": {
     "data-tip": "on any element: its tooltip",

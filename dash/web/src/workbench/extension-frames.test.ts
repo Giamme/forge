@@ -75,6 +75,25 @@ it('ask the background page, in the page that runs it', async () => {
   await expect(one.askBackground('a', 'piece.state', {}, { project: '/p' })).rejects.toMatchObject({ kind: 'permission', message: 'not that' })
 })
 
+it('say at once that the background page did not start, in whichever page it was to run', async () => {
+  const [one, two] = [await open(1), await open(2)]
+  vi.useFakeTimers()
+  const [waits, asked] = [two.frameOf('a', two.BACKGROUND, 10_000), two.askBackground('a', 'piece.state', {}, { project: '/p' })]
+  const refused = expect(asked).rejects.toMatchObject({ kind: 'unavailable', message: 'its background page did not start: bg.js:3: a mistake' })
+  two.didNotStart('a', two.BACKGROUND, 'bg.js:3: a mistake')
+  await expect(waits).resolves.toBeNull()
+  await refused
+  await expect(two.frameOf('a', two.BACKGROUND, 10_000)).resolves.toBeNull()
+  await expect(one.askBackground('a', 'piece.state', {}, { project: '/p' })).rejects.toMatchObject({ message: 'its background page did not start: bg.js:3: a mistake' })
+  // Once it is loaded again, who asks waits for it as for any other.
+  const background = host()
+  background.ask.mockResolvedValue({ states: [] })
+  two.didNotStart('a', two.BACKGROUND, null)
+  const again = two.askBackground('a', 'piece.state', {}, { project: '/p' })
+  two.joined({ key: 'a', panel: two.BACKGROUND, host: background })
+  await expect(again).resolves.toEqual({ states: [] })
+})
+
 it('say so when no page runs it', async () => {
   const one = await open(1)
   vi.useFakeTimers()

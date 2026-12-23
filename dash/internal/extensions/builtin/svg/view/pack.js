@@ -2,11 +2,12 @@
 // that show them in the middle, and the files that makes, with the words that name them, at the right.
 import { html, live, nothing, repeat } from '../~kit/html.js'
 import { colorsOf, INK } from '../doc/colors.js'
+import { betterOn } from '../doc/inks.js'
 import { folderOf, nameOf } from '../doc/library.js'
 import { viewOf } from '../doc/measure.js'
 import { filesFor, foldersIn, goalOf, keyOf, notesOf, remember, remembered, TARGETS, wordsFor } from '../doc/pack.js'
 import { placesOf } from '../doc/places.js'
-import { shows, Source, squared } from '../doc/tile.js'
+import { Source, squared } from '../doc/tile.js'
 import { places } from './places.js'
 import { soon } from './soon.js'
 import { YOU } from './studio.js'
@@ -275,7 +276,7 @@ export class AppIcons {
   // seen is a part of it as large as it goes, and the ground that it shows on.
   seen(id) {
     const part = this.source.parts[id]
-    if (!SEEN.has(part)) SEEN.set(part, { text: squared(part).text, on: shows(part) })
+    if (!SEEN.has(part)) SEEN.set(part, { text: squared(part).text, on: betterOn(part) })
     const { text, on } = SEEN.get(part)
     return { text, scheme: on ?? this.studio.ground }
   }

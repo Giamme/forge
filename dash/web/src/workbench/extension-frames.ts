@@ -19,7 +19,9 @@ export interface OpenFrame {
 const NAME = 'frames' // what the windows say here goes by
 
 const frames = new Map<string, Set<OpenFrame>>()
-const waiting = new Map<string, Set<(frame: OpenFrame) => void>>()
+const waiting = new Map<string, Set<(frame: OpenFrame | null) => void>>()
+// The pages that did not start, by their place: why, and how to stop hearing the other windows, which may ask for one.
+const stopped = new Map<string, { why: string; leave: () => void }>()
 
 const place = (key: string, panel: string) => `${key}\n${panel}`
 
@@ -30,6 +32,7 @@ export function joined(frame: OpenFrame): () => void {
   frames.set(frame.key, mine)
   const leave = hearWindows(NAME, heard)
   const at = place(frame.key, frame.panel)
+  didNotStart(frame.key, frame.panel, null)
   for (const tell of [...(waiting.get(at) ?? [])]) tell(frame)
   // A background page that comes, or comes again after its files changed, has new things to say.
   if (frame.panel === BACKGROUND) tellApp(frame.key, 'pieces.changed', {})
@@ -38,6 +41,22 @@ export function joined(frame: OpenFrame): () => void {
     if (mine.size === 0) frames.delete(frame.key)
     leave()
   }
+}
+
+// didNotStart keeps why a page did not start, until it is loaded again (null): who waits for it hears that at once.
+export function didNotStart(key: string, panel: string, why: string | null) {
+  const at = place(key, panel)
+  stopped.get(at)?.leave()
+  stopped.delete(at)
+  if (why === null) return
+  stopped.set(at, { why, leave: hearWindows(NAME, heard) })
+  for (const tell of [...(waiting.get(at) ?? [])]) tell(null)
+}
+
+// backgroundError is why an extension's background page answers nothing: it did not start, or is not open.
+export function backgroundError(key: string): BridgeError {
+  const found = stopped.get(place(key, BACKGROUND))
+  return new BridgeError('unavailable', found ? `its background page did not start: ${found.why}` : 'its background page is not open')
 }
 
 // What the windows say to each other: an event for an extension's frames or for the app itself, a question
@@ -75,10 +94,13 @@ function heard(data: unknown) {
 // answerWindow answers another window's question, when this one runs the background page it is for.
 function answerWindow({ ask, key, method, params, project, timeout }: Asked) {
   const frame = openFrame(key, BACKGROUND)
-  if (!frame) return
   const reply = (answer: Omit<Answered, 'answer'>) => {
     if (tellWindows(NAME, { answer: ask, ...answer } satisfies Answered)) return
     tellWindows(NAME, { answer: ask, error: { kind: 'too_large', message: 'the answer is too large for another window' } } satisfies Answered)
+  }
+  if (!frame) {
+    if (stopped.has(place(key, BACKGROUND))) reply({ error: { kind: 'unavailable', message: backgroundError(key).message } })
+    return
   }
   frame.host.ask(method, params, { timeout, scope: { project } }).then(
     (result) => reply({ result }),
@@ -127,22 +149,21 @@ export function appHears(listener: Listener): () => void {
 const openFrame = (key: string, panel: string) => [...(frames.get(key) ?? [])].find((f) => f.panel === panel)
 
 // frameOf is the open frame of a panel (the first, when a page shows it more than once), waiting ms for
-// one whose page still loads; null when none came.
+// one whose page still loads; null when none came, or its page did not start.
 export function frameOf(key: string, panel: string, ms = 0): Promise<OpenFrame | null> {
   const found = openFrame(key, panel)
-  if (found || ms <= 0) return Promise.resolve(found ?? null)
   const at = place(key, panel)
+  if (found || ms <= 0 || stopped.has(at)) return Promise.resolve(found ?? null)
   return new Promise((resolve) => {
-    const mine = waiting.get(at) ?? new Set<(frame: OpenFrame) => void>()
+    const mine = waiting.get(at) ?? new Set<(frame: OpenFrame | null) => void>()
     const done = (frame: OpenFrame | null) => {
       clearTimeout(timer)
-      mine.delete(tell)
+      mine.delete(done)
       if (mine.size === 0) waiting.delete(at)
       resolve(frame)
     }
-    const tell = (frame: OpenFrame) => done(frame)
     const timer = setTimeout(() => done(null), ms)
-    mine.add(tell)
+    mine.add(done)
     waiting.set(at, mine)
   })
 }
@@ -165,7 +186,7 @@ export function askBackground(key: string, method: string, params: unknown, { pr
   const leave = hearWindows(NAME, heard)
   const id = crypto.randomUUID()
   return new Promise<unknown>((resolve, reject) => {
-    const nobody = setTimeout(() => reject(new BridgeError('unavailable', 'its background page is not open')), Math.max(LOADING, timeout))
+    const nobody = setTimeout(() => reject(backgroundError(key)), Math.max(LOADING, timeout))
     asking.set(id, ({ result, error }) => {
       clearTimeout(nobody)
       if (error) reject(new BridgeError(error.kind in ERRORS ? (error.kind as ErrorKind) : 'unavailable', error.message))
@@ -173,9 +194,10 @@ export function askBackground(key: string, method: string, params: unknown, { pr
     })
     tellWindows(NAME, { ask: id, key, method, params, project, timeout } satisfies Asked)
     void frameOf(key, BACKGROUND, LOADING).then((frame) => {
-      if (!frame || !asking.has(id)) return
+      if (!asking.has(id) || (!frame && !stopped.has(place(key, BACKGROUND)))) return
       clearTimeout(nobody)
-      here(frame).then(resolve, reject)
+      if (frame) here(frame).then(resolve, reject)
+      else reject(backgroundError(key))
     })
   }).finally(() => {
     asking.delete(id)

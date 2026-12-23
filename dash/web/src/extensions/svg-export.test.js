@@ -1,8 +1,10 @@
 // The SVG studio's ways out and in: a drawing as code, many as one file, a folder as a set.
 import { describe, expect, it } from 'vitest'
 import { Draft, Drawing } from '../../../internal/extensions/builtin/svg/doc/drawing.js'
+import * as edit from '../../../internal/extensions/builtin/svg/doc/edit.js'
 import { address, android, CODES, idOf, nameOf, own, sprite, svgIn } from '../../../internal/extensions/builtin/svg/doc/export.js'
-import { apart, family, said, traits } from '../../../internal/extensions/builtin/svg/doc/family.js'
+import { apart, differs, family, joined, said, traits } from '../../../internal/extensions/builtin/svg/doc/family.js'
+import { alone } from '../../../internal/extensions/builtin/svg/view/picture.js'
 
 const of = (inside, more = '') => new Drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"${more}>${inside}</svg>`)
 const code = (id, drawing, path = 'icons/arrow-left.svg') => CODES.find((one) => one.id === id).write(drawing, path)
@@ -56,6 +58,27 @@ export function ArrowLeft(props: SVGProps<SVGSVGElement>) {
     expect(text).toContain('android:fillColor="#FF0000"\n        android:fillAlpha="0.5"')
     expect(text).toContain('android:strokeColor="#000000"\n        android:strokeWidth="2"\n        android:strokeLineCap="round"')
     expect(left).toEqual(['words'])
+    expect(text).toMatch(/^<!-- Without its words: Android draws none in a vector -->\n<vector /)
+  })
+
+  it('is Android’s with its gradients, and with what is drawn again', () => {
+    const { text, left } = android(of('<defs><linearGradient id="g" x2="0" y2="1" spreadMethod="reflect"><stop stop-color="#f00"/><stop offset="50%" stop-color="#00f" stop-opacity=".5"/></linearGradient><radialGradient id="r"><stop stop-color="red"/><stop offset="1" stop-color="currentColor"/></radialGradient></defs><rect id="a" x="2" y="4" width="8" height="8" fill="url(#g)"/><use href="#a" x="10"/><circle cx="6" cy="18" r="4" fill="none" stroke="url(#r)"/>'))
+    expect(left).toEqual([])
+    expect(text).toContain('xmlns:aapt="http://schemas.android.com/aapt"')
+    expect(text).toContain(`        android:pathData="M2 4h8v8H2z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="2" android:startY="4" android:endX="2" android:endY="12" android:tileMode="mirror">
+                <item android:offset="0" android:color="#FFFF0000" />
+                <item android:offset="0.5" android:color="#800000FF" />
+            </gradient>
+        </aapt:attr>
+    </path>`)
+    // The copy stands in its own place, and its gradient there with it.
+    expect(text).toContain('android:pathData="M12 4h8v8h-8z"')
+    expect(text).toContain('android:startX="12" android:startY="4" android:endX="12" android:endY="12"')
+    expect(text).toMatch(/<aapt:attr name="android:strokeColor">\n +<gradient android:type="radial" android:centerX="6" android:centerY="18" android:gradientRadius="4">/)
+    expect(new Drawing(text.replace(/vector/g, 'svg')).problem).toBeNull()
+    expect(android(of('<path d="M2 2h9v9H2z" fill="url(#none)" clip-path="url(#c)" filter="blur(2px)"/>')).left).toEqual(['clip paths', 'filters', 'patterns'])
   })
 
   it('is one symbol of many, whose names keep apart', () => {
@@ -91,6 +114,38 @@ describe('a drawing in some text', () => {
   })
 })
 
+describe('a drawing that gives texts names of its own', () => {
+  // As Illustrator wrote them for years.
+  const OLD = `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.0//EN" "http://www.w3.org/TR/2001/REC-SVG-20010904/DTD/svg10.dtd" [
+\t<!ENTITY ns_svg "http://www.w3.org/2000/svg">
+\t<!ENTITY st0 'fill:#8A2432;font-family:"Inter";'>
+]>
+<svg xmlns="&ns_svg;" viewBox="0 0 24 24">
+  <path id="a" style="&st0;" d="M2 2h9v9H2z"/>
+  <text>Tea &amp; &#233;clair</text>
+</svg>
+`
+
+  it('has the texts themselves where it goes elsewhere', () => {
+    const drawing = new Drawing(OLD)
+    for (const text of [sprite([{ path: 'a.svg', drawing }]), code('svg', drawing), code('react', drawing), code('vue', drawing), svgIn(OLD)]) {
+      expect(text).not.toMatch(/&st0;|&ns_svg;|DOCTYPE/)
+      expect(text).toMatch(/8A2432/i)
+    }
+    expect(edit.copyOf(drawing, [drawing.byId('a')]).markup).toEqual(['<path id="a" style="fill:#8A2432;font-family:&quot;Inter&quot;;" d="M2 2h9v9H2z"/>'])
+    const read = new Drawing(svgIn(OLD))
+    expect(read.problem).toBeNull()
+    expect(read.text).toContain('<text>Tea &amp; &#233;clair</text>')
+  })
+
+  it('is a picture with them', () => {
+    expect(alone(OLD)).toMatch(/^<!DOCTYPE svg \[<!ENTITY ns_svg "[^"]+"><!ENTITY st0 '[^']+'>\]><svg color="#\w+" xmlns="&ns_svg;"/)
+    expect(new Drawing(alone(OLD)).problem).toBeNull()
+    expect(alone('<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"/>')).toMatch(/^<svg /)
+  })
+})
+
 describe('a folder as a set', () => {
   const line = (size, width, more = '') => new Drawing(`<svg viewBox="0 0 ${size} ${size}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round"${more}><path d="M${size / 8} ${size / 2}h${size / 2}"/></svg>`)
 
@@ -119,6 +174,22 @@ describe('a folder as a set', () => {
     }
     expect(mended('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="butt"><path d="M3 4h9"/><path d="M3 9h9"/><g stroke-width=".9"><path d="M3 14h9"/></g></svg>')).toBe('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 4h9"/><path d="M3 9h9"/><g stroke-width="1"><path d="M3 14h9"/></g></svg>')
     expect(mended('<svg viewBox="0 0 24 24"><style>.l { fill: none; stroke: currentColor; stroke-width: 1px }</style><path class="l" d="M3 4h9"/><path class="l" d="M3 9h9"/></svg>')).toBe('<svg viewBox="0 0 24 24" stroke-linecap="round"><style>.l { fill: none; stroke: currentColor; stroke-width: 2 }</style><path class="l" d="M3 4h9"/><path class="l" d="M3 9h9"/></svg>')
+  })
+
+  it('leaves a drawing of another shape alone, unless somebody asks for it', () => {
+    const set = family([line(24, 2), line(24, 2), line(24, 2), line(24, 2)].map(traits))
+    const logo = (width, height) => new Drawing(`<svg viewBox="0 0 ${width} ${height}"><path fill="#1f7a5c" d="M0 0h${width}v${height}H0z"/></svg>`)
+    for (const [width, height] of [[80, 24], [24, 80], [320, 96]]) expect(apart(traits(logo(width, height)), set)).toEqual([])
+    // Nor is one told of the lines of the others where all of them have sizes of their own.
+    const some = family([line(24, 2), line(32, 2), line(48, 2), line(96, 2)].map(traits))
+    expect(some.shared).toMatchObject({ lines: { value: '2' }, ends: { value: 'round' } })
+    expect(apart(traits(logo(40, 40)), some)).toEqual([])
+    // One that is a little wider is an icon that was cut too close.
+    expect(apart(traits(logo(24, 20)), set).map((one) => one.id)).toEqual(['set-size', 'set-lines', 'set-paint'])
+    expect(differs(traits(logo(80, 24)), set).map((one) => one.id)).toEqual(['set-size', 'set-lines', 'set-paint'])
+    const draft = new Draft(logo(80, 24))
+    joined(draft, set)
+    expect(traits(draft.drawing)).toMatchObject({ size: '24 × 24', paint: 'currentcolor' })
   })
 
   it('is none with too few, or with nothing in common', () => {

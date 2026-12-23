@@ -164,6 +164,35 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	if status := post("/app/extensions/update", `{"key": "user:hello", "check": true}`); status != 409 {
 		t.Fatalf("update one copied from a folder: %d", status)
 	}
+	// What the user named to install: neither a repository nor a folder, one that is there already, and a folder.
+	more := filepath.Join(t.TempDir(), "more")
+	_ = os.MkdirAll(more, 0o755)
+	_ = os.WriteFile(filepath.Join(more, extensions.ManifestName), []byte(`{"forge_dash_extension": 1, "id": "more", "name": "More"}`), 0o644)
+	from := func(what map[string]any) string {
+		body, _ := json.Marshal(what)
+		return string(body)
+	}
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{`{}`, 400}, {`{"id": "x", "from": "a/b"}`, 400}, {`{"from": "just words"}`, 400},
+		{from(map[string]any{"from": filepath.Join(more, "gone")}), 502},
+		{from(map[string]any{"from": more}), 200}, {from(map[string]any{"from": more}), 409}, {from(map[string]any{"from": more, "replace": true}), 200},
+	} {
+		if status := post("/app/extensions/install", c.body); status != c.want {
+			t.Errorf("install %s: %d, want %d", c.body, status, c.want)
+		}
+	}
+	if e, ok := manager.Find("user:more", ""); !ok || e.State != extensions.StateConsent {
+		t.Errorf("installed from a folder: %v %+v", ok, e)
+	}
+	_ = os.WriteFile(filepath.Join(more, extensions.ManifestName), []byte(`{"forge_dash_extension": 1, "id": "more"}`), 0o644)
+	refused := f.do(t, "POST", "/app/extensions/install", headers, from(map[string]any{"from": more, "replace": true}))
+	said, _ := io.ReadAll(refused.Body)
+	if refused.StatusCode != 422 || !strings.Contains(string(said), "it has a problem, so it cannot run: forge-extension.json /name: it is missing") {
+		t.Errorf("one with a problem: %d %s", refused.StatusCode, said)
+	}
 	if status := post("/app/extensions/dev", string(devBody)); status != 200 {
 		t.Fatalf("dev: %d", status)
 	}

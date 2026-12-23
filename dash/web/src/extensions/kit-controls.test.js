@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chord, isTyping } from '../../../internal/extensions/kit/controls.js'
+import { chord, isTyping, steady } from '../../../internal/extensions/kit/controls.js'
 
 let field
 let input
@@ -51,6 +51,28 @@ describe('a number field', () => {
     type('10vw')
     expect(field.value).toBe(24)
   })
+
+  it('has the same limits in any unit', () => {
+    number({ label: 'W', unit: 'px', units: '%', value: '320', min: '0' })
+    type('-50%')
+    expect(heard).toHaveBeenLastCalledWith('0%')
+  })
+
+  it('moves by whole steps under the pointer, though the page is scaled', () => {
+    number({ label: 'X', value: '10', min: '-100' })
+    const told = vi.fn()
+    field.addEventListener('input', ({ detail }) => told(detail.value))
+    const grip = field.querySelector('.fd-grip')
+    grip.setPointerCapture = () => {}
+    const at = (type, clientX, more) => grip.dispatchEvent(new MouseEvent(type, { clientX, button: 0, bubbles: true, ...more }))
+    at('pointerdown', 100)
+    at('pointermove', 102.7)
+    at('pointermove', 105.4)
+    at('pointermove', 106.3, { shiftKey: true })
+    at('pointerup', 106.3)
+    expect(told.mock.calls).toEqual([[13], [15], [20]])
+    expect(heard.mock.calls).toEqual([[20]])
+  })
 })
 
 describe('a control that cannot be used', () => {
@@ -78,6 +100,52 @@ describe('a colour field', () => {
     expect(chip.hasAttribute('data-mixed')).toBe(true)
     color.value = '#ff0000'
     expect([chip.hasAttribute('data-none'), chip.hasAttribute('data-mixed')]).toEqual([false, false])
+  })
+
+  const tokens = { '--accent': '#2e6b4f', '--ink': '#21201c' }
+  const colored = (names) => {
+    document.body.innerHTML = '<fd-color label="Fill" value="#ffffff"></fd-color>'
+    const color = document.querySelector('fd-color')
+    color.resolve = (value) => value.replace(/var\((--[\w-]+)\)/, (whole, name) => tokens[name] ?? whole)
+    color.swatches = names.map((name) => ({ value: `var(${name})`, title: name.slice(2), token: name, shows: tokens[name] }))
+    color.addEventListener('change', ({ detail }) => heard(detail.value, detail.token))
+    input = color.querySelector('input')
+    return color
+  }
+
+  it('takes one of the document’s colours by its name, and no token that is not there', () => {
+    colored(['--accent', '--ink'])
+    type('Accent')
+    expect(heard).toHaveBeenLastCalledWith('var(--accent)', '--accent')
+    type('--ink')
+    expect(heard).toHaveBeenLastCalledWith('var(--ink)', '--ink')
+    type('var(--accent)')
+    expect(heard).toHaveBeenLastCalledWith('var(--accent)', undefined)
+    type('var(--nothing)')
+    type('nothing')
+    expect(heard).toHaveBeenCalledTimes(3)
+    expect(input.value).toBe('accent')
+  })
+
+  it('lists the tokens with their names, and finds one where they are many', () => {
+    const many = Array.from({ length: 9 }, (_, n) => `--gray-${n + 1}`)
+    const color = colored(['--accent', ...many])
+    const picker = document.createElement('div')
+    const list = color.listed(picker)
+    expect(list.querySelector('button').textContent).toBe('accent')
+    const find = picker.querySelector('fd-search')
+    document.body.append(picker)
+    const look = find.querySelector('input')
+    look.value = 'gray-7'
+    look.dispatchEvent(new Event('input', { bubbles: true }))
+    expect([...list.children].filter((row) => !row.hidden).map((row) => row.textContent)).toEqual(['gray-7'])
+    picker.close = vi.fn()
+    look.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(heard).toHaveBeenLastCalledWith('var(--gray-7)', '--gray-7')
+    expect(picker.close).toHaveBeenCalled()
+    // Colours without a name are chips.
+    color.swatches = [{ value: '#ff0000' }]
+    expect(color.listed(document.createElement('div')).textContent).toBe('')
   })
 })
 
@@ -233,4 +301,91 @@ describe('a tree', () => {
     row(el, 'a').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
     expect(told).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' }))
   })
+
+  //   card          0..28
+  //     head        28..56
+  //       title     56..84
+  //     body        84..112
+  //   foot          112..140
+  const nested = () => {
+    const el = tree()
+    el.setAttribute('moves', '')
+    const one = (id, depth, open) => ({ id, depth, title: id, open })
+    el.rows = [one('card', 0, true), one('head', 1, true), one('title', 2), one('body', 1), one('foot', 0)]
+    return el
+  }
+
+  it('has its rows in the page in the order they are seen, each with its place among the ones beside it', () => {
+    const el = nested()
+    const [card, ...rest] = el.rows
+    el.rows = [card, { id: 'new', depth: 1, title: 'new' }, ...rest]
+    const said = [...el.querySelectorAll('[role=treeitem]')].map((node) => [node.dataset.id, node.getAttribute('aria-posinset'), node.getAttribute('aria-setsize')].join(' '))
+    expect(said).toEqual(['card 1 2', 'new 1 3', 'head 2 3', 'title 1 1', 'body 3 3', 'foot 2 2'])
+    el.rows = [el.rows[5], card]
+    expect([...el.querySelectorAll('[role=treeitem]')].map((node) => node.dataset.id)).toEqual(['foot', 'card'])
+  })
+
+  it('drops where its line shows: in an open row’s first place, or as far out as the pointer is', () => {
+    const el = nested()
+    const at = (x, y) => {
+      const { to, where, top, depth } = el.dropAt(x, y)
+      return [where, to, top, depth].join(' ')
+    }
+    expect(at(60, 14)).toBe('into card 0 0')
+    expect(at(60, 3)).toBe('before card 0 0')
+    expect(at(60, 26)).toBe('before head 28 1')
+    expect(at(60, 54)).toBe('before title 56 2')
+    // Below the title comes the body, which is in the card.
+    expect(at(60, 80)).toBe('after title 84 2')
+    expect(at(21, 80)).toBe('after head 84 1')
+    expect(at(0, 80)).toBe('after head 84 1')
+    // Below the body comes the foot, beside the card.
+    expect(at(60, 108)).toBe('after body 112 1')
+    expect(at(0, 108)).toBe('after card 112 0')
+    expect(at(0, 900)).toBe('after foot 140 0')
+  })
+
+  it('moves a row by a drag, which Escape calls off', () => {
+    const el = nested()
+    const told = vi.fn()
+    el.addEventListener('move', ({ detail }) => told(detail))
+    const point = (on, type, clientY) => on.dispatchEvent(new MouseEvent(type, { clientX: 60, clientY, button: 0, bubbles: true }))
+    point(row(el, 'foot'), 'pointerdown', 120)
+    point(window, 'pointermove', 80)
+    const line = el.querySelector('.fd-drop')
+    expect(line.style.top).toBe('84px')
+    // What draws the rows again meanwhile leaves the line.
+    el.hovered = 'body'
+    expect(el.querySelector('.fd-drop')).toBe(line)
+    const pressed = vi.fn()
+    document.body.addEventListener('keydown', pressed, { once: true })
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    expect(pressed).not.toHaveBeenCalled()
+    expect(el.querySelector('.fd-drop')).toBe(null)
+    point(window, 'pointerup', 80)
+    expect(told).not.toHaveBeenCalled()
+    point(row(el, 'foot'), 'pointerdown', 120)
+    point(window, 'pointermove', 80)
+    point(window, 'pointerup', 80)
+    expect(told).toHaveBeenCalledExactlyOnceWith({ ids: ['foot'], to: 'title', where: 'after' })
+  })
+})
+
+it('a key that is held does no more than gets done, and ends when it is let go', async () => {
+  let let_go = null
+  let done = 0
+  const work = () => new Promise((resolve) => (let_go = () => resolve(++done)))
+  const first = steady({ repeat: false }, work)
+  expect(await steady({ repeat: true }, work)).toBe(undefined)
+  let_go()
+  expect(await first).toBe(1)
+  // The next repeat goes on, and a press of its own always counts.
+  const next = steady({ repeat: true }, work)
+  const goOn = let_go
+  const own = steady({ repeat: false }, work)
+  goOn()
+  let_go()
+  expect(await Promise.all([next, own])).toEqual([2, 3])
+  await expect(steady({ repeat: false }, () => Promise.reject(new Error('no')))).rejects.toThrow('no')
+  expect(await steady({ repeat: true }, () => 'again')).toBe('again')
 })
