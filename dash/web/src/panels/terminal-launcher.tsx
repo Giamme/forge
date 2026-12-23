@@ -44,13 +44,13 @@ export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?:
       {!only && (
         <label className="flex flex-col gap-1">
           <span className="label-small text-muted-foreground">Open</span>
-          <NativeSelect wide size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className="font-mono">
+          <NativeSelect wide size="sm" value={harness} onChange={(event) => setChosen(event.target.value)} className={cn(harness !== SHELL && 'font-mono')}>
             {installed.map((f) => (
               <NativeSelectOption key={f.id} value={f.id}>
                 {f.id}
               </NativeSelectOption>
             ))}
-            <NativeSelectOption value={SHELL}>plain shell</NativeSelectOption>
+            <NativeSelectOption value={SHELL}>Plain shell</NativeSelectOption>
           </NativeSelect>
         </label>
       )}
@@ -63,8 +63,8 @@ export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?:
       {harness !== SHELL && (
         <label className="flex flex-col gap-1">
           <span className="label-small text-muted-foreground">Model</span>
-          <NativeSelect wide size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className="font-mono">
-            <NativeSelectOption value="">its default</NativeSelectOption>
+          <NativeSelect wide size="sm" value={model} onChange={(event) => setModels({ ...models, [harness]: event.target.value })} className={cn(model && 'font-mono')}>
+            <NativeSelectOption value="">Its default</NativeSelectOption>
             {rows.map((row) => (
               <NativeSelectOption key={row.alias} value={row.alias} title={row.model}>
                 {row.alias}
@@ -73,7 +73,7 @@ export function Launcher({ disabled, only, onOpen }: { disabled: boolean; only?:
           </NativeSelect>
         </label>
       )}
-      <Button type="submit" size="sm" disabled={disabled} className="self-end">
+      <Button type="submit" size="sm" disabled={disabled} className="self-start">
         Open
       </Button>
     </form>

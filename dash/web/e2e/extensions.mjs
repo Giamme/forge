@@ -416,7 +416,7 @@ try {
   await page.getByRole('textbox', { name: 'E2E token' }).fill('e2e-s3cr3t')
   if (shots) await page.screenshot({ path: join(shots, 'extension-secret.png') })
   await page.getByRole('button', { name: 'Keep it' }).click()
-  await secrets.getByText(/^kept · sent in Authorization/).waitFor({ timeout: 10_000 })
+  await secrets.getByText(/^Kept · sent in Authorization/).waitFor({ timeout: 10_000 })
   const secretsFile = join(dirs.state, 'forge', 'dash', 'extensions', 'starter', 'secrets.json')
   const listedSecret = JSON.stringify((await app('GET', '/app/extensions')).body)
   if (!existsSync(secretsFile) || !readFileSync(secretsFile, 'utf8').includes('e2e-s3cr3t')) fail(`the secret is not in ${secretsFile}`)

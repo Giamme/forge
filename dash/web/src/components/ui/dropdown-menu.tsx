@@ -17,7 +17,10 @@ function DropdownMenuTrigger(props: MenuPrimitive.Trigger.Props) {
 }
 
 const popup =
-  'z-50 flex max-h-(--available-height) min-w-48 origin-(--transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-rule-2 bg-module-2 p-1 text-ink-strong shadow-pop outline-none opens'
+  'z-50 flex max-h-(--available-height) min-w-48 origin-(--transform-origin) flex-col overflow-x-hidden overflow-y-auto rounded-panel border border-rule-2 bg-module-2 p-1 text-ink-strong shadow-pop outline-none opens one-column'
+
+// Where the tick of an entry is: the place of an icon, so that both stand in one line.
+const mark = 'pointer-events-none absolute left-2 inline-flex size-3.5 items-center justify-center'
 
 function DropdownMenuContent({
   align = 'start',
@@ -83,8 +86,8 @@ function DropdownMenuItem({
 
 function DropdownMenuCheckboxItem({ className, children, ...props }: MenuPrimitive.CheckboxItem.Props) {
   return (
-    <MenuPrimitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn(item, 'pl-7', className)} {...props}>
-      <span className="pointer-events-none absolute left-1.5 inline-flex size-4 items-center justify-center">
+    <MenuPrimitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn(item, 'pl-[30px]', className)} {...props}>
+      <span className={mark}>
         <MenuPrimitive.CheckboxItemIndicator>
           <Icon name="check" size={14} />
         </MenuPrimitive.CheckboxItemIndicator>
@@ -100,8 +103,8 @@ function DropdownMenuRadioGroup(props: MenuPrimitive.RadioGroup.Props) {
 
 function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.RadioItem.Props) {
   return (
-    <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" className={cn(item, 'pl-7', className)} {...props}>
-      <span className="pointer-events-none absolute left-1.5 inline-flex size-4 items-center justify-center">
+    <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" className={cn(item, 'pl-[30px]', className)} {...props}>
+      <span className={mark}>
         <MenuPrimitive.RadioItemIndicator>
           <span className="block size-lamp rounded-full bg-route" />
         </MenuPrimitive.RadioItemIndicator>

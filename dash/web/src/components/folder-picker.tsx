@@ -205,19 +205,19 @@ function Browser({
       </div>
       <Problem small text={error} className="border-t border-rule px-4 py-2" />
       <DialogFooter>
+        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
+          Use this folder
+        </Button>
+        <Button size="sm" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <span className={cn('min-w-0 flex-1 truncate px-1.5 text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
+          {chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : ''}
+        </span>
         <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
           <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />
           Hidden folders
         </label>
-        <span className={cn('min-w-0 flex-1 truncate text-right text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
-          {chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : ''}
-        </span>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
-          Use this folder
-        </Button>
       </DialogFooter>
     </>
   )
