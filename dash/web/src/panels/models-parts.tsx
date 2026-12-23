@@ -60,7 +60,9 @@ export function Share({ rate, few, what }: { rate: Interval & { k: number; n: nu
   return (
     <span className="inline-flex items-baseline justify-end gap-1.5" title={`${rate.k} of ${rate.n} ${what}; 95% interval ${pct(rate.lo)} to ${pct(rate.hi)}`}>
       <span className="text-[13px] tabular-nums text-ink">{pct(rate.p)}</span>
-      <span className="mono-meta text-muted-foreground">{count}</span>
+      <span data-slot="share-count" className="mono-meta text-muted-foreground">
+        {count}
+      </span>
     </span>
   )
 }

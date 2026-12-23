@@ -154,7 +154,7 @@ function Install({
             Remove
           </Button>
         )}
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
       </div>

@@ -6,9 +6,10 @@ import { useScrollFocus } from '@/lib/scroll-focus'
 import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
 
-// Words keeps the words of a command whole at the end of a line, where a browser parts --dry-run after its hyphens. One
-// that is longer than the line goes on in the next. What is selected and copied is the command as it is.
-function Words({ text }: { text: string }) {
+// CommandWords keeps the words of a command whole at the end of a line, where a browser parts --dry-run after its hyphens.
+// One that is longer than the line goes on in the next. What is selected and copied is the command as it is. It stands
+// in every place that shows a command in full.
+export function CommandWords({ text }: { text: string }) {
   return text.split(/(\s+)/).map((word, i) =>
     i % 2 || !word ? (
       word
@@ -34,7 +35,7 @@ export function CommandLine({ command, className }: { command: string; className
         aria-label="Command"
         className="max-h-[122px] min-w-0 flex-1 overflow-y-auto py-1 font-mono text-[12px] leading-[19px] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-strong outline-offset-[-1px]"
       >
-        <Words text={command} />
+        <CommandWords text={command} />
       </code>
       <Button variant="ghost" size="sm" onClick={() => copy(command)} aria-label={copied ? `Copied: ${command}` : `Copy: ${command}`}>
         {copied ? 'Copied' : 'Copy'}

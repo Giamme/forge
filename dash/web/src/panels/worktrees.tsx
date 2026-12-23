@@ -270,7 +270,7 @@ function worktreeColumns(view: WorktreesView, cells: Cells): GridColumn<Worktree
             <span className="w-[13px] flex-none" />
           )}
           <span className="flex min-w-0 flex-col">
-            <span className="truncate text-body font-semibold text-ink-strong">{worktreeName(w)}</span>
+            <span className="truncate font-mono text-[13px] leading-5 text-ink-strong">{worktreeName(w)}</span>
             <span className="truncate mono-code text-muted-foreground">{w.branch ?? view.shortPath(w.path)}</span>
           </span>
         </span>

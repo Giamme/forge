@@ -142,7 +142,7 @@ export function FromRepository({ readOnly, onClose, onInstalled }: { readOnly: b
             <Button type="submit" disabled={!typed || busy || !!off} title={off}>
               {busy ? 'Getting it…' : 'Get it'}
             </Button>
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
             </Button>
           </div>

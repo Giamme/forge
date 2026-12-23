@@ -5,6 +5,7 @@
 // what the extensions add and the settings. Prompts: the exact prompt of each step, to copy. With no task
 // picked it shows the run, so it never opens on an empty tab. Details load when their tab opens.
 import { useState, type ReactNode } from 'react'
+import { CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
@@ -534,7 +535,11 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
             <KeyValue name="Checks">
               <Lamp state={look(verification.status).lamp} decorative />
               {begun(look(verification.status).word)}
-              {verification.command && <span className="mono-code wrap-anywhere text-muted-foreground">{verification.command}</span>}
+              {verification.command && (
+                <span className="mono-code wrap-anywhere text-muted-foreground">
+                  <CommandWords text={verification.command} />
+                </span>
+              )}
             </KeyValue>
           )}
         </div>

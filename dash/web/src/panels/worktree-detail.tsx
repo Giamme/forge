@@ -41,7 +41,7 @@ function WorktreeDetail({ view, row }: { view: WorktreesView; row: WorktreeRow }
     <div data-slot="worktree-detail" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
         <section aria-label="The worktree" className="flex flex-col gap-1.5 p-3">
-          <h2 className="m-0 text-[15px] leading-5 font-semibold break-words text-ink-strong">{worktreeName(row)}</h2>
+          <h2 className="m-0 font-mono text-panel wrap-anywhere text-ink-strong">{worktreeName(row)}</h2>
           <WorktreeState view={view} row={row} />
           <p className="m-0 text-[12.5px] leading-[18px] text-muted-foreground">
             {view.removable(row) ? 'Its work is over: it can go. Tick it in the list.' : why && why !== view.label(row.status) ? `It cannot go: ${why}.` : null}
