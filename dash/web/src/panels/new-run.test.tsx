@@ -683,7 +683,7 @@ describe('Approval', () => {
 
   it('says when the plan is gone', async () => {
     const { h } = await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'gone' } })
-    expect(await screen.findByText('This plan is gone')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'This plan is gone', level: 2 })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Write a new goal' }))
     expect(h.store.selection.getPlan()).toBeNull()
   })

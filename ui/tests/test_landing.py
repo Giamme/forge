@@ -52,11 +52,30 @@ class Landing(unittest.TestCase):
     def test_the_branch_it_goes_into_and_how_much_it_brings(self):
         self.assertEqual(self.get('landing'), {
             'run': self.key, 'gone': False, 'branch': 'main', 'has': False, 'dirty': {'paths': [], 'total': 0},
-            'change': {'files': 2, 'added': 2, 'removed': 1}})
+            'change': {'files': 2, 'added': 2, 'removed': 1}, 'hooks': []})
         self.git('checkout', '-q', '-b', 'mine')
         self.assertEqual(self.get('landing')['branch'], 'mine')
         self.git('checkout', '-q', '--detach')
         self.assertIsNone(self.get('landing')['branch'])
+
+    def test_the_commit_hooks_that_do_not_run_on_a_run(self):
+        def hook(name, folder):
+            path = self.repo / folder / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b'#!/bin/sh\nexit 1\n')
+            path.chmod(0o755)
+        hook('pre-commit', '.git/hooks')
+        hook('pre-push', '.git/hooks')
+        self.assertEqual(self.get('landing')['hooks'], ['pre-commit'])
+        # husky has a stand-in for each, and the repository's own beside them.
+        self.git('config', 'core.hooksPath', '.husky/_')
+        self.assertEqual(self.get('landing')['hooks'], [])
+        for name in ('pre-commit', 'commit-msg'):
+            hook(name, '.husky/_')
+        hook('commit-msg', '.husky')
+        self.assertEqual(self.get('landing')['hooks'], ['commit-msg'])
+        with patch.dict(os.environ, FORGE_COMMIT_HOOKS='on'):
+            self.assertEqual(self.get('landing')['hooks'], [])
 
     def test_a_renamed_file_counts_once_as_in_the_diff(self):
         self.git('checkout', '-q', 'forge/r1-integration')
@@ -100,7 +119,7 @@ class Landing(unittest.TestCase):
         self.assertEqual((self.get('diff')['available'], self.get('diff')['reason']), (False, 'no task has merged yet'))
         F.write(self.plan / 'accepted.integration', self.accepted + '\n')
         F.write(self.plan / 'repo', str(self.repo) + '-gone\n')
-        self.assertEqual(self.get('landing'), {'run': self.key, 'gone': True, 'branch': None, 'has': None, 'dirty': None, 'change': None})
+        self.assertEqual(self.get('landing'), {'run': self.key, 'gone': True, 'branch': None, 'has': None, 'dirty': None, 'change': None, 'hooks': None})
         F.write(self.plan / 'accepted.integration', 'f' * 40 + '\n')
         self.assertEqual(self.get('diff')['reason'], 'the repository is not there')
 

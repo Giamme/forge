@@ -3,6 +3,7 @@
 Uses the same fake agent CLI as test_forge.py, driven per call through SCENARIO. The runner is
 always the pid `Popen` returned: that is the pid a user or a script would signal."""
 import fcntl
+import json
 import os
 from pathlib import Path
 import signal
@@ -28,11 +29,11 @@ class InterruptTests(unittest.TestCase):
     calls = fixtures.ForgeTests.calls
     plan = fixtures.ForgeTests.plan
 
-    def start(self, plan, *args):
+    def start(self, plan, *args, command='run'):
         """`run` as a user starts it: a process of its own, in a session of its own."""
         out = (self.root / 'run.out').open('w')
         self.addCleanup(out.close)
-        run = subprocess.Popen(['bash', str(SCRIPTS / 'forge-parallel.sh'), 'run', str(plan), *map(str, args)],
+        run = subprocess.Popen(['bash', str(SCRIPTS / 'forge-parallel.sh'), command, str(plan), *map(str, args)],
                                cwd=self.repo, env=self.env, stdout=out, stderr=subprocess.STDOUT,
                                start_new_session=True)
         self.addCleanup(self.kill_group, run.pid)
@@ -242,6 +243,39 @@ class InterruptTests(unittest.TestCase):
         self.assertFalse((p / 'verification.runs.tsv').exists())
         self.assertIn('interrupted; verification was skipped.', (self.root / 'run.out').read_text())
         self.assertLockFree(p)
+
+    def test_control_stop_now_ends_checks_that_hang(self):
+        # No scheduler reads a stop file then: the stop was refused, and a test command that waits for ever was never ended.
+        self.scenario({})
+        p = self.plan()
+        started = self.root / 'verify-started'
+
+        def stop(*args):
+            return subprocess.run([sys.executable, str(SCRIPTS / 'forge-control.py'), 'stop', str(p), *args], env=self.env,
+                                  capture_output=True, text=True, timeout=90)
+
+        run = self.start(p, '--verify', f'touch {started}; sleep 600.{os.getpid()} & sleep 601.{os.getpid()}')
+        self.wait_for(started.exists, what='the verify command to start')
+        asked = stop()
+        self.assertEqual((asked.returncode, run.poll()), (3, None))
+        self.assertIn('--now ends it at once', asked.stderr)
+        told = stop('--now')
+        self.assertEqual((told.returncode, told.stdout), (0, f'stopped forge-parallel.sh run (pid {run.pid})\n'), told.stderr)
+        self.assertEqual(self.finish(run), 130, (self.root / 'run.out').read_text())
+        self.assertEqual(self.text(p, 'verification.status'), 'INTERRUPTED')
+        # The same for the checks by themselves.
+        started.unlink()
+        checks = self.start(p, command='verify')
+        self.wait_for(started.exists, what='the checks to start')
+        told = stop('--now', '--json')
+        self.assertEqual((told.returncode, json.loads(told.stdout)), (0, {'ok': True, 'stopped': 'verify'}), told.stderr)
+        self.assertEqual(self.finish(checks), 130, (self.root / 'run.out').read_text())
+        self.assertEqual(self.text(p, 'verification.status'), 'INTERRUPTED')
+        self.assertIn(': INTERRUPTED', (self.root / 'run.out').read_text())
+        self.assertEqual(self.pgrep(r'sleep 60[01]\.%d' % os.getpid()), [])
+        self.assertLockFree(p)
+        self.assertEqual([(line['action'], line['stopped']) for line in map(json.loads, (p / 'control.log').read_text().splitlines())],
+                         [('stop', 'run'), ('stop', 'verify')])
 
     def test_a_stop_before_the_command_records_no_run_of_it(self):
         # Held while the verification records its own start, before the command is launched.

@@ -12,7 +12,7 @@ export const SPEED_KEY = 'runmap.speed'
 export const LAYERS: { id: keyof StageLayers; label: string; hint: string }[] = [
   { id: 'cables', label: 'Cables', hint: 'The cables from each task to the tasks that wait on it' },
   { id: 'beads', label: 'Flow', hint: 'Beads flowing down the cables into running tasks' },
-  { id: 'lamps', label: 'Lamps', hint: 'The lamps on each block: one per attempt' },
+  { id: 'lamps', label: 'Lamps', hint: 'The lamps on each block: one for each try' },
   { id: 'roof', label: 'Roof text', hint: 'Task id, title, models and finding counts on each roof' },
   { id: 'labels', label: 'Readouts', hint: 'The status line on the front of each block' },
   { id: 'beacons', label: 'Findings', hint: 'A mark over the block per review finding, shaped by its severity' },
@@ -24,7 +24,7 @@ export const LAYERS: { id: keyof StageLayers; label: string; hint: string }[] = 
 
 export const MARKS: { id: 'critical' | 'arcs' | 'ghosts'; label: string; hint: string }[] = [
   { id: 'critical', label: 'Critical path', hint: 'The chain of dependencies that bounded the wall time' },
-  { id: 'arcs', label: 'Review marks', hint: 'Shadow disagreements' },
+  { id: 'arcs', label: 'Review marks', hint: 'Where a second review came to another verdict' },
   { id: 'ghosts', label: 'Projected', hint: "Where the tasks that have not started would run, by forge-schedule's rules" },
 ]
 
@@ -32,7 +32,7 @@ export const HEIGHTS: { value: StageOverlay['height']; label: string }[] = [
   { value: 'none', label: 'Difficulty' },
   { value: 'duration', label: 'Duration' },
   { value: 'tokens', label: 'Tokens' },
-  { value: 'attempts', label: 'Attempts' },
+  { value: 'attempts', label: 'Tries' },
 ]
 
 export const COLOURS: { value: StageOverlay['color']; label: string }[] = [

@@ -2,9 +2,11 @@
 // others open it. The menu is the app's, so a stand-in keeps what it was asked to show.
 import { afterEach, expect, it, vi } from 'vitest'
 import { AboutLook } from '../../../extensions/model/view/about-look.js'
+import { Balls } from '../../../extensions/model/view/balls.js'
 import { Studio } from '../../../extensions/model/view/studio.js'
 import { project, serve } from './model-kit.js'
 import { render } from '../../../internal/extensions/kit/html.js'
+import { Texture } from '../../../extensions/model/vendor/three.js'
 
 const SHOP = { id: 'shop', name: 'Shop', root: '/home/ada/shop' }
 const IMAGINE = { id: 'imagine', title: 'Imagine', icon: 'image' }
@@ -46,6 +48,46 @@ it('is one of the project’s, or none', async () => {
   expect(titles(await lines())).toEqual(['None', null, '✓ art/oak.png'])
   const bare = await opened({ pictures: [] })
   expect(titles(await bare.lines())).toEqual(['✓ None', null, 'No .png, .jpg or .webp in the project'])
+})
+
+it('shows on the small ball of its material as soon as it is there, before all others, and so does another one', async () => {
+  const drawn = []
+  const oak = { color: '#ffffff', map: 'art/oak.png' }
+  const pictures = { wrong: new Map(), now: null, texture: () => pictures.now }
+  const comes = (name) => (pictures.wrong.set('art/oak.png', name ? null : 'art/oak.png is not there'), (pictures.now = name && Object.assign(new Texture(), { uuid: name })))
+  const picture = (world) => {
+    const [{ color, map }] = world.looks.values()
+    const what = map?.uuid ?? `#${color.getHexString()}`
+    return drawn.push(what), { toDataURL: () => what } // prettier-ignore
+  }
+  const balls = new Balls({ studio: { pictures }, painter: { colours: {}, patch() {}, picture } }, () => {})
+  const plain = ['#112233', '#445566'].map((color) => ({ color }))
+  const shows = (...looks) => looks.map(balls.of)
+  expect(shows(...plain, oak)).toEqual([null, null, null])
+  comes('oak 1')
+  expect(shows(oak)).toEqual([null])
+  await vi.waitFor(() => expect(drawn).toEqual(['oak 1', '#112233', '#445566']))
+  expect(shows(oak, ...plain)).toEqual(drawn)
+  comes('oak 2')
+  expect(shows(oak)).toEqual(['oak 1']) // until the next is drawn
+  await vi.waitFor(() => expect(shows(oak)).toEqual(['oak 2']))
+  comes(null)
+  shows(oak)
+  await vi.waitFor(() => expect(shows(oak)).toEqual(['#ffffff']))
+  expect(drawn).toHaveLength(5)
+})
+
+it('is said to be missing where it is, until it is there', async () => {
+  vi.stubGlobal('createImageBitmap', async () => ({}))
+  const { studio, el, put } = await opened()
+  const said = async () => (await vi.waitFor(() => expect(studio.pictures.wrong.size).toBe(1)), studio.now(), el.querySelector('.wrong')?.textContent)
+  await studio.edit('A picture', (one) => ({ ...one, materials: { 'Old oak': { map: 'art/gone.png' } } }))
+  studio.pictures.texture('art/gone.png') // as the view does
+  expect(await said()).toBe('art/gone.png is not there')
+  put('art/gone.png', 'it is back')
+  await studio.reload()
+  studio.pictures.texture('art/gone.png')
+  await vi.waitFor(async () => expect(await said()).toBeUndefined())
 })
 
 it('is made in Imagine, or opened elsewhere, where these are there', async () => {

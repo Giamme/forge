@@ -242,8 +242,10 @@ for (const type of ['input', 'keydown', 'pointerup']) window.addEventListener(ty
 const hasMore = () => unsaved || running + queue.length + asked.size > 0 || performance.now() < Math.max(touched + RESTS, answered + BETWEEN)
 
 async function leave() {
-  // What the page asks for from now on, but for what it writes, is refused as cancelled. Nobody has to catch that.
+  // What the page asks for, but for what it writes, is refused as cancelled from now on. Nobody has to catch that. In a
+  // script that still waits for its first answers it is an error, not a promise.
   window.addEventListener('unhandledrejection', (event) => event.reason?.kind === 'cancelled' && event.preventDefault())
+  window.addEventListener('error', (event) => event.error?.kind === 'cancelled' && event.preventDefault())
   behind = true
   leaveField()
   emit('page.left', {})
@@ -373,12 +375,13 @@ function flushProblems() {
 if (typeof window !== 'undefined' && window.forgeWatch) window.forgeWatch(tellProblem)
 else if (typeof window !== 'undefined') {
   window.addEventListener('error', (event) => {
+    if (event.error?.kind === 'cancelled') return // as in watch.js
     const file = typeof event.filename === 'string' ? event.filename.split('/').pop() : ''
     tellProblem({ message: event.message, where: file ? `${file}:${event.lineno}` : '' })
   })
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event.reason
-    if (reason?.kind === 'cancelled') return // as in watch.js
+    if (reason?.kind === 'cancelled') return
     tellProblem({ message: `a promise nobody caught: ${reason?.kind ? `${reason.kind}: ` : ''}${reason?.message ?? reason}` })
   })
 }

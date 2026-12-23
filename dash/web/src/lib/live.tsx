@@ -171,8 +171,8 @@ export function useRead<T>(path: string | null, shape: Shape<T>, version?: unkno
 }
 
 // useFollow is an answer that keeps changing, such as a log being written: while every is set it is read
-// again every ms after the last answer came (never two requests at once, however slow forge is);
-// otherwise it is read once for version, as useRead reads.
+// again every ms after the last answer came (never two requests at once, however slow forge is, and one for all
+// that follow it); otherwise it is read once for version, as useRead reads.
 export function useFollow<T>(path: string | null, shape: Shape<T>, every: number | null, version?: unknown): Live<T> {
   const data = useForgeData()
   const subscribe = useCallback((changed: () => void) => (path ? data.watchRead(path, changed) : () => {}), [data, path])
@@ -188,8 +188,7 @@ export function useFollow<T>(path: string | null, shape: Shape<T>, every: number
     const next = () => {
       if (!stopped) timer = setTimeout(step, every)
     }
-    // Each read asks for a version no read had, so it goes to forge.
-    const step = () => void data.read(path, shape as Shape<unknown>, {}).then(next, next)
+    const step = () => void data.keepUp(path, shape as Shape<unknown>, version, every).then(next, next)
     step()
     return () => {
       stopped = true

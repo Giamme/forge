@@ -749,12 +749,12 @@ export class WorkbenchStore {
     const to: Address = path.length ? { path, query: {} } : { path: ['home'], query: {} }
     this.history.go(to, { replace: true })
     this.showResolved(to)
-    this.sayInstead(words)
+    this.sayInstead(words, a)
   }
 
   // sayInstead tells why another page shows than the one asked for, and which.
-  private sayInstead(words: string) {
-    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved)} instead.` : undefined, data: { lamp: 'amber' } })
+  private sayInstead(words: string, asked?: Address) {
+    toast.add({ title: words, description: this.resolved ? `Showing ${placeWords(this.resolved, asked?.path)} instead.` : undefined, data: { lamp: 'amber' } })
   }
 
   // leave goes from the page of an item that is gone to its area's root, in place, and says so if asked.

@@ -29,8 +29,8 @@ function note(id: string, over: Partial<Note> = {}): Note {
   return {
     id,
     kind: 'run-ended',
-    title: 'Remove the legacy XML exporter finished',
-    meta: 'catalog-service · 2 tasks merged · final review passed',
+    title: 'Finished: Remove the legacy XML exporter',
+    meta: 'catalog-service · 2 tasks · the final review passes',
     lamp: 'green',
     at: NOW - 60 * MINUTE,
     run: 'k1',
@@ -100,14 +100,14 @@ describe('the bell', () => {
   it('shows what waits first, then what happened, newest first, and reads it once opened', async () => {
     document.title = 'Forge'
     const h = await renderBell()
-    h.event('notifications', listOf([question('n3'), note('n2', { title: 'Paginate the product search failed', meta: 'catalog-service', lamp: 'red', at: NOW - 41 * MINUTE }), note('n1', { read: true })]))
+    h.event('notifications', listOf([question('n3'), note('n2', { title: 'Failed: Paginate the product search', meta: 'catalog-service', lamp: 'red', at: NOW - 41 * MINUTE }), note('n1', { read: true })]))
     expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeInTheDocument()
     expect(document.title).toBe('(2) Forge')
     const pop = await openBell()
     expect(rowsOf(pop, 'Needs you')).toEqual(['Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m'])
     expect(rowsOf(pop, 'What happened')).toEqual([
-      'Unread: Paginate the product search failedcatalog-service41m',
-      'Remove the legacy XML exporter finishedcatalog-service · 2 tasks merged · final review passed1h',
+      'Unread: Failed: Paginate the product searchcatalog-service41m',
+      'Finished: Remove the legacy XML exportercatalog-service · 2 tasks · the final review passes1h',
     ])
     await waitFor(() => expect(posted(h, '/app/notifications/read')).toEqual([{ all: true }]))
 
@@ -141,7 +141,7 @@ describe('the bell', () => {
       'claude asks you somethingshop3m',
       'Unread: Which date column decides the payout day?ledger-import · Reconcile payouts12m',
       'Plan ready: Paginate the search6 tasks · shop41m',
-      'Read the dates needs your answerledger', // since when, nobody knows
+      'dates has a questionledger · Read the dates', // since when, nobody knows
     ])
     fireEvent.click(within(pop).getByRole('button', { name: 'Clear' }))
     await waitFor(() => expect(posted(h, '/app/notifications/clear')).toEqual([{ keep: expect.arrayContaining(['n3']) }]))
@@ -295,15 +295,72 @@ describe('the bell', () => {
     expect(document.querySelectorAll('[data-slot=toast]')).toHaveLength(1)
 
     // A burst shows three, then counts the rest.
-    const burst = ['n11', 'n12', 'n13', 'n14', 'n15'].map((id, i) => note(id, { title: `Run ${i + 1} finished`, at: NOW }))
+    const burst = ['n11', 'n12', 'n13', 'n14', 'n15'].map((id, i) => note(id, { title: `Finished: Run ${i + 1}`, at: NOW }))
     h.event('notifications', listOf(burst, burst.map((n) => n.id)))
     expect(await screen.findByText('2 more in the bell')).toBeInTheDocument()
-    expect(screen.getByText('Run 3 finished')).toBeInTheDocument()
-    expect(screen.queryByText('Run 4 finished')).toBeNull()
+    expect(screen.getByText('Finished: Run 3')).toBeInTheDocument()
+    expect(screen.queryByText('Finished: Run 4')).toBeNull()
 
     // Read in the list, a note has no toast any more.
     h.event('notifications', listOf(burst.map((n) => ({ ...n, read: true }))))
-    await waitFor(() => expect(screen.queryByText('Run 3 finished')).toBeNull())
+    await waitFor(() => expect(screen.queryByText('Finished: Run 3')).toBeNull())
+  })
+
+  it('says what became of what waited, and that a plan did not come', async () => {
+    const h = await renderBell()
+    h.event(
+      'notifications',
+      listOf([
+        question('n4', { waiting: false, read: true }),
+        note('n3', { kind: 'plan-ready', title: 'Plan ready: Paginate the search', meta: '3 tasks · shop', lamp: 'hollow-red', run: 'k4', read: true }),
+        note('n2', { kind: 'plan-ready', title: 'No plan: Orders', meta: 'shop · Claude is not signed in', lamp: 'red', run: 'k5', read: true }),
+      ]),
+    )
+    expect(rowsOf(await openBell(), 'What happened')).toEqual([
+      'Which date column decides the payout day?ledger-import · Reconcile payouts · answered12m',
+      'Plan ready: Paginate the search3 tasks · shop · approved1h',
+      'No plan: Ordersshop · Claude is not signed in1h',
+    ])
+  })
+
+  it('shows no toast for the run, the plan or the chat on the page, which says it itself, and reads its notes', async () => {
+    const looks = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const h = await renderBell()
+    const titles = () => [...document.querySelectorAll('[data-slot=toast]:not([data-ending-style])')].map((toast) => toast.textContent)
+    act(() => h.store.go('#/runs/k1/changes'))
+    const [here, there] = [note('n40', { title: 'Finished: Orders', at: NOW }), note('n41', { title: 'Finished: Prices', at: NOW, run: 'k2' })]
+    h.event('notifications', listOf([here, there], ['n40', 'n41']))
+    await waitFor(() => expect(posted(h, '/app/notifications/read')).toEqual([{ ids: ['n40'] }]))
+    expect(titles()).toEqual([expect.stringContaining('Finished: Prices')])
+
+    // The plan that New run shows is one of them, and an extension's own note about the run is not.
+    act(() => h.store.go('#/new/plan?plan=k3'))
+    const plan = note('n42', { kind: 'plan-ready', title: 'No plan: Refunds', lamp: 'red', at: NOW, run: 'k3' })
+    h.event('notifications', listOf([plan], ['n42']))
+    await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n42'] }))
+    expect(titles().join()).not.toContain('Refunds')
+
+    // Nor for the answer in the chat it shows.
+    act(() => h.store.openChat('c1'))
+    const answer = (id: string, chat: string) => note(id, { kind: 'chat', title: `Answer ready: ${chat}`, at: NOW, run: undefined, chat })
+    h.event('notifications', listOf([answer('n44', 'c1'), answer('n45', 'c2')], ['n44', 'n45']))
+    await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n44'] }))
+    expect(titles().join()).not.toContain('Answer ready: c1')
+    // That of another chat leads to it.
+    const toast = (await screen.findByText('Answer ready: c2')).closest<HTMLElement>('[data-slot=toast]')!
+    fireEvent.click(within(toast).getByRole('button', { name: 'Show' }))
+    expect(window.location.hash).toBe('#/new/chat?chat=c2')
+    act(() => h.store.go('#/new/plan?plan=k3'))
+
+    // In another window's shade the page tells it as any other does, and reads it once the person is back.
+    looks.mockReturnValue(false)
+    const later = note('n43', { title: 'The checks fail: Refunds', lamp: 'red', at: NOW, run: 'k3' })
+    h.event('notifications', listOf([later], ['n43']))
+    await waitFor(() => expect(titles().join()).toContain('The checks fail: Refunds'))
+    expect(posted(h, '/app/notifications/read')).not.toContainEqual({ ids: ['n43'] })
+    looks.mockReturnValue(true)
+    fireEvent(document, new Event('visibilitychange'))
+    await waitFor(() => expect(posted(h, '/app/notifications/read')).toContainEqual({ ids: ['n43'] }))
   })
 
   it('has one toast for a terminal, with what it says now, which goes once the person looked', async () => {
@@ -355,9 +412,9 @@ describe('the bell', () => {
     expect(FakeNotification.requestPermission).toHaveBeenCalledTimes(1)
     expect(h.prefs.get('notifications.system')).toBe(true)
 
-    h.event('notifications', listOf([note('n21', { title: 'Paginate the product search finished', meta: 'catalog-service', at: NOW })], ['n21']))
+    h.event('notifications', listOf([note('n21', { title: 'Finished: Paginate the product search', meta: 'catalog-service', at: NOW })], ['n21']))
     await waitFor(() => expect(shown).toHaveLength(1))
-    expect(shown[0]).toEqual({ title: 'Paginate the product search finished', options: { body: 'catalog-service', tag: 'n21', icon: '/favicon.svg' } })
+    expect(shown[0]).toEqual({ title: 'Finished: Paginate the product search', options: { body: 'catalog-service', tag: 'n21', icon: '/favicon.svg' } })
   })
 
   it('does not offer system notifications where the browser blocks them: Settings says why', async () => {

@@ -16,25 +16,33 @@ export class Balls {
   constructor(stage, draw) {
     this.stage = stage
     this.changed = draw
-    this.known = new Map() // key -> an address, or null while it is wanted
+    this.known = new Map() // key -> { src, on }: an address, or null while it is wanted, and the picture that it was drawn with
     this.queue = []
     this.showed = 0 // when what was there was shown last
     this.builder = new Builder()
   }
 
   // of is the picture of a material as an address, or null until it is there. One that came with a file is drawn as the
-  // file has it.
-  of = (look) => this.want(look.three?.uuid ?? JSON.stringify(look), () => ({ objects: [{ name: 'Ball', shape: 'sphere', radius: 0.5, material: 'it' }], materials: { it: look } }))
+  // file has it. One with a picture of the project's waits for that, and is drawn anew when it is another.
+  of = (look) => {
+    const { pictures } = this.stage.studio
+    const key = look.three?.uuid ?? JSON.stringify(look)
+    const map = typeof look.map === 'string' ? pictures.texture(look.map) : null
+    if (look.map && !look.three && !pictures.wrong.has(look.map)) return this.known.get(key)?.src ?? null
+    return this.want(key, () => ({ objects: [{ name: 'Ball', shape: 'sphere', radius: 0.5, material: 'it' }], materials: { it: look } }), { on: look.map && (map?.uuid ?? 'none') })
+  }
 
   // shape is the picture of a shape as it is when it is new.
-  shape = (kind, more = {}) => this.want(`shape ${kind} ${JSON.stringify(more)} ${this.stage.painter?.colours.back}`, () => ({ objects: [{ name: 'It', shape: kind, ...more }], materials: {} }), true)
+  shape = (kind, more = {}) => this.want(`shape ${kind} ${JSON.stringify(more)} ${this.stage.painter?.colours.back}`, () => ({ objects: [{ name: 'It', shape: kind, ...more }], materials: {} }), { clay: true })
 
-  want(key, scene, clay = false) {
-    if (this.known.has(key)) return this.known.get(key)
-    this.known.set(key, null)
-    this.queue.push({ key, scene, clay })
+  want(key, scene, { clay = false, on } = {}) {
+    const one = this.known.get(key)
+    if (one && one.on === on) return one.src
+    this.known.set(key, { src: one?.src ?? null, on }) // the one before shows until then
+    // What has a picture has waited for that already.
+    this.queue[on ? 'unshift' : 'push']({ key, scene, clay })
     if (this.queue.length === 1) idle(() => this.work())
-    return null
+    return one?.src ?? null
   }
 
   work() {
@@ -52,13 +60,13 @@ export class Balls {
   }
 
   make({ key, scene, clay }) {
-    const { painter } = this.stage
-    const world = new World(this.builder, { patch: painter.patch, picture: () => null })
+    const { painter, studio } = this.stage
+    const world = new World(this.builder, { patch: painter.patch, picture: (map) => studio.pictures.texture(map) })
     try {
       world.show({ ...EMPTY, ...scene(), world: { ground: 'none', background: 'clear' } }, { mode: clay ? 'clay' : 'material' })
       const eye = new Eye()
       eye.state = fitting({ ...eye.state, turn: 32, lift: clay ? 24 : 12, fov: 24 }, world.pointsOf(), 1, 0.08)
-      this.known.set(key, painter.picture(world, eye, { width: SIZE, height: SIZE, samples: painter.soft ? 4 : 16, clear: true }).toDataURL())
+      this.known.get(key).src = painter.picture(world, eye, { width: SIZE, height: SIZE, samples: painter.soft ? 4 : 16, clear: true }).toDataURL()
     } finally {
       world.dispose()
     }

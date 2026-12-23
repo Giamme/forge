@@ -240,8 +240,9 @@ the polling the skill avoids; these two are not.
 
 `integrate` refuses without `--approved`, and refuses on a dirty working tree. Each one leaves
 `integrate-<epoch>-<pid>/integrate.result` in the plan dir: its `state` (`merged`, or what stopped it:
-`conflict`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it takes in
-(`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files. The one that
+`conflict`, `refused`, `checks`, `review`, `moved`), your `branch`, the `parent` it was at, the run's own commit it
+takes in (`target`) and the `commit` your branch is at now; after a conflict `conflict.files` lists the files, and
+`refused` is a merge git did not make for another reason, such as a signature it could not make (`merge.log`). The one that
 merged is kept as `integrated` in the plan dir: the run's work is all in that branch while its `target` is the
 commit in `accepted.integration`.
 A task that turns out to be several pieces can be split into subtasks without editing the plan:
@@ -391,7 +392,7 @@ live run and exit 3 without one:
 forge control drain <plan-dir>                    # start nothing new; running tasks finish, the run waits for resume
 forge control resume <plan-dir>                   # end the drain
 forge control stop <plan-dir>                     # finish what runs, start nothing, end the run (exit 130)
-forge control stop <plan-dir> --now               # interrupt the running tasks too, like Ctrl-C
+forge control stop <plan-dir> --now               # interrupt the running tasks too, like Ctrl-C; also ends checks or a review
 forge control retry <plan-dir> docs --dwarf sol:high   # queue a retry of a stopped or failed task
 forge control add <plan-dir> docs-fix             # queue a row you appended to tasks.tsv (with its prompt.md)
 forge control accept <plan-dir> docs --reason "the P2 is a test-only nit" --approved   # queue an accept
@@ -435,12 +436,19 @@ first steered attempt on unless given `--include-steered`. forge-ui's leaderboar
 
 A stop skips verification and exits 130, unless every task had merged by then, and a drain
 with nothing left to start lets the run end as usual: both act on work still to do.
+Once the tasks are over, or before the first one starts, no scheduler is live and `stop --now` ends what is at
+work on the plan itself: a run that gets ready or is at its checks (checks that hang, say), `verify`, `review`,
+`attribute`, a standalone `retry`, or `integrate` for as long as it has not begun to merge into your branch.
 On a live run `retry` and `add` only queue a request in `control.requests/`; the scheduler applies or
 refuses it at its next pass and logs the outcome in `control.log` under the same request id (`forge
 control show` lists the log). A retry is prepared exactly as `forge-parallel.sh retry` prepares one,
 so a task the policy stopped needs `--dwarf`; it spends no automatic retry budget. An added row
 may depend only on tasks the run already knows. Neither outlives the run that was live when it
-was queued, and both are refused once the run is stopping.
+was queued, and both are refused once the run is stopping. A request about a task that has just
+ended waits until its process is gone. With `--wait` the command says what came of the request: it
+ends once the run took or refused it (exit 3, with the reason), or after 30 seconds. `accept` takes
+`--wait` too. A run that gets ready or is at its checks takes no request: `--wait` waits up to 30 seconds
+for that to be over, and `forge control stop <plan-dir> --now` ends the checks at once.
 `accept` is `forge-parallel.sh accept` for a live run, which holds the plan lock that command
 needs. It takes a `FAIL`, `UNKNOWN` or `NEEDS_DECISION` task that is neither running nor queued,
 with `--reason` and `--approved`: the findings become known issues, the task merges, and the tasks

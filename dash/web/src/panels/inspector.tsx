@@ -10,7 +10,7 @@ import { Lamp } from '@/components/forge/lamp'
 import { PathWords } from '@/components/forge/path-words'
 import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
-import { Severity } from '@/components/forge/severity'
+import { Severity, SeverityCounts } from '@/components/forge/severity'
 import { KeyValue } from '@/components/key-value'
 import { Said } from '@/components/said'
 import { Reading } from '@/components/say'
@@ -38,11 +38,11 @@ import { minutesOf } from '@/lib/controls'
 import { useKept } from '@/lib/kept'
 import { useRead, useRun } from '@/lib/live'
 import { usePref } from '@/lib/prefs'
-import { said } from '@/lib/results'
+import { bySeverity, said } from '@/lib/results'
 import { useRunModel } from '@/lib/runmap'
 import { totalsOf } from '@/lib/runtotals'
 import { runTitle } from '@/lib/runview'
-import { isDone, look, taskLook } from '@/lib/status'
+import { isDone, look, reviewLook, taskLook } from '@/lib/status'
 import { providerOf, stopText } from '@/lib/stops'
 import { taskTime } from '@/lib/tasknow'
 import { capital, tryName } from '@/lib/transcript'
@@ -145,18 +145,7 @@ function Model({ spec }: { spec: string | null | undefined }) {
 
 function FindingCounts({ findings }: { findings: FindingsSummary | null }) {
   if (!findings || !findings.confirmed) return null
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1">
-      {(['P0', 'P1', 'P2', 'P3'] as const).map((p, i) =>
-        findings[p] ? (
-          <span key={p} className="inline-flex items-center gap-0.5">
-            <Severity p={i as 0 | 1 | 2 | 3} />
-            {findings[p] > 1 && <span className="mono-meta">{findings[p]}</span>}
-          </span>
-        ) : null,
-      )}
-    </span>
-  )
+  return <SeverityCounts counts={bySeverity(findings)} className="flex-wrap" />
 }
 
 // ---- Task
@@ -356,7 +345,7 @@ function FindingList({ findings, onOpen }: { findings: Finding[]; onOpen?: (inde
     <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
       {findings.map((finding, i) => (
         <li key={i} className="flex items-start gap-2">
-          {finding.severity ? <Severity p={SEVERITY_INDEX[finding.severity]} className="flex-none" /> : <span className="w-[26px] flex-none" />}
+          <Severity p={finding.severity ? SEVERITY_INDEX[finding.severity] : null} className="flex-none" />
           <span className="flex min-w-0 flex-col">
             <span className="text-[13px] text-ink-strong">
               <Said text={said(finding)} />
@@ -618,12 +607,12 @@ function FinalReview({ run, name, outdated, mergedSince }: { run: RunDetail; nam
   const openConversation = useOpenConversation(run.key)
   const review = detail.value
   if (!review) return <Reading small what="the review" error={detail.error} />
-  const state = review.verdict ? look(review.verdict) : look(review.state === 'running' ? 'RUNNING' : null)
+  const state = reviewLook(review)
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <Lamp state={state.lamp} label={state.word} />
-        <span className="text-[13px] text-ink-strong">{begun(review.verdict ? state.word : review.state)}</span>
+        <span className="text-[13px] text-ink-strong">{begun(state.word)}</span>
         <Model spec={review.spec} />
         {review.threshold && <span className="mono-meta text-muted-foreground">{review.threshold} blocks</span>}
         {review.duration_s !== null && <span className="mono-meta text-muted-foreground">{duration(review.duration_s)}</span>}
