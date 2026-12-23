@@ -305,6 +305,10 @@ and each is on the card:
 | `fullscreen`, `pointer-lock` | taking the screen, holding the pointer |
 | `clipboard` | reading and writing the clipboard on a click or a key |
 | `large-files` | project files of up to 512 MB, written as bytes with `forge.files.put`; 2 MB without it |
+| `sound` | being heard with no click in the frame, also as the background page. Without it a page plays sound only after a click or a key in it |
+
+A browser lets no page be heard before you have clicked in the app once, so right after a start a page may have to
+wait: an `AudioContext` is `suspended` then.
 
 A frame never has storage or cookies of the browser's: `forge.store` keeps 5 MB for the extension,
 `forge.state` 64 KB with each panel.
@@ -367,7 +371,8 @@ fields:
 
 **Network.** `net.fetch` reaches only the hosts in `permissions.hosts`, over https on the default
 port, never a loopback, private or link-local address, and follows a redirect only to a listed host.
-A request that is not a GET or HEAD asks first.
+A request that is not a GET or HEAD asks first. With `HTTPS_PROXY` set it goes through that proxy, which may
+also be the only one that can look the host up, as in many a company.
 
 **Project files.** `files.list`, `files.read`, `files.write` and `files.watch` work inside the folders
 listed in `permissions.folders`, in the picked project, never in a dot folder and never through a link
@@ -382,8 +387,8 @@ An extension that is for a kind of file, whatever folder it is in, names the kin
 
 `files.*` then takes those files under the folder `"."`, with their path from the project's root, one file
 at a time. A listing has what git knows or would take in, so nothing that git ignores. The kinds are
-pictures, sound, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt` to read only: never one that
-is run, built from or taken as instructions. An `.svg` written this way may not bring a script, a handler
+pictures, sound, captions, video, 3D models, fonts, `csv` and `pdf`, and `md` and `txt` to read only: never one
+that is run, built from or taken as instructions. An `.svg` written this way may not bring a script, a handler
 or a `javascript:` address that the file did not have.
 
 `"opens": ["svg"]` in its `app` offers it wherever the app shows such a file (**Open in SVG Studio** over a
@@ -849,7 +854,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `app.drawer` | list of string |  | each `^[a-z][a-z0-9-]{0,31}$`; at most 8 | Its panels in the page's drawer, at the bottom. |
 | `app.icon` | string | yes | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
 | `app.open` | string | yes | `^[a-z][a-z0-9-]{0,31}$` | The panel its icon opens, with role main. |
-| `app.opens` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt`; at most 16 | Kinds of files its page opens, such as svg, each one of permissions.files. The app offers it for such a file, and gives the page {file, project, run, task} as its context. |
+| `app.opens` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt`; at most 16 | Kinds of files its page opens, such as svg, each one of permissions.files. The app offers it for such a file, and gives the page {file, project, run, task} as its context. |
 | `app.title` | string |  | not empty; at most 24 characters | Its name on the bar; the extension's name when left out. |
 | `panels` | list |  | at most 32 |  |
 | `panels[]` | object |  |  |  |
@@ -899,15 +904,15 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `permissions` | object |  |  | Everything not listed is refused. |
 | `permissions.controls` | list of string |  | each `^(control\.[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)*\|handoff\.note)$`; at most 16 | With runs: "control", forge's control commands the extension may ask for; each goes through the app's confirm dialog. |
 | `permissions.files` | object |  |  | Kinds of files it opens wherever the picked project keeps them, such as svg: files.* takes them under the folder ".". What git ignores is not listed. |
-| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
-| `permissions.files.write` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf` | Kinds it reads and changes. An .svg it writes brings no script. |
+| `permissions.files.read` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf`, `md`, `txt` | Kinds it reads. |
+| `permissions.files.write` | list |  | each `svg`, `png`, `jpg`, `jpeg`, `webp`, `gif`, `avif`, `ico`, `glb`, `gltf`, `obj`, `mp3`, `ogg`, `wav`, `m4a`, `vtt`, `srt`, `mp4`, `webm`, `csv`, `pdf`, `woff2`, `woff`, `ttf`, `otf` | Kinds it reads and changes. An .svg it writes brings no script. |
 | `permissions.folders` | list of string |  | each `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`; at most 16 | Folders of the picked project, relative to its root. |
 | `permissions.hosts` | list of string |  | each `^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`; at most 32 |  |
 | `permissions.notify` | boolean |  |  |  |
 | `permissions.programs` | list of string |  | each `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; at most 16 |  |
 | `permissions.runs` | one of the values |  | `true`, `false`, `read`, `control` | Forge's runs, the picked project, the selection and the run events: true or "read" to read them, "control" to also ask for the commands listed in controls. |
 | `permissions.terminal` | boolean |  |  |  |
-| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`; at most 6 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB. |
+| `capabilities` | list |  | each `wasm`, `workers`, `fullscreen`, `pointer-lock`, `clipboard`, `large-files`, `sound`; at most 7 | What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; sound lets a page be heard with no click in it, also the background page. |
 | `actions` | object |  | at most 64 | The commands the extension may run, as fixed argument lists. Nothing else runs. |
 | `actions.{name}` | object |  |  |  |
 | `actions.{name}.changes` | boolean |  |  | It changes something: it goes through the app's confirm dialog, and read-only mode refuses it. The check knows the commands of git, gh and glab that change something (gh api with a method other than GET, or with fields, counts; so does gh api graphql, unless its query is written out in run and holds no field) and refuses such an action without it; for other programs the app takes this word for it, and the consent card says so. |
