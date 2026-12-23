@@ -114,7 +114,7 @@ interface FolderFile {
 
 // FolderThemes lists the theme files in the themes folder beside the settings (`forge dash theme add`
 // copies one there), each to add, update, or with what is wrong with it.
-export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (data: unknown, source: string) => void }) {
+export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (name: string, text: string) => void }) {
   const [listing, setListing] = useState<{ dir: string; files: FolderFile[] } | null>(null)
   const read = () => {
     api.get<{ dir: string; files: FolderFile[] }>('/app/themes/files').then(setListing, () => setListing(null))
@@ -141,7 +141,7 @@ export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (da
             <li key={file.name} className="flex min-h-8 items-center gap-2 border-b border-rule last:border-b-0">
               <span className="min-w-0 flex-1 truncate mono-code text-ink">{file.name}</span>
               {file.text ? (
-                <Button variant="outline" size="sm" onClick={() => onAdd(themeText(file.text!), file.name)}>
+                <Button variant="outline" size="sm" onClick={() => onAdd(file.name, file.text!)}>
                   {added ? 'Update' : 'Add'}
                 </Button>
               ) : (

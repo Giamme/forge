@@ -366,6 +366,8 @@ A change that leaves an entry as it was is reported unchanged and is not written
 
 The record is `${XDG_STATE_HOME:-~/.local/state}/forge/findings/<identity key>.record.json` (`{"version": 1, "findings": {fp: entry}}`). An empty or relative `XDG_STATE_HOME` counts as unset. The identity key is 16 hex characters of the repository root, shared by every checkout. Beside it: `<key>.record.log.jsonl` (one JSON line per change) and a `finding_record` dataset event per change (fail-open). `<key>.lock` is the same lock `forge issues --apply` takes; a busy lock is retried for 10 seconds, then refused. Old per-checkout dismissals (`<checkout key>.json`) are merged in on read as `dismissed` and never written again.
 
+A fingerprint counts the repository's GitHub name in, so a repository that is pushed to GitHub, renamed there or moved to another owner has another one for each finding. The record keeps the names it had (`"names": ["owner/repo", …]`, the one it has now first), and the next listing, by `show`, `forge issues` or an app, moves each entry to the fingerprint its finding has now, with a line in the log whose `op` is `renamed`. What a triage proposed goes along too, so read its proposals again for their hashes.
+
 Stored statuses are `open`, `to-file`, `filed`, `fixed`, `dismissed` and `duplicate`. `open` in the record means reopened. An entry may also hold `tags`, `note`, `edit` (`severity`, `text`) and `draft` (`title`, `body`). A tag, note or edit on a finding the record has not seen stores it as `open`, and that hides a swept mark or an old dismissal the same way `reopen` does. `filed` is what `forge issues --apply` records, with the issue url; there is no findings subcommand that files.
 
 The status `show` prints is the first of these that answers:
@@ -479,7 +481,8 @@ their own issue text: a person accepted the work over the reviewer's verdict), P
 ones with `--include-plausible`, and what the whole-run review left open. A whole-run
 review the integration branch has moved past is outdated: the issue says so and names the
 tasks that merged after it. Each issue carries a hidden
-fingerprint, so a finding is never filed twice, by this command or by gh-proman. Also:
+fingerprint, so a finding is never filed twice, by this command or by gh-proman, also when
+the repository was renamed on GitHub in between. Also:
 `--min-severity`, `--repo`, `--lang`, `--label`, `--confirm-new`, `--max-issues` (default 10; pass
 the size of a `--only` selection).
 

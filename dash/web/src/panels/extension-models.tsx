@@ -7,7 +7,7 @@ import { Lamp, type LampState } from '@/components/forge/lamp'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
-import { changeModel, sizeText, timeLeft, useModels, type ModelPhase, type ModelState } from '@/lib/extension-models'
+import { changeModel, modelFacts, sizeText, timeLeft, useModels, type ModelPhase, type ModelState } from '@/lib/extension-models'
 import { manageAddress, useExtensions, type Extension } from '@/lib/extensions'
 import { followOutside } from '@/lib/outside'
 import { Failure, Section } from './extension-parts'
@@ -58,12 +58,6 @@ function Model({ model: m, off, change }: { model: ModelState; off?: string; cha
   const going = m.state === 'getting' || m.state === 'waiting'
   const part = m.size > 0 ? Math.min(1, m.have / m.size) : 1
   const left = timeLeft(m)
-  const facts = [
-    m.license,
-    m.needs?.includes('gpu') ? 'needs a graphics card the browser can use (WebGPU)' : '',
-    m.memory ? `takes about ${sizeText(m.memory * 1e6)} of memory while it works` : '',
-    m.hosts?.length ? `from ${m.hosts.join(', ')}` : '',
-  ].filter(Boolean)
   return (
     <li className="flex flex-col gap-2 rounded-(--fd-radius-plate) border border-rule-2 bg-module-2 px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -102,7 +96,7 @@ function Model({ model: m, off, change }: { model: ModelState; off?: string; cha
       )}
       {m.problem && <p className="m-0 text-body text-alert-ink">{m.problem}</p>}
       <p className="m-0 text-body text-muted-foreground">
-        {facts.join(' · ')}
+        {modelFacts(m).join(' · ')}
         {m.home && (
           <>
             {' · '}

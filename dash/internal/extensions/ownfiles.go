@@ -112,7 +112,7 @@ func (m *Manager) OwnFile(e Extension, name string) (*os.File, error) {
 	if cerr != nil || !localPath(name) || DotPart(name) {
 		return nil, fs.ErrNotExist
 	}
-	real, err := Inside(root, filepath.FromSlash(name))
+	real, err := shown(root, filepath.FromSlash(name))
 	if err != nil {
 		return nil, fs.ErrNotExist
 	}
