@@ -199,6 +199,10 @@ button.sha:hover {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr);
 }
+.glass .log-line > code {
+  line-break: auto;
+  overflow-wrap: anywhere;
+}
 .log-line {
   color: var(--fd-term-white);
   font: 12px / 20px var(--fd-font-mono);
@@ -208,6 +212,15 @@ button.sha:hover {
   font: inherit;
   line-break: anywhere;
   white-space: break-spaces;
+}
+/* A very long line shows its beginning, and how much more there is. */
+.log-rest {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-glass-off) 60%, transparent);
+  color: var(--fd-glass-dim);
+  font: 11px / 16px var(--fd-font-sans);
 }
 /* Where a line points at the one above it, none of them breaks: they go on to the side. */
 .glass[data-points] .log-line {

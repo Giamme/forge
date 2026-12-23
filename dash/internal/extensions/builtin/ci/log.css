@@ -8,7 +8,7 @@
 }
 .jobs {
   flex: none;
-  width: 212px;
+  width: clamp(212px, 28%, 320px);
   padding: 8px;
   border-right: 1px solid var(--fd-rule);
 }
@@ -97,6 +97,7 @@ button.job[aria-current] {
   display: none;
 }
 .log-count {
+  flex: none;
   min-width: 52px;
   color: var(--fd-muted);
   font-size: 12px;
@@ -127,6 +128,23 @@ button.job[aria-current] {
   }
   .job-pick {
     display: inline-flex;
+  }
+}
+@container pane (max-width: 480px) {
+  .log-tools {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 6px 8px;
+    row-gap: 6px;
+  }
+  .job-pick {
+    flex: 1 0 100%;
+    max-width: none;
+    margin: 0;
+  }
+  .log-tools > fd-search {
+    flex: 1 1 110px;
+    min-width: 0;
   }
 }
 .log-pane > .notice {
@@ -169,7 +187,7 @@ ci-log {
   scrollbar-color: var(--fd-glass-off) transparent;
 }
 .log-scroll:focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--fd-route);
+  box-shadow: inset 0 0 0 2px var(--fd-route);
 }
 .log-sheet {
   position: relative;
@@ -234,18 +252,11 @@ ci-log:not([wrap]) .log-line > code {
 .log-line[data-hit] mark {
   outline: 1px solid var(--fd-glass-amber);
 }
-/* A line that is longer than a screen shows its beginning, and how much more there is. */
-.log-rest {
-  margin-left: 6px;
-  padding: 0 6px;
+button.log-rest {
   border: 0;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fd-glass-off) 60%, transparent);
-  color: var(--fd-glass-dim);
-  font: 11px / 16px var(--fd-font-sans);
   cursor: pointer;
 }
-.log-rest:hover {
+button.log-rest:hover {
   color: var(--fd-glass-ink);
 }
 .log-rest[data-lit] {
@@ -448,7 +459,7 @@ button.log-head:not(:disabled):hover {
   color: var(--fd-muted);
 }
 .code-line[data-mark] {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .code-line[data-wrong] {
   background: var(--fd-del);

@@ -101,7 +101,7 @@ export function saysOf({ last, bad, live: going, state }) {
     ...going.filter(({ state: own }) => own.lamp !== 'amber').map((run) => `${run.name} ${run.state.word.replace(/^waiting/, 'waits')}`),
   ].filter(Boolean)
   if (parts.length) return parts.slice(0, 2).join(', ')
-  return last.every(passed) ? (last.length > 1 ? `all ${last.length} passed` : `${last[0].name} passed`) : `${last.find((run) => run.state === state)?.name ?? last[0].name} ${state.word}`
+  return last.every(passed) ? (last.length > 1 ? `${last.length > 2 ? `all ${last.length}` : 'both'} passed` : `${last[0].name} passed`) : `${last.find((run) => run.state === state)?.name ?? last[0].name} ${state.word}`
 }
 
 // sinceOf says how a run stands among the others of its workflow, those that are known and what came before it on its

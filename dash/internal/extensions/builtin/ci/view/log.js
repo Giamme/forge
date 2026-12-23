@@ -10,13 +10,14 @@ const LINE = 20 // px, as log.css has it
 const HEAD = 34
 const HOLE = 52
 const LONG = 2000 // letters of a line that are drawn
+const SHORT = 400 // and in an excerpt
 const BEYOND = 500 // px drawn above and below what shows
 const PROBE = 200 // letters measured to know how wide one is
 const HELD = 1500 // lines that stay drawn while words are selected across them
 const [BESIDE, TIME] = [74, 56] // px of a line that its number, its end and its time take
 
 const TABS = (text) => (text.includes('\t') ? text.replace(/\t/g, '    ') : text)
-const beginOf = ({ text }) => (text.length > LONG ? text.slice(0, LONG) : text)
+const beginOf = ({ text }, most = LONG) => (text.length > most ? text.slice(0, most) : text)
 // before counts how many of some numbers, the smallest first, are below one.
 function before(numbers, one) {
   let [low, high] = [0, numbers.length]
@@ -41,12 +42,12 @@ function look(one) {
 
 // painted draws the beginning of a line: its colours, the places it names as keys, and what is looked for. lit are
 // [from, to] in the text without colours, in their order.
-export function painted(line, { lit = [], places = [], go } = {}) {
+export function painted(line, { lit = [], places = [], go, most = LONG } = {}) {
   const cuts = [...lit.flat(), ...places.flatMap(({ from, to }) => [from, to])].sort((a, b) => a - b)
   const pieces = []
   let at = 0
   let cut = 0
-  for (const [text, style] of paint(line.raw, LONG)) {
+  for (const [text, style] of paint(line.raw, most)) {
     for (let from = 0; from < text.length;) {
       while (cuts[cut] <= at) cut++
       const own = text.slice(from, from + (cuts[cut] ?? Infinity) - at)
@@ -79,11 +80,11 @@ export function painted(line, { lit = [], places = [], go } = {}) {
 const POINTS = /^\s*(?:\d*\s*[|│]\s*)?[\s~^]*\^[\s~^]*$/ // a line that only points at the one above
 
 // restOf says how much of a long line is not drawn.
-const restOf = (line) => (line.text.length > LONG ? `… ${(line.text.length - LONG).toLocaleString('en')} more letters` : '')
+const restOf = ({ text }, most = LONG) => (text.length > most ? `… ${(text.length - most).toLocaleString('en')} more letters` : '')
 
 // glass is a few lines of a log as they stand, with their numbers. Where one points at another they do not break, or
 // it would point at something else.
-export const glass = (lines, from, to, { go, label = 'What it wrote' } = {}) => html`<div class="glass" role="group" ?data-points=${lines.slice(from, to).some((line) => POINTS.test(beginOf(line)))} aria-label=${label} tabindex="0">${lines.slice(from, to).map((line, i) => (line.kind === 'end' ? nothing : html`<div class="log-line" data-kind=${line.kind}><span class="log-no">${from + i + 1}</span><code>${painted(line, { places: go ? placesOf(beginOf(line)) : [], go })}${restOf(line)}</code></div>`))}</div>`
+export const glass = (lines, from, to, { go, label = 'What it wrote' } = {}) => html`<div class="glass" role="group" ?data-points=${lines.slice(from, to).some((line) => POINTS.test(beginOf(line, SHORT)))} aria-label=${label} tabindex="0">${lines.slice(from, to).map((line, i) => (line.kind === 'end' ? nothing : html`<div class="log-line" data-kind=${line.kind}><span class="log-no">${from + i + 1}</span><code>${painted(line, { places: go ? placesOf(beginOf(line, SHORT)) : [], go, most: SHORT })}${line.text.length > SHORT ? html`<span class="log-rest">${restOf(line, SHORT)}</span>` : nothing}</code></div>`))}</div>`
 
 // wrongsOf are the places where it went wrong, [{from, to}]: what why.js found, and the other lines GitHub marks.
 function wrongsOf(lines, finds) {
@@ -126,7 +127,7 @@ class Log extends HTMLElement {
 
   // leave notes where the person was in a log, for when they come back to it.
   leave() {
-    if (this.key) this.memory?.set(this.key, { open: this.open, folded: this.folded, picked: this.picked, top: this.pane.scrollTop, n: this.lines.length })
+    if (this.key) this.memory?.set(this.key, { open: this.open, folded: this.folded, picked: this.picked, at: this.at, n: this.lines.length })
   }
 
   // moved finds the lines that are open or picked, and the one at the top, again among others: more of the log was read.
@@ -160,7 +161,7 @@ class Log extends HTMLElement {
     this.pane.setAttribute('aria-label', `The log of ${this.job.name}`)
     if (other) {
       const { n, ...place } = places ?? {}
-      Object.assign(this, { open: new Set(), folded: new Map(), picked: null, ...place, ...(n !== this.lines.length && { folded: new Map(), picked: null }), taller: new Map(), rows: null })
+      Object.assign(this, { open: new Set(), folded: new Map(), picked: null, at: undefined, ...place, ...(n !== this.lines.length && { folded: new Map(), picked: null }), taller: new Map(), rows: null })
       if (!places) this.begin()
     }
     if (other || more || asks) this.seek(words)
@@ -169,7 +170,7 @@ class Log extends HTMLElement {
       go.done = true
       if (go.line) this.goTo(go.line, { to: go.to })
       else this.toStep(go.step)
-    } else if (places && other) this.pane.scrollTop = places.top
+    } else if (places?.at !== undefined && other) this.pane.scrollTop = places.at
     else if (asks && !other) this.toHit()
     else if (other) this.start()
     if (other) this.dispatchEvent(new CustomEvent('picked', { detail: this.picked }))
@@ -279,6 +280,7 @@ class Log extends HTMLElement {
   paint() {
     if (!this.rows?.length || !this.sheet) return
     const { scrollTop, clientHeight } = this.pane
+    if (clientHeight) this.at = scrollTop // gone from the page it stands at 0
     let from = this.rowAt(Math.max(0, scrollTop - BEYOND))
     let to = this.rowAt(scrollTop + clientHeight + BEYOND) + 1
     // Words that are selected stay in the page, or the selection would be lost.

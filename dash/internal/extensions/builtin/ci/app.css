@@ -112,7 +112,7 @@ button.repo {
   color: var(--fd-ink-strong);
 }
 button.repo:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 button.repo > b {
   overflow: hidden;
@@ -254,13 +254,13 @@ button.repo > fd-icon {
   position: absolute;
   z-index: 2;
   inset: 0;
-  border: 1.5px solid var(--fd-route);
+  border: 2px solid var(--fd-route);
   border-radius: var(--fd-radius-key);
   content: '';
   pointer-events: none;
 }
 :is(.home, .alone, .reading):focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--fd-route);
+  box-shadow: inset 0 0 0 2px var(--fd-route);
 }
 .row-title {
   display: flex;
@@ -433,7 +433,7 @@ button.branch {
   padding: 1px 6px;
   overflow: hidden;
   border-radius: var(--fd-radius-small);
-  background: var(--fd-key);
+  background: var(--fd-module-2);
   color: var(--fd-ink);
   font: 12px / 1.5 var(--fd-font-mono);
   text-overflow: ellipsis;
@@ -736,6 +736,16 @@ button.fact:hover {
 .gate-rows .fd-key + .fd-key {
   margin-left: -8px;
 }
+@container pane (max-width: 480px) {
+  .gate-rows > li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: 7px 0;
+  }
+  .gate-rows > li > span {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}
 .fault-rows {
   padding: 0;
   list-style: none;
@@ -768,7 +778,7 @@ button.fact:hover {
 }
 button.place-key {
   padding: 1px 6px;
-  background: var(--fd-key);
+  background: var(--fd-module-2);
   color: var(--fd-ink);
   font: 12px / 1.6 var(--fd-font-mono);
 }
@@ -1119,10 +1129,14 @@ button.gantt-name:hover {
   position: absolute;
 }
 .gantt-says {
+  right: 4px;
   left: 8px;
+  overflow: hidden;
   color: var(--fd-muted);
   font-size: 11.5px;
   line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .waited {
   top: 7px;
@@ -1168,6 +1182,11 @@ button.gantt-name:hover {
 @container pane (max-width: 560px) {
   .gantt {
     column-gap: 8px;
+  }
+}
+@container pane (max-width: 420px) {
+  .axis span:nth-child(even) {
+    display: none;
   }
 }
 
@@ -1347,7 +1366,7 @@ button.block {
   cursor: pointer;
 }
 button.block:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .block > span > * {
   display: block;
@@ -1387,6 +1406,33 @@ button.block:hover {
   }
   .grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* What fails has its words above its keys, and only the first has any. */
+@container pane (max-width: 560px) {
+  .stand-why > .todo {
+    flex-wrap: wrap;
+    padding-block: 7px;
+  }
+  .stand-why > .todo > .words {
+    flex: 1 1 calc(100% - 40px);
+  }
+  .stand-why > .todo:not(:first-child) > .fd-key {
+    display: none;
+  }
+  .stand-why > .todo:first-child > .fd-key {
+    order: 1;
+  }
+  .stand-why > .todo:first-child > [data-variant="primary"] {
+    order: 0;
+    margin-left: 19px;
+  }
+}
+/* The keys in the head keep their icons. */
+@container pane (max-width: 380px) {
+  .head-row .fd-key:has(> fd-icon) {
+    gap: 0;
+    font-size: 0;
   }
 }
 .stand {
@@ -1557,7 +1603,7 @@ button.fold {
   color: var(--fd-muted);
 }
 button.fold:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 .lamps {
@@ -1573,7 +1619,7 @@ button.dot {
   border-radius: var(--fd-radius-small);
 }
 button.dot:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 .line-run {
   display: flex;
@@ -1683,7 +1729,7 @@ button.pick {
   color: var(--fd-ink);
 }
 button.pick:hover {
-  background: var(--fd-key);
+  background: var(--fd-module-2);
 }
 button.pick > span {
   overflow: hidden;

@@ -106,7 +106,7 @@ button.repo {
   color: var(--fd-ink-strong);
 }
 button.repo:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 button.repo > b {
   overflow: hidden;
@@ -241,13 +241,13 @@ button.repo > fd-icon {
   position: absolute;
   z-index: 2;
   inset: 0;
-  border: 1.5px solid var(--fd-route);
+  border: 2px solid var(--fd-route);
   border-radius: var(--fd-radius-key);
   content: '';
   pointer-events: none;
 }
 :is(.home, .reading, .board > .files):focus-visible {
-  box-shadow: inset 0 0 0 1.5px var(--fd-route);
+  box-shadow: inset 0 0 0 2px var(--fd-route);
 }
 .row-title {
   display: flex;
@@ -452,7 +452,7 @@ button.branch {
   padding: 1px 6px;
   overflow: hidden;
   border-radius: var(--fd-radius-small);
-  background: var(--fd-key);
+  background: var(--fd-module-2);
   color: var(--fd-ink);
   font: 12px / 1.5 var(--fd-font-mono);
   text-overflow: ellipsis;
@@ -883,7 +883,7 @@ button.fact:hover {
   cursor: pointer;
 }
 button.fold:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 button.path {
@@ -1255,7 +1255,7 @@ button.sum {
   cursor: pointer;
 }
 button.sum:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
   color: var(--fd-ink-strong);
 }
 .which > span {

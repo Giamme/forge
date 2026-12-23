@@ -83,6 +83,8 @@ function offerOf(page) {
   return { id: 'offer', one: { kind: 'branch', name: words }, offer: ['git-branch', `Show the branch ${words}`, 'with all that ran on it'] }
 }
 
+const titlesOf = ({ head: own, runs }) => [own?.pull?.title, own?.title, runs[0]?.title]
+
 // listOf is what the list shows: [{id, title, lamp, items: [{id, one, …}]}].
 export function listOf(page) {
   const { desk } = page
@@ -104,7 +106,7 @@ export function listOf(page) {
     return [...offered, ...[...days].map(([title, own]) => ({ id: title, title, items: own.map((run) => ({ id: `run-${run.id}`, one: { kind: 'run', id: run.id }, run })) }))]
   }
   const mine = ({ head: own, runs }) => own?.by === me || own?.pull?.by === me || runs.some(({ by }) => by === me)
-  const items = desk.branches.filter((branch) => (!page.only || kindOf(branch.state) === page.only) && (!page.mine || mine(branch)) && has(branch.name, calledOf(branch.name), branch.head?.title, branch.runs[0]?.title))
+  const items = desk.branches.filter((branch) => (!page.only || kindOf(branch.state) === page.only) && (!page.mine || mine(branch)) && has(branch.name, calledOf(branch.name), ...titlesOf(branch)))
   return [...offered, ...GROUPS.map(([id, title]) => {
     const own = items.filter((branch) => groupOf(branch) === id)
     return { id, title, items: (id === 'first' ? own.sort((a, b) => b.main - a.main) : own).map((branch) => ({ id: `branch-${branch.name}`, one: { kind: 'branch', name: branch.name }, branch })) }
@@ -162,7 +164,10 @@ export function dots(states, what) {
 
 function branchRow(page, branch) {
   const past = commitsOf(branch.runs).slice(0, 8).reverse()
-  const says = branch.last.length || !page.desk.deeper ? saysOf(branch) : 'no checks of late'
+  // Found by the words of its newest commit, it shows these.
+  const words = page.words.branches.trim().toLowerCase()
+  const title = !words || calledOf(branch.name).toLowerCase().includes(words) ? null : titlesOf(branch).find((one) => one?.toLowerCase().includes(words))
+  const says = title ?? (branch.last.length || !page.desk.deeper ? saysOf(branch) : 'no checks of late')
   return html`${lamp(branch.state)}
     <div class="row-title"><b class=${queueOf(branch.name) ? '' : 'mono'} title=${branch.name}>${calledOf(branch.name)}</b>${branch.here ? html`<span class="here" title="The branch your project is on">${icon('map-pin', 12)}</span>` : nothing}<span class="row-by">${when(branch.at)}</span></div>
     <div class="row-meta"><span class="row-by">${says}</span>${branch.head?.pull ? html`<span class="row-by">#${branch.head.pull.number}</span>` : nothing}${past.length > 1 ? dots(past.map(({ state }) => state), 'commit') : nothing}</div>`
@@ -207,7 +212,7 @@ function foot(page) {
   const { section } = desk
   const words = page.words[section].trim()
   const looks = !!words || !!page.only || page.mine
-  if (section === 'flows' || (section === 'branches' && !looks)) return nothing
+  if (section === 'flows' || (section === 'branches' && !looks) || (words && desk.repo && linkIn(words, desk.repo))) return nothing
   const { entry, from, total } = reachOf(page)
   const busy = !!entry?.busy || !!sought(page)?.busy
   const wrong = entry?.trouble ?? sought(page)?.trouble

@@ -37,12 +37,13 @@ function family(page, run, one, job, row) {
   const { shut, shown, more } = page.family(run, one, job)
   return html`<div role="group" aria-label=${name}>
     <button type="button" class="job" data-family aria-expanded=${!shut} @click=${() => page.foldFamily(run, name, !shut)}>${icon(shut ? 'chevron-right' : 'chevron-down', 13)}${lamp(state)}<span>${name}</span><span class="took">${bad.length ? `${bad.length} of ${jobs.length}` : jobs.length}</span></button>
-    ${repeat(shown, ({ id }) => id, (own) => row(own, true))}
+    ${repeat(shown, ({ id }) => id, (own) => row(own, 'many'))}
     ${more ? key(`Show the other ${more.toLocaleString('en')}`, () => page.wholeFamily(run, name), { variant: 'ghost' }) : nothing}
   </div>`
 }
 
-const jobKey = (page, run, job, on, inFamily) => html`<button type="button" class="job" title=${job.name} aria-current=${on ? 'true' : nothing} @click=${() => page.toLog(run, job)} @contextmenu=${(event) => page.jobMenu(event, run, job)}>${lamp(job.state)}<span>${(inFamily && job.leaf) || job.name}</span><span class="took">${job.from && !job.kept ? took(spanOf(job)) : ''}</span></button>`
+// A job in a family has the rest of its name. Among many that is long, and tells more than the time it took.
+const jobKey = (page, run, job, on, inFamily) => html`<button type="button" class="job" title=${job.name} aria-current=${on ? 'true' : nothing} @click=${() => page.toLog(run, job)} @contextmenu=${(event) => page.jobMenu(event, run, job)}>${lamp(job.state)}<span>${(inFamily && job.leaf) || job.name}</span>${inFamily === 'many' ? nothing : html`<span class="took">${job.from && !job.kept ? took(spanOf(job)) : ''}</span>`}</button>`
 
 function one(page, run, job) {
   const { entry, given, waits } = page.logOf(job)
