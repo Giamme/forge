@@ -249,7 +249,7 @@ func TestOpenStartsOneServerAndASecondOpenReusesIt(t *testing.T) {
 		t.Fatalf("no live server recorded: %+v", first)
 	}
 	link := strings.TrimSpace(stdout.String())
-	if want := "forge dash: " + Link(first, ""); link != want {
+	if want := "forge dash: " + Link(first, "", false); link != want {
 		t.Fatalf("printed %q, want %q", link, want)
 	}
 	stdout.Reset()
@@ -262,6 +262,26 @@ func TestOpenStartsOneServerAndASecondOpenReusesIt(t *testing.T) {
 	}
 	if got := strings.TrimSpace(stdout.String()); got != link {
 		t.Fatalf("the second open printed %q, want the same link %q", got, link)
+	}
+}
+
+// A window without extensions says so before the #, where the page reads it, and opens where one can be turned off;
+// a run that is named still opens.
+func TestLinkOfAWindowWithoutExtensions(t *testing.T) {
+	state := &State{Port: 8766, Token: "tok"}
+	for _, c := range []struct {
+		key          string
+		noExtensions bool
+		want         string
+	}{
+		{"", false, "http://127.0.0.1:8766/?token=tok"},
+		{"ab12", false, "http://127.0.0.1:8766/?token=tok#/runs/ab12"},
+		{"", true, "http://127.0.0.1:8766/?token=tok&extensions=off#/extensions/manage"},
+		{"ab12", true, "http://127.0.0.1:8766/?token=tok&extensions=off#/runs/ab12"},
+	} {
+		if got := Link(state, c.key, c.noExtensions); got != c.want {
+			t.Errorf("Link(%q, %v) = %s, want %s", c.key, c.noExtensions, got, c.want)
+		}
 	}
 }
 

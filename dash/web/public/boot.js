@@ -21,3 +21,35 @@ try {
   // No storage, or a copy that does not read: the system theme and the normal size apply until the
   // settings load.
 }
+
+// The app's code may not run at all: a file of it did not come, or the browser is older than the app is made for. The
+// window would stay empty, so it says so here. Once the app has drawn anything, it has a page of its own for what goes
+// wrong (src/workbench/AppStopped.tsx).
+window.addEventListener(
+  'error',
+  function (event) {
+    var root = document.getElementById('root')
+    if (!root || root.firstChild) return
+    var element = event.target && event.target.tagName // the one whose file did not come; an error of the code has none
+    if (element && element !== 'SCRIPT') return // a typeface: the app starts without it
+    var page = document.createElement('div')
+    page.setAttribute('role', 'alert')
+    page.style.cssText = 'box-sizing:border-box;max-width:640px;padding:48px 40px;display:flex;flex-direction:column;align-items:flex-start;gap:12px'
+    var add = function (tag, text, font) {
+      var part = document.createElement(tag)
+      part.textContent = text
+      part.style.margin = '0'
+      part.style.font = font || '14px/1.5 system-ui, sans-serif'
+      page.appendChild(part)
+      return part
+    }
+    add('h1', 'The app did not start in this window', '600 20px/1.3 system-ui, sans-serif')
+    add('p', element ? 'A file of it did not come: ' + event.target.src : event.message || 'It gave no reason.')
+    add('p', 'If loading it again does not help, the browser of this window may be too old for the app. In a terminal, forge dash open --tab opens it in your own browser.')
+    add('button', 'Load it again').onclick = function () {
+      window.location.reload()
+    }
+    root.appendChild(page)
+  },
+  true,
+)

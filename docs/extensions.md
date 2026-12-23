@@ -339,6 +339,10 @@ The extensions live in the `extensions` folder beside the app's settings (`forge
 prints it). `forge dash ext list`, `enable`, `disable` and `rm` work on them; `enable` never turns
 on one whose card you have not accepted.
 
+An extension runs in frames of its own, so one that fails takes only its own panel with it. Should one break the
+app's window all the same, `forge dash open --no-extensions` opens a window with nothing in it that extensions add.
+Every extension stays as it is, and Manage is there to turn off the one that did it.
+
 ## Actions, network, files and secrets
 
 An extension runs no program of its own choosing. It declares **actions**, each a command line with

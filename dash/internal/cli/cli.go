@@ -93,6 +93,9 @@ options of open:
   --no-browser  print the link without opening a browser (also FORGE_DASH_BROWSER=off)
   --port N      the preferred port (default FORGE_DASH_PORT or 8766; a taken one falls back to a free one)
   --read-only   an app that shows everything and changes nothing (also FORGE_DASH_READONLY=1)
+  --no-extensions
+                a window without anything that extensions add, at Extensions, Manage: to turn off one that
+                breaks the app (they stay as they are, and other windows keep theirs)
   --force       when the running app must be replaced (another mode, build or forge) and has
                 terminals open, or does not answer, end it without asking
 options of stop:
@@ -276,7 +279,7 @@ func forgeHint() string {
 }
 
 func open(args []string, stdout, stderr io.Writer) int {
-	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true, "force": true})
+	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true, "no-extensions": true, "force": true})
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -292,6 +295,7 @@ func open(args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "%v", err)
 	}
 	o.ReadOnly = flags["read-only"] == "true" || envOn("FORGE_DASH_READONLY")
+	o.NoExt = flags["no-extensions"] == "true"
 	o.Force = flags["force"] == "true"
 	o.Ask = asker(os.Stdin, stderr)
 	o.Browser = launcher.BrowserWanted(flags["no-browser"] == "true")

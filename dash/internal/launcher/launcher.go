@@ -59,6 +59,7 @@ type Options struct {
 	Dir      string // open: a run dir to open in the app; may be empty
 	Browser  bool   // open: open a browser
 	Tab      bool   // open: in a tab of the default browser, not a window of its own
+	NoExt    bool   // open: a window with nothing in it that an extension adds
 	JSON     bool   // status: print JSON
 	Force    bool   // open, stop: end the running app even when it has terminals open, or does not answer
 	// Patience is how long open, status and stop wait for a running app that does not answer; the
@@ -251,11 +252,18 @@ func end(pid int) bool {
 }
 
 // Link is the address that opens the app: the token goes in the query, and the server swaps it for a
-// cookie on the first request. key, when set, opens that run.
-func Link(state *State, key string) string {
+// cookie on the first request. key, when set, opens that run. A window without extensions says so in its
+// address (web/src/lib/extensions-off.ts), and opens where one of them can be turned off.
+func Link(state *State, key string, noExtensions bool) string {
 	link := "http://127.0.0.1:" + strconv.Itoa(state.Port) + "/?token=" + state.Token
-	if key != "" {
+	if noExtensions {
+		link += "&extensions=off"
+	}
+	switch {
+	case key != "":
 		link += "#/runs/" + key
+	case noExtensions:
+		link += "#/extensions/manage"
 	}
 	return link
 }
@@ -290,7 +298,7 @@ func Open(o Options) int {
 	if state == nil {
 		return code
 	}
-	link := Link(state, key)
+	link := Link(state, key, o.NoExt)
 	fmt.Fprintf(o.Stdout, "forge dash: %s\n", link)
 	if o.Browser {
 		o.show(link)

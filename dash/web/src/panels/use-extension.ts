@@ -2,7 +2,7 @@
 // one picked there. With what every panel about it needs: the project the list was read for, the terminal
 // it is being built in, and why it may not be changed now.
 import { buildingSession } from '@/lib/extension-drafts'
-import { extensionBySlug, manageAddress, refreshExtensions, useExtensions, type Extension } from '@/lib/extensions'
+import { extensionBySlug, manageAddress, refreshExtensions, useInstalledExtensions, type Extension } from '@/lib/extensions'
 import { api, RequestError } from '@/lib/api'
 import { useKept } from '@/lib/kept'
 import { useAppStatus, useTopic } from '@/lib/live'
@@ -24,7 +24,7 @@ export interface ExtensionHere {
 }
 
 export function useExtensionHere(): ExtensionHere {
-  const list = useExtensions()
+  const list = useInstalledExtensions()
   const { path } = useAddress()
   const slug = path[0] === 'extensions' && path[1] === 'manage' ? path[2] : undefined
   const [picked, pick] = useKept<string | null>('extension:picked', null)
