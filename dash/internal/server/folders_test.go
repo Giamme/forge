@@ -10,7 +10,7 @@ import (
 
 func TestTheFoldersListingNamesFoldersAndRepositories(t *testing.T) {
 	root := t.TempDir()
-	for _, dir := range []string{"shop/.git", "blog", ".cache", "Notes"} {
+	for _, dir := range []string{"shop/.git", "shop/src/cart", "blog", ".cache", "Notes"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -47,8 +47,27 @@ func TestTheFoldersListingNamesFoldersAndRepositories(t *testing.T) {
 	if hidden := get("hidden=1&path="+url.QueryEscape(root), 200); len(hidden.Folders) != 4 {
 		t.Errorf("hidden=1 lists %d folders", len(hidden.Folders))
 	}
-	if shop := get("path="+url.QueryEscape(filepath.Join(root, "shop")), 200); !shop.Repo {
-		t.Error("shop is a repository")
+	shop := filepath.Join(root, "shop")
+	if got := get("path="+url.QueryEscape(shop), 200); !got.Repo || got.Top != shop {
+		t.Errorf("shop is a repository: %+v", got)
+	}
+	if got := get("path="+url.QueryEscape(filepath.Join(shop, "src", "cart")), 200); got.Repo || got.Top != shop {
+		t.Errorf("a folder of shop is in it: %+v", got)
+	}
+	if listing.Top != "" {
+		t.Errorf("no repository above: %q", listing.Top)
+	}
+	// A home folder that is a repository is one, and nothing below it is in it. ~ is it.
+	t.Setenv("HOME", root)
+	t.Setenv("USERPROFILE", root)
+	if err := os.Mkdir(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := get("path=~", 200); got.Path != filepath.Clean(root) || got.Top != filepath.Clean(root) {
+		t.Errorf("home: %+v", got)
+	}
+	if got := get("path=~/blog", 200); got.Path != filepath.Join(root, "blog") || got.Top != "" {
+		t.Errorf("a folder at home: %+v", got)
 	}
 	get("path=relative/path", 400)
 	get("path="+url.QueryEscape(filepath.Join(root, "readme.txt")), 400)

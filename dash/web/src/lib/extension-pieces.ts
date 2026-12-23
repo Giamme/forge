@@ -10,7 +10,7 @@ import type { Extension, ManifestPiece } from './extensions'
 import { repoOf, type RunSummary, type Task } from './forge'
 import { fpOf, summaryOf, type Finding } from './projects'
 import { runTitle } from './runview'
-import { runState } from './status'
+import { runState, type Stated } from './status'
 
 export type PieceKind = ManifestPiece['kind']
 
@@ -118,7 +118,7 @@ export function share<T extends { piece: Piece }>(shown: readonly T[]): { keys: 
 const MOST = 2000 // characters of a value: a goal can be a page long
 
 type InRepo = Parameters<typeof repoOf>[0]
-type RunFacts = InRepo & Pick<RunSummary, 'key' | 'kind' | 'run_id' | 'goal' | 'counts' | 'task_count' | 'verification_status' | 'repo_branch'>
+type RunFacts = InRepo & Stated & Pick<RunSummary, 'key' | 'kind' | 'run_id' | 'goal' | 'repo_branch'>
 
 // aboutRun is the context of a run: branch is the one its work lands on, which only a plan's run has, and
 // base the one its repository was on when it started.

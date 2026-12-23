@@ -82,7 +82,8 @@ describe('a page with a popped-out panel', () => {
     vi.restoreAllMocks()
   })
 
-  // jsdom opens no window: the dock says, as it would, that the panel is in one.
+  // jsdom opens no window: the dock says, as it would, that the panel is in one. A region of the page that the panel left
+  // empty is folded by then.
   function popOut(m: Mounted, id: string) {
     const real = m.api.toJSON.bind(m.api)
     const home = m.api.getPanel(id)!.group.id
@@ -92,6 +93,7 @@ describe('a page with a popped-out panel', () => {
       const from = groups.find((group) => group?.id === home)!
       from.views = from.views.filter((view) => view !== id)
       if (from.activeView === id) from.activeView = from.views[0]
+      for (const dock of Object.values(json.edgeGroups ?? {})) if (dock?.group === (from as unknown) && !from.views.length) Object.assign(dock, { collapsed: true, visible: false })
       return { ...json, activeGroup: 'out', popoutGroups: [popout('out', [id], home)] }
     })
   }
@@ -106,6 +108,19 @@ describe('a page with a popped-out panel', () => {
     expect(m.api.getPanel('inspector')).toBeUndefined()
     m.store.go('#/runs/k1/tasks')
     expect(where(m.api, 'inspector')).toBe('right')
+  })
+
+  it('has it back open when it was alone in its pane', () => {
+    mounted = mountWorkbench({}, [], '#/library/agents')
+    const m = mounted
+    expect(m.api.getPanel('agent-check')!.group.panels).toHaveLength(1)
+    const dock = popOut(m, 'agent-check')
+    m.store.go('#/home')
+    dock.mockRestore()
+    m.store.go('#/library/agents')
+    expect(where(m.api, 'agent-check')).toBe('right')
+    expect(m.api.isEdgeGroupVisible('right')).toBe(true)
+    expect(m.api.getEdgeGroup('right')!.isCollapsed()).toBe(false)
   })
 
   it('has it back in its place after Undo of a reset', () => {

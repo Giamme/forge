@@ -113,7 +113,7 @@ describe('Run map', () => {
     expect(bars('token-model')).toEqual(['work'])
     expect(bars('tests')).toEqual(['work', 'failed', 'now'])
     expect(within(screen.getByRole('list', { name: 'What the bars say' })).getAllByRole('listitem').map((item) => item.textContent)).toContain('review or step failed')
-    await userEvent.click(within(lanes).getByRole('button', { name: /^running\s*tests: attempt 1, work by sonnet:high, 30s; attempt 1, review by sonnet:high, failed, 10s/ }))
+    await userEvent.click(within(lanes).getByRole('button', { name: /^running\s*tests: try 1, work by sonnet:high, 30s; try 1, review by sonnet:high, failed, 10s/ }))
     expect(m.store.selection.get().task).toBe('tests')
     // back at the start only the first task's dwarf was at work
     const slider = await screen.findByLabelText('Replay time', {}, { timeout: 5000 })
@@ -123,11 +123,12 @@ describe('Run map', () => {
     expect(bars('tests')).toEqual([])
   })
 
-  it('keeps the replay speed in the settings', async () => {
+  it('replays at a speed that fits the run, and keeps the one picked in the settings', async () => {
     const m = await renderPanel(<RunMapPanel />, { values: { ...PICKED, 'runmap.drawing': '2d' } })
     m.send('run:k1', runDetail())
-    await userEvent.click(await screen.findByRole('button', { name: 'Replay speed ×60' }, { timeout: 5000 }))
-    expect(m.saved.get('runmap.speed')).toBe(600)
+    await userEvent.click(await screen.findByRole('button', { name: 'Replay speed ×10' }, { timeout: 5000 }))
+    expect(m.saved.get('runmap.speed')).toBe(60)
+    expect(screen.getByRole('button', { name: 'Replay speed ×60' })).toBeInTheDocument()
   })
 
   it('has no View menu without the 3D stage', async () => {

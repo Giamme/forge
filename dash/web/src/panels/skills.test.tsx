@@ -220,9 +220,53 @@ describe('Skill marketplace', () => {
     expect(within(cards).getAllByRole('listitem').map((c) => c.getAttribute('aria-label'))).toEqual(['test-driven-development', 'changelogger'])
     expect(within(screen.getByRole('listitem', { name: 'test-driven-development' })).getByRole('button', { name: 'Update test-driven-development' })).toBeInTheDocument()
     const open = vi.spyOn(h.store, 'openPanel')
-    fireEvent.click(screen.getByRole('button', { name: 'Install changelogger' }))
+    fireEvent.click(screen.getByRole('button', { name: 'changelogger' }))
     expect(h.saved.get('skills.picked')).toBe('changelogger')
     expect(open).toHaveBeenCalledWith('skill-install')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it("asks for the install from a card's own key, also of the skill that is open already, with what its pane has ticked", async () => {
+    const { bodies } = await render(
+      <>
+        <SkillMarketPanel />
+        <SkillInstallPanel />
+      </>,
+      { 'skills.picked': 'changelogger' },
+    )
+    const codex = within(await screen.findByRole('group', { name: 'For' })).getByRole('checkbox', { name: /^codex/ })
+    await waitFor(() => expect(codex).toBeChecked())
+    fireEvent.click(screen.getByRole('button', { name: 'Install changelogger' }))
+    const first = await screen.findByRole('alertdialog', { name: 'Install changelogger v0.1.0 for claude, codex?' })
+    expect(within(first).getByText('Dry run first')).toBeInTheDocument()
+    fireEvent.click(within(first).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    fireEvent.click(codex)
+    fireEvent.click(screen.getByRole('button', { name: 'Install changelogger' }))
+    await screen.findByRole('alertdialog', { name: 'Install changelogger v0.1.0 for claude?' })
+    expect(bodies).toEqual([
+      { kind: 'skills.install', name: 'changelogger', harnesses: ['claude', 'codex'], force: false, dry_run: true },
+      { kind: 'skills.install', name: 'changelogger', harnesses: ['claude'], force: false, dry_run: true },
+    ])
+  })
+
+  it('asks for the update of a skill that has one, and for a harness when none is ticked', async () => {
+    const { bodies } = await render(
+      <>
+        <SkillMarketPanel />
+        <SkillInstallPanel />
+      </>,
+      { 'skills.picked': 'changelogger' },
+      { '/api/skills': { ...CATALOGUE, installed: {} } },
+    )
+    await screen.findByRole('group', { name: 'For' })
+    expect(screen.getByText('Tick a harness to install it for.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Install' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Install changelogger' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Update test-driven-development' }))
+    await screen.findByRole('alertdialog', { name: 'Update test-driven-development to v1.1.0?' })
+    expect(bodies).toEqual([{ kind: 'skills.update', names: ['test-driven-development'] }])
   })
 })
 
@@ -234,7 +278,7 @@ describe('Install', () => {
     expect(within(boxes).getByRole('checkbox', { name: /^claude/ })).toBeChecked()
     expect(within(boxes).getByRole('checkbox', { name: /^codex/ })).toBeChecked()
     expect(within(boxes).getByRole('checkbox', { name: /^grok/ })).not.toBeChecked()
-    expect(screen.getByText('forge skills install changelogger --harness claude --harness codex')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Command' })).toHaveTextContent('forge skills install changelogger --harness claude --harness codex')
     fireEvent.click(screen.getByRole('button', { name: 'Install' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(within(dialog).getByText('Dry run first')).toBeInTheDocument()

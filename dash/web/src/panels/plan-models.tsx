@@ -41,7 +41,7 @@ export function PlanModels({ planKey }: { planKey: string }) {
                   Dwarf <Specs specs={tier.dwarf} />
                 </span>
                 <span className="inline-flex flex-wrap items-center gap-1.5">
-                  QA <Specs specs={tier.qa} />
+                  Reviewer <Specs specs={tier.qa} />
                 </span>
               </div>
               {editing && (
@@ -51,7 +51,7 @@ export function PlanModels({ planKey }: { planKey: string }) {
                   tier={name}
                   pending={tier.pending}
                   agents={agents}
-                  current={{ dwarf: tier.dwarf.join(','), qa: tier.qa.join(',') }}
+                  current={{ dwarf: tier.dwarf, qa: tier.qa }}
                   change={(request, title, text, action = 'Apply', done) =>
                     ask({
                       title,

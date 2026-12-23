@@ -1,6 +1,8 @@
-// What a run adds up to: its tasks, the attempts they took, their confirmed findings by severity, and how
-// long it has run.
-import { working, type RunDetail } from './forge'
+// What a run adds up to: its tasks, the tries they took, their confirmed findings by severity, and how long forge has
+// worked on it.
+import { triesOn, working, type RunDetail } from './forge'
+import { foundIn } from './results'
+import { tookOf } from './runview'
 
 export interface Totals {
   tasks: number
@@ -10,8 +12,18 @@ export interface Totals {
   found: number // all of them
   started: number | null // epoch seconds
   took: number | null // seconds, so far for a run at work
+  atWork: boolean
   running: string[] // the tasks at work
   split: number // the tasks planned as a plan of their own
+}
+
+// workOf is how long forge has worked on a run, in seconds; now is in epoch seconds. Of a run in a terminal, which keeps
+// no times of its commands, it is the time from its first step to its last.
+export function workOf(run: RunDetail, now: number): number | null {
+  if (run.at_work || typeof run.worked === 'number') return tookOf(run, now)
+  const started = run.timeline.started ?? run.created
+  const ended = working(run) ? now : (run.timeline.ended ?? run.updated)
+  return started !== null && ended !== null ? Math.max(0, ended - started) : null
 }
 
 // totalsOf adds up run at now (epoch seconds).
@@ -19,23 +31,23 @@ export function totalsOf(run: RunDetail, now: number): Totals {
   const findings: Totals['findings'] = [0, 0, 0, 0]
   let attempts = 0
   for (const task of run.tasks) {
-    attempts += task.attempts_total
-    if (!task.findings) continue
-    findings[0] += task.findings.P0
-    findings[1] += task.findings.P1
-    findings[2] += task.findings.P2
-    findings[3] += task.findings.P3
+    attempts += triesOn(task)
+    const found = foundIn(task)
+    if (!found) continue
+    findings[0] += found.P0
+    findings[1] += found.P1
+    findings[2] += found.P2
+    findings[3] += found.P3
   }
-  const started = run.timeline.started ?? run.created ?? null
-  const ended = working(run) ? now : (run.timeline.ended ?? run.updated ?? null)
   return {
     tasks: run.tasks.length,
     merged: run.tasks.filter((t) => t.status === 'MERGED').length,
     attempts,
     findings,
     found: findings.reduce((a, b) => a + b, 0),
-    started,
-    took: started !== null && ended !== null ? Math.max(0, ended - started) : null,
+    started: run.timeline.started ?? run.created ?? null,
+    took: workOf(run, now),
+    atWork: working(run),
     running: run.tasks.filter((t) => t.status === 'RUNNING').map((t) => t.id),
     split: run.tasks.filter((t) => t.decomposition?.decision === 'split').length,
   }

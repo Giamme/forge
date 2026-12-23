@@ -36,14 +36,14 @@ import {
   tokenWords,
   type Show,
 } from '@/lib/conversation'
-import { diffURL } from '@/lib/diff'
+import { diffURL, reviewLabel } from '@/lib/diff'
 import { useFollowEnd } from '@/lib/follow-end'
-import { Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
+import { cutOff, Transcript, type Execution, type FinalReviewSummary, type RunDetail, type Task, type TranscriptEvent } from '@/lib/forge'
 import { useFollow, useRun } from '@/lib/live'
 import { useOnScreen } from '@/lib/onscreen'
 import { look, taskLook } from '@/lib/status'
 import { duration, useNow } from '@/lib/time'
-import { currentStep, sessionSteps, stepOption, taskToRead } from '@/lib/transcript'
+import { currentStep, sessionSteps, stepOption, stepWords, taskToRead } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
 import { useCommands, useConvoPick, usePickToDraw, useSelection } from '@/workbench/context'
 import type { ConvoPick, Picked } from '@/workbench/selection'
@@ -84,8 +84,6 @@ function targetOf(run: RunDetail, picked: Picked, pick: ConvoPick | null): Targe
   return { execution: step?.id ?? null, task, step, review: null, steps }
 }
 
-const ROLE_WORD: Record<string, string> = { dwarf: 'dwarf', qa: 'reviewer', script: 'script' }
-
 export default function ConversationPanel() {
   const [picked] = usePickToDraw()
   const [pick, selection] = useConvoPick()
@@ -121,7 +119,7 @@ export default function ConversationPanel() {
 
 function stepLamp(state: string | null | undefined, step: Execution | null, verdict: string | null | undefined): { state: LampState; word: string } {
   if (state === 'running') return { state: 'amber', word: 'running' }
-  if (state === 'orphaned') return { state: 'hollow-amber', word: 'stopped before it ended' }
+  if (state === 'orphaned' || (step && cutOff(step))) return { state: 'hollow-amber', word: 'cut off' }
   if (verdict) return verdict === 'PASS' ? { state: 'green', word: 'passed' } : { state: look(verdict).lamp, word: verdict }
   if (step?.timed_out) return { state: 'red', word: 'timed out' }
   if (step?.exit_code) return { state: 'red', word: `exit ${step.exit_code}` }
@@ -144,26 +142,26 @@ function Head({
   const { step, review, task } = target
   const state = step?.state ?? review?.state ?? null
   const running = state === 'running'
-  const now = useNow(running ? 1000 : 3_600_000) / 1000
+  const now = useNow(running ? 1000 : 3_600_000)
   const started = step?.started ?? review?.started ?? null
-  const time = step?.duration_s ?? review?.duration_s ?? (running && started ? now - started : null)
+  const time = step?.duration_s ?? review?.duration_s ?? (running && started ? now / 1000 - started : null)
   const lamp = stepLamp(state, step, step?.verdict ?? review?.verdict)
-  const role = step ? `${step.shadow ? 'shadow ' : ''}${ROLE_WORD[step.role] ?? step.role}` : review ? 'final reviewer' : 'step'
-  const name = task ? `${task.id} · ${role}` : review ? `${review.name} · reviewer` : role
-  const spec = step?.model?.spec ?? review?.spec ?? null
+  const what = step ? stepOption(step) : review ? reviewLabel(review, now) : 'no step yet'
+  const model = step?.model?.spec ?? review?.spec ?? null
+  const several = tasksToRead(run) > 1
   return (
-    <Bar>
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-        <Lamp state={lamp.state} label={lamp.word} />
-        <h3 className="m-0 font-mono text-[13px] font-semibold text-ink-strong">{name}</h3>
-        {step?.attempt !== null && step?.attempt !== undefined && <span className="mono-meta text-muted-foreground">attempt {step.attempt}</span>}
-        <Model spec={spec} />
-        {step?.model?.harness && <span className="mono-meta text-muted-foreground">{step.model.harness}</span>}
-        {time !== null && <Clock>{duration(time)}</Clock>}
-      </span>
-      <span className="flex-1" />
-      <TaskField run={run} target={target} onTask={onTask} onReview={(execution) => onChoose(execution, null)} />
-      {target.steps.length > 1 && target.execution && (
+    <Bar className="gap-x-2.5">
+      <Lamp state={lamp.state} label={lamp.word} />
+      <h2 className="sr-only">
+        {task ? `${task.id}: ` : ''}
+        {what}
+      </h2>
+      {several ? (
+        <TaskField run={run} target={target} now={now} onTask={onTask} onReview={(execution) => onChoose(execution, null)} />
+      ) : (
+        task && <span aria-hidden="true" className="font-mono text-row text-ink-strong">{task.id}</span>
+      )}
+      {target.steps.length > 1 && target.execution ? (
         <NativeSelect aria-label="Step" size="sm" value={target.execution} onChange={(event) => onChoose(event.target.value)}>
           {!target.steps.some((s) => s.id === target.execution) && <NativeSelectOption value={target.execution}>{target.execution}</NativeSelectOption>}
           {target.steps.map((s) => (
@@ -172,16 +170,21 @@ function Head({
             </NativeSelectOption>
           ))}
         </NativeSelect>
+      ) : (
+        step && <span aria-hidden="true" className="mono-meta text-muted-foreground">{what}</span>
       )}
-      <span className="sr-only">{run.key}</span>
+      <Model spec={model} />
+      {time !== null && (running ? <Clock className="ml-auto">{duration(time)}</Clock> : <span className="ml-auto mono-meta text-muted-foreground">{duration(time)}</span>)}
     </Bar>
   )
 }
 
+const readable = (run: RunDetail) => run.final_reviews.filter((review) => review.execution)
+const tasksToRead = (run: RunDetail) => run.tasks.length + readable(run).length
+
 // TaskField goes to another task's conversation, or to a final reviewer's.
-function TaskField({ run, target, onTask, onReview }: { run: RunDetail; target: Target; onTask: (task: string) => void; onReview: (execution: string) => void }) {
-  const reviews = run.final_reviews.filter((review) => review.execution)
-  if (run.tasks.length + reviews.length < 2) return null
+function TaskField({ run, target, now, onTask, onReview }: { run: RunDetail; target: Target; now: number; onTask: (task: string) => void; onReview: (execution: string) => void }) {
+  const reviews = readable(run)
   const pick = (value: string) => {
     if (!value.startsWith(REVIEW)) return onTask(value)
     const execution = reviews.find((review) => REVIEW + review.name === value)?.execution
@@ -191,7 +194,7 @@ function TaskField({ run, target, onTask, onReview }: { run: RunDetail; target: 
     <NativeSelect
       aria-label="Task"
       size="sm"
-      className="max-w-[220px]"
+      className="max-w-[240px]"
       value={target.task?.id ?? (target.review ? REVIEW + target.review.name : '')}
       onChange={(event) => pick(event.target.value)}
     >
@@ -202,7 +205,7 @@ function TaskField({ run, target, onTask, onReview }: { run: RunDetail; target: 
       ))}
       {reviews.map((review) => (
         <NativeSelectOption key={review.name} value={REVIEW + review.name}>
-          {review.name} · final review
+          {reviewLabel(review, now)}
         </NativeSelectOption>
       ))}
     </NativeSelect>
@@ -328,6 +331,8 @@ function Conversation({
           : 'Its log holds no conversation.'
   const errors = model?.errors.length ?? 0
   const roots = [transcript?.repo, run.repo]
+  // Nothing was said, or it was not kept: one sentence says so, and there is nothing to search.
+  if (transcript && empty && !running) return <p className="m-auto max-w-[56ch] px-4 text-center text-body text-balance text-muted-foreground">{empty}</p>
   return (
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={keys}>
       <Bar className="gap-x-2">
@@ -352,11 +357,7 @@ function Conversation({
         </span>
         <span className="label-small text-muted-foreground">Keep only</span>
         <Choices label="Keep only" value={show} options={SHOW.map(({ value, label }) => ({ value, label }))} onChange={setShow} />
-        {model && (
-          <span className={cn('mono-meta', errors ? 'text-alert-ink' : 'text-muted-foreground')}>
-            {errors ? `${errors} ${errors === 1 ? 'error' : 'errors'}` : 'no errors'}
-          </span>
-        )}
+        {errors > 0 && <span className="mono-meta text-alert-ink">{errors === 1 ? '1 error' : `${errors} errors`}</span>}
         {errors > 0 && (
           <Button variant="outline" size="sm" aria-keyshortcuts="E" onClick={nextError}>
             Next error <Kbd>E</Kbd>
@@ -377,9 +378,7 @@ function Conversation({
         )}
         <span className="hidden items-center gap-1 mono-meta text-muted-foreground @[560px]:inline-flex">
           <Kbd>/</Kbd>
-          <span className="mr-1.5">search</span>
-          <Kbd>E</Kbd>
-          <span>next error</span>
+          <span>search</span>
         </span>
       </Bar>
       {transcript && <Meta transcript={transcript} events={model?.total ?? 0} />}
@@ -393,7 +392,7 @@ function Conversation({
       <div
         ref={box}
         role="log"
-        aria-label={`Conversation of ${taskID ?? 'the final review'}'s ${ROLE_WORD[transcript?.role ?? target.step?.role ?? ''] ?? 'step'}${transcript?.attempt ? `, attempt ${transcript.attempt}` : ''}: / searches, E goes to the next error`}
+        aria-label={`Conversation of ${[taskID ?? 'the final review', target.step && stepWords(target.step).toLowerCase()].filter(Boolean).join(', ')}: / searches, E goes to the next error`}
         aria-busy={!transcript || undefined}
         tabIndex={0}
         data-scroll-key={execution}

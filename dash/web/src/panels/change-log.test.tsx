@@ -25,11 +25,7 @@ describe('Change log', () => {
     h.send('run:k1', runDetail())
     const list = await screen.findByRole('list', { name: 'Changes, newest first' })
     const items = within(list).getAllByRole('listitem')
-    expect(items.map((li) => li.textContent)).toEqual([expect.stringContaining('ui'), expect.stringContaining('ayoub')])
-    expect(within(items[0]).getByText('At once')).toBeInTheDocument()
-    expect(within(items[0]).getByText('· 2 → 4')).toBeInTheDocument()
-    expect(within(items[1]).getByText('Pin · tests')).toBeInTheDocument()
-    expect(within(items[1]).getByText('· no pin → opus:high')).toBeInTheDocument()
+    expect(items.map((li) => li.textContent)).toEqual([expect.stringMatching(/^Tasks at once 2 → 4you, /), expect.stringMatching(/^tests Model of its next try forge chooses → opus:highayoub, /)])
     const reads = () => h.fetch.mock.calls.filter(([path]) => path === '/api/runs/k1/controls').length
     const before = reads()
     h.send('run:k1', runDetail({ updated: runDetail().updated! + 30 })) // a change made in a terminal
@@ -42,6 +38,6 @@ describe('Change log', () => {
       routes: { '/api/runs/k1/controls': controlsAnswer() },
     })
     h.send('run:k1', runDetail())
-    expect(await screen.findByText(/No change yet/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nothing was changed on this run yet/)).toBeInTheDocument()
   })
 })

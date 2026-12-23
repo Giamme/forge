@@ -43,6 +43,7 @@ _SCRIPTS = str(Path(__file__).resolve().parent)
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_posix  # noqa: E402
+import forge_proc  # noqa: E402
 
 DEP_DIRS = frozenset('node_modules bower_components .venv venv vendor .bundle Pods deps _build .dart_tool elm-stuff .build'.split())
 LOG_MIN = 64 << 10                  # a smaller log gains next to nothing from gzip
@@ -50,6 +51,7 @@ LOG_ROLES = ('dwarf', 'qa')
 ATTEMPT_DIR = re.compile(r'(dwarf|qa)-[0-9a-f]{32}')
 PART = '.gz.part'                   # a gzip being written; one left by an interrupted compact is removed
 GB = 1 << 30
+RECENT_S = 3600                     # `compact` over many runs leaves one that changed less than this ago for later
 DEFAULT_WARN_GB = 20.0
 COMPACT_MODES = ('auto', 'off')
 
@@ -209,6 +211,37 @@ def reclaimable(found: dict, logs: bool = True) -> int:
 
 
 # ---------------------------------------------------------------------------------- changing things
+
+def last_change(path) -> float:
+    """The newest mtime among the run dir's top-level entries and its task dirs (lock files aside)."""
+    newest = 0.0
+    for directory in (path, os.path.join(path, 'tasks')):
+        try:
+            with os.scandir(directory) as listing:
+                for entry in listing:
+                    if entry.name.endswith('.lock'):
+                        continue          # opened by every command that checks it: the lock, not its file, says a run is live
+                    try:
+                        newest = max(newest, entry.stat(follow_symlinks=False).st_mtime)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+    return newest
+
+
+def held(path) -> str | None:
+    """Why `compact --repo` and `--all` would leave this run dir for later: 'active' (its scheduler lives) or 'recent'
+    (it changed less than an hour ago); None when they would take it. No lock is probed: a probe could fail a run
+    that starts, and one at work without a scheduler has just changed."""
+    try:
+        pid = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')['pid']
+    except (ValueError, KeyError, TypeError):
+        pid = None
+    if forge_proc.pid_alive(pid):
+        return 'active'
+    return 'recent' if time.time() - last_change(path) < RECENT_S else None
+
 
 def remove_snapshot(path, run_dir) -> str | None:
     """Removes one review snapshot under `run_dir`. Returns None, or why it was not removed."""
@@ -459,10 +492,14 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
     """What forge takes on disk, for one repository (a path) or, None, every one (`forge du`, forge-ui's Disk screen).
 
     {repo, computed, complete, runs: [{path, run_id, repo, updated, total, snapshots, snapshot_count, logs, gz,
-     compressible, strays, other, reclaimable, complete}],
+     compressible, strays, other, reclaimable, held, complete}],
      strays: [{path, bytes, kind, run}], worktrees: [{repo, run_id, path, bytes, complete}],
-     data_home: {path, bytes, parts} | None, totals: {runs, worktrees, data_home, reclaimable, snapshots, logs},
+     data_home: {path, bytes, parts} | None, totals: {runs, worktrees, data_home, reclaimable, later, snapshots, logs},
      removed: [{name, path, bytes, since, complete}]}
+
+    A run's `reclaimable` is what compacting it would take back, and `held` why `compact` over many runs would leave it
+    for later (see held()). So totals.reclaimable is what `forge runs compact --repo` or `--all` takes back now, and
+    totals.later what it will once those runs have ended and rested.
 
     `removed` is what a part of forge that no longer exists left on this machine: today the state directory of
     Fractal, the execution backend forge 0.23 removed. It belongs to no repository, so it is listed whatever
@@ -490,7 +527,7 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
                          logs=scanned['logs']['bytes'], gz=scanned['logs']['gz_bytes'],
                          compressible=scanned['logs']['compressible_bytes'],
                          strays=sum(s['bytes'] for s in scanned['strays']), other=scanned['other'],
-                         reclaimable=reclaimable(scanned), complete=scanned['complete']))
+                         reclaimable=reclaimable(scanned), held=held(path), complete=scanned['complete']))
         strays.extend(dict(s, run=path) for s in scanned['strays'])
         if named and forge_worktrees.RUN_ID.fullmatch(run_id):
             root = forge_worktrees.wt_root(named, run_id)
@@ -515,7 +552,9 @@ def report(repo=None, home=None, budget_s: float = 600.0, progress=None) -> dict
     runs.sort(key=lambda r: -r['total'])
     worktrees.sort(key=lambda w: -w['bytes'])
     totals = dict(runs=sum(r['total'] for r in runs), worktrees=sum(w['bytes'] for w in worktrees),
-                  data_home=home_parts['bytes'] if home_parts else 0, reclaimable=sum(r['reclaimable'] for r in runs),
+                  data_home=home_parts['bytes'] if home_parts else 0,
+                  reclaimable=sum(r['reclaimable'] for r in runs if not r['held']),
+                  later=sum(r['reclaimable'] for r in runs if r['held']),
                   snapshots=sum(r['snapshots'] for r in runs), logs=sum(r['logs'] + r['gz'] for r in runs),
                   strays=sum(s['bytes'] for s in strays))
     removed = removed_state(deadline)

@@ -13,7 +13,7 @@ export const TIERS = ['low', 'medium', 'high'] as const
 export const TIER_NAME: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High' }
 export const ROLES = ['dwarf', 'qa'] as const
 export type Role = (typeof ROLES)[number]
-export const ROLE_LABEL: Record<Role, string> = { dwarf: 'implementer', qa: 'reviewer' }
+export const ROLE_LABEL: Record<Role, string> = { dwarf: 'dwarf', qa: 'reviewer' }
 
 // The statuses a task is retried from once it ended without passing (forge-schedule.py RETRYABLE); a
 // task the escalation policy stopped is retried too.
@@ -21,20 +21,11 @@ const RETRYABLE = new Set(['FAIL', 'UNKNOWN', 'TIMEOUT', 'ERROR', 'INTERRUPTED',
 // A task that waits for a person is answered or decided in Needs you, never retried from here.
 const WAITING = new Set(['NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL'])
 
-const MAX_FIELD = 256 // an argument the app sends forge (internal/command maxField)
 const AGENT_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/ // scripts/forge-control.py AGENT_NAME
 const SKILL_REF = /^[A-Za-z0-9_.][A-Za-z0-9_.:@-]{0,127}(#[0-9a-f]{8})?$/ // internal/command skillRef
 
 export type Checked = { ok: true; value: string } | { ok: false; error: string }
 
-// hasControl: a text holds a control character (C0 or DEL), which forge refuses in an argument.
-function hasControl(text: string): boolean {
-  for (const c of text) {
-    const n = c.charCodeAt(0)
-    if (n < 32 || n === 127) return true
-  }
-  return false
-}
 const bad = (error: string) => ({ ok: false, error }) as const
 
 // countOf: a whole number, as `forge control set` takes one (up to 9 digits).
@@ -59,32 +50,6 @@ export function minutesOf(seconds: number | null): string {
 export function parallelOf(text: string): Checked {
   const t = text.trim()
   return /^[0-9]{1,2}$/.test(t) && Number(t) >= 1 && Number(t) <= 64 ? { ok: true, value: String(Number(t)) } : bad('a whole number from 1 to 64')
-}
-
-// specOf: one model spec, alias[:effort[:harness]].
-export function specOf(text: string): Checked {
-  const t = text.trim()
-  if (!t) return bad('a model spec, such as sonnet:high')
-  if (/[\s,]/.test(t) || hasControl(t)) return bad('one spec, with no spaces or commas')
-  if (t.startsWith('-')) return bad('a spec cannot start with "-"')
-  return t.length > MAX_FIELD ? bad(`at most ${MAX_FIELD} characters`) : { ok: true, value: t }
-}
-
-export type Pool = { ok: true; value: string; specs: string[] } | { ok: false; error: string }
-
-// poolOf: one spec or a pool of specs separated by commas, as `forge control models` takes them. An
-// empty text is no change.
-export function poolOf(text: string): Pool {
-  const t = text.trim()
-  if (!t) return { ok: true, value: '', specs: [] }
-  const specs = t.split(',').map((s) => s.trim())
-  if (specs.some((s) => !s)) return bad('specs separated by commas, such as haiku:xhigh,sonnet')
-  for (const spec of specs) {
-    const checked = specOf(spec)
-    if (!checked.ok) return checked
-  }
-  const value = specs.join(',')
-  return value.length > MAX_FIELD ? bad(`at most ${MAX_FIELD} characters`) : { ok: true, value, specs }
 }
 
 // agentNameOf: an agent's name, or inherit (the plan's) or none.
@@ -195,16 +160,16 @@ export function skillLines(controls: Controls, id: string): SkillLine[] {
 // The keys `forge control set` takes, as the panels name them.
 const KEY_LABEL: Record<string, string> = {
   'qa-threshold': 'Reviews block from',
-  timeout: 'Timeout',
-  'escalate-after': 'Escalate after',
-  'escalate-effort': 'Effort step',
-  'verify-retries': 'Verify retries',
-  'retry-budget': 'Retry budget',
+  timeout: 'Time limit',
+  'escalate-after': 'Stronger model after',
+  'escalate-effort': 'A last try with more effort',
+  'verify-retries': 'Failed checks again',
+  'retry-budget': 'Retries by itself',
   'infra-retries': 'Infra retries',
   'infra-backoff': 'Infra backoff',
   'infra-fallback': 'Infra fallback',
-  'max-parallel': 'At once',
-  'pre-review-tests': 'Tests before review',
+  'max-parallel': 'Tasks at once',
+  'pre-review-tests': 'Tests before a review',
   'pre-review-parallel': 'Test slots',
   'max-attempts': 'Attempt cap',
   'converge-window': 'Converge window',
@@ -213,57 +178,98 @@ const KEY_LABEL: Record<string, string> = {
   'brief-model': 'Brief model',
 }
 
-const ACTION_LABEL: Record<string, string> = {
-  drain: 'Drain',
-  resume: 'Resume',
-  stop: 'Stop',
-  retry: 'Retry',
-  accept: 'Accept',
-  add: 'Add a task',
-  done: 'Done outside forge',
-  pin: 'Pin',
-  unpin: 'Unpin',
-  skills: 'Skills',
-  steer: 'Steer',
-  'steer-requeued': 'Steer requeued',
-  'steer-delivered': 'Steer delivered',
-  'steer-sent': 'Steer sent',
-  'files-added': 'Files added',
-}
-
 export interface LogLine {
-  who: string
-  what: string // what changed, and for which task
-  change: string // previous → new, or the outcome
+  who: string // you, forge, or the name a terminal gave
+  task: string | null
+  what: string // what was done; after a task's name it goes on from it: "tried again"
+  change: string // from what to what
+  refused: string | null // why forge did not do it
   at: number | null
 }
 
-// logLine is one line of the change log (control.log), as the Change log panel shows it.
+const ROLE_OF: Record<string, string> = { dwarf: 'Agent of its dwarf', qa: 'Agent of its reviewer' }
+
+// logLine is one line of the change log (control.log) in words.
 export function logLine(entry: ControlChange): LogLine {
-  const action = entry.action ?? '?'
+  const { action, value, previous } = entry
   const key = entry.key ?? ''
-  const agent = action === 'agent' || key.startsWith('agent.')
-  let label: string
-  if (action === 'models') label = `Models · ${key}`
-  else if (action === 'agents') label = `Agents · ${key}`
-  else if (agent) label = `Agent · ${ROLE_LABEL[key.slice(6) as Role] ?? key.slice(6)}`
-  else if (action === 'set') label = KEY_LABEL[key] ?? key
-  else label = ACTION_LABEL[action] ?? action
-  const what = entry.task ? `${label} · ${entry.task}` : label
-  const empty = key === 'pin' ? 'no pin' : agent ? "the plan's" : 'unset'
-  const shown = (v: unknown): string => {
+  const words = typeof value === 'string' || typeof value === 'number' ? String(value) : ''
+  const shown = (v: unknown, empty: string): string => {
     if (v === null || v === undefined || v === '') return empty
-    if (agent && v === '-') return 'none'
+    if (v === '-') return 'none'
     if (key === 'timeout' && typeof v !== 'object' && /^[0-9]+$/.test(String(v))) return `${minutesOf(Number(v))} min`
     return typeof v === 'object' ? JSON.stringify(v) : String(v)
   }
-  let change: string
-  if (entry.outcome) change = entry.outcome === 'applied' ? 'applied' : `refused${typeof entry.reason === 'string' && entry.reason ? `: ${entry.reason}` : ''}`
-  else if (action === 'drain' || action === 'resume') change = ''
-  else if (action === 'stop') change = entry.value === 'now' ? 'now' : 'once running tasks finish'
-  else if (action === 'retry' || action === 'accept' || action === 'add' || action === 'steer' || action === 'done') change = entry.value ? String(entry.value) : ''
-  else change = `${shown(entry.previous)} → ${shown(entry.value)}`
-  return { who: entry.actor ?? '?', what, change, at: entry.at }
+  const from = (empty: string) => `${shown(previous, empty)} → ${shown(value, empty)}`
+  const said = (): [what: string, change?: string] => {
+    switch (action) {
+      case 'drain':
+        return ['Paused']
+      case 'resume':
+        return ['Let go on']
+      case 'stop':
+        return [value === 'now' ? 'Stopped now' : 'Stopped after the tasks at work']
+      case 'retry':
+        return value === 'answer' ? ['has its answer'] : ['tried again', words && `with ${words}`]
+      case 'accept':
+        return ['taken as it is', words]
+      case 'add':
+        return ['added', words]
+      case 'done':
+        return ['done outside forge', words]
+      case 'pin':
+      case 'unpin':
+        return ['Model of its next try', from('forge chooses')]
+      case 'steer':
+        return [value === 'live' ? 'told something while it works' : 'told something for its next try']
+      case 'steer-sent':
+      case 'steer-delivered':
+        return ['has what it was told']
+      case 'steer-requeued':
+        return ['reads what it was told on its next try']
+      case 'prompt-changed':
+        return ['is asked something else now']
+      case 'files-added':
+        return ['may change more files', words]
+      case 'take-over':
+        return ['Taken over', from('nobody')]
+      case 'models':
+        return [`Models of the ${key} tasks`, from("the plan's")]
+      case 'agents':
+        return [`Agents of the ${key} tasks`, from("the plan's")]
+      case 'agent':
+        return [ROLE_OF[key.slice(6)] ?? 'Agent', from("the plan's")]
+      case 'skills':
+        return ['Skills', from('none')]
+      case 'set':
+        return [KEY_LABEL[key] ?? key, from(DEFAULTS[key] ?? 'unset')]
+      default:
+        return [(action ?? '?').replace(/[-_]/g, ' '), entry.value === undefined ? '' : from('unset')]
+    }
+  }
+  const [what, change = ''] = said()
+  const reason = typeof entry.reason === 'string' && entry.reason ? entry.reason : 'without a reason'
+  return { who: WHO[entry.actor ?? ''] ?? entry.actor ?? '?', task: entry.task ?? null, what, change, refused: entry.outcome === 'refused' ? reason : null, at: entry.at }
+}
+
+const WHO: Record<string, string> = { ui: 'you', cli: 'in a terminal', scheduler: 'forge' }
+const DEFAULTS: Record<string, string> = { timeout: "each model's own", 'qa-threshold': "forge's own" }
+
+// changesOf is the change log, the newest first, as a person made it: what forge says back to a request or a message is
+// part of the line it answers, and only a refusal shows.
+export function changesOf(log: readonly ControlChange[]): LogLine[] {
+  const asked = new Set(log.filter((entry) => !entry.outcome).map((entry) => entry.request))
+  const answers = new Map(log.filter((entry) => entry.outcome && entry.request).map((entry) => [entry.request, entry]))
+  const told = new Set(log.filter((entry) => entry.action === 'steer').map((entry) => entry.sha256))
+  return log.flatMap((entry) => {
+    if (entry.outcome && entry.request && asked.has(entry.request)) return []
+    if (entry.action === 'steer-sent' || entry.action === 'steer-delivered') {
+      const about = Array.isArray(entry.sha256) ? entry.sha256 : [entry.sha256]
+      if (about.every((sha) => told.has(sha))) return []
+    }
+    const answer = entry.request ? answers.get(entry.request) : undefined
+    return [logLine(answer ? { ...entry, outcome: answer.outcome, reason: answer.reason } : entry)]
+  })
 }
 
 export interface ControlsData {

@@ -61,6 +61,8 @@ if os.environ.get('TMPS'):
  with open(os.environ['TMPS'], 'a') as f: f.write(role+' '+os.environ.get('TMPDIR', '')+' '+str(os.path.isdir(os.environ.get('TMPDIR', '')))+'\\n')
 if os.environ.get('CWDS'):
  with open(os.environ['CWDS'], 'a') as f: f.write(os.getcwd()+'\\n')
+if os.environ.get('SEES'):
+ with open(os.environ['SEES'], 'a') as f: f.write(role+' '+' '.join(sorted(n for n in os.listdir('.') if n != '.git'))+'\\n')
 # 'detached': a tool command in a session of its own, holding a child, as a test runner's web server
 # does (#129). Started before any sleep, so a timeout finds it running.
 if sc.get('detached'):
