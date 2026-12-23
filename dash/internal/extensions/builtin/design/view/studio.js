@@ -154,15 +154,16 @@ export class Studio {
 
   isPicked = (item) => this.picked.some((p) => sameItem(p, item))
 
-  // pick picks these and nothing else; show brings the first into view.
+  // pick picks these and nothing else; show brings the first into view. A page is picked as its frame.
   pick(list, { show = false } = {}) {
-    const unique = list.filter((item, i) => item && list.findIndex((other) => sameItem(other, item)) === i)
+    const all = list.filter(Boolean).map(({ frame, key = null }) => ({ frame, key: this.isGround(frame, key) ? null : key }))
+    const unique = all.filter((item, i) => all.findIndex((other) => sameItem(other, item)) === i)
     if (unique.length !== this.picked.length || unique.some((item, i) => !sameItem(item, this.picked[i]))) {
       if (this.state) this.setState(null)
       this.target = null
     }
     this.held = null
-    this.picked = unique.map(({ frame, key = null }) => ({ frame, key }))
+    this.picked = unique
     if (show && this.picked.length) this.canvas.show(this.picked[0])
     this.draw()
     this.tellPicked()
@@ -179,6 +180,11 @@ export class Studio {
       return a && !inside(a, b) && !inside(b, a)
     }
     this.pick([...this.picked.filter(apart), item])
+  }
+
+  isGround(id, key) {
+    const page = key && this.board?.page(this.board.frame(id)?.file)
+    return !!page && inside(page.body, page.node(key))
   }
 
   isThere = ({ frame, key }) => {
@@ -257,19 +263,19 @@ export class Studio {
     this.draw()
   }
 
-  // attempt runs what a person asked for, and says what went wrong: the board then shows what it holds, and
-  // nothing of a change that was half made.
+  // attempt runs what a person asked for, and says what went wrong.
   async attempt(work) {
     try {
       return await work()
     } catch (error) {
-      this.board?.show(null)
       this.fail(error)
       return undefined
     }
   }
 
+  // fail says what went wrong. The board shows what it holds, and nothing of a change that was half made.
   fail(error) {
+    this.board?.show(null)
     this.draw()
     if (error.kind === 'cancelled') return
     this.bridge.ui.toast({ title: error.message, lamp: 'red' }).catch(() => {})
@@ -326,8 +332,13 @@ export class Studio {
   // board had before, and the last one writes it. work gets a draft and what is picked (ready).
   adjust(title, work, { live = false, join = title } = {}) {
     const items = this.ready
-    if (live) return this.preview((draft) => work(draft, items))
-    return this.act(title, (draft) => work(draft, items), { join: `${join} ${items.map((item) => item.key)}` })
+    try {
+      if (live) return this.preview((draft) => work(draft, items))
+      return this.act(title, (draft) => work(draft, items), { join: `${join} ${items.map((item) => item.key)}` })
+    } catch (error) {
+      // While a control moves there is nothing to say: it may be on its way to something that goes.
+      return live ? this.preview(null) : this.fail(error)
+    }
   }
 
   // style changes how what is picked looks.

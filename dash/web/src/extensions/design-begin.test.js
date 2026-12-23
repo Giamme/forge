@@ -27,6 +27,13 @@ it('makes a board of a name, one frame and the tokens it links', async () => {
   expect(await begin('Tea & biscuits')).toBe('tea-biscuits-2')
 })
 
+it('has no steps to take back that were done to one which had its folder before', async () => {
+  const board = await Board.open(project.bridge, await begin('Tea'))
+  await board.change('Add a page', 'person', (draft) => draft.write('frames/terms.html', '<p>All</p>'))
+  await dropBoard(project.bridge, 'tea')
+  expect((await Board.open(project.bridge, await begin('Tea'))).undoes).toBe(null)
+})
+
 it('copies a board with all its files under another name', async () => {
   const name = await begin('Tea')
   project.put('tea/assets/cup.png', new Uint8Array([1, 2, 3]))

@@ -1,6 +1,7 @@
 // edit.js: what a person or an AI does to the elements and frames of a board, as changes of a draft
 // (board.js). The canvas, the layers, the keys and the AI's tools all do it through here.
 import { Page, attr, classes, cut, elements, find, insert, inside, isText, outer, parse, place, replace, setAttr, setInner, setTag, takes, texts, unwrap, value, walk, wrap } from './markup.js'
+import { inHtml, leads } from './addresses.js'
 import { slug, unique } from './board.js'
 
 // ---- saying what an element is
@@ -250,7 +251,7 @@ export function addFrame(draft, { title, width, height, x, y, file, html, note, 
 
 // copyFrame makes a copy of a frame beside it, with a page of its own, or showing the same page at another
 // size (same), and answers its id.
-export function copyFrame(draft, id, { same = false, ...more } = {}) {
+export function copyFrame(draft, id, { same = false, file, ...more } = {}) {
   const { frames } = draft.data
   const frame = frames.find((f) => f.id === id)
   const index = frames.indexOf(frame) + 1
@@ -258,7 +259,28 @@ export function copyFrame(draft, id, { same = false, ...more } = {}) {
   const title = more.title ?? (same ? frame.title : `${frame.title} copy`)
   // At another width its guides would stand elsewhere on the page.
   const guides = size.width === frame.width ? frame.guides : undefined
-  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, guides, index, ...(same ? { file: frame.file } : { html: draft.text(frame.file) ?? undefined }) })
+  return addFrame(draft, { ...size, ...(more.x === undefined ? spotFor(draft, size, frame) : { x: more.x, y: more.y }), title, guides, index, ...(same || file ? { file: file ?? frame.file } : { html: draft.text(frame.file) ?? undefined }) })
+}
+
+// copyFrames copies several frames: two that show one page at two sizes still do, and links between them lead from copy
+// to copy. It answers the ids.
+export function copyFrames(draft, ids) {
+  const files = new Map() // a page -> its copy
+  const fileOf = (id) => draft.data.frames.find((frame) => frame.id === id).file
+  const made = ids.map((id) => {
+    const from = fileOf(id)
+    const to = copyFrame(draft, id, { file: files.get(from) })
+    files.set(from, fileOf(to))
+    return to
+  })
+  relink(draft, files)
+  return made
+}
+
+// relink has pages that were copied together lead to each other where those they are copies of did: files says which is
+// whose copy.
+export function relink(draft, files) {
+  for (const file of new Set(files.values())) draft.write(file, inHtml(draft.text(file), leads(file, file, files)))
 }
 
 // setHeight gives a frame another height. What stands under it makes room, a row at a time, so that a row stays one.

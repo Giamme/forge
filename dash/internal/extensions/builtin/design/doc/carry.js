@@ -1,48 +1,44 @@
 // carry.js: elements that go from one page to another, by a drag, a copy or a paste, and look there as they did: what
 // dresses them goes along. The page takes what it does not say yet, and what is on it stays as it is: a class that means
 // something else there gets another name.
+import { bring, needs, sent, tokenRules } from './abroad.js'
 import * as css from './css.js'
 import { slug, unique } from './board.js'
-import { around, classesIn, dressing, find, isMotion, lasting, lasts, markOf, moves, renamed, rulesIn, written } from './dress.js'
+import { around, classesIn, dressing, find, handed, isMotion, lasting, lasts, madeOf, markOf, moves, renamed, rulesIn, written } from './dress.js'
 import { does, inOrder, kindOf } from './edit.js'
-import { linkSheet, SHEET, sheetsFor, tokensFile } from './links.js'
+import { linkSheet, SHEET, sheetsFor } from './links.js'
 import { classes, insert, outer, Page, setAttr, value, walk } from './markup.js'
-import { addBlock, addRule } from './style.js'
-import { setToken, tokensOf } from './tokens.js'
+import { addBlock, addRule, rulesOf, said as saidOf } from './style.js'
+import { namesIn } from './tokens.js'
 
 // ---- what goes along
 
 // pack takes elements of a drawn page: html as its file has them, what dresses them (dress.js says rules, own and
-// motion), and the tokens they need.
+// motion), what each has from its place (handed), how large it is there, and the tokens and typefaces they need
+// (abroad.js).
 export function pack(view, keys) {
   const { page, file, board } = view
   const nodes = inOrder(page, keys)
   const html = nodes.map((node) => outer(page.text, node)).join('\n')
   const { rules, own, motion } = dressing(view, nodes)
-  return { board: board.name, file, html, rules, own, motion, tokens: tokensIn(board, html + JSON.stringify([rules, own, motion])) }
-}
-
-// tokensIn are the tokens of a board that a text names, and those that they name.
-function tokensIn(board, text) {
-  const { list } = tokensOf(board)
-  const found = new Map()
-  const look = (said) => {
-    for (const [, name] of said.matchAll(/var\(\s*(--[\w-]+)/g)) {
-      const token = !found.has(name) && list.find((one) => one.name === name)
-      if (!token) continue
-      found.set(name, { name, value: token.value, dark: token.dark })
-      look(`${token.value} ${token.dark ?? ''}`)
-    }
-  }
-  look(text)
-  return [...found.values()]
+  const all = rulesIn(view.sheets, file)
+  const names = madeOf(all, html + JSON.stringify([rules, own, motion]))
+  const has = nodes.map((node) => {
+    const mine = rulesOf(view, node.key)
+    return Object.fromEntries(Object.entries(handed(all, view.el(node.parent.key), names)).filter(([name]) => !saidOf(mine, name)))
+  })
+  const sizes = nodes.map((node) => view.box(node.key))
+  return { board: board.name, file, html, rules, own, motion, handed: has, sizes, ...needs(board, file, html + JSON.stringify([rules, own, motion, has])) }
 }
 
 // ---- where it comes to
 
 const isElement = (node) => node.type === 'element'
 // calls are the names to try for a class of an element: its own first, then with a number.
-const calls = ({ node, names }) => (n) => [`${names[0] ?? slug(value(node, 'id') || kindOf(node))}${n > 1 ? `-${n}` : ''}`]
+const calls = ({ node, names }) => {
+  const own = names[0]?.replace(/-\d+$/, '') || slug(value(node, 'id') || kindOf(node))
+  return (n) => [n > 1 ? `${own}-${n}` : own]
+}
 
 // Host is a page before something comes to it. rules are its selectors, {text, mark}, and marks those they say (markOf);
 // names are the classes it knows, each with the rules that name it, worn those that an element of it has, and motion its
@@ -51,7 +47,8 @@ class Host {
   constructor(draft, file, html) {
     this.body = Object.assign(document.createElement('template'), { innerHTML: html }).content
     const sheets = sheetsFor(draft, file)
-    this.rules = rulesIn(sheets).flatMap((rule) => css.split(rule.selector).map((text) => ({ text, mark: markOf(text, rule) })))
+    this.all = rulesIn(sheets, file)
+    this.rules = this.all.flatMap((rule) => css.split(rule.selector).map((text) => ({ text, mark: markOf(text, rule) })))
     this.marks = new Set(this.rules.map((rule) => rule.mark))
     this.worn = new Set([...walk(draft.page(file).root)].filter(isElement).flatMap(classes))
     this.names = new Map([...this.worn].map((name) => [name, []]))
@@ -94,17 +91,19 @@ class Host {
 
 // ---- putting it there
 
-// unpack puts what was packed into an element, before its child number index, and answers the new elements' keys.
-export function unpack(draft, file, parentKey, index, packed) {
+// unpack puts what was packed into an element, before its child number index, and answers the new elements' keys. From
+// another board it keeps the look it had there, unless it is to match this one.
+export function unpack(draft, file, parentKey, index, said, { match = false } = {}) {
   const into = (html) => {
     const page = draft.page(file)
     return insert(page.text, page.node(parentKey) ?? page.body, index, html)
   }
-  const home = packed.board === draft.board.name
-  if (home && packed.file === file) return does(draft, file, into(packed.html))
+  const home = said.board === draft.board.name
+  if (home && said.file === file) return does(draft, file, into(said.html))
+  const packed = sent(said, file)
   if (home && /\sdata-component=/.test(packed.html)) linkSheet(draft, file, SHEET)
-  if (!home) bringTokens(draft, file, packed.tokens)
-  const { html, rules, motion } = dressed(packed, new Host(draft, file, packed.html), { home, put: (text) => css.apply(draft.page(file).text, into(text)) })
+  const others = home ? [] : bring(draft, file, packed)
+  const { html, rules, motion } = dressed(packed, new Host(draft, file, packed.html), { home, others: !home && !match && others, put: (text) => css.apply(draft.page(file).text, into(text)) })
   const keys = does(draft, file, into(html))
   for (const text of motion) addBlock(draft, file, () => text, null, [])
   for (const { selector, wraps, decls } of rules) addRule(draft, file, selector, Object.fromEntries(decls.map((decl) => [decl.name, written(decl)])), null, wraps)
@@ -113,7 +112,7 @@ export function unpack(draft, file, parentKey, index, packed) {
 
 // dressed gives the HTML of what was packed as it stands on a page, and what the page has to say for it: rules
 // {selector, wraps, decls} and the text of movements. put(html) is the text of the page with some HTML in that place.
-function dressed(packed, host, { home, put }) {
+function dressed(packed, host, { home, others, put }) {
   const made = Page.of(packed.html)
   // A copy of a component keeps its classes: they are the component's.
   const isCopy = (node) => home && !!node && ((isElement(node) && value(node, 'data-component') !== null) || isCopy(node.parent))
@@ -140,9 +139,15 @@ function dressed(packed, host, { home, put }) {
   const adds = rules.map((rule) => ({ ...rule, selector: around(rule.parts, scope) }))
 
   // What only the place they stood in said of them, and this one does not.
-  const doc = packed.own.length ? new DOMParser().parseFromString(put(css.apply(made.text, all.flatMap(({ node }, i) => setAttr(made.text, node, 'data-n', i)))), 'text/html') : null
+  const loses = others || packed.handed.some((one) => Object.keys(one).some((name) => isLocal(packed, name)))
+  const doc = packed.own.length || loses ? new DOMParser().parseFromString(put(css.apply(made.text, all.flatMap(({ node }, i) => setAttr(made.text, node, 'data-n', i)))), 'text/html') : null
+  const here = (at, names) => handed(host.all, doc.querySelector(`[data-n="${at}"]`)?.parentElement, names)
+  const own = loses ? withPlace(packed, others, roots.map((root) => all.indexOf(root)), here) : packed.own
+  // A class that several of them wear, or that comes with what it says, can say nothing more of one.
+  const worn = all.flatMap((one) => one.names)
+  for (const name of [...worn.filter((one, i) => worn.indexOf(one) !== i), ...under(names).flatMap((rule) => classesIn(rule.selector))]) if (!host.names.has(name)) host.names.set(name, [])
   const kept = new Map()
-  for (const { at, says, alone } of packed.own) {
+  for (const { at, says, alone } of own) {
     const one = all[at]
     const el = doc.querySelector(`[data-n="${at}"]`)
     const left = says.filter((entry) => !(host.marks.has(markOf(entry.text, entry)) && find(doc, entry.base).includes(el)))
@@ -151,14 +156,14 @@ function dressed(packed, host, { home, put }) {
     if (alone && words.length) one.style = [...moved(words).map((decl) => `${decl.name}: ${written(decl)}`), ...(one.style?.trim() ? [one.style.trim()] : [])].join('; ')
     if (alone || !left.length) continue
     // One that says it for a while only needs a class: a word on the element would always win.
-    const under = (name) => [...(words.length ? [{ selector: `.${name}`, wraps: [], decls: words }] : []), ...more.map((entry) => ({ selector: `.${name}${entry.state}`, wraps: entry.wraps, decls: entry.left }))]
+    const by = (name) => [...(words.length ? [{ selector: `.${name}`, wraps: [], decls: words }] : []), ...more.map((entry) => ({ selector: `.${name}${entry.state}`, wraps: entry.wraps, decls: entry.left }))]
     const same = JSON.stringify([one.names[0], one.node.tag, words, more])
     if (!kept.has(same)) {
-      const [name] = host.call(calls(one), ([name]) => under(name))
+      const [name] = host.call(calls(one), ([name]) => by(name))
       kept.set(same, name)
-      adds.push(...under(name).filter((rule) => !host.marks.has(markOf(rule.selector, rule))))
+      adds.push(...by(name).filter((rule) => !host.marks.has(markOf(rule.selector, rule))))
     }
-    one.names = [...one.names, kept.get(same)]
+    one.names = [...new Set([...one.names, kept.get(same)])]
   }
 
   const edits = all.flatMap(({ node, names: list, style }) => [
@@ -167,6 +172,30 @@ function dressed(packed, host, { home, put }) {
     ...(home ? [] : setAttr(made.text, node, 'data-component', null)),
   ])
   return { html: css.apply(made.text, edits), rules: adds.map((rule) => ({ ...rule, decls: moved(rule.decls) })), motion }
+}
+
+// isLocal says that a name is that of a custom property, and of no token: only what a thing stood in said it.
+const isLocal = ({ tokens }, name) => name.startsWith('--') && !tokens.some((token) => token.name === name)
+
+// withPlace is what things wear of their own, and with it what they had from the place they stood in where here(at, names)
+// hands down something else: the custom properties that only that place said, and from another board the type and the
+// colour, and what its tokens say. others are the tokens that say something else here, or false.
+function withPlace(packed, others, roots, here) {
+  const own = new Map(packed.own.map((one) => [one.at, one]))
+  const isOther = (name) => others && others.some((token) => token.name === name)
+  for (const [i, at] of roots.entries()) {
+    const had = Object.entries(packed.handed[i])
+    const now = here(at, had.map(([name]) => name).filter((name) => name.startsWith('--')))
+    const lost = had.filter(([name, said]) => (others || isLocal(packed, name)) && (now[name] !== said || isOther(name) || namesIn(said).some(isOther)))
+    const rules = tokenRules(lost.map(([name, said]) => {
+      const token = packed.tokens.find((one) => one.name === name)
+      return { name, value: said, dark: token?.value === said ? token.dark : null }
+    }))
+    if (!rules.length) continue
+    const has = own.get(at) ?? { at, says: [], alone: true }
+    own.set(at, { at, says: [...rules.map(({ wraps, decls }) => ({ text: '', base: ':not(*)', state: '', wraps, decls, left: decls })), ...has.says], alone: has.alone && rules.every((rule) => !rule.wraps.length) })
+  }
+  return [...own.values()]
 }
 
 // movements are the texts of what was packed of @keyframes and the page does not have; moved has declarations name them,
@@ -188,16 +217,4 @@ function scopeOf(roots, loose, host, fits) {
   const own = roots.length === 1 && roots[0].names.find((name) => !host.names.has(name))
   if (own) return own
   return host.call(calls(roots[0]), ([name]) => loose.flatMap((rule) => css.split(around(rule.parts, name)).map((selector) => ({ ...rule, selector }))), fits)[0]
-}
-
-// bringTokens gives a board the tokens of another that it has not, for something that comes from there.
-function bringTokens(draft, file, tokens) {
-  const known = new Set(tokensOf(draft.board).list.map((token) => token.name))
-  for (const { name, value: light, dark } of tokens) {
-    if (known.has(name)) continue
-    const path = tokensFile(draft)
-    linkSheet(draft, file, path)
-    setToken(draft, path, name, light)
-    if (dark) setToken(draft, path, name, dark, 'dark')
-  }
 }

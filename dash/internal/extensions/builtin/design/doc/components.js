@@ -3,10 +3,11 @@
 // they are (data-component). When the component changes, its copies follow and keep what is their own: their
 // words, pictures, links, and what was styled on them.
 import * as css from './css.js'
+import { slug } from './board.js'
 import { written } from './dress.js'
 import { unlocked } from './edit.js'
 import { linkSheet, SHEET } from './links.js'
-import { attr, classes, elements, isText, outer, Page, replace, setAttr, value, walk } from './markup.js'
+import { attr, classes, elements, find, isText, outer, Page, replace, setAttr, setInner, value, walk } from './markup.js'
 
 const FILE = /^components\/([A-Za-z0-9_-][A-Za-z0-9._-]*)\.html$/
 // What a copy may say for itself, wherever it stands in it.
@@ -16,6 +17,8 @@ export const PLACE = /^(position|inset|left|top|right|bottom|margin(-.*)?|z-inde
 
 export const nameIn = (path) => FILE.exec(path)?.[1] ?? null
 export const fileOf = (name) => `components/${name}.html`
+// titleOf is what the frame is called that shows a component to be changed.
+export const titleOf = (name) => `Component: ${name}`.slice(0, 80)
 
 const rootOf = (page) => elements(page.body)[0] ?? null
 const nodesOf = (page) => [...walk(page.body)].filter((node) => node.type === 'element')
@@ -139,7 +142,7 @@ export function reset(draft, file, key) {
   const now = draft.page(file)
   const node = now.node(key)
   const one = componentsOf(draft).find((c) => c.name === value(node, 'data-component'))
-  if (!one) throw new Error('its component is not on the board any more')
+  if (!one) throw new Error('Its component is not on the board any more')
   let made = Page.of(markupOf(one))
   const place = css.inline(value(node, 'style') ?? '').items.filter((d) => d.kind === 'decl' && PLACE.test(d.name)).map((d) => `${d.name}: ${written(d)}`).join('; ')
   if (place) made = made.edit(setAttr(made.text, elements(made.root)[0], 'style', place))
@@ -149,6 +152,24 @@ export function reset(draft, file, key) {
 export function detach(draft, file, key) {
   const now = draft.page(file)
   draft.edit(file, setAttr(now.text, now.node(key), 'data-component', null))
+}
+
+// renameComponent gives a component another name, which its copies and its frames take over. It answers the name.
+export function renameComponent(draft, name, title) {
+  const to = slug(title, 40)
+  if (!to || to === name) return name
+  if (draft.has(fileOf(to))) throw new Error(`There is a component ${to} already`)
+  const text = draft.text(fileOf(name))
+  const page = Page.of(text)
+  const head = find(page.root, (n) => n.tag === 'title')
+  draft.write(fileOf(to), page.edit(head && text.slice(head.open, head.close).trim() === name ? setInner(text, head, to) : []).text)
+  for (const { file, key } of copiesOf(draft, name)) {
+    const now = draft.page(file)
+    draft.edit(file, setAttr(now.text, now.node(key), 'data-component', to))
+  }
+  for (const frame of draft.data.frames.filter((f) => f.file === fileOf(name))) draft.set(frame.id, { file: fileOf(to), ...(frame.title === titleOf(name) ? { title: titleOf(to) } : {}) })
+  draft.write(fileOf(name), null)
+  return to
 }
 
 // dropComponent takes a component away; its copies stay as they are, and are none any more.

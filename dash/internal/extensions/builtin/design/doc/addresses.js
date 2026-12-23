@@ -1,0 +1,40 @@
+// addresses.js: what the files of a board say of each other, such as a picture in some HTML or a typeface in some CSS,
+// said anew where that text goes to another file.
+import * as css from './css.js'
+import { addressOf, within } from './edit.js'
+import { Page, setAttr, walk } from './markup.js'
+
+const URL = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^"')\s]*))\s*\)/g
+const LEADS = /^(src|href|xlink:href|poster|action)$/
+const folder = (path) => path.slice(0, path.lastIndexOf('/') + 1)
+
+// leads gives an address in one file of a board as another file has to say it. names are the files that got another
+// path there.
+export const leads = (from, to, names = new Map()) => (address) => {
+  const path = within(from, address)
+  if (path === null) return address
+  const now = names.get(path) ?? path
+  return now === path && folder(from) === folder(to) ? address : `${addressOf(to, now)}${/[?#].*$/.exec(address)?.[0] ?? ''}`
+}
+
+// inCss gives some CSS with each address in it as lead(address) says it.
+export const inCss = (text, lead) =>
+  text.replace(URL, (whole, a, b, c) => {
+    const address = a ?? b ?? c
+    const to = lead(address)
+    return to === address ? whole : `url("${to}")`
+  })
+
+// inHtml does the same with HTML: what its elements show and where they lead, and what they say of their looks.
+export function inHtml(text, lead) {
+  const edits = []
+  for (const node of walk(Page.of(text).root)) {
+    if (node.type !== 'element') continue
+    if (node.tag === 'style') edits.push({ start: node.open, end: node.close, text: inCss(text.slice(node.open, node.close), lead) })
+    for (const { name, value } of node.attrs) {
+      const to = LEADS.test(name) ? lead(value) : name === 'style' ? inCss(value, lead) : name === 'srcset' ? value.replace(/(^|,\s+)([^\s,]+)/g, (_, before, address) => before + lead(address)) : value
+      if (to !== value) edits.push(...setAttr(text, node, name, to))
+    }
+  }
+  return css.apply(text, edits)
+}

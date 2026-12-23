@@ -1,7 +1,7 @@
 // gestures.js: what a drag on the canvas does: it moves, resizes, draws, links and picks. While one goes on,
 // the board shows a draft made from where it started (studio.show); the drag's end writes it, as one step.
 import { inside as holds, snap, spread, touch, union } from '../~kit/snap.js'
-import { flowOf, isFree, lift, resize as sizeTo, shift } from '../doc/box.js'
+import { flowOf, hold, isFree, lift, resize as sizeTo, shift } from '../doc/box.js'
 import { SIDE } from '../doc/board.js'
 import { pack, unpack } from '../doc/carry.js'
 import { addFrame, addressOf, copyFrame, copyOf, insertHtml, isLocked, linkTo, moveTo, removeAll } from '../doc/edit.js'
@@ -412,8 +412,10 @@ export function put(canvas, hit, thing, at, title) {
   if (spot.flow.kind !== 'block') return studio.commit(draft, title, { picks: made.map((key) => ({ frame: frame.id, key })) })
   studio.show(draft)
   const drawn = canvas.viewOf(frame.id)
+  // What had a size where it was copied keeps it.
+  const held = made.flatMap((key, i) => (thing.sizes?.[i] ? [{ ...hold(drawn, key), box: thing.sizes[i] }] : []))
   for (const key of made) setStyle(draft, drawn, key, { position: 'absolute', left: '0', top: '0' }, 'element')
-  return stand(studio, draft, frame, made, made.map(() => ({ x: at.x - frame.x, y: at.y - frame.y })), title)
+  return stand(studio, draft, frame, made, made.map(() => ({ x: at.x - frame.x, y: at.y - frame.y })), title, held)
 }
 
 const eventAt = (canvas, p) => {
@@ -436,10 +438,15 @@ export function bring(canvas, event, thing, click) {
       const found = canvas.covers(now) ? placeAt(canvas, now) : null
       spot = found && (thing.fits?.(found.file) ?? true) ? found : null
       end = { to, loose: !!spot && (free || (isBare(spot) && !filled(spot, thing))) }
-      const words = found && !spot ? 'It cannot stand in itself' : canvas.covers(now) && !found ? 'Let it go on a frame' : thing.title
-      studio.gesture = { carries: true, into: spot?.into, line: end.loose ? null : spot?.line, tag: { at: to, words, off: !spot } }
+      const beside = canvas.covers(now) && !found
+      end.alone = beside && !!thing.alone
+      const words = found && !spot ? 'It cannot stand in itself' : end.alone ? 'A frame of its own' : beside ? 'Let it go on a frame' : thing.title
+      studio.gesture = { carries: true, into: spot?.into, line: end.loose ? null : spot?.line, tag: { at: to, words, off: !spot && !end.alone } }
     },
-    drop: () => spot && letGo(canvas, spot, end, thing, `Add ${thing.title.toLowerCase()}`),
+    drop: () => {
+      if (spot) return letGo(canvas, spot, end, thing, `Add ${thing.title.toLowerCase()}`)
+      return end?.alone ? thing.alone(end.to) : undefined
+    },
   })
 }
 

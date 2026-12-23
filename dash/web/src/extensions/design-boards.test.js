@@ -4,6 +4,9 @@ import { newBoard } from '../../../internal/extensions/builtin/design/doc/begin.
 import { Studio } from '../../../internal/extensions/builtin/design/view/studio.js'
 import { fakeBridge, serveFiles } from './fake-bridge.js'
 
+vi.stubGlobal('IntersectionObserver', class { observe() {} }) // jsdom has none, and the list makes its own at once
+const { Boards } = await import('../../../internal/extensions/builtin/design/view/boards.js')
+
 let studio
 let slow // what the disk waits for before it answers
 
@@ -60,4 +63,25 @@ it('leaves the list to the project that is picked', async () => {
   expect(names()).toEqual(['coffee', 'seeds', 'tea'])
   await studio.list()
   expect(names()).toEqual(['coffee', 'seeds', 'tea'])
+})
+
+it('gets another name, whether it is open or not, and keeps its folder', async () => {
+  const said = []
+  const ui = { ...studio.bridge.ui, prompt: async () => ({ value: said.shift() }) }
+  studio.bridge = { ...studio.bridge, ui }
+  const boards = new Boards(studio, document.createElement('div'), { open: () => {} })
+  const rename = async (name, to) => {
+    said.push(to)
+    await studio.list()
+    await boards.rename(studio.boards.find((board) => board.name === name))
+  }
+  await studio.open('tea')
+  await rename('tea', '  Green tea ')
+  expect(studio.board.title).toBe('Green tea')
+  await rename('coffee', 'Long coffee')
+  await rename('coffee', ' ')
+  await rename('coffee', undefined) // the person said no
+  expect(studio.boards.map(({ name, title }) => `${name}: ${title}`).sort()).toEqual(['coffee: Long coffee', 'tea: Green tea'])
+  expect(await studio.undo()).toBeTruthy()
+  expect(studio.board.title).toBe('Tea')
 })

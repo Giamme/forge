@@ -123,6 +123,13 @@ describe('what dresses it only in its place', () => {
     expect(html).toContain('<div class="card" id="one"><b class="title">One</b></div>')
   })
 
+  it('is also a value that only the old place gives a name', async () => {
+    const card = (more) => [`<main class="hero"><p id="p" class="in">In</p>${more}</main>`, '      .hero { --gap: var(--step); --step: 4px; --ink: #fff; }\n      .in { padding: var(--gap); color: var(--ink); }\n']
+    // A token of the board is said by the new place.
+    expect(await at(card(''), 'p')).toContain('<p id="p" class="in" style="--gap: var(--step); --step: 4px">In</p>')
+    expect(await at(card(''), 'p', card('<b>Bag</b>'))).toContain('<p id="p" class="in">In</p>')
+  })
+
   it('has a rule for tags hold for what came, and for nothing else', async () => {
     const html = await at([`<main><section id="s"><p>In</p><a href="#">Go</a></section></main>`, '      p { margin: 0; }\n      a:hover { color: red; }\n      * { box-sizing: border-box; }\n'], 's')
     expect(html).toContain('<section id="s" class="s" style="box-sizing: border-box"><p>In</p><a href="#">Go</a></section>')

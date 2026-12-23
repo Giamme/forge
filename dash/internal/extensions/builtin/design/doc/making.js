@@ -1,13 +1,14 @@
 // making.js: a component made of an element of a frame. The thing itself goes to a page of its own, and what dresses it
 // to components.css, under classes that nothing else on the board wears: so its copies look the same on every page, and
 // follow it, and nothing else does.
+import { inCss, inHtml, leads } from './addresses.js'
 import * as css from './css.js'
 import { slug, unique } from './board.js'
 import { componentsOf, fileOf, PLACE } from './components.js'
 import { around, classesIn, dressing, lasts, moves, renamed, written } from './dress.js'
-import { unlocked, within } from './edit.js'
+import { unlocked } from './edit.js'
 import { linkSheet, SHEET } from './links.js'
-import { attr, classes, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
+import { classes, escapeText, indented, outer, Page, replace, setAttr, value, walk } from './markup.js'
 import { addBlock, addRule, classNames, ruleAt } from './style.js'
 
 const pageOf = (name, links, html) => `<!doctype html>
@@ -57,12 +58,13 @@ export function makeComponent(draft, view, key, title) {
   const theirs = () => (root.name ??= root.names.find((it) => [...names.values()].some((list) => list.at(-1) === it) || (it === name && sole(it))) ?? fresh(name))
 
   const acts = new Map(motion.filter((one) => !one.path && draft.text(SHEET)?.includes(`@keyframes ${one.name}`)).map((one) => [one.name, fresh(`${name}-${one.name}`)]))
+  const there = leads(file, SHEET)
   const say = (selector, decls, wraps = []) => {
-    const said = decls.map((decl) => [decl.name, moves(decl) ? written(decl).replace(/[^\s,]+/g, (word) => acts.get(word) ?? word) : written(decl)])
+    const said = decls.map((decl) => [decl.name, moves(decl) ? written(decl).replace(/[^\s,]+/g, (word) => acts.get(word) ?? word) : inCss(written(decl), there)])
     if (said.length) addRule(draft, file, selector, Object.fromEntries(said), SHEET, wraps)
   }
   if (draft.text(SHEET) === null) draft.write(SHEET, '')
-  for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => (acts.has(act) ? text.replace(act, acts.get(act)) : text), SHEET, [])
+  for (const { name: act, path, text } of motion) if (!path) addBlock(draft, file, () => inCss(acts.has(act) ? text.replace(act, acts.get(act)) : text, there), SHEET, [])
   for (const { parts, wraps, decls } of mine) {
     const held = parts.map((part) => ({ ...part, text: renamed(part.text, new Map([...names].map(([was, is]) => [was, is.at(-1)]))) }))
     say(around(held, parts.every((part) => part.named) ? null : theirs()), decls, wraps)
@@ -97,10 +99,10 @@ export function makeComponent(draft, view, key, title) {
   if (root.name && !root.names.includes(root.name)) root.names = [...root.names, root.name]
 
   const dress = (more) => css.apply(made.text, all.flatMap((one) => [...(one.names.join(' ') === classes(one.node).join(' ') ? [] : setAttr(made.text, one.node, 'class', one.names.join(' ') || null)), ...more(one)]))
-  const bare = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', null), ...(top ? ['id', 'data-component'].flatMap((it) => setAttr(made.text, n, it, null)) : []), ...addresses(made.text, n, file)])
+  const bare = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', null), ...(top ? ['id', 'data-component'].flatMap((it) => setAttr(made.text, n, it, null)) : [])])
   const copy = dress(({ node: n, top }) => [...setAttr(made.text, n, 'style', (top && asText(place)) || null), ...(top ? setAttr(made.text, n, 'data-component', name) : [])])
   const links = [...new Set(view.sheets.map((sheet) => sheet.path).filter((path) => path && path !== SHEET))]
-  draft.write(fileOf(name), pageOf(name, [...links, SHEET], unlocked(bare)))
+  draft.write(fileOf(name), pageOf(name, [...links, SHEET], unlocked(inHtml(bare, leads(file, fileOf(name))))))
   linkSheet(draft, file, SHEET)
   const now = draft.page(file)
   draft.edit(file, replace(now.text, now.node(key), copy))
@@ -144,15 +146,6 @@ function elsewhere(draft, file, node) {
     look(page.root)
   }
   return found
-}
-
-// addresses has what leads to a page beside a frame lead there from the component's own page, too.
-function addresses(text, node, file) {
-  return ['href', 'src', 'action'].flatMap((name) => {
-    const has = attr(node, name)
-    const path = has && !has.value.startsWith('../') ? within(file, has.value) : null
-    return path ? setAttr(text, node, name, `../${path}${/[?#].*$/.exec(has.value)?.[0] ?? ''}`) : []
-  })
 }
 
 // drop takes a rule that moved out of its sheet; left are selectors of it that stay.

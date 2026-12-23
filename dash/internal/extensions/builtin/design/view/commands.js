@@ -3,13 +3,12 @@
 import { chord } from '../~kit/controls.js'
 import { union } from '../~kit/snap.js'
 import { contentHeight, flowOf, holderOf, isFree, setSizing, shift } from '../doc/box.js'
-import { pack, unpack } from '../doc/carry.js'
-import { addFrame, copyFrame, copyOf, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked } from '../doc/edit.js'
-import { elements, outer, takes, value } from '../doc/markup.js'
+import { copyFrame, copyFrames, copyOf, isLocked, linkTo, locksOf, moveTo, removeAll, setAttribute, setLocked } from '../doc/edit.js'
+import { elements, value } from '../doc/markup.js'
 import { onElement, rulesOf, said } from '../doc/style.js'
 import { boxed, free, shown, unboxed } from './boxes.js'
+import { copy, hasCopied, isForeign, paste } from './clipboard.js'
 import { edit, make } from './copies.js'
-import { addAt, FRAME, letGo, placeAt, put, write } from './gestures.js'
 import { editable, tops } from './studio.js'
 
 export const PRESETS = [
@@ -38,7 +37,7 @@ export function remove(studio) {
 
 export function duplicate(studio) {
   const { frames } = studio
-  if (frames.length) return studio.act(`Copy ${frames.length === 1 ? frames[0].title || frames[0].id : `${frames.length} frames`}`, (draft) => frames.map((frame) => copyFrame(draft, frame.id)), { pick: (ids) => ids.map((frame) => ({ frame })) })
+  if (frames.length) return studio.act(`Copy ${frames.length === 1 ? frames[0].title || frames[0].id : `${frames.length} frames`}`, (draft) => copyFrames(draft, frames.map((frame) => frame.id)), { pick: (ids) => ids.map((frame) => ({ frame })) })
   const items = tops(studio.items)
   const [{ frame, file, view }] = items
   const free = items.every((item) => isFree(view, item.key))
@@ -183,111 +182,6 @@ export function hug(studio, side) {
   return studio.act(`Fit ${studio.called(one)} to what is in it`, (draft) => axes.forEach((axis) => setSizing(draft, held, axis, 'hug', null, studio.entry(held.rules))))
 }
 
-// ---- the clipboard
-
-const OURS = 'application/x-forge-design'
-// What was copied last, by type: a menu cannot reach the system's clipboard, and some browsers hand back from
-// it only the text.
-let kept = new Map()
-export const hasCopied = () => kept.size > 0
-
-export function copy(studio, data = null) {
-  const said = copied(studio)
-  if (!said) return false
-  kept = said
-  if (data) for (const [type, text] of said) data.setData(type, text)
-  else studio.bridge.ui.copy({ text: said.get('text/plain') }).catch(() => {})
-  return true
-}
-
-function copied({ frames, items, board }) {
-  const as = (own, text) => new Map([[OURS, JSON.stringify(own)], ['text/plain', text]])
-  if (frames.length) return as({ frames: frames.map((frame) => ({ ...frame, html: board.text(frame.file) })) }, frames.map((frame) => board.text(frame.file)).join('\n'))
-  const mine = tops(items)
-  if (!mine.length) return null
-  const [{ view, page }] = mine
-  return as(pack(view, mine.map((item) => item.key)), mine.map((item) => outer(page.text, item.node)).join('\n'))
-}
-
-const PICTURES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'image/avif': 'avif' }
-export const pictures = (data) => [...(data?.files ?? [])].filter((file) => PICTURES[file.type])
-export const extensionOf = (file) => PICTURES[file.type]
-
-// paste puts what was copied beside what is picked, into it, or with an event of the pointer where that is.
-export async function paste(studio, data = null, event = null) {
-  const files = pictures(data)
-  if (files.length) return studio.canvas.onpictures(files, event)
-  const text = data ? data.getData('text/plain') : (kept.get('text/plain') ?? '')
-  const own = data?.getData(OURS) || (text === kept.get('text/plain') ? kept.get(OURS) : '')
-  const packed = own ? JSON.parse(own) : null
-  const at = event && studio.canvas.stage.world(event)
-  if (packed?.frames) return pasteFrames(studio, packed.frames, at)
-  const html = packed ? packed.html : htmlOf(text)
-  if (!html) return undefined
-  if (!packed && /^<!doctype|^<html/i.test(html)) return pasteFrames(studio, [{ title: titleOf(html), width: 1280, height: 800, html }], at)
-  return add(studio, { title: 'what was copied', html, unpack: packed && ((...place) => unpack(...place, packed)) }, { title: 'Paste', event })
-}
-
-function pasteFrames(studio, frames, at) {
-  const from = at && union(frames.map((frame) => ({ x: 0, y: 0, ...frame })))
-  const place = ({ x = 0, y = 0 }) => (at ? { x: Math.round(at.x + x - from.x), y: Math.round(at.y + y - from.y) } : {})
-  const title = `Paste ${frames.length === 1 ? frames[0].title || 'a frame' : `${frames.length} frames`}`
-  return studio.act(title, (draft) => frames.map((frame) => addFrame(draft, { title: frame.title, width: frame.width, height: frame.height, html: frame.html, note: frame.note, ...place(frame) })), { pick: (ids) => ids.map((frame) => ({ frame })) })
-}
-
-const titleOf = (html) => /<title>([^<]*)<\/title>/i.exec(html)?.[1].trim() || 'Pasted page'
-const htmlOf = (text) => {
-  const said = text.trim()
-  if (!said || said.startsWith('<')) return said
-  const words = said.replace(/&/g, '&amp;').replace(/</g, '&lt;')
-  return `<p>${words.replace(/\n+/g, '<br />')}</p>`
-}
-
-function newFrameOf(studio, thing, title) {
-  const { x, y, width, height } = studio.canvas.stage.seen()
-  const at = { x: Math.round(x + (width - FRAME.width) / 2), y: Math.round(y + (height - FRAME.height) / 2) }
-  return studio.act(
-    title,
-    (draft) => {
-      const id = addFrame(draft, { title: `Frame ${studio.board.frames.length + 1}`, ...at, ...FRAME })
-      const { file } = draft.data.frames.find((frame) => frame.id === id)
-      return write(draft, file, null, Infinity, thing).map((key) => ({ frame: id, key }))
-    },
-    { pick: (made) => made },
-  )
-}
-
-// target is where a new thing goes: into the box that is picked when it holds others, after a thing that does
-// not, or at the end of the frame's page.
-export function target(studio) {
-  const { one, frames } = studio
-  const frame = one?.frame ?? frames[0] ?? (studio.board.frames.length === 1 ? studio.board.frames[0] : null)
-  const page = frame && studio.board.page(frame.file)
-  if (!page) return null
-  const at = (parent, index) => ({ frame, file: frame.file, parent: parent.key, index })
-  if (!one) return at(page.body, Infinity)
-  if (takes(page.text, one.node) && elements(one.node).length) return at(one.node, Infinity)
-  return at(one.node.parent, elements(one.node.parent).indexOf(one.node) + 1)
-}
-
-// add puts a new thing (gestures.js) where the next one goes, or where the pointer is; on a page that lays
-// nothing out, near its top left corner.
-export function add(studio, thing, { title = `Add ${thing.title.toLowerCase()}`, event = null } = {}) {
-  const { canvas, board } = studio
-  const spot = event && placeAt(canvas, event)
-  const place = spot ?? target(studio)
-  if (place && thing.fits && !thing.fits(place.file)) throw new Error('A component cannot stand in itself')
-  if (spot) return letGo(canvas, spot, { to: canvas.stage.world(event) }, thing, title)
-  if (!place) return newFrameOf(studio, thing, title)
-  const { frame, file, parent } = place
-  const view = canvas.viewOf(frame.id)
-  if (!studio.one && flowOf(view, parent).kind === 'block' && elements(board.page(file).body).every((node) => isFree(view, node.key))) {
-    const p = { x: frame.x + 24, y: frame.y + 24 }
-    return put(canvas, { frame, p }, thing, p, title)
-  }
-  return addAt(studio, place, thing, title)
-}
-
 // ---- going about
 
 // What is locked is picked in the layers only.
@@ -354,6 +248,7 @@ export const COMMANDS = [
   { id: 'copy', title: 'Copy', icon: 'copy', keys: 'Ctrl C', native: true, when: on.any, run: (s) => copy(s) },
   { id: 'cut', title: 'Cut', icon: 'scissors', keys: 'Ctrl X', native: true, when: writes(on.any), run: (s) => copy(s) && remove(s) },
   { id: 'paste', title: 'Paste', icon: 'clipboard-paste', keys: 'Ctrl V', native: true, when: writes(hasCopied), run: (s) => paste(s) },
+  { id: 'paste-match', title: 'Paste to match this board', icon: 'clipboard-paste', keys: 'Ctrl Shift V', native: true, when: writes(isForeign), run: (s) => paste(s, null, null, { match: true }) },
   { id: 'duplicate', title: 'Duplicate', icon: 'copy-plus', keys: 'Ctrl D', when: writes(on.any), run: duplicate },
   { id: 'delete', title: 'Delete', icon: 'trash', keys: 'Delete', also: 'Backspace', danger: true, when: writes(on.any), run: remove },
   { id: 'all', title: 'Pick everything beside it', keys: 'Ctrl A', when: () => true, run: selectAll },

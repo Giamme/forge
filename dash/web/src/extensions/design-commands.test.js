@@ -1,7 +1,9 @@
 // What a key, the menu or a control does to what is picked: the change in the page, and what is picked then.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { value } from '../../../internal/extensions/builtin/design/doc/markup.js'
-import { align, atSize, COMMANDS, command, copy, fitHeight, hide, hug, nudge, order, paste, press, target, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
+import { target } from '../../../internal/extensions/builtin/design/view/adding.js'
+import { copy, paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
+import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, press, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { Canvas, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
@@ -167,6 +169,18 @@ describe('copying', () => {
 })
 
 describe('frames', () => {
+  it('that are copied together lead to each other, and two sizes of a page stay that', async () => {
+    on = await studioOf({ home: ['<a href="cart.html">Bag</a><a href="help.html">Help</a>', ''], cart: ['<a href="home.html?from=bag">Back</a>', ''], help: ['', ''] })
+    atSize(on.studio, on.board.frame('home'), { title: 'Phone', width: 390, height: 844 })
+    const phone = on.studio.frames[0].id
+    on.studio.pick(['home', phone, 'cart'].map((frame) => ({ frame })))
+    run('duplicate')
+    const made = on.studio.frames
+    expect(made.map(({ file, width }) => [file, width])).toEqual([['frames/home-copy.html', 400], ['frames/home-copy.html', 390], ['frames/cart-copy.html', 400]])
+    expect(on.board.text('frames/home-copy.html')).toContain('<a href="cart-copy.html">Bag</a><a href="help.html">Help</a>')
+    expect(on.board.text('frames/cart-copy.html')).toContain('<a href="home-copy.html?from=bag">Back</a>')
+    expect(on.board.text('frames/home.html')).toContain('<a href="cart.html">')
+  })
   it('get as high as their page, and a copy at another size of the same page', () => {
     on.studio.pick([{ frame: 'home' }])
     on.said.home.styles.body = { paddingBottom: '20px' }

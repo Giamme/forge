@@ -240,6 +240,20 @@ describe('steps', () => {
     expect((await board.undo()).title).toBe('Move')
   })
 
+  it('take no page away, and bring none back, that somebody else wrote since', async () => {
+    const page = 'shop/frames/terms.html'
+    await board.change('Add a page', 'person', (d) => d.write('frames/terms.html', '<p>All</p>'))
+    project.put(page, '<p>All that a lawyer wrote</p>')
+    await board.follow()
+    await expect(board.undo()).rejects.toThrow('"Add a page" cannot be undone: frames/terms.html was changed since')
+    expect(project.text(page)).toBe('<p>All that a lawyer wrote</p>')
+    await board.change('Delete a page', 'person', (d) => d.write('frames/terms.html', null))
+    project.put(page, '<p>Another</p>')
+    await board.follow()
+    await expect(board.undo()).rejects.toThrow('was changed since')
+    expect(project.text(page)).toBe('<p>Another</p>')
+  })
+
   it('bring a picture back with the page it was put on', async () => {
     await project.bridge.files.put({ path: 'shop/assets/cat.png', data: new Uint8Array(9) })
     await board.change('Paste a picture', 'person', (d) => {
@@ -308,6 +322,14 @@ describe('tokens', () => {
     expect(token('--brand')).toBeUndefined()
     await expect(board.change('Bad', 'person', (d) => setToken(d, 'tokens.css', 'x;y', '1'))).rejects.toThrow('not a token')
   })
+  it('are not made of themselves, not by a way around either', async () => {
+    const set = (name, value, mode) => board.change('Set', 'person', (d) => setToken(d, 'tokens.css', name, value, mode))
+    await expect(set('--accent', 'var(--accent)')).rejects.toThrow('--accent cannot be made of itself')
+    await set('--one', 'var(--accent)')
+    await set('--two', 'color-mix(in srgb, var(--one) 50%, white)', 'dark')
+    await expect(set('--accent', 'var( --two, red)')).rejects.toThrow('--accent cannot be made of --two, which is made of it')
+    await set('--accent', 'var(--elsewhere)')
+  })
 
   it('get a dark of their own where the file has none', async () => {
     project.put('shop/tokens.css', ':root {\n  --ink: #111;\n}\n')
@@ -321,4 +343,5 @@ describe('tokens', () => {
 it('names a file for what a person says', () => {
   expect(slug('  Città & Co: "Home" ')).toBe('citta-co-home')
   expect(slug('???')).toBe('')
+  expect(slug('Große Øre')).toBe('grosse-ore')
 })

@@ -1,9 +1,11 @@
 // dress.js: what dresses elements of a drawn page: every rule that is for them at some time, in some state or at
 // some width, and what is stronger than what. It is what a thing takes along to look the same in another place
 // (carry.js), and what a component says of itself (components.js).
+import { inCss, leads } from './addresses.js'
 import * as css from './css.js'
 import { value, walk } from './markup.js'
 import { selectorOf, sets, wrapOf } from './style.js'
+import { namesIn } from './tokens.js'
 
 // ---- what a selector says
 
@@ -66,17 +68,21 @@ function wrapsOf(rule) {
   return wraps
 }
 
-// rulesIn lists the rules of stylesheets: {path, sheet, n, selector, wraps, decls}. n is a rule's number in its sheet, and
-// wraps are the conditions it stands in, outermost first.
-export function rulesIn(sheets) {
+// sayIn gives what a stylesheet of a page says as the page would say it itself.
+const sayIn = ({ path }, file) => (path ? (text) => inCss(text, leads(path, file)) : (text) => text)
+
+// rulesIn lists the rules of a page's stylesheets: {path, sheet, n, selector, wraps, decls}. n is a rule's number in its
+// sheet, and wraps are the conditions it stands in, outermost first. Its addresses are as the page, a file, says them.
+export function rulesIn(sheets, file) {
   const list = []
   for (const sheet of sheets) {
+    const say = sayIn(sheet, file)
     const media = /^(all|screen)?$/i.test(sheet.media.trim()) ? [] : [`@media ${sheet.media.trim()}`]
     let n = -1
     for (const rule of css.walk(sheet.items)) {
       if (rule.kind === 'decl') continue
       n++
-      const decls = rule.kind === 'rule' ? rule.items.filter((item) => item.kind === 'decl').map(({ name, value: said, important = false }) => ({ name, value: said, important })) : []
+      const decls = rule.kind === 'rule' ? rule.items.filter((item) => item.kind === 'decl').map(({ name, value: said, important = false }) => ({ name, value: say(said), important })) : []
       if (decls.length) list.push({ path: sheet.path, sheet, n, selector: selectorOf(rule), wraps: [...media, ...wrapsOf(rule)], decls })
     }
   }
@@ -93,6 +99,45 @@ export function find(root, selector) {
   } catch {
     return []
   }
+}
+
+// What an element has of its surroundings when nothing says it of the element itself.
+const HANDED = ['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'line-height', 'letter-spacing', 'text-align', 'text-transform']
+
+// madeOf are the custom properties that some text names, and those that they are made of.
+export function madeOf(rules, text) {
+  const names = new Set(namesIn(text))
+  for (const name of names) for (const { decls } of rules) for (const decl of decls) if (decl.name === name) for (const one of namesIn(decl.value)) names.add(one)
+  return [...names]
+}
+
+// handed is what an element of a page hands down of that to what stands in it, and of some custom properties, names:
+// {name: value}, as the nearest that says it says it. rules are rulesIn's.
+export function handed(rules, el, names = []) {
+  const found = {}
+  const all = [...HANDED, ...names]
+  const is = (up, selector) => {
+    const { text, state } = lasting(selector)
+    try {
+      return state === '' && up.matches(css.scopedSelector(text))
+    } catch {
+      return false
+    }
+  }
+  for (let up = el; up; up = up.parentElement) {
+    const mine = rules.flatMap((rule, i) => {
+      const weights = rule.wraps.length ? [] : css.split(rule.selector).filter((one) => is(up, one)).map(css.weight)
+      return weights.length ? [{ rule, i, weight: Math.max(...weights) }] : []
+    })
+    const said = mine.sort((a, b) => a.weight - b.weight || a.i - b.i).map(({ rule }) => ({ items: rule.decls.map((decl) => ({ kind: 'decl', ...decl })) }))
+    for (const place of [css.inline(up.getAttribute('style') ?? ''), ...said.reverse()]) {
+      for (const name of all) {
+        const has = found[name] === undefined && sets(place, name)
+        if (has && has.value !== 'inherit') found[name] = has.value
+      }
+    }
+  }
+  return found
 }
 
 // ---- what elements wear
@@ -130,7 +175,7 @@ export function dressing(view, nodes, { tags = true } = {}) {
   const rules = []
   const moved = []
   const worn = all.map(() => [])
-  for (const { path, sheet, n, selector, wraps, decls } of rulesIn(view.sheets)) {
+  for (const { path, sheet, n, selector, wraps, decls } of rulesIn(view.sheets, view.file)) {
     const parts = css.split(selector).map((text) => {
       const { text: base, state } = lasting(text)
       const found = find(view.root, base)
@@ -150,7 +195,7 @@ export function dressing(view, nodes, { tags = true } = {}) {
     const { says, alone } = ownOf(list, css.inline(value(all[at], 'style') ?? ''))
     return says.length ? [{ at, says, alone }] : []
   })
-  return { rules, own, moved, motion: motionOf(view.sheets, worn.flat()) }
+  return { rules, own, moved, motion: motionOf(view, worn.flat()) }
 }
 
 function ownOf(list, inline) {
@@ -178,10 +223,10 @@ function ownOf(list, inline) {
 }
 
 // motionOf are the movements that rules name, as their sheets say them: {name, path, text}.
-function motionOf(sheets, rules) {
+function motionOf({ sheets, file }, rules) {
   const names = new Set(rules.flatMap(({ decls }) => decls.filter(moves).flatMap((decl) => decl.value.split(/[\s,]+/))))
   const found = new Map()
-  if (names.size) for (const sheet of sheets) for (const item of css.walk(sheet.items)) if (isMotion(item) && names.has(item.prelude)) found.set(item.prelude, { name: item.prelude, path: sheet.path, text: css.moved(sheet.text, item) })
+  if (names.size) for (const sheet of sheets) for (const item of css.walk(sheet.items)) if (isMotion(item) && names.has(item.prelude)) found.set(item.prelude, { name: item.prelude, path: sheet.path, text: sayIn(sheet, file)(css.moved(sheet.text, item)) })
   return [...found.values()]
 }
 export const moves = (decl) => /^animation(-name)?$/.test(decl.name)

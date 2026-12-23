@@ -89,6 +89,26 @@ export function resolve(tokens, value, scheme = 'light', depth = 0) {
   })
 }
 
+// namesIn are the tokens that a value names.
+export const namesIn = (value) => [...String(value ?? '').matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => name)
+
+// ringOf is the way from a token back to itself, once it would have a value: the names on it, or null. A token that is
+// made of itself says nothing anywhere.
+function ringOf(text, name, value) {
+  const { list } = tokensOf({ tokensPath: 'tokens', sheet: () => ({ items: css.parse(text).items }) })
+  const made = new Map(list.map((token) => [token.name, [...namesIn(token.value), ...namesIn(token.dark)]]))
+  const look = (names, way) => {
+    for (const one of names) {
+      if (one === name) return way
+      if (way.includes(one)) continue
+      const found = look(made.get(one) ?? [], [...way, one])
+      if (found) return found
+    }
+    return null
+  }
+  return look(namesIn(value), [])
+}
+
 const rulesOf = (text) => [...css.walk(css.parse(text).items)].filter((item) => item.kind === 'rule')
 
 // setToken gives a token a value, in the light or in the dark; one that is new goes to the end of the file's
@@ -96,6 +116,8 @@ const rulesOf = (text) => [...css.walk(css.parse(text).items)].filter((item) => 
 export function setToken(draft, path, name, value, mode = 'base') {
   if (!/^--[A-Za-z0-9_-]+$/.test(name)) throw new Error(`${name} is not a token's name: use --words-with-dashes`)
   const text = draft.text(path) ?? ''
+  const ring = ringOf(text, name, value)
+  if (ring) throw new Error(ring.length ? `${name} cannot be made of ${ring[0]}, which is made of it` : `${name} cannot be made of itself`)
   const rules = rulesOf(text).filter((rule) => modeOf(rule) === mode)
   const rule = rules.findLast((r) => css.declOf(r, name)) ?? rules.findLast((r) => r.items.some((d) => d.kind === 'decl' && d.name.startsWith('--')))
   if (rule) return draft.edit(path, css.setDecl(text, rule, name, value))
@@ -127,7 +149,7 @@ export function dropToken(draft, path, name) {
 // renameToken gives a token another name, in its file and wherever the board uses it.
 export function renameToken(draft, path, name, to) {
   if (!/^--[A-Za-z0-9_-]+$/.test(to)) throw new Error(`${to} is not a token's name: use --words-with-dashes`)
-  if (tokensOf(draft.board).list.some((t) => t.name === to)) throw new Error(`there is a token ${to} already`)
+  if (tokensOf(draft.board).list.some((t) => t.name === to)) throw new Error(`There is a token ${to} already`)
   const used = new RegExp(`${name}(?![\\w-])`, 'g')
   for (const file of draft.board.texts.keys()) {
     if (!/\.(css|html)$/.test(file)) continue
@@ -141,7 +163,7 @@ export function usesOf(board) {
   const uses = new Map()
   for (const [file, text] of board.texts) {
     if (!/\.(css|html)$/.test(file)) continue
-    for (const [, name] of text.matchAll(/var\(\s*(--[\w-]+)/g)) uses.set(name, (uses.get(name) ?? 0) + 1)
+    for (const name of namesIn(text)) uses.set(name, (uses.get(name) ?? 0) + 1)
   }
   return uses
 }

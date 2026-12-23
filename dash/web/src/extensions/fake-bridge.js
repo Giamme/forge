@@ -19,7 +19,7 @@ export function fakeBridge(files = {}) {
   const gone = (path) => Object.assign(new Error(`there is no ${path} in the folder`), { kind: 'unavailable' })
   const put = (path, content) => disk.set(path, { ...(typeof content === 'string' ? { text: content } : { data: content }), modified: ++clock })
   for (const [path, content] of Object.entries(files)) put(path, content)
-  const size = (file) => (file.text ?? file.data).length
+  const size = ({ text, data }) => text?.length ?? data.byteLength
   const bridge = {
     files: {
       list: async ({ folder, path = '', deep = false, kinds }) => {

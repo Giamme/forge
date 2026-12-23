@@ -1,13 +1,13 @@
 // begin.js: a new board, a copy of one, and one that goes. A page of the extension and the AI's tools do it
 // through here.
-import { at, Draft, FOLDER, slug, unique } from './board.js'
+import { at, Draft, FOLDER, slug, stepsKey, unique } from './board.js'
 import { addFrame } from './edit.js'
 
 // starter is a sheet that a board starts with, also one that `forge dash board new` makes.
 const here = import.meta.url
 const starter = async (name) => (await fetch(new URL(`../starter/${name}`, here))).text()
 
-// freeName is a folder for a board of that name that no other has.
+// freeName is a folder for a board of that name that no other has. One that had it before left its steps behind.
 async function freeName(bridge, title) {
   let entries = []
   try {
@@ -15,7 +15,9 @@ async function freeName(bridge, title) {
   } catch (error) {
     if (error.kind !== 'unavailable') throw error
   }
-  return unique(slug(title) || 'board', (name) => entries.some((entry) => entry.path.toLowerCase() === name))
+  const name = unique(slug(title) || 'board', (one) => entries.some((entry) => entry.path.toLowerCase() === one))
+  await bridge.store.remove(stepsKey(name))
+  return name
 }
 
 // newBoard makes a board with a first frame, an empty one unless its HTML is given, and answers its name.

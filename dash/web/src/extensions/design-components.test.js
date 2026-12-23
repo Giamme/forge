@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { fakeBridge } from './fake-bridge.js'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
-import { componentsOf, copiesOf, detach, dropComponent, markupOf, refreshAll, reset } from '../../../internal/extensions/builtin/design/doc/components.js'
+import { componentsOf, copiesOf, detach, dropComponent, markupOf, refreshAll, renameComponent, reset } from '../../../internal/extensions/builtin/design/doc/components.js'
 import { setLocked } from '../../../internal/extensions/builtin/design/doc/edit.js'
 import { makeComponent } from '../../../internal/extensions/builtin/design/doc/making.js'
 import { elements, find, outer, value } from '../../../internal/extensions/builtin/design/doc/markup.js'
@@ -207,6 +207,20 @@ describe('a component that changes', () => {
     expect(copy()).toContain('margin-top: 20px')
     await change((draft) => detach(draft, 'frames/home.html', key()))
     expect(copiesOf(shop, 'buy-button')).toHaveLength(0)
+  })
+
+  it('takes its copies and its frame along to another name', async () => {
+    await make()
+    await change((draft) => draft.addFrame({ id: 'component-buy-button', title: 'Component: buy-button', file: 'components/buy-button.html', x: 0, y: 0, width: 200, height: 40 }))
+    await change((draft) => expect(renameComponent(draft, 'buy-button', 'Große Taste')).toBe('grosse-taste'))
+    expect(componentsOf(shop).map((one) => one.name)).toEqual(['grosse-taste'])
+    expect(copiesOf(shop, 'grosse-taste')).toHaveLength(1)
+    expect(shop.text('components/buy-button.html')).toBeNull()
+    expect(shop.text('components/grosse-taste.html')).toContain('<title>grosse-taste</title>')
+    expect(shop.frame('component-buy-button')).toMatchObject({ title: 'Component: grosse-taste', file: 'components/grosse-taste.html' })
+    await change((draft) => draft.write('components/other.html', shop.text('components/grosse-taste.html')))
+    expect(() => renameComponent(shop.draft(), 'grosse-taste', 'Other')).toThrow('There is a component other already')
+    expect(renameComponent(shop.draft(), 'grosse-taste', ' ')).toBe('grosse-taste')
   })
 
   it('leaves its copies on the board when it goes', async () => {

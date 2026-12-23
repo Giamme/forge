@@ -9,10 +9,11 @@ import { FOLDER, slug } from './doc/board.js'
 import { nameOf, outerOf, refOf } from './doc/edit.js'
 import { FONT } from './doc/fonts.js'
 import { boardIn } from './doc/goal.js'
-import { Assets, bringPictures, placePictures, swapPicture } from './view/assets.js'
+import { Assets } from './view/assets.js'
 import { Boards } from './view/boards.js'
 import { Canvas } from './view/canvas.js'
-import { command, COMMANDS, copy, paste, pictures, press, PRESETS, remove, TOOLS } from './view/commands.js'
+import { copy, paste, pictures } from './view/clipboard.js'
+import { command, COMMANDS, press, PRESETS, remove, TOOLS } from './view/commands.js'
 import { ofComponent } from './view/copies.js'
 import { bringFonts } from './view/fonts.js'
 import { newFrame, placeAt } from './view/gestures.js'
@@ -22,6 +23,7 @@ import { Layers } from './view/layers.js'
 import { entryOf, menuOf } from './view/menu.js'
 import { Notes } from './view/notes.js'
 import { Pane } from './view/pane.js'
+import { bringPictures, placePictures, swapPicture } from './view/pictures.js'
 import { Play } from './view/play.js'
 import { soon } from './view/soon.js'
 import { Studio } from './view/studio.js'
@@ -125,6 +127,8 @@ function switcher(at) {
     null,
     { title: 'All boards', icon: 'layout-grid', run: () => studio.close() },
     { title: 'New board', icon: 'plus', disabled: readOnly, run: () => boards.ask() },
+    null,
+    { title: 'Rename this board', icon: 'pencil', disabled: readOnly, run: () => studio.attempt(() => boards.rename({ name: board.name, title: board.title })) },
     { title: 'Copy where it is', icon: 'link', run: () => canvas.oncopy(`${FOLDER}/${board.name}`) },
   ])
 }
@@ -225,7 +229,9 @@ const busy = () => !studio.board || !!studio.editing || !!play.at || !!document.
 // In the panes these keys are the control's that has the focus.
 const THEIRS = /^(Shift )?(Tab|Enter|Escape| |Home|End|Arrow\w+)$/
 
+let matches = false // Shift went with the keys that paste: the browser's event does not say it
 document.addEventListener('keydown', (event) => {
+  matches = chord(event) === command('paste-match').keys
   if (event.defaultPrevented) return
   // While the prototype shows, a key that no control has is for it.
   if (play.at && event.target === document.body) return play.press(event)
@@ -244,7 +250,7 @@ const clipped = (work) => (event) => {
 }
 document.addEventListener('copy', clipped((data) => copy(studio, data)))
 document.addEventListener('cut', clipped((data) => !studio.readOnly && copy(studio, data) && remove(studio)))
-document.addEventListener('paste', clipped((data) => !studio.readOnly && paste(studio, data)))
+document.addEventListener('paste', clipped((data) => !studio.readOnly && paste(studio, data, null, { match: matches })))
 
 $('canvas').addEventListener('dragover', (event) => {
   if (studio.readOnly || !event.dataTransfer.types.includes('Files')) return

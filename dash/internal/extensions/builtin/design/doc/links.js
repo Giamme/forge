@@ -8,8 +8,8 @@ export const SHEET = 'components.css'
 
 const isLink = (node) => node.type === 'element' && node.tag === 'link' && /stylesheet/i.test(value(node, 'rel') ?? '')
 
-// sheetsFor lists what dresses a page as a draft has it, in the order it weighs: {path, node, text, items, media}. A
-// linked sheet has its path, a <style> its node.
+// sheetsFor lists what dresses a page as a draft has it, in the order it weighs: {path, node, text, items, media}. path is
+// a linked sheet's, null for a <style> of the page's own, and node the element that links it or holds it.
 export function sheetsFor(draft, file) {
   const page = draft.page(file)
   const list = []
@@ -17,7 +17,7 @@ export function sheetsFor(draft, file) {
     if (node.type !== 'element' || node.svg) continue
     const path = isLink(node) ? within(file, value(node, 'href') ?? '') : null
     const text = node.tag === 'style' ? page.text.slice(node.open, node.close) : path && draft.text(path)
-    if (typeof text === 'string') list.push({ path, node: path ? null : node, text, items: parse(text).items, media: value(node, 'media') ?? '' })
+    if (typeof text === 'string') list.push({ path, node, text, items: parse(text).items, media: value(node, 'media') ?? '' })
   }
   return list
 }

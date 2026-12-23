@@ -45,6 +45,14 @@ export class Fields {
   }
 
   tokens = (kinds) => this.studio.tokens.list.filter((token) => kinds.includes(token.kind))
+
+  // shows is what a value comes to where the first of what is picked stands: a page, or an element, may give a token
+  // another value than the board does.
+  shows(value) {
+    const [{ shows }] = this.items
+    return resolve(this.studio.tokens, String(value).replace(/var\((--[\w-]+)\)/g, (whole, name) => shows(name)?.trim() || whole), this.studio.scheme)
+  }
+
   set = (title, values, live = false) => this.studio.style(title, values, { live })
 
   // number is a length or a count. names are the properties it writes, the first the one it shows.
@@ -106,8 +114,8 @@ export class Fields {
       placeholder=${now.mixed ? 'Mixed' : 'None'}
       ?clearable=${clears}
       ?disabled=${studio.readOnly}
-      .resolve=${(value) => resolve(studio.tokens, value, studio.scheme)}
-      .swatches=${colors.map((token) => ({ value: `var(${token.name})`, title: token.name.slice(2), token: token.name, shows: resolve(studio.tokens, `var(${token.name})`, studio.scheme) }))}
+      .resolve=${(value) => this.shows(value)}
+      .swatches=${colors.map((token) => ({ value: `var(${token.name})`, title: token.name.slice(2), token: token.name, shows: this.shows(`var(${token.name})`) }))}
       .value=${live(now.mixed || empty ? null : hexed(shows))}
       @input=${({ detail }) => this.set(title, write(detail.value), true)}
       @change=${({ detail }) => this.set(title, write(detail.value))}

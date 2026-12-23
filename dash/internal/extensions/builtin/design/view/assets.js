@@ -2,17 +2,18 @@
 // are made of; the board's pictures and typefaces; and icons. A click puts one where the next thing goes, a
 // drag where it is let go.
 import { html, nothing, render, repeat } from '../~kit/html.js'
-import { slug } from '../doc/board.js'
 import { componentsOf, copiesOf, dropComponent, fits, markupOf } from '../doc/components.js'
-import { isUsed, setAttribute } from '../doc/edit.js'
+import { isUsed } from '../doc/edit.js'
 import { linkSheet, SHEET } from '../doc/links.js'
-import { add, command, extensionOf } from './commands.js'
-import { edit, pickCopies } from './copies.js'
-import { askFiles, keepFiles } from './files.js'
+import { add } from './adding.js'
+import { command } from './commands.js'
+import { edit, pickCopies, rename, sizesOf } from './copies.js'
+import { askFiles } from './files.js'
 import { bringFonts, fontRows, FONTS } from './fonts.js'
 import { bring } from './gestures.js'
 import { findIcons, iconHtml, icons } from '../~kit/lucide.js'
 import { partsOf } from './parts.js'
+import { bringPictures, pictureOf } from './pictures.js'
 import './preview.js'
 
 const PICTURE = /\.(png|jpe?g|webp|gif|svg|avif)$/i
@@ -24,6 +25,7 @@ export class Assets {
     this.el = el
     this.find = ''
     this.library = null
+    this.widths = new Map() // a component's name -> its text, and how wide its picture is drawn
   }
 
   draw() {
@@ -95,9 +97,20 @@ export class Assets {
     const n = copiesOf(board, one.name).length
     const thing = { title: one.name, html: markupOf(one), dress: (draft, file) => linkSheet(draft, file, SHEET), fits: (file) => fits(board, one.name, file) }
     return html`<button type="button" class="fd-card" aria-label=${`${one.name}, ${n} on the board`} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.menu(event, one, thing))}>
-      <design-view .what=${{ board, file: one.file, width: 390, height: 600, scheme, key: one.node.key }}></design-view>
+      <design-view .what=${{ board, file: one.file, width: this.widthOf(one), height: 600, scheme, key: one.node.key }}></design-view>
       <span class="fd-caption"><b>${one.name}</b>${n ? html`<small>${n}</small>` : nothing}</span>
     </button>`
+  }
+
+  // widthOf is how wide a component is drawn for its picture: as wide as where it stands on the board, and where it
+  // stands at several sizes, the one that a tile (5 to 3) shows largest.
+  widthOf({ name, page }) {
+    if (this.widths.get(name)?.text !== page.text) {
+      const room = ({ width, height }) => Math.max(width / 5, height / 3)
+      const sizes = sizesOf(this.studio, name)
+      this.widths.set(name, { text: page.text, width: sizes.length ? sizes.reduce((a, b) => (room(b) < room(a) ? b : a)).width : 390 })
+    }
+    return this.widths.get(name).width
   }
 
   menu(event, one, thing) {
@@ -107,6 +120,7 @@ export class Assets {
     bridge.menu(event, [
       { title: 'Put one on the page', icon: 'plus', disabled: readOnly, run: () => this.put(thing) },
       { title: 'Edit the component', icon: 'pencil', disabled: readOnly, run: run(() => edit(studio, one.name)) },
+      { title: 'Rename', icon: 'text-cursor-input', disabled: readOnly, run: run(() => rename(studio, one.name)) },
       { title: 'Pick its copies', icon: 'square-mouse-pointer', run: run(() => pickCopies(studio, one.name)) },
       null,
       { title: 'Delete the component', icon: 'trash', danger: true, disabled: readOnly, run: run(() => studio.act(`Delete the component ${one.name}`, (draft) => dropComponent(draft, one.name))) },
@@ -116,7 +130,7 @@ export class Assets {
   picture(one) {
     const { board } = this.studio
     const name = one.path.split('/').at(-1)
-    const thing = { title: name, html: pictureHtml(one.path), fill: fillHtml(one.path) }
+    const thing = pictureOf(this.studio, one.path)
     return html`<button type="button" class="fd-card" aria-label=${name} data-tip=${name} @pointerdown=${(event) => this.take(event, thing)} @click=${(event) => event.detail === 0 && this.put(thing)} @contextmenu=${(event) => (event.preventDefault(), event.stopPropagation(), this.pictureMenu(event, one, thing))}><img class="fd-checker" src=${board.address(one.path)} alt="" draggable="false" /></button>`
   }
 
@@ -150,62 +164,4 @@ export class Assets {
       studio.canvas.show(studio.picked[0])
     })
   }
-}
-
-// addressFrom is how a page of the board, one folder down, says where a picture is.
-const addressFrom = (path) => `../${path.split('/').map(encodeURIComponent).join('/')}`
-const pictureHtml = (path, { width, height } = {}) => `<img src="${addressFrom(path)}" alt=""${width ? ` width="${width}" height="${height}"` : ''} style="max-width: 100%; max-height: 100%${width ? '; height: auto' : ''}; object-fit: cover" />`
-// fillHtml is one that fills the box it is let go in.
-const fillHtml = (path) => `<img src="${addressFrom(path)}" alt="" style="display: block; width: 100%; height: 100%; object-fit: cover" />`
-
-// keepPictures writes pictures into the board's folder and answers their paths.
-const keepPictures = (studio, files) =>
-  keepFiles(studio, files, (file) => {
-    const ending = extensionOf(file) ?? /\.(\w+)$/.exec(file.name)?.[1].toLowerCase()
-    return ending && `${slug(file.name.replace(/\.\w+$/, '')) || 'picture'}.${ending}`
-  })
-
-const adding = (paths) => (paths.length === 1 ? `Add ${paths[0].split('/').at(-1)}` : `Add ${paths.length} pictures`)
-
-// bringPictures keeps picture files among the board's assets, on no page yet.
-export async function bringPictures(studio, files) {
-  const paths = await keepPictures(studio, files)
-  if (paths.length) studio.act(adding(paths), (draft) => draft.assets.push(...paths))
-}
-
-// sizeOf is how large a picture of the board is, in CSS pixels; nothing when it does not say.
-async function sizeOf(board, path) {
-  const image = new Image()
-  image.src = board.address(path)
-  try {
-    await image.decode()
-    return { width: image.naturalWidth, height: image.naturalHeight }
-  } catch {
-    return {}
-  }
-}
-
-// placePictures keeps picture files and puts them on a page: at the pointer, or where the next thing goes.
-export async function placePictures(studio, files, event = null) {
-  const { board } = studio
-  // Where the pointer was: the page may have moved on by the time they are written.
-  const at = event && { clientX: event.clientX, clientY: event.clientY }
-  const paths = await keepPictures(studio, files)
-  const html = []
-  for (const path of paths) html.push(pictureHtml(path, await sizeOf(board, path)))
-  if (!html.length) return undefined
-  const title = adding(paths)
-  const fill = paths.length === 1 ? fillHtml(paths[0]) : null
-  return add(studio, { title, html: html.join('\n'), fill, dress: (draft) => draft.assets.push(...paths) }, { title, event: at })
-}
-
-// swapPicture has a picture on a page show another file.
-export function swapPicture(studio, one) {
-  askFiles('image/*', (files) => studio.attempt(async () => {
-    const [path] = await keepPictures(studio, files)
-    if (path) studio.act(`Change ${studio.called(one)}`, (draft) => {
-      draft.assets.push(path)
-      setAttribute(draft, one.file, one.key, 'src', addressFrom(path))
-    })
-  }), { multiple: false })
 }

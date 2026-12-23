@@ -21,11 +21,18 @@ const PAUSE = 50 // ms between two looks at whether a hand has let go
 
 export const at = (name, path = '') => ({ folder: FOLDER, path: path ? `${name}/${path}` : name })
 
-// slug is a file or folder name for what a person calls something.
-export const slug = (text, most = 48) =>
+// Letters that are no plain ones with an accent, as they are written where there are only plain ones.
+const LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i' }
+// latin writes a text without its accents.
+export const latin = (text) =>
   String(text)
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[ßæœøđðþłı]/gi, (letter) => LETTERS[letter] ?? LETTERS[letter.toLowerCase()].toUpperCase())
+
+// slug is a file or folder name for what a person calls something.
+export const slug = (text, most = 48) =>
+  latin(text)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .slice(0, most)
@@ -457,7 +464,7 @@ export class Board {
   // ---- steps: what was done, to take it back. The extension's store keeps them, so they outlive the page.
 
   get stepsKey() {
-    return { key: `steps:${this.name}`, scope: 'project' }
+    return stepsKey(this.name)
   }
 
   async loadSteps() {
@@ -513,9 +520,10 @@ export class Board {
     for (const file of step.files) {
       if (file.asset) continue
       const now = this.texts.get(file.path) ?? null
-      const to = file.hunks ? now && patch(now, file.hunks, back) : ((back ? file.old : file.now) ?? null)
-      if (file.hunks && to === null) await this.stuck(step, back, `${file.path} was changed since at the same place`)
-      texts.set(file.path, to)
+      const [had, to] = (back ? [file.now, file.old] : [file.old, file.now]).map((text) => text ?? null)
+      const said = file.hunks ? now && patch(now, file.hunks, back) : to
+      if (file.hunks ? said === null : now !== had) await this.stuck(step, back, `${file.path} was changed since${file.hunks ? ' at the same place' : ''}`)
+      texts.set(file.path, said)
     }
     // What the step took away comes back when it is undone, before the pages speak of it again; what it brought
     // goes once they no longer do.
@@ -542,6 +550,9 @@ export class Board {
     return step
   }
 }
+
+// stepsKey is where the store keeps the steps of a board.
+export const stepsKey = (name) => ({ key: `steps:${name}`, scope: 'project' })
 
 const fresh = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 

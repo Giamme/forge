@@ -88,11 +88,24 @@ export class Boards {
     const run = (work) => () => this.studio.attempt(work)
     bridge.menu(at, [
       { title: 'Open', icon: 'folder-open', disabled: !!one.broken, run: () => this.go(one.name) },
+      { title: 'Rename', icon: 'pencil', disabled: readOnly || !!one.broken, run: run(() => this.rename(one)) },
       { title: 'Copy it', icon: 'copy-plus', disabled: readOnly || !!one.broken, run: run(() => this.copy(one)) },
       { title: 'Copy where it is', icon: 'link', run: () => this.studio.canvas.oncopy(`${FOLDER}/${one.name}`) },
       null,
       { title: 'Delete', icon: 'trash', danger: true, disabled: readOnly, run: run(() => this.drop(one)) },
     ])
+  }
+
+  // rename gives a board another name. Its folder keeps the one it has: links and runs name that.
+  async rename(one) {
+    const { studio } = this
+    const { value } = await studio.bridge.ui.prompt({ title: `Rename ${one.title}`, text: `Its folder stays ${FOLDER}/${one.name}.`, label: 'Its name', value: one.title, confirm: 'Rename' })
+    const title = value?.trim().slice(0, 80)
+    if (!title || title === one.title) return
+    const work = (draft) => draft.set(null, { name: title })
+    if (studio.board?.name === one.name) await studio.act(`Rename the board to ${title}`, work)?.saved
+    else await (await Board.peek(studio.bridge, one.name)).change(`Rename the board to ${title}`, 'You', work)
+    await studio.list()
   }
 
   async copy(one) {
