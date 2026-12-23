@@ -1,6 +1,6 @@
 ---
 name: map
-description: How a project's architecture map is read and written with its tools. Which tool answers what, how to describe parts so that the words help, flows, links the code does not show, and what to do when the map is wrong. Use before describing a project or writing on its map.
+description: How a project's architecture map is read and written with its tools. Which tool answers what, how to describe parts so that the words help, flows and tours, links the code does not show, and what to do when the map is wrong. Use before describing a project, showing somebody around in it, or writing on its map.
 ---
 
 # Working on the map
@@ -11,15 +11,19 @@ another is a link, and what one folder uses of another is all the links between 
 | To know | Ask |
 |---|---|
 | What the project is made of | `overview`, with `path` for one folder |
-| All about one part | `part` |
+| All about one part, or one function | `part` |
 | Why two parts are joined, or how one comes to the other | `links` |
 | Where something is defined, answered or stored | `find` |
+| What happens from a place on | `follow` |
+| Who feels a change, and which tests notice | `reach` |
+| How the project came to be as it is | `grew` |
 | What the user means by "this" | `selection` |
 | What a run, a branch or a commit changes | `changes` |
 | What is worth mending | `health` |
 | What it looks like | `look` |
 
-A part goes by its path, or by its name on the map. Take the path where two parts share a name.
+A part goes by its path, or by its name on the map. Take the path where two parts share a name. A function, a class
+or a type is `path#name`, a method `path#Class.name`.
 
 ## Describe a project for the first time
 
@@ -52,13 +56,25 @@ what stores, `globe` to what people see, `terminal` to what is run by hand.
 A flow tells how one thing goes through the project, from what sets it off to what is there at its end. Write one
 for what the product is for: a login, an order, a run.
 
-- Follow the code, not your idea of it. `find` where it begins; then go step by step with `links` and the files.
-- Five to ten steps. Each goes from the smallest part that acts to the next, with a sentence on what happens, and
+- Follow the code, not your idea of it. `follow` tells the way as the code takes it, and `set_flow` with `way` keeps
+  it as it is. That is a beginning: the order and the lines are right, but it has more steps than one can keep in
+  mind, and says little of what happens. So write it with `steps` of your own.
+- Five to ten steps. Each goes from what acts to the next, a part or a function, with a sentence on what happens, and
   `where` names the line that does it.
 - Say what moves: "The order is written down, not paid yet", not "Calls insertOrder".
 - What begins with a person or a clock has no `from`.
 - The answer names the steps whose ends nothing in the code joins. Look at those again: either a part in between
   is missing, or it is a link that the code does not show.
+
+## A tour
+
+Who is new in a project is best shown around: a flow that goes from part to part, which they play on the map at their
+own pace.
+
+- Five to eight stops, each with `to` only: a part, or a function where a few lines of code say more than a folder.
+- Begin where people or programs come in, go on to where things are decided, and end where they are kept.
+- `says` has two short sentences: what this is for, and the one thing to know there that its name does not tell.
+- Call it "A tour of" the project, and `show` it at its first step.
 
 ## Links the code does not show
 

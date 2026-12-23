@@ -25,6 +25,8 @@ export function fly(from, to, size) {
   const r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0)
   const r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1)
   const long = (r1 - r0) / RHO
+  // Too far for the numbers a computer has: one is there at once.
+  if (!Number.isFinite(long)) return { long: 0, at: () => to }
   return {
     long,
     at(t) {

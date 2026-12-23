@@ -73,7 +73,7 @@ These hold for every extension, built in or not:
 | **CI** | The project's GitHub Actions as an app of its own: which branches pass, why something failed and since when, the logs, the workflows, and a mechanic to work with ([more](#ci)). In the app's own pages, the checks of a run and of the main branch, and **From a failed check** in a message | `gh`. Run again, cancel, start, approve, delete and turn a workflow on or off ask first. The bell tells of your runs that failed and of those that wait for your approval |
 | **Design** | A design tool for the project's screens, by hand and with an AI: a canvas, layers, styles, tokens, components, a prototype and notes, over boards of plain HTML and CSS in `design/boards/` ([more](#design-and-its-boards)) | Nothing: it reads and writes the boards' files |
 | **SVG Studio** | The project's icons, logos and illustrations on one wall, an editor for each, and three ways to make new ones: a tracer, a small model on your computer, and your AI ([more](#svg-studio-the-projects-drawings)). In the app's own pages, the drawings that a run changed, before and after, and **Attach a drawing** in a message | `git`, to read what a run changed. It reads and writes the project's `.svg` files, reads its pictures, and writes an app's icons (`.png`, `.ico`). The small model is a download of 2.5 GB that you start yourself |
-| **Architecture** | What the project is made of, as a map you can zoom from the whole down to a line of code; what a branch or a run does to it, in words and on the map; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
+| **Architecture** | What the project is made of, as a map, flat or in 3D, that you can zoom from the whole down to a function and its code; what a branch or a run does to it, in words and on the map; how its code runs, step by step; what is worth mending ([more](#architecture-the-map-of-a-project)) | `git`, to read. It asks first before it fetches a branch that is not in the clone yet. What you and your AI write on the map is one file, `docs/architecture/map.json` |
 
 The app holds no GitHub token anywhere: GitHub and CI both go through `gh`.
 
@@ -964,18 +964,44 @@ part to another wherever its code uses the other's. All of it is read from the r
 without a checkout, so the same map shows a project as it is, as it was, and what a branch or a run makes of it.
 
 **On the map** what uses something stands above what it uses. A closed folder names the largest things in it.
-Scroll to zoom: it opens to the parts it holds, down to its files, and a wide line parts into the lines between
-those. A press on a part lights up what it uses and what uses it. A press on a line lists the places in the code,
-and a press on one of those reads the file there. Beside the project's own parts stand the databases, services and
-programs it talks to. `/` finds a file, a function, an address or a table, `0` shows the whole again, and `?` lists
-all keys: the arrows alone are enough to walk over the map.
+Scroll to zoom: a folder opens to the parts it holds, a file to its functions, and a function to its code. A press on a
+part lights up what it uses and what uses it. A press on a line lists the places in the code, and a press on one of
+those reads the file there. Beside the project's own parts stand the databases, services and programs it talks to.
+`/` finds a file, a function, an address or a table, `0` shows the whole again, and `?` lists all keys: the arrows alone
+are enough to walk over the map.
+
+**In 3D.** `D` stands the map up. Every part is a block with its name on its roof, and an open folder is a floor with its
+parts on it. How high a block is says how large it is, how much uses it, or how often it changes, as you choose. What
+you pick is lit, and what it uses and what uses it go through the air in bows, over all that stands between. Drag to turn
+and tilt, drag with the right button or with Shift to move, `Shift D` has it turn by itself, `0` goes back to where you
+began. All that the flat map does works here too.
+
+**Large projects.** Where a folder has more parts than one can read, those that have most to do with each other stand in
+a group that opens like a folder (`J` shows them all alone again). Where nearly everything uses everything, only the
+main lines are drawn, and the others when you look at a part (`A` draws them all).
 
 | Tab beside it | What it shows |
 |---|---|
-| **Parts** | The folders and files as a tree |
+| **Parts** | The folders, the files and what is in them, as a tree |
 | **Changes** | What two versions differ in: what to look at first, then each part and link that is new or gone, with its lines of code |
 | **Health** | What is worth mending: broken rules and layers, circles, packages that reach into each other's files, parts that keep changing together although nothing joins them, files that too much goes through, files nothing uses. Each says what it costs and what would mend it, and **Mend it with a run** hands it to a run. What may stay is accepted, with a reason |
-| **Flows** | How one thing, such as an order, goes through the project: played step by step on the map |
+| **Flows** | How something goes through the project, played step by step on the map: the ways found in its code, and those you or your AI wrote |
+
+**The ways through the code.** Wherever something comes in, be it an address that is asked, a page that opens, a command,
+a message or a program that starts, Flows follows it from function to function, down to the tables it reads and the
+services it calls. A page is followed through its components, in React, Vue, Svelte and Astro, and through what Next.js,
+Nuxt, SvelteKit or Remix loads for it. `K` plays it on the map, `N` goes to the next step. Open the code of one with **Read it**, and it goes
+along with you from step to step. Keep a way, and it is a flow of the project that you can put in your own words.
+**Follow it** does the same from any function you pick.
+
+**What a change reaches.** `W` on a file or a function shows who would feel a change of it: what calls it, what calls
+those, up to the pages, addresses and commands, the nearer the brighter, and the tests that would notice. On a
+comparison it shows the same for all that changed in it. What nobody can feel is left out: a comment, or a new setting
+beside the one that somebody reads.
+
+**How it grew.** `G` plays the life of the project at the foot of the map, in up to 24 stops from its first code to now.
+Each stop is the map as it was then, with what came, what went and what it began to talk to. Stop where you like, go on
+with the arrows, or compare a stop with the project as it is now.
 
 **What you say of it.** The code shows what uses what. You and your AI say the rest: what a part is for, what people
 call it and which picture it has, the layers, the rules, the flows, and the links that no import shows, such as a
@@ -983,39 +1009,44 @@ queue. All of it is one file of the repository, `docs/architecture/map.json`, so
 small diff. Every step can be taken back, also after a restart of the app.
 
 - **Layers** go from the top down: a part may use its own layer and those under it. `L` stands the parts in
-  their layers, and a line that goes up is red.
+  their layers, in 3D each on a floor of its own, and a line that goes up is red.
 - **Rules** say one thing more, with a reason: "Only Storage uses PostgreSQL", "Pages never use the services".
 
 **What a change does to it.** `C` compares two versions: branches, commits, runs, one task of a run, or your files
 as they are now. The list says it in words, "web now uses Storage, against a rule", first what goes against a rule or
 closes a circle. The map shows what is new in green and what is gone in red, before, after or both at once; `O`
-leaves only what changed. **Explain it** has the Architect write a note over the change, which stays with it, and
-**Copy as text** takes all of it along. With GitHub on, the menu of a comparison leads to the branch's pull request, or
-starts one with this text.
+leaves only what changed. A file opens to its functions here too, with those marked that are new, gone or changed.
+Letters in the code that do not show, or turn the words around them, stand there by their numbers, as in `U+202E`.
+**Explain it** has the Architect write a note over the change, which stays with it, and **Copy as text** takes all of it
+along. With GitHub on, the menu of a comparison leads to the branch's pull request, or starts one with this text.
 
 **In the app's own pages.** Every run has a tab **Architecture** and a section in its Run tab. A mark on its row and
 in its header says when a rule broke or a circle closed, and the bell tells you when the run ends (a switch in the
-extension's settings). A task's menu shows what that task alone did, a key over a diff finds the file on the map,
-and a finding leads to its place. A project's page shows its map and what is worth mending. **Attach from** in a
-message takes a part, with what it is for, what it uses and what uses it.
+extension's settings): a press on it opens that run on the map. A task's menu shows what that task alone did, a key over
+a diff finds the file on the map, and a finding leads to its place. A project's page shows its map and what is worth
+mending. **Attach from** in a message takes a part, with what it is for, what it uses and what uses it.
 
-**With an AI.** The Architect, in the chat beside the map, has 19 tools: it reads the parts, their links and what two
-versions differ in, looks at the map as a picture, and writes names, layers, rules and flows. What it writes shows on
+**With an AI.** The Architect, in the chat beside the map, has 22 tools. It reads the parts, their functions and their
+links, follows a way through the code, asks who would feel a change, how the project grew and what two versions differ
+in, and looks at the map as a picture, flat or in 3D. It writes names, layers, rules and flows. What it writes shows on
 your map at once, as one step you can take back, and the view goes along with it unless you have a hand on the map.
 Any AI you run in a terminal can have the same tools (see [Tools for your AI](#tools-for-your-ai)). The
 `forge-architecture` skill tells it to read the map before it changes code, and to see afterwards what its change did.
 
 **To take along**: the map as a picture, as SVG or as a Mermaid diagram for a README, and all of it as Markdown.
 
-**How it reads.** It asks `git` for the files and looks in them for imports, the addresses one part answers and
-another calls, tables, and the systems behind the packages. It knows JavaScript and TypeScript (in Vue, Svelte and
-Astro files too), Python, Go, Rust, Java, Kotlin, Scala, Groovy, C#, PHP, Ruby, Elixir, C, C++, Objective-C, Swift,
-Dart, Lua, Zig, Haskell, Perl, shell scripts, CSS, HTML, SQL, Prisma, Protocol Buffers, GraphQL and Terraform.
-Nothing of the project is run and nothing leaves the machine. A project of 1,400 files takes about three seconds the
-first time; after that only what changed is read. Of a project with more than 24,000 source files it reads those
-nearest to the top. What a program puts together only while it runs, such as a plugin found by its name, no reading of
-the code shows: write such a link down by hand. Imports that lead nowhere are listed under Health, where you say which
-folder a short name stands for.
+**How it reads.** It asks `git` for the files and looks in them for imports, what each function calls, the addresses one
+part answers and another calls, messages, tables, and the systems behind the packages. It knows JavaScript and TypeScript
+(in Vue, Svelte and Astro files too), Python, Go, Rust, Java, Kotlin, Scala, Groovy, C#, PHP, Ruby, Elixir, C, C++,
+Objective-C, Swift, Dart, Lua, Zig, Haskell, Perl, shell scripts, CSS, HTML, SQL, Prisma, Protocol Buffers, GraphQL and
+Terraform. Nothing of the project is run and nothing leaves the machine. The folders are on the map at once; a project
+of 1,500 source files takes three to four seconds the first time, and one after that. Of a project with more than 24,000
+source files it reads that many, some of every folder. What a program puts together only while it runs, such as a plugin
+found by its name, no reading of the code shows: write such a link down by hand. Imports that lead nowhere are listed
+under Health, where you say which folder a short name stands for.
+
+What it has read it keeps on this computer, up to 150 MB for all projects together, so that only what changed is read
+again. The extension's page under Manage says how much that is, and deletes it.
 
 ## Commands
 

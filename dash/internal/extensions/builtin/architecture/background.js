@@ -3,11 +3,12 @@
 import { forge } from './~kit/forge-kit.js'
 import { Desks } from './ai/desks.js'
 import { toolsOf } from './ai/tools.js'
+import { Aside } from './aside.js'
 import { FOLDER } from './map/book.js'
 import { signsOf } from './signs.js'
 import { soon } from './view/soon.js'
 
-const desks = new Desks()
+const desks = new Desks(new Aside(() => forge.worker('./worker.js', { name: 'reader' })))
 forge.pieces.handle(signsOf(desks))
 forge.tools.handle(toolsOf(desks, { picture: forge.picture, shown }))
 

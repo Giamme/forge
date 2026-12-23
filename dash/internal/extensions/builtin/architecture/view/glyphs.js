@@ -102,3 +102,48 @@ export function lines(ctx, text, width, most) {
   if (line) out.push(cut(ctx, line, width))
   return out
 }
+
+// parted are the ways to break a name into two lines: where its words part, or a capital begins one; one that people
+// know as it is, such as PostgreSQL, only between words.
+function parted(text, known) {
+  const out = []
+  for (const { index, 0: sign } of text.matchAll(known ? / /g : / |[-_./](?=.)|(?<=[a-z\d])(?=[A-Z])/g)) {
+    const two = [text.slice(0, index + (sign === ' ' ? 0 : sign.length)), text.slice(index + sign.length)]
+    if (two[0].length > 1 && two[1].length > 1) out.push(two)
+  }
+  return out
+}
+
+// longOf is how wide words are in letters one pixel high.
+const longs = new Map()
+function longOf(ctx, colours, words, weight) {
+  const key = `${weight} ${colours.sans}\n${words}`
+  let long = longs.get(key)
+  if (long === undefined) {
+    if (longs.size > 20_000) longs.clear()
+    ctx.font = font(colours, 20, { weight })
+    long = ctx.measureText(words).width / 20
+    longs.set(key, long)
+  }
+  return long
+}
+
+// fitted sets a name as large as its place lets it be, in one line or in two: {size, rows}. One that is too long even
+// in the smallest letters is said in the first of its shorter ways that fits, or cut; whole says that it was not.
+export function fitted(ctx, colours, text, { width, height, most, least = 9, weight = 600, lead = 1.2, short = [], known = false }) {
+  const long = (words) => longOf(ctx, colours, words, weight)
+  const sizeOf = (rows) => Math.floor(Math.min(most, width / Math.max(...rows.map(long)), height / (lead * (rows.length - 1) + 1)) * 2) / 2
+  let best = { size: sizeOf([text]), rows: [text] }
+  // Two lines have to be worth it.
+  for (const rows of height > least * (lead + 1) ? parted(text, known) : []) {
+    const size = sizeOf(rows)
+    if (size > best.size * (best.rows.length === 1 ? 1.12 : 1) || (size === best.size && best.rows.length === 2 && Math.abs(long(rows[0]) - long(rows[1])) < Math.abs(long(best.rows[0]) - long(best.rows[1])))) best = { size, rows }
+  }
+  if (best.size >= least) return { ...best, whole: true }
+  for (const one of short) {
+    const other = fitted(ctx, colours, one, { width, height, most, least, weight, lead, known })
+    if (other.whole) return { ...other, whole: false }
+  }
+  ctx.font = font(colours, least, { weight })
+  return { size: least, rows: [cut(ctx, short.at(-1) ?? text, width)], whole: false }
+}
