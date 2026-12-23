@@ -65,7 +65,7 @@ export function SetupPage() {
   })
 
   return (
-    <div ref={page} data-slot="setup" className="flex h-full min-w-[720px] flex-col bg-desk">
+    <div ref={page} data-slot="setup" className="flex h-full flex-col bg-desk">
       <header data-window-drag className="flex min-h-11 flex-none items-center gap-3.5 px-3.5">
         <Brand />
         <span className="flex-1" />

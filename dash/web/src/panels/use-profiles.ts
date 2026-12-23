@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { toast } from '@/components/ui/toast'
 import { useAsk } from '@/lib/ask'
+import { succeeded } from '@/lib/commands'
 import { copyName } from '@/lib/profile-draft'
 import { useProfileUse, type Profile } from '@/lib/setup'
 import type { SheetOf } from './profile-sheet'
@@ -17,20 +18,24 @@ export interface ProfileActions {
 
 export function useProfiles(profiles: Profile[], current: string | null, again: () => void) {
   const ask = useAsk()
-  const use = useProfileUse(again)
+  const makeDefault = useProfileUse(again)
   const [sheet, setSheet] = useState<{ of: SheetOf; open: boolean }>({ of: { edit: false, from: null, name: '' }, open: false })
   const write = (of: SheetOf) => setSheet({ of, open: true })
-  const restore = ({ name, body }: Profile) =>
+  // restore brings a deleted one back. forge forgot that it was the default, unless another has its name: that comes next.
+  const restore = (profile: Profile, wasDefault: boolean) =>
     ask({
-      title: `Bring ${name} back?`,
-      text: 'With the models and the rules it had.',
+      title: `Bring ${profile.name} back?`,
+      text: `With the models and the rules it had.${wasDefault ? ' After that, you can make it the default again.' : ''}`,
       action: 'Bring back',
-      request: { kind: 'profile.create', name, body: { ...body } },
+      request: { kind: 'profile.create', name: profile.name, body: { ...profile.body } },
       closeOnDone: true,
       onDone: again,
+      onEnd: (state) => {
+        if (wasDefault && succeeded(state)) makeDefault(profile)
+      },
     })
   const actions: ProfileActions = {
-    use,
+    use: makeDefault,
     copy: (profile) =>
       write({
         edit: false,
@@ -55,7 +60,7 @@ export function useProfiles(profiles: Profile[], current: string | null, again: 
         closeOnDone: true,
         onDone: () => {
           again()
-          toast.add({ title: `The profile ${profile.name} is deleted`, actionProps: { children: 'Undo', onClick: () => restore(profile) } })
+          toast.add({ title: `The profile ${profile.name} is deleted`, actionProps: { children: 'Undo', onClick: () => restore(profile, profile.name === current && !profile.shadowed?.length) } })
         },
       }),
   }
