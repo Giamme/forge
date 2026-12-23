@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { Atlas } from '../../../internal/extensions/builtin/architecture/map/atlas.js'
 import { tidy } from '../../../internal/extensions/builtin/architecture/map/book.js'
 import { enter } from '../../../internal/extensions/builtin/architecture/map/things.js'
-import { bowed, sharesOf } from '../../../internal/extensions/builtin/architecture/view/bows.js'
+import { bowed, sharesFrom, sharesOf } from '../../../internal/extensions/builtin/architecture/view/bows.js'
 import { cameraOf } from '../../../internal/extensions/builtin/architecture/view/camera.js'
 import { press } from '../../../internal/extensions/builtin/architecture/view/commands.js'
 import { heightsOf } from '../../../internal/extensions/builtin/architecture/view/heights.js'
@@ -277,11 +277,12 @@ describe('the code of a function', () => {
 describe('a bow that leaves the window', () => {
   const box = (x, y, width, height) => ({ x, y, width, height })
   // painted is a painter that has drawn once: it knows its window.
-  const painted = () => {
+  const painted = (free) => {
     const scene = new Scene(new Atlas({ after: readProject(FILES), name: 'shop', book: tidy(LAYERS) }), {})
     const pen = new SvgPen(size, COLOURS)
     const painter = new Painter({ width: 0, height: 0 }, pen)
     painter.draw({ scene, at: scene.view([''], { x: 0, y: 0, ...size }), size, scale: 1, colours: COLOURS, look: { picked: [], lit: null, mode: '', marks: new Map(), calm: true } })
+    if (free) painter.free = free
     return { painter, pen }
   }
   it('has more places for its number the longer it is, from its middle on', () => {
@@ -322,6 +323,50 @@ describe('a bow that leaves the window', () => {
       expect(clear(name, number), `from ${from}`).toBe(true)
       // On the bow where it can, else close to it.
       expect(Math.abs(name.y - 300)).toBeLessThan(from < 700 ? 20 : 40)
+    }
+  })
+  it('is looked at every few dots as far as a window reaches, however long it is', () => {
+    for (const long of [3, 200, 900, 60_000]) {
+      const all = sharesFrom(long)
+      expect([all[0], all.at(-1)]).toEqual([0, 1])
+      const steps = all.slice(1).map((share, i) => (share - all[i]) * long)
+      expect(Math.min(...steps)).toBeGreaterThan(0)
+      expect(Math.max(...steps.filter((_, i) => all[i] * long < 1700))).toBeLessThan(6.01)
+    }
+    expect(sharesFrom(60_000).length).toBeLessThan(500)
+  })
+  it('has that name off the card it comes from, also where the card stands low and the bow is long', () => {
+    const off = ({ x, y, width }, card) => x + width < card.x || x > card.x + card.width || y + 11 < card.y || y - 11 > card.y + card.height
+    // What lies over the window ends some way under the card, or only just.
+    for (const [low, under] of [[60, true], [100, false]]) {
+      const { painter } = painted({ bottom: low })
+      const card = box(420, 380, 160, under ? 108 : 98)
+      const foot = card.y + card.height
+      for (const far of [900, 4000, 60_000]) {
+        const names = []
+        painter.beyond(bowed([500, foot], [500 - far / 3, foot + far / 2], [500 - far, foot + far]), 'store/read.js', [], names, card)
+        expect(names).toHaveLength(1)
+        const [name] = names
+        expect(off(name, card), `${far} dots long`).toBe(true)
+        expect(name.y).toBeLessThan(size.height - low)
+        if (under) expect(name.y).toBeGreaterThan(foot)
+        else expect(Math.abs(name.y - foot)).toBeLessThan(12)
+      }
+    }
+  })
+  it('hands over that card on a walkthrough', () => {
+    const { painter } = painted()
+    const said = vi.spyOn(painter, 'beyond')
+    const scene = painter.scene
+    const steps = [{ to: 'web/sell.js', says: 'a' }, { from: 'web/sell.js', to: 'core/price.js', says: 'b' }, { from: 'core/price.js', to: 'store/read.js', says: 'c', systems: ['system:postgres'] }]
+    painter.draw({ scene, at: scene.view(['store/read.js'], { x: 0, y: 0, ...size }), size, scale: 1, colours: COLOURS, look: { picked: [], lit: null, mode: '', marks: new Map(), calm: true, flow: { flow: { steps }, step: 2 } } })
+    expect(said.mock.calls.map(([, id]) => id).sort()).toEqual(['core/price.js', 'system:postgres'])
+    for (const [along, , , , card] of said.mock.calls) {
+      const [x, y] = along(0)
+      expect(x).toBeGreaterThanOrEqual(card.x - 1)
+      expect(x).toBeLessThanOrEqual(card.x + card.width + 1)
+      expect(y).toBeGreaterThanOrEqual(card.y - 1)
+      expect(y).toBeLessThanOrEqual(card.y + card.height + 1)
     }
   })
 })

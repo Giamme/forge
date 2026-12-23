@@ -252,12 +252,13 @@ describe('the map that stands up', () => {
     }
   })
 
-  const drawn = (atlas, { layers = false, look = {}, yaw = 0.5, tilt = 0.9, zoom = null } = {}) => {
+  const drawn = (atlas, { layers = false, look = {}, yaw = 0.5, tilt = 0.9, zoom = null, aside = 0 } = {}) => {
     const scene = new Scene(atlas, { layers })
     const camera = cameraOf({ yaw, tilt })
     const pen = new SvgPen(size, COLOURS)
     const painter = new Solid({ width: 0, height: 0 }, pen)
     const at = scene.view([zoom ?? ''], { x: 0, y: 0, ...size }, camera)
+    at.x += aside
     painter.draw({ scene, at, camera, size, scale: 1, colours: COLOURS, look: { picked: [], lit: null, mode: '', calm: true, heights: heightsOf(scene.atlas, 'lines'), ...look } })
     const said = pen.text()
     const page = new DOMParser().parseFromString(said, 'image/svg+xml')
@@ -297,6 +298,25 @@ describe('the map that stands up', () => {
     expect(crosses({ x: 10, y: 10, width: 20, height: 10 }, [0, 5], [30, 0])).toBe(false)
     const roof = [[0, 10], [40, 20], [30, 40], [-10, 30]]
     expect([topOf(roof, 0, 40), topOf(roof, 20, 60), topOf(roof, 50, 60)]).toEqual([10, 15, Infinity])
+  })
+  it('counts the letters that hang down there, such as the g of a name', () => {
+    const before = vi.spyOn(Solid.prototype, 'before')
+    const { painter } = drawn(atlasOf(), { zoom: 'web' })
+    const [card, places] = before.mock.calls.find(([{ id }]) => id === 'web')
+    before.mockRestore()
+    const { size: high, y } = painter.signOf(card)
+    for (const [, low] of places) expect(low - card.at.y).toBeGreaterThan(y + high * 0.5)
+  })
+  it('has such a flag whole where the edge of the window would cut it', () => {
+    const atlas = atlasOf({ ...FILES, ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`store/${i}.js`, lines(90)])) })
+    const flag = (aside) => drawn(atlas, { zoom: 'store', aside, look: { heights: { of: () => 1 } } }).painter.signs[0]
+    const { x, width } = flag(0)
+    for (const out of [2, 30, width - 10]) {
+      expect(flag(-x - out).x, `${out} out on the left`).toBe(6)
+      expect(flag(size.width - x - width + out).x, `${out} out on the right`).toBeCloseTo(size.width - 6 - width, 6)
+    }
+    // Where its corner is far from the window, it does not come along.
+    expect(flag(-x - width - 40).x).toBeCloseTo(-width - 40, 6)
   })
   it('has that name over the steps of a flow that pass there, and their numbers off it', () => {
     const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`store/${i}.js`, lines(90)]))

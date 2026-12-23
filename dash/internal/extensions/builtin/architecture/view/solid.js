@@ -356,7 +356,7 @@ export class Solid extends Painter {
     const { id, at, open } = card
     if (at.width < 34 || at.height < 13) return
     const sign = this.signOf(card)
-    const line = sign.y + sign.size * 0.36 // that its letters stand on
+    const line = sign.y + sign.size * 0.56 // that the lowest of its letters reach down to
     const hides = this.before(card, [sign.left, sign.left + sign.long / 2, sign.left + sign.long].map((x) => this.onSign(card, x, line)))
     const up = this.share(`${id} up`, hides.length > 0)
     this.ctx.save()
@@ -692,9 +692,9 @@ export class Solid extends Painter {
     return all
   }
   // post has that name stand over the corner of the floor, higher than what would hide it, on a flag: they are drawn last,
-  // over the bows that pass there.
+  // over the bows that pass there. A flag that the edge of the window would cut moves in, off its post.
   post(card, sign, hides, alpha) {
-    const { ctx, colours, atlas, z } = this
+    const { ctx, colours, atlas, size, free, z } = this
     const { id, at, round } = card
     const strong = this.strength(card) * alpha
     this.top.push(() => {
@@ -704,9 +704,12 @@ export class Solid extends Painter {
       const width = widthOf(ctx, words) + 33
       const roofs = hides.map(([{ x: left, y: top, width: wide, height: long }, high]) => [[left, top], [left + wide, top], [left + wide, top + long], [left, top + long]].map(([px, py]) => this.seenAt(px, py, z + high)))
       const over = (from, to) => Math.min(...roofs.map((roof) => topOf(roof, from, to)))
-      const foot = Math.min(y - 10, over(x - 5, x - 5 + width) - 4)
-      this.signs.push({ x: x - 5, y: foot - 21, width, height: 21 })
-      this.raised.push(() => this.flag(id, words, { x, width, foot, pole: Math.min(y, over(x, x)), strong }))
+      const home = x - 5
+      const [first, last] = [(free.left ?? 0) + 6, size.width - (free.right ?? 0) - 6 - width]
+      const place = home > first - width && home < last + width ? Math.max(first, Math.min(last, home)) : home
+      const foot = Math.min(y - 10, over(place, place + width) - 4)
+      this.signs.push({ x: place, y: foot - 21, width, height: 21 })
+      this.raised.push(() => this.flag(id, words, { x: place, width, foot, pole: place === home ? [x, Math.min(y, over(x, x))] : null, strong }))
     })
   }
   flags() {
@@ -718,22 +721,24 @@ export class Solid extends Painter {
     this.window()
     ctx.globalAlpha = strong
     ctx.font = font(colours, 11.5, { weight: 600 })
-    ctx.beginPath()
-    ctx.moveTo(x, pole)
-    ctx.lineTo(x, foot)
     ctx.lineWidth = 1
-    ctx.strokeStyle = colours.muted
-    ctx.stroke()
+    if (pole) {
+      ctx.beginPath()
+      ctx.moveTo(...pole)
+      ctx.lineTo(pole[0], foot)
+      ctx.strokeStyle = colours.muted
+      ctx.stroke()
+    }
     ctx.beginPath()
-    ctx.roundRect(x - 5, foot - 21, width, 21, 5)
+    ctx.roundRect(x, foot - 21, width, 21, 5)
     ctx.fillStyle = colours.module2
     ctx.fill()
     ctx.strokeStyle = colours.rule2
     ctx.stroke()
-    glyph(ctx, pictureOf(atlas, id), x + 2, foot - 17, 13, colours.muted)
+    glyph(ctx, pictureOf(atlas, id), x + 7, foot - 17, 13, colours.muted)
     ctx.fillStyle = colours.strong
     ctx.textBaseline = 'middle'
-    ctx.fillText(words, x + 20, foot - 10)
+    ctx.fillText(words, x + 25, foot - 10)
     ctx.restore()
   }
 

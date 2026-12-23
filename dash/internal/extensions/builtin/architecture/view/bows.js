@@ -17,6 +17,14 @@ export function sharesOf(long) {
   return all.sort((a, b) => Math.abs(a - 0.5) - Math.abs(b - 0.5))
 }
 
+// sharesFrom says where to look on a bow so many dots long, on the way from its start to where it leaves the window: every
+// few dots as far as a window reaches, and in larger steps from there on.
+export function sharesFrom(long) {
+  const all = [0]
+  for (let far = 6; far < long; far += Math.max(6, (far - 1800) / 8)) all.push(far / long)
+  return [...all, 1]
+}
+
 // bowed says where on such a bow one is at a share of the way.
 export const bowed = (a, c, b) => (t) => [0, 1].map((k) => (1 - t) ** 2 * a[k] + 2 * t * (1 - t) * c[k] + t * t * b[k])
 

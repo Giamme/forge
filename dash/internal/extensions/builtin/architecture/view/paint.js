@@ -5,7 +5,7 @@
 import { SYSTEM_ICONS, THINGS } from '../map/sorts.js'
 import { aboutOf, briefly, labelOf } from '../map/names.js'
 import { endsOf } from '../map/things.js'
-import { beside, bent, bowed, piece, sharesOf } from './bows.js'
+import { beside, bent, bowed, piece, sharesFrom, sharesOf } from './bows.js'
 import { cut, fitted, font, glyph, lines, widthOf } from './glyphs.js'
 import { mix } from './colours.js'
 import { ROOM } from './scene.js'
@@ -33,7 +33,6 @@ export function shows(scene, part, at, unit, side, near = 1) {
 const BAND = 26 // how far a layer reaches over and under its parts
 const LEAST = 9 // the smallest letters of a name
 const NAMED = 40 // px: a narrower card has no name to read
-const FINE = 240 // steps along a bow on the way to where it leaves the window
 // A road that no import makes is a broken line: an address that is called, a message, and what people wrote down.
 const DASHES = { call: [7, 4], sent: [7, 3, 1.5, 3], said: [2, 4] }
 
@@ -973,7 +972,7 @@ export class Painter {
         const there = this.shown(system, at)
         if (!there || there.id === to.id || reached.has(`${to.id} ${there.id}`)) continue
         reached.add(`${to.id} ${there.id}`)
-        off.push({ along: this.leap(to, there, { colour: colours.uses, width: 1.25, alpha: step === null ? 0.4 : 0.8, turn: 1 }), id: there.id })
+        off.push({ along: this.leap(to, there, { colour: colours.uses, width: 1.25, alpha: step === null ? 0.4 : 0.8, turn: 1 }), id: there.id, card: this.roof(to) })
       }
       if (!from || from.id === to.id) continue
       const pair = [from.id, to.id].sort().join()
@@ -988,7 +987,7 @@ export class Painter {
         ctx.fill()
       }
       if (!faint) numbers.push({ along, words: String(i + 1), now })
-      if (now && step !== null) off.push({ along: (share) => along(1 - share), id: from.id })
+      if (now && step !== null) off.push({ along: (share) => along(1 - share), id: from.id, card: this.roof(to) })
     }
     for (const { i, from, to, now } of steps) {
       if (from && from.id !== to.id) continue
@@ -1015,7 +1014,7 @@ export class Painter {
       this.number(place, words, now, { high })
     }
     const names = []
-    for (const { along, id } of new Map(off.toReversed().map((one) => [one.id, one])).values()) this.beyond(along, id, taken, names)
+    for (const { along, id, card } of new Map(off.toReversed().map((one) => [one.id, one])).values()) this.beyond(along, id, taken, names, card)
   }
   // within says whether a place of the window can be seen: nothing lies over it.
   within([x, y], edge = 12) {
@@ -1042,9 +1041,10 @@ export class Painter {
     }
     return best?.place ?? null
   }
-  // beyond says the name of what a bow leads to where it leaves the window, off the numbers of the steps and off the
-  // names that stand there already: over or under the bow where too little of it is seen for both.
-  beyond(along, id, taken, names) {
+  // beyond says the name of what a bow leads to where it leaves the window: off the numbers of the steps, off the names
+  // that stand there already and off the card it comes from. Where too little of the bow is seen for that, it stands over
+  // or under it, or beside the card.
+  beyond(along, id, taken, names, card = null) {
     if (this.within(along(1), 0)) return
     const { ctx, colours, atlas, size, free } = this
     const part = atlas.get(id)
@@ -1053,17 +1053,24 @@ export class Painter {
     const pic = part.kind === 'system' ? 17 : 0
     const width = widthOf(ctx, words) + pic + 16
     const from = (x) => Math.min(size.width - (free.right ?? 0) - width - 6, Math.max((free.left ?? 0) + 6, x - width / 2))
-    const apart = ([x, y]) => taken.every(([a, b]) => Math.abs(a - from(x) - width / 2) > width / 2 + 13 || Math.abs(b - y) > 23) && names.every((one) => from(x) > one.x + one.width + 6 || from(x) + width < one.x - 6 || Math.abs(one.y - y) > 28)
+    const middle = (x) => from(x) + width / 2
+    const sides = card ? [card.x - width / 2 - 6, card.x + card.width + width / 2 + 6] : []
+    const apart = ([x, y]) => taken.every(([a, b]) => Math.abs(a - middle(x)) > width / 2 + 13 || Math.abs(b - y) > 23) && names.every((one) => from(x) > one.x + one.width + 6 || from(x) + width < one.x - 6 || Math.abs(one.y - y) > 28)
+      && (!card || middle(x) <= sides[0] + 2 || middle(x) >= sides[1] - 2 || Math.abs(y - card.y - card.height / 2) > card.height / 2 + 13)
+    const [start, goal] = [along(0), along(1)]
     let [last, end] = [null, null]
-    for (let i = 0; i <= FINE; i++) {
-      const place = along(i / FINE)
+    for (const share of sharesFrom(Math.hypot(goal[0] - start[0], goal[1] - start[1]))) {
+      const place = along(share)
       if (this.within(place, 16)) {
         if (!last || apart(place)) last = place
         end = place
       } else if (last) break
     }
     if (!last) return
-    if (!apart(last)) last = [-26, 26].map((by) => [end[0], end[1] + by]).find((place) => this.within(place, 16) && apart(place)) ?? last
+    if (!apart(last)) {
+      const near = [[end[0], end[1] - 26], [end[0], end[1] + 26], ...sides.toSorted((a, b) => Math.abs(a - end[0]) - Math.abs(b - end[0])).map((x) => [x, end[1]])]
+      last = near.find((place) => this.within(place, 16) && apart(place)) ?? last
+    }
     const x = from(last[0])
     names.push({ x, y: last[1], width })
     ctx.beginPath()
