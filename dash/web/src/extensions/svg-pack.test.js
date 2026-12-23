@@ -71,6 +71,13 @@ describe('what of a drawing its icon is made of', () => {
     expect(slip.whole.text).not.toContain('clipPath')
   })
 
+  it('has what it draws once more, though the original of that stands in the name', () => {
+    const logo = of(`<path d="M2 2h20v20H2z" fill="#c33"/><use href="#o" x="-25" fill="#fff"/>${LETTERS.replace('<path', '<path id="o"')}`, { view: '0 0 72 24' })
+    expect(logo.part).toBe('mark')
+    expect(logo.whole.text).toMatch(/<defs>\s*<path id="o"[^>]*>\s*<\/defs>/)
+    expect(logo.whole.text).toContain('href="#o"')
+  })
+
   it('is the mark of a logo, unless somebody wants more of it', () => {
     const logo = new Drawing(page(`<path d="M2 2h20v20H2z" fill="#c33"/>${LETTERS}`, { view: '0 0 72 24' }))
     const mark = new Source(logo)
@@ -93,6 +100,9 @@ describe('what of a drawing its icon is made of', () => {
     const drops = [5, 11, 17].map((x) => `<path d="M${x} 15h2v5h-2z" fill="#3b82f6"/>`).join('')
     expect(partsOf(new Drawing(page(cup)))).toBeNull()
     expect(partsOf(new Drawing(page(cloud + drops)))).toBeNull()
+    // Nor is a ring of leaves on a badge, one of which is drawn and the others are copies of it.
+    const badge = of('<circle cx="12" cy="12" r="11" fill="#fbf6ea"/><g id="leaf"><path d="M12 2c2 2 2 4 0 6-2-2-2-4 0-6z" fill="#2f6b3a"/><path d="M12 3v4" stroke="#fbf6ea" stroke-width=".4"/></g><use href="#leaf" transform="rotate(90 12 12)"/><use href="#leaf" transform="rotate(180 12 12)"/><use href="#leaf" transform="rotate(270 12 12)"/><circle cx="12" cy="12" r="1.5" fill="#b4472e"/>')
+    expect(badge.parts).toBeUndefined()
     // A sun over hills is one picture, though there is sky between them.
     expect(of('<rect width="24" height="24" fill="#dbeafe"/><circle cx="18" cy="6" r="3" fill="#fbbf24"/><circle cx="8" cy="26" r="12" fill="#166534"/><circle cx="20" cy="27" r="10" fill="#15803d"/>').parts).toBeUndefined()
   })

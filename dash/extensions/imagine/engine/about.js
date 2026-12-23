@@ -12,7 +12,7 @@ export const HALVES = {
 }
 
 // isSmall says whether the computer has too little memory for both halves at once, from what forge.models.device() says.
-export const isSmall = () => false
+export const isSmall = ({ memory }) => !!memory && memory <= 8
 
 // takes is what it needs of the graphics card's memory.
 export const takes = (device) => (isSmall(device) ? '2.4 GB' : '3.9 GB')

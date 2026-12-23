@@ -8,6 +8,7 @@
 // The other way round, ask sends the frame a request of the app's (REQUESTS: a live tool's call, a
 // slot's marks), which the page's kit answers over the same port. What the frame calls while it answers
 // one, naming it (for), works in that request's scope: the project the AI works in.
+import { problemText } from './bridge'
 import { ERRORS, LIMITS, methodDef, type ErrorKind } from './bridge-api'
 
 export class BridgeError extends Error {
@@ -21,7 +22,7 @@ export class BridgeError extends Error {
 export interface BrokerAnswer {
   page?: boolean
   result?: unknown
-  error?: { kind: ErrorKind; message: string }
+  error?: { kind: ErrorKind; message: string; off?: boolean } // off: the extension is not on any more
 }
 
 // CallScope is the request of the app's a call is made to answer: its project, which need not be the
@@ -212,9 +213,7 @@ export class BridgeHost {
       }
       if (method === 'problem' && params && typeof params === 'object' && this.problems < 10) {
         this.problems++
-        const { message: said, where } = params as Params
-        const text = `${typeof where === 'string' && where ? `${where.slice(0, 200)}: ` : ''}${typeof said === 'string' ? said.slice(0, 300) : 'an error'}`
-        this.options.report('script', 'script', text)
+        this.options.report('script', 'script', problemText(params as Params))
       }
       return
     }
@@ -294,6 +293,9 @@ export class BridgeHost {
       const carried = carriedBy(method, params)
       const told = carried ? { ...params, [carried]: undefined } : params
       const answer = await this.options.broker(method, told, signal, scope)
+      // It was turned off meanwhile, and its page goes with it: an answer would only be an error in that. Should the
+      // page stay, the call ends with its time.
+      if (answer.error?.off) return new Promise<never>(() => {})
       if (answer.error) throw new BridgeError(answer.error.kind in ERRORS ? answer.error.kind : 'unavailable', answer.error.message)
       if (!answer.page) return answer.result
     }

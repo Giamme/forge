@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
 import { useAddressPick } from '@/workbench/library-picks'
 import type { PanelProps } from '@/workbench/panels'
-import { checkedText, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
+import { checkedText, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
 import { HarnessLamp } from './harness-parts'
 import { OpenSession } from './open-session'
 
@@ -81,6 +81,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
   const commands = useCommands()
   const now = useNow(30_000)
   const [error, setError] = useState<string | null>(null)
+  const [installOf] = useInstall(report)
 
   const usesOf = (id: string): Use[] => (usage.uses ?? []).filter((use) => use.harness === id)
   const installed = report.harnesses.filter((f) => f.state !== 'missing')
@@ -89,7 +90,16 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
     commands.openPanel('harness')
   }
   const next = (f: Found): Next => {
-    if (f.state === 'missing') return { label: 'Install', act: () => show(f.id) }
+    if (f.state === 'missing') {
+      const action = installOf(f.id)
+      return {
+        label: 'Install',
+        act: () => {
+          show(f.id)
+          if (action && !action.manual) ask(installAsk(f.id, action))
+        },
+      }
+    }
     const newest = newestOf(report, f.id, skipped[f.id])
     const update = report.update[f.id]
     if (newest?.state === 'ready') {

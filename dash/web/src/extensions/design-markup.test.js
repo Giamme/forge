@@ -64,6 +64,14 @@ describe('parse', () => {
     expect(m.elements(div).map((n) => m.isText(text, n))).toEqual([true, false, false])
     expect([m.takes(text, div), m.takes(text, tag(p, 'p')), m.takes(text, tag(p, 'i'))]).toEqual([true, false, true])
   })
+  it('takes a menu, a row of labels and a list of links for boxes, each word in them for a text', () => {
+    const isText = (html) => {
+      const p = page(html)
+      return m.isText(p.text, m.elements(p.root)[0])
+    }
+    for (const box of ['<nav><a>Teas</a> <a>Bag</a></nav>', '<div><b>12</b><span>teas</span></div>', '<li><a href="x">First</a></li>', '<td><b>12</b></td>', '<span><b>a</b><b>c</b></span>', '<p><a href="x">Forgot it?</a></p>']) expect([box, isText(box)]).toEqual([box, false])
+    for (const one of ['<h1><em>Fresh</em></h1>', '<p><b>Note</b></p>', '<p>See <a href="x">it</a></p>', '<li><b>1</b> tea</li>', '<b><i>x</i></b>', '<a>Teas <b>3</b></a>']) expect([one, isText(one)]).toEqual([one, true])
+  })
 })
 
 describe('changes', () => {

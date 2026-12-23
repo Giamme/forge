@@ -20,7 +20,8 @@ Commands:
 
 - `forge dash ext check .` checks it as the app will (exit 5 when it has problems); `--live` also loads its
   pages in the running app and says what they met.
-- `forge dash ext dev .` loads this folder in the running app and reloads its pages on every save.
+- `forge dash ext dev .` loads this folder in the running app, reloads its pages on every save, and prints what
+  goes wrong there.
 - `forge dash ext tools` lists its tools, and `forge dash ext call __ID____write name=Hello text='# Hello'`
   calls one as an AI does.
 - `forge dash ext add .` copies it into the extensions folder. The app then shows its card, and it runs only

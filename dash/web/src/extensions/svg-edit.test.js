@@ -188,9 +188,33 @@ describe('new elements and shapes made of others', () => {
     expect(one).toBe(key(draft, 'b'))
     expect(round(boxOf(draft.drawing, draft.get(one)))).toEqual({ x: 0, y: 0, width: 6, height: 4 })
     expect(all(draft)).toHaveLength(1)
+    // Its line goes all around, also at the corner where the path begins.
+    expect(attr(draft.get(one), 'd')).toMatch(/^M[^Mz]*z$/)
     const apart = of('<rect width="2" height="2"/><rect x="4" width="2" height="2"/>')
     expect(edit.combine(apart, all(apart), 'intersect')).toBeNull()
     expect(all(apart)).toEqual([])
+  })
+
+  it('count as one where they are a group, when shapes are joined', () => {
+    // Two bars less a square in the middle of both: the group loses it, as one shape in the look of its highest.
+    const bars = of('<g id="bars" fill="red"><rect width="10" height="4"/><rect y="6" width="10" height="4" fill="blue"/></g><rect id="cut" x="4" width="2" height="10"/>')
+    const one = edit.combine(bars, all(bars), 'subtract')
+    expect(inside(bars)).toBe('<path fill="blue" d="M4 10V6H0v4zm2-4v4h4V6zM4 4V0H0v4zm2-4v4h4V0z" id="bars"/>')
+    expect(one).toBe(key(bars, 'bars'))
+    // What they share is what the box shares with either of the group, but for the one that is hidden.
+    const share = of('<rect id="a" width="4" height="10"/><g transform="translate(2)"><rect width="4" height="2"/><g><rect y="4" width="4" height="2"/></g><rect y="8" width="9" height="2" display="none"/></g>')
+    const some = edit.combine(share, [key(share, 'a'), all(share)[1]], 'intersect')
+    expect(round(boxOf(share.drawing, share.get(some)))).toEqual({ x: 2, y: 0, width: 2, height: 6 })
+    expect(share.drawing.text).toContain('display="none"')
+    // Its words stay, and so does the group then.
+    const words = of('<g id="key"><rect width="4" height="4"/><text>K</text></g><rect id="b" x="2" width="4" height="4"/>')
+    edit.combine(words, all(words), 'union')
+    expect(inside(words)).toBe('<g id="key"><text>K</text></g><path id="b" d="M0 0v4h6V0z"/>')
+    // Of a group alone, what it holds is joined.
+    const alone = of('<g id="g"><rect width="4" height="4"/><rect x="2" width="4" height="4"/></g>')
+    edit.combine(alone, all(alone), 'union')
+    expect(inside(alone)).toBe('<path d="M0 0v4h6V0z" id="g"/>')
+    expect(() => edit.combine(alone, all(alone), 'union')).toThrow('two shapes or more')
   })
 })
 

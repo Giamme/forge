@@ -58,7 +58,7 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 		ID    string
 		Files []string
 	}
-	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.ID != "github-viewer" || len(made.Files) != 4 {
+	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.ID != "github-viewer" || len(made.Files) != 5 {
 		t.Fatalf("new: %d %q", code, out)
 	}
 	if code, out, _ := runCLI("ext", "check", made.Dir); code != 0 || !strings.Contains(out, `an extension the app takes (github-viewer, "GitHub viewer")`) {
@@ -244,10 +244,13 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	sandbox(t)
 	app := &fakeApp{list: extensions.List{Dir: "/x", Extensions: []extensions.Extension{
 		{Key: "user:board", ID: "board", Name: "Board", State: extensions.StateOff, Dir: "/x/board"},
+		{Key: "built-in:ci", ID: "ci", Name: "CI", State: extensions.StateProblems, Problems: []extensions.Problem{{File: "forge-extension.json", Problem: "another extension has the id"}}},
+		{Key: "dev:x", ID: "x", Name: "X", State: extensions.StateOn, Dir: "/x/x",
+			Runtime: []extensions.Problem{{File: ".", Method: "main.html", Problem: "main.js:1: a mistake", Fix: "mend it"}}},
 	}}}
 	app.start(t)
 
-	if code, out, _ := runCLI("ext", "list"); code != 0 || !strings.Contains(out, "user:board") {
+	if code, out, _ := runCLI("ext", "list"); code != 0 || !strings.Contains(out, "user:board") || !strings.Contains(out, "CI (another extension has the id)") {
 		t.Fatalf("list: %d %q", code, out)
 	}
 	if code, _, errOut := runCLI("ext", "enable", "board"); code != ExitProblems || !strings.Contains(errOut, "has problems") {
@@ -268,24 +271,26 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	var out, errOut bytes.Buffer
+	var out printed
+	var errOut bytes.Buffer
 	done := make(chan int)
 	go func() { done <- ext(ctx, []string{"dev", folder, "--json"}, &out, &errOut) }()
-	waitFor := func(n int) {
+	// Each load is a line, and what went wrong in the app with the files it loaded is one after it, told once.
+	waitFor := func(lines int) {
 		t.Helper()
-		for deadline := time.Now().Add(5 * time.Second); len(app.calls()) < n; {
+		for deadline := time.Now().Add(20 * time.Second); len(out.lines()) < lines; {
 			if time.Now().After(deadline) {
-				t.Fatalf("the app was sent %q", app.calls())
+				t.Fatalf("dev printed %q; the app was sent %q", out.lines(), app.calls())
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	waitFor(3)
-	time.Sleep(50 * time.Millisecond)
+	waitFor(2)
 	if err := os.WriteFile(filepath.Join(folder, "main.js"), []byte("// saved again\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(4)
+	time.Sleep(3 * devEvery)
 	cancel()
 	if code := <-done; code != 0 {
 		t.Fatalf("dev: %d %q", code, errOut.String())
@@ -295,15 +300,38 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	if len(got) != 3 || got[0] != load || got[1] != load || got[2] != `dev {"dir":`+strconv.Quote(folder)+`,"drop":true}` {
 		t.Fatalf("dev sent %q", got)
 	}
-	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	lines := out.lines()
 	var first struct {
 		Key   string
 		State string
 		Check checked
 	}
-	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Key != "dev:x" || !first.Check.OK {
-		t.Fatalf("dev printed %q", out.String())
+	var met struct {
+		Key     string
+		Problem extensions.Problem
 	}
+	if len(lines) != 4 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Key != "dev:x" || !first.Check.OK ||
+		json.Unmarshal([]byte(lines[1]), &met) != nil || met.Key != "dev:x" || met.Problem.Problem != "main.js:1: a mistake" {
+		t.Fatalf("dev printed %q", lines)
+	}
+}
+
+// printed is an output that is read while it is written.
+type printed struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (p *printed) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.text.Write(b)
+}
+
+func (p *printed) lines() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return strings.FieldsFunc(p.text.String(), func(r rune) bool { return r == '\n' })
 }
 
 // passTheCheck fails when one of these folders is not an extension without a problem and without a warning.

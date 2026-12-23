@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Board } from '../../../internal/extensions/builtin/design/doc/board.js'
 import { isUsed } from '../../../internal/extensions/builtin/design/doc/edit.js'
-import { addFonts, dropFont, faceOf, facesSay, firstOf, fontsOf, isFontUsed, looseFonts, valueOf } from '../../../internal/extensions/builtin/design/doc/fonts.js'
+import { addFonts, askedFor, dropFont, faceOf, facesSay, firstOf, fontsOf, isFontUsed, looseFonts, valueOf } from '../../../internal/extensions/builtin/design/doc/fonts.js'
 import { fakeBridge } from './fake-bridge.js'
 
 const HOME = `<!doctype html>
@@ -98,6 +98,13 @@ describe('fonts of a board', () => {
     expect(fontsOf(board)).toEqual([{ family: 'Fraunces', faces: [{ path: both[0], weight: '400', style: 'normal' }, { path: both[1], weight: '600', style: 'italic' }] }])
     expect(looseFonts(board)).toEqual([])
   })
+  it('are what a stylesheet called them, where it spoke of a file that was not there yet', async () => {
+    await board.change('Lost', 'You', (draft) => draft.write('tokens.css', `${TOKENS}@font-face { font-family: "Display"; src: url("assets/Fraunces-Regular.woff2"); }\n`))
+    let names
+    await board.change('Add the font', 'You', (draft) => (names = addFonts(draft, both)))
+    expect(names).toEqual(['Display', 'Fraunces'])
+    expect(file('tokens.css').match(/@font-face/g)).toHaveLength(2)
+  })
   it('get a sheet that every page links, where the board has no tokens', async () => {
     await board.change('None', 'You', (draft) => (draft.write('tokens.css', null), draft.edit('frames/home.html', [{ start: HOME.indexOf('    <link'), end: HOME.indexOf('  </head>'), text: '' }])))
     await board.change('Add the font', 'You', (draft) => addFonts(draft, both.slice(0, 1)))
@@ -110,6 +117,12 @@ describe('fonts of a board', () => {
     expect(isFontUsed(board, 'Space Mono')).toBe(false)
     expect(isUsed(board, 'assets/the cup.png')).toBe(true)
     expect(isUsed(board, 'assets/Fraunces-Regular.woff2')).toBe(false)
+  })
+  it('are asked for by a token, a style and a page, the first of each list, but for those that come with a system', async () => {
+    expect([...askedFor(board)]).toEqual([['Inter Tight', ['system-ui', 'sans-serif']], ['Fraunces', ['serif']]])
+    await board.change('More', 'You', (draft) => draft.write('more.css', 'a { font: italic 600 20px/1.2 "Space Mono", monospace !important } b { font-family: -apple-system, "Not Told" } i { font-family: var(--font-sans) } u { font: inherit } s { font-family: Helvetica Neue, Arial }'))
+    expect([...askedFor(board)].at(-1)).toEqual(['Space Mono', ['monospace']])
+    expect(askedFor(board).size).toBe(3)
   })
   it('go with their files, and come back with them', async () => {
     await board.change('Add the font', 'You', (draft) => addFonts(draft, both))

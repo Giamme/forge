@@ -481,7 +481,7 @@
           },
           "ungroup": {
             "type": "boolean",
-            "description": "Take the groups among them apart"
+            "description": "Take the groups among them apart, and make copies (<use>) elements of their own that follow their original no more"
           },
           "into": {
             "type": "string",
@@ -608,7 +608,7 @@
     },
     "combine": {
       "title": "Join and cut shapes",
-      "description": "Makes one shape of several. join: all they cover; cut: the lowest without the others; overlap: only what they share; exclude: all but what they share. Or takes one apart: split, a shape for each piece that stands apart; path, each as a path that looks the same.",
+      "description": "Makes one shape of several, where a group counts as one. join: all they cover; cut: the lowest without the others; overlap: only what they share; exclude: all but what they share. Or takes one apart: split, a shape for each piece that stands apart; path, each as a path that looks the same.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1448,7 +1448,7 @@
     },
     "copy": {
       "title": "Copy a drawing",
-      "description": "Puts a copy into the project, to try something on and leave the first as it is.",
+      "description": "Puts a copy into the project, to try something on and leave the first as it is. With a ground the copy is the drawing for it, such as the logo of a dark page: what is lost there gets other colours.",
       "handler": "page",
       "input": {
         "type": "object",
@@ -1470,6 +1470,17 @@
             "description": "Its folder. Left out: the same",
             "minLength": 0,
             "maxLength": 300
+          },
+          "ground": {
+            "description": "The ground that the copy is for",
+            "enum": [
+              "light",
+              "dark"
+            ]
+          },
+          "look": {
+            "type": "boolean",
+            "description": "false leaves the picture out of the answer"
           }
         }
       },

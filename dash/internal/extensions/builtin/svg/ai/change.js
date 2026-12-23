@@ -2,8 +2,8 @@
 // put in or taken out, where they lie, and what is made of several. It calls them by selectors, which its bench (desk.js)
 // finds.
 import { setTitle } from '../doc/check.js'
-import { paint, PAINTS } from '../doc/colors.js'
-import { add, align, asPath, boxOfAll, breakUp, combine, duplicate, flip, group, middleOf, move, moveInto, remove, reorder, resize, spread, turn, ungroup } from '../doc/edit.js'
+import { isPaint, paint, PAINTS } from '../doc/colors.js'
+import { add, align, asPath, boxOfAll, breakUp, combine, detach, duplicate, flip, group, middleOf, move, moveInto, remove, reorder, resize, spread, turn, ungroup } from '../doc/edit.js'
 import { isGroup, isShape, kindOf, viewOf } from '../doc/measure.js'
 import { rename } from '../doc/names.js'
 import { dress, isProperty } from '../doc/style.js'
@@ -13,6 +13,9 @@ const WORDY = /^(text|tspan|textPath|title|desc|style)$/
 const HOLDING = /^(svg|g|a|switch|defs|symbol|clipPath|mask|pattern|marker|linearGradient|radialGradient|filter|text)$/
 const FOR_ANY = /^\s*<(animate\w*|set|title|desc)\b/ // what also a shape can hold
 const kidsOf = (node) => node.kids.filter(isElement)
+// What says where a shape is and how large, on each kind of element: on another it does nothing.
+const NUMBERS = { rect: 'x y width height rx ry', circle: 'cx cy r', ellipse: 'cx cy rx ry', line: 'x1 y1 x2 y2', path: 'd', polygon: 'points', polyline: 'points', g: '' }
+const ANY = new Set(Object.values(NUMBERS).join(' ').split(' ').filter(Boolean))
 
 // change makes one of the changes that an AI lists, {element, set, words, name, svg, add, where, remove}, and answers the
 // keys of what it touched. Without an element it is of the drawing itself.
@@ -41,11 +44,21 @@ export function change(bench, draft, { element, set, words, name, svg, add: mark
   return touched
 }
 
+// paintIn is what somebody says as a colour, once it is one: a word that is none leaves a drawing black.
+export function paintIn(said) {
+  if (isPaint(said)) return said
+  throw new Error(`“${said}” is no colour. Say one as CSS does, such as #1f7a5c, seagreen, currentColor or var(--accent).`)
+}
+
 // give sets one thing of an element: a property, wherever that is said now, or an attribute. null takes it away.
 function give(change, node, name, value) {
   if (name === 'id') return // rename has all that names it follow
   const to = value === null ? null : String(value)
-  if (to !== null && PAINTS.includes(name)) paint(change, node, name, to)
+  const own = NUMBERS[kindOf(node)]
+  if (to !== null && own !== undefined && ANY.has(name) && !own.split(' ').includes(name)) {
+    throw new Error(`${name} does nothing on <${node.name}>${own ? `, whose own ${own.includes(' ') ? 'are' : 'is'} ${own.replace(/ /g, ', ')}` : ''}. arrange moves, sizes and turns it.`)
+  }
+  if (to !== null && PAINTS.includes(name)) paint(change, node, name, paintIn(to))
   else if (isProperty(name)) dress(change, node, name, to)
   else change.set(node, name, to)
 }
@@ -90,7 +103,12 @@ export function arrange(bench, draft, { elements, copy, group: grouped, ungroup:
     keys = [group(draft, keys)]
     if (typeof grouped === 'string') rename(draft, keys[0], grouped)
   }
-  if (apart) keys = ungroup(draft, keys.filter((key) => isGroup(draft.get(key))))
+  if (apart) {
+    const [was, are] = [draft.drawing.text, (test) => keys.filter((key) => test(draft.get(key)))]
+    const copies = are((node) => kindOf(node) === 'use')
+    keys = [...ungroup(draft, are(isGroup)), ...detach(draft, copies)]
+    if (draft.drawing.text === was) throw new Error('There is nothing to ungroup: none of them is a group or a copy (<use>), or it is a group that has to stay, as it is animated or what it holds would look otherwise without it.')
+  }
   if (into) moveInto(draft, keys, bench.key(draft.drawing, into))
   if (to) resize(draft, keys, box(), placed(box(), to))
   if (by) move(draft, keys, ...by)
@@ -161,7 +179,7 @@ const WAYS = { join: 'union', cut: 'subtract', overlap: 'intersect', exclude: 'e
 // shape makes one shape of several, or takes one apart, and answers the keys of what there is then.
 export function shape(bench, draft, { elements, how }) {
   const keys = [...new Set(elements.flatMap((selector) => bench.keys(draft.drawing, selector)))]
-  // Of a group its shapes are meant.
+  // To take apart, or to make paths of, a group is its shapes. In what is joined or cut it counts as one.
   const shapes = keys.flatMap((key) => within(draft.get(key))).filter((node, i, all) => all.indexOf(node) === i).map((node) => node.key)
   if (!shapes.length) throw new Error('There is no shape among them.')
   if (how === 'path') {
@@ -175,7 +193,7 @@ export function shape(bench, draft, { elements, how }) {
     return made
   }
   if (shapes.length < 2) throw new Error(`${how} takes two shapes or more.`)
-  const key = combine(draft, shapes, WAYS[how])
+  const key = combine(draft, keys, WAYS[how])
   return key ? [key] : []
 }
 const within = (node) => (isShape(node) ? [node] : isGroup(node) ? kidsOf(node).flatMap(within) : [])

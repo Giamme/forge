@@ -1,9 +1,24 @@
 // A command to copy: the exact text in mono on the field ground, with a Copy key. The app shows the
-// commands it would run, and the ones it asks you to run, the same way everywhere.
+// commands it would run, and the ones it asks you to run, the same way everywhere. In a narrow place it goes on in the
+// next line: all of it is there to read, and no scroll bar lies over it (Safari draws it on the words).
 import { Button } from '@/components/ui/button'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
+
+// Words keeps the words of a command whole at the end of a line, where a browser parts --dry-run after its hyphens. One
+// that is longer than the line goes on in the next. What is selected and copied is the command as it is.
+function Words({ text }: { text: string }) {
+  return text.split(/(\s+)/).map((word, i) =>
+    i % 2 || !word ? (
+      word
+    ) : (
+      <span key={i} className="inline-block max-w-full">
+        {word}
+      </span>
+    ),
+  )
+}
 
 export function CommandLine({ command, className }: { command: string; className?: string }) {
   const line = useScrollFocus<HTMLElement>()
@@ -11,10 +26,15 @@ export function CommandLine({ command, className }: { command: string; className
   return (
     <div
       data-slot="command-line"
-      className={cn('flex items-center gap-2 rounded-md border border-rule bg-field py-1 pr-1 pl-3', className)}
+      className={cn('flex items-start gap-2 rounded-md border border-rule bg-field py-1 pr-1 pl-3', className)}
     >
-      <code ref={line} role="group" aria-label="Command" className="min-w-0 flex-1 overflow-x-auto font-mono text-[12px] whitespace-pre text-ink-strong outline-offset-[-1px]">
-        {command}
+      <code
+        ref={line}
+        role="group"
+        aria-label="Command"
+        className="max-h-[122px] min-w-0 flex-1 overflow-y-auto py-1 font-mono text-[12px] leading-[19px] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink-strong outline-offset-[-1px]"
+      >
+        <Words text={command} />
       </code>
       <Button variant="ghost" size="sm" onClick={() => copy(command)} aria-label={copied ? `Copied: ${command}` : `Copy: ${command}`}>
         {copied ? 'Copied' : 'Copy'}

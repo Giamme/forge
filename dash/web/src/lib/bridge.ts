@@ -52,3 +52,24 @@ export function readyNonce(data: unknown): string | null {
   const { forge, nonce } = data as { forge?: unknown; nonce?: unknown }
   return forge === 'ready' && typeof nonce === 'string' && /^[a-z0-9]{1,64}$/.test(nonce) ? nonce : null
 }
+
+// problemText is a script error that a page tells of itself, as the extension's problems have it: where, then what.
+export function problemText({ message, where }: { message?: unknown; where?: unknown }): string {
+  return `${typeof where === 'string' && where ? `${where.slice(0, 200)}: ` : ''}${typeof message === 'string' ? message.slice(0, 300) : 'an error'}`
+}
+
+// Broken is what the kit's watch.js posts on the window: a script error of a page whose kit does not run, and whether it
+// kept the page from running at all (stopped); or that a page shows nothing since an error (empty), and shows something
+// after all (empty: false).
+export interface Broken {
+  text: string
+  stopped: boolean
+  empty?: boolean
+}
+
+// brokenOf reads one, {forge: 'broken', message, where, stopped, empty}; null is any other message.
+export function brokenOf(data: unknown): Broken | null {
+  if (!data || typeof data !== 'object') return null
+  const { forge, stopped, empty, ...problem } = data as { forge?: unknown; stopped?: unknown; empty?: unknown; message?: unknown; where?: unknown }
+  return forge === 'broken' ? { text: problemText(problem), stopped: stopped === true, empty: typeof empty === 'boolean' ? empty : undefined } : null
+}

@@ -31,13 +31,29 @@ var componentsJSON []byte
 // IDPattern is what an extension's id must match (the schema says the same).
 var IDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 
+// plainLetters are the Latin letters with a mark, or joined, as plain ones: "Attività" is "attivita".
+var plainLetters = func() *strings.Replacer {
+	var pairs []string
+	for plain, marked := range map[string]string{
+		"a": "àáâãäåāăą", "c": "çćĉċč", "d": "ďđð", "e": "èéêëēĕėęě", "g": "ĝğġģ", "h": "ĥħ", "i": "ìíîïĩīĭįı", "j": "ĵ", "k": "ķ", "l": "ĺļľŀł",
+		"n": "ñńņňŉ", "o": "òóôõöøōŏő", "r": "ŕŗř", "s": "śŝşšș", "t": "ţťŧț", "u": "ùúûüũūŭůűų", "w": "ŵ", "y": "ýÿŷ", "z": "źżž",
+		"ae": "æ", "oe": "œ", "ss": "ß", "th": "þ",
+	} {
+		for _, r := range marked {
+			pairs = append(pairs, string(r), plain)
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}()
+
 // IDFor turns a name a person typed ("GitHub viewer") into an id the manifest takes ("github-viewer"),
 // or "" when nothing of it is left.
 func IDFor(name string) string {
 	var b strings.Builder
 	dash := false
-	for _, r := range strings.ToLower(name) {
+	for _, r := range plainLetters.Replace(strings.ToLower(name)) {
 		switch {
+		case r >= 0x300 && r <= 0x36f: // a mark of the letter before it
 		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
 			if dash && b.Len() > 0 {
 				b.WriteByte('-')
@@ -76,7 +92,7 @@ func New(dir, name, template string) (string, []string, error) {
 	}
 	id := IDFor(name)
 	if id == "" {
-		return "", nil, fmt.Errorf("%q gives no id: an id is 2 to 32 letters, digits and dashes, starting with a letter", name)
+		return "", nil, fmt.Errorf("%q gives no id, which is 2 to 32 letters from a to z, digits and dashes, the first a letter: name it so, and write the name you want into its manifest afterwards", name)
 	}
 	if name == id {
 		name = strings.ToUpper(id[:1]) + strings.ReplaceAll(id[1:], "-", " ")

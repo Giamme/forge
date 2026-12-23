@@ -48,7 +48,7 @@ export function goalOf(board, frames = board.frames) {
 export function aboutBoard(board) {
   const at = `${FOLDER}/${board.name}`
   const mine = board.frames.filter(isScreen)
-  const lines = [`The design board "${board.title}" (${at}), which the picture shows.`]
+  const lines = [`The design board "${board.title}" (${at}).`]
   if (board.data.about) lines.push('', String(board.data.about))
   lines.push('', 'Its frames, an HTML page each, in the order of the flow:', ...mine.map((frame) => `- ${lineOf(at, frame)}`), ...rest(board, mine))
   return cut(lines.join('\n'), MESSAGE)
@@ -57,7 +57,7 @@ export function aboutBoard(board) {
 // aboutFrame is the same of one frame.
 export function aboutFrame(board, frame) {
   const at = `${FOLDER}/${board.name}`
-  const lines = [`A frame of the design board "${board.title}", which the picture shows. ${lineOf(at, frame)}`]
+  const lines = [`A frame of the design board "${board.title}". ${lineOf(at, frame)}`]
   if (board.tokensPath) lines.push(`The colours, type and spacing it uses are in ${at}/${board.tokensPath}.`)
   return lines.join('\n')
 }

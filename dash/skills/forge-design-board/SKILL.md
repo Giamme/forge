@@ -44,12 +44,16 @@ the app is open, the canvas follows within a second.
 ## With the tools
 
 1. `design__boards` lists the boards; `design__read` says what is on one: its frames, components, tokens and
-   open notes. `design__new_board` makes one. "This" and "here" are what `design__selection` answers.
+   open notes. `design__new_board` makes one, with `tokens_from` in the look of another. "This" and "here" are what
+   `design__selection` answers.
 2. Tokens first, on a new board: `design__set_tokens` for the look, the dark values too if the product has a
-   dark. Its `fonts` sets up a font file that you have put into the board's `assets/`.
+   dark. Its `fonts` makes typefaces of font files: those in the board's `assets/`, or the project's own, by their paths.
 3. Draw with `design__add_frame` and `design__write`. Change what is there with `design__change`, not by
    writing it anew: the person's own changes would go with it. `design__copy` makes a state of a screen or the
-   same screen at another size, `design__make_component` a component, and `design__icons` finds line icons.
+   same screen at another size, `design__make_component` a component (`alike` for a whole list of them). An icon is
+   `<svg data-icon="truck"></svg>`, by its name in Lucide; `design__icons` finds names. The project's own logo and
+   photos go by their paths, as `<img src="public/logo.svg">`: `design__read` lists them, and they are copied into
+   `assets/` for you. `design__replace_words` says a word another way on every frame.
 4. `design__look` after each change, and mend what you see. From a shell it prints where it put the picture:
    open that file.
 5. `design__check` before you say you are done: contrast, what sticks out, small targets, dead links.
@@ -92,9 +96,10 @@ Then tell the person which frames you added or changed and which notes you answe
   script for a tab or a menu runs only in the prototype.)
 - **The tokens**, as `var(--…)`, for every colour, size of type, gap and corner. A value used twice that has no
   token gets one in `tokens.css`. Name what it is for, not what it looks like.
-- **Nothing from the network:** no CDN, web font or remote picture. Copy the file into `assets/` and load it by
-  a path relative to the page. A font gets an `@font-face` in `tokens.css`, with `src: url("assets/<file>")`, so
-  that every page has it; name it in a token such as `--font-display`.
+- **Nothing from the network:** no CDN, web font or remote picture, and nothing from outside the board's folder.
+  On the files, copy what you need into `assets/` and load it by a path relative to the page. A font gets an
+  `@font-face` in `tokens.css`, with `src: url("assets/<file>")`, so that every page has it; name it in a token such
+  as `--font-display`. The tools do both when you name a file of the project.
 - **Links make the prototype:** `<a href="cart.html">` leads to that frame, and `<form action="thanks.html">` to
   that one once it is sent. A link to anywhere else leads nowhere.
 - **Real words and real content**, as the product would have them: a long name, an empty list, 0 and 1,284. No

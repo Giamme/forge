@@ -72,7 +72,7 @@ var (
 	called  = regexp.MustCompile(`\b(?:forge|call)\.([a-z]+)(?:\.([a-zA-Z_]+))?\b`)
 	heard   = regexp.MustCompile(`forge\.on\('([a-z._]+)'`)
 	linked  = regexp.MustCompile(`\]\(([^)#:]+)\)`)
-	member  = regexp.MustCompile(`^( {2}| {4})([a-zA-Z_]+)(?:\(|: (\{)?)`)
+	member  = regexp.MustCompile(`^( {2}| {4})([a-zA-Z_]+)(?:(?:<[^(]*>)?\(|: (\{)?)`)
 	element = regexp.MustCompile("`(fd-[a-z]+)`")
 )
 

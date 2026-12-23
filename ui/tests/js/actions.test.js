@@ -306,7 +306,7 @@ test('compactBody names one run or every run', () => {
 
 test('compactSummary says what a dry run would free', () => {
   assert.equal(Storage.compactSummary({ dry_run: true, bytes_freed: 1536, runs: [{}, {}] }), 'Would free 1.5 KB across 2 runs');
-  assert.equal(Storage.compactSummary({ dry_run: true, bytes_freed: 0, runs: [{}] }), 'Would free 0 B across 1 run');
+  assert.equal(Storage.compactSummary({ dry_run: true, bytes_freed: 0, runs: [{}] }), 'Nothing to free now');
   assert.equal(Storage.compactSummary({ dry_run: false, bytes_freed: 2048, runs: [] }), 'Freed 2.0 KB across 0 runs');
 });
 

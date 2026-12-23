@@ -210,13 +210,20 @@ export function texts(text, node) {
 }
 
 // isText says that an element holds words and nothing else but words in other faces: what a person edits by
-// typing. An element with nothing in it is not one.
+// typing. An element with nothing in it is not one. One that has no words of its own is one only by its tag, such as
+// a heading around a <b>; else it is a box, and each link or label in it a text of its own.
+const SAYS = new Set('h1 h2 h3 h4 h5 h6 p blockquote pre figcaption caption legend summary dt'.split(' '))
 const INLINE = new Set('a abbr b bdi bdo br cite code del dfn em i ins kbd mark q s samp small span strong sub sup time u var wbr'.split(' '))
 export function isText(text, node) {
   if (node.type !== 'element' || node.svg || RAW.has(node.tag) || VOID.has(node.tag)) return false
   const plain = (n) => n.type === 'text' || n.type === 'comment' || (INLINE.has(n.tag) && !value(n, 'class') && !value(n, 'style') && n.children.every(plain))
-  return node.children.length > 0 && node.children.every(plain) && /\S/.test(text.slice(node.open, node.close))
+  if (!node.children.length || !node.children.every(plain) || !/\S/.test(text.slice(node.open, node.close))) return false
+  const says = SAYS.has(node.tag) || (INLINE.has(node.tag) && !/^(a|span)$/.test(node.tag))
+  return wordsOf(text, node).length > 0 || (says && !node.children.some((kid) => kid.tag === 'a'))
 }
+
+// wordsOf are the texts that stand in an element itself and say something.
+export const wordsOf = (text, node) => node.children.filter((kid) => kid.type === 'text' && /\S/.test(text.slice(kid.start, kid.end)))
 
 // takes says that other elements can go into this one.
 export const takes = (text, node) =>

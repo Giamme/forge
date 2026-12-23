@@ -345,7 +345,22 @@ async function chrome(draw) {
     if (draw) {
       await tab.evaluate(() => (location.hash = '#/extensions/imagine/imagine'))
       await wait(2500)
-      await paint('Chrome', 420)
+      // How long the app's own page got no picture while the card was at work.
+      await tab.evaluate(() => {
+        window.gaps = []
+        let last = performance.now()
+        const tick = () => {
+          const now = performance.now()
+          if (now - last > 100) window.gaps.push(Math.round(now - last))
+          last = now
+          requestAnimationFrame(tick)
+        }
+        requestAnimationFrame(tick)
+      })
+      await paint('Chrome', 420, async () => {
+        const gaps = await tab.evaluate(() => window.gaps.splice(0))
+        say(`  the app's page: ${gaps.length} times over 100 ms without a picture, the longest ${gaps.toSorted((a, b) => b - a).slice(0, 8).join(', ')} ms`)
+      })
       await tab.screenshot({ path: join(dirs.pictures, 'chrome-imagine.png') })
       picture('chrome-imagine', join(dirs.pictures, 'chrome-imagine.png'))
     }
@@ -356,7 +371,7 @@ async function chrome(draw) {
 }
 
 // paint has Imagine draw with its own model: the first time it meets a graphics card.
-async function paint(where, seconds) {
+async function paint(where, seconds, after = async () => {}) {
   if (process.env.FAKE_MODEL === undefined && (await model('imagine', 'bonsai-image', 500))?.state !== 'ready') return
   const memory = () => (mac ? run('sh', ['-c', 'sysctl -n vm.swapusage; memory_pressure -Q 2>/dev/null | tail -1; ps -axo rss,comm | sort -rn | head -4']).replace(/\s*\n\s*/g, ' | ').slice(0, 600) : '')
   say(`${where}: what can draw:`, (await tool('imagine__engines', {}, 60).catch(String)).toString().trim().slice(0, 700))
@@ -374,6 +389,7 @@ async function paint(where, seconds) {
     } catch (error) {
       say(`${where}: Imagine, ${width} × ${height}, after ${((Date.now() - since) / 1000).toFixed(1)} s: ${error.message}`)
     }
+    await after()
     say('memory after:', memory())
     if (Date.now() - since > 400_000) break
   }
