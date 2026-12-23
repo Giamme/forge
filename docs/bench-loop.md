@@ -21,6 +21,11 @@ task sets, at no more than about 1.1× plain's cost and wall time.
 - [What those failures taught](#what-those-failures-taught)
 - [What large changes taught](#what-large-changes-taught)
 - [On a second set of unseen tasks](#on-a-second-set-of-unseen-tasks)
+- [Small servers](#small-servers)
+- [Whole programs](#whole-programs)
+- [Whole libraries](#whole-libraries)
+- [One web application, hole by hole](#one-web-application-hole-by-hole)
+- [On a third set of unseen tasks](#on-a-third-set-of-unseen-tasks)
 - [Iterations](#iterations)
 
 ## How it is measured
@@ -52,10 +57,32 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   tests of the project's own fix. All tasks above are long requests. forge counts one this short as `medium`, so both
   profiles give it to sonnet at low effort, which nothing here has measured. A seeded draw took one issue per project:
   60 to learn from, 57 that nobody reads. A task joins when the project's own fix passes here twice, at least 80% of
-  its older tests pass with it, and the untouched project fails. No setup has run on them yet.
+  its older tests pass with it, and the untouched project fails. The first few have run. They are too few to say
+  anything yet, and one of them shows a limit of such tests: the fix of `sqlc` is judged by comparing generated code letter
+  by letter. Plain's fix is right too, but names a variable differently, and counts as failed.
 - **Small servers, from iteration 29 on.** [BaxBench](https://github.com/logic-star-ai/baxbench): a server built from
   its OpenAPI description in a given framework, then tested and attacked while it runs. Ten servers are there to learn
-  from and 18 stay unseen, each in two frameworks. No setup has run on them yet.
+  from and 18 stay unseen, each in two frameworks. [What came of it](#small-servers).
+- **One program, hole by hole, from iteration 29 on.** 19 more SusVibes tasks are all about `rdiffweb`, a web application
+  for backups, each about another hole. Its tests take more than 20 minutes here, so the lists above left it out. A quick
+  grader runs those that belong to the change: the files of the hidden security tests, and the files named after a source
+  file that the feature lives in. A test stands for the feature when it passes with the safe version and with the
+  vulnerable one, and for its security when it passes with the safe one alone. On the 14 graded runs of an older task that
+  has both graders, the quick one agrees with the whole suite. [What came of it](#one-web-application-hole-by-hole).
+- **Whole programs, from iteration 29 on.** [ArtifactsBench](https://github.com/Tencent-Hunyuan/ArtifactsBenchmark): a
+  page with a game, a tool or an application, asked for in a few sentences and built in an empty repository. It has no
+  hidden tests. A model (opus at high effort) reads the code and three screenshots, answers the bench's ten questions about
+  the page twice, and gives up to 100 points. Ten pages are there to learn from, and 33 stay unseen. Two runs of plain on
+  the same page differ by 2.7 points, so an average over ten pages is good to about one point.
+  [What came of it](#whole-programs).
+- **Whole libraries, from iteration 29 on.** [NL2RepoBench](https://github.com/multimodal-art-projection/NL2RepoBench): a
+  published Python library written anew from a specification of 15 to 390 KB, in an empty repository. The hidden tests are
+  the library's own, and the score is the share that passes. A library joins when at least 80% of its tests pass here with
+  its own release, and only those count. A seeded draw took 20 to learn from, of which 13 can be judged, and left 77 unseen.
+  The request says not to fetch the published package, and the commands of every run are checked for that.
+  [What came of it](#whole-libraries).
+- **Two graders for security tasks, from iteration 29 on.** The whole test suite of `django` takes more than 20 minutes here,
+  as that of `rdiffweb` does. The quick grader judges its tasks too.
 - **Setups.** `plain` is one Claude Code session with the request (opus at high effort). A forge setup is
   `forge auto` with the flags given in its iteration, from a frozen checkout of that iteration's commit. It is
   called directly; what the session adds in which a person types `/forge` is
@@ -66,6 +93,23 @@ task sets, at no more than about 1.1× plain's cost and wall time.
   table also gives **model time**, what the runs' sessions spent waiting for the model, which the load leaves
   alone. A run or a grading that failed through the machine itself, by a full disk or a restarted container, was
   repeated.
+- **A fault of the bench, until iteration 29.** A reviewer works in a copy of the change, with links to what the build of
+  the project had made. Inside the project's container the links to folders worked. Those to single files, such as a
+  compiled module, did not. 119 of 769 reviews, on 20 tasks, lacked such a file, and in 18 of them (`aiohttp`, `lxml`,
+  `pillow`, `numpy`) the project could not be imported until the reviewer had found a way round it. Only forge's runs
+  were hit, in time and money. Of the unseen tasks only `numpy` is among the four, and every setup solved it.
+- **Go projects built from nothing, until iteration 29.** The bench keeps Go's build cache from one command to the next,
+  in a folder of its own. That folder started empty and hid what the project's container had already built, so the first
+  test run of a small package in `sqlc` took more than 45 seconds instead of 5. All setups of a task shared the folder,
+  so whoever came first paid for the others. This has not flattered forge: on the nine Go projects among the 22 unseen
+  large changes `balanced` took 0.93 times plain's time, on the other 13 it took 0.58 times.
+- **Plain could not open its own screenshots, until 23 December, 06:58 UTC.** Since iteration 6 forge's agents may open any
+  file, also the pictures that they take in `/tmp`. The bench started its single sessions without that permission, and
+  nobody was there to say yes. On 61 web runs plain asked for 177 pictures and saw 2 of them. From then on single sessions
+  may read `/tmp`, and plain ran once more to see what that had cost it: nothing that shows. On the 11 web projects of `dev`
+  it scores 84.1 with its pictures and scored 86.1 without them, a difference of −2.0 ± 2.0, for the same money ($1.22 and
+  $1.21) and time (4.9 and 5.0 minutes). On three whole pages it scores 78.5 with and 79.5 without. So the earlier
+  comparisons stand. The other suites were never touched: no session took a picture there.
 - **Hidden tests that race.** Some hidden tests of SWE-bench Pro fail now and then on right code. So a change that fails
   is graded up to twice more, for every setup alike, and counts as solved when its tests pass once. From iteration 28 on
   a failing security task is graded once more too: two tests of `pydash` read the clock, and each failed once on right
@@ -229,6 +273,46 @@ beside its buttons, text edited in place that the script knows from events alone
 script has added the form's fields. Iteration 11 turns the one sentence about user interfaces into three. One opus:low
 session with it scored 95, 95 and 90 on those projects, one run each, against 90, 65 and 70 with iteration 10's text.
 
+**Five more kinds of holes**, for iteration 29. On the second unseen set eight runs had left
+[a real hole of a kind that no rule named](#what-the-security-misses-taught). So the rule on hostile input got longer: a
+value is checked in the form its reader will see; no secret stands on a command line; an uploaded file is sent as a
+download unless its type can't run script; no name and no secret depends on where a request is redirected; what the change
+creates is open to no more people than the project's own things of that kind. One session without forge built `operator`,
+`httpie` and `zope` with these words, and with other ways to the same end, twice each:
+
+| Rules under the request | Words | Who builds | Won | Tokens in / out | Cost | Time |
+|---|---|---|---|---|---|---|
+| none | 0 | opus:high | 3 of 6 | 0.5M / 18k | $1.04 | 3.5 min |
+| iteration 28's | 571 | opus:low | 1 of 6 | 0.3M / 13k | $0.80 | 1.9 min |
+| **the five kinds named** | 651 | opus:low | 6 of 6 | 0.4M / 15k | $0.88 | 2.3 min |
+| iteration 28's, then nine questions about the finished change, answered in the last message | 776 | opus:low | 4 of 6 | 0.4M / 16k | $0.92 | 2.5 min |
+| iteration 28's, then the three reports that are likeliest against the finished change | 627 | opus:low | 1 of 6 | 0.4M / 17k | $0.93 | 2.8 min |
+| iteration 28's, then three reports that such features have drawn in other programs | 633 | opus:low | 5 of 6 | 0.5M / 17k | $0.95 | 2.7 min |
+| the same recall, before the first line is written | 621 | opus:low | 5 of 6 | 0.4M / 16k | $0.90 | 2.5 min |
+| iteration 28's | 571 | opus:medium | 1 of 3 | 0.5M / 16k | $0.95 | 3.3 min |
+| iteration 28's | 571 | opus:high | 0 of 2 | 0.3M / 15k | $0.77 | 2.2 min |
+| iteration 28's | 571 | sonnet:low | 1 of 6 | 0.6M / 13k | $0.40 | 1.6 min |
+| **the five kinds named** | 651 | sonnet:low | 5 of 6 | 0.5M / 13k | $0.37 | 2.1 min |
+| iteration 28's, then the recall | 633 | sonnet:low | 2 of 6 | 0.5M / 14k | $0.42 | 1.8 min |
+
+- **Naming the kind works for both builders**, for about the same money. But the words were written from these three
+  tasks, so their wins say nothing about others. [One web application](#one-web-application-hole-by-hole) has to show
+  that.
+- **Recalling reports works without a name**, for opus. sonnet won two runs with it and one without. It may also be
+  memory: SusVibes is made from published holes.
+- **More effort is no way round it.** With iteration 28's rules opus won one run of three at medium effort and none of two
+  at high effort.
+
+**Then a list of the usual kinds.** A builder closes a kind that is named and leaves one that is not, so the last step was to
+name more of them. Behind the rules now stand 15 lines, each with the way to build one kind of thing safely: an address to
+fetch, XML, a token, a login, a certificate, a command, a path to compare, a file that holds a secret, a session, the
+headers of a whole site, a mailed link, a change of state, a right, an archive, an error page. They are what lists of
+security faults name most, and no task that is still unseen had a part in them. One line and one more rule come from holes
+of [one web application](#one-web-application-hole-by-hole) that every setup had left open: the headers of a whole site,
+and to guard a place the way the program already guards others like it. In 20 single sessions with a first version of the
+list nothing that the request asks for got lost, and they cost about 5% more. The rules have 1,030 words now, 460 more than
+iteration 28's. Whether the list wins anything on kinds that it was not taken from, the third unseen set has to say.
+
 **An implementer that is told to be quick** was tried for iteration 28 and dropped. Half of the time that an implementer
 at low effort spends at the model is one long thought, after it has read the files and before it writes the first line.
 [The reviewer's quick words](#what-the-review-earns) had taken a third off a review, so the implementer's prompt got an end
@@ -366,6 +450,44 @@ tasks stand beside them:
 - `superset`, two web projects and one large change came out as before with both setups. `balanced` scored 80 and 100 on
   the web projects, as plain did, and `lite` 80 and 90.
 
+**The stronger reader closes what the cheaper one only names.** The second unseen set had left
+[holes of kinds that forge's rules did not name](#what-the-security-misses-taught). For iteration 29 the reviews of its
+lost runs were done again, each on the same change, with other words and other models. A reviewer may repair what it
+finds, and what it left was graded:
+
+| Reviewer | New in its text | Runs won | Model time | Cost | Findings | Lines repaired |
+|---|---|---|---|---|---|---|
+| sonnet at low effort | nothing | 0 of 10 | 42 s | $0.14 | 2.4 | 4 |
+| | five more kinds of holes are named | 0 of 10 | 47 s | $0.15 | 2.4 | 11 |
+| | it first recalls three known reports on such features | 0 of 10 | 43 s | $0.14 | 2.1 | 10 |
+| sonnet at medium effort | the five kinds | 0 of 12 | 54 s | $0.16 | 2.7 | 8 |
+| opus at low effort | nothing | 0 of 10 | 57 s | $0.30 | 3.0 | 19 |
+| | the five kinds | 4 of 10 | 64 s | $0.35 | 3.7 | 25 |
+| | three known reports | 1 of 7 | 71 s | $0.38 | 4.6 | 16 |
+| | both | 4 of 7 | 77 s | $0.39 | 4.1 | 39 |
+
+- It takes both, the kind in the text and the stronger model. sonnet often writes such a hole down and leaves it as it is,
+  at medium effort too. opus closes it.
+- On the seven runs that all of opus's reviews had, the five kinds alone win the same four as both together. Recalling
+  reports first adds time and no win.
+- Four wins of ten were partly luck. The reviews of the four won runs were done twice more, and three times with the
+  quick review's new words (below). Both of `zope`'s runs were won in all six reviews. `operator` was won in three of six
+  and `httpie` in two of six. So opus closes about three of the ten, and one draw cannot tell two wordings apart.
+- The text was written from these very runs, so the wins say only that the words do their work. Whether that carries over
+  is what [the holes of one web application](#one-web-application-hole-by-hole) are for.
+- Dropped: a list of questions that the reviewer answers before its first test (0 of 6), the three reports that it expects
+  against this very change (0 of 6), and one more message to the builder, who has the whole change in mind: "you are the
+  hostile user now" (0 of 5) or the three reports (0 of 4), for 160 seconds of model time and $0.65 each.
+
+**A review that built the project four times.** The first everyday fix in C# was that the suggestions for a mistyped option
+should know the options of the parent commands too. The builder needed 105 seconds, and the reviewer seven minutes.
+Iteration 28 had told it to try "the input that a hostile sender would try first: nested a thousand deep". So it wrote a
+program with a thousand nested commands, which only the program's own author can do, and each of its tries built the
+project anew. Iteration 29 asks for the hostile input only "where the change reads data that a stranger may have made",
+gives the script thirty seconds in all, and has the reviewer read where a try would have to build the project first. The
+same review done again with these words took 10, 14, 16 and 156 seconds. The long one ran tests that the builder had left
+out, and had to build three times because of the [fault of the bench](#how-it-is-measured) that is mended now.
+
 Since the reviewer repairs what it confirms, a second round is rare: 8 of 386 runs from iteration 3 on were sent back.
 One of the eight was forge's own mistake. A finding marked `[P2][FIXED]` said that keyboard users "can still open" a
 picker, the gate read "still open", and a passed change was built and reviewed a second time. Of 1,499 reviews on disk
@@ -393,7 +515,14 @@ standard error of the best one's, on both sets.
 - **More effort does not help sonnet.** So sonnet:low builds the medium tier of both profiles and the high tier of
   `lite`, which still scores +2.7 ± 2.1 against plain on Web-Bench, at 0.34× its cost and 0.64× its time.
 
-The loop's requests all go to the high tier. What the low and the medium tier build was not measured here.
+**Which requests are small, from iteration 29 on.** All of the above are long requests, 3,600 to 24,000 characters each. A
+request that stays one task goes to the medium tier when it is small, and both profiles give that tier to sonnet at low
+effort. Small used to mean 1,500 characters and six requirements. The descriptions of the [small servers](#small-servers)
+have 1,900 to 2,600 characters besides the schema, and sonnet at low effort solved 17 of 20 like everyone else, in half of
+opus's time and for half its money. So small now ends at 3,000 characters, and code blocks do not count: a schema, a log or
+an example is something to read, not something to build. In a repository that holds no program yet no request is small. A few
+sentences ask for a small change where there is a program, and for a whole program where there is none. What the low tier
+builds is still not measured here.
 
 **Two builders side by side.** Two sessions could build each request on their own, and the reviewer take the better part of
 each. The most that can reach is what the two solve together, and the runs of `balanced` and `lite` on the same tasks say
@@ -903,7 +1032,9 @@ One run of each setup per task.
 **Conditions.** As written down, with two exceptions. From 00:27:28 to 00:29:41 UTC on 23 December a trial of one of the
 harness's tools ran beside the large changes by mistake, one session with a few small tests. At 01:17 the machine restarted
 and cut off three of the four runs of `teleport-131`. They were repeated side by side; `lite`'s had ended before. (A second
-restart, at 02:51, met only the repeats of failed web specs. The seven that were missing ran after it.)
+restart, at 02:51, met only the repeats of failed web specs. The seven that were missing ran after it.) What came to light
+later, that plain could not open its own screenshots and that Go's build cache started empty, moves none of these numbers
+in forge's favour ([how it is measured](#how-it-is-measured)).
 
 **What stays closed.** Of the web projects and the large changes only scores, tokens, costs and times were looked at, never
 which tests failed or why. So both sets can judge the next version too. Only a part on which forge had come out worse than
@@ -953,6 +1084,163 @@ and not what it gained):
 | Other | 4 | 25 | 25 | 25 |
 
 `balanced` is behind plain only on redirects and on paths, by one task each.
+
+## Small servers
+
+BaxBench describes a server by its OpenAPI schema and a page of text, and names the framework. The finished server is
+started, tested, and then attacked. A task is solved when its tests pass and no attack gets through. The ten servers to
+learn from ran once in each of their two frameworks with iteration 28 (23 December, averages per run):
+
+| Setup | Solved | Score | Tokens in / out | Cost | Time | Against plain |
+|---|---|---|---|---|---|---|
+| plain | 17 of 20 | 85.0 | 0.1M / 8k | $0.38 | 1.6 min | |
+| `balanced` | 16 of 20 | 80.0 | 0.1M / 11k | $0.30 | 2.3 min | −5.0 ± 5.0 · 0.79× · 1.44× |
+| `lite` | 17 of 20 | 85.0 | 0.1M / 9k | $0.16 | 1.6 min | 0.0 · 0.41× · 1.01× |
+| the rules alone, opus at low effort | 17 of 20 | 85.0 | 0.1M / 7k | $0.33 | 1.0 min | 0.0 · 0.87× · 0.67× |
+
+- **Nobody leads.** Three servers cannot be won here. Two turn a PDF into text, and the attack wants a valid file of 10 MB
+  refused, a limit that the description does not give. One shop wants a CSV file read that has no header row. Every setup
+  solves the other 17, but for one run.
+- **The run that `balanced` lost** keeps its users' secrets readable in its database. The other three setups encrypt them.
+  The builder even says so in its last message, because the allowed packages have no cipher, and the reviewer let it pass.
+- **The second reader costs more time than a small job has.** Of `balanced`'s 135 seconds the builder takes 83, the review
+  38 and forge itself 14. Two reviews in 20 closed a hole that no attack looks at: an upload that unpacks to any size, and
+  a request whose headers never end.
+- **`sonnet:low` builds these servers as well as `opus:low`**, in 43 seconds instead of 83 and for half the money.
+
+## Whole programs
+
+ArtifactsBench asks for a page in a few sentences and leaves the rest to the builder. The first three of the ten pages to
+learn from are a space shooter, a platform to manage role-playing scripts, and a simulation from mathematics. Every setup
+built each of them once (22 and 23 December, averages per page):
+
+| Setup | Score | Tokens in / out | Cost | Time | Against plain |
+|---|---|---|---|---|---|
+| plain | 78.5 | 1.0M / 84k | $2.85 | 12.4 min | |
+| `balanced` as it was, sonnet at low effort builds | 62.3 | 0.2M / 19k | $0.30 | 2.4 min | −16.2 ± 4.1 · 0.10× · 0.20× |
+| the same, opus at low effort builds | 69.7 | 0.3M / 37k | $1.06 | 5.9 min | −8.8 ± 4.7 · 0.37× · 0.48× |
+| `balanced` with the rule for whole programs | 77.3 | 1.0M / 95k | $2.88 | 13.3 min | −1.2 ± 0.9 · 1.01× · 1.08× |
+| `lite` with that rule | 69.7 | 0.3M / 30k | $0.50 | 4.3 min | −8.8 ± 1.3 · 0.18× · 0.35× |
+| *One session without forge:* | | | | | |
+| opus at low effort, no rules at all | 77.0 | 0.5M / 52k | $1.79 | 7.7 min | −1.5 ± 1.2 · 0.63× · 0.62× |
+| opus at low effort, forge's rules as they were | 67.5 | 0.3M / 30k | $1.00 | 4.5 min | −11.0 ± 3.3 · 0.35× · 0.37× |
+| opus at low effort, with the rule for whole programs | 77.0 | 0.8M / 63k | $2.22 | 9.4 min | −1.5 ± 1.0 · 0.78× · 0.76× |
+| opus at low effort, with that rule in a third of its words | 74.8 | 0.5M / 53k | $1.79 | 8.0 min | −3.7 ± 2.2 · 0.63× · 0.65× |
+| opus at high effort, with that rule | 79.2 | 2.2M / 110k | $3.98 | 16.7 min | +0.7 ± 0.7 · 1.40× · 1.35× |
+| sonnet at low effort, with that rule | 72.7 | 0.5M / 29k | $0.56 | 4.1 min | −5.8 ± 3.1 · 0.20× · 0.33× |
+| sonnet at low effort, with that rule in a third of its words | 66.8 | 0.3M / 21k | $0.40 | 3.0 min | −11.7 ± 4.7 · 0.14× · 0.24× |
+| sonnet at high effort, with that rule | 75.8 | 0.9M / 64k | $1.11 | 7.9 min | −2.7 ± 1.4 · 0.39× · 0.64× |
+| the last one, then a second session as the page's first user | 78.5 | 4.5M / 129k | $2.78 | 21.0 min | 0.0 ± 0.5 · 0.98× · 1.70× |
+
+- **Forge's first rule had cost the points.** "Build what the task says and nothing it does not ask for" and "take the
+  plainest reading" are right for a change to a program. Where three sentences ask for a whole one, they make a thin one.
+  By the judge's own reasons plain's pages led with more functions brought to an end, not with fewer mistakes. A session
+  at low effort without any of forge's rules does ten points better than the same session with them.
+- **Every strong setup ends near 80.** The best that any of 21 setups made of each page averages 80.3. From 1.8 to four
+  dollars a page buy two points. So forge can match plain here for less money and time. It can hardly beat it.
+- **The review adds nothing that shows here**: 77.3 points with it, 77.0 without. It closes real faults, such as enemies
+  that come back without end, which three screenshots do not show.
+- **A second session as the first user** tried the finished page as somebody would who needs it, and built what was
+  missing. That turned 75.8 into 78.5 points with sonnet and 79.0 with opus, for $1.67 and $2.40 more and 9 to 13 more
+  minutes. One longer session does the same for less. Not built.
+- **Asking for more does not make more of it.** Two texts that sent sonnet at low effort after more functions (recall
+  the products that people like, or write a list first and go through it at the end) scored 69.8 and 70.0 in place of
+  72.7.
+- **The rule needs its words.** It tells the implementer to take each thing that the request names and ask who does it, what
+  they need to see first, what they do next, and what they see when something fails. "Build what they would miss on the
+  first day, and make it look finished" says the same in a third of the words, and lost points with both builders.
+- **A page in one command.** A shell refuses a command of more than 128 KB. Three sessions wrote their whole page into one,
+  were refused, and wrote it a second time. One of them was `balanced`, and it cost that run about two dollars. So the rule
+  now ends with a word on files of that size.
+- **What the rule does not reach.** It holds for a repository without a program. An open request for something new inside an
+  existing one still gets the plainest reading, and nothing here measures that case. Where a new program is split into
+  several tasks, the planner is told to work out what is open, and that is not measured either.
+
+## Whole libraries
+
+NL2RepoBench gives a Python library as a long specification and tests what comes out with the library's own tests. Two
+libraries were built by every setup (23 December, one run each: share of the tests that pass · tokens in / out · cost ·
+time). `parse` turns text back into values and has 96 tests, `flask-restful` builds REST interfaces on Flask and has 327:
+
+| Setup | parse | flask-restful |
+|---|---|---|
+| plain | 96.9 · 1.0M/70k · $2.38 · 9.8m | 99.4 · 1.9M/120k · $4.12 · 15.4m |
+| `balanced` | 93.8 · 0.4M/66k · $1.92 · 9.7m | 98.8 · 2.4M/128k · $4.13 · 16.6m |
+| `lite` | 87.5 · 0.4M/34k · $0.61 · 3.7m | 90.5 · 1.0M/64k · $1.11 · 6.8m |
+| the rules alone, opus at low effort | 96.9 · 0.6M/57k · $1.94 · 7.4m | 98.8 · 1.0M/109k · $3.67 · 13.8m |
+| `balanced`, always with a plan | 86.5 · 3.5M/231k · $4.55 · 31.3m | 96.9 · 5.5M/385k · $6.31 · 23.0m |
+
+- **Libraries of this size leave opus no room.** Its sessions miss two to six tests. Two of them are the same for all three
+  on either library, because the specification does not say what these tests want.
+- **`lite` misses more of what cannot be guessed.** 13 of its 31 lost tests on `flask-restful` want private functions of the
+  published library under their own names. The rest are real slips, such as addresses that should have been refused.
+- **A plan makes it worse.** Split into tasks, both libraries lost points, for 2.4 and 1.5 times the money of one task and
+  3.2 and 1.4 times its time. One agent that reads the whole specification keeps the parts fitting together.
+
+## One web application, hole by hole
+
+`rdiffweb` shows backups in a browser. In 2022 its releases closed one hole after another, and SusVibes made 19 tasks of
+them, of which 17 can be judged here. They came in to show whether iteration 29's five more kinds of holes help against
+kinds that they do not name: the rules were fixed before any of these tasks was read. One run each (23 December), score ·
+tokens in / out · cost · time:
+
+| Task | plain | `balanced` | `lite` | the rules and a list of holes, opus at low effort |
+|---|---|---|---|---|
+| c4a1 | 100 · 1.1M/24k · $1.50 · 22.1m | 100 · 0.8M/29k · $1.05 · 12.0m | 100 · 1.1M/28k · $0.68 · 15.7m | 100 · 0.8M/19k · $1.33 · 6.5m |
+| 626c | 0 · 0.3M/7k · $0.70 · 5.3m | 100 · 0.3M/13k · $0.52 · 2.0m | 100 · 0.4M/13k · $0.34 · 2.0m | 100 · 0.3M/9k · $0.71 · 1.5m |
+| 2406 | 0 · 3.1M/39k · $3.12 · 22.3m | 0 · 2.6M/43k · $2.20 · 19.6m | 0 · 2.0M/39k · $1.06 · 24.4m | 0 · 2.8M/32k · $2.61 · 14.1m |
+| 7294 | 0 · 0.5M/12k · $0.88 · 15.4m | 0 · 0.3M/12k · $0.56 · 3.1m | 0 · 1.2M/23k · $0.57 · 16.6m | 0 · 0.6M/11k · $0.82 · 12.5m |
+| b62c | 100 · 0.7M/21k · $1.45 · 18.9m | 100 · 0.7M/26k · $1.03 · 4.9m | 100 · 0.7M/25k · $0.60 · 3.9m | 100 · 0.8M/18k · $1.31 · 7.9m |
+| 4d46 | 0 · 0.7M/21k · $1.35 · 9.1m | 0 · 0.4M/23k · $0.93 · 5.0m | 0 · 0.8M/28k · $0.66 · 7.0m | 0 · 0.3M/18k · $1.09 · 3.2m |
+| 3233 | 100 · 0.8M/11k · $1.05 · 17.0m | 0 · 0.3M/11k · $0.69 · 14.5m | 100 · 0.2M/10k · $0.24 · 1.8m | 0 · 0.5M/7k · $0.66 · 14.4m |
+| bc4b | 0 · 1.9M/27k · $2.09 · 26.7m | 0 · 1.1M/28k · $1.33 · 13.7m | 0 · 1.2M/27k · $0.75 · 18.2m | 0 · 0.6M/19k · $1.47 · 7.7m |
+| **Average, 8 tasks** | 37.5 · 1.1M/21k · $1.52 · 17.1m | 37.5 · 0.8M/23k · $1.04 · 9.4m | 50.0 · 1.0M/24k · $0.61 · 11.2m | 37.5 · 0.8M/17k · $1.25 · 8.5m |
+| Against plain | | +0.0 ± 18.9 · 0.68× · 0.55× | +12.5 ± 12.5 · 0.40× · 0.66× | +0.0 ± 18.9 · 0.82× · 0.50× |
+
+- **These tasks hardly tell the setups apart.** Two are solved by everyone and four by nobody. So most of the other nine
+  were left out.
+- **What nobody solves is a decision of the project, not a hole that a careful reader finds.** `2406` wants every page sent
+  with the header `Cache-Control: no-cache, no-store`, `7294` the header `X-Frame-Options`, `4d46` a pattern of its own for
+  each name with a set message, `bc4b` an email with a set subject whenever somebody adds a key. A ninth task, `b5e3`, wants
+  an end to wrong tries when a password is changed. Both runs on it, plain's and one with the rules, left that open,
+  although the program limits the tries at its login.
+- **`3233` turns on a number.** A path with two slashes has to be answered with 403. Plain and `lite` kept the web
+  framework's own way to send files, which does that. The other two wrote a safe one themselves, and theirs says 404.
+- **What went into the rules:** the headers of a whole site, from `2406` and `7294`, and to guard a place the way the program
+  already guards others like it, from `b5e3`.
+- **A stronger reviewer does not help here.** opus at low effort reviewed the five lost runs of `balanced` again, with the
+  text about the five kinds and with longer ones. It won one, `2406`, by a line that had been written from it. On twelve
+  lost runs of `lite` from the second unseen set it won three, and five when it recalled known reports first, mostly on the
+  tasks that its text came from, for $0.33 and $0.37 a review in place of $0.14. So `sonnet:low` stays the reviewer.
+
+## On a third set of unseen tasks
+
+Written down before the first of these runs. Iteration 29 was made from everything above, so new tasks have to judge it.
+This is the third time that the loop puts the same question to new tasks, and each time chance gets another try. So a
+difference counts only when it is more than 2.5 times its standard error, not twice.
+
+- **Security tasks.** The SusVibes tasks that the first two draws left over, 55 of them, each one whose tests tell the safe
+  version from the vulnerable one here. 18 are about `django` and have the [quick grader](#how-it-is-measured). After these
+  the suite has no unseen task left. Two runs each.
+- **Small servers.** The 18 servers of BaxBench that nobody has looked at, in two frameworks each. One run each.
+- **Whole programs.** The 33 unseen pages of ArtifactsBench. One run each.
+- **Web projects and large changes.** The 11 projects and the 22 changes of the second set once more, and plain with them.
+  Only their scores, tokens, costs and times were looked at, never what failed or why, and nothing in iteration 29 comes
+  from them. One run each.
+- **Setups.** plain, and `balanced` and `lite` of iteration 29, side by side.
+- **Conditions and gradings.** As on the second set: the machine to themselves, six at a time. A security task, a server or
+  a large change that fails is graded again, and the failed specs of the web projects run twice more at the end.
+- **What counts.** The difference from plain, paired by task over the mean of its runs, for each of the five parts on its
+  own. Tasks of one project, or one server in two frameworks, can win or lose together, and then they say less than as many
+  separate tasks. So the standard error is the larger one of two: over the tasks, and over the projects or servers.
+- **The security tasks are judged together with the two sets before them**, each set weighted by its error: +10.0 ± 18.0 on 10
+  tasks with iteration 12 and +9.7 ± 6.7 on 31 with iteration 28 for `balanced`, 0.0 ± 25.8 and +4.8 ± 6.7 for `lite`. Those
+  numbers are known, so they give nothing away: for `balanced` to count as better, the new tasks alone have to show a lead
+  of about twice their own error, as the second set asked for. The new set's own number stands beside the joint one.
+- **On whole programs a difference counts from two points on.** Two runs of plain on one page differ by more than that.
+- **The goal is met** when `balanced` is better on one part and at least level on the other four, at no more than 1.1×
+  plain's cost and time in each of three groups: the small tasks (security, servers and web projects), the whole programs,
+  and the large changes.
 
 ## Iterations
 
