@@ -63,10 +63,11 @@
   stop  <plan> [--now]                           start nothing new and end the run once running tasks are done
                                                  (exit 130, no verification; when every task has merged by then,
                                                  the run ends as usual: it verifies and exits 0); --now interrupts
-                                                 them like SIGTERM. With no scheduler live, --now ends the forge command
-                                                 at work on the plan: a run that gets ready or is at its checks, or
-                                                 verify, review, attribute, a standalone retry, or integrate (until it
-                                                 merges into your branch)
+                                                 them like SIGTERM, and a planner that `forge run split` asks with them.
+                                                 With no scheduler live, --now ends the forge command at work on the
+                                                 plan: a run that gets ready or is at its checks, or verify, review,
+                                                 attribute, a standalone retry, `forge run split`, or integrate (until
+                                                 it merges into your branch)
 
 `show` reports escalate-after and verify-retries at their defaults (3 and 1) when unset,
 escalate-effort, infra-fallback and pre-review-tests as on or off (off when the file is absent),
@@ -142,6 +143,7 @@ import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_side  # noqa: E402
+import forge_split  # noqa: E402
 
 SKILL = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 LOCK_WAIT = 5.0
@@ -1313,43 +1315,65 @@ STOPPABLE = ('run', 'retry', 'verify', 'review', 'attribute', 'integrate')
 STOP_S = 30        # how long one may take to end: stop-tree kills what is left of it after 20 s
 
 
-def stop_holder(args, plan, holder):
-    """stop while no scheduler is live but a forge command works on the plan: there is no task to wait for or to cut
-    off, and no scheduler to read a stop file."""
-    command, pid = holder['command'], holder['pid']
-    if command not in STOPPABLE:
-        raise Refused(f'{held_by(holder)} is done in a moment: there is nothing to stop')
-    if not args.now:
-        raise Refused(f'no task is at work, only {held_by(holder)}, and it ends when it is done. --now ends it at once')
-    integrates = [entry for entry in os.listdir(plan) if re.fullmatch('integrate-[0-9]+-[0-9]+', entry)]
-    if command == 'integrate' and integrates and has(plan, f'{max(integrates)}/merging'):
-        raise Refused(f'{held_by(holder)} is merging into your branch now, and is done in a moment')
-    with control_lock(plan):
-        probe(plan, 'control.log')
-        audit(plan, args.actor, 'stop', None, None, 'now', None, stopped=command)
-    subprocess.run([sys.executable, os.path.join(SKILL, 'scripts', 'forge-guard.py'), 'stop-tree', str(pid)],
+def split_at_work(plan):
+    """`forge run split` while it works on a task of the run, as split.json has it. It holds no plan: the run goes on
+    beside it."""
+    asked = forge_split.read(plan)
+    return dict(asked, command='split') if asked and asked['state'] == 'working' and asked.get('pid') else None
+
+
+def named(command):
+    """A forge command at work, in words."""
+    return f'the planner that is asked to split {command["task"]} (pid {command["pid"]})' if command['command'] == 'split' \
+        else held_by(command)
+
+
+def end_command(command):
+    """End a forge command with everything it started."""
+    subprocess.run([sys.executable, os.path.join(SKILL, 'scripts', 'forge-guard.py'), 'stop-tree', str(command['pid'])],
                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     end = time.monotonic() + STOP_S
-    while forge_proc.still_running(pid, holder.get('id')):
+    while forge_proc.still_running(command['pid'], command.get('id')):
         if time.monotonic() >= end:
-            raise Refused(f'{held_by(holder)} was told to end, and still runs')
+            raise Refused(f'{named(command)} was told to end, and still runs')
         time.sleep(0.05)
+
+
+def stop_commands(args, plan, commands):
+    """stop while no scheduler is live but forge commands work on the plan: there is no task to wait for or to cut
+    off, and no scheduler to read a stop file."""
+    words = ' and '.join(map(named, commands))
+    if commands[0]['command'] not in (*STOPPABLE, 'split'):
+        raise Refused(f'{named(commands[0])} is done in a moment: there is nothing to stop')
+    if not args.now:
+        raise Refused(f'no task is at work, only {words}, and it ends when it is done. --now ends it at once')
+    integrates = [entry for entry in os.listdir(plan) if re.fullmatch('integrate-[0-9]+-[0-9]+', entry)]
+    if commands[0]['command'] == 'integrate' and integrates and has(plan, f'{max(integrates)}/merging'):
+        raise Refused(f'{named(commands[0])} is merging into your branch now, and is done in a moment')
+    with control_lock(plan):
+        probe(plan, 'control.log')
+        audit(plan, args.actor, 'stop', None, None, 'now', None, stopped=commands[0]['command'])
+    for command in commands:
+        end_command(command)
     if args.json:
-        json.dump(dict(ok=True, stopped=command), sys.stdout, indent=2)
+        json.dump(dict(ok=True, stopped=commands[0]['command']), sys.stdout, indent=2)
         sys.stdout.write('\n')
     else:
-        print(f'stopped {held_by(holder)}')
+        print(f'stopped {words}')
     return 0
 
 
 def cmd_stop(args):
     plan, _ = load(args.plan)
-    holder = None if is_live(plan) else holder_of(plan)
-    if holder:
-        return stop_holder(args, plan, holder)
+    commands = [found for found in (None if is_live(plan) else holder_of(plan), split_at_work(plan)) if found]
+    if commands and not is_live(plan):
+        return stop_commands(args, plan, commands)
     mode = 'now' if args.now else 'graceful'
-    return run_command(args, 'stop', 'stop', mode, lambda v: 'stopping the run now' if args.now else
+    done = run_command(args, 'stop', 'stop', mode, lambda v: 'stopping the run now' if args.now else
                        'stopping the run once running tasks are done')
+    for command in commands if args.now else []:
+        end_command(command)
+    return done
 
 
 # ------------------------------------------------------------------------------------ requests

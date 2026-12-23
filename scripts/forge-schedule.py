@@ -59,6 +59,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_split  # noqa: E402
 
 
 def dataset_event(name: str, plan: Path, task: str, values: dict) -> None:
@@ -1965,15 +1966,31 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if not reaped:
                 return
 
+    def split_asked() -> bool:
+        """Whether `forge run split` is at work on a task of this plan or of one below it: the run goes on with the
+        subtasks, so it does not end before they are there."""
+        try:
+            asked = forge_split.read(tree_root)
+            if not asked or asked['state'] != 'working':
+                return False
+            link = forge_decompose.parent_link(plan)
+            return link is None or asked['task'].startswith(forge_decompose.node_path(*link) + '/')
+        except Exception:
+            return False
+
     def splits_went_on() -> bool:
         """Put back each task that waits for its subtasks once one of them moved in the sub-plan: a person answered it,
         tried it again or accepted it there (#153), and the run need not end and start again for it. True as well while
-        a command is at work in such a sub-plan: the run does not end on what is about to go on."""
+        a command is at work in such a sub-plan, or a planner is asked to split a task: the run does not end on what is
+        about to go on."""
         if interrupted or graceful:
             return False
         if time.monotonic() < split_held[0]:
             return True
         found = False
+        if split_asked():
+            split_held[0] = time.monotonic() + SWEEP_EVERY
+            found = True
         for name in tasks:
             if name in pending or name in active or status(name) != 'BLOCKED':
                 continue

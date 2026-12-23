@@ -4855,7 +4855,7 @@ esac
 need_fn() { declare -F "$1" >/dev/null || die "'$CMD' is not available: $1 is missing" 3; }
 # A plan with a frozen profile asks its decision-model gates from that copy (`plan` does it itself,
 # after it freezes). The internal subcommands inherit it from the `run` that started them.
-case "$CMD" in run|retry|integrate|accept|adopt|review|split|attribute|verify) forge_profile_export "${1:-}" ;; esac
+case "$CMD" in run|retry|integrate|accept|adopt|review|split|attribute|verify|_split_ask) forge_profile_export "${1:-}" ;; esac
 case "$CMD" in
   plan)      do_plan "$@"; rc=$?; forge_update_notice; exit "$rc" ;;
   auto)      do_auto "$@" ;;
@@ -4908,6 +4908,9 @@ case "$CMD" in
   # The live scheduler's --on-decision accept of a FAIL with no retry left (#263); it holds the plan lock.
   _policy_accept) need_fn forge_policy_accept; forge_policy_accept "$@" ;;
   _prepare_retry) retry_for_scheduler "$@" ;;
+  # What forge run split (scripts/forge_split.py) asks of forge.
+  _split_planner) need_fn forge_split_planner; forge_split_planner "$@" ;;
+  _split_ask) need_fn forge_split_ask; forge_split_ask "$@" ;;
   _qa_only)  qa_only_next "$@" ;;
   _waves)    compute_waves "$@" ;;
   _sweep)    sweep_plan "$@" ;;
