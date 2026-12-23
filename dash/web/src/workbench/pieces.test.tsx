@@ -502,6 +502,10 @@ describe('what a composer attaches from an extension', () => {
     expect(chips).toHaveTextContent('Deploy 7')
     expect(deskAt('here').attached).toEqual([{ id: 'harbor/attach:d7', title: 'Deploy 7', text: 'failed at the smoke test', icon: 'ship' }])
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'From a deploy' })).toBeNull())
+    // A press on the chip shows what the model will read.
+    await userEvent.click(within(chips).getByRole('button', { name: 'Deploy 7' }))
+    expect(within(await screen.findByRole('dialog', { name: 'Deploy 7' })).getByRole('group', { name: 'What the model reads' })).toHaveTextContent('failed at the smoke test')
+    await userEvent.keyboard('{Escape}')
     await userEvent.click(within(chips).getByRole('button', { name: 'Leave out Deploy 7' }))
     expect(deskAt('here').attached).toEqual([])
   })
