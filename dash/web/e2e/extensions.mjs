@@ -1035,14 +1035,16 @@ try {
     }
   }
   await galleryFrame.click('h1')
-  for (const [key, place, name] of [
-    ['ArrowLeft', '[data-slot=sidebar]', 'the sidebar'],
-    ['ArrowRight', '.dv-tab, [data-slot=page-tabs] [role=tab]', "its panel's tab"],
-  ]) {
-    await page.keyboard.press(`Alt+Shift+${key}`)
-    const there = await page.waitForFunction((at) => !!document.activeElement?.closest(at), place, { timeout: 3_000, polling: 100 }).then(() => true, () => false)
-    if (!there) fail(`Alt+Shift+${key} from a frame did not go to ${name} (focus on ${await outside()})`)
-    else step(`Alt+Shift+${key} from a frame goes to ${name} (${await outside()})`)
+  // To the sidebar, and back into the page itself: whoever goes to an extension's page has its keys there.
+  const besideIt = (at) => page.waitForFunction((place) => !!document.activeElement?.closest(place), at, { timeout: 3_000, polling: 100 }).then(() => true, () => false)
+  await page.keyboard.press('Alt+Shift+ArrowLeft')
+  if (!(await besideIt('[data-slot=sidebar]'))) fail(`Alt+Shift+ArrowLeft from a frame did not go to the sidebar (focus on ${await outside()})`)
+  else {
+    const from = await outside()
+    await page.keyboard.press('Alt+Shift+ArrowRight')
+    if (!(await besideIt(`iframe[title="${galleryTitle}"]`))) fail(`Alt+Shift+ArrowRight from the sidebar did not go into the page (focus on ${await outside()})`)
+    else if (!(await galleryFrame.waitForFunction(() => document.hasFocus(), undefined, { timeout: 3_000, polling: 100 }).then(() => true, () => false))) fail('Alt+Shift+ArrowRight went to the frame, whose page did not have the keyboard')
+    else step(`Alt+Shift+ArrowLeft from a frame goes to the sidebar (${from}), and Alt+Shift+ArrowRight back into its page`)
   }
 
   // The same in the detail pane and in the drawer (Z17): Starter runs is a detail panel; its menu moves
