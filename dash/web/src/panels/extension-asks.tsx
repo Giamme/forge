@@ -5,6 +5,7 @@
 // named under Where it shows, on the same page.
 import type { ReactNode } from 'react'
 import { CommandWords } from '@/components/command-line'
+import { PathWords } from '@/components/forge/path-words'
 import { Badge } from '@/components/ui/badge'
 import { askGroups, commandsOf, shortLine, talksOf, toolsOf, type AskGroup } from '@/lib/extension-asks'
 import type { CardLine } from '@/lib/extension-card'
@@ -69,7 +70,7 @@ function Programs({ lines, open }: { lines: readonly CardLine[]; open: boolean }
       {programs.map((line) => (
         <p key={line.key} className="m-0 text-body text-ink">
           {line.text}
-          {line.code && <code className="block mono-code wrap-anywhere text-muted-foreground">{line.code}</code>}
+          {line.code && <code className="block mono-code wrap-anywhere text-muted-foreground"><PathWords text={line.code} /></code>}
         </p>
       ))}
       <Commands title="Ask you first, each time" lines={changes} programs={programs} open={open} />

@@ -4,6 +4,7 @@
 // permission, each program by its full path and each action by its command line. Read-only mode changes nothing.
 import { useId, useState } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { Problem } from '@/components/problem'
 import {
@@ -151,7 +152,7 @@ function Head({ extension: e, building, busy, off, run, failure }: { extension: 
           </p>
         )}
         {e.origin && <Origin extension={e} off={off} />}
-        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground">{e.dir}</p>}
+        {e.dir && <p className="m-0 mono-code wrap-anywhere text-muted-foreground"><PathWords text={e.dir} /></p>}
         <Problem text={failure} />
       </div>
       {(e.state === 'on' || e.state === 'off') && (
@@ -270,8 +271,7 @@ function Origin({ extension: e, off }: { extension: Extension; off?: string }) {
       <p className="m-0 text-body text-ink-2">
         From{' '}
         <span className="mono-code wrap-anywhere text-ink">
-          {origin.repo}
-          {origin.path ? `/${origin.path}` : ''}
+          <PathWords text={origin.path ? `${origin.repo}/${origin.path}` : origin.repo} />
         </span>
         {origin.ref && !pinned(origin.ref) ? (
           <>
@@ -323,7 +323,7 @@ function Remove({ extension: e, busy, off, onRemove }: { extension: Extension; b
                 ? 'Its folder is deleted, with everything the AI wrote there, and so is your OK.'
                 : 'Its folder is deleted, and so are your OK and the secrets you typed for it: added again, it asks again. What it stored for itself stays on this computer: Settings, Storage lists its files.'}
             </AlertDialogDescription>
-            {e.dir && <code className="wrap-anywhere mono-code text-ink-2">{e.dir}</code>}
+            {e.dir && <code className="wrap-anywhere mono-code text-ink-2"><PathWords text={e.dir} /></code>}
           </AlertDialogBody>
           <AlertDialogFooter>
             <Button

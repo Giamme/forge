@@ -11,6 +11,7 @@
 // that.
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Lamp, type LampState } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { Clock } from '@/components/forge/readout'
 import { Reading, Say } from '@/components/say'
 import { ScrollPre } from '@/components/scroll-pre'
@@ -663,7 +664,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
               {event.tool && event.tool.toLowerCase() !== 'edit' && <span className="mono-meta text-muted-foreground">{event.tool}</span>}
               {files.map((file) => (
                 <span key={file} className="inline-flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[12px] wrap-anywhere text-ink">{file}</span>
+                  <span className="font-mono text-[12px] wrap-anywhere text-ink"><PathWords text={file} /></span>
                   {onDiff && (
                     <button
                       type="button"
@@ -699,7 +700,7 @@ function draw(kind: string, { event, final, role, repo, base, onDiff }: RowProps
           <>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[12px] text-ink">{event.tool || '?'}</span>
-              {event.target && <span className="font-mono text-[12px] wrap-anywhere text-ink-2">{relPath(event.target, repo, base)}</span>}
+              {event.target && <span className="font-mono text-[12px] wrap-anywhere text-ink-2"><PathWords text={relPath(event.target, repo, base)} /></span>}
               {event.error && <Tag bad>failed</Tag>}
             </div>
             <Output text={event.input} title="Input" />

@@ -1,6 +1,7 @@
 // A command to copy: the exact text in mono on the field ground, with a Copy key. The app shows the
 // commands it would run, and the ones it asks you to run, the same way everywhere. In a narrow place it goes on in the
 // next line: all of it is there to read, and no scroll bar lies over it (Safari draws it on the words).
+import { PathWords } from '@/components/forge/path-words'
 import { Button } from '@/components/ui/button'
 import { useScrollFocus } from '@/lib/scroll-focus'
 import { useCopied } from '@/lib/use-copied'
@@ -15,7 +16,7 @@ export function CommandWords({ text }: { text: string }) {
       word
     ) : (
       <span key={i} className="inline-block max-w-full">
-        {word}
+        <PathWords text={word} />
       </span>
     ),
   )

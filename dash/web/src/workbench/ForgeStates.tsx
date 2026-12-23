@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Banner } from '@/components/banner'
 import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { Button } from '@/components/ui/button'
 import { EmptyIcon } from '@/components/ui/empty'
 import type { AppStatus } from '@/lib/api'
@@ -39,7 +40,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
             <ul aria-labelledby="blocked-looked" className="m-0 flex list-none flex-col gap-0.5 p-0 mono-code text-ink-2">
               {forge.searched.map((dir) => (
                 <li key={dir} className="wrap-anywhere">
-                  {dir}
+                  <PathWords text={dir} />
                 </li>
               ))}
             </ul>
@@ -59,7 +60,7 @@ function page(blocker: Blocker, status: AppStatus): Page {
         lead: `This app needs forge ${forge.min_version} or later.`,
         details: (
           <p className="m-0 text-body text-muted-foreground">
-            It uses the forge at <span className="mono-code wrap-anywhere text-ink-2">{forge.root}</span>
+            It uses the forge at <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={forge.root} /></span>
             {forge.source && FOUND_BY[forge.source] ? `, ${FOUND_BY[forge.source]}.` : '.'}
           </p>
         ),

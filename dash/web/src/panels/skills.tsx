@@ -3,6 +3,7 @@
 // it, or no. The picked one shows in full in the Skill pane (skill-detail.tsx). A machine can hold hundreds
 // of skills, so the list filters by text, by harness and by what needs a look, and moves with the arrow keys.
 // Rescan runs `forge skills scan`. The foot carries the doctor's result in one line.
+import { PathWords } from '@/components/forge/path-words'
 import { useAddressPick } from '@/workbench/library-picks'
 import { useCallback, useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Lamp } from '@/components/forge/lamp'
@@ -375,7 +376,7 @@ function BrokenLinks({ links }: { links: ReturnType<typeof brokenLinks> }) {
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           {links.map((l) => (
             <li key={l.path} className="flex flex-col">
-              <span className="font-mono text-[12px] wrap-anywhere text-ink">{l.path}</span>
+              <span className="font-mono text-[12px] wrap-anywhere text-ink"><PathWords text={l.path} /></span>
               <span className="mono-meta wrap-anywhere text-muted-foreground">
                 → {l.target}
                 {l.readers.length ? ` · read by ${l.readers.join(', ')}` : ''}

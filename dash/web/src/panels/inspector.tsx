@@ -7,6 +7,7 @@
 import { useState, type ReactNode } from 'react'
 import { CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { ModelPlate } from '@/components/forge/plate'
 import { Clock } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
@@ -198,7 +199,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
       <Section title="Task">
         <KeyValue name="Difficulty">{task.difficulty ? begun(task.difficulty) : '—'}</KeyValue>
         <KeyValue name="Files">
-          {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink">{task.files.length ? task.files.join(', ') : '—'}</span>}
+          {filesText(task.files) ?? <span className="mono-code wrap-anywhere text-ink"><PathWords text={task.files.join(', ') || '—'} /></span>}
         </KeyValue>
         {task.deps.length > 0 && (
           <KeyValue name="After">
@@ -211,7 +212,7 @@ function TaskTab({ run, task }: { run: RunDetail; task: Task }) {
         )}
         {task.branch && (
           <KeyValue name="Branch">
-            <span className="mono-code wrap-anywhere text-ink">{task.branch}</span>
+            <span className="mono-code wrap-anywhere text-ink"><PathWords text={task.branch} /></span>
           </KeyValue>
         )}
         {task.merged_at && <KeyValue name="Merged">{clock(task.merged_at)}</KeyValue>}

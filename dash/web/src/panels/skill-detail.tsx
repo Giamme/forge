@@ -3,6 +3,7 @@
 // each through its `forge skills` command, shown first.
 import type { ReactNode } from 'react'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { agentKey, useAgents, useAgentsProject, useAgentsView } from '@/lib/agents'
@@ -91,7 +92,7 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
           {folders.length ? (
             folders.map((f) => (
               <span key={f} className="block font-mono text-[12px] wrap-anywhere text-ink">
-                {f}
+                <PathWords text={f} />
               </span>
             ))
           ) : (
@@ -99,7 +100,7 @@ function SkillDetail({ entry, view, catalogue, market, again }: { entry: Skill; 
           )}
         </Part>
         <Part title="From">
-          <span className="font-mono text-[12px] wrap-anywhere text-ink">{from || '—'}</span>
+          <span className="font-mono text-[12px] wrap-anywhere text-ink"><PathWords text={from || '—'} /></span>
           {(version || entry.license) && (
             <span className="mono-meta text-muted-foreground">{[version && `version ${version}`, entry.license && `licence ${entry.license}`].filter(Boolean).join(' · ')}</span>
           )}

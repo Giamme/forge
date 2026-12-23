@@ -2,6 +2,7 @@
 // missing for forge to use them, and the others it works with, each installed from here by its own installer. The
 // confirm dialog shows the exact command first.
 import { useEffect, useState, type ReactNode } from 'react'
+import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { Lamp } from '@/components/forge/lamp'
 import { Problem } from '@/components/problem'
@@ -104,7 +105,7 @@ function stateOf(found: Found): ReactNode {
   const { word } = harnessLamp(found)
   if (word === 'not on PATH') return <span className="text-warn-ink">{`It is at ${shortPath(found.path)}, which is not on PATH. Add that folder, then scan again.`}</span>
   if (found.broken && !found.version) return <span className="text-alert-ink">{found.broken}</span>
-  return <span className="mono-code wrap-anywhere">{shortPath(found.path)}</span>
+  return <span className="mono-code wrap-anywhere"><PathWords text={shortPath(found.path)} /></span>
 }
 
 function Scan({ report }: { report: Report }) {

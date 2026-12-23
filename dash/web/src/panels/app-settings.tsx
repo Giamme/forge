@@ -4,6 +4,7 @@
 // other tabs.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { CopyKey } from '@/components/copy-key'
+import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -423,7 +424,7 @@ function Fact({ name, path, what = '', meta, children }: { name: string; path?: 
       <span className="text-ink-strong">{children}</span>
       {path && (
         <span className="flex min-w-0 items-center gap-1 text-ink-2">
-          <span className="min-w-0 mono-code wrap-anywhere">{path}</span>
+          <span className="min-w-0 mono-code wrap-anywhere"><PathWords text={path} /></span>
           <CopyKey text={path} what={what} />
         </span>
       )}

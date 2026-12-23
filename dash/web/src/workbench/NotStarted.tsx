@@ -1,5 +1,6 @@
 // What stands in the place of an extension's page that is not there: what kept it from starting, or what of it did not
 // come, a key that loads it again, and one to all that is wrong with the extension.
+import { PathWords } from '@/components/forge/path-words'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { listedAddress } from '@/lib/extensions'
@@ -34,6 +35,6 @@ export function NotStarted({ extension, name, stopped, again, compact }: { exten
 
 function whyNot({ file, gone }: PageLoss) {
   if (!file) return gone ? 'The extension no longer has this page.' : 'Its page did not come.'
-  const name = <span className="mono-code wrap-anywhere">{file}</span>
+  const name = <span className="mono-code wrap-anywhere"><PathWords text={file} /></span>
   return gone ? <>Its page asks for {name}, which is not in the extension’s folder.</> : <>{name} did not come, or a script that it imports.</>
 }

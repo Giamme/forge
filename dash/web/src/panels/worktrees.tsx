@@ -10,6 +10,7 @@ import { DataGrid } from '@/components/data-grid/data-grid'
 import { useDataGrid, type GridColumn } from '@/components/data-grid/grid'
 import { CommandLine } from '@/components/command-line'
 import { AgainKey } from '@/components/again-key'
+import { PathWords } from '@/components/forge/path-words'
 import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
@@ -228,7 +229,7 @@ function RemovalSummary({ state, view }: { state: CommandState; view: WorktreesV
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {lines.map((line) => (
         <li key={line.path} className={cn('flex flex-col', line.status === 'removed' ? 'text-ink' : 'text-warn-ink')}>
-          <span className="font-mono text-[12px] wrap-anywhere">{line.path}</span>
+          <span className="font-mono text-[12px] wrap-anywhere"><PathWords text={line.path} /></span>
           <span className="mono-meta">{upper(line.reason ? `${line.status} (${line.reason})` : line.status)}</span>
         </li>
       ))}

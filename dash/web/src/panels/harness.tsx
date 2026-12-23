@@ -7,6 +7,7 @@
 import { useRef } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { KeyValue } from '@/components/key-value'
 import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
@@ -162,7 +163,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           )}
           <KeyValue name="Found at">
             <span className="mono-code [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
-              {shortPath(found.path)}
+              <PathWords text={shortPath(found.path)} />
             </span>
           </KeyValue>
           <KeyValue name="Installed">

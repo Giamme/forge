@@ -3,6 +3,7 @@
 // they take.
 import { CommandLine } from '@/components/command-line'
 import { PathName } from '@/components/forge/path-name'
+import { PathWords } from '@/components/forge/path-words'
 import { KeyValue } from '@/components/key-value'
 import { Reading } from '@/components/say'
 import { Button } from '@/components/ui/button'
@@ -59,7 +60,7 @@ function WorktreeDetail({ view, row }: { view: WorktreesView; row: WorktreeRow }
           </KeyValue>
           {row.branch && (
             <KeyValue name="Branch">
-              <span className="min-w-0 font-mono text-[12.5px] wrap-anywhere">{row.branch}</span>
+              <span className="min-w-0 font-mono text-[12.5px] wrap-anywhere"><PathWords text={row.branch} /></span>
               {row.merged && <span className="text-[12.5px] text-muted-foreground">merged</span>}
             </KeyValue>
           )}
