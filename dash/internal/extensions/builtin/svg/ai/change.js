@@ -166,7 +166,7 @@ const WAYS = { join: 'union', cut: 'subtract', overlap: 'intersect', exclude: 'e
 // shape makes one shape of several, or takes one apart, and answers the keys of what there is then.
 export function shape(bench, draft, { elements, how }) {
   const keys = [...new Set(elements.flatMap((selector) => bench.keys(draft.drawing, selector)))]
-  // Of a group its shapes are meant.
+  // To take apart, or to make paths of, a group is its shapes. In what is joined or cut it counts as one.
   const shapes = keys.flatMap((key) => within(draft.get(key))).filter((node, i, all) => all.indexOf(node) === i).map((node) => node.key)
   if (!shapes.length) throw new Error('There is no shape among them.')
   if (how === 'path') {
@@ -180,7 +180,7 @@ export function shape(bench, draft, { elements, how }) {
     return made
   }
   if (shapes.length < 2) throw new Error(`${how} takes two shapes or more.`)
-  const key = combine(draft, shapes, WAYS[how])
+  const key = combine(draft, keys, WAYS[how])
   return key ? [key] : []
 }
 const within = (node) => (isShape(node) ? [node] : isGroup(node) ? kidsOf(node).flatMap(within) : [])

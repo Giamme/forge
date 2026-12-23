@@ -589,17 +589,35 @@ export function asPath(draft, key) {
   })
 }
 
+// shapesIn are the shapes that an element is, or shows of what it holds.
+const shapesIn = (drawing, node) => {
+  if (stylesOf(drawing).said(node, 'display')?.value === 'none') return []
+  return isShape(node) ? [node] : isGroup(node) ? drawnKids(node).flatMap((kid) => shapesIn(drawing, kid)) : []
+}
+
+// combined are those of some elements that become one shape, the lowest first: shapes, and groups with a shape in them,
+// each of which counts as one. Of a group alone it is what it holds.
+export function combined(drawing, nodes) {
+  const all = topmost(nodes).filter((node) => shapesIn(drawing, node).length)
+  return all.length === 1 && isGroup(all[0]) ? combined(drawing, drawnKids(all[0])) : all
+}
+
 // combine makes one shape of several: union, subtract (the lowest less the others), intersect, exclude. It takes the look
 // of the lowest, or of the highest when they are joined. It answers the new shape's key, null when nothing is left.
 export function combine(draft, keys, way) {
-  const nodes = topmost(draft.nodes(keys)).filter(isShape)
-  if (nodes.length < 2) throw new Error('This takes two shapes or more')
-  const kept = (way === 'subtract' ? nodes[0] : nodes.at(-1)).key
+  const from = combined(draft.drawing, draft.nodes(keys))
+  const outer = topmost(draft.nodes(keys)).filter(isGroup)
+  if (from.length < 2) throw new Error('This takes two shapes or more')
+  const parts = from.map((node) => shapesIn(draft.drawing, node).map(({ key }) => key))
+  const kept = (way === 'subtract' ? parts[0] : parts.at(-1)).at(-1)
   let left = true
   draft.do((change, drawing) => {
     const styles = stylesOf(drawing)
-    const shapes = nodes.map((node) => ({ commands: transform(curves(pathOf(drawing, node)), insideOf(drawing, node)), even: styles.get(node, 'fill-rule') === 'evenodd' }))
-    const all = together(way, shapes)
+    const said = (key) => {
+      const node = drawing.get(key)
+      return { commands: transform(curves(pathOf(drawing, node)), insideOf(drawing, node)), even: styles.get(node, 'fill-rule') === 'evenodd' }
+    }
+    const all = together(way, parts.map((some) => (some.length > 1 ? { commands: together('union', some.map(said)), even: false } : said(some[0]))))
     left = all.length > 0
     if (!left) return
     const node = drawing.get(kept)
@@ -612,13 +630,23 @@ export function combine(draft, keys, way) {
     change.set(node, 'd', write(transform(all, back), decimalsOf(drawing).inside(node)))
     if (styles.said(node, 'fill-rule')) dress(change, node, 'fill-rule', null)
   })
-  if (!left) {
-    remove(draft, keys)
-    return null
+  remove(draft, parts.flat().filter((key) => !left || key !== kept))
+  // A group that is left with nothing goes, and one that is left with the new shape alone becomes it.
+  for (const { key } of outer) {
+    const groups = []
+    walk(draft.get(key), (node) => void groups.unshift(node.key))
+    remove(draft, groups.filter((one) => kindOf(draft.get(one)) === 'g' && !contentsOf(draft.get(one)).length))
+    const own = draft.get(key)
+    if (!own || kindOf(own) !== 'g' || own.kids.filter(isElement).length > 1 || own.kids.find(isElement)?.key !== kept) continue
+    const id = attr(own, 'id')
+    ungroup(draft, [key])
+    if (id && !draft.get(key) && !attr(draft.get(kept), 'id')) draft.do((change, drawing) => change.set(drawing.get(kept), 'id', id))
   }
-  remove(draft, nodes.map((node) => node.key).filter((key) => key !== kept))
-  return kept
+  return left ? kept : null
 }
+
+// contentsOf are the shapes, words and pictures in an element, however deep.
+const contentsOf = (node) => drawnKids(node).flatMap((kid) => (isGroup(kid) ? contentsOf(kid) : [kid]))
 
 // partsApart are the parts of a path that stand apart, each as commands. What lies on another part stays with it: a hole
 // that it cuts, or something that shows no more than the part does. So do two that lie across each other, where one cuts

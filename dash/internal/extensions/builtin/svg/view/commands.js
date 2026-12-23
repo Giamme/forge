@@ -3,7 +3,7 @@
 import { chord } from '../~kit/controls.js'
 import { held, shownBy } from '../doc/held.js'
 import { decimalsOf } from '../doc/decimals.js'
-import { add, align, asPath, boxOfAll, breakUp, combine, copyOf, detach, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
+import { add, align, asPath, boxOfAll, breakUp, combine, combined, copyOf, detach, duplicate, flip, group, move, partsApart, remove, reorder, spread, topmost, turn, ungroup } from '../doc/edit.js'
 import { svgIn } from '../doc/export.js'
 import { boxOf, drawnKids, isGroup, isShape, kindOf, pathOf, targetOf, viewOf } from '../doc/measure.js'
 import { attr, isElement, parse } from '../doc/xml.js'
@@ -189,7 +189,7 @@ const on = {
   doc: (s) => !!s.doc,
   any: (s) => s.nodes.length > 0,
   many: (s) => topmost(s.nodes).length > 1,
-  shapes: (s) => s.nodes.length > 1 && s.nodes.filter(isShape).length > 1,
+  shapes: (s) => s.nodes.length > 1 && combined(s.doc.drawing, s.nodes).length > 1,
   shape: (s) => s.nodes.length > 0 && s.nodes.every(isShape),
   groups: (s) => s.nodes.some((node) => kindOf(node) === 'g'),
   copies: (s) => s.nodes.length > 0 && s.nodes.every((node) => kindOf(node) === 'use' && targetOf(s.doc.drawing, node)),

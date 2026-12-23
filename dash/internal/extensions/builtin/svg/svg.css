@@ -260,6 +260,9 @@ input.title:focus {
   margin: 0;
   padding: 2px var(--fd-space-3) var(--fd-space-3);
 }
+.fd-scroll > .about[data-first] {
+  padding-top: var(--fd-space-3);
+}
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;

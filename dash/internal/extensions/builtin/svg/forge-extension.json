@@ -608,7 +608,7 @@
     },
     "combine": {
       "title": "Join and cut shapes",
-      "description": "Makes one shape of several. join: all they cover; cut: the lowest without the others; overlap: only what they share; exclude: all but what they share. Or takes one apart: split, a shape for each piece that stands apart; path, each as a path that looks the same.",
+      "description": "Makes one shape of several, where a group counts as one. join: all they cover; cut: the lowest without the others; overlap: only what they share; exclude: all but what they share. Or takes one apart: split, a shape for each piece that stands apart; path, each as a path that looks the same.",
       "handler": "page",
       "input": {
         "type": "object",

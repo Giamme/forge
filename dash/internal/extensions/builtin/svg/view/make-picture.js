@@ -134,7 +134,7 @@ export class FromPicture {
 
   left() {
     const { picture, studio, drawer } = this
-    if (!picture) return html`<p class="fd-caption about">A logo, an icon, a sketch or pixel art becomes shapes that stay sharp at any size. The tracer does it at once, the small model draws it anew in layers, and your AI draws ideas after it.</p>`
+    if (!picture) return html`<p class="fd-caption about" data-first>A logo, an icon, a sketch or pixel art becomes shapes that stay sharp at any size. The tracer does it at once, the small model draws it anew in layers, and your AI draws ideas after it.</p>`
     return html`<div class="from">
         <span class="ground" data-checker data-ground="light"><img src=${picture.address} alt="" /></span>
         <div><b title=${picture.path ?? picture.name}>${picture.name}</b><small>${sizeWords(picture)}, ${bytes(picture.size)}</small></div>
