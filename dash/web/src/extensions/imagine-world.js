@@ -11,6 +11,7 @@ import { Door } from '../../../extensions/imagine/engine/door.js'
 import { Room } from '../../../extensions/imagine/engine/room.js'
 import { Library, OWN } from '../../../extensions/imagine/library/library.js'
 import { headOf } from '../../../extensions/imagine/pictures/head.js'
+import './clocks.js'
 import { fakeBridge } from './fake-bridge.js'
 
 // ---- pictures
