@@ -9,7 +9,8 @@
 // work on what stands in for its service: GitHub (github.mjs), CI (ci.mjs) and Design (design.mjs). Architecture
 // (architecture.mjs) reads a small repository that is made for it, and SVG Studio (svg.mjs) a project of drawings. Speak
 // (speak.mjs) and Imagine (imagine.mjs), which are in the index and not built in, are added from their folders: one with
-// voices that hum, the other with a stand-in for ComfyUI that draws stripes.
+// voices that hum, the other with a stand-in for ComfyUI that draws stripes. So is Model (model.mjs), whose 3D files are
+// read by Khronos's checker and shown by a plain three.js page.
 //
 //   npm run e2e:extensions          after `make -C dash`
 //
@@ -32,6 +33,7 @@ import { drawn as frameDrawn, oneStepBehind, onScreen, pressOn, runFacts, steady
 import { imagine, imagineLocked } from './imagine.mjs'
 import { local } from './local.mjs'
 import { lostOnTheWay } from './lost.mjs'
+import { model, modelAgain, modelLocked } from './model.mjs'
 import { speak, speakLocked } from './speak.mjs'
 import { svg, svgAgain, svgLocked } from './svg.mjs'
 
@@ -1359,14 +1361,19 @@ try {
   if (listed.body?.extensions?.some((e) => e.id === 'hostile') || existsSync(join(dash, 'extensions', 'hostile'))) fail('Remove left the extension')
   else step('removed in the Extensions panel, folder and all')
 
+  // Model comes from dash/extensions, where forge keeps the extensions that are in the index and not in the binary.
+  await model({ page, app, step, fail, shots, bin, env, projectDir, runDir: moreDirs.at(-1), harnessDir: ghDir, install: () => installWhole(join(root, 'dash', 'extensions', 'model'), 'model'), openFromPalette, axe })
+
   // Last, since the app stops and starts at another address.
   await designAgain({ page, step, fail, bin, env, projectDir })
   await svgAgain({ page, step, fail, bin, env, projectDir })
+  await modelAgain({ page, step, fail, bin, env, projectDir })
   // From here on the app may only look.
   await architectureAgain({ page, step, fail, bin, env, projectDir })
   await svgLocked({ page, step, fail, bin, env, projectDir })
   await speakLocked({ page, step, fail, bin, env, projectDir })
   await imagineLocked({ page, step, fail, bin, env, projectDir })
+  await modelLocked({ page, step, fail, bin, env, projectDir })
 } catch (error) {
   // Where it stopped, in words as well: the picture is kept apart from the log.
   const where = await failurePage?.evaluate(() => [location.hash, ...[...document.querySelectorAll('[role=dialog], [role=alertdialog], [data-slot=toast]')].map((el) => el.textContent.trim().slice(0, 200))].join(' | ')).catch(() => '')

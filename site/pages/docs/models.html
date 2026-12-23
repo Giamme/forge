@@ -59,7 +59,7 @@ station: plan
 forge config profile show balanced                     <span class="c"># everything it sets</span>
 forge config profile create mine --from balanced        <span class="c"># your own copy</span>
 forge config profile use mine                           <span class="c"># make it the default</span></pre>
-<p>A run freezes a copy of its profile, so editing a profile later never changes a run in flight. <code>--fast dwarf,qa</code> asks for the fast service tier on chosen roles. Only Codex and Claude offer it, and it's billed at a higher rate, which the approval table says.</p>
+<p>A run freezes a copy of its profile, so editing a profile later never changes a run in flight. <code>--fast dwarf,qa</code> asks for the fast service tier on chosen roles. Only Codex and Claude offer it, and it's billed at a higher rate, which the approval table says. On Claude, name <code>opus-5.5</code> for those roles: Opus 5.6 has no fast mode yet.</p>
 
 <h2>Dropping the sandbox</h2>
 <p><code>--yolo-dwarf</code> and <code>--yolo-qa</code> run one role without its sandbox and approval prompts, for work that installs packages, writes outside the repo or uses the network. Usually you want <code>--yolo-dwarf</code> alone.</p>

@@ -185,6 +185,17 @@ describe('a copy and its original', () => {
     const rows = layers.rows(studio.doc.drawing)
     expect(rows.map((row) => row.title)).toContain('leaf')
   })
+
+  it('are picked in the layers from the one where a range began, whichever was picked first', () => {
+    const layers = new Layers(studio, document.createElement('div'))
+    const rows = layers.rows(studio.doc.drawing)
+    const ids = rows.map((row) => row.id)
+    studio.pick([ids[0], ids[2]])
+    layers.pick({ id: ids[3], range: true, from: ids[2] }, rows)
+    expect(studio.picked).toEqual(ids.slice(2, 4))
+    layers.pick({ id: ids[1], range: true, from: 'one that is gone' }, rows)
+    expect(studio.picked).toEqual(ids.slice(1, 3))
+  })
 })
 
 describe('drawing the page', () => {
