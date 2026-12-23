@@ -390,6 +390,18 @@ describe('Approval', () => {
     expect(screen.getByText(/forge-parallel\.sh run .* --max-parallel 3/)).toBeInTheDocument()
   })
 
+  it('shows the tasks in the groups their planner made, with what each makes', async () => {
+    const groups = [
+      { id: 'search', title: 'The search', goal: 'Results come page by page.', members: ['ui-pager', 'api-cursor'], review: 'task' },
+    ]
+    await panel(<ApprovalPanel />, { values: { 'newrun.plan': 'p1' }, routes: { [PLAN_PATH]: plan({ groups }) } })
+    const list = within(await screen.findByRole('region', { name: "The plan's tasks" }))
+    const tasksOf = (name: string) => within(list.getByRole('region', { name })).getAllByRole('button').map((b) => b.dataset.task)
+    expect(list.getByRole('heading', { name: 'The search Results come page by page.' })).toBeInTheDocument()
+    expect(tasksOf('The search')).toEqual(['api-cursor', 'ui-pager'])
+    expect(tasksOf('The other tasks')).toEqual(['docs'])
+  })
+
   it('says that a goal taken for one task went by no planner, and may touch the whole repository', async () => {
     const one = plan({ planner: null, waves: 1, tasks: [{ id: 'task', title: 'Paginate the product search', difficulty: 'medium', deps: [], files: ['.'], dwarf: 'sol', qa: 'opus', wave: 1 }] })
     const { h } = await panel(<ApprovalPanel />, { routes: { [PLAN_PATH]: one } })

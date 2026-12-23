@@ -420,9 +420,23 @@ const Integration = obj('integration', {
   ),
 })
 
+// PlanGroup is some of a plan's tasks that belong together: their name, and what they make. review is `group` when one
+// review covers them all: status is that review's, and decision what it asks a person.
+export const PlanGroup = obj('PlanGroup', {
+  id: str,
+  title: nullable(str),
+  goal: nullable(str),
+  members: nullable(arr(str)),
+  review: nullable(str),
+  status: optional(nullable(str)),
+  decision: optional(nullable(str)),
+})
+export type PlanGroup = Infer<typeof PlanGroup>
+
 export const RunDetail = obj('RunDetail', {
   ...runFields,
   request: nullable(str),
+  groups: optional(arr(PlanGroup)), // absent when the plan has none
   launch: optional(nullable(Launch)),
   integration: optional(nullable(Integration)),
   retro: optional(nullable(Retro)),

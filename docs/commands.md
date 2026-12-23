@@ -107,7 +107,7 @@ for a plan made another way), and by state:
 | `planning` | `auto` is at work | `plan: {pid, log, started}`, `request` (the whole goal) and `log` (the last `--log-lines` lines of `plan.log`, 40 by default) |
 | `failed` | `auto` ended without a plan | `plan: {exit, log}`, `failure`, `request` and `log` |
 | `stopped` | `auto` was stopped before it ended | `plan: {log}`, `failure`, `request` and `log` |
-| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
+| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `groups: [{id, title, goal, members, review}]` (`[]` for a plan without), `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
 | `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way, and `after: {verify, review, integrate}`, the last of each that `forge run` started, with the same keys |
 
 `failure` says why there is no plan: `text`, a sentence; `code`, `auto`'s exit code (`null`: it wrote none); and

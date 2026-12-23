@@ -81,7 +81,7 @@ class PlanTests(FrontDoorCase):
         self.assertTrue(shown['run_id'])
         self.assertEqual([(t['id'], t['deps'], t['files'], t['dwarf'], t['qa'], t['wave']) for t in shown['tasks']],
                          [('a', [], ['a.txt'], 'sol', 'opus', 1), ('b', [], ['b.txt'], 'sol', 'opus', 1)])
-        self.assertEqual(shown['waves'], 1)
+        self.assertEqual((shown['waves'], shown['groups']), (1, []))
         self.assertEqual(shown['start']['argv'], ['forge', 'run', 'start', str(plan)])
         self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--max-parallel', '2'])
         # The planner was the only model called, and the request is kept verbatim.
@@ -91,6 +91,14 @@ class PlanTests(FrontDoorCase):
         self.assertIn('auto: dispatching the planner', (plan / 'plan.log').read_text())
         # The plan is registered, as every plan is, so forge-ui lists it.
         self.assertIn(str(real), forge_registry.runs_registry(self.repo).read_text())
+
+    def test_show_names_the_groups_of_a_plan(self):
+        plan, shown = self.planned(task('a'), task('b'), args=('--groups', 'waves'))
+        self.assertEqual(shown['groups'], [dict(id='w1', title='Wave 1', goal=None, members=['a', 'b'], review='task')])
+        # A table forge cannot read is start's to refuse: show says what it can.
+        (plan / 'groups.tsv').write_text('not a group\n')
+        shown = self.state(self.front('show', plan))
+        self.assertEqual((shown['state'], len(shown['tasks']), shown['groups']), ('waiting', 2, []))
 
     def test_a_goal_taken_for_one_task_was_planned_by_nobody(self):
         plan, shown = self.planned(args=('--plan', 'never'))
@@ -176,6 +184,11 @@ class PlanTests(FrontDoorCase):
             plain = self.root / 'plain'
             plain.mkdir()
             self.assertEqual(failure('--planner', 'sol', *crew, repo=plain)['text'], 'plain is not a git repository.')
+        with self.subTest('a repository with no commit'):
+            new = self.root / 'new'
+            subprocess.run(['git', 'init', '-q', str(new)], check=True)
+            why = failure('--planner', 'sol', *crew, repo=new)
+            self.assertEqual((why['text'], why['cause']), ('new has no commit yet.', 'no_commit'))
         with self.subTest('a flag plan does not take'):
             self.planner_says(reply(task('a')))
             why = failure('--planner', 'sol', *crew, '--no-such-flag')
@@ -184,11 +197,6 @@ class PlanTests(FrontDoorCase):
     def test_bad_command_lines_change_nothing(self):
         for args, why in [(('plan', '--goal-file', self.goal()), 'needs --repo'),
                           (('plan', '--repo', self.repo), 'needs --goal-file'),
-        with self.subTest('a repository with no commit'):
-            new = self.root / 'new'
-            subprocess.run(['git', 'init', '-q', str(new)], check=True)
-            why = failure('--planner', 'sol', *crew, repo=new)
-            self.assertEqual((why['text'], why['cause']), ('new has no commit yet.', 'no_commit'))
                           (('plan', '--repo', self.root / 'missing', '--goal-file', self.goal()), 'not a directory'),
                           (('plan', '--repo', self.repo, '--goal-file', self.goal(), '--plan-dir', self.repo / 'p'), 'inside the repository'),
                           (('show', self.root), 'not a plan dir'),

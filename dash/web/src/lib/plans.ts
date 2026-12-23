@@ -6,7 +6,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
+import { PlanGroup, repoName, repoOf, TranscriptEvent, type RunSummary } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { usePrefsStore, type PrefsStore } from './prefs'
@@ -53,6 +53,7 @@ export const Plan = obj('plan', {
   run_id: optional(nullable(str)),
   planner: optional(nullable(str)), // the planner's spec, once planned
   tasks: optional(arr(PlannedTask)),
+  groups: optional(arr(PlanGroup)),
   waves: optional(int),
   start: optional(CommandLine),
   run_command: optional(CommandLine),
