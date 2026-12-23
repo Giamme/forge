@@ -122,6 +122,28 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 	}
 }
 
+// A scan that fails is told with what forge said of it, not with its exit status alone.
+func TestAModelScanThatFailsSaysWhatForgeSaid(t *testing.T) {
+	root := filepath.Dir(fakeForge(t).program[0])
+	body := `#!/bin/sh
+case "$*" in
+  "models --json") echo '{"version":2}' ;;
+  *) echo 'Traceback' >&2; echo 'no room for it' >&2; exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(root, "forge"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	read := modelsReader(forgefind.Result{State: forgefind.Found, Root: root})
+	if out, err := read(context.Background(), ""); err != nil || string(out) != "{\"version\":2}\n" {
+		t.Errorf("the list: %q %v", out, err)
+	}
+	if _, err := read(context.Background(), "scan"); err == nil ||
+		err.Error() != "forge models --json --scan: exit status 1: no room for it" {
+		t.Errorf("the scan: %v", err)
+	}
+}
+
 func TestWithoutForgeTheSetupSaysWhy(t *testing.T) {
 	_, err := setupReader(forgefind.Result{State: forgefind.Missing})(context.Background())
 	if err == nil || err.Error() != "forge was not found" {

@@ -379,17 +379,25 @@ def load_cache(env=None) -> dict | None:
     return data
 
 
-def save_cache(listed: dict, env=None, old=None) -> dict:
-    """Keep what the harnesses answered; a harness not asked this time keeps its last answer."""
+def save_cache(listed: dict, env=None, old=None) -> tuple:
+    """(what the harnesses answered, why it was not kept for the next time or ''): a harness not asked this
+    time keeps its last answer. An answer that a full disk does not take is shown all the same."""
     harnesses = dict((old or {}).get('harnesses') or {})
     harnesses.update(listed)
     data = {'version': CACHE_VERSION, 'scanned_at': _now(), 'harnesses': harnesses}
     path = cache_path(env)
-    path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + '.%d.tmp' % os.getpid())
-    tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
-    os.replace(tmp, path)
-    return data
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+            os.replace(tmp, path)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
+    except OSError as error:
+        return data, 'what the harnesses answered was not kept in %s: %s' % (path, error.strerror or error)
+    return data, ''
 
 
 # --- families and versions ---------------------------------------------------------------
@@ -598,12 +606,14 @@ def main(argv=None) -> int:
     p.add_argument('--scan', action='store_true', help='ask the harnesses here for their own model lists and keep the answer')
     p.add_argument('--refresh', action='store_true', help='--scan, and have opencode update its list from models.dev first')
     args = p.parse_args(argv)
-    cache = load_cache()
+    cache, unkept = load_cache(), ''
     if args.scan or args.refresh:
         found = found_harnesses()
-        cache = save_cache(ask(found, refresh=args.refresh), old=cache)
+        cache, unkept = save_cache(ask(found, refresh=args.refresh), old=cache)
     result = scan(listed=(cache or {}).get('harnesses'))
     result['scanned_at'] = (cache or {}).get('scanned_at')
+    if unkept:
+        result['problems'].append(unkept)
     if args.json:
         print(json.dumps(result, indent=2))
     else:

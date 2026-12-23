@@ -122,6 +122,16 @@ def save(catalogue: dict, file: Path | None = None) -> Path:
     return target
 
 
+def keep(catalogue: dict) -> str:
+    """Save the catalogue for the next time, where that can be done, and return why it could not be ('' when
+    it was): who asked to see the skills sees them on a full disk too, or without the right to write there."""
+    try:
+        save(catalogue)
+    except OSError as error:
+        return f'the list of skills was not kept in {path()}: {error.strerror or error}'
+    return ''
+
+
 def age_text(seconds: float) -> str:
     seconds = max(0, int(seconds))
     for size, unit in ((86400, 'day'), (3600, 'hour'), (60, 'minute')):

@@ -282,6 +282,17 @@ class CatalogueTests(Home):
         self.assertIn('no catalogue yet', done.stdout)
         self.assertTrue((self.config / 'forge' / 'skills.json').is_file())
 
+    def test_the_skills_are_shown_when_the_list_cannot_be_kept(self):
+        skill(self.home / '.claude' / 'skills' / 'solo', 'solo')
+        self.config.mkdir(exist_ok=True)
+        (self.config / 'forge').write_text('a file where the folder goes, as good as a full disk')
+        done = self.cli('list', '--no-project', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([e['name'] for e in json.loads(done.stdout)['skills']], ['solo'])
+        self.assertRegex(done.stderr, r'the list of skills was not kept in .*skills\.json: ')
+        quiet = self.cli('scan', '--no-project', '--quiet')
+        self.assertEqual((quiet.returncode, quiet.stdout.strip()), (0, 'forge skills: 1 skills found'))
+
     def test_doctor_without_a_catalogue_scans_but_saves_nothing(self):
         skill(self.home / '.gemini' / 'skills' / 'gem-loose', 'gem-loose')
         done = self.cli('doctor', '--no-project')

@@ -577,14 +577,7 @@ func modelsReader(found forgefind.Result) func(context.Context, string) (json.Ra
 		case "refresh":
 			args, timeout = append(args, "--refresh"), ScanTimeout
 		}
-		out, err := reader.read(ctx, timeout, args...)
-		if !json.Valid([]byte(out)) {
-			if err == nil {
-				err = errors.New("its answer is not JSON")
-			}
-			return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
-		}
-		return json.RawMessage(out), nil
+		return reader.answer(ctx, timeout, args...)
 	}
 }
 
@@ -668,10 +661,15 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	return out.String(), errs.String(), fmt.Errorf("no answer within %s", timeout)
 }
 
-// readJSON runs a forge command that prints JSON, and answers it. With none, the error ends with what forge said last
-// on its standard error.
+// readJSON is answer for a command that only reads.
 func (f forgeReader) readJSON(ctx context.Context, args ...string) (json.RawMessage, error) {
-	out, errs, err := f.output(ctx, ReadTimeout, args...)
+	return f.answer(ctx, ReadTimeout, args...)
+}
+
+// answer runs a forge command that prints JSON, and answers it. With none, the error ends with what forge said last
+// on its standard error.
+func (f forgeReader) answer(ctx context.Context, timeout time.Duration, args ...string) (json.RawMessage, error) {
+	out, errs, err := f.output(ctx, timeout, args...)
 	if !json.Valid([]byte(out)) {
 		if err == nil {
 			err = errors.New("its answer is not JSON")
