@@ -206,20 +206,26 @@ export class Found {
       found.length = 0
     }
     let since = performance.now()
+    // What was found is held back no longer than that, however long the next one takes.
+    const tell = () => {
+      if (!found.length || performance.now() - since < PATIENCE) return
+      show()
+      news()
+      since = performance.now()
+    }
     try {
       const doors = (this.doors ??= chosen(doorsOf(atlas), (path) => atlas.from.get(path)?.length ?? 0))
       const ahead = []
       const more = () => this.shown.length + found.length < this.wanted && on()
       while (this.tried < doors.length && more()) {
         while (ahead.length < AT_ONCE && this.tried + ahead.length < doors.length) ahead.push(this.way(atlas, doors[this.tried + ahead.length]).catch(() => null))
+        const late = setTimeout(tell, since + PATIENCE - performance.now() + 1)
         const flow = await ahead.shift()
+        clearTimeout(late)
         this.tried++
         if (flow && (flow.steps.length > 2 || flow.steps.some(({ data }) => data.length))) found.push(flow)
         await new Promise((next) => setTimeout(next))
-        if (!found.length || performance.now() - since < PATIENCE) continue
-        show()
-        news()
-        since = performance.now()
+        tell()
       }
     } finally {
       show()

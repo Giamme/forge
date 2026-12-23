@@ -9,7 +9,7 @@ import { joinsOf, nowIn } from './map/things.js'
 import { tiesBoth } from './map/ties.js'
 import { turnsOf } from './map/together.js'
 import { Deep } from './read/deep.js'
-import { Git } from './read/git.js'
+import { Git, MOST_BYTES } from './read/git.js'
 import { hash, Keep } from './read/keep.js'
 import { isNear, nearBy } from './read/near.js'
 import { more, planOf, scan, stateOf } from './read/scan.js'
@@ -18,6 +18,7 @@ import { dirOf } from './read/resolve.js'
 const STATES = 8 // held at once: a state of a large project takes some megabytes
 const LARGE = 1_500 // files read, from which on what takes a while is done beside the page
 const RECENT = 12_000_000 // letters of the files read last
+const ALONG = 1_000_000 // bytes of those that are fetched along with others, as they may be asked for next
 const HEADLINES = 240 // kept in the store
 const HEADLINE = 2 // the form of them: what an older version kept is told anew
 const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
@@ -232,8 +233,9 @@ export class Desk {
   }
 
   // texts reads some files of a state: Map(path -> text). Those read last are held for a while: who asks for one soon
-  // asks for it again, or for what stands beside it.
-  async texts(state, paths) {
+  // asks for it again, or for what stands beside it. next are files that may be asked for after them: where git has to be
+  // asked anyway, as many of those come along as its answer has room for. It takes a while each time, for however few.
+  async texts(state, paths, next = []) {
     const out = new Map()
     const files = paths.map((path) => state.all.get(path)).filter(Boolean)
     const blobs = Map.groupBy(files.filter(({ blob }) => blob), ({ blob }) => blob)
@@ -244,7 +246,14 @@ export class Desk {
     }
     const missing = [...blobs].filter(([blob]) => !this.recent.has(blob) || give(blob, this.recent.get(blob)))
     if (missing.length) {
-      await this.git.blobs(missing.map(([, [first]]) => first), give)
+      const wanted = new Map(missing.map(([blob, [first]]) => [blob, first]))
+      let room = Math.min(ALONG, MOST_BYTES - (missing.reduce((sum, [, [{ size }]]) => sum + size, 0) % MOST_BYTES))
+      for (const file of next.map((path) => state.all.get(path))) {
+        if (!file?.blob || file.size > room || wanted.has(file.blob) || this.recent.has(file.blob)) continue
+        wanted.set(file.blob, file)
+        room -= file.size
+      }
+      await this.git.blobs([...wanted.values()], give)
       let size = 0
       for (const text of this.recent.values()) size += text.length
       for (const [blob, text] of this.recent) {
@@ -260,7 +269,7 @@ export class Desk {
   // deep is what is in the files of a state, and how one gets from a function to the next (read/deep.js).
   deep(state) {
     return (state.deep ??= new Deep(state, {
-      texts: (of, paths) => this.texts(of, paths),
+      texts: (of, paths, next) => this.texts(of, paths, next),
       near: (of, folders) => this.near(of, folders),
     }))
   }

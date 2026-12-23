@@ -14,6 +14,7 @@ const MAKERS = 40 // files read to find what is made after a type
 const KEEPERS = 12 // files that keep one in a field, through which others may use it: of more it is a tool of all
 const ANSWERS = 12 // classes made after a type, one of which may be meant alone: of more it never is
 const CHAIN = 4 // interfaces made one after the other, up to the class that answers
+const NEXT = 150 // files that may be asked for after some others
 const SELF = 'default'
 const BOXES = new Set(['class', 'type'])
 const BREATH = 14 // ms of work after which the page may draw
@@ -40,8 +41,8 @@ const covers = (one, line) => (one.only ? one.only.includes(line) : (line >= one
 const long = (one) => (one.only ? Infinity : one.end - one.top)
 
 export class Deep {
-  // state: as scan.js makes it. texts(state, paths) answers Map(path -> text); near(state, folders) has read what the
-  // files of some folders use of each other without an import.
+  // state: as scan.js makes it. texts(state, paths, next) answers Map(path -> text), next being files that may be asked
+  // for after them; near(state, folders) has read what the files of some folders use of each other without an import.
   constructor(state, { texts, near = async () => {} }) {
     Object.assign(this, { state, texts, near })
     this.all = new Map()
@@ -84,7 +85,7 @@ export class Deep {
   }
   async take(paths) {
     await this.near(this.state, [...new Set(paths.map(dirOf))])
-    const texts = await this.texts(this.state, paths)
+    const texts = await this.texts(this.state, paths, this.next(paths))
     let last = performance.now()
     for (const path of paths) {
       this.all.set(path, texts.has(path) ? this.taken(path, texts.get(path)) : null)
@@ -93,6 +94,25 @@ export class Deep {
       last = performance.now()
     }
     if (!this.held) this.letGo(paths)
+  }
+  // next are the files that some use, and those that they use in turn: who follows the code of the first asks for one of
+  // them next.
+  next(paths) {
+    const out = new Set()
+    let line = paths
+    for (let far = 0; far < 2; far++) {
+      const some = []
+      for (const path of line) {
+        for (const { to } of this.linksFrom(path)) {
+          if (out.size >= NEXT) return [...out]
+          if (out.has(to) || this.all.has(to) || isTest(to)) continue
+          out.add(to)
+          some.push(to)
+        }
+      }
+      line = some
+    }
+    return [...out]
   }
   // letGo has files go that were asked for the longest ago, but for some.
   letGo(but = []) {
@@ -463,7 +483,7 @@ export class Deep {
     if (said && new RegExp(String.raw`(?<![\w$])${name}(?![\w$])`).test(said)) return true
     for (const base of far < CHAIN ? (own.bases ?? []) : []) {
       const found = await this.settled(() => this.classOf(one, base))
-      if (!found && one.language === 'rust') continue
+      if (!found && one.language === 'rs') continue
       if (!found || (await this.asksFor(found.one.path, (found.at < 0 ? found.one.through : found.one.things[found.at]).name.split('.').pop(), name, far + 1))) return true
     }
     return false

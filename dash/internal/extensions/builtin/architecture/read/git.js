@@ -5,7 +5,7 @@
 const AT_ONCE = 3
 // The contents one call asks for, in bytes: a program takes a while to start, so there are few calls, and not so few
 // that one waits long for the first of them.
-const MOST_BYTES = 2_400_000
+export const MOST_BYTES = 2_400_000
 const MOST_IDS = 900
 // How many paths one call takes: an action has a field for each, p1 and on.
 const FOLDERS = 15

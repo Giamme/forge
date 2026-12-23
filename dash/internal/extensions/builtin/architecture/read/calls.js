@@ -162,15 +162,18 @@ function saysOf(text, language) {
 // are the name before it and what joins the two, orders and . in orders.save, over is that name with those before it in
 // turn, { name, over }; how says if it is called, made or only named; tag is a tag of a page, and leads is said of a name
 // when what comes after it, .save(, is called.
-// known(name) says of a name that is a word of some language too, match or print, that it is one of the file's.
-function* wordsOf(text, language, known) {
+// known(name) says of a name that is a word of some language too, match or print, that it is one of the file's. Only what
+// stands between two places of the text is gone through.
+function* wordsOf(text, language, known, from, to) {
   const marks = language === 'rb' || language === 'ex' // save! and paid? are names there
   const [asks, joining] = ARROWS.has(language)
     ? [/(?:(?<!\.)\.|::|->|\\)(?=\s*$)/, /^\s*(?:\([^()]{0,60}\)|\[[^[\]]{0,40}\])?[?!]*\s*(?:\.|::|->|\\)\s*$/]
     : [/(?:(?<!\.)\.|::|\\)(?=\s*$)/, /^\s*(?:\([^()]{0,60}\)|\[[^[\]]{0,40}\])?[?!]*\s*(?:\.|::|\\)\s*$/]
   let last = null
   const ofMade = new Map() // what is asked of one that was only just made, by its place: new AddNote(order)->execute()
-  for (const match of text.matchAll(/[A-Za-z_$][\w$]*[?!]?/g)) {
+  const words = /[A-Za-z_$][\w$]*[?!]?/g
+  words.lastIndex = from
+  for (let match = words.exec(text); match && match.index < to; match = words.exec(text)) {
     let [name] = match
     const { index } = match
     if (/[?!]$/.test(name) && (!marks || text[index + name.length] === '=')) name = name.slice(0, -1)
@@ -253,7 +256,24 @@ const keptOf = (inside, language) => (inside.kept ??= typed(inside, (one) => /^(
 //   links: those of the scan that leave the file, [{to, at: [[line, kind, names]]}]; facts: of all files
 //   wired: what wires.js knows of the file, as wiredOf has it
 //   types: those of all Go code (types.js)
-export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) {
+// Each list is worked out when it is asked for: who follows a call into a large file asks for one of its hundreds.
+export function usesOf(said) {
+  let read = null
+  let left = said.inside.things.length
+  const out = Array(left)
+  const is = (i, value) => Object.defineProperty(out, i, { value, configurable: true, enumerable: true, writable: true })
+  for (let i = 0; i < out.length; i++) {
+    const get = () => {
+      const uses = (read ??= readerOf(said))(i)
+      if (!--left) read = null
+      return is(i, uses)[i]
+    }
+    Object.defineProperty(out, i, { get, configurable: true, enumerable: true })
+  }
+  return out
+}
+// readerOf knows what the names of a file stand for, and answers what one of its things uses: (place) => [use].
+function readerOf({ path, inside, links, facts, wired = {}, types: gone }) {
   const { things, through } = inside
   const language = languageOf(path)
   const text = muteOf(inside, language)
@@ -339,8 +359,16 @@ export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) 
   }
   const start = things.findIndex((one) => one.only)
   if (start >= 0) for (const line of things[start].only) if (owner[line] < 0) owner[line] = start
+  // The parts of the text that are its own, by the places where they begin and end.
+  const parts = things.map(() => [])
+  for (let line = 1, i; line <= starts.length; line++) {
+    if ((i = owner[line]) < 0) continue
+    const end = starts[line] ?? text.length
+    if (owner[line - 1] === i) parts[i].at(-1)[1] = end
+    else parts[i].push([starts[line - 1], end])
+  }
 
-  const out = things.map(() => new Map())
+  const out = [] // a thing's uses by their keys, while they are looked for
   const take = (i, key, use, line, said) => {
     // What stands before it, @Authenticated(), says something of it and is not what it does.
     const how = line < things[i].line && !things[i].only ? 'mark' : said
@@ -424,7 +452,7 @@ export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) 
     }
     const known = names.findIndex((name, at) => (at || !self) && far.has(types.get(name)))
     // A trait of Rust holds nothing, and what the class says of a field itself is not said by the one before it.
-    const before = self && language !== 'rust' && !types.has(names[1])
+    const before = self && language !== 'rs' && !types.has(names[1])
     const type = known >= 0 ? types.get(names[known]) : before ? bases?.find((base) => far.has(base)) : null
     const found = type && far.get(type)
     const rest = names.slice(Math.max(known, 0) + 1).join('.')
@@ -449,10 +477,9 @@ export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) 
   }
   const typeIs = language === 'go' && gone ? goNames({ path, types: gone, part, tops, far, spaces, self, isLocal }) : null
 
-  for (const { name, index, of, over, sign, how, tag, symbol, leads } of wordsOf(text, language, (one) => tops.has(one) || far.has(one))) {
+  const known = (one) => tops.has(one) || far.has(one)
+  const word = (i, { name, index, of, over, sign, how, tag, symbol, leads }) => {
     const line = lineAt(index)
-    const i = owner[line]
-    if (i < 0) continue
     const box = classOf(i)
     const mate = box === null ? undefined : mates.get(box)?.get(name)
     const bases = box === null ? [] : box >= 0 ? things[box].bases : through.bases
@@ -484,17 +511,17 @@ export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) 
         // db::insert(..) where the file of insert is known by its own name; a method that is added to a type.
         else if (far.has(name) && (sign === '::' || sign === '\\' || (added.has(name) && how === 'call'))) toFar(i, far.get(name), line, how)
       }
-      continue
+      return
     }
     // Its own name, where it begins.
-    if (heads.get(line) === i && (things[i].name === name || things[i].names?.includes(name))) continue
+    if (heads.get(line) === i && (things[i].name === name || things[i].names?.includes(name))) return
     if (mate !== undefined && BARE.has(language) && how !== 'new' && !isLocal(i, name) && (how === 'call' || language === 'rb' || /^[A-Z]/.test(name))) {
       toOwn(i, mate, line, language === 'rb' && !symbol ? 'call' : how)
-      continue
+      return
     }
-    if (isLocal(i, name) && how !== 'new' && !tag) continue
+    if (isLocal(i, name) && how !== 'new' && !tag) return
     // What stands before a dot is told by what stands after it.
-    if (leads && (tops.has(name) || far.has(name) || spaces.has(name))) continue
+    if (leads && (tops.has(name) || far.has(name) || spaces.has(name))) return
     if (tops.has(name)) toOwn(i, tops.get(name), line, how)
     else if (far.has(name)) toFar(i, far.get(name), line, how)
     else if (spaces.has(name) && (how !== 'name' || SCRIPT.has(language))) {
@@ -506,25 +533,36 @@ export function usesOf({ path, inside, links, facts, wired = {}, types: gone }) 
   // ---- what stands on a line itself
 
   const on = (line) => (line > 0 ? owner[line] : -1)
-  for (const [line, to, kind, names] of late) {
-    const i = on(line)
-    if (i < 0 || [...out[i].values()].some((use) => use.path === to)) continue
-    toFar(i, { path: to, name: names?.length === 1 && names[0] !== '*' ? names[0] : '' }, line, kind === 'type' ? 'type' : kind === 'name' || kind === 'near' ? 'name' : 'late')
-  }
-  for (const { to, line, answered, text: said, how } of wired.calls ?? []) if (on(line) >= 0) take(on(line), `${how} ${to} ${answered}`, { path: to, answered, text: said }, line, how)
-  for (const { id, line, names } of wired.systems ?? []) {
-    if (on(line) >= 0) take(on(line), `system ${id}`, { system: id }, line, 'call')
-    // An import brings a system by a name, and who says the name uses it.
-    else for (const [, one] of names ?? brought.get(line) ?? []) {
-      const word = new RegExp(`(?<![\\w$.])${one.replace(/\$/g, '\\$')}(?![\\w$])`, 'g')
-      for (const m of text.matchAll(word)) {
-        const at = lineAt(m.index)
-        if (at !== line && on(at) >= 0) take(on(at), `system ${id}`, { system: id }, at, 'call')
+  const lines = (i) => {
+    for (const [line, to, kind, names] of late) {
+      if (on(line) !== i || [...out[i].values()].some((use) => use.path === to)) continue
+      toFar(i, { path: to, name: names?.length === 1 && names[0] !== '*' ? names[0] : '' }, line, kind === 'type' ? 'type' : kind === 'name' || kind === 'near' ? 'name' : 'late')
+    }
+    for (const { to, line, answered, text: said, how } of wired.calls ?? []) if (on(line) === i) take(i, `${how} ${to} ${answered}`, { path: to, answered, text: said }, line, how)
+    for (const { id, line, names } of wired.systems ?? []) {
+      if (on(line) === i) take(i, `system ${id}`, { system: id }, line, 'call')
+      if (on(line) >= 0) continue
+      // An import brings a system by a name, and who says the name uses it.
+      for (const [, one] of names ?? brought.get(line) ?? []) {
+        const said = new RegExp(`(?<![\\w$.])${one.replace(/\$/g, '\\$')}(?![\\w$])`, 'g')
+        for (const [from, to] of parts[i]) {
+          said.lastIndex = from
+          for (let m = said.exec(text); m && m.index < to; m = said.exec(text)) take(i, `system ${id}`, { system: id }, lineAt(m.index), 'call')
+        }
       }
     }
+    for (const { table, verb, line } of wired.tables ?? []) if (on(line) === i) take(i, `table ${table} ${verb}`, { table, verb }, line, 'call')
   }
-  for (const { table, verb, line } of wired.tables ?? []) if (on(line) >= 0) take(on(line), `table ${table} ${verb}`, { table, verb }, line, 'call')
-  return out.map((uses) => [...uses.values()].sort((a, b) => a.line - b.line))
+
+  return (i) => {
+    out[i] = new Map()
+    for (const [from, to] of parts[i]) for (const one of wordsOf(text, language, known, from, to)) word(i, one)
+    lines(i)
+    const uses = [...out[i].values()].sort((a, b) => a.line - b.line)
+    delete out[i]
+    locals.delete(i)
+    return uses
+  }
 }
 
 // spread has what the wires say of a file on every line that says it, for each function to know its own: the scan keeps
