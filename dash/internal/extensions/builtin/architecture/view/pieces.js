@@ -5,14 +5,16 @@ import '../~kit/controls.js'
 import { forge } from '../~kit/forge-kit.js'
 import { html, nothing, render, repeat } from '../~kit/html.js'
 import { toBlob } from '../~kit/picture.js'
-import { partWords } from '../map/words.js'
+import { Aside } from '../aside.js'
 import { Desk } from '../desk.js'
+import { partWords } from '../map/words.js'
 import { search } from '../map/find.js'
 import { FOLDER } from '../map/book.js'
-import { changesOf, headline } from '../map/compare.js'
+import { changesOf, headline, unmappedWords } from '../map/compare.js'
 import { findingsOf } from '../map/health.js'
 import { labelOf, many, titleOf } from '../map/names.js'
 import { aroundOf, glanceOf, partsOf } from '../map/sketch.js'
+import { dots, drawnAt } from './dots.js'
 import { iconOfChange } from './icons.js'
 import { still } from './picture.js'
 import { learn, pictureOf, plainPictureOf } from './pictures.js'
@@ -25,11 +27,13 @@ const PICTURES = 4
 
 const app = document.getElementById('app')
 const hello = await forge.hello
+drawnAt(hello.theme)
 const slot = hello.piece?.slot
 const picks = hello.piece?.kind === 'provider'
 let context = hello.context ?? {}
 let project = null
-let desk = new Desk(forge)
+const aside = new Aside(() => forge.worker('./worker.js', { name: 'reader' }))
+let desk = new Desk(forge, { aside })
 let shown = null // what the page shows, once it is read
 let wrong = '' // why it could not be
 
@@ -56,11 +60,11 @@ function paint() {
   for (const canvas of app.querySelectorAll('canvas')) {
     const { draw: make, sign, height } = canvas.how
     const width = canvas.parentElement.clientWidth
-    const now = `${sign} ${width} ${height} ${devicePixelRatio} ${theme}`
+    const now = `${sign} ${width} ${height} ${dots()} ${theme}`
     if (!width || canvas.is === now) continue
     canvas.is = now
     canvas.style.height = `${height}px`
-    make(canvas, { size: { width, height }, scale: devicePixelRatio })
+    make(canvas, { size: { width, height }, scale: dots() })
   }
 }
 
@@ -90,7 +94,7 @@ function ofRun() {
   return html`
     ${parts.length > 1 ? shot({ label: 'See on the map what it changes', press: () => show(), draw: (canvas, how) => still(canvas, atlas, { ...how, only: parts }), sign, height }) : nothing}
     <p class="lead">${headline(atlas, changes)}</p>
-    ${told.length ? html`<ul class="rows">${told.map((one) => html`<li><button type="button" class="row" data-was=${one.tone === 'bad' ? 'bad' : one.was} @click=${() => show({ change: one.id })}><fd-icon name=${iconOfChange(one)} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>` : html`<p class="quiet">${many(atlas.root.changed, 'file')} changed, with the same parts and the same links between them.</p>`}
+    ${told.length ? html`<ul class="rows">${told.map((one) => html`<li><button type="button" class="row" data-was=${one.tone === 'bad' ? 'bad' : one.was} @click=${() => show({ change: one.id })}><fd-icon name=${iconOfChange(one)} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>` : html`<p class="quiet">${[atlas.root.changed && `${many(atlas.root.changed, 'file')} changed, with the same parts and the same links between them.`, unmappedWords(atlas)].filter(Boolean).join(' ')}</p>`}
     ${more > 0 && told.length ? html`<button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => show()}>${many(more, 'more change')}</button>` : nothing}`
 }
 
@@ -116,7 +120,7 @@ function ofProject() {
     ${shot({ label: `Open the map of ${project.name}`, press: () => open('map', {}), draw: (canvas, how) => still(canvas, atlas, { ...how, only: glanceOf(atlas) }), sign, height })}
     <div>
       <p class="lead">${many(root.files, 'file')} in ${many(root.parts.filter((id) => !atlas.get(id).outside).length, 'part')}</p>
-      <p class="quiet">${[layers.length && many(layers.length, 'layer'), rules.length && many(rules.length, 'rule'), found.length ? `${many(found.length, 'thing')} worth mending` : 'nothing that needs mending'].filter(Boolean).join(' · ')}</p>
+      <p class="quiet">${[layers.length && many(layers.length, 'layer'), rules.length && many(rules.length, 'rule'), found.length ? `${many(found.length, 'thing')} worth mending` : layers.length || rules.length ? 'nothing that needs mending' : 'Nothing that needs mending'].filter(Boolean).join(' · ')}</p>
       <ul class="rows">${found.slice(0, most).map((one) => html`<li><button type="button" class="row" data-was=${one.level === 'high' ? 'bad' : ''} @click=${() => open('map', { found: one.id })}><fd-icon name=${one.kind === 'cycle' ? 'refresh-cw' : one.kind === 'rule' ? 'shield-alert' : 'activity'} size="14"></fd-icon><span>${words(atlas, one.say)}</span></button></li>`)}</ul>
     </div>
   </div>`
@@ -208,7 +212,7 @@ function attach(ids) {
           title: titleOf(atlas, id).slice(0, 80),
           icon: plainPictureOf(atlas, id),
           text: partWords(atlas, id, { most: 8, lines: 2 }).slice(0, Math.floor(7600 / ids.length)),
-          ...(i < PICTURES && near.length > 1 && { image: await toBlob(still(document.createElement('canvas'), atlas, { only: near, size: { width: 900, height: 520 }, scale: 1.5, ground: 'desk' })) }),
+          ...(i < PICTURES && near.length > 1 && { image: await toBlob(still(document.createElement('canvas'), atlas, { only: near, size: { width: 900, height: 520 }, least: { width: 360, height: 240 }, scale: 1.5, ground: 'desk' })) }),
         })
       }
       await forge.pieces.pick({ items })
@@ -237,7 +241,7 @@ async function look() {
   const mine = ++turn
   try {
     const now = await forge.project.get()
-    if (now?.root !== project?.root) [desk, shown] = [new Desk(forge), null]
+    if (now?.root !== project?.root) [desk, shown] = [new Desk(forge, { aside }), null]
     project = now
     if (!project || project.missing) throw new Error(project ? 'The project’s folder is not there.' : 'No project is picked.')
     await desk.open()
@@ -266,7 +270,8 @@ forge.on('context.changed', (now) => {
 })
 forge.on('project.changed', look)
 forge.on('files.changed', soon(look, 300))
-forge.on('theme.changed', () => {
+forge.on('theme.changed', (now) => {
+  drawnAt(now)
   theme++
   draw()
 })

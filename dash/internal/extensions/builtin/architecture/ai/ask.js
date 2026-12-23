@@ -3,6 +3,9 @@
 import { changesOf, headline } from '../map/compare.js'
 import { search } from '../map/find.js'
 import { isCalled } from '../map/names.js'
+import { nameOfEnd } from '../map/told.js'
+
+export const NO_COMMIT = 'Nothing is committed in this project yet. The map reads it through git, so it begins with the first commit.'
 
 // partOf is the part a path or a name stands for: 'services/api', 'Orders', 'PostgreSQL'. '' and '.' are the project.
 export function partOf(atlas, name) {
@@ -25,18 +28,18 @@ export function partOf(atlas, name) {
 }
 
 // nearest are the parts that may have been meant: those whose name begins as the last word does, the longer the better,
-// and first those of the folder it was looked for in.
+// and first those of the folder it was looked for in. Where none of that folder is called so, it is all that is in it.
 function nearest(atlas, asked) {
   const word = asked.split('/').pop()
   let over = asked
   do over = over.includes('/') ? over.slice(0, over.lastIndexOf('/')) : ''
   while (over && atlas.at(over) === null)
-  for (let length = word.length; length >= Math.min(3, word.length); length--) {
-    const found = search(atlas, word.slice(0, length), { parts: 30, names: 0 }).parts.map(({ id }) => id)
-    const here = over ? found.filter((id) => atlas.holds(atlas.at(over), id)) : []
-    if (found.length) return [...here, ...found.filter((id) => !here.includes(id))].slice(0, 6)
-  }
-  return over ? atlas.get(atlas.at(over)).parts.slice(0, 12) : []
+  let found = []
+  for (let length = word.length; !found.length && length >= Math.min(3, word.length); length--) found = search(atlas, word.slice(0, length), { parts: 30, names: 0 }).parts.map(({ id }) => id)
+  if (!over) return found.slice(0, 6)
+  const called = found.filter((id) => atlas.holds(atlas.at(over), id))
+  const here = called.length ? called : atlas.get(atlas.at(over)).parts
+  return [...here, ...found.filter((id) => !here.includes(id))].slice(0, called.length ? 6 : 12)
 }
 
 // namedOf is what a rule, a flow or a written link says of something: the path of a part, as it was given where one was,
@@ -60,20 +63,30 @@ export const isSame = (atlas, one, two) => one === two || (atlas.at(one) !== nul
 // atlasAt is the map of one version: as the project stands on the disk, or at a branch, a tag or a commit.
 export async function atlasAt(desk, project, ref = 'now') {
   const { commit, now } = await desk.resolve(ref)
-  if (!commit) throw new Error('Nothing is committed in this project yet. The map reads it through git, so it begins with the first commit.')
+  if (!commit) throw new Error(NO_COMMIT)
   const after = await desk.state(commit, { now })
   return desk.atlas({ after, name: project.name })
 }
 
-// near has a folder's files looked at for what they use of each other where the language needs no import for that.
-// It answers the atlas with it.
-export async function nearIn(desk, project, atlas, ids) {
-  let news = false
-  for (const id of ids) {
+// restIn has files read that the map of a very large project has by name only: those of the parts somebody asks for. It
+// answers the atlas with them.
+const REST = 4000
+export async function restIn(desk, project, atlas, ids) {
+  if (!atlas.root.unread) return atlas
+  const paths = ids.flatMap((id) => (id === '' ? [] : atlas.under(id))).filter((path) => atlas.get(path)?.unread).slice(0, REST)
+  const news = paths.length > 0 && (await desk.more([atlas.before, atlas.after], paths))
+  return news ? desk.atlas({ ...atlas, name: project.name }) : atlas
+}
+
+// nearIn does so too, and has a folder's files looked at for what they use of each other where the language needs no
+// import for that. It answers the atlas with it.
+export async function nearIn(desk, project, had, ids) {
+  const atlas = await restIn(desk, project, had, ids)
+  const folders = ids.flatMap((id) => {
     const part = atlas.get(id)
-    const folders = part.outside ? [] : part.kind === 'file' ? atlas.foldersOf(part.over) : atlas.foldersOf(id)
-    for (const folder of folders) for (const state of [atlas.before, atlas.after]) if (state && desk.wantsNear(state, folder)) news = (await desk.near(state, folder)) || news
-  }
+    return part.outside ? [] : atlas.foldersOf(part.kind === 'file' ? part.over : id)
+  })
+  const news = (await Promise.all([atlas.before, atlas.after].map((state) => (state ? desk.near(state, folders.filter((folder) => desk.wantsNear(state, folder))) : false)))).some(Boolean)
   return news ? desk.atlas({ ...atlas, name: project.name }) : atlas
 }
 
@@ -108,11 +121,12 @@ export async function pairOf(desk, call, { run, task, branch, from, to, direct }
   }
   if (from || to) {
     const pair = { from: from ?? (await trunkFor(to)), to: to ?? 'now', ...(direct && { direct }) }
-    return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : pair.to} against ${pair.from}` }
+    return { ...pair, title: `${pair.to === 'now' ? 'What is there now' : nameOfEnd(pair.to, pair.to)} against ${nameOfEnd(pair.from, pair.from)}` }
   }
   const open = (await openOf(call))?.compare
   if (open) return open
   const status = await desk.status()
+  if (!status.commit) throw new Error(NO_COMMIT)
   if (status.files.length) return { from: status.commit, to: 'now', direct: true, title: 'Not committed yet' }
   const trunk = await desk.trunk(status.branch)
   if (trunk && status.branch && trunk.commit !== status.commit) return { from: trunk.name, to: status.branch, title: status.branch, branch: status.branch, base: trunk.name }

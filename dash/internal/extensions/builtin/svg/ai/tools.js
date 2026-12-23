@@ -201,13 +201,14 @@ export function toolsOf(desk, { picture, tracing, room }) {
         const words = (find ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const entries = (folder === undefined ? library.entries : bench.entries({ folder })).filter(({ path }) => words.every((word) => path.toLowerCase().includes(word)))
         const lines = []
-        if (!library.entries.length) lines.push(`This project has no SVG files yet. draw makes one, in ${homeOf(library.home)} unless you say a folder.`)
+        if (!library.entries.length) lines.push(`${library.late ? 'No SVG files were found.' : 'This project has no SVG files yet.'} draw makes one, in ${homeOf(library.home)} unless you say a folder.`)
         else if (!entries.length) lines.push(`No drawing is called ${quoted(find)}.`)
         else {
           const folders = new Set(entries.map((entry) => entry.folder))
           await library.survey(library.entries.filter((entry) => folders.has(entry.folder)))
           lines.push(`${count(entries.length, 'drawing')}${folder === undefined && !find ? ' in the project' : ''}. A new one goes to ${homeOf(library.home)} unless you say a folder.`, ...foldersSay(library, entries))
         }
+        if (library.missing) lines.push(library.missing)
         const waiting = takes.list.filter((take) => !keptAs(library, take))
         if (waiting.length) lines.push(`${count(waiting.length, 'result waits', 'results wait')} to be kept: the tool results lists them.`)
         if (pictures.length) lines.push(`${count(pictures.length, 'picture')} that trace can draw from${all ? '' : ', such as'}: ${listed(pathsOf(pictures), all ? 400 : 6)}`)

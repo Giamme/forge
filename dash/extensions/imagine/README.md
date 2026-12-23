@@ -8,8 +8,10 @@ heavy ones light. Your AI does the same work through fourteen tools.
 - **Nothing you write leaves the computer.** The model is [Bonsai Image 4B](https://huggingface.co/prism-ml/bonsai-image-ternary-4B-mlx-2bit)
   by Prism ML (3.9 GB, Apache-2.0). The app fetches it from Hugging Face once, when you press **Get the model**, and
   checks each file. After that Imagine draws with the network off.
-- **It runs on your graphics card**, through WebGPU, in the window of the app. It takes about 4 GB of the card's memory,
-  and gives them back five minutes after the last picture.
+- **It runs on your graphics card**, through WebGPU, in the window of the app. It takes 4 GB of the card's memory for a
+  small picture and 6 GB for one of a million pixels, and gives them back five minutes after the last one. On a computer
+  with 8 GB of memory or less it takes 2 to 4 GB: the half that reads the words and the half that paints take turns,
+  which costs some seconds for new words.
 - **ComfyUI, if you have it.** While [ComfyUI](https://github.com/Comfy-Org/ComfyUI) runs on this computer, Imagine
   draws with it: with the workflows you ran there last, or with any checkpoint it has.
 
@@ -87,6 +89,9 @@ answers the tools, whichever window asked.
 
 What holds it together:
 
+- **The card gets short portions.** The library asks for a whole step of a picture at once. `engine/portions.js` hands it
+  to the card in parts of a twentieth of a second: the screen stays quick, Stop works at once, and no system takes the
+  card away from a slow computer for keeping it too long.
 - **One page draws.** The model fills the graphics card's memory once, however many windows are open. The others ask it
   over the extension's bus (`door.js`, on the kit's `background.js`), and a question that came too early is asked again.
 - **What was drawn is there.** Each picture is a file before the next one begins. A failure loses the one that failed.

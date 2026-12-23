@@ -25,6 +25,8 @@ export class Fields {
   //   of: what it is the field of, a name of its own    text: what is kept of it    keep(text): keeps another
   //   needed: what was there stays when it is left empty
   field({ of, label, text, keep, rows = 0, needed = false, readOnly = false, hint = '', kind = '', title }) {
+    // Where nobody can write there is no empty room for it.
+    if (readOnly && !text) return nothing
     const { typed, asked, failed } = this
     const type = (event) => typed.set(of, event.target.value)
     const done = async (event) => {

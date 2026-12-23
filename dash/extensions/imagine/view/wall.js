@@ -160,11 +160,12 @@ export class Wall {
   // order is what is being drawn, or waits: its words, how far it is, and a place for each of its pictures.
   order(order, width) {
     const { studio } = this
-    const { id, words, count, stage, n, step = 0, steps = 0, by, began, engine } = order
+    const { id, words, count, stage, n, step = 0, steps = 0, read = 0, by, began, engine } = order
     const waits = stage === 'waits'
     const pace = studio.library.pace[engine]
-    const takes = pace && (pace.draws * order.width * order.height * (count - n + 1 - (steps ? step / steps : 0))) / 1e6
-    const how = waits ? 'Waits for its turn' : stage === 'reads' ? 'Reading the model' : count > 1 ? `Drawing ${n} of ${count}` : 'Drawing'
+    const reads = stage === 'reads'
+    const takes = pace && (pace.draws * order.width * order.height * (count - n + 1 - (steps ? step / steps : 0))) / 1e6 + (reads && pace.reads ? pace.reads * (1 - read) : 0)
+    const how = waits ? 'Waits for its turn' : reads ? 'Reading the model' : count > 1 ? `Drawing ${n} of ${count}` : 'Drawing'
     const [row] = rowsOf(Array.from({ length: count }, (_, i) => ({ key: i + 1, width: order.width, height: order.height })), { width, high: HIGH, gap: GAP })
     const became = studio.becoming.get(id)
     return html`<section class="order" aria-label=${`Drawing ${titleOf(words)}`}>

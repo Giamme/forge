@@ -40,6 +40,13 @@ const (
 	MaxModels    = 16 << 30 // everything an extension declares
 )
 
+// ComputerMemory is how many GB of memory this computer has, a part of one counted as whole, or 0 where that is not
+// known. An extension reads from it which way to run a model: a page cannot ask how much memory a graphics card has.
+func ComputerMemory() int {
+	bytes, _ := memory()
+	return int((bytes + 1<<30 - 1) >> 30)
+}
+
 // Fetched says whether the app fetches the file, rather than finding it in the folder.
 func (f ModelFile) Fetched() bool { return f.URL != "" }
 

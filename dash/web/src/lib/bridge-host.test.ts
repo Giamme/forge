@@ -117,6 +117,17 @@ describe('the bridge host', () => {
     expect((await t.answer(2)).error?.data.kind).toBe('too_large')
   })
 
+  it('takes a long text that the user saves as a file, and nothing else as long beside it', async () => {
+    const save = vi.fn(() => ({}))
+    const t = setup({ activated: () => true }, { 'ui.save': save })
+    const long = 'x'.repeat(3 << 20)
+    t.call(1, 'ui.save', { name: 'map.svg', text: long })
+    expect((await t.answer(1)).result).toEqual({})
+    expect((save.mock.calls as unknown as [{ text: string }][])[0][0].text).toHaveLength(long.length)
+    t.call(2, 'ui.save', { name: long, text: 'x' })
+    expect((await t.answer(2)).error?.data.kind).toBe('too_large')
+  })
+
   it('hands over the bytes of a local program’s call and answer, and tells the method the call’s own name', async () => {
     const heard: unknown[] = []
     const t = setup({}, {

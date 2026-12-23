@@ -103,9 +103,10 @@ export function toolsOf(desk, { forge, room, library }) {
         const at = folder === undefined ? '' : inside(folder)
         const some = files.files.filter((one) => (!at || one.path.startsWith(`${at}/`)) && (!heavy || one.size >= HEAVY)).toSorted((a, b) => b.size - a.size)
         const goes = `New ones go to ${files.goes || 'the project’s own folder'}.`
-        if (!some.length) return `${heavy ? 'No picture there is heavy.' : `There is no picture${at ? ` in ${at}` : ' in the project'}.`} ${goes}`
+        const missing = files.missing ? [files.missing] : []
+        if (!some.length) return [`${heavy ? 'No picture there is heavy.' : `There is no picture${at ? ` in ${at}` : ' in the project'}.`} ${goes}`, ...missing].join('\n')
         await files.measure(some.slice(0, limit))
-        return [`${many(some.length, 'picture')}, ${bytes(some.reduce((sum, { size }) => sum + size, 0))} together. ${goes}`, ...some.slice(0, limit).map(fileSay), ...(some.length > limit ? [`and ${some.length - limit} lighter ones`] : []), ...(files.cut ? ['The project has more than the app lists.'] : [])].join('\n')
+        return [`${many(some.length, 'picture')}, ${bytes(some.reduce((sum, { size }) => sum + size, 0))} together. ${goes}`, ...some.slice(0, limit).map(fileSay), ...(some.length > limit ? [`and ${some.length - limit} lighter ones`] : []), ...missing].join('\n')
       })
     },
 

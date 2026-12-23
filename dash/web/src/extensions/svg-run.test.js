@@ -177,6 +177,34 @@ describe('the page that shows them', () => {
     expect(page.path).toBe('src/icons/ui/plus.svg')
   })
 
+  it('stays on the one that somebody came for, or went on to, whichever answer comes late', async () => {
+    await start(BEFORE)
+    const gates = [0, 1, 2].map(() => {
+      let open
+      const shut = new Promise((resolve) => (open = resolve))
+      return { shut, open }
+    })
+    const asked = runs.get.mock.calls.length
+    for (const { shut } of gates) runs.get.mockImplementationOnce(async () => (await shut, detail))
+    const came = page.begin({ run: 'k1', file: 'src/icons/truck.svg' })
+    await vi.waitFor(() => expect(runs.get).toHaveBeenCalledTimes(asked + 1))
+    // The run goes on meanwhile: its drawings are asked for again, and once more.
+    const [again, last] = [page.load(), page.load()]
+    gates[1].open()
+    await again
+    expect(page.path).toBe('src/icons/truck.svg')
+    page.press('ArrowDown')
+    expect(page.path).toBe('src/icons/ui/menü rows.svg')
+    const { list } = page
+    gates[0].open() // older than what shows
+    await came
+    expect(page.list).toBe(list)
+    gates[2].open()
+    await last
+    expect(page.list).not.toBe(list)
+    expect(page.path).toBe('src/icons/ui/menü rows.svg')
+  })
+
   it('opens a drawing that the run did not change as it is', async () => {
     await start(BEFORE)
     await page.begin({ run: 'k1', file: 'src/icons/menu.svg' })

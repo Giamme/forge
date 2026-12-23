@@ -2,6 +2,7 @@
 // and times.
 import { html, nothing } from '../~kit/html.js'
 import { labelOf, titleOf } from '../map/names.js'
+import { dayOf as day } from '../map/past.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
 
@@ -14,8 +15,18 @@ export const sizes = ({ more, less }) => html`${more ? html`<span data-was="new"
 // address is one a program calls, without the code that is in it.
 export const address = (text) => text.replace(/^ANY /, '').replace(/\$\{[^{}]*\}/g, '…').replace(/(.)\?.*$/, '$1')
 
+// faceOf is the face of a name: what one types, such as an address or a command, stands in that of code.
+const TYPED = new Set(['route', 'rpc', 'command'])
+export const faceOf = (kind) => (TYPED.has(kind) ? 'mono-code' : nothing)
+export const coded = (kind, text) => html`<span class=${faceOf(kind)}>${broken(text)}</span>`
+
+// broken is a path or an address that may go on in the next line, before a slash.
+export const broken = (text) => text.split(/(?<=[^\s/])(?=\/)/).map((word, i) => (i ? html`<wbr />${word}` : word))
+
 // within names who wrote something, as one says it within a sentence.
 export const within = (by) => (!by || by === 'Architect' ? 'the Architect' : by.replace(/^An? /, (one) => one.toLowerCase()))
+
+export { day }
 
 // ago says when something was, from a time in seconds.
 export function ago(time, now = Date.now()) {
@@ -26,7 +37,7 @@ export function ago(time, now = Date.now()) {
   if (hours < 24) return `${hours} h ago`
   const days = Math.round(hours / 24)
   if (days < 45) return days === 1 ? 'yesterday' : `${days} days ago`
-  return new Date(time * 1000).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
+  return day(time)
 }
 
 // sentence writes what the comparison and the findings say: words, with the parts and names in them set off. Pressing
@@ -50,7 +61,7 @@ const handKey = (studio, title, icon, run, variant) =>
 export const talkKey = (studio, title, words, { variant = 'ghost' } = {}) => handKey(studio, title, 'sparkles', () => studio.talk(words), variant)
 export const mendKey = (studio, title, words, what, { variant = 'ghost', icon = 'rocket' } = {}) => handKey(studio, title, icon, () => studio.mend(words, what), variant)
 
-const KIND_WORDS = { type: 'type', late: 'when needed', call: 'address', name: 'by name', const: 'text only', said: 'written on the map', near: '' }
+const KIND_WORDS = { type: 'type', late: 'when needed', call: 'address', sent: 'message', name: 'by name', const: 'text only', said: 'written on the map', near: '' }
 
 // evidence lists lines of files, each a key that opens it: at as changes and findings have them. A line that has
 // something to say of its own, such as the address it calls, stands alone; the others of a file stand together.
@@ -62,7 +73,7 @@ export function evidence(studio, at, { most = 12, side } = {}) {
     if (!list.some((other) => other.line === one.line)) list.push(one)
   }
   const all = [...rows.values()].map((lines) => [lines[0].path, lines])
-  const open = studio.whole === at
+  const open = studio.listed === at
   const shown = open ? all : all.slice(0, most)
   if (!all.length) return nothing
   return html`<ul class="proof">
@@ -76,7 +87,7 @@ export function evidence(studio, at, { most = 12, side } = {}) {
         <small title=${names.join(', ') || path}>${[text ? (lines[0].kind === 'call' ? address(text) : text) : names.slice(0, 5).join(', ') + (names.length > 5 ? ' …' : ''), ...(text ? [] : kinds)].filter(Boolean).join(' · ') || dirOf(path)}</small>
       </li>`
     })}
-    ${all.length > shown.length ? html`<li><button type="button" class="more" @click=${() => { studio.whole = at; studio.draw() }}>${number(all.length - shown.length)} more</button></li>` : nothing}
+    ${all.length > shown.length ? html`<li><button type="button" class="more" @click=${() => { studio.listed = at; studio.draw() }}>${number(all.length - shown.length)} more</button></li>` : nothing}
   </ul>`
 }
 
@@ -93,7 +104,7 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
     ?data-deep=${deep}
     data-way=${way || nothing}
     data-was=${was || nothing}
-    title=${part.outside ? part.name : id}
+    title=${part.outside || part.group ? part.name : id}
     @click=${() => (on ? on() : studio.pick([id], { show: true }))}
     @pointerenter=${() => studio.point(id)}
     @pointerleave=${() => studio.point(null)}
@@ -105,5 +116,13 @@ export function partKey(studio, id, { note = '', weight = 0, most = 1, way = '',
   </button>`
 }
 
-// share is a bar of parts with their colours: [{share, colour, title}]
+// unreadOf says how much of a part was read, where a project is too large to read all of it at once, with a key for the
+// rest. What is in a file is read as soon as one picks it.
+export function unreadOf(studio, id) {
+  const { files, unread, kind } = studio.atlas.get(id)
+  if (!unread || kind === 'file') return nothing
+  return html`<p class="fd-line"><span class="fd-caption fd-grow">${unread === files ? 'None of its files is read yet.' : `${number(files - unread)} of its files ${files - unread === 1 ? 'is' : 'are'} read.`}</span><button type="button" class="fd-key" data-size="small" ?disabled=${!!studio.work} @click=${() => studio.attempt(() => studio.readRest(id))}>Read the rest</button></p>`
+}
+
+// shares is a bar of parts with their colours: [{share, colour, title}]
 export const shares = (all) => html`<div class="shares" role="img" aria-label=${all.map((one) => `${one.title} ${Math.round(one.share * 100)} per cent`).join(', ')}>${all.map((one) => html`<i style=${`flex-grow: ${one.share}; background: ${one.colour}`} title=${one.title}></i>`)}</div>`
