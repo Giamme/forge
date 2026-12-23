@@ -540,6 +540,17 @@
       },
       "cwd": "project"
     },
+    "line": {
+      "title": "List the commits of a branch",
+      "run": ["git", "log", "--first-parent", "--format=%H %ct", "-n", "{count}", "--skip", "{skip}", "{commit}", "--"],
+      "fields": {
+        "commit": { "title": "Commit", "pattern": "^[0-9a-f]{7,64}$" },
+        "count": { "title": "How many", "pattern": "^[0-9]{1,4}$" },
+        "skip": { "title": "After how many", "pattern": "^[0-9]{1,6}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
     "together": {
       "title": "Read which files change together",
       "run": ["git", "log", "--no-merges", "--numstat", "--no-renames", "--format=%x01%H%x00%ct%x00%an", "-n", "{count}", "{commit}", "--"],

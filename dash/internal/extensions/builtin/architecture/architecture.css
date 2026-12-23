@@ -42,7 +42,7 @@
 }
 .plain:focus:not([readonly]) {
   border-color: var(--fd-rule-2);
-  outline: 2px solid var(--fd-route);
+  outline: 2.5px solid var(--fd-route);
   outline-offset: 0;
   background: var(--fd-field);
 }
@@ -102,12 +102,17 @@ kbd {
 
 /* ---- the map */
 #middle {
-  --under: 0px; /* how much of the map the code covers: what stands at the map's foot goes up with it */
+  --under: 0px; /* how much of the map the code and the film cover: what stands at the map's foot goes up with it */
+  --film: 0px;
   overflow: hidden;
   background: var(--fd-desk);
 }
+#middle:has(> #film:not([hidden])) {
+  --film: 86px;
+  --under: var(--film);
+}
 #middle:has(> #code:not([hidden])) {
-  --under: clamp(140px, var(--code, 380px), 100% - 160px);
+  --under: calc(var(--film) + clamp(140px, var(--code, 380px), 100% - 160px - var(--film)));
 }
 #map {
   position: absolute;
@@ -407,16 +412,160 @@ kbd {
   }
 }
 
-/* ---- the code under the map */
-#code {
+/* ---- how it grew: every stop of the project's life, at the foot of the map */
+#film {
   position: absolute;
   right: 0;
   bottom: 0;
   left: 0;
   z-index: 4;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 178px auto;
+  gap: 14px;
+  align-items: center;
+  height: var(--film);
+  padding: 0 calc(12px + var(--over-right, 0px)) 0 calc(12px + var(--over-left, 0px));
+  border-top: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+}
+#film[hidden] {
+  display: none;
+}
+.reel {
+  position: relative;
+  height: 66px;
+  cursor: pointer;
+  touch-action: none;
+}
+.reel[aria-disabled="true"] {
+  cursor: default;
+}
+.reel > .bars {
+  display: flex;
+  height: 48px;
+}
+/* The room between two belongs to one of them, so that the pointer is always on a stop. */
+.reel .bars > i {
+  position: relative;
+  flex: 1;
+  border-radius: 4px;
+}
+.reel .bars > i[data-near] {
+  background: color-mix(in srgb, var(--fd-key) 60%, transparent);
+}
+.reel .bars > i[data-on] {
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+}
+.reel .bars > i::before,
+.reel .bars > i::after {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  left: 2px;
+  height: max(2px, calc(var(--h) * (100% - 8px)));
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--fd-muted) 38%, var(--fd-module));
+  content: "";
+}
+/* What is still to come is paler than what was. */
+.reel .bars > i[data-was]::before {
+  background: color-mix(in srgb, var(--fd-muted) 78%, var(--fd-module));
+}
+.reel .bars > i[data-on]::before {
+  background: var(--fd-ink-strong);
+}
+/* How much of it the picked part was. */
+.reel > .bars[data-own] > i::before {
+  background: color-mix(in srgb, var(--fd-muted) 32%, var(--fd-module));
+}
+.reel .bars > i::after {
+  height: calc(var(--h) * var(--p) * (100% - 8px));
+  background: var(--fd-ink-2);
+}
+.reel .bars > i[data-on]::after {
+  background: var(--fd-ink-strong);
+}
+.reel .bars > i[data-wait]::before {
+  background: var(--fd-key);
+}
+.reel > .bad {
+  position: absolute;
+  top: 3px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--fd-lamp-red);
+  pointer-events: none;
+}
+.reel > .marks {
+  position: absolute;
+  inset: auto 0 0;
+  height: 14px;
+  color: var(--fd-muted);
+  font: 11px / 14px var(--fd-font-sans);
+  pointer-events: none;
+}
+.reel > .marks > span {
+  position: absolute;
+  padding-left: 2px;
+  white-space: nowrap;
+}
+.when {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 8px;
+  align-items: baseline;
+  margin: 0;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.when > b {
+  color: var(--fd-ink-strong);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.when > span {
+  overflow: hidden;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.when > small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#film > .ends {
+  display: flex;
+  gap: 2px;
+}
+@container (max-width: 620px) {
+  #film {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  #film > .when {
+    display: none;
+  }
+}
+
+/* ---- the code under the map */
+#code {
+  position: absolute;
+  right: 0;
+  bottom: var(--film);
+  left: 0;
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  height: var(--under);
+  height: calc(var(--under) - var(--film));
   border-top: 1px solid var(--fd-rule-2);
   background: var(--fd-module);
 }
@@ -947,6 +1096,212 @@ button.line:hover {
 .away b {
   color: var(--fd-ink-strong);
   font-weight: 600;
+}
+
+/* ---- how it grew, in words: the stops down a line, each a point on it */
+.stops {
+  margin: 0;
+  padding: 0 2px;
+  list-style: none;
+}
+.stops > li {
+  position: relative;
+}
+.stops > li::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 11px;
+  width: 1px;
+  background: var(--fd-rule-2);
+  content: "";
+}
+.stops > li:first-child::before {
+  top: 15px;
+}
+.stops > li:last-child::before {
+  bottom: auto;
+  height: 15px;
+}
+.stops > li::after {
+  position: absolute;
+  top: 12px;
+  left: 8px;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--fd-muted);
+  border-radius: 50%;
+  background: var(--fd-module);
+  box-shadow: 0 0 0 3px var(--fd-module);
+  content: "";
+  pointer-events: none;
+}
+.stops > li[data-bad]::after {
+  border-color: var(--fd-lamp-red);
+}
+.stops > li[data-on]::after {
+  top: 11px;
+  left: 7px;
+  width: 9px;
+  height: 9px;
+  border-color: var(--fd-ink-strong);
+  background: var(--fd-ink-strong);
+}
+.stop {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  padding: 5px 8px 8px 26px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: transparent;
+  color: var(--fd-ink-2);
+  font: 13px / 1.45 var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.stop:disabled {
+  cursor: default;
+}
+.stop:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fd-key) 60%, transparent);
+}
+.stop > .top {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.stop b {
+  color: var(--fd-ink);
+  font-weight: 500;
+}
+[data-on] > .stop > .top > b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.stop > .top > small {
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-mono);
+}
+.stop > .said {
+  color: var(--fd-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.stop > .said :is(b, code) {
+  color: var(--fd-ink-2);
+  font: inherit;
+}
+.stop > .said[data-bad] {
+  color: var(--fd-alert-ink);
+}
+.stops .rows {
+  padding: 0 0 8px 18px;
+}
+.stops .rows > li > .more {
+  padding: 6px 8px;
+}
+/* Its numbers then, each with how it went on. */
+.numbers {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0 var(--fd-space-3) var(--fd-space-3);
+}
+.numbers > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 84px;
+  gap: 14px;
+  align-items: center;
+  height: 34px;
+}
+.numbers dt {
+  color: var(--fd-ink-2);
+  font: 13px / 1.3 var(--fd-font-sans);
+}
+.numbers dd {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 13px / 1.3 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.numbers dd[data-bad] {
+  color: var(--fd-alert-ink);
+}
+.curve {
+  position: relative;
+  height: 20px;
+  margin-right: 3px;
+}
+.curve > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--fd-muted);
+  stroke-width: 1.5px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.curve > i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--fd-ink-strong);
+  box-shadow: 0 0 0 2px var(--fd-module);
+}
+.years {
+  display: flex;
+  height: 52px;
+  margin: 2px -1px 0;
+}
+.years > i {
+  position: relative;
+  flex: 1;
+  cursor: pointer;
+}
+.years > i::before {
+  position: absolute;
+  inset: auto 1px 0;
+  height: max(2px, calc(var(--h) * 100%));
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--fd-muted) 55%, var(--fd-module));
+  content: "";
+}
+.years > i[data-none]::before {
+  height: 1px;
+  background: var(--fd-rule-2);
+}
+.years > i:hover::before {
+  background: var(--fd-ink-2);
+}
+.years > i[data-on]::before {
+  background: var(--fd-ink-strong);
+}
+.life {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+}
+.life > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+.life dd {
+  margin: 0;
+  color: var(--fd-ink-2);
+}
+.life small {
+  margin-left: 4px;
+  font: 12px / 1.4 var(--fd-font-mono);
 }
 
 /* ---- flows */

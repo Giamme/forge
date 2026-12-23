@@ -3,7 +3,7 @@
 import { fileOf } from '../map/things.js'
 import { toExplain } from './goal.js'
 
-const compared = (studio) => !!studio.compare
+const compared = (studio) => !!studio.compare && !studio.film.on
 const shown = (studio) => !!studio.atlas
 const solid = (studio) => shown(studio) && studio.view.solid
 const one = (studio) => studio.picked.length === 1 && studio.picked[0] !== ''
@@ -15,6 +15,7 @@ const SHOWS = ['before', 'both', 'after']
 // step goes to the change or finding after the one that is open, or before it; in an open flow to its next step.
 function step(studio, by) {
   if (studio.openFlow) return studio.play({ by })
+  if (studio.film.on) return studio.film.step(by)
   const list = studio.compare ? studio.compare.changes : studio.findings
   if (!list.length) return undefined
   const open = list.findIndex((item) => item.id === (studio.compare ? studio.change : studio.finding))
@@ -59,9 +60,10 @@ export const COMMANDS = [
   { id: 'reach', title: 'See what it reaches', icon: 'radar', keys: 'W', group: 'What changed', when: (studio) => compared(studio) || (one(studio) && /file|thing/.test(studio.atlas.get(studio.picked[0]).kind)), on: (studio) => !!studio.radius, run: (studio) => studio.reach() },
   { id: 'next', title: 'The next change, finding or step', icon: 'arrow-down', keys: 'N', group: 'What changed', when: shown, run: (studio) => step(studio, 1) },
   { id: 'last', title: 'The one before', icon: 'arrow-up', keys: 'Shift N', group: 'What changed', when: shown, run: (studio) => step(studio, -1) },
-  { id: 'play', title: 'Play the flow, or have it rest', icon: 'play', keys: 'K', group: 'What is picked', when: (studio) => !!studio.openFlow, run: (studio) => studio.play() },
-  { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => compared(studio) && !studio.readOnly, run: (studio) => studio.talk(toExplain(studio.compare)) },
-  { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: (studio) => studio.canLeave, run: (studio) => studio.leaveCompare() },
+  { id: 'play', title: 'Play, or have it rest', icon: 'play', keys: 'K', group: 'What is picked', when: (studio) => !!studio.openFlow || studio.film.shown, run: (studio) => (studio.openFlow ? studio.play() : studio.film.toggle()) },
+  { id: 'grew', title: 'See how it grew', icon: 'history', keys: 'G', group: 'What changed', when: (studio) => shown(studio) && !studio.home, on: (studio) => studio.film.on, run: (studio) => (studio.film.on ? studio.film.leave() : studio.film.open()) },
+  { id: 'explain', title: 'Explain what changed', icon: 'sparkles', keys: 'E', group: 'What changed', when: (studio) => !!studio.compare && !studio.readOnly, run: (studio) => studio.talk(toExplain(studio.compare)) },
+  { id: 'leave', title: 'Leave the comparison', icon: 'x', group: 'What changed', when: (studio) => studio.canLeave && !studio.film.on, run: (studio) => studio.leaveCompare() },
 
   { id: 'read', title: 'Read its code', icon: 'file-code', keys: 'Shift Enter', group: 'What is picked', when: (studio) => one(studio) && /file|thing/.test(studio.atlas.get(studio.picked[0]).kind), run: (studio) => studio.read(studio.picked[0]) },
   { id: 'fold', title: 'Close the file', icon: 'chevrons-down-up', group: 'What is picked', when: (studio) => shown(studio) && studio.picked.some((id) => studio.opened.includes(fileOf(id))), run: (studio) => studio.leave(studio.picked.map(fileOf)) },

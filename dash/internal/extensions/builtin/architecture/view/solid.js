@@ -263,7 +263,7 @@ export class Solid extends Painter {
     if (look.lit?.whole.has(id)) return [colours.uses, 1]
     // Of one that is open the light stands inside.
     const shut = part.parts.length ? 1 - this.share(id, this.opens(part, at, unit)) : 1
-    if (look.mode === 'changes' && part.was === 'new') return [colours.addInk, shut]
+    if ((look.mode === 'changes' || look.mode === 'past') && part.was === 'new') return [colours.addInk, shut]
     return [colours.amber, look.lens?.glows?.(id) ? shut : 0]
   }
   isShown(id) {
@@ -275,7 +275,7 @@ export class Solid extends Painter {
   // ---- a block
 
   opens(part, at, unit) {
-    return opens(part, at, unit, this.camera.near)
+    return opens(part, at, unit, this.camera.near * (this.look.near ?? 1))
   }
 
   // riseOf is how high a part stands in the units of its folder, now: on the way to where it belongs.
@@ -287,8 +287,11 @@ export class Solid extends Painter {
     const solid = part.outside && part.kind !== 'folder'
     const to = solid ? HEIGHT.system : tall(part, look.heights?.of(id) ?? 0.2)
     let high = to
-    if (known && known.turn === turn - 1 && !look.calm) {
-      high = known.high + (to - known.high) * (1 - Math.exp(-this.passed / 80))
+    // As a project grows what is new comes out of the ground, and nothing hurries.
+    const past = look.mode === 'past'
+    const from = known?.turn === turn - 1 ? known.high : past && look.morph && !look.morph.from.atlas.get(id) ? 0 : null
+    if (from !== null && !look.calm) {
+      high = from + (to - from) * (1 - Math.exp(-this.passed / (past ? 210 : 80)))
       if (Math.abs(to - high) < 0.2) high = to
       else this.fading = true
     }

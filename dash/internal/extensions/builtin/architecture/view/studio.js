@@ -8,6 +8,7 @@ import { titleOf } from '../map/names.js'
 import { enter, fileOf, pairsOf } from '../map/things.js'
 import { Desk } from '../desk.js'
 import { Fields } from './fields.js'
+import { Film } from './film.js'
 import { heightsOf, heightsOfFelt } from './heights.js'
 import { learn } from './pictures.js'
 import { Scene } from './scene.js'
@@ -29,11 +30,13 @@ export class Studio {
     this.project = null
     this.waits = new Set()
     this.fields = new Fields({ draw: () => this.draw(), fail: (error) => this.fail(error) })
+    this.film = new Film(this) // how the project grew, while one looks at that
     this.clear()
   }
 
   clear() {
     this.abort?.abort()
+    this.film.clear()
     Object.assign(this, { desk: null, state: null, ref: 'now', compare: null, away: null, atlas: null, scene: null, history: null, problem: null, work: null, find: '', abort: null, shape: undefined, opened: [], ways: null, trailing: null, hinted: null, before: null, reached: null })
     this.letGo()
   }
@@ -133,6 +136,7 @@ export class Studio {
         const state = await desk.state(commit, { now, ...how })
         await this.ahead(desk, [state])
         if (desk !== this.desk) return
+        this.film.clear()
         Object.assign(this, { state, ref, compare: null })
         this.use()
       })
@@ -171,6 +175,11 @@ export class Studio {
     const book = await desk.book.read()
     await desk.refs({ fresh: true })
     let same = !book
+    // What was is over: only what people say of it is new.
+    if (this.film.on) {
+      if (book && this.film.shown) this.use()
+      return !!book
+    }
     if (compare) {
       // A run that goes on changes more.
       if (compare.run && !compare.step) Object.assign(compare, await desk.pairFor(compare).then(({ from, to }) => ({ from, to }), () => ({})))
@@ -200,12 +209,18 @@ export class Studio {
     return !same
   }
 
-  // use makes the map of what was read. What was picked stays, as far as it is still there.
-  use({ smooth = true } = {}) {
-    const { desk, state, compare, view } = this
-    const flow = this.atlas && this.openFlow
+  // use makes the map of what was read.
+  use(how) {
+    const { desk, state, compare, view, film } = this
+    if (film.shown) return this.attempt(() => film.go(film.at))
     const what = { tests: view.tests, packages: view.packages, name: this.project.name }
-    this.atlas = desk.atlas(compare ? { ...compare, ...what } : { after: state, ...what })
+    return this.settle(desk.atlas(compare ? { ...compare, ...what } : { after: state, ...what }), how)
+  }
+  // settle puts a map in the place of the one before. What was picked stays, as far as it is still there.
+  settle(atlas, how = {}) {
+    const { desk, compare } = this
+    const flow = this.atlas && this.openFlow
+    this.atlas = atlas
     this.hinted = null
     const shut = this.unfold()
     if (flow?.found && !this.openFlow) this.attempt(() => this.again(flow))
@@ -219,16 +234,17 @@ export class Studio {
     this.picked = this.picked.filter((id) => this.atlas.get(id))
     if (this.road && !this.atlas.road(this.road.from, this.road.to)) this.road = null
     if (this.aimed && !this.felts.has(this.aimed)) this.atlas.get(this.aimed) ? this.attempt(() => this.feel(this.aimed)) : (this.aimed = null)
-    this.arrange({ smooth })
+    this.arrange(how)
     if (shut.length) this.attempt(() => this.enter(shut, { pick: lost }))
     // An AI, or another hand on the map's file, may have chosen a picture that was never drawn here.
     learn(desk.book.data).then((news) => news && desk === this.desk && this.draw())
   }
   // arrange lays the same parts out again; by is the one that keeps its place on the screen.
-  arrange({ smooth = true, by } = {}) {
+  arrange({ smooth = true, by, time } = {}) {
     this.shape ??= this.map?.shape
-    this.scene = new Scene(this.atlas, { layers: this.view.layers, shape: this.shape, apart: this.view.floors ? 1 : 0 })
-    this.map?.show(this.scene, { smooth, by })
+    const how = { layers: this.view.layers, shape: this.shape, apart: this.view.floors ? 1 : 0 }
+    this.scene = new Scene(this.atlas, { ...how, like: this.film.shown ? this.film.scene(how) : null })
+    this.map?.show(this.scene, { smooth, by, time })
     this.draw()
   }
 
@@ -238,6 +254,8 @@ export class Studio {
   // them is found right after, unless it is said not to. pick is what was picked in them before they were read again.
   async enter(paths, { by, pick, smooth, users = true } = {}) {
     const { desk } = this
+    // Of what was one sees how large it was, and reads its code beside the map.
+    if (this.film.on) return
     const some = paths.filter((path) => this.atlas?.parts.get(path)?.kind === 'file')
     if (!some.length) return
     await desk.insides(this.atlas, some)
@@ -342,6 +360,7 @@ export class Studio {
     }
     this.map.fit('')
     if (this.view.solid) this.map.rise(true)
+    this.film.lead()
   }
   // set changes how the map is looked at.
   set(view) {
@@ -352,15 +371,16 @@ export class Studio {
     if (old.solid !== this.view.solid) this.map.rise(this.view.solid)
     if (old.floors !== this.view.floors) this.map.spread(this.view.floors ? 1 : 0)
     if (old.layers === this.view.layers) return this.draw()
+    const led = this.film.shown && this.film.leads
     this.shape = this.map.shape
     this.arrange()
-    return this.map.fit('')
+    return led ? this.film.follow() : this.map.fit('')
   }
 
   // lookInto reads what the files of the open folders use of each other, where no import says it.
   async lookInto(folders) {
     const { desk, compare, state } = this
-    if (!desk || this.looking || this.work) return
+    if (!desk || this.looking || this.work || this.film.on) return
     const states = compare ? [compare.before, compare.after] : [state]
     const paths = folders.map((folder) => this.atlas.get(folder).path)
     const wanted = states.map((one) => [one, paths.filter((path) => desk.wantsNear(one, path)).slice(0, 12)]).filter(([, some]) => some.length)
@@ -388,6 +408,7 @@ export class Studio {
       const both = await desk.between({ ...spec, ...how })
       await this.ahead(desk, [both.before, both.after])
       if (desk !== this.desk) return
+      this.film.clear()
       this.letGo()
       this.away = null
       this.compare = { show: 'both', only: false, ...spec, ...both }
@@ -421,10 +442,11 @@ export class Studio {
     return this.draw()
   }
   get canLeave() {
-    return this.home ? this.compare?.id !== this.home.id : !!this.compare
+    return this.home ? this.compare?.id !== this.home.id : !!this.compare || this.film.on
   }
   leaveCompare() {
     if (!this.canLeave) return undefined
+    if (this.film.on) return this.film.leave()
     if (this.home) return this.attempt(() => this.compareWith(this.home))
     this.compare = null
     this.letGo()
@@ -703,9 +725,9 @@ export class Studio {
 
   // look is how the map is painted now.
   look(hover = null) {
-    const { atlas, scene, view, compare, radius } = this
+    const { atlas, scene, view, compare, radius, film } = this
     if (!atlas) return {}
-    const mode = compare ? 'changes' : view.tab === 'health' ? 'health' : ''
+    const mode = film.shown ? 'past' : compare ? 'changes' : view.tab === 'health' ? 'health' : ''
     const lit = this.spot ?? (hover !== null && hover !== '' && atlas.get(hover) ? this.spotUnder(hover) : null)
     const road = this.openRoad ? scene.atlas.meet(this.openRoad.links[0]) : null
     const flow = this.openFlow ?? this.hinted
@@ -713,6 +735,8 @@ export class Studio {
     const [to] = this.openStep ? [atlas.at(this.openStep.to)] : []
     return {
       mode,
+      // A film is of the whole: there a folder shows what is in it from further away.
+      near: film.shown ? 0.6 : 1,
       lit,
       picked: [...this.picked, ...(to ? [to] : [])].flatMap((id) => scene.atlas.standing(id)),
       road: road && { over: road.over, id: `${road.from}\n${road.to}` },
@@ -742,7 +766,8 @@ export class Studio {
 
   // heights are how high the parts stand: in a comparison by how much of them changed.
   get heights() {
-    const { history, view, compare } = this
+    const { history, view, compare, film } = this
+    if (film.shown) return film.heights
     const { atlas } = this.scene
     const name = compare ? 'changes' : view.height
     const { stood } = this

@@ -9,6 +9,7 @@ import { dataWords, doorsOf, keptOf, passesWords, stepWords, titleOfDoor } from 
 import { nameOfRef, titleOf } from '../map/names.js'
 import { fileOf } from '../map/things.js'
 import { baseOf } from '../read/resolve.js'
+import { today } from './story.js'
 import { number, plural, talkKey } from './words.js'
 
 const BEAT = 2800 // how long a step stays while a flow plays
@@ -33,6 +34,7 @@ export class Flows {
   draw() {
     const { studio } = this
     if (!studio.atlas) return render(nothing, this.el)
+    if (studio.film.on) return render(today(studio, 'flows', 'The flows'), this.el)
     const flow = studio.openFlow
     render(flow?.found ? this.way(flow) : flow ? this.one(flow) : studio.record ? this.recording() : this.all(), this.el)
     this.bringUp()

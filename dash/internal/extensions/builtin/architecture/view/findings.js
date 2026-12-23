@@ -3,6 +3,7 @@
 import { html, nothing, render } from '../~kit/html.js'
 import { wordsOf } from '../map/compare.js'
 import { KIND_TITLES, LEVEL_TITLES, acceptedOf } from '../map/health.js'
+import { today } from './story.js'
 import { evidence, mendKey, plural, sentence, talkKey } from './words.js'
 
 const ICONS = { rule: 'shield-alert', cycle: 'refresh-cw', door: 'door-open', together: 'link', hub: 'orbit', long: 'file-text', alone: 'circle-dashed', unlisted: 'package', lost: 'unlink', layer: 'layers', stale: 'eraser' }
@@ -21,6 +22,7 @@ export class Findings {
   draw() {
     const { studio } = this
     if (!studio.atlas) return render(nothing, this.el)
+    if (studio.film.on) return render(today(studio, 'health', 'The findings'), this.el)
     if (studio.compare) {
       return render(html`<div class="fd-scroll list"><fd-empty heading="Two versions are compared" description="The findings are those of one version. What the comparison brings or mends stands among the changes."></fd-empty><div class="keys middle"><button type="button" class="fd-key" data-size="small" @click=${() => studio.leaveCompare()}>Leave the comparison</button></div></div>`, this.el)
     }

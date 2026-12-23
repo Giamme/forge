@@ -29,9 +29,10 @@ export class Atlas {
   // after: the state the map shows. before: the one it is compared with. moved: the files that only changed place in
   // between, old path to new: they are the same file still. sizes: how many lines came and went in each file, by its
   // path. book: what people and the AI said of it.
-  // tests: also show tests; packages: also show the outside packages, not only the systems.
-  constructor({ after, before = null, moved = new Map(), sizes = new Map(), book = null, tests = false, packages = false, name = '' }) {
-    Object.assign(this, { after, before, sizes, book, tests, packages, name })
+  // tests: also show tests; packages: also show the outside packages, not only the systems. like: the atlas of all that
+  // was there at some time (past.js): what is in what is as it has it, so that the two can be laid out as one.
+  constructor({ after, before = null, moved = new Map(), sizes = new Map(), book = null, tests = false, packages = false, name = '', like = null }) {
+    Object.assign(this, { after, before, sizes, book, tests, packages, name, like })
     this.moved = before ? new Map([...moved].filter(([from, to]) => before.files.has(from) && after.files.has(to) && !after.files.has(from) && !before.files.has(to))) : new Map()
     this.parts = new Map()
     this.inner = new Map() // the links of things that are part of one between two files
@@ -68,12 +69,13 @@ export class Atlas {
   }
 
   build() {
-    const { after, before, tests } = this
+    const { after, before, tests, like } = this
     const files = new Map()
     for (const [state, side] of [[before, 'before'], [after, 'after']]) {
       for (const [path, file] of state?.files ?? []) {
         if ((file.test && !tests) || this.hides(path)) continue
         const here = side === 'before' ? this.nowAt(path) : path
+        if (like && !like.files.has(here)) continue
         const one = files.get(here) ?? files.set(here, {}).get(here)
         one[side] = { path, blob: file.blob, lines: state.facts.get(path).lines, said: state.facts.get(path) }
       }
@@ -81,21 +83,9 @@ export class Atlas {
     this.files = files
 
     // Folders first as they are, then those that hold nothing but one other folder are joined with it.
-    const folders = new Map([['', { folders: new Set(), files: [] }]])
-    for (const path of files.keys()) {
-      let inside = dirOf(path)
-      const known = folders.has(inside)
-      if (!known) folders.set(inside, { folders: new Set(), files: [] })
-      folders.get(inside).files.push(path)
-      while (inside) {
-        const over = dirOf(inside)
-        const had = folders.has(over)
-        if (!had) folders.set(over, { folders: new Set(), files: [] })
-        folders.get(over).folders.add(inside)
-        if (had && folders.get(over).folders.size > 1 && known) break
-        inside = over
-      }
-    }
+    const folders = (this.tree = like?.tree ?? treeOf(files.keys()))
+    const own = like && treeOf(files.keys())
+    const [hasFolder, hasFile] = like ? [(path) => own.has(path), (path) => files.has(path)] : [() => true, () => true]
     const deepest = (path) => {
       const through = []
       let at = path
@@ -121,8 +111,8 @@ export class Atlas {
       for (const one of source) this.joined.set(one, id)
       if (over !== null) Object.assign(part, { through, source })
       const holders = [at, ...source].map((one) => folders.get(one))
-      const inner = holders.flatMap((one) => [...one.folders]).filter((one) => !source.includes(one))
-      part.parts = [...inner.sort(byName).map((one) => walk(one, id)), ...holders.flatMap((one) => one.files).sort(byName).map((one) => this.add({ id: one, kind: 'file', over: id, path: one }).id)]
+      const inner = holders.flatMap((one) => [...one.folders]).filter((one) => !source.includes(one) && hasFolder(one))
+      part.parts = [...inner.sort(byName).map((one) => walk(one, id)), ...holders.flatMap((one) => one.files).filter(hasFile).sort(byName).map((one) => this.add({ id: one, kind: 'file', over: id, path: one }).id)]
       for (const child of part.parts) this.sum(part, this.parts.get(child))
       this.close(part)
       return id
@@ -428,6 +418,26 @@ export class Atlas {
         .sort((a, b) => b.at.length - a.at.length || (a.title < b.title ? -1 : 1))
     })
   }
+}
+
+// treeOf are the folders that some files are in, each with what is right in it: Map(path -> {folders, files}).
+function treeOf(paths) {
+  const folders = new Map([['', { folders: new Set(), files: [] }]])
+  for (const path of paths) {
+    let inside = dirOf(path)
+    const known = folders.has(inside)
+    if (!known) folders.set(inside, { folders: new Set(), files: [] })
+    folders.get(inside).files.push(path)
+    while (inside) {
+      const over = dirOf(inside)
+      const had = folders.has(over)
+      if (!had) folders.set(over, { folders: new Set(), files: [] })
+      folders.get(over).folders.add(inside)
+      if (had && folders.get(over).folders.size > 1 && known) break
+      inside = over
+    }
+  }
+  return folders
 }
 
 // summed says of some links together what one says of itself.

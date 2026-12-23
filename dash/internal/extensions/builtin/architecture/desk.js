@@ -4,6 +4,7 @@ import { Atlas } from './map/atlas.js'
 import { Book } from './map/book.js'
 import { changesOf, headline, wordsOf } from './map/compare.js'
 import { tiesBoth } from './map/ties.js'
+import { movesOf, Past } from './map/past.js'
 import { joinsOf, nowIn } from './map/things.js'
 import { turnsOf } from './map/together.js'
 import { Deep } from './read/deep.js'
@@ -19,6 +20,7 @@ const HEADLINES = 240 // kept in the store
 const HEADLINE = 1 // the form of them: what an older version kept is told anew
 const STEPS = 200 // of a run's branch, in which one of its tasks is looked for
 const COMMITS = 500 // of which it is counted what changes together
+const LONG_AGO = 1_800_000 // letters kept of what files said at earlier commits (map/past.js)
 
 // The branch others start from, by the name most projects give it.
 const TRUNKS = ['dev', 'develop', 'main', 'master', 'trunk']
@@ -123,10 +125,27 @@ export class Desk {
     const start = await this.resolve(from)
     const one = direct || start.now ? start.commit : ((await this.git.base(start.commit, two.commit)) ?? start.commit)
     const [before, after, changed] = [await this.state(one, { signal, work }), await this.state(two.commit, { now: two.now, work, signal }), await this.git.changed(one, two.now ? null : two.commit)]
-    const sizes = new Map(changed.map(({ path, more, less }) => [path, [more, less]]))
-    const moved = new Map(changed.filter((file) => file.state === 'moved').map((file) => [file.from, file.path]))
+    const { moved, sizes } = movesOf(changed)
     if (two.now) for (const { path, from: old } of this.last.files) if (old) moved.set(old, path)
     return { one, two: two.commit, now: two.now, before, after, moved, sizes }
+  }
+
+  // past is the project's life up to a commit, its stops chosen and not yet read (map/past.js). The same life is the
+  // same object: what was read of it stays.
+  async past(commit) {
+    const aka = JSON.stringify(this.book.data.aliases)
+    if (this.life?.commit !== commit || this.life.aka !== aka) {
+      this.keepsPast ??= new Keep(this.keep.store, { name: 'past', most: LONG_AGO, under: this.keep })
+      this.keepsPast.store = this.keep.store
+      const past = new Past({ git: this.git, keep: this.keepsPast, commit, aliases: this.book.data.aliases })
+      const life = (this.life = { commit, aka })
+      life.past = Promise.all([this.refs(), this.state(commit)]).then(async ([refs, { files }]) => {
+        await past.plan({ refs, size: files.size })
+        return past
+      })
+      life.past.catch(() => this.life === life && (this.life = null))
+    }
+    return this.life.past
   }
 
   // atlas makes the parts and links of a state, or of two.

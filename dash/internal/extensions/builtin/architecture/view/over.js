@@ -41,7 +41,7 @@ export function strip(studio, { flows, theirs }) {
       <button type="button" class="fd-key" data-size="small" ?disabled=${!record.steps.length} @click=${() => studio.attempt(() => flows.done())}>Done</button></div>`
   }
   const said = [tale(studio, flows), theirs.line()]
-  if (!compare) return said
+  if (!compare || studio.film.on) return said
   return html`<div class="strip compare" role="group" aria-label="The comparison">
     <fd-segmented label="Which version to show" .options=${[{ value: 'before', title: 'Before' }, { value: 'both', title: 'Both' }, { value: 'after', title: 'After' }]} .value=${live(compare.show)} @change=${({ detail }) => { compare.show = detail.value; studio.draw() }}></fd-segmented>
     <button type="button" class="fd-tool" aria-pressed=${compare.only} aria-label=${command('only').title} data-tip=${command('only').title} data-keys="O" @click=${() => command('only').run(studio)}><fd-icon name="funnel" size="14"></fd-icon></button>
@@ -57,7 +57,8 @@ export function legend(studio, look) {
   const chip = (colour, title, shape = '') => html`<li><i data-shape=${shape || nothing} style=${`--c: ${colour}`}></i>${title}</li>`
   const rows = []
   const { colours } = studio.map
-  if (compare) rows.push(chip(colours.newLine, 'new'), chip(colours.goneLine, 'gone'), chip(colours.amber, 'changed inside', 'dot'))
+  if (studio.film.shown) rows.push(chip(colours.newLine, 'new'), chip(colours.goneLine, 'gone'))
+  else if (compare) rows.push(chip(colours.newLine, 'new'), chip(colours.goneLine, 'gone'), chip(colours.amber, 'changed inside', 'dot'))
   if (look.lit && look.lit.dims && (look.lit.uses.size || look.lit.used.size) && studio.picked.length === 1) rows.push(chip(colours.uses, 'what it uses', 'line'), chip(colours.used, 'what uses it', 'line'))
   const paler = (colour, share) => `color-mix(in srgb, ${colour} ${share * 100}%, var(--fd-module))`
   if (look.lens) for (const one of look.lens.legend) rows.push(one.ramp ? html`<li>${one.ramp.map((share) => html`<i style=${`--c: ${paler(one.colour, share)}`}></i>`)}${one.title}</li>` : one.colour ? chip(one.share ? paler(one.colour, one.share) : one.colour, one.title ?? LANGUAGES[one.language]?.title ?? one.language) : html`<li>${one.title}</li>`)
@@ -65,7 +66,7 @@ export function legend(studio, look) {
     const found = new Set(look.marks.values())
     for (const [level, colour, title] of [['high', colours.red, 'mend first'], ['mid', colours.amber, 'worth a look'], ['low', colours.muted, 'good to know']]) if (found.has(level)) rows.push(chip(colour, title, 'dot'))
   }
-  const tall = studio.view.solid && (studio.radius ? 'the higher, the nearer to it' : compare ? 'the higher, the more changed' : HEIGHTS.find((one) => one.value === studio.view.height)?.legend)
+  const tall = studio.view.solid && (studio.radius ? 'the higher, the nearer to it' : studio.film.shown ? 'the higher, the more lines' : compare ? 'the higher, the more changed' : HEIGHTS.find((one) => one.value === studio.view.height)?.legend)
   if (tall) rows.push(chip(colours.muted, tall, 'tall'))
   return rows.length ? html`<ul>${rows}</ul>` : nothing
 }
@@ -87,6 +88,7 @@ export function tools(studio) {
     <i class="split"></i>
     <button type="button" class="fd-tool threed" aria-label=${command('solid').title} data-tip=${view.solid ? 'Lay the map flat' : 'See it in 3D'} data-keys="D" aria-pressed=${view.solid} @click=${() => command('solid').run(studio)}>3D</button>
     ${view.solid ? html`<button type="button" class="fd-tool" aria-haspopup="menu" aria-label="How the map stands" data-tip="How the map stands" @click=${(event) => studio.forge.menu(event.currentTarget, stands(studio))}><fd-icon name="sliders-horizontal" size="16"></fd-icon></button>${tool('spin')}` : nothing}
+    ${studio.home ? nothing : html`<i class="split"></i>${tool('grew')}`}
     <i class="split"></i>
     ${tool('zoom-out')}${tool('whole')}${tool('zoom-in')}
     <i class="split"></i>
@@ -98,7 +100,7 @@ export function tools(studio) {
 function stands(studio) {
   const { view, compare, scene } = studio
   return [
-    ...(compare ? [{ title: 'In a comparison the height says how much changed', disabled: true }] : HEIGHTS.map((one) => ({ title: one.title, checked: one.value === view.height, run: () => studio.set({ height: one.value }) }))),
+    ...(studio.film.shown ? [{ title: 'The height says how large each part was', disabled: true }] : compare ? [{ title: 'In a comparison the height says how much changed', disabled: true }] : HEIGHTS.map((one) => ({ title: one.title, checked: one.value === view.height, run: () => studio.set({ height: one.value }) }))),
     null,
     { title: 'Each layer on a floor of its own', checked: view.floors && scene.layers, disabled: !scene.layers, run: () => studio.set({ floors: !view.floors }) },
     { title: 'Look from where one did at first', icon: 'rotate-ccw', keys: '0', run: () => studio.whole() },

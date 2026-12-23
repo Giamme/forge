@@ -9,6 +9,9 @@ const MOST_IDS = 900
 // How many paths one call takes: an action has a field for each, p1 and on.
 const FOLDERS = 15
 const FILES = 12
+// How many commits of a branch one call lists, and how many are looked at in all.
+const PAGE = 9999
+const LONGEST = 200_000
 
 export class GitError extends Error {
   constructor(message, kind = 'git') {
@@ -241,6 +244,18 @@ export class Git {
           .map(([, was, blob, state, path]) => ({ path: unquote(path), state: state === 'A' ? 'new' : state === 'D' ? 'gone' : 'changed', blob, was }))
         return { commit: id, parent: parent.split(' ')[0] || null, time: Number(time) || 0, who, about, files }
       })
+  }
+
+  // commits is the same line from the first to the last, each only with its time: [{commit, time}].
+  async commits(commit) {
+    const all = []
+    for (let more = true; more; ) {
+      const out = await this.ask('line', { commit, skip: String(all.length), count: String(PAGE) })
+      const page = out.split('\n').filter(Boolean)
+      all.push(...page.map((one) => ({ commit: one.slice(0, one.indexOf(' ')), time: Number(one.slice(one.indexOf(' ') + 1)) || 0 })))
+      more = page.length === PAGE && all.length < LONGEST
+    }
+    return all.reverse()
   }
 
   // together tells what the last commits changed, file by file, merges left out: [{commit, time, who, files: [[path, lines]]}].

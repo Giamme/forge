@@ -14,6 +14,7 @@ import { Changes } from './view/changes.js'
 import { Code } from './view/code.js'
 import { chord, command, COMMANDS, press } from './view/commands.js'
 import { Findings } from './view/findings.js'
+import { nameOf } from './view/film.js'
 import { Flows } from './view/flows.js'
 import { Forms } from './view/forms.js'
 import { goalOf } from './view/goal.js'
@@ -222,6 +223,8 @@ function paint(what) {
     inspector.draw()
     render(tools(studio), $('float'))
     render(legend(studio, studio.look()), $('legend'))
+    $('film').hidden = !studio.film.on
+    render(studio.film.strip(), $('film'))
     code.draw()
     speak()
     $('map').setAttribute('aria-label', compare ? `The map: ${compare.title}. ${compare.headline}` : `The map of ${studio.project.name}: ${atlas.root.parts.length} parts`)
@@ -252,9 +255,9 @@ function share() {
 function room({ smooth = false, fit = true } = {}) {
   const over = (key) => (key.over && key.open ? key.pane.offsetWidth : 0)
   // What is said there for a moment moves nothing.
-  const low = $('code').offsetHeight
+  const low = $('code').offsetHeight + $('film').offsetHeight
   const said = $('legend').offsetHeight ? $('map').getBoundingClientRect().bottom - $('legend').getBoundingClientRect().top : 0
-  const top = studio.openStep ? 124 : studio.work || studio.record || studio.compare ? 88 : 42
+  const top = studio.openStep ? 124 : studio.work || studio.record || (studio.compare && !studio.film.on) ? 88 : 42
   map.free = { top, bottom: Math.max(58 + low, said && said + 8), left: over(sides[0]), right: over(sides[1]), foot: Math.max(low, said) + 4 }
   if (fit) map.fits({ smooth })
 }
@@ -264,7 +267,7 @@ function lies() {
   return [...$('strip').children, $('legend'), $('small')].map((el) => el.getBoundingClientRect()).filter(({ width, height }) => width && height).map(({ x, y, width, height }) => ({ x: x - box.x, y: y - box.y, width, height }))
 }
 const watch = new ResizeObserver(() => room())
-for (const id of ['left', 'right', 'code', 'strip', 'legend']) watch.observe($(id))
+for (const id of ['left', 'right', 'code', 'film', 'strip', 'legend']) watch.observe($(id))
 
 // moved follows the view as it moves: where one is, and what may be read now that one is there.
 function moved() {
@@ -297,16 +300,19 @@ function speak() {
 }
 
 function head() {
-  const { compare, readOnly } = studio
+  const { readOnly, film } = studio
+  const compare = film.on ? null : studio.compare
   const now = studio.ref === 'now'
   const label = now ? 'As it is now' : nameOfEnd(studio.ref, studio.ref)
   const branch = now ? (studio.desk.last?.branch ?? '') : ''
   const [from, to] = compare ? (compare.called ?? [nameOfEnd(compare.from, compare.one), compare.now ? 'now' : nameOfEnd(compare.to, compare.two)]) : []
-  const { changes, findings } = { changes: compare?.changes?.filter((one) => one.weight >= 40).length ?? 0, findings: compare ? 0 : studio.findings.filter((one) => one.level === 'high').length }
+  const { changes, findings } = { changes: compare?.changes?.filter((one) => one.weight >= 40).length ?? 0, findings: compare || film.on ? 0 : studio.findings.filter((one) => one.level === 'high').length }
   const count = { changes, health: findings }
   return html`<div class="fd-pane-head">
       <button type="button" class="switch" aria-haspopup="menu" title=${compare ? `${from} → ${to}` : nothing} @click=${(event) => versions(event.currentTarget)}>${compare
         ? html`<fd-icon name="git-compare" size="14"></fd-icon><b>${from}</b><fd-icon name="arrow-right" size="12"></fd-icon><span class="unseen"> to </span><b data-long>${to}</b>`
+        : film.on
+        ? html`<fd-icon name="history" size="14"></fd-icon><b data-long>${film.shown ? nameOf(film.stop) : 'How it grew'}</b>`
         : html`<fd-icon name=${now ? 'map' : 'git-branch'} size="14"></fd-icon><b ?data-long=${!now}>${label}</b>${branch ? html`<small>${branch}</small>` : nothing}`}<span class="unseen">, choose another version</span><fd-icon name="chevrons-up-down" size="13"></fd-icon></button>
       ${readOnly ? html`<fd-badge>look only</fd-badge>` : nothing}
     </div>
@@ -322,8 +328,9 @@ async function versions(at) {
     const tags = rows('tag', 'tag', 40)
     const remote = rows('remote', 'cloud', 60)
     await forge.menu(at, [
-      ...(studio.canLeave ? [{ title: studio.home ? 'What the run does' : 'Leave the comparison', icon: studio.home ? 'rocket' : 'x', run: () => studio.leaveCompare() }, null] : []),
-      { title: 'As it is now, with what is not committed', icon: 'map', checked: studio.ref === 'now', run: look('now') },
+      ...(studio.canLeave && !studio.film.on ? [{ title: studio.home ? 'What the run does' : 'Leave the comparison', icon: studio.home ? 'rocket' : 'x', run: () => studio.leaveCompare() }, null] : []),
+      { title: 'As it is now, with what is not committed', icon: 'map', checked: studio.ref === 'now' && !studio.film.on, run: look('now') },
+      ...(studio.home ? [] : [{ title: 'How it grew', icon: 'history', checked: studio.film.on, run: () => studio.attempt(() => studio.film.open()) }]),
       null,
       ...rows('branch', 'git-branch', 18),
       null,
@@ -421,7 +428,7 @@ function actions() {
 
 const tell = soon(() => {
   const { compare, atlas } = studio
-  if (!scoped) once('title', { title: compare ? compare.title.slice(0, 80) : null }, forge.panel.set)
+  if (!scoped) once('title', { title: studio.film.on ? 'How it grew' : compare ? compare.title.slice(0, 80) : null }, forge.panel.set)
   once('actions', { actions: actions() }, forge.panel.actions)
   const can = atlas ? COMMANDS.filter((one) => one.icon && one.when(studio)).slice(0, 40) : []
   once('commands', { commands: can.map(({ id, title }) => ({ id, title })) }, forge.commands.set)
@@ -433,21 +440,23 @@ const tell = soon(() => {
 // What the person has before them is kept for the AI's tools too, which may be asked from a terminal: the page they look
 // at says it.
 const pickedSoon = soon(() => {
-  const { project, compare, picked, road, change, finding, step, view, ref } = studio
+  const { project, compare, picked, road, change, finding, step, view, ref, film } = studio
   if (!project || !studio.atlas || !visible) return
-  const two = compare && { title: compare.title, from: compare.from, to: compare.to, ...(compare.direct && { direct: true }), ...(compare.run && { run: compare.run }), ...(compare.task && { task: compare.task }) }
-  once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: { ref, at: map.here, tab: view.tab, compare: two, parts: picked.slice(0, 20), road: road && [road.from, road.to], change, finding, ...(step && { flow: step.flow, step: step.step }) } }, forge.store.set)
+  const two = compare && !film.first && { title: compare.title, from: compare.from, to: compare.to, ...(compare.direct && { direct: true }), ...(compare.run && { run: compare.run }), ...(compare.task && { task: compare.task }) }
+  once(`picked ${project.id}`, { key: 'picked', scope: 'project', value: { ref: film.stop?.commit ?? ref, at: map.here, tab: view.tab, compare: two || null, parts: picked.slice(0, 20), road: road && [road.from, road.to], change, finding, ...(step && { flow: step.flow, step: step.step }) } }, forge.store.set)
 }, 300)
 
 // about is what the person has before them, for the Architect to read with their next message.
 function about() {
-  const { atlas, compare, picked, project } = studio
+  const { atlas, compare, picked, project, film } = studio
   if (!atlas) return []
   const list = (some) => some.slice(0, 12).map((one) => one.part).join(', ')
   const items = [
-    compare
-      ? { id: 'compare', title: compare.title, icon: 'git-compare', text: `The Architecture page compares two versions of ${project.name}: from ${compare.from} (${compare.one}) to ${compare.now ? 'now, with what is not committed' : `${compare.to} (${compare.two})`}. ${compare.headline}. Its note is kept under the key ${noteKey(compare)}.` }
-      : { id: 'map', title: project.name, icon: 'waypoints', text: `The Architecture page shows the map of ${project.name}, ${studio.ref === 'now' ? 'as it is on the disk' : `at ${studio.ref}`}.` },
+    film.shown
+      ? { id: 'past', title: compare.title, icon: 'history', text: `The Architecture page shows how ${project.name} grew, at one of ${film.past.stops.length} stops: ${film.first ? `its first code, at ${compare.to}` : `as it was at ${compare.to}, with what changed since the stop before, ${compare.from}. ${compare.headline}`}.` }
+      : compare
+        ? { id: 'compare', title: compare.title, icon: 'git-compare', text: `The Architecture page compares two versions of ${project.name}: from ${compare.from} (${compare.one}) to ${compare.now ? 'now, with what is not committed' : `${compare.to} (${compare.two})`}. ${compare.headline}. Its note is kept under the key ${noteKey(compare)}.` }
+        : { id: 'map', title: project.name, icon: 'waypoints', text: `The Architecture page shows the map of ${project.name}, ${studio.ref === 'now' ? 'as it is on the disk' : `at ${studio.ref}`}.` },
   ]
   for (const id of picked.filter((one) => one !== '').slice(0, 5)) {
     const part = atlas.get(id)

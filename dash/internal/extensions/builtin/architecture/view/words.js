@@ -1,7 +1,7 @@
 // words.js: the small pieces the panes are written with: a sentence with its parts, the lines that prove it, numbers
 // and times.
 import { html, nothing } from '../~kit/html.js'
-import { labelOf, titleOf } from '../map/names.js'
+import { labelOf, many, titleOf } from '../map/names.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
 
@@ -17,6 +17,18 @@ export const address = (text) => text.replace(/^ANY /, '').replace(/\$\{[^{}]*\}
 // within names who wrote something, as one says it within a sentence.
 export const within = (by) => (!by || by === 'Architect' ? 'the Architect' : by.replace(/^An? /, (one) => one.toLowerCase()))
 
+// day is the day of a time in seconds.
+export const day = (time) => new Date(time * 1000).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
+
+// lasting is how long a stretch of time is, in one word that fits: days, weeks, months or years.
+export function lasting(seconds) {
+  const days = Math.max(1, Math.round(seconds / 86400))
+  if (days < 14) return many(days, 'day')
+  if (days < 60) return many(Math.round(days / 7), 'week')
+  if (days < 365 * 2) return many(Math.round(days / 30.44), 'month')
+  return many(Math.round(days / 365.25), 'year')
+}
+
 // ago says when something was, from a time in seconds.
 export function ago(time, now = Date.now()) {
   const minutes = Math.round((now / 1000 - time) / 60)
@@ -26,7 +38,7 @@ export function ago(time, now = Date.now()) {
   if (hours < 24) return `${hours} h ago`
   const days = Math.round(hours / 24)
   if (days < 45) return days === 1 ? 'yesterday' : `${days} days ago`
-  return new Date(time * 1000).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
+  return day(time)
 }
 
 // sentence writes what the comparison and the findings say: words, with the parts and names in them set off. Pressing

@@ -36,6 +36,18 @@ const VALUES = {
 const NEAR = [1, 0.72, 0.5, 0.34, 0.22]
 export const heightsOfFelt = (felt) => ({ name: 'felt', of: (id) => (felt.far.has(id) ? NEAR[Math.min(felt.far.get(id), NEAR.length - 1)] : 0) })
 
+// heightsOfPast has each part stand as high as it was large at a stop of its life, against the largest there ever was
+// beside it. atlas holds all that was there at some time, and lines tells how large a part was at each stop.
+export const heightsOfPast = (atlas, at, lines) => ({
+  name: 'past',
+  of(id) {
+    const { over } = atlas.get(id)
+    if (over === null) return 0
+    const most = atlas.once(`most ever ${over}`, () => Math.max(0, ...atlas.get(over).parts.flatMap((one) => lines(one))))
+    return most ? Math.sqrt((lines(id)[at] ?? 0) / most) : 0
+  },
+})
+
 // heightsOf answers {name, of(id) -> 0 to 1}.
 export function heightsOf(atlas, name, { history = null } = {}) {
   const value = VALUES[name]

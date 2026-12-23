@@ -62,12 +62,13 @@ export class Parts {
   }
 
   rows() {
-    const { atlas, compare, history } = this.studio
+    const { atlas, history, film } = this.studio
+    const compare = film.on ? null : this.studio.compare
     const out = []
     const add = (id, depth) => {
       const part = atlas.get(id)
       const open = part.parts.length ? this.opened.has(id) : part.kind === 'file' ? false : undefined
-      out.push({ id, depth, title: labelOf(atlas, id), icon: pictureOf(atlas, id), note: noteOf(part, { compare, history }), tone: compare ? part.was || 'same' : undefined, open })
+      out.push({ id, depth, title: labelOf(atlas, id), icon: pictureOf(atlas, id), note: noteOf(part, { compare, history }), tone: compare ? part.was || 'same' : film.on && /new|gone/.test(part.was) ? part.was : undefined, open })
       if (open) part.parts.forEach((child) => add(child, depth + 1))
     }
     atlas.root.parts.forEach((id) => add(id, 0))

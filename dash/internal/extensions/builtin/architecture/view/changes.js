@@ -9,6 +9,7 @@ import { baseOf } from '../read/resolve.js'
 import { toExplain } from './goal.js'
 import { iconOfChange } from './icons.js'
 import { pullOf, toNewPull, toPull } from './meet.js'
+import { story } from './story.js'
 import { ago, evidence, mendKey, partKey, plural, sentence, sizes, talkKey, within } from './words.js'
 
 const MOST = { runs: 12, branches: 10, commits: 14, steps: 30 }
@@ -38,6 +39,7 @@ export class Changes {
   draw() {
     const { studio } = this
     if (!studio.desk) return render(nothing, this.el)
+    if (studio.film.on) return render(story(studio, (one) => this.change(one)), this.el)
     if (studio.compare) return render([this.away(), this.open()], this.el)
     if (!this.list && !this.asked) this.read()
     render([this.away(), this.choice()], this.el)
@@ -167,7 +169,10 @@ export class Changes {
     return html`<div class="fd-scroll list">
       <div class="lead">
         <p>Pick what to compare. The map shows what it does to the architecture.</p>
-        <button type="button" class="fd-key" data-size="small" @click=${(event) => studio.ask('two', event.currentTarget)}><fd-icon name="git-compare" size="14"></fd-icon>Two versions</button>
+        <div class="keys">
+          <button type="button" class="fd-key" data-size="small" @click=${(event) => studio.ask('two', event.currentTarget)}><fd-icon name="git-compare" size="14"></fd-icon>Two versions</button>
+          ${studio.home ? nothing : html`<button type="button" class="fd-key" data-size="small" @click=${() => studio.attempt(() => studio.film.open())}><fd-icon name="history" size="14"></fd-icon>See how it grew</button>`}
+        </div>
       </div>
       ${list
         ? list.length

@@ -58,11 +58,12 @@ export class Small {
     if (canvas.width !== Math.round(w * scale)) Object.assign(canvas, { width: Math.round(w * scale), height: Math.round(h * scale) })
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, w, h)
-    const changes = !!studio.compare
+    const { film } = studio
+    const changes = !!studio.compare && !film.shown
     for (const id of scene.atlas.root.parts) {
       const part = scene.atlas.get(id)
       const box = scene.at(id)
-      ctx.fillStyle = changes && part.was ? { new: colours.addInk, gone: colours.delInk, changed: colours.amber }[part.was] : colours.rule2
+      ctx.fillStyle = (changes || film.shown) && part.was ? { new: colours.addInk, gone: colours.delInk, changed: changes ? colours.amber : colours.rule2 }[part.was] : colours.rule2
       ctx.globalAlpha = !changes ? 1 : !part.was ? 0.5 : part.was === 'changed' ? 0.55 : 0.9
       ctx.beginPath()
       ctx.roundRect(x + box.x * unit, y + box.y * unit, Math.max(2, box.width * unit), Math.max(1.5, box.height * unit), 1.5)

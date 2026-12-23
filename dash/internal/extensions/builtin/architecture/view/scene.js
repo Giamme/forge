@@ -33,8 +33,10 @@ const INSIDE = (1 - FREE.side * 2) / (HIGH * (1 - FREE.top - FREE.bottom))
 export class Scene {
   // layers: stand the parts in their layers, one under the other. shape: how much wider than high the view is that
   // shows the whole. card: what gives a part's card its size, where how large the part is does not count. apart: how far
-  // the layers lie under each other where the map stands up; 0 is all on one floor.
-  constructor(atlas, { layers = false, shape = 1.2, card = null, apart = 1 } = {}) {
+  // the layers lie under each other where the map stands up; 0 is all on one floor. like: a scene that holds all of these
+  // parts and more: each stands where it has it (map/past.js).
+  constructor(atlas, { layers = false, shape = 1.2, card = null, apart = 1, like = null } = {}) {
+    this.like = like
     this.layers = layers && !!atlas.book?.layers.length
     this.shape = shape
     this.card = card
@@ -72,7 +74,14 @@ export class Scene {
   inside(id) {
     const known = this.insides.get(id)
     if (known) return known
-    const { atlas } = this
+    const { atlas, like } = this
+    if (like) {
+      const own = new Map(atlas.inside(id).roads.map((road) => [road.id, road]))
+      const all = like.inside(id)
+      const map = { ...all, flat: null, own, roads: new Map([...all.roads].filter(([road]) => own.has(road))) }
+      this.insides.set(id, map)
+      return map
+    }
     const part = atlas.get(id)
     const all = part.lines || 1
     const banded = this.layers && id === ''

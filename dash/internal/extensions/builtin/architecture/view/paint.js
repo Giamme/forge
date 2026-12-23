@@ -71,7 +71,7 @@ export class Painter {
   }
   shade() {}
   opens(part, at, unit) {
-    return opens(part, at, unit)
+    return opens(part, at, unit, this.look.near ?? 1)
   }
   // ground is what lies under the parts of an open folder.
   ground() {}
@@ -137,6 +137,7 @@ export class Painter {
     const old = look.morph && look.morph.from.atlas.get(id)?.parts.length ? look.morph : null
     const t = old ? old.t : 1
     if (scene.layers && id === '') this.bands(map, x, y, unit)
+    this.plots(id, map, x, y, unit, alpha)
     if (alpha > 0.04 && unit > 0.02) {
       ctx.save()
       ctx.globalAlpha = alpha * this.dimmed * (old ? smooth(0.35, 1, t) : 1)
@@ -151,6 +152,32 @@ export class Painter {
     }
     this.shade(id, map, x, y, unit, { alpha, frame, state })
     for (const child of this.order(id, map)) this.place(id, child, map, x, y, unit, alpha, state)
+  }
+  // plots are where those will stand that are not there yet, or stood that are gone (map/past.js).
+  plots(id, map, x, y, unit, alpha) {
+    const { ctx, colours, atlas, scene } = this
+    if (!scene.like || unit < 0.05) return
+    ctx.save()
+    ctx.globalAlpha = alpha * 0.8
+    for (const child of scene.like.atlas.get(id).parts) {
+      if (atlas.get(child)) continue
+      const box = map.boxes.get(child)
+      const at = { x: x + box.x * unit, y: y + box.y * unit, width: box.width * unit, height: box.height * unit }
+      if (at.width < 5 || !this.seen(at.x, at.y, at.width, at.height)) continue
+      ctx.beginPath()
+      ctx.roundRect(at.x, at.y, at.width, at.height, Math.min(12, Math.max(2, 10 * unit)))
+      this.edge(colours.rule, 1)
+    }
+    ctx.restore()
+  }
+  // edge draws the line of a shape.
+  edge(colour, width = 1, dash = null) {
+    const { ctx } = this
+    ctx.lineWidth = width
+    ctx.strokeStyle = colour
+    if (dash) ctx.setLineDash(dash)
+    ctx.stroke()
+    ctx.setLineDash([])
   }
   // place draws one of them where it stands, or on its way there from where it stood before.
   place(id, child, map, x, y, unit, alpha, state) {
@@ -232,6 +259,7 @@ export class Painter {
       const alpha = way === null ? 0.16 : news ? 1 : way ? 0.9 : 0.3
       return { colour, alpha, dash: road.was === 'gone' ? [5, 4] : dash, wide: news ? 1.5 : 1, over: !!news || !!way }
     }
+    if (look.mode === 'past' && way !== null && (road.was === 'new' || road.was === 'gone')) return { colour: road.was === 'new' ? colours.newLine : colours.goneLine, alpha: 1, dash: road.was === 'gone' ? [5, 4] : dash, wide: 1.5, over: true }
     if (this.isAtFault(road, look.bad)) return { colour: colours.red, alpha: way === null ? 0.3 : 1, dash, wide: 1.4, over: true }
     if (way) return { colour: colours[way], alpha: 1, dash, wide: 1.35, over: true }
     // One that leads back up is part of a circle, or against the order of things. Layers have an order of their own.
@@ -348,7 +376,7 @@ export class Painter {
     const drawn = new Set()
     for (const street of streets) {
       const way = this.way(street, state)
-      const news = look.mode === 'changes' && (street.was === 'new' || street.was === 'gone') ? street.was : null
+      const news = (look.mode === 'changes' || look.mode === 'past') && (street.was === 'new' || street.was === 'gone') ? street.was : null
       if (news && ((news === 'new' && look.show === 'before') || (news === 'gone' && look.show === 'after'))) continue
       const fault = !news && way !== null && this.isAtFault(street, look.bad)
       if (!way && !news && (way === null || look.only)) continue
@@ -390,7 +418,8 @@ export class Painter {
     const part = atlas.get(id)
     const { lit } = look
     const changes = look.mode === 'changes'
-    const was = changes ? part.was : ''
+    // Of what was one sees what came and went; what is in between grew, and says so by its size.
+    const was = changes || (look.mode === 'past' && part.was !== 'changed') ? part.was : ''
     if (changes && ((was === 'new' && look.show === 'before') || (was === 'gone' && look.show === 'after'))) return
     // dim is how much it steps back; what is in it does the same then, or shows in full.
     let [dim, next] = [1, state]
@@ -408,7 +437,8 @@ export class Painter {
     const round = Math.min(12, Math.max(2, (folder ? 10 : 7) * Math.min(1.2, unit * 1.1), at.width > 600 ? 12 : 0))
     const [tint, share] = look.lens?.tint(id) ?? []
     const base = was === 'new' ? mix(colours.add, colours.module, 0.75) : was === 'gone' ? mix(colours.del, colours.module, 0.75) : tint ? mix(tint, colours.module, share) : colours.module
-    const ground = was === 'new' ? mix(colours.add, colours.ground, 0.5) : was === 'gone' ? mix(colours.del, colours.ground, 0.5) : colours.ground
+    // As a project grows the ground of a new folder is the stage of what comes next.
+    const ground = look.mode === 'past' ? colours.ground : was === 'new' ? mix(colours.add, colours.ground, 0.5) : was === 'gone' ? mix(colours.del, colours.ground, 0.5) : colours.ground
     const card = {
       id,
       part,
@@ -517,7 +547,14 @@ export class Painter {
     if (foot) {
       ctx.font = font(colours, roomy ? 11 : 10)
       ctx.fillStyle = this.faint
-      ctx.fillText(cut(ctx, facts, at.width - pad * 2), at.x + pad, at.y + at.height - pad - (roomy ? 2 : 1))
+      const [y, words] = [at.y + at.height - pad - (roomy ? 2 : 1), cut(ctx, facts, at.width - pad * 2)]
+      ctx.fillText(words, at.x + pad, y)
+      const grown = grownBy(part, this.look.mode)
+      const x = at.x + pad + widthOf(ctx, words) + 8
+      if (grown && x + widthOf(ctx, grown) < at.x + at.width - pad) {
+        ctx.fillStyle = part.more > part.less ? colours.addInk : colours.delInk
+        ctx.fillText(grown, x, y)
+      }
     }
     if (at.width > 60 && at.height > 34) this.bar(part, at.x + pad, at.y + at.height - 2.5, at.width - pad * 2)
   }
@@ -596,7 +633,8 @@ export class Painter {
     if (rows < 1 || !part.parts.length) return
     const { ctx, colours, atlas, look } = this
     const changes = look.mode === 'changes'
-    const first = ({ was }) => (!changes || !was ? 0 : was === 'changed' ? 1 : 2)
+    const past = look.mode === 'past'
+    const first = ({ was }) => (past && was !== 'changed' && was ? 1 : !changes || !was ? 0 : was === 'changed' ? 1 : 2)
     const all = part.parts
       .map((id) => atlas.get(id))
       .filter(({ was }) => !changes || !((was === 'new' && look.show === 'before') || (was === 'gone' && look.show === 'after')))
@@ -632,7 +670,7 @@ export class Painter {
         }
         ;[x, row] = [0, row + 1]
       }
-      const was = changes ? one.was : ''
+      const was = changes || (past && one.was !== 'changed') ? one.was : ''
       const ink = was === 'new' ? colours.addInk : was === 'gone' ? colours.delInk : changes && !was ? colours.muted : colours.ink2
       x += pill(words, left + x, top + row * 24, { ink, edge: was === 'new' ? colours.newLine : was === 'gone' ? colours.goneLine : mix(colours.rule2, colours.module, 0.7) })
     }
@@ -647,7 +685,8 @@ export class Painter {
     const pad = Math.min(12, at.width * 0.07)
     const middle = tall ? at.y + pad + most * 0.6 : at.y + at.height / 2
     // Its lines, or in a comparison how many came and went.
-    const facts = at.width <= 118 ? [] : was ? [part.less && [`−${count(part.less)}`, colours.delInk], part.more && [`+${count(part.more)}`, colours.addInk]].filter(Boolean) : [[count(part.lines), this.faint]]
+    const past = this.look.mode === 'past'
+    const facts = at.width <= 118 ? [] : was && !past ? [part.less && [`−${count(part.less)}`, colours.delInk], part.more && [`+${count(part.more)}`, colours.addInk]].filter(Boolean) : [[count(part.lines), this.faint]]
     ctx.font = font(colours, Math.min(11, most))
     const wide = facts.reduce((sum, [words]) => sum + widthOf(ctx, words) + 5, facts.length ? 3 : 0)
     // Without its ending a name still says which file it is.
@@ -1058,6 +1097,13 @@ export function factsOf(part, mode, short = false) {
     return [fresh && `${count(fresh)} new`, gone && `${count(gone)} gone`, other && `${count(other)} changed`].filter(Boolean).join(' · ')
   }
   return short ? many(part.files, 'file') : `${many(part.files, 'file')} · ${many(part.lines, 'line')}`
+}
+
+// grownBy is by how many lines a part grew since the stop before, where that is worth a word.
+export function grownBy({ kind, was, more, less, lines }, mode) {
+  const by = more - less
+  if (mode !== 'past' || kind !== 'folder' || was !== 'changed' || Math.abs(by) < Math.max(10, lines * 0.02)) return ''
+  return `${by > 0 ? '+' : '−'}${count(Math.abs(by))}`
 }
 
 // filedFacts is the same for a file one looked into, and for a class.

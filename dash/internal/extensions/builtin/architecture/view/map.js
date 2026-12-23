@@ -35,7 +35,9 @@ export class MapView {
     this.last = null // where the pointer was last
     this.fingers = new Set()
     this.free = { top: 0, right: 0, bottom: 0, left: 0, foot: 0 } // how much of each edge something else lies over; foot is that at the left of the lower one
-    this.whole = null // the part that was fitted into the view, until somebody moves it
+    this.whole = null // the part that was fitted into the view, or several, until somebody moves it
+    this.hands = 0 // how often somebody moved the view themselves
+    this.sent = null // what the view was last sent to: the parts it shows whole, else the view itself
     // First what is not the stage's: two fingers on a trackpad move the map, and nobody falls into a file.
     el.addEventListener('wheel', (event) => this.wheel(event), { capture: true, passive: false })
     this.stage = stage(el, document.createElement('div'), { least: 0.02, most: 1e8, wheel: 'zoom', changed: () => this.moved() })
@@ -88,9 +90,10 @@ export class MapView {
 
   // show takes another scene. What is in the middle stays there, or a part that is named (by), and the parts go from
   // their old places to the new.
-  show(scene, { smooth = true, by = null } = {}) {
+  show(scene, { smooth = true, by = null, time = 360 } = {}) {
     const old = this.scene
-    const at = old ? this.anchor(by) : null
+    // Two stops of one life have their parts in the same places.
+    const at = old && !(scene.like && scene.like === old.like) ? this.anchor(by) : null
     this.scene = scene
     this.look = this.on.look?.() ?? {} // what was said of the old one's parts holds no more
     this.morph = null
@@ -100,7 +103,7 @@ export class MapView {
       const morph = (this.morph = { from: old, t: 0 })
       const step = (now) => {
         if (this.morph !== morph) return
-        const t = Math.min(1, Math.max(0, (now - start) / 360))
+        const t = Math.min(1, Math.max(0, (now - start) / time))
         morph.t = 1 - (1 - t) ** 3
         if (t >= 1) this.morph = null
         else requestAnimationFrame(step)
@@ -162,7 +165,7 @@ export class MapView {
   }
   hold({ id, x, y, width, high = 0, whole = null }) {
     const { atlas } = this.scene
-    if (whole !== null && atlas.get(whole)) return this.fit(whole, { smooth: false })
+    if (whole !== null && [].concat(whole).some((one) => atlas.get(one))) return this.fit(whole, { smooth: false })
     // A folder that is gone: the nearest over it that is there.
     let at = id
     while (at !== '' && !atlas.get(at)) at = overOf(at)
@@ -239,8 +242,9 @@ export class MapView {
     const [px, py] = this.middle
     const [x, y] = this.take(px, py)
     this.camera = cameraOf(to)
-    if (!this.scene) return undefined
-    if (this.whole !== null) return this.stage.set(this.viewOf([this.whole]))
+    // On a flight that sees to it where the view stands.
+    if (!this.scene || this.flying) return this.draw()
+    if (this.whole !== null) return this.stage.set(this.viewOf([].concat(this.whole)))
     this.stage.set(this.centred(x, y))
     return undefined
   }
@@ -328,7 +332,7 @@ export class MapView {
     const { atlas } = this.scene
     if (!atlas.opens(id)) return false
     const box = this.scene.at(id)
-    return opens(atlas.get(id), { width: box.width * zoom, height: box.height * zoom }, box.scale * zoom, this.camera.near)
+    return opens(atlas.get(id), { width: box.width * zoom, height: box.height * zoom }, box.scale * zoom, this.camera.near * (this.look.near ?? 1))
   }
 
   // childAt is the part of a folder that lies under a place of the view: of blocks the one in front.
@@ -383,12 +387,13 @@ export class MapView {
 
   // ---- going somewhere
 
-  // fit shows a part so that it fills the view: a folder with what is in it, a file as a card one can read. It stays
-  // so when the view gets another size.
+  // fit shows a part so that it fills the view: a folder with what is in it, a file as a card one can read; or several
+  // together. It stays so when the view gets another size.
   fit(id = '', options) {
-    if (!this.scene?.atlas.standing(id).length) return
-    this.go(this.viewOf([id]), options)
-    this.whole = id
+    const ids = [].concat(id).filter((one) => this.scene?.atlas.standing(one).length)
+    if (!ids.length) return
+    this.go(this.viewOf(ids), options)
+    this.whole = this.sent = id
   }
   fits({ smooth = false } = {}) {
     if (this.whole !== null && !this.flying) this.fit(this.whole, { smooth })
@@ -406,34 +411,48 @@ export class MapView {
   }
   back({ at, whole }, options) {
     this.go(at, options)
-    this.whole = whole !== null && this.scene.atlas.get(whole) ? whole : null
+    this.whole = whole !== null && [].concat(whole).every((one) => this.scene.atlas.get(one)) ? whole : null
   }
   // viewOf is the view that shows these parts together.
   viewOf(ids) {
     return this.scene.view(ids, this.clear, this.camera)
   }
 
-  go(to, { smooth = true } = {}) {
-    this.halt({ hand: true })
-    this.goal = to
+  // go flies to a view, in a time that fits how far it is, or in the one that is given.
+  go(to, { smooth = true, time } = {}) {
+    this.halt()
+    this.whole = null
+    this.goal = this.sent = to
     if (!smooth || still() || document.hidden || !this.size.width) return this.stage.set(to)
-    const way = fly(this.stage.at, to, this.size)
+    let way = fly(this.stage.at, to, this.size)
     if (!(way.long > 1e-4)) return this.stage.set(to)
-    const time = Math.min(900, 240 + way.long * 170)
+    const long = time ?? Math.min(600, 200 + way.long * 130)
     const start = performance.now()
+    const from = this.sighted(this.stage.at)
+    const end = this.sighted(to)
+    let { camera } = this
     const step = (now) => {
-      const t = Math.min(1, Math.max(0, (now - start) / time))
+      const t = Math.min(1, Math.max(0, (now - start) / long))
       const ease = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2
-      // The view may have got another size on the way.
-      this.stage.set(t < 1 ? way.at(ease) : this.whole === null ? to : this.viewOf([this.whole]))
+      // The map may turn on the way, and the view get another size.
+      const last = this.whole !== null ? this.viewOf([].concat(this.whole)) : this.camera === camera ? to : this.centred(...end)
+      if (this.camera !== camera) way = fly(this.centred(...from), last, this.size)
       this.flying = t < 1 ? requestAnimationFrame(step) : 0
+      this.stage.set(t < 1 ? way.at(ease) : last)
     }
     this.flying = requestAnimationFrame(step)
     return undefined
   }
+  // sighted is a view by the place of the sheet that is in its middle: [x, y, zoom]. From another side the same place
+  // is seen by centred.
+  sighted({ x, y, zoom }) {
+    const [px, py] = this.middle
+    return [...this.camera.take((px - x) / zoom, (py - y) / zoom), zoom]
+  }
   // halt stops a flight; hand: somebody moves the view themselves.
   halt({ hand = false } = {}) {
     if (this.flying || hand) this.whole = null
+    if (hand) this.hands++
     cancelAnimationFrame(this.flying)
     this.flying = 0
   }
@@ -582,6 +601,7 @@ export class MapView {
   down(event) {
     this.halt()
     this.fingers.add(event.pointerId)
+    if (this.fingers.size > 1) this.hands++
     this.asks = event.button === 2 ? { x: event.clientX, y: event.clientY } : null
     if ((event.button !== 0 && event.button !== 2) || this.stage.panning) return
     this.el.focus({ preventScroll: true })
@@ -596,6 +616,7 @@ export class MapView {
       if (this.fingers.size > 1) return end(e) // two fingers are the stage's
       if (!moved) {
         moved = true
+        if (!turns) this.hands++
         this.asks = null
         this.whole = null
         this.spin(false)

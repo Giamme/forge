@@ -10,6 +10,7 @@ import { wayBetween } from '../map/ways.js'
 import { baseOf, dirOf } from '../read/resolve.js'
 import { pictureOf } from './pictures.js'
 import { reached, reachKey } from './reached.js'
+import { absent, atStop, overTime } from './story.js'
 import { followKey, insideList, thingPane } from './thing.js'
 import { address, evidence, mendKey, number, partKey, plural, sentence, shares, sizes, talkKey } from './words.js'
 
@@ -32,7 +33,8 @@ export class Inspector {
     const road = studio.openRoad
     // On the way through a flow the function one stands at.
     const step = studio.openStep && studio.atlas.at(studio.openStep.to)
-    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
+    const { shown, lost } = studio.film
+    render(html`<div class="fd-scroll inspect">${road ? this.road(road) : picked.length > 1 ? this.several(picked) : picked.length && picked[0] !== '' ? this.part(picked[0]) : step ? this.part(step) : shown ? (lost ? absent(this, lost[0]) : atStop(this)) : studio.compare ? this.comparison() : this.project()}</div>`, this.el)
     return undefined
   }
 
@@ -84,6 +86,7 @@ export class Inspector {
           ${talkKey(studio, 'Explain it', `Explain \`${id}\` to me: what it does, what it leans on, and what to know before changing it.`)}
         </div>
       </div>
+      ${studio.film.shown ? overTime(this, id) : nothing}
       ${file ? nothing : html`<div class="fd-section"><h3>Layer<span class="fd-spacer"></span>${this.layerPick([id], said.layer, layer)}</h3></div>`}
       ${compare && (part.was || part.changed) ? this.changes(id) : nothing}
       ${inner.length ? this.section('In it', html`<div class="tos">${this.some(`in ${id}`, inner, (row) => row, 14)}</div>`, { count: studio.inside(id).length }) : nothing}

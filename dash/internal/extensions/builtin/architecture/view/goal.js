@@ -12,6 +12,12 @@ const listed = (at) => {
 // toExplain asks for the note of a comparison.
 export const toExplain = ({ title }) => `Explain what ${title} does to the architecture: what is new, what it means for the parts around it, and what to look at before it is merged. Write it down as the note of this comparison.`
 
+// toTell asks for the story of a project, from the stops the page shows it at.
+export function toTell({ past, told }) {
+  const stops = past.stops.map(({ time, name, commit }, i) => `- ${new Date(time * 1000).toISOString().slice(0, 10)}${name ? ` (${name})` : ''}, ${commit.slice(0, 9)}: ${told[i]?.say.map((word) => word.name ?? word).join('') ?? ''}`)
+  return `Tell me how this project grew: the few turns its architecture took, why they were taken as far as the commits say it, and what it carries along from before. These are the stops I see on the map:\n${stops.join('\n')}`
+}
+
 export function goalOf(studio, { text = '', one = null } = {}) {
   const { atlas, picked, road, compare } = studio
   if (one?.kind === 'cut') return `Take out the dependency of \`${one.parts[0]}\` on \`${one.parts[1]}\`, without changing what the program does. Move what they share to where both may use it, or hand it in from outside.${listed(one.at)}`

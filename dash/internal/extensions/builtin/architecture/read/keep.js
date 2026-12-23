@@ -40,20 +40,22 @@ export async function unpack(text) {
 }
 
 export class Keep {
-  constructor(store) {
-    this.store = store
+  // name: what it is kept as. under: another one that is asked first; what it has is not kept twice.
+  constructor(store, { name = 'facts', most = MOST, under = null } = {}) {
+    Object.assign(this, { store, name, most, under })
     this.all = new Map()
     this.touched = new Set()
     this.changed = false
+    this.held = false // while it is, nothing is written
   }
 
   // load brings back what the last visit kept; nothing when there is none, or it can't be read.
   load() {
     return (this.loading ??= (async () => {
       try {
-        const { value } = await this.store.get({ key: 'facts', scope: 'project' })
+        const { value } = await this.store.get({ key: this.name, scope: 'project' })
         if (value?.form !== FORM) return
-        const pieces = await Promise.all(Array.from({ length: value.pieces }, (_, i) => this.store.get({ key: `facts.${i}`, scope: 'project' })))
+        const pieces = await Promise.all(Array.from({ length: value.pieces }, (_, i) => this.store.get({ key: `${this.name}.${i}`, scope: 'project' })))
         const said = await unpack(pieces.map((piece) => piece.value).join(''))
         for (const [name, facts] of Object.entries(said)) if (!this.all.has(name)) this.all.set(name, facts)
       } catch {
@@ -70,6 +72,8 @@ export class Keep {
   }
 
   get(name) {
+    const known = this.under?.get(name)
+    if (known !== undefined) return known
     const facts = this.all.get(name)
     if (facts !== undefined) this.touched.add(name)
     return facts
@@ -82,21 +86,21 @@ export class Keep {
 
   // save writes it all, and when that is too much, only what this visit asked for.
   save() {
-    if (!this.changed) return this.saving
+    if (!this.changed || this.held) return this.saving
     this.changed = false
     this.saving = (this.saving ?? Promise.resolve()).then(async () => {
       try {
         let text = await pack(Object.fromEntries(this.all))
-        if (text.length > MOST) {
+        if (text.length > this.most) {
           for (const name of this.all.keys()) if (!this.touched.has(name)) this.all.delete(name)
           text = await pack(Object.fromEntries(this.all))
         }
-        if (text.length > MOST) return
+        if (text.length > this.most) return
         const pieces = Math.ceil(text.length / PIECE)
-        for (let i = 0; i < pieces; i++) await this.store.set({ key: `facts.${i}`, scope: 'project', value: text.slice(i * PIECE, (i + 1) * PIECE) })
-        await this.store.set({ key: 'facts', scope: 'project', value: { form: FORM, pieces } })
-        const { keys } = await this.store.keys({ scope: 'project', prefix: 'facts.' })
-        for (const name of keys) if (Number(name.slice(6)) >= pieces) await this.store.remove({ key: name, scope: 'project' })
+        for (let i = 0; i < pieces; i++) await this.store.set({ key: `${this.name}.${i}`, scope: 'project', value: text.slice(i * PIECE, (i + 1) * PIECE) })
+        await this.store.set({ key: this.name, scope: 'project', value: { form: FORM, pieces } })
+        const { keys } = await this.store.keys({ scope: 'project', prefix: `${this.name}.` })
+        for (const name of keys) if (Number(name.slice(this.name.length + 1)) >= pieces) await this.store.remove({ key: name, scope: 'project' })
       } catch {
         // A store that is full keeps nothing; the next visit reads the files again.
       }
