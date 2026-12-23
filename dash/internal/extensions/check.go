@@ -229,24 +229,56 @@ var placeholder = regexp.MustCompile(`\{([^{}\s]+)\}`)
 // inside it once symbolic links are followed. The manifest is returned when it reads, even with
 // problems; the extension may run only when there are none.
 func Check(fsys fs.FS, root string) (*Manifest, []Problem) {
-	problems := []Problem{}
+	c := check(fsys, root)
+	return c.manifest, c.problems
+}
+
+// checked is what Check says of an extension, with what it says it from: the manifest's text, and what
+// its rules asked of the folder's files. The same text with the same answers is the same extension with
+// the same problems, so whoever looks at the folders again and again (Manager.load) reads the schema,
+// the patterns and the rules only when one of them changed.
+type checked struct {
+	manifest *Manifest // nil when it does not read
+	problems []Problem
+
+	text  []byte // nil when there was none to read
+	asked map[question]string
+}
+
+// holds says whether check would say the same of the folder now.
+func (c *checked) holds(fsys fs.FS, root string) bool {
+	text, err := readLimited(fsys, ManifestName, MaxManifest)
+	if err != nil || c.text == nil || !bytes.Equal(text, c.text) {
+		return false
+	}
+	for q, said := range c.asked {
+		if q.answer(fsys, root) != said {
+			return false
+		}
+	}
+	return true
+}
+
+func check(fsys fs.FS, root string) *checked {
+	c := &checked{problems: []Problem{}, asked: map[question]string{}}
 	add := func(file, field, problem, fix string) {
-		problems = append(problems, Problem{File: file, Field: field, Problem: problem, Fix: fix})
+		c.problems = append(c.problems, Problem{File: file, Field: field, Problem: problem, Fix: fix})
 	}
 	schema, err := loadSchema()
 	if err != nil {
 		add(ManifestName, "", err.Error(), "")
-		return nil, problems
+		return c
 	}
 	data, err := readLimited(fsys, ManifestName, MaxManifest)
 	if errors.Is(err, fs.ErrNotExist) {
 		add(ManifestName, "", "there is no "+ManifestName+" at the folder's root", "forge dash ext new NAME writes a starter")
-		return nil, problems
+		return c
 	}
 	if err != nil {
 		add(ManifestName, "", err.Error(), "")
-		return nil, problems
+		return c
 	}
+	c.text = data
 	var syntax *json.SyntaxError
 	value := decode(data)
 	if value == nil {
@@ -259,36 +291,64 @@ func Check(fsys fs.FS, root string) (*Manifest, []Problem) {
 		} else if err != nil {
 			p.Problem = "it is not JSON: " + err.Error()
 		}
-		return nil, append(problems, p)
+		c.problems = append(c.problems, p)
+		return c
 	}
 	if object, ok := value.(map[string]any); ok {
 		if v, ok := object["forge_dash_extension"].(json.Number); ok && v.String() != fmt.Sprint(Version) {
 			add(ManifestName, "/forge_dash_extension", fmt.Sprintf("this app takes version %d of the extension contract, not %s", Version, v),
 				"update the app, or write the manifest for version 1")
-			return nil, problems
+			return c
 		}
 	}
-	schema.validate(value, "", &problems)
+	schema.validate(value, "", &c.problems)
 	var m Manifest
 	if err := json.Unmarshal(data, &m); err != nil {
 		// The schema check has said why; the rest needs the manifest.
-		if len(problems) == 0 {
+		if len(c.problems) == 0 {
 			add(ManifestName, "", "it does not read as a manifest: "+err.Error(), "")
 		}
-		return nil, problems
+		return c
 	}
-	problems = append(problems, m.rules(fsys, root)...)
-	sort.SliceStable(problems, func(i, j int) bool {
-		if problems[i].File != problems[j].File {
-			return problems[i].File == ManifestName
+	c.manifest = &m
+	c.problems = append(c.problems, m.rules(func(q question) string {
+		said := q.answer(fsys, root)
+		c.asked[q] = said
+		return said
+	})...)
+	sort.SliceStable(c.problems, func(i, j int) bool {
+		if c.problems[i].File != c.problems[j].File {
+			return c.problems[i].File == ManifestName
 		}
-		return problems[i].Field < problems[j].Field
+		return c.problems[i].Field < c.problems[j].Field
 	})
-	return &m, problems
+	return c
 }
 
-// rules are the checks the schema cannot say: names that must match, files that must be there.
-func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
+// question is what a rule asks of one file of the folder: what is wrong with it as a file of the
+// extension, or, with a limit, whether it is over that many bytes.
+type question struct {
+	name  string
+	limit int64
+}
+
+// answer is what is wrong, or "".
+func (q question) answer(fsys fs.FS, root string) string {
+	if q.limit == 0 {
+		return fileProblem(fsys, root, q.name)
+	}
+	if info, err := fs.Stat(fsys, q.name); err == nil && info.Size() > q.limit {
+		return fmt.Sprintf("over %d KB", q.limit>>10)
+	}
+	return ""
+}
+
+// asker answers the rules' questions.
+type asker = func(question) string
+
+// rules are the checks the schema cannot say: names that must match, files that must be there. What
+// they say depends on nothing but the manifest and what ask answers.
+func (m *Manifest) rules(ask asker) []Problem {
 	var problems []Problem
 	add := func(field, problem, fix string) {
 		problems = append(problems, Problem{File: ManifestName, Field: field, Problem: problem, Fix: fix})
@@ -297,7 +357,7 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 		if name == "" {
 			return
 		}
-		if problem := fileProblem(fsys, root, name); problem != "" {
+		if problem := ask(question{name: name}); problem != "" {
 			add(field, fmt.Sprintf("%s %q %s", kind, name, problem), "")
 		}
 	}
@@ -349,7 +409,7 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 	file("/background", m.Background, "the background page")
 	for i, name := range m.Skills {
 		at := pointer("/skills", i)
-		if problem := fileProblem(fsys, root, path.Join(name, "SKILL.md")); problem != "" {
+		if problem := ask(question{name: path.Join(name, "SKILL.md")}); problem != "" {
 			add(at, fmt.Sprintf("the skill folder %q has no SKILL.md", name), "a skill is a folder with SKILL.md in it")
 		}
 	}
@@ -472,9 +532,9 @@ func (m *Manifest) rules(fsys fs.FS, root string) []Problem {
 	triggerProblems(m, add)
 	toolProblems(m, add)
 	appProblems(m, panels, add, file)
-	agentProblems(m, fsys, root, panels, add, file)
+	agentProblems(m, ask, panels, add, file)
 	pieceProblems(m, panels, add, file)
-	modelProblems(m, fsys, root, add)
+	modelProblems(m, ask, add)
 	if len(m.On) > 0 && m.Permissions.Runs == "" {
 		add("/on", "triggers hear run events, which need the runs permission", `set permissions.runs to "read"`)
 	}

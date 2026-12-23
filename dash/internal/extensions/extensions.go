@@ -189,7 +189,8 @@ type Manager struct {
 	consent map[string]record
 	dev     []string
 	hashes  map[string]hashed
-	last    []byte // the last list published
+	checks  map[string]*checked // what each extension's check said, by its Key
+	last    []byte              // the last list published
 	// keys holds each extension's frame key (by its Key), and live the extensions that are on now by
 	// their frame key: the /ext/ routes serve only these.
 	keys map[string]string
@@ -266,7 +267,7 @@ func Open(opts Options) (*Manager, string) {
 	if opts.Data == "" {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
-	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
+	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, checks: map[string]*checked{}, keys: map[string]string{},
 		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet()}
 	if opts.Models != "" {
 		m.models = newModelStore(opts.Models, func() netConfig { return m.net }, func() {
@@ -671,8 +672,13 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			e.Trust = TrustIndex
 		}
 	}
-	manifest, problems := Check(fsys, dir)
-	e.Problems = problems
+	said := m.checks[key]
+	if said == nil || !said.holds(fsys, dir) {
+		said = check(fsys, dir)
+		m.checks[key] = said
+	}
+	manifest := said.manifest // the same one until its text changes: nobody writes to it
+	e.Problems = slices.Clone(said.problems)
 	hash, problem := m.hash(key, fsys, dir)
 	e.Hash = hash
 	if problem != "" {
