@@ -153,7 +153,7 @@ function ModelBody({ prompt }: { prompt: Prompt & { kind: 'model' } }) {
         </p>
       </AlertDialogBody>
       <AlertDialogFooter>
-        <Button onClick={() => endPrompt(prompt.id, true)}>Get it, {sizeText(Math.max(0, model.size - model.have))}</Button>
+        <Button autoFocus onClick={() => endPrompt(prompt.id, true)}>Get it, {sizeText(Math.max(0, model.size - model.have))}</Button>
         <AlertDialogCancel>Not now</AlertDialogCancel>
       </AlertDialogFooter>
     </>

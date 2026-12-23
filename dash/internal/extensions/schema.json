@@ -14,11 +14,11 @@
     "about": { "description": "One paragraph, shown as plain text on the consent card.", "type": "string", "maxLength": 600 },
     "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$" },
     "capabilities": {
-      "description": "What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB.",
+      "description": "What its frames may use beyond drawing. WebGL, canvas and WebGPU need nothing. wasm compiles WebAssembly; workers starts background threads from its own files (forge.worker); fullscreen and pointer-lock let a view take the screen or hold the pointer; clipboard reads and writes it on a click or key; large-files lifts the 2 MB limit of files.* to 512 MB; sound lets a page be heard with no click in it, also the background page.",
       "type": "array",
-      "maxItems": 6,
+      "maxItems": 7,
       "uniqueItems": true,
-      "items": { "enum": ["wasm", "workers", "fullscreen", "pointer-lock", "clipboard", "large-files"] }
+      "items": { "enum": ["wasm", "workers", "fullscreen", "pointer-lock", "clipboard", "large-files", "sound"] }
     },
     "app": {
       "description": "Makes the extension an app of its own inside forge: an icon on the area bar, and a page laid out as this says over the whole width, with the sidebar closed.",
@@ -32,7 +32,7 @@
         "detail": { "description": "Panels and chats of the extension in the page's detail pane, on the right, in order.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" } },
         "drawer": { "description": "Its panels in the page's drawer, at the bottom.", "type": "array", "maxItems": 8, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" } },
         "detail_open": { "description": "The detail pane starts shown; it starts hidden when left out.", "type": "boolean" },
-        "opens": { "description": "Kinds of files its page opens, such as svg, each one of permissions.files. The app offers it for such a file, and gives the page {file, project, run, task} as its context.", "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } }
+        "opens": { "description": "Kinds of files its page opens, such as svg, each one of permissions.files. The app offers it for such a file, and gives the page {file, project, run, task} as its context.", "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } }
       }
     },
     "panels": {
@@ -129,8 +129,8 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "read": { "description": "Kinds it reads.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } },
-            "write": { "description": "Kinds it reads and changes. An .svg it writes brings no script.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf"] } }
+            "read": { "description": "Kinds it reads.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf", "md", "txt"] } },
+            "write": { "description": "Kinds it reads and changes. An .svg it writes brings no script.", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["svg", "png", "jpg", "jpeg", "webp", "gif", "avif", "ico", "glb", "gltf", "obj", "mp3", "ogg", "wav", "m4a", "vtt", "srt", "mp4", "webm", "csv", "pdf", "woff2", "woff", "ttf", "otf"] } }
           }
         }
       }
