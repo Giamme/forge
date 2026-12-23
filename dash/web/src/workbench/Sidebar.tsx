@@ -209,7 +209,7 @@ export function Sidebar() {
     // A place of no width after the bar, which the sidebar and its scrim hang from.
     <div className="relative w-0 flex-none">
       {/* A click beside the sidebar closes it, and only that: the page under it does not act. */}
-      <div aria-hidden data-slot="sidebar-scrim" className="absolute top-0 bottom-0 left-0 z-30 w-[200vw] bg-scrim" onPointerDown={close} />
+      <div aria-hidden data-slot="sidebar-scrim" data-scrim className="absolute top-0 bottom-0 left-0 z-30 w-[200vw] bg-scrim" onPointerDown={close} />
       {body}
     </div>
   )

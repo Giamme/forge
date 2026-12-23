@@ -161,9 +161,9 @@ const MISSED = `
   if (document.documentElement.scrollWidth > innerWidth + 1) missed.push('the page is wider than its window')
   return { missed: [...new Set(missed)], found }`
 // What lies under the buttons of the app's own window. The app draws them on Linux and Windows; a Mac draws its own three,
-// 14 pixels large, from 7 pixels off the corner on (dash/window/smoke.sh looks where they are).
+// 12 pixels large, from 13 pixels off the corner on (dash/window/smoke.sh looks where they are).
 const UNDER_THE_BUTTONS = `
-  const { left, top, right, bottom } = document.querySelector('[data-slot=window-controls]')?.getBoundingClientRect() ?? { left: 0, top: 0, right: 64, bottom: 24 }
+  const { left, top, right, bottom } = document.querySelector('[data-slot=window-controls]')?.getBoundingClientRect() ?? { left: 0, top: 0, right: 66, bottom: 26 }
   return [...document.querySelectorAll('#root *')].filter((e) => {
     if (e.closest('[data-slot=window-controls]') || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false
     if (!e.matches('a, button, input, svg') && ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) return false

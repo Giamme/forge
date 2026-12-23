@@ -1,6 +1,6 @@
 // The app's desktop window (dash/window: `forge dash open` starts it): a window of the system's own
 // webview with no title bar, where the header is the title bar. The header drags the window and a double
-// click on it maximises the window; on Linux and Windows it carries the window's buttons
+// click on it maximises the window; on Linux and Windows the window's buttons stand at its end
 // (WindowControls) and the window's edges resize it, while macOS keeps its own buttons, inset in the
 // header, and its own edges.
 //
@@ -11,6 +11,7 @@
 // window.__forgeWindowState. The window's side is dash/window/page.go.
 import { useSyncExternalStore } from 'react'
 import { watchTheme } from './bridge-theme'
+import { returnFocus } from './frame-focus'
 
 export type DesktopOS = 'darwin' | 'linux' | 'windows'
 
@@ -190,10 +191,17 @@ const INTERACTIVE = [
   '[data-window-control]',
 ].join(', ')
 
-// titleBar says whether target is the title bar itself: inside [data-window-drag], and not in
-// something of it that takes the click.
-export function titleBar(target: EventTarget | null): boolean {
+// titleBar says whether an event is on the title bar itself: inside [data-window-drag], and not in something of it that
+// takes the click. What lies over the whole page behind a question or the palette ([data-scrim]) puts the title bar's
+// keys out of reach, but not the window: there it is the title bar wherever that lies under it.
+export function titleBar({ target, clientX: x, clientY: y }: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>): boolean {
   if (!(target instanceof Element)) return false
+  if (target.matches('[data-scrim]')) {
+    return [...document.querySelectorAll('[data-window-drag]')].some((bar) => {
+      const { left, top, right, bottom } = bar.getBoundingClientRect()
+      return x >= left && x < right && y >= top && y < bottom
+    })
+  }
   const bar = target.closest('[data-window-drag]')
   if (!bar) return false
   const control = target.closest(INTERACTIVE)
@@ -247,10 +255,12 @@ function setEdge(next: Edge | null) {
 // move or the resize: the page may see no release.
 let armed: 'move' | Edge | null = null
 let moving = false
+let writing: Element | null = null // what had the keyboard when the button went down
 
 function onMouseDown(event: MouseEvent) {
   armed = null
   moving = false
+  writing = document.activeElement
   if (event.button !== 0 || !current) return
   const at = edgeOf(event)
   if (at) {
@@ -260,11 +270,13 @@ function onMouseDown(event: MouseEvent) {
   }
   // The second press of a double click is the double click's, not a move's (Wails does the same).
   if (event.detail > 1 && current.os !== 'windows') return
-  if (titleBar(event.target)) armed = 'move'
+  if (titleBar(event)) armed = 'move'
 }
 
 function onMouseMove(event: MouseEvent) {
   if (armed && event.buttons & 1) {
+    // A press beside a field takes the keyboard from it. Moving the window is no reason to: one writes on afterwards.
+    if (writing?.isConnected && document.activeElement === document.body && returnFocus(writing)) (writing as HTMLElement).focus({ preventScroll: true })
     invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
     armed = null
     moving = true
@@ -292,7 +304,7 @@ function onClick(event: MouseEvent) {
 }
 
 function onDoubleClick(event: MouseEvent) {
-  if (event.defaultPrevented || event.button !== 0 || !current || !titleBar(event.target)) return
+  if (event.defaultPrevented || event.button !== 0 || !current || !titleBar(event)) return
   event.preventDefault()
   // macOS does what the system's setting for a double click on a title bar says.
   invoke?.(current.os === 'darwin' ? 'wails:drag:doubleclick' : 'wails:event:emit:forge:window:maximise')

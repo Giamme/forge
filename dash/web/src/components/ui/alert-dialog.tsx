@@ -38,12 +38,13 @@ function AlertDialogContent({ className, children, initialFocus, finalFocus, gua
       <KeysGoHome />
       <AlertDialogPrimitive.Backdrop
         data-slot="alert-dialog-overlay"
+        data-scrim
         className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--fd-motion-base) data-ending-style:opacity-0 data-starting-style:opacity-0"
       />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-48px)] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
+          'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2*var(--sheet-edge)/var(--fd-zoom,0.9))] w-[min(520px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel border border-rule-2 bg-module-2 text-ink-2 shadow-pop outline-none opens',
           className,
         )}
         ref={popup}

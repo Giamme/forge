@@ -62,7 +62,6 @@ import type { WorkbenchStore } from './store'
 import { endTabDrag, startTabDrag, TAB_DRAG_TYPE } from './tab-drag'
 import { useTabCount } from './tab-count'
 import { usePlaced } from './use-pieces'
-import { WindowControls } from './WindowControls'
 
 export function PageHeader() {
   const store = useWorkbench()
@@ -92,7 +91,7 @@ export function PageHeader() {
       <div
         ref={row}
         data-window-drag
-        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 py-1 pr-[max(10px,var(--window-keys))] pl-[max(10px,var(--corner))] box-border data-[short~=rows]:flex-wrap"
+        className="relative flex min-h-11 items-center gap-x-2.5 gap-y-1.5 py-1 pr-[max(10px,var(--window-keys))] pl-[max(10px,var(--corner))] box-border data-[short~=rows]:flex-wrap data-[short~=rows]:pt-2"
       >
         <span ref={width} aria-hidden="true" className="absolute top-0 right-[max(10px,var(--window-keys))] left-[max(10px,var(--corner))] h-0" />
         <span className="flex flex-none">
@@ -260,7 +259,6 @@ export function PageHeader() {
           </DropdownMenuContent>
         </DropdownMenu>
         {app && <AddPanelFrom store={store} open={adding} anchor={more} onClose={() => setAdding(false)} />}
-        <WindowControls />
       </div>
       {r?.page.id === 'runs/run' && r.params.run && <RunStrip runKey={r.params.run} />}
       {r?.page.id === 'projects/project' && r.params.project && <ProjectStrip store={store} id={r.params.project} />}

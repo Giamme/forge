@@ -197,7 +197,8 @@
   [data-slot='dialog-content'],
   [data-slot='alert-dialog-content'],
   [data-slot='app-gone-box'],
-  [data-slot='toast-viewport'] {
+  [data-slot='toast-viewport'],
+  [data-slot='window-controls'] {
     zoom: var(--fd-zoom, 0.9);
   }
 
@@ -215,13 +216,18 @@
    not text to select, it leaves room for the window's buttons, and on an edge of the window the cursor says that the window
    resizes from there, whatever is under it.
    --window-keys is the room at the top right for the buttons that the app draws on Linux and Windows (WindowControls).
-   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there; in full
-   screen it takes them away. They lie over the top of the bar, which begins under them (--corner-height), and over the
-   start of the row beside it: that of the sidebar, or of the page where no sidebar stands beside it. */
+   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there: from 13 to
+   65 points across and 13 to 25 down (--lights and --lights-foot, with some air). In full screen it takes them away. They
+   lie over the top of the bar, which begins under them (--corner-height), and over the start of the row beside it: that of
+   the sidebar, or of the page where no sidebar stands beside it.
+   Both kinds stand above whatever lies over the page, so a dialog stays clear of them: --window-top is how far down they
+   reach, and --sheet-edge how far a dialog stays from the top and the foot of the window. */
 :root {
   --window-keys: 0px;
   --corner: 0px;
   --corner-height: 0px;
+  --window-top: 0px;
+  --sheet-edge: max(24px, var(--window-top) + 8px);
 }
 
 :root[data-desktop] [data-window-drag] {
@@ -232,22 +238,26 @@
 :root[data-desktop='linux'],
 :root[data-desktop='windows'] {
   --window-keys: calc(46px * 3 + 10px);
+  --window-top: calc(var(--fd-size-header) * var(--fd-zoom, 0.9));
 }
 
 :root[data-desktop='darwin']:not([data-window-fullscreen]) {
-  --corner: calc(76px / var(--fd-zoom, 0.9));
-  --corner-height: calc(24px / var(--fd-zoom, 0.9));
+  --lights: 80px;
+  --lights-foot: 30px;
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9));
+  --corner-height: calc(var(--lights-foot) / var(--fd-zoom, 0.9));
+  --window-top: var(--lights-foot);
 }
 :root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] ~ * {
   --corner: 0px;
 }
 :root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] + *,
 :root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'] ~ * {
-  --corner: calc(76px / var(--fd-zoom, 0.9) - 48px);
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 48px);
 }
 :root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'][data-labels] + *,
 :root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'][data-labels] ~ * {
-  --corner: calc(76px / var(--fd-zoom, 0.9) - 64px);
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 64px);
 }
 
 :root[data-window-edge='n'],
@@ -328,8 +338,9 @@ p[aria-busy='true']::before {
    size of its own, which nobody sees, only stands outside. */
 @utility frame-scaled {
   zoom: calc(1 / var(--fd-zoom, 0.9));
-  width: calc(100% / var(--fd-zoom, 0.9));
-  height: calc(100% / var(--fd-zoom, 0.9));
+  /* A frame ends on a whole pixel of its own, short of the panel's edge: a light line showed there under a darker page. */
+  width: calc(100% / var(--fd-zoom, 0.9) + 1px);
+  height: calc(100% / var(--fd-zoom, 0.9) + 1px);
   transform: scale(var(--fd-zoom, 0.9));
   transform-origin: 0 0;
 }

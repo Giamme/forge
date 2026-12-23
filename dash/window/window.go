@@ -109,9 +109,10 @@ func show(o options, link *url.URL, stderr io.Writer) int {
 		// its edges resize the window. macOS keeps its frame with a clear title bar over the page, so the
 		// system's buttons and edges stay: Wails hides the buttons of a frameless macOS window.
 		Frameless: frameless(runtime.GOOS),
+		// Wails could drag the window by its top 28 points itself (InvisibleTitleBarHeight). It does not ask what is there,
+		// so a press on a key of the header with a hand that is not quite still took the window along: the page drags it.
 		Mac: application.MacWindow{
-			TitleBar:                application.MacTitleBarHidden,
-			InvisibleTitleBarHeight: 28,
+			TitleBar: macTitleBar(),
 			// What an extension says aloud by itself (a run has ended) comes with no click before it.
 			WebviewPreferences: application.MacWebviewPreferences{EnableAutoplayWithoutUserAction: application.Enabled},
 		},
@@ -286,7 +287,16 @@ func (d *desktop) answer(found bool) {
 
 // frameless says whether the window drops the system's frame. Not on macOS: there Wails hides the
 // close, minimise and zoom buttons of a frameless window, so the window keeps its frame and clears its
-// title bar instead (MacTitleBarHidden), which leaves the buttons over the page's header.
+// title bar instead (macTitleBar), which leaves the buttons over the page.
 func frameless(goos string) bool {
 	return goos != "darwin"
+}
+
+// macTitleBar is a title bar with nothing in it but the three buttons. An empty compact toolbar puts them 19 points down, in
+// one line with the words of the page's top row; without one they stand 14 down. The page knows how far they reach
+// (--lights in dash/web/src/index.css), and the smoke run measures it (corner_darwin.go).
+func macTitleBar() application.MacTitleBar {
+	bar := application.MacTitleBarHiddenInset
+	bar.ToolbarStyle = application.MacToolbarStyleUnifiedCompact
+	return bar
 }

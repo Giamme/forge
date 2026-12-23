@@ -22,7 +22,6 @@ import { SetupMoved } from './setup-moved'
 import { Part, StepHead } from './setup-parts'
 import { StartStep } from './setup-start'
 import { TOUR_DUE } from './tour'
-import { WindowControls } from './WindowControls'
 
 const STEPS = ['Look', 'Harnesses', 'Models', 'Start'] as const
 const [HARNESSES, LAST] = [1, STEPS.length - 1]
@@ -93,7 +92,6 @@ export function SetupPage() {
             </li>
           ))}
         </ol>
-        <WindowControls />
       </header>
       <main ref={body} aria-label="Setup" className="min-h-0 flex-1 overflow-auto px-6 [scrollbar-gutter:stable_both-edges]">
         <SetupMoved value={moved}>
