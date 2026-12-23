@@ -78,7 +78,9 @@ get it and exits 127.
   run list and each run a page shows. The rest a page reads once for each version it is about (`useRead` in
   `web/src/lib/live.tsx`). What forge keeps in files that other programs change too (its settings, profiles, agents and
   skills) is read with `useFresh` (`lib/fresh.ts`) instead: again when its page opens, when the person comes back to the
-  window or from a terminal, and after each change the app made.
+  window or from a terminal, and after each change the app made. What runs add to as well (a project's findings and
+  memory, the counts of the list) has `progressOf` of its runs as its version (`lib/projects.ts`): a word that changes when
+  a task goes on or a review is in, so an answer is read again then and not at every heartbeat.
 - **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
   keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output
