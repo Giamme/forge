@@ -125,7 +125,7 @@ export function Sidebar() {
       data-over={over || undefined}
       style={{ width }}
       className={cn(
-        'flex flex-none flex-col border-r border-rule bg-desk box-border',
+        'flex flex-none flex-col bg-desk box-border',
         // Over the page: from where it would sit (after the bar), above the workbench.
         over ? 'absolute top-0 bottom-0 left-0 z-30 shadow-float' : 'relative',
       )}
@@ -140,7 +140,7 @@ export function Sidebar() {
         if (over && (event.target as Element).closest('[data-slot=side-row]')) queueMicrotask(close)
       }}
     >
-      <div className="flex h-11 flex-none items-center gap-1.5 border-b border-rule pr-2 pl-3.5">
+      <div className="flex h-11 flex-none items-center gap-1.5 pr-2 pl-3.5">
         <h2 className="m-0 min-w-0 flex-1 truncate label-plate text-[14px] text-ink-strong">{title}</h2>
         {area === 'terminals' && <NewTerminalKey />}
         {area === 'workspaces' && <NewWorkspaceKey store={store} />}
@@ -150,7 +150,7 @@ export function Sidebar() {
           </Button>
         </Tip>
       </div>
-      <div className="flex-none px-2 pt-2">
+      <div className="flex-none px-2">
         <Input
           ref={field}
           size="sm"
@@ -277,8 +277,8 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
         else store.go(href)
       }}
       className={cn(
-        'flex min-h-[30px] items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route',
-        'data-current:bg-module-2 data-current:text-ink-strong data-current:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]',
+        'flex min-h-[30px] items-center gap-2 rounded-small px-2 text-[13px] text-ink-2 no-underline hover:bg-key-hover hover:text-ink-strong focus-visible:-outline-offset-1',
+        'data-current:tile-raised',
         indent && 'pl-[30px]',
         about && 'py-1',
       )}
@@ -293,7 +293,7 @@ export function SideRow({ href, label, about, current, lamp, lampLabel, icon, me
         <span className="min-w-0 flex-1 truncate">{label}</span>
       )}{' '}
       {meta && (
-        <span className={cn('flex-none font-mono text-[11px]', alert ? 'text-alert-ink' : 'text-muted-foreground')}>
+        <span className={cn('flex-none text-[12px] tabular-nums', alert ? 'text-alert-ink' : 'text-muted-foreground')}>
           <span aria-hidden={metaLabel ? true : undefined}>{meta}</span>
           {metaLabel && <span className="sr-only">{metaLabel}</span>}
         </span>
@@ -316,7 +316,7 @@ export function SideGroup({ id, title, children, count }: { id: string; title: s
       >
         <Icon name={folded ? 'chev-r' : 'chev-d'} size={12} />
         <span className="flex-1">{title}</span>
-        {count !== undefined && <span className="font-mono text-[11px]">{count}</span>}
+        {count !== undefined && <span className="tabular-nums">{count}</span>}
       </button>
       {!folded && <div className="flex flex-col gap-px">{children}</div>}
     </section>

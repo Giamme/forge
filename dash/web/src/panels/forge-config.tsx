@@ -69,7 +69,7 @@ export default function ForgeConfigPanel() {
     <SettingsColumn slot="forge-config" data-scroll-key="forge-config" onMissing={() => setWhich('all')}>
       <div className="-mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
         <p className="m-0 min-w-0 flex-1 basis-[300px] text-body text-muted-foreground">
-          What <span className="mono-value text-ink-2">forge config show</span> prints, in words.
+          What <span className="mono-code text-ink-2">forge config show</span> prints, in words.
         </p>
         <Choices
           label="Show"
@@ -378,7 +378,7 @@ function Where({ row }: { row: ConfigRow }): ReactNode {
     <>
       {row.about} {row.id === 'registry' && <TextLink href="#/library/models">Models and what each did</TextLink>}
       <span className="flex items-center gap-1">
-        <span className="min-w-0 mono-meta wrap-anywhere">{row.from}</span>
+        <span className="min-w-0 mono-code wrap-anywhere">{row.from}</span>
         {path && <CopyKey text={path} what={row.id === 'registry' ? 'the registry’s path' : 'the dataset’s path'} />}
       </span>
     </>

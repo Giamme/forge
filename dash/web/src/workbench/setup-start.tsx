@@ -77,7 +77,7 @@ function ProjectDoor({ project, state, now, onOpen }: { project: ProjectRow; sta
         <Lamp state={state.lamp} label={state.word} />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate text-item text-ink-strong">{project.name}</span>
-          <span className="truncate mono-meta text-muted-foreground">{shortPath(project.root)}</span>
+          <span className="truncate mono-code text-muted-foreground">{shortPath(project.root)}</span>
         </span>
         <span className="flex-none text-body text-muted-foreground">
           {`${project.runs} ${project.runs === 1 ? 'run' : 'runs'}`}

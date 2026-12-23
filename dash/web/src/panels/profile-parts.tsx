@@ -180,7 +180,7 @@ function Spec({ spec, scan, about }: { spec: string; scan: ModelScan | null | un
       title={title ?? `Show ${alias} in the Model pane`}
       aria-pressed={about.picked === alias}
       onClick={() => about.onPick(alias)}
-      className={cn(look, '-mx-1.5 cursor-pointer rounded-small px-1.5 hover:bg-key-hover', about.picked === alias && 'bg-key shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+      className={cn(look, '-mx-1.5 cursor-pointer rounded-small px-1.5 hover:bg-key-hover', about.picked === alias && 'tile-on')}
     >
       {text}
     </button>

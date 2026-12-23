@@ -6,7 +6,7 @@ import { onShowSetting, settingShown, wantedSetting } from '@/lib/settings'
 
 // LIT is what an element with a data-setting-name wears: a tile behind it that shows while it is lit, and fades.
 export const LIT =
-  'relative isolate outline-none before:pointer-events-none before:absolute before:-inset-x-3 before:inset-y-px before:-z-10 before:rounded-key before:border before:border-rule-2 before:bg-module-2 before:opacity-0 before:transition-opacity before:duration-700 data-lit:before:opacity-100 data-lit:before:duration-100'
+  'relative isolate outline-none before:pointer-events-none before:absolute before:-inset-x-3 before:inset-y-px before:-z-10 before:rounded-key before:border before:border-tile-line before:bg-module-2 before:opacity-0 before:transition-opacity before:duration-700 data-lit:before:opacity-100 data-lit:before:duration-100'
 
 // LIT_KEY is the same for a key: a ring.
 export const LIT_KEY = 'data-lit:ring-2 data-lit:ring-route'

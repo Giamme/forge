@@ -140,7 +140,7 @@ function Findings({ project, projects }: { project: ProjectRow; projects: Projec
                 onChange={(e) => setFilter({ ...filter, shadow: e.target.checked, status: filter.status === 'shadow' ? 'all' : filter.status })}
                 className="accent-[var(--fd-route)]"
               />
-              Shadow reviews <span className="font-mono text-[11px] text-muted-foreground">{shadows}</span>
+              Shadow reviews <span className="mono-meta text-muted-foreground">{shadows}</span>
             </label>
           )}
           <GridColumnsMenu table={table} id={GRID} />
@@ -245,7 +245,7 @@ function FindingCell({ finding: f, project }: { finding: Finding; project: strin
           )}
           <RowPieces placed={placed} beside={SUMMARY} className="ml-auto" />
         </div>
-        <div className="truncate mono-meta text-muted-foreground">{f.location ?? ''}</div>
+        <div className="truncate mono-code text-muted-foreground">{f.location ?? ''}</div>
       </div>
     </div>
   )
@@ -310,7 +310,7 @@ function findingColumns({ checked, toggle, root, goals }: Cells): GridColumn<Fin
           <div className="truncate text-[13px] text-ink-2" title={goals.get(f.run ?? '')}>
             {goals.get(f.run ?? '') ?? f.run_id ?? 'A run that is gone'}
           </div>
-          <div className="truncate mono-meta text-muted-foreground">{f.task ?? (f.final_review ? 'final review' : (f.kind ?? ''))}</div>
+          <div className="truncate mono-code text-muted-foreground">{f.task ?? (f.final_review ? 'final review' : (f.kind ?? ''))}</div>
         </div>
       ),
     },

@@ -205,7 +205,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     <TableCell>
                       <Version found={f} report={report} skipped={skipped[f.id]} />
                     </TableCell>
-                    <TableCell className="font-mono text-[14px] text-ink">{f.models?.length ?? 0}</TableCell>
+                    <TableCell className="tabular-nums text-ink">{f.models?.length ?? 0}</TableCell>
                     <TableCell>
                       {f.state === 'missing' ? null : uses.length ? (
                         <span className="text-ink-strong" title={uses.map((use) => use.title).join('\n')}>
@@ -250,7 +250,7 @@ function Version({ found, report, skipped }: { found: Found; report: Report; ski
   if (found.state === 'missing') return <span className="text-muted-foreground">not installed</span>
   const newest = newestOf(report, found.id, skipped)
   return (
-    <span className="flex flex-wrap items-center gap-1.5 font-mono text-[12px] text-ink">
+    <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink">
       {found.version ? <span>{found.version}</span> : <span className="text-muted-foreground" title={found.broken}>no version</span>}
       {newest?.state === 'ready' && newest.version && <Badge variant="warn">{newest.version} ready</Badge>}
       {found.state === 'off-path' && <span className="text-muted-foreground">not on PATH</span>}
@@ -277,7 +277,7 @@ function ShortRow({
   return (
     <li
       data-harness={found.id}
-      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'tile-on')}
     >
       <HarnessLamp found={found} />
       <button

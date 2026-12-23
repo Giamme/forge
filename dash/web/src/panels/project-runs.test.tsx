@@ -129,7 +129,7 @@ describe('the project strip', () => {
     )
     const strip = await screen.findByRole('region', { name: 'This project' })
     expect(strip).toHaveTextContent('/src/payments-api')
-    expect(await within(strip).findByText(/· main ·/)).toBeInTheDocument()
+    expect(await within(strip).findByText('main')).toBeInTheDocument()
     const go = vi.spyOn(h.store, 'go')
     await userEvent.click(within(strip).getByRole('button', { name: 'New run here' }))
     expect(go).toHaveBeenCalledWith('#/new/describe')

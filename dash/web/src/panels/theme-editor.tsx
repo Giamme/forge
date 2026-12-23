@@ -19,10 +19,10 @@ import { ThemeQuick } from './theme-quick'
 // The editor's groups of colours, in the order a person looks for them; a token no group names lands in
 // Other, so a new token is never out of reach.
 const GROUPS: { title: string; tokens: string[] }[] = [
-  { title: 'Surfaces', tokens: ['desk', 'module', 'module-2', 'panel-head', 'key', 'key-hover', 'field', 'drop-zone', 'scrim'] },
+  { title: 'Surfaces', tokens: ['desk', 'module', 'module-2', 'panel-head', 'key', 'key-hover', 'field', 'groove', 'drop-zone', 'scrim'] },
   { title: 'Text', tokens: ['ink-strong', 'ink', 'ink-2', 'muted', 'alert-ink', 'warn-ink'] },
-  { title: 'Lines', tokens: ['rule', 'rule-2'] },
-  { title: 'Accent', tokens: ['route', 'route-ink', 'plate', 'plate-ink'] },
+  { title: 'Lines', tokens: ['rule', 'rule-2', 'tile-line'] },
+  { title: 'Accent', tokens: ['route', 'route-ink', 'plate', 'plate-ink', 'mark'] },
   {
     title: 'Lamps and warnings',
     tokens: ['lamp-off', 'lamp-green', 'lamp-amber', 'lamp-red', 'lamp-wait', 'lamp-edge', 'lit-green', 'lit-amber', 'lit-red', 'lit-wait', 'warn-wash', 'warn-rule'],

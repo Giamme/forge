@@ -4,7 +4,9 @@
 // or ISC, and be named in ../THIRD_PARTY_NOTICES.md with its licence text. Build and test tools never
 // reach the binary; they may also carry the licences listed in TOOL_EXCEPTIONS, each for the packages
 // named there, so a new licence among the tools still stops the check until someone looks at it.
-import { readFileSync } from 'node:fs'
+//
+// The typefaces are files of the app, not packages: the notices must name each of them too.
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const ALLOWED = new Set(['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD'])
@@ -46,8 +48,12 @@ for (const [path, info] of Object.entries(lock.packages)) {
   if (info.dev && exception) continue
   problems.push(`${name} ${info.version}: ${licence}${info.dev ? ' (a build tool)' : ' (shipped in the binary)'}`)
 }
+const faces = readdirSync(fileURLToPath(new URL('../src/theme/fonts', import.meta.url)))
+for (const file of faces) {
+  if (!notices.includes(`web/src/theme/fonts/${file}`)) problems.push(`${file}: a typeface of the app, not in THIRD_PARTY_NOTICES.md`)
+}
 if (problems.length) {
   console.error(`Licences that need a look:\n  ${problems.join('\n  ')}`)
   process.exit(1)
 }
-console.log(`${count} packages: licences OK`)
+console.log(`${count} packages, ${faces.length} typefaces: licences OK`)

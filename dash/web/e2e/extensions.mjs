@@ -913,8 +913,8 @@ try {
   for (const mode of ['dark', 'light']) {
     await put('theme', mode)
     await galleryFrame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 5_000 }).catch(() => fail(`the gallery did not turn ${mode}`))
-    await page.waitForTimeout(400) // the keys' colours ease over 100 ms
-    await frameDrawn(galleryFrame) // and the last of them comes with a frame
+    await frameDrawn(galleryFrame)
+    await still(galleryFrame) // the keys' colours ease to those of the theme
     // With a colour's picker open, which is drawn over the rest.
     await galleryFrame.evaluate(() => document.querySelector('.fd-picker') || document.querySelector('fd-color > .fd-chip').click())
     await galleryFrame.waitForSelector('.fd-picker', { timeout: 5_000 }).catch(() => fail('the colour picker did not open'))
@@ -1381,7 +1381,8 @@ async function appStarter(page, axeIn, shots) {
   for (const mode of ['light', 'dark']) {
     await app('PUT', '/app/prefs/theme', mode)
     await frame.waitForFunction((m) => document.documentElement.dataset.theme === m, mode, { timeout: 10_000, polling: 100 })
-    await page.waitForTimeout(300)
+    await frameDrawn(frame)
+    await still(frame)
     await frame.evaluate(axe.source)
     const violations = await frame.evaluate(async () =>
       (await window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] })).violations

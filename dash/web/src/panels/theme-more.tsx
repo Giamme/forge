@@ -63,8 +63,8 @@ export function MakeWithAI({ onAdd, onClose }: { onAdd: (data: unknown) => strin
           {copied ? 'Copied' : 'Copy the prompt'}
         </Button>
         <span className="text-[12px] text-muted-foreground">
-          Paste it into any AI chat. In a terminal, an agent can run <code className="font-mono">forge dash theme schema</code> and{' '}
-          <code className="font-mono">forge dash theme add</code> itself (the forge-theme skill does).
+          Paste it into any AI chat. In a terminal, an agent can run <code className="mono-code">forge dash theme schema</code> and{' '}
+          <code className="mono-code">forge dash theme add</code> itself (the forge-theme skill does).
         </span>
       </div>
       {shown !== null && (
@@ -131,7 +131,7 @@ export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (da
     <section aria-label="The themes folder" className="flex flex-col gap-1">
       <div className="flex items-center gap-2">
         <span className="text-row text-ink-strong">In the themes folder</span>
-        <span className="min-w-0 truncate mono-meta text-muted-foreground" title={listing.dir}>
+        <span className="min-w-0 truncate mono-code text-muted-foreground" title={listing.dir}>
           {listing.dir}
         </span>
         <Tip label="Read the folder again">
@@ -145,7 +145,7 @@ export function FolderThemes({ custom, onAdd }: { custom: ThemeDef[]; onAdd: (da
           const added = custom.some((t) => t.source === file.name)
           return (
             <li key={file.name} className="flex min-h-8 items-center gap-2 border-b border-rule last:border-b-0">
-              <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink">{file.name}</span>
+              <span className="min-w-0 flex-1 truncate mono-code text-ink">{file.name}</span>
               {file.text ? (
                 <Button variant="outline" size="sm" onClick={() => onAdd(themeText(file.text!), file.name)}>
                   {added ? 'Update' : 'Add'}

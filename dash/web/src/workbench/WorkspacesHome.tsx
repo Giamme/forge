@@ -147,7 +147,7 @@ function Ways({ store }: { store: WorkbenchStore }) {
         <Button variant="ghost" size="sm" aria-expanded={earlier} onClick={() => setEarlier(!earlier)} className="-ml-2">
           <Icon name={earlier ? 'chev-d' : 'chev-r'} size={12} />
           The earlier app’s layouts{' '}
-          <span className="font-mono text-[11px] font-normal text-muted-foreground">{EARLIER_TEMPLATES.length}</span>
+          <span className="mono-meta text-muted-foreground">{EARLIER_TEMPLATES.length}</span>
         </Button>
         {earlier && (
           <div className="w-full">

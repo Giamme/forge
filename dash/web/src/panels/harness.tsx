@@ -164,7 +164,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
             </KeyValue>
           )}
           <KeyValue name="Found at">
-            <span className="mono-meta [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
+            <span className="mono-code [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
               {shortPath(found.path)}
             </span>
           </KeyValue>

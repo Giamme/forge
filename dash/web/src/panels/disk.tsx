@@ -74,7 +74,7 @@ export default function DiskPanel() {
         <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-[260px] flex-col gap-0.5">
             <p className="m-0 flex items-baseline gap-2 text-ink-strong">
-              <span className="text-[26px] leading-8 font-semibold tabular-nums">{data ? view.humanBytes(view.summary(data).total) : 'Not measured'}</span>
+              <span className="text-[26px] leading-8 font-semibold tracking-[-0.02em] tabular-nums">{data ? view.humanBytes(view.summary(data).total) : 'Not measured'}</span>
               {data && <span className="text-[13px] text-ink-2">on disk</span>}
             </p>
             <p role="status" className="m-0 text-body text-muted-foreground">
@@ -143,7 +143,7 @@ function Line({ name, note, title, of, size, end }: { name: ReactNode; note?: Re
         <span className="truncate text-[13px] text-ink-strong">{name}</span>
         {note && <span className="truncate text-[12px] text-muted-foreground">{note}</span>}
       </span>
-      <span aria-hidden="true" className="h-1.5 w-[clamp(48px,22cqw,190px)] flex-none overflow-hidden rounded-full bg-rule">
+      <span aria-hidden="true" className="h-1.5 w-[clamp(48px,22cqw,190px)] flex-none overflow-hidden rounded-full bg-groove">
         <span className="block h-full min-w-1 rounded-full bg-muted-foreground" style={{ width: `${100 * of}%` }} />
       </span>
       <span className="w-[62px] flex-none text-right text-[13px] text-ink-strong tabular-nums">{size}</span>
@@ -231,7 +231,7 @@ function Largest({ data, view, now }: { data: StorageData; view: StorageView; no
             <Line
               key={row.path}
               title={row.path}
-              name={run ? <AddressLink href={runHref(run.key)}>{runTitle(run)}</AddressLink> : <span className="font-mono text-[12px]">{row.run_id ?? row.path.split('/').pop()}</span>}
+              name={run ? <AddressLink href={runHref(run.key)}>{runTitle(run)}</AddressLink> : <span className="mono-code">{row.run_id ?? row.path.split('/').pop()}</span>}
               note={[view.repoName(row.repo), row.updated ? ago(now - row.updated * 1000) : null, row.reclaimable > 0 ? `${view.humanBytes(row.reclaimable)} can go` : null]
                 .filter(Boolean)
                 .join(' · ')}
@@ -257,7 +257,7 @@ function DataHome({ data, view }: { data: StorageData; view: StorageView }) {
       about={
         home && (
           <span className="flex items-center gap-1">
-            <span className="min-w-0 mono-meta wrap-anywhere">{home.path}</span>
+            <span className="min-w-0 mono-code wrap-anywhere">{home.path}</span>
             <CopyKey text={home.path} what="the path of forge’s data" />
           </span>
         )

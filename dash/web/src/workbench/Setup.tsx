@@ -4,7 +4,7 @@
 // once, and again from Settings.
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
-import { Plate } from '@/components/forge/plate'
+import { Brand } from '@/components/forge/mark'
 import { Button } from '@/components/ui/button'
 import { useHarnesses } from '@/lib/harnesses'
 import { useSharedScan } from '@/lib/model-scan'
@@ -67,7 +67,7 @@ export function SetupPage() {
   return (
     <div ref={page} data-slot="setup" className="flex h-full min-w-[720px] flex-col bg-desk">
       <header data-window-drag className="flex min-h-11 flex-none items-center gap-3.5 px-3.5">
-        <Plate size="brand">Forge</Plate>
+        <Brand />
         <span className="flex-1" />
         <ol aria-label="Setup steps" className="m-0 flex list-none items-center gap-0.5 p-0">
           {STEPS.map((name, index) => (
@@ -77,8 +77,8 @@ export function SetupPage() {
                 aria-current={index === step ? 'step' : undefined}
                 onClick={() => go(index)}
                 className={cn(
-                  'flex h-7 cursor-pointer items-center gap-1.5 rounded-key border px-2.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-route',
-                  index === step ? 'border-rule-2 bg-key text-ink-strong' : 'border-transparent text-muted-foreground hover:bg-key hover:text-ink',
+                  'flex h-7 cursor-pointer items-center gap-1.5 rounded-key px-2.5 text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-route',
+                  index === step ? 'tile-raised' : 'text-muted-foreground hover:bg-key hover:text-ink',
                 )}
               >
                 {index < step && <Icon name="check" size={12} />}

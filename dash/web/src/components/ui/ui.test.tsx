@@ -45,7 +45,7 @@ describe('Button', () => {
       </>,
     )
     expect(screen.getByRole('button', { name: 'Outline' })).toHaveClass('bg-key', 'border-rule-2')
-    expect(screen.getByRole('button', { name: 'Ghost' })).toHaveClass('bg-transparent', 'text-muted-foreground')
+    expect(screen.getByRole('button', { name: 'Ghost' })).toHaveClass('bg-transparent', 'text-ink-2')
     expect(screen.getByRole('button', { name: 'Stop' })).toHaveClass('border-lamp-red', 'text-alert-ink')
     expect(screen.getByRole('button', { name: 'Marketplace' })).toHaveClass('text-ink-2')
     expect(screen.getByRole('button', { name: 'Small' })).toHaveClass('h-key-small')
@@ -66,7 +66,7 @@ describe('Button', () => {
         </Button>
       </>,
     )
-    expect(screen.getByRole('button', { name: 'Find', pressed: true })).toHaveClass('aria-pressed:bg-key', 'aria-pressed:border-rule-2')
+    expect(screen.getByRole('button', { name: 'Find', pressed: true })).toHaveClass('aria-pressed:tile-on')
     expect(screen.getByRole('button', { name: 'Play', pressed: true })).toHaveClass('aria-pressed:border-ink-2', 'aria-pressed:shadow-none')
     expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('disabled:opacity-45')
   })
@@ -157,7 +157,7 @@ describe('Field', () => {
 })
 
 describe('Badge', () => {
-  it('has a mono chip, a label, a warning and a toggle', () => {
+  it('has a chip, a label, a warning and a toggle', () => {
     render(
       <>
         <Badge>0.164.0</Badge>
@@ -168,7 +168,7 @@ describe('Badge', () => {
         </Badge>
       </>,
     )
-    expect(screen.getByText('0.164.0')).toHaveClass('font-mono')
+    expect(screen.getByText('0.164.0')).toHaveClass('tabular-nums')
     expect(screen.getByText('Update')).toHaveClass('label-small')
     expect(screen.getByText('Needs input')).toHaveClass('text-warn-ink')
     expect(screen.getByRole('button', { name: 'opus' })).toHaveAttribute('aria-pressed', 'true')
@@ -243,7 +243,7 @@ describe('Stepper', () => {
         </StepperItem>
       </Stepper>,
     )
-    expect(screen.getByRole('img', { name: 'working' })).toHaveClass('animate-pulse-lamp')
+    expect(screen.getByRole('img', { name: 'working' })).toHaveClass('lamp-live')
   })
 })
 

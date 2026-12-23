@@ -102,7 +102,7 @@ function stateOf(found: Found): ReactNode {
   const { word } = harnessLamp(found)
   if (word === 'not on PATH') return <span className="text-warn-ink">{`It is at ${shortPath(found.path)}, which is not on PATH. Add that folder, then scan again.`}</span>
   if (found.broken && !found.version) return <span className="text-alert-ink">{found.broken}</span>
-  return <span className="mono-meta wrap-anywhere">{shortPath(found.path)}</span>
+  return <span className="mono-code wrap-anywhere">{shortPath(found.path)}</span>
 }
 
 function Scan({ report }: { report: Report }) {

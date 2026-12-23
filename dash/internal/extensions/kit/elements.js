@@ -6,7 +6,7 @@
 //   <fd-lamp state="green" label="merged"></fd-lamp>        a state, with its word for a screen reader
 //   <fd-strip states="green green amber off"></fd-strip>   a run's tasks as blocks, with their count
 //   <fd-plate>Runs</fd-plate>                               the engraved name plate
-//   <fd-readout label="cost" value="1.20" unit="USD">      a value on glass
+//   <fd-readout label="cost" value="1.20" unit="USD">      a value that stands alone
 //   <fd-badge>p1</fd-badge>  <fd-badge variant="warn">   a small mark
 //   <fd-button variant="primary|ghost|danger" size="small" disabled>Approve</fd-button>
 //   <fd-field label="Branch" help="…" error="…"><input></fd-field>
@@ -20,6 +20,7 @@
 //     app; 'task', 'reference' and 'picture' events
 //   <fd-diff>: el.text = a unified diff
 
+import { glide } from './glide.js'
 import { markdown, tick } from './markdown.js'
 
 const LAMP_WORDS = {
@@ -262,6 +263,7 @@ define(
         tab.tabIndex = i === index ? 0 : -1
         this.panels[i].hidden = i !== index
       })
+      glide(this.list, this.tabs[index])
       if (tell) this.dispatchEvent(new CustomEvent('change', { detail: { index, tab: this.panels[index].dataset.tab } }))
     }
   },

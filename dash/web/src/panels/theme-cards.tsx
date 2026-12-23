@@ -38,8 +38,8 @@ export function ThemeCards({
             tabIndex={picked ? 0 : -1}
             onClick={() => onPick(theme)}
             className={cn(
-              'flex min-w-0 cursor-pointer flex-col gap-2 rounded-panel border p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-route',
-              picked ? 'border-rule-2 bg-module-2' : 'border-transparent hover:bg-module-2',
+              'flex min-w-0 cursor-pointer flex-col gap-2 rounded-panel p-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-route',
+              picked ? (large ? 'tile-raised' : 'tile-on') : 'hover:bg-module-2',
             )}
           >
             <ThemePreview theme={theme} mode={mode} large={large} />

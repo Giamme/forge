@@ -113,9 +113,9 @@ export function SettingRow({
             {label}
           </Label>
           {setting && (
-            <code className="mono-meta text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{setting}</code>
+            <code className="mono-code text-muted-foreground opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100">{setting}</code>
           )}
-          {code && <code className="mono-meta text-muted-foreground">{code}</code>}
+          {code && <code className="mono-code text-muted-foreground">{code}</code>}
           {from && <span className="text-[12px] text-ink-2">{from}</span>}
         </span>
         {about && <span className="max-w-[560px] text-[12.5px] leading-[18px] text-muted-foreground">{about}</span>}

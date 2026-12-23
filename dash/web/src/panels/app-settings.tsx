@@ -184,7 +184,7 @@ function Terminals() {
       >
         <NativeSelect
           aria-labelledby="set-shell"
-          className="max-w-[240px] mono-meta"
+          className="max-w-[240px] mono-code"
           value={own && shell.value === own.path ? '' : shell.value}
           onChange={(event) => shell.set(event.target.value)}
         >
@@ -372,7 +372,7 @@ function Fact({ name, path, what = '', meta, children }: { name: string; path?: 
       <span className="text-ink-strong">{children}</span>
       {path && (
         <span className="flex min-w-0 items-center gap-1 text-ink-2">
-          <span className="min-w-0 mono-meta wrap-anywhere">{path}</span>
+          <span className="min-w-0 mono-code wrap-anywhere">{path}</span>
           <CopyKey text={path} what={what} />
         </span>
       )}

@@ -120,6 +120,33 @@ one needs to change it, in `web/src/workbench`.
 
 dockview's own keyboard docking, compass and layout history are paid features; the app does not use them.
 
+## The look
+
+One ground, and sheets on it. To change a page and keep that:
+
+- **Every value is a token** (`web/src/theme/tokens.json`), because a theme may change it: never a colour, a
+  face or a shadow by hand. `npm run tokens` writes the CSS from it, and `scripts/themes.py` the built-in themes.
+- **Two faces.** Inter is for words and for numbers, which stand in columns of equal width. JetBrains Mono is
+  for code alone: a path, a branch, an id, a command (`mono-code`). Both come with the app, cut to what it
+  needs by `scripts/fonts.py`, so it looks the same on every system. D-DIN Condensed names the models.
+- **Space before lines.** Sheets stand apart on the ground, and a part starts with its title. A line is for the
+  rows of one list, and for a head that something scrolls under.
+- **What is on is a tile with a ring of one pixel**: `tile-on` on a sheet, `tile-raised` on the ground and in the
+  groove of a bank, `tab-shown` for the tabs of a page. Never a coloured edge. In a row of choices the tile
+  glides to the next one (`components/ui/glide.tsx`).
+- **Colour says a state**, with its word beside it. **Light says that something runs**: the halo of its lamp
+  (`lamp-live`), what passes along its stage (`bar-live`). Nothing else moves by itself. Glass is for what a machine
+  says: a terminal, a session, a command before it runs.
+- **The keyboard's ring is on every element by itself** (`index.css`). A list that would cut it off draws it inside
+  (`-outline-offset-2`); `outline-none` never stands alone.
+- **One primary key in a region**. The others are plain, or ghosts.
+- **Motion has three times**: `motion-fast` under the hand, `motion-base` for what opens (`opens`, from where it was
+  asked for), `motion-slow` for what crosses the page. Where less motion is asked for they are none, in an
+  extension's page too.
+
+An extension's page gets all of it from the kit (`internal/extensions/kit/forge-kit.css`), whose tokens are the same
+file's. `~kit/gallery.js` shows its parts, as `#/gallery` shows the app's.
+
 ## Development
 
 ```

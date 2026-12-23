@@ -341,7 +341,7 @@ function Editor({
             Discard changes
           </Button>
         )}
-        <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title="The dialog shows the whole command before it runs">
+        <span className="min-w-0 flex-1 truncate mono-code text-muted-foreground" title="The dialog shows the whole command before it runs">
           {line}
         </span>
         {draft.editing && (

@@ -39,8 +39,8 @@ export const TINTS: { name: string; h: number }[] = [
   { name: 'Plum', h: 310 },
 ]
 
-const SURFACES = ['desk', 'module', 'module-2', 'panel-head', 'key', 'key-hover', 'field', 'drop-zone', 'glass', 'stage-bg', 'stage-body', 'stage-recess', 'stage-edge']
-const LINES = ['rule', 'rule-2', 'lamp-off', 'stage-major', 'stage-line']
+const SURFACES = ['desk', 'module', 'module-2', 'panel-head', 'key', 'key-hover', 'field', 'groove', 'drop-zone', 'glass', 'stage-bg', 'stage-body', 'stage-recess', 'stage-edge']
+const LINES = ['rule', 'rule-2', 'tile-line', 'lamp-off', 'stage-major', 'stage-line']
 const TEXTS = ['ink-strong', 'ink', 'ink-2', 'muted']
 
 // accentPair is an accent as the app uses it: the thing itself, and what is written on it.

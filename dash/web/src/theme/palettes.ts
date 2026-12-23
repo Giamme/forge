@@ -70,9 +70,10 @@ const STYLE_WORDS: Record<string, string> = {
   'label-plate': 'Tabs and model names',
   'label-small': 'Small labels',
   'label-caps': 'Capital labels',
-  'mono-readout': 'Readout numbers',
+  'mono-readout': 'Clocks and values',
   'mono-value': 'Code values',
   'mono-meta': 'Details',
+  'mono-code': 'Paths, commands, ids',
 }
 
 const FACES = [
