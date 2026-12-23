@@ -544,12 +544,12 @@ try {
   if (opened.error) fail(`the app opened no terminal: ${opened.error}`)
   const sidebar = page.getByRole('complementary', { name: 'Terminals sidebar' })
   for (let i = 0; i < 11; i++) {
-    const row = sidebar.getByRole('region', { name: 'Other sessions' }).getByRole('link', { name: new RegExp(`tile ${i + 2}`) })
+    const row = sidebar.getByRole('group', { name: 'Other sessions' }).getByRole('link', { name: new RegExp(`tile ${i + 2}`) })
     await row.click()
   }
   // Each one, from the sidebar: its tile in front with the keys; what is typed comes back. A tile that
   // is a tab behind another is not in the page until it is in front: the sidebar lists them all.
-  const rows = sidebar.getByRole('region', { name: 'In this view' }).getByRole('link')
+  const rows = sidebar.getByRole('group', { name: 'In this view' }).getByRole('link')
   const tiles = await rows.count()
   if (tiles !== 12) fail(`the view holds ${tiles} tiles, not 12`)
   for (let i = 0; i < 12; i++) {
@@ -823,8 +823,14 @@ try {
       await page.reload()
       await page.waitForSelector('[data-slot=page-header]')
       await pause(1500) // the panels' first reads
-      // The focus rings are the same in both themes: the first theme walks them.
       if (process.env.FORGE_DASH_E2E_SHOTS) await page.screenshot({ path: join(process.env.FORGE_DASH_E2E_SHOTS, `${name}-${theme}.png`) })
+      const closed = await page.evaluate(() =>
+        [...document.querySelectorAll('.dv-view:not(.visible) :is(a[href], button, input, select, textarea, [tabindex="0"])')]
+          .filter((key) => key.checkVisibility({ visibilityProperty: true }))
+          .map((key) => key.getAttribute('aria-label') || key.textContent.trim().slice(0, 30)),
+      )
+      if (closed.length) fail(`${address}: Tab reaches what a closed dock holds: ${closed.join(', ')}`)
+      // The focus rings are the same in both themes: the first theme walks them.
       const shown = await everyTab(`${address} (${theme})`, { focus: theme === THEMES[0] })
       if (name === 'run' && theme === THEMES[0]) await frameRings(`${address}, the frame`)
       step(`${address}, ${theme}: ${shown} panels`)

@@ -233,7 +233,7 @@ describe('a view that follows a run', () => {
     const ws = FakeWebSocket.last()
     act(() => ws.open())
     act(() => ws.deliver({ type: 'event', topic: 'terminals', data: { sessions: [], read_only: false } }))
-    const here = () => screen.getByRole('region', { name: 'In this view' })
+    const here = () => screen.getByRole('group', { name: 'In this view' })
     expect(here()).toHaveTextContent('No tile yet')
     expect(screen.getByRole('button', { name: 'Two columns' })).toBeDisabled()
     const run = (...tasks: [string, string][]) => ({ type: 'event', topic: 'run:k1', data: whole(runDetail({ key: 'k1', kind: 'plan', tasks: tasks.map(([id, status]) => task({ id, title: id, status, executions: [] })) })) })

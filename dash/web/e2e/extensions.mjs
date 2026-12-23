@@ -341,7 +341,7 @@ try {
     await page.evaluate(() => {
       location.hash = '#/extensions/manage'
     })
-    await extensionList.getByRole('region', { name: 'Get more' }).waitFor({ timeout: 10_000 })
+    await extensionList.getByRole('group', { name: 'Get more' }).waitFor({ timeout: 10_000 })
   }
   const manageExtension = async (name) => {
     await manageList()
@@ -1060,7 +1060,7 @@ try {
   // beside the app's.
   const before = await page.evaluate(() => window.location.hash)
   await page.getByRole('navigation', { name: 'Areas' }).getByRole('link', { name: 'Workspaces' }).click()
-  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('region', { name: 'From extensions' })
+  const fromExtensions = page.getByRole('complementary', { name: 'Workspaces sidebar' }).getByRole('group', { name: 'From extensions' })
   await fromExtensions.getByRole('link', { name: /Starter side by side/ }).click({ timeout: 10_000 })
   const laidOut = await page
     .waitForFunction(() => document.querySelector('iframe[title="Starter runs, Starter"]') && document.querySelector('[data-slot=runs-panel]'), null, { timeout: 10_000 })

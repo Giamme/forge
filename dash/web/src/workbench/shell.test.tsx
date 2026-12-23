@@ -100,7 +100,7 @@ describe('the sidebar', () => {
     const m = renderShell()
     act(() => m.store.go('#/library/skills'))
     const side = screen.getByRole('complementary', { name: 'Library sidebar' })
-    const skills = within(side).getByRole('region', { name: 'Skills' })
+    const skills = within(side).getByRole('group', { name: 'Skills' })
     expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Installed')
     await userEvent.click(within(skills).getByRole('link', { name: 'Marketplace' }))
     expect(window.location.hash).toBe('#/library/skills/marketplace')

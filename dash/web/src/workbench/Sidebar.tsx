@@ -307,7 +307,7 @@ export function SideGroup({ id, title, children, count }: { id: string; title: s
   const [folds, setFolds] = usePref<Record<string, boolean>>('sidebar.folds', {}, isFolds)
   const folded = folds[id] === true
   return (
-    <section aria-label={title} data-slot="side-group">
+    <div role="group" aria-label={title} data-slot="side-group">
       <button
         type="button"
         aria-expanded={!folded}
@@ -319,7 +319,7 @@ export function SideGroup({ id, title, children, count }: { id: string; title: s
         {count !== undefined && <span className="tabular-nums">{count}</span>}
       </button>
       {!folded && <div className="flex flex-col gap-px">{children}</div>}
-    </section>
+    </div>
   )
 }
 

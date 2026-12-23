@@ -105,7 +105,7 @@ export default function RunCloudPanel() {
   return (
     <div data-slot="run-cloud" className="flex h-full min-h-0 flex-col">
       <Bar>
-        <h1 className="m-0 text-[15px] font-semibold text-ink-strong">Run cloud</h1>
+        <h2 className="m-0 text-[15px] font-semibold text-ink-strong">Run cloud</h2>
         <span aria-live="polite" className="mono-meta text-muted-foreground">
           {all ? `${shown.length} of ${all.length} ${all.length === 1 ? 'run' : 'runs'}` : ''}
         </span>

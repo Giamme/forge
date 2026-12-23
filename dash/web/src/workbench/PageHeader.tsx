@@ -90,7 +90,7 @@ export function PageHeader() {
   const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
   if (face?.title) trail.push({ label: face.title, href: null })
   return (
-    <div data-slot="page-header" className="flex-none bg-desk">
+    <header data-slot="page-header" className="flex-none bg-desk">
       <div data-window-drag className="flex min-h-11 flex-wrap items-center gap-x-2.5 gap-y-1.5 px-2.5 py-1 box-border">
         <span className="flex flex-none">
           <Tip label="Back" shortcut={historyKeys().back}>
@@ -120,8 +120,12 @@ export function PageHeader() {
                   </span>
                 )}
                 {app && index === 0 && <Icon name={app.icon} size={16} className="text-ink-strong" />}
-                {last || !crumb.href ? (
-                  <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? (strip ? 'text-ink' : 'text-[14px] font-semibold text-ink-strong') : 'text-muted-foreground')}>
+                {last && !strip ? (
+                  <h1 aria-current="page" className="m-0 truncate text-[14px] font-semibold whitespace-nowrap text-ink-strong">
+                    {crumb.label}
+                  </h1>
+                ) : last || !crumb.href ? (
+                  <span aria-current={last ? 'page' : undefined} className={cn('truncate whitespace-nowrap', last ? 'text-ink' : 'text-muted-foreground')}>
                     {crumb.label}
                   </span>
                 ) : (
@@ -249,7 +253,7 @@ export function PageHeader() {
       )}
       <SaveDialog open={saving} store={store} onClose={() => setSaving(false)} />
       <NameDialog store={store} naming={naming} onDone={() => setNaming(null)} />
-    </div>
+    </header>
   )
 }
 

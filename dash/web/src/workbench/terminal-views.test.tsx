@@ -255,7 +255,7 @@ describe('the session sidebar', () => {
       m.store.openTile(sessions[0])
     })
     const side = screen.getByRole('complementary', { name: 'Terminals sidebar' })
-    const group = (name: string) => within(within(side).getByRole('region', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
+    const group = (name: string) => within(within(side).getByRole('group', { name })).getAllByRole('link').map((a) => a.textContent?.trim())
     expect(group('In this view')).toEqual(['zsh api tile 1'])
     expect(group('Other sessions')).toEqual(['claude api', 'deploy api · in Deploys'])
     expect(group('Ended today')).toEqual(['old api exit 0'])

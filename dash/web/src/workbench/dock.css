@@ -273,6 +273,12 @@
   transition: opacity 120ms;
 }
 
+/* A dock that is closed is still in the page, with no height or width: its keys are no stops of Tab, and a screen reader
+   does not read it. */
+.dockview-theme-forge .dv-view:not(.visible) {
+  visibility: hidden;
+}
+
 /* Panels drawn over their group (renderer 'always': an extension's frame, which would reload if its
    element moved) are placed by dockview from getBoundingClientRect, which measures the zoomed page
    (#root's zoom, the interface size) while the box it writes is zoomed again. The box undoes the

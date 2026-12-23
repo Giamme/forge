@@ -56,10 +56,10 @@ describe('the Extensions sidebar', () => {
   it('shows Manage under Manage: installed by state, being built, and Get more', async () => {
     const { m, side } = sidebar('#/extensions/manage/github', EXTENSIONS)
     expect(within(side).getByRole('button', { name: 'Manage' })).toHaveAttribute('aria-pressed', 'true')
-    const installed = within(side).getByRole('region', { name: 'Installed' })
+    const installed = within(side).getByRole('group', { name: 'Installed' })
     expect(within(installed).getAllByRole('link').map((a) => a.textContent?.trim())).toEqual(['GitHub on', 'Tagger asks'])
     expect(within(installed).getByRole('link', { current: 'page' })).toHaveTextContent('GitHub')
-    expect(within(side).getByRole('region', { name: 'Being built' })).toHaveTextContent('Build board draft')
+    expect(within(side).getByRole('group', { name: 'Being built' })).toHaveTextContent('Build board draft')
     await userEvent.click(within(side).getByRole('link', { name: /^Tagger/ }))
     expect(window.location.hash).toBe('#/extensions/manage/tagger')
     await userEvent.click(within(side).getByRole('link', { name: 'From the index' }))
@@ -81,7 +81,7 @@ describe('the Extensions sidebar', () => {
     )
     act(() => FakeWebSocket.last().open())
     act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'extensions', data: { dir: '/x', extensions: [...EXTENSIONS, mine] } satisfies ExtensionList }))
-    const installed = within(side).getByRole('region', { name: 'Installed' })
+    const installed = within(side).getByRole('group', { name: 'Installed' })
     expect(within(installed).getAllByRole('link', { current: 'page' }).map((a) => a.textContent?.trim())).toEqual(['GitHub on'])
 
     await userEvent.click(within(installed).getByRole('link', { name: /^Our GitHub/ }))
@@ -106,7 +106,7 @@ describe('the Extensions sidebar', () => {
     const remove = registerSideBlock({ id: 'test.github', extension: 'github', order: 1, Block: () => <p>Two pull requests wait for you.</p> })
     const { side } = sidebar('#/extensions/github/prs', EXTENSIONS)
     expect(within(side).getByRole('button', { name: 'Views' })).toHaveAttribute('aria-pressed', 'true')
-    const github = within(side).getByRole('region', { name: 'GitHub' })
+    const github = within(side).getByRole('group', { name: 'GitHub' })
     expect(github).toHaveTextContent('Two pull requests wait for you.')
     expect(within(github).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/extensions/github/prs', '#/extensions/github/detail'])
     expect(within(github).getByRole('link', { current: 'page' })).toHaveTextContent('Pull requests')
@@ -115,7 +115,7 @@ describe('the Extensions sidebar', () => {
 
     // The user picks Manage here, and it stays while the page does.
     await userEvent.click(within(side).getByRole('button', { name: 'Manage' }))
-    expect(within(side).getByRole('region', { name: 'Installed' })).toBeInTheDocument()
+    expect(within(side).getByRole('group', { name: 'Installed' })).toBeInTheDocument()
   })
 
   it('says so when no extension that is on shows a view, and how to get one', () => {
