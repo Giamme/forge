@@ -74,7 +74,7 @@ function Overview({ here, extension: e }: { here: ExtensionHere; extension: Exte
   const has = (values: object | undefined) => Object.keys(values ?? {}).length > 0
   return (
     <div data-slot="extension-page" data-scroll-key={`extension:${e.key}`} className="@container h-full overflow-auto">
-      <div className="flex max-w-[1120px] flex-col gap-7 px-4 pt-4 pb-6">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-7 px-4 pt-4 pb-6">
         <Head extension={e} building={building} busy={busy} off={off} run={(path) => void run(path, { key: e.key, project: scope })} failure={failure} />
         {waitsForOk(e) && <Card extension={e} busy={busy} off={off} onAllow={() => void run('/app/extensions/allow', { key: e.key, project: scope, digest: e.digest })} />}
         {problems.count > 0 && (

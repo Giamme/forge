@@ -66,10 +66,11 @@ export default function HomePanel() {
               <FirstRun />
             </>
           ) : (
-            <>
+            // On a large screen the two stand side by side, so that a title and what is said of it stay close.
+            <div className="grid min-w-0 grid-cols-1 items-start gap-1.5 @[1800px]/home:grid-cols-2">
               <NeedsYou needs={needs} />
               <Results runs={list && ended} now={now} />
-            </>
+            </div>
           )}
         </div>
         {settled && (

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 export function GetPage({ title, about, slot, keys, onClose, children }: { title: string; about: string; slot: string; keys?: ReactNode; onClose: () => void; children: ReactNode }) {
   const id = useId()
   return (
-    <section aria-labelledby={id} data-slot={slot} className="flex max-w-[860px] flex-col gap-4 px-4 pt-4 pb-6">
+    <section aria-labelledby={id} data-slot={slot} className="mx-auto flex w-full max-w-[860px] flex-col gap-4 px-4 pt-4 pb-6">
       <header className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-1">
           <h2 id={id} className="m-0 text-panel text-ink-strong">

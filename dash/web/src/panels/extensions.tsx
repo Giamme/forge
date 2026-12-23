@@ -63,7 +63,7 @@ export default function ExtensionsPanel() {
 function Installed({ extensions, readOnly }: { extensions: Extension[]; readOnly: boolean }) {
   const waiting = extensions.filter(waitsForOk).length
   return (
-    <div className="@container flex flex-1 flex-col gap-6 px-4 pt-3.5 pb-6">
+    <div className="@container mx-auto flex w-full max-w-[1120px] flex-1 flex-col gap-6 px-4 pt-3.5 pb-6">
       {extensions.length === 0 ? (
         <Empty className="flex-none">
           <EmptyIcon name="blocks" />
