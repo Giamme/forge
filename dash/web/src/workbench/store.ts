@@ -221,8 +221,8 @@ export type Place = (
   | { at: 'popout'; home?: string }
 ) & { away?: true }
 
-// tabIndex is where among the tabs of its group a place is, after all of them for one in no group.
-const tabIndex = (place: Place | undefined) => (place && 'index' in place ? place.index : Number.MAX_SAFE_INTEGER)
+// spotOf names the group whose tabs a place's index counts.
+const spotOf = (place: Place) => (place.at === 'edge' ? `edge ${place.side}` : place.at === 'grid' ? `grid ${place.group}` : place.at)
 
 // Step is one change of an arrangement the user can undo: the arrangement before it.
 interface Step {
@@ -728,12 +728,11 @@ export class WorkbenchStore {
     const scope = SCOPE_OF_PAGE[r.page.id]
     if (!api || !scope) return
     const want = new Set(r.tabs.filter((t) => t.extension).map((t) => t.panel))
-    // Those that were here before go back in the order of their places: each stands among the ones before it.
-    const kept = [...want].map((id) => ({ id, place: this.placeOf(id) }))
-    for (const { id, place } of kept.sort((a, b) => tabIndex(a.place) - tabIndex(b.place))) {
+    for (const id of want) {
       if (!api.getPanel(id)) {
+        const place = this.placeOf(id)
         if (place && !place.away) continue // the user closed it on this page
-        this.addTab(api, id, place)
+        this.addTab(api, id, place && this.amongThose(id, place))
       }
       const panel = api.getPanel(id)
       if (panel && !panel.params?.[PAGE_TAB]) panel.api.updateParameters({ [PAGE_TAB]: true })
@@ -748,9 +747,30 @@ export class WorkbenchStore {
     const places = this.places() // of all of them before the first goes, which moves the ones behind it
     for (const { id } of going) {
       const place = places.get(id)
-      if (place) this.keepPlaces({ [id]: { ...place, away: true } })
+      if (place) this.keepPlaces({ [id]: { ...place, ...('index' in place && { index: this.rowOf(place, places).indexOf(id) }), away: true } })
       this.removeQuietly(id)
     }
+  }
+
+  // rowOf is the tabs of the group that a place is in, with those that went with their extension where they
+  // were. A tab that goes keeps its index in this row, so that the tabs of several extensions stand in the
+  // order they had, whichever goes and comes back first.
+  private rowOf(place: Place, places = this.places()): string[] {
+    const here = (one: Place | undefined): one is Place => !!one && spotOf(one) === spotOf(place)
+    const row = [...places].flatMap(([id, one]) => (here(one) ? [id] : []))
+    const away = Object.keys(this.allPlaces()[this.key] ?? {}).flatMap((id) => {
+      const kept = this.placeOf(id)
+      return here(kept) && kept.away && 'index' in kept && !places.has(id) ? [{ id, index: kept.index }] : []
+    })
+    for (const { id, index } of away.sort((a, b) => a.index - b.index)) row.splice(index, 0, id)
+    return row
+  }
+
+  // amongThose is the place of a tab that comes back, by the tabs that are there now.
+  private amongThose(id: string, place: Place): Place {
+    if (!('index' in place)) return place
+    const row = this.rowOf(place)
+    return { ...place, index: row.slice(0, row.indexOf(id)).filter((one) => this.api?.getPanel(one)).length }
   }
 
   // addTab puts an extension's tab on the page, behind the one in front: where it was when it left with

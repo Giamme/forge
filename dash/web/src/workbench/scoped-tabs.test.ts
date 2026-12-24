@@ -175,6 +175,28 @@ describe('an extension that goes takes its tabs along', () => {
     expect(theirs()).toEqual(['ext.github.issues', 'ext.github.prs'])
   })
 
+  it('and those of two extensions, whichever goes and comes back first', async () => {
+    const both = github('on')
+    both.manifest!.panels!.push({ id: 'issues', title: 'Issues', page: 'issues.html', role: 'main', scope: 'project' })
+    const ci: Extension = { ...github('on'), key: 'built-in:ci', id: 'ci', name: 'CI', frame: '/ext/ci/k/' }
+    ci.manifest = { forge_dash_extension: 1, id: 'ci', name: 'CI', panels: [{ id: 'workflows', title: 'Workflows', page: 'w.html', role: 'main', scope: 'project' }] }
+    const { m } = await start()
+    const theirs = () => tabsGroup(m).slice(4)
+    await listed([ci, both])
+    const order = ['ext.github.prs', 'ext.ci.workflows', 'ext.github.issues'] // the first was there from the start
+    expect(theirs()).toEqual(order)
+    for (const stays of [ci, both]) {
+      for (const first of [ci, both]) {
+        await listed([stays])
+        await listed([])
+        expect(theirs()).toEqual([])
+        await listed([first])
+        await listed([ci, both])
+        expect(theirs()).toEqual(order)
+      }
+    }
+  })
+
   it('leaves a panel of it that the user added, which says what is missing', async () => {
     const { m } = await start()
     m.store.addFromHeader('ext.github.milestones')
