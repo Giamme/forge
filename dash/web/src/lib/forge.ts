@@ -782,15 +782,6 @@ export function repoOf(run: Pick<RunSummary, 'repo_root' | 'repo'>): string | nu
   return run.repo_root ?? run.repo ?? null
 }
 
-// sameFolder compares two folders as forge writes them, a trailing slash or a Windows case aside.
-export function sameFolder(a: string | null | undefined, b: string | null | undefined): boolean {
-  if (!a || !b) return false
-  const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/')
-  const x = norm(a)
-  const y = norm(b)
-  return x === y || (/^[a-z]:\//i.test(x) && x.toLowerCase() === y.toLowerCase())
-}
-
 // filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task.
 export function filesText(files: readonly string[]): string | null {
   return files.length === 1 && files[0] === '.' ? 'anywhere in the repository' : null

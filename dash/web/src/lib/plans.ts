@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { CallFailure } from './failure'
-import { PlanGroup, PlanStage, repoOf, sameFolder, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
+import { PlanGroup, PlanStage, repoOf, TranscriptEvent, type RunDetail, type RunSummary, type Task } from './forge'
 import { useFollow, useRead, useRuns, useTopic } from './live'
 import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
@@ -424,7 +424,7 @@ export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
 // when it is given and has any.
 export function earlierGoals(runs: readonly RunSummary[], repo: string, most: number): RunSummary[] {
   const all = runs.filter((run) => run.goal?.trim() && run.approval !== 'waiting' && run.task_count > 0).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
-  const here = repo ? all.filter((run) => sameFolder(repoOf(run), repo)) : []
+  const here = repo ? all.filter((run) => repoOf(run) === repo) : []
   const seen = new Set<string>()
   const out: RunSummary[] = []
   for (const run of here.length ? here : all) {
