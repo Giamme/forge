@@ -54,9 +54,10 @@ export function toolsOf(desk, { picture }) {
     const nodes = each ? keys.map((key) => view.page.node(key)).filter(Boolean).sort((a, b) => a.start - b.start) : inOrder(view.page, keys)
     const lines = nodes.slice(0, 12).map((node) => lineOf(view, node, { board: sheet.board }))
     if (nodes.length > 12) lines.push(`… and ${nodes.length - 12} more`)
+    const isMine = (key) => nodes.some((node) => view.page.node(key) && inside(view.page.node(key), node))
     const mine = checkFrame(sheet.board, frame, view).flatMap((one) => {
-      const own = one.keys.filter((key) => nodes.some((node) => view.page.node(key) && inside(view.page.node(key), node)))
-      return own.length ? [{ ...one, keys: own }] : []
+      const own = one.keys.filter(isMine)
+      return own.length || one.under?.some(isMine) ? [{ ...one, keys: own.length ? own : one.keys }] : []
     })
     if (mine.length) lines.push('The check says:', problemsSay(mine, new Map([[frame.id, view]]), { most: 12 }))
     return [...lines, sizeSay(sheet, view, frame, done), ...more].filter(Boolean).join('\n')

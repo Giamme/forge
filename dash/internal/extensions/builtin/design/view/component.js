@@ -6,7 +6,7 @@ import { calledGuise, calledProp, calledValue, each, isPlain, isTurn, isWorn, na
 import { componentOf, copiesOf, nameIn } from '../doc/home.js'
 import { attr, value } from '../doc/markup.js'
 import { canRename, dropVariant, guisesOf, makeVariant, renameVariant, variantsOf, wear } from '../doc/variants.js'
-import { edit, follow, leave, pickCopies } from './copies.js'
+import { edit, follow, goBack, leave, pickCopies, wayBack } from './copies.js'
 import { swapKey } from './swap.js'
 
 const lower = (words) => words[0].toLowerCase() + words.slice(1)
@@ -22,7 +22,9 @@ export const ofComponent = (studio) => (items, inspector) => {
   const it = own && componentOf(studio.board, own)
   if (!it || items.some((item) => item.file !== file)) return nothing
   const isWhole = items.length === 1 && (!node || node.key === it.node.key)
-  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span class="says">${reach(studio, own)}</span>${isWhole ? nothing : seenAs(studio, own)}</div>
+  const from = wayBack(studio, own)
+  const back = from ? html`<div class="fd-tools"><button type="button" class="fd-key" data-size="small" data-variant="ghost" @click=${() => goBack(studio, from)}><fd-icon name="corner-up-left" size="13"></fd-icon>Back to the copy</button></div>` : nothing
+  return html`<div class="made"><fd-icon name="component" size="14"></fd-icon><span class="says">${reach(studio, own)}</span>${isWhole ? nothing : seenAs(studio, own)}${back}</div>
     ${isWhole ? gallery(studio, own, frame, inspector) : nothing}`
 }
 

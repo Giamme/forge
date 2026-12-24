@@ -50,6 +50,9 @@ export function retext(source, now, edges) {
   return { start, end: tail ? at[said.length - tail] : over, text: typed(now.slice(head, now.length - tail)) }
 }
 
+// clip is so much of a text as there is room for, to name it by.
+export const clip = (text, most) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text)
+
 // apart is how many letters two words differ by.
 export function apart(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i)

@@ -2,6 +2,7 @@
 // to call the thing by in the next tool call.
 import { colorsOf } from '../doc/colors.js'
 import { said } from '../doc/family.js'
+import { hasLock } from '../doc/lock.js'
 import { boxOf, drawnKids, fontOf, isDrawn, isGroup, isShape, kindOf, targetOf, viewOf, wordsOf } from '../doc/measure.js'
 import { selectorOf } from '../doc/names.js'
 import { stylesOf } from '../doc/style.js'
@@ -46,6 +47,7 @@ export function lineOf(drawing, node, name = selectorOf(drawing, node)) {
   if (kind === 'text') words.unshift(quoted(wordsOf(node)), `${fontOf(drawing, node).family.split(',')[0]} ${plain(fontOf(drawing, node).size)}`)
   if (kind === 'use') words.unshift(`of #${attr(targetOf(drawing, node) ?? node, 'id') ?? '?'}`)
   if (isGroup(node)) words.unshift(`holds ${drawnKids(node).length}`)
+  if (hasLock(node)) words.push('locked by the user')
   if (attr(node, 'transform')) words.push(`transform ${clip(attr(node, 'transform'), 60)}`)
   if (kind === 'path') words.push(`d ${clip((attr(node, 'd') ?? '').replace(/\s+/g, ' ').trim(), D)}`)
   return `${name}: ${kind}, ${words.join(', ')}`

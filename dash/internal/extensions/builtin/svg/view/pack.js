@@ -155,8 +155,8 @@ export class AppIcons {
     this.studio.draw()
   }
 
-  // asAtFirst forgets what a person said of how they look.
-  asAtFirst = () => {
+  // reset forgets what a person said of how they look.
+  reset = () => {
     this.said = {}
     this.set({ part: undefined })
     this.said = {}
@@ -232,7 +232,7 @@ export class AppIcons {
         <button type="button" class="fd-tool" aria-label="Take another drawing" data-tip="Take another drawing" @click=${() => (this.clear(), studio.mark([]))}><fd-icon name="replace" size="15"></fd-icon></button>
       </div>
       <section class="fd-section">
-        <h3>How they look<span class="fd-spacer"></span>${Object.keys(said).length ? html`<button type="button" class="more" @click=${this.asAtFirst}>As at first</button>` : nothing}</h3>
+        <h3>How they look<span class="fd-spacer"></span>${Object.keys(said).length ? html`<button type="button" class="more" @click=${this.reset}>Reset</button>` : nothing}</h3>
         <div class="rows-of">
           ${source.parts
             ? html`<div class="dial"><span aria-hidden="true">Part</span><div class="tries-of thirds" role="group" aria-label="What of it">

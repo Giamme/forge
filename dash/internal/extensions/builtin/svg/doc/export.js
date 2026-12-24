@@ -7,6 +7,7 @@ import { read as readColor, write as writeColor } from './color.js'
 import { Change, Draft, Drawing } from './drawing.js'
 import { detach } from './edit.js'
 import { gradientOf, lineOf, stopsOf } from './gradient.js'
+import { loose } from './lock.js'
 import { insideOf, isGroup, isShape, kindOf, pathOf, viewOf } from './measure.js'
 import { stylesOf } from './style.js'
 import { layout, tidy } from './tidy.js'
@@ -49,7 +50,7 @@ export function own(drawing, before) {
 // plainOf is a drawing as others take it: tidied, with no names of its own for texts, and with no size of its own where it
 // has a viewBox.
 function plainOf(drawing, { size = false } = {}) {
-  const text = plainly(drawing.text)
+  const text = loose(plainly(drawing.text))
   const { drawing: next } = tidy(text === drawing.text ? drawing : new Drawing(text))
   if (size || !viewOf(next).said) return next
   const change = new Change(next)

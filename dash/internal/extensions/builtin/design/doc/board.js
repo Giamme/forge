@@ -559,7 +559,10 @@ export class Board {
     return stepsKey(this.name)
   }
 
-  async loadSteps() {
+  // loadSteps reads them again, after what this page is at: an answer from before that would not know of it.
+  loadSteps = () => this.queue(() => this.readSteps())
+
+  async readSteps() {
     this.steps = stepsIn((await this.bridge.store.get(this.stepsKey)).value)
   }
 
@@ -617,7 +620,7 @@ export class Board {
   }
 
   async go(back) {
-    await this.still(() => this.loadSteps())
+    await this.still(() => this.readSteps())
     const step = back ? this.undoes : this.redoes
     if (!step) return null
     // The step may be another page's, whose files were not read here yet.

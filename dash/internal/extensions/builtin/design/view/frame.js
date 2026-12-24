@@ -155,7 +155,7 @@ function useFonts(view, list) {
 // inOldWords is a style as a browser says it, with the names of an alignment that every browser knows: newer ones of
 // Chrome say flow-start of what a page calls flex-start, and what is read here is written into pages.
 const NEW = globalThis.CSS?.supports?.('align-items', 'flow-start')
-const old = (value) => (typeof value === 'string' ? value.replace(/\bflow-(start|end)\b/, 'flex-$1') : value)
+const old = (value) => (typeof value === 'string' && value.includes('flow-') ? value.replace(/\bflow-(start|end)\b/, 'flex-$1') : value)
 export const inOldWords = (style, isNew = NEW) =>
   isNew ? new Proxy(style, { get: (of, name) => (typeof of[name] === 'function' ? (...said) => old(of[name](...said)) : old(of[name])) }) : style
 
@@ -186,11 +186,12 @@ export class FrameView {
   }
 
   // draw shows a page of a board: file is its path, env its {width, height, scheme, guise}, guise the variant that a
-  // component's page is seen as (doc/variants.js). port is the window that it is seen in.
+  // component's page is seen as (doc/variants.js). port is the window that it is seen in, {width, height}: that of its frame
+  // where env says none.
   draw(board, file, env) {
     const page = board.page(file)
     const { width, height, scheme = 'light', guise = null } = env
-    const port = windowOf(board, file, env)
+    const { port = windowOf(board, file, env) } = env
     const sizes = `${width} ${height} ${port.width} ${port.height}`
     if (this.sizes !== sizes || this.scheme !== scheme || this.sized !== this.rem) {
       Object.assign(this, { width, height, port, scheme, sizes, sized: this.rem })
@@ -440,6 +441,23 @@ export class FrameView {
     return el ? inFlow(el).map((rect) => this.measure(rect)).filter(Boolean) : []
   }
 
+  // lines are the boxes of the words that an element holds itself, one for each line of them. pieces are those of the element,
+  // which is of several where it goes on in the next line.
+  lines(key) {
+    const own = [...(this.els.get(key)?.childNodes ?? [])].filter((one) => one.nodeType === Node.TEXT_NODE && one.data.trim())
+    return own.flatMap((one) => linesOf(one).map((rect) => this.measure(rect))).filter((box) => box?.width > 0)
+  }
+  pieces(key) {
+    return [...(this.els.get(key)?.getClientRects() ?? [])].map((rect) => this.measure(rect)).filter((box) => box?.width > 0)
+  }
+
+  // onScreen is where a point of the frame is in the window.
+  onScreen({ x, y }) {
+    const outer = this.view.getBoundingClientRect()
+    const scale = outer.width / this.width || 1
+    return [outer.x + x * scale, outer.y + y * scale]
+  }
+
   // ink is all that shows of an element: its box, and what stands out of it in the frame, as tall letters, a
   // shadow or something it holds may.
   ink(key) {
@@ -584,12 +602,16 @@ function reaches(el) {
   if (style.overflowX !== 'visible' || style.overflowY !== 'visible') return list
   for (const child of el.childNodes) {
     if (child.nodeType === Node.ELEMENT_NODE) list.push(...reaches(child))
-    if (child.nodeType !== Node.TEXT_NODE || !seen || !child.data.trim()) continue
-    const range = document.createRange()
-    range.selectNodeContents(child)
-    list.push(...range.getClientRects())
+    if (child.nodeType === Node.TEXT_NODE && seen && child.data.trim()) list.push(...linesOf(child))
   }
   return list
+}
+
+// linesOf are the places of some words on the window, one for each line.
+function linesOf(words) {
+  const range = document.createRange()
+  range.selectNodeContents(words)
+  return [...range.getClientRects()]
 }
 
 // shadowsOf reads what a computed box-shadow says: a colour and four lengths, for each that falls outside.

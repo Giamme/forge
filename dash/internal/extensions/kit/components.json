@@ -255,7 +255,7 @@
       "properties": {
         "value": "the colour, or null",
         "shows": "the colour a var(--token) stands for, by the function el.resolve",
-        "swatches": "[{value, title, token, shows}]: the document's own colours, offered first; those with a token are listed with their names",
+        "swatches": "[{value, title, token, shows, group}]: the document's own colours, offered first; those with a token are listed with their names, and those with a group stand under it, such as the colours of the others beside the document",
         "disabled": "true or false"
       },
       "events": {

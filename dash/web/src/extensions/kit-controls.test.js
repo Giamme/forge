@@ -159,6 +159,9 @@ describe('a colour field', () => {
     // Colours without a name are chips.
     color.swatches = [{ value: '#ff0000' }]
     expect(color.listed(document.createElement('div')).textContent).toBe('')
+    // Those of another document stand under a word that says so, once.
+    color.swatches = [{ value: '#ff0000' }, { value: '#00ff00', group: 'In its folder' }, { value: '#0000ff', group: 'In its folder' }, { value: '#ffffff', group: 'In the project' }]
+    expect([...color.listed(document.createElement('div')).children].map((one) => one.textContent || one.tagName)).toEqual(['BUTTON', 'In its folder', 'BUTTON', 'BUTTON', 'In the project', 'BUTTON'])
   })
 })
 

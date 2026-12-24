@@ -55,3 +55,17 @@ it('is drawn wider until what is in it has room, once, and is a strip then', asy
   expect(drawn.at(-1)).toBe(300)
   expect(el.hasAttribute('data-strip')).toBe(false)
 })
+
+it('is as wide as where a tile shows it largest, and as the next of its sizes on the board where it has no room there', async () => {
+  const [{ render }, { looks }] = await Promise.all([
+    import('../../../internal/extensions/kit/html.js'),
+    import('../../../internal/extensions/builtin/design/view/tiles.js'),
+  ])
+  const copy = ['<header data-component="bar">Tea</header>']
+  const { board } = await boardOf({ home: copy, tablet: copy, phone: copy }, { 'shop/components/bar.html': BAR })
+  const page = board.page('components/bar.html')
+  const wide = { home: 1280, tablet: 800, phone: 390 }
+  const studio = { board, scheme: 'light', canvas: { viewOf: (id) => ({ box: () => ({ width: wide[id], height: 60 }) }) } }
+  render(looks(studio, { name: 'bar', file: 'components/bar.html', page, node: page.body.children[0] }), document.body)
+  expect(drawn).toEqual([390, 800])
+})
