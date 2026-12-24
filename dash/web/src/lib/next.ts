@@ -231,6 +231,7 @@ function groupStuck(run: RunDetail): Next | null {
           lamp: 'red',
           text: `The review of ${name} ${group.status === 'ERROR' ? 'stopped with an error' : 'has no clear verdict'}.`,
           why: busy ? 'The rest of the run goes on first.' : 'Its tasks stay as they are.',
+          words: group.said ?? undefined,
           act: busy ? undefined : { do: 'settle', group: group.id },
           also: [],
         }

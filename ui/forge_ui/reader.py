@@ -1628,10 +1628,11 @@ def _git_said(reader, name):
     return reader.cap(lines[-1], name, _DETAIL_CAP) if lines else None
 
 
-def _last_said(reader, prefix):
+def _last_said(reader, prefix, name='task.out'):
     """The last thing said before a task stopped on an error: the last line of its task.out, followed through each
-    `see FILE` to the log that has the reason, as long as that is a file of the task's own dir."""
-    name, said = 'task.out', None
+    `see FILE` to the log that has the reason, as long as that is a file of the task's own dir. The same for a
+    group's review, by its group.out."""
+    said = None
     for _ in range(4):
         lines = _plain_lines(reader.text(f'{prefix}/{name}', _SAID_BYTES))
         if not lines:
@@ -3453,6 +3454,9 @@ def detail(path, source='plan') -> dict:
     # every task, `group` (its group id, or null when it is in none).
     if reader.exists('groups.tsv'):
         listed = groups.groups(reader)
+        for item in listed:
+            if item.get('status') == 'ERROR':
+                item['said'] = _last_said(reader, 'groups/' + item['id'], 'group.out')
         result['groups'] = listed
         owner = {}
         for item in listed:

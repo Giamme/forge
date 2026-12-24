@@ -183,15 +183,17 @@ do_group() (
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
   trap 'exit 143' TERM INT
-  if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap"; then
-    note "group $gid: could not make the review snapshot"
+  if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap" 2>> "$G/merge.out"; then
+    note "group $gid: could not make the reviewer's copy of the files — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
   run_worktree_setup "$PLAN" "$REPO" "$cand" "$G" "group-$gid"
   forge_review_deps "$cand" "$snap" "$G/review.deps"
-  cand_fp="$(forge_fingerprint "$cand")" || { group_end "$G" "$round" ERROR "$qa"; return 0; }
+  cand_fp="$(forge_fingerprint "$cand" 2>> "$G/merge.out")" \
+    || { note "group $gid: could not read the files of the candidate — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
   # A commit: an untracked file the reviewer leaves behind merges nothing, so only tracked content counts (#95).
-  snap_fp="$(forge_fingerprint "$snap" --tracked)" || { group_end "$G" "$round" ERROR "$qa"; return 0; }
+  snap_fp="$(forge_fingerprint "$snap" --tracked 2>> "$G/merge.out")" \
+    || { note "group $gid: could not read the files of the reviewer's copy — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
 
   # 6. The prompt.
   thr="$(qa_threshold_for "$PLAN" "")"
@@ -367,7 +369,7 @@ group_infra_class() { sed -n 's/^class=//p' "$1/infra.txt" 2>/dev/null | head -1
 # Which of this group's rounds a status leaves to a person or to the scheduler: the line a status that
 # settles nothing prints.
 group_status_line() { # group_status_line <gid> <group dir> <status>
-  local gid="$1" G="$2" st="$3"
+  local gid="$1" G="$2" st="$3" said
   case "$st" in
     PASS)          echo "group $gid: PASS — nothing to send back; merge it with _merge_group" ;;
     NEEDS_DECISION)
@@ -380,7 +382,10 @@ group_status_line() { # group_status_line <gid> <group dir> <status>
     CONFLICT)      echo "group $gid: CONFLICT — the work of its members does not merge ($(tr '\n' ' ' 2>/dev/null < "$G/conflict.files" | sed 's/ *$//' || true)); to have each of its tasks reviewed alone: forge group set $PLAN $gid --review task, then run again" ;;
     INFRA)         echo "group $gid: INFRA — infrastructure failure ($(group_infra_class "$G")); no attempt spent, review the group again" ;;
     TIMEOUT)       echo "group $gid: TIMEOUT — the review hit the dispatch timeout; review the group again" ;;
-    ERROR)         echo "group $gid: ERROR — the review could not run, see $G/merge.out and $G/qa.out" ;;
+    ERROR)
+      # do_group's last word. A review that was not started by a run said it to its caller and leaves no group.out.
+      said="$(sed -n "s/^forge: group $gid: //p" "$G/group.out" 2>/dev/null | tail -1)"
+      echo "group $gid: ERROR — the review could not run: ${said:-see $G/merge.out and $G/qa.out}" ;;
     INVALIDATED)   echo "group $gid: INVALIDATED — $(head -1 "$G/invalidated.reason" 2>/dev/null || echo 'the candidate changed during its review'); review the group again" ;;
     WAITING)       echo "group $gid: WAITING — a member is not IMPLEMENTED yet" ;;
     REVIEWING)     echo "group $gid: REVIEWING — a review is running" ;;

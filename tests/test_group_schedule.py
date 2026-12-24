@@ -56,6 +56,12 @@ class ScheduleCase(GroupCase):
     def run_plan(self, p, *flags):
         return self.run_script('forge-parallel.sh', 'run', p, *flags)
 
+    def told(self, p, r):
+        """What a run printed, and under it the ends of what the group's review left: why it failed is there."""
+        left = [(name, p / 'groups' / 'g1' / name) for name in ('group.out', 'merge.out', 'qa.out', 'qa.log')]
+        return r.stdout + ''.join('\n--- groups/g1/%s (end):\n%s' % (name, path.read_text(errors='replace')[-2000:])
+                                  for name, path in left if path.exists())
+
     def states(self, p, tasks='abc'):
         return {t: self.read(p, t, 'status') for t in tasks}
 
@@ -173,6 +179,23 @@ class ReviewTests(ScheduleCase):
         self.assertEqual(self.states(p), dict.fromkeys('abc', 'IMPLEMENTED'))
         self.assertIn('waiting for group g1 (UNKNOWN)', r.stdout)
 
+    def test_a_review_that_could_not_run_says_why(self):
+        p = self.plan_of([A, B, C])
+        self.scenario({'a.qa.1': {'rc': 1, 'stderr': 'Traceback: something unrelated broke'}})
+        r = self.run_plan(p)
+        self.assertEqual(r.returncode, 5, r.stdout)
+        self.assertEqual(self.states(p), dict.fromkeys('abc', 'IMPLEMENTED'), r.stdout)
+        self.assertIn('group g1: ERROR — the review could not run: qa dispatch failed — see %s\n' % (p / 'groups' / 'g1' / 'qa.out'), r.stdout)
+        # The worktree that the one review reads cannot be made: what git said is in the file that is named.
+        self.scenario({})
+        self.git('worktree', 'lock', '--reason', 'kept by hand', str(Path((p / 'wt_root').read_text().strip()) / '_group-g1'))
+        subprocess.run([str(ROOT / 'forge'), 'group', 'retry', str(p), 'g1'], cwd=self.repo, env=self.env, check=True, stdout=subprocess.DEVNULL)
+        r = self.run_plan(p)
+        self.assertEqual(self.status(p), 'ERROR', r.stdout)
+        self.assertIn('the review could not run: could not create the candidate worktree — see %s\n' % (p / 'groups' / 'g1' / 'merge.out'), r.stdout)
+        self.assertIn('fatal: ', self.gread(p, 'merge.out'))
+        self.assertEqual(len(self.dispatches('a.txt', 'qa')), 1)
+
     def test_a_decision_leaves_the_members_implemented_and_names_the_group(self):
         p = self.plan_of([A, B, C, D])
         self.scenario({'a.qa.1': {'findings': P1_B + '\n' + P1_NOWHERE, 'verdict': 'FAIL'}})
@@ -219,7 +242,7 @@ class ResumeTests(ScheduleCase):
         self.assertFalse((p / 'groups' / 'g1' / 'merged').exists())
         self.scenario({})
         r = self.run_plan(p)
-        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(r.returncode, 0, self.told(p, r))
         self.assertEqual({t: len(self.dispatches(t + '.txt', 'dwarf')) for t in 'abc'}, dict.fromkeys('abc', 1))
         self.assertEqual(len(self.dispatches('a.txt', 'qa')), 2)
         self.assertEqual(self.status(p), 'PASS')
