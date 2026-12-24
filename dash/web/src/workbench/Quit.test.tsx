@@ -78,6 +78,18 @@ describe('quit', () => {
     expect(dialog).toHaveTextContent('Nothing is at work in it. Runs go on')
   })
 
+  it('counts every terminal where nobody can tell what its shell runs', async () => {
+    const m = await renderPanel(<QuitDialog />, { routes: routes() })
+    m.event('terminals', { sessions: [term('pwsh')], blind: true })
+    act(() => void askQuit())
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('What is open in it ends with it:')
+    expect(rows()).toEqual(['pwshshopOpen'])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus())
+    m.event('terminals', { sessions: [], blind: true })
+    expect(dialog).toHaveTextContent('Nothing is at work in it. Runs go on')
+  })
+
   it('keeps a long list short', async () => {
     const m = await renderPanel(<QuitDialog />, { routes: routes() })
     m.event('terminals', { sessions: Array.from({ length: 9 }, (_, i) => term(`t${i}`, { runs: `make part-${i}` })) })

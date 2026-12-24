@@ -214,7 +214,7 @@ export function words(command: Command): string {
     case 'settings':
       return 'Open the settings'
     case 'close-front':
-      return 'Close the terminal in front, or the window'
+      return 'Close the terminal in front, then the drawer, or else the window'
   }
 }
 
@@ -300,18 +300,26 @@ const KEY_NAMES: Record<string, string> = {
   Comma: ',',
 }
 
+// SIGNS are the keys that are held with another as a Mac writes them, in its order: its menu bar shows the same keys.
+const SIGNS = [
+  ['Alt', '⌥'],
+  ['Shift', '⇧'],
+  ['Ctrl', '⌘'],
+]
+
 // describe writes a chord the way the tooltip shows it: "Alt Shift M", or "⌥⇧M" on a Mac.
 export function describe(chord: Chord, mac = isMac()): string {
   if (chord.key) return chord.key
   const key = KEY_NAMES[chord.code] ?? chord.code.replace(/^Key|^Digit/, '')
-  if (mac) return `${chord.ctrl ? '⌘' : ''}${chord.alt ? '⌥' : ''}${chord.shift ? '⇧' : ''}${key}`
-  return [chord.ctrl && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join(' ')
+  return written([chord.ctrl && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join(' '), mac)
 }
 
-// written is a chord as an extension's page writes it, "Ctrl Shift G", in the way of describe: "⌘⇧G" on a Mac.
+// written is a chord as an extension's page writes it, "Ctrl Shift G", in the way of describe: "⇧⌘G" on a Mac. A sentence that
+// names chords is written the same way.
 export function written(keys: string, mac = isMac()): string {
   if (!mac) return keys
-  return keys.replace(/\bCtrl /, '⌘').replace(/\bAlt /, '⌥').replace(/\bShift /, '⇧').replace(/\b(Delete|Del|Backspace)$/, '⌫')
+  const signs = (held: string) => SIGNS.flatMap(([name, sign]) => (held.includes(name) ? sign : [])).join('')
+  return keys.replace(/\b(?:(?:Ctrl|Alt|Shift) )+/g, signs).replace(/\b(Delete|Del|Backspace)$/, '⌫')
 }
 
 // available says whether command works where the page is: a panel opens in a window of its own only

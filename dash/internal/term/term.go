@@ -204,6 +204,9 @@ func (m *Manager) Shells() []Shell { return Shells(m.env) }
 // Max is how many sessions may be open at once.
 func (m *Manager) Max() int { return m.opts.Max }
 
+// Blind says whether nobody can tell here what a session's shell runs: any of them may have something at work.
+func (m *Manager) Blind() bool { return !seesCommands }
+
 // Open starts a session.
 func (m *Manager) Open(req OpenRequest) (Info, error) {
 	if m.ReadOnly() {

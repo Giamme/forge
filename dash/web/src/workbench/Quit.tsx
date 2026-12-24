@@ -22,12 +22,13 @@ import { useTopic } from '@/lib/live'
 import { usePanelFaces } from '@/lib/panel-face'
 import { usePref } from '@/lib/prefs'
 import { CLOSE_NOTICED_KEY, commandsAtWork, endApp, setAsked, terminalWords, useAsked, useCommandsAtWork, whatEnds, type Ends } from '@/lib/quit'
-import { busyWith, type TerminalInfo } from '@/lib/terminals'
+import { busyWith, type TerminalInfo, type TerminalList } from '@/lib/terminals'
 import { capital } from '@/lib/transcript'
 
 export function QuitDialog() {
   const which = useAsked()
-  const running = (useTopic<{ sessions: TerminalInfo[] }>('terminals')?.sessions ?? []).filter((s) => s.running)
+  const terminals = useTopic<TerminalList>('terminals')
+  const running = (terminals?.sessions ?? []).filter((s) => s.running)
   const job = useJob()
   const commands = useCommandsAtWork()
   const unsaved = [...usePanelFaces().values()].filter((face) => face.dirty)
@@ -59,13 +60,13 @@ export function QuitDialog() {
     tellWindow('took')
     if (quitting) return
     const now = await commandsAtWork()
-    if (which !== 'quit' && !whatEnds(running, now, job, unsaved).length) return quit()
+    if (which !== 'quit' && !whatEnds(running, now, job, unsaved, terminals?.blind).length) return quit()
     setAsked('quit', now)
     tellWindow('front')
   })
   useEffect(() => hearWindow(({ kind }) => void (kind === 'quit' && quitFromTheWindow())), [])
 
-  const ends = whatEnds(running, commands, job, unsaved)
+  const ends = whatEnds(running, commands, job, unsaved, terminals?.blind)
   return (
     <AlertDialog
       open={which !== null}
@@ -104,7 +105,7 @@ export function QuitDialog() {
             <AlertDialogBody>
               <AlertDialogTitle>Quit the app?</AlertDialogTitle>
               <AlertDialogDescription>
-                {ends.length ? 'What is at work in it ends with it:' : `Nothing is at work in it${closes(running)}. `}
+                {ends.length ? `What is ${terminals?.blind && running.length ? 'open' : 'at work'} in it ends with it:` : `Nothing is at work in it${closes(running)}. `}
                 {!ends.length && <GoesOn mac={mac} />}
               </AlertDialogDescription>
               {ends.length > 0 && (

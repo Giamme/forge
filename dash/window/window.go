@@ -38,6 +38,7 @@ type desktop struct {
 	told       *windowState // what the page was last told; nil when it knows nothing yet
 	menu       menuState    // what the page last said for the menu bar; nothing until it has
 	closed     bool         // the window is closed and the program goes on without it: on a Mac (mayClose)
+	behind     bool         // another window is in front
 	notStarted string       // why the app did not start again
 
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
@@ -78,6 +79,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.forward, d.hide, d.end = d.bringForward, d.closeAlone, d.finish
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
+	plainMenus()
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
@@ -186,6 +188,7 @@ func (d *desktop) wire() {
 		d.loaded.Do(func() {
 			d.win.HandleMessage("wails:runtime:ready")
 			nameWindow(d.win, title)
+			watchFront(d.win, d.setBehind)
 		})
 		d.win.ExecJS(loadScript(origin(d.current()), d.goos))
 	})
@@ -216,6 +219,14 @@ func (d *desktop) wire() {
 			d.forward(nil)
 		}
 	})
+}
+
+// setBehind notes whether another window is in front, and tells the page, whose top row is the title bar.
+func (d *desktop) setBehind(behind bool) {
+	d.mu.Lock()
+	d.behind = behind
+	d.mu.Unlock()
+	d.track()
 }
 
 func (d *desktop) isClosed() bool {
@@ -293,7 +304,7 @@ func (d *desktop) track() {
 	now := d.look()
 	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, CanStart: d.starter.Program != ""}
 	d.mu.Lock()
-	state.NotStarted = d.notStarted
+	state.NotStarted, state.Behind = d.notStarted, d.behind
 	if !now.minimised && !now.fullscreen {
 		d.size.Maximised = now.maximised
 	}

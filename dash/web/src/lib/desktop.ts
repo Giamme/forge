@@ -21,6 +21,7 @@ export type DesktopOS = 'darwin' | 'linux' | 'windows'
 export interface WindowState {
   maximised: boolean
   fullscreen: boolean
+  behind?: boolean // another window is in front: index.css
   canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
   notStarted?: string // why it did not, the last time
 }
@@ -48,6 +49,8 @@ type Invoke = (message: string) => void
 declare global {
   interface Window {
     _wails?: { invoke?: Invoke; environment?: { OS?: string } }
+    webkit?: { messageHandlers?: { external?: unknown } }
+    chrome?: { webview?: unknown }
     __forgeWindowState?: (state: Partial<WindowState>) => void
     __forgeCommand?: (ask: WindowAsk) => void
   }
@@ -79,8 +82,11 @@ export function desktop(): Desktop | null {
   return current
 }
 
+// inDesktop says whether the page is in the app's window. It knows from its first line on, as the tables of the keys want
+// (workbench/keys.ts), long before the bridge is there: the system's webview has the way on which the bridge sends its
+// messages, on Windows one name and on macOS and Linux another.
 export function inDesktop(): boolean {
-  return current !== null
+  return current !== null || !!window._wails || !!window.webkit?.messageHandlers?.external || !!window.chrome?.webview
 }
 
 export function useDesktop(): Desktop | null {
@@ -187,6 +193,8 @@ function attach(os: DesktopOS): () => void {
     current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted }
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
+    if (state.behind) root.dataset.windowBehind = ''
+    else delete root.dataset.windowBehind
     if (current.maximised || current.fullscreen) setEdge(null)
     notify()
   }
@@ -217,6 +225,7 @@ function attach(os: DesktopOS): () => void {
     delete window.__forgeCommand
     delete root.dataset.desktop
     delete root.dataset.windowFullscreen
+    delete root.dataset.windowBehind
     setEdge(null)
     current = null
     notify()

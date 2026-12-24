@@ -127,6 +127,18 @@ describe('the desktop window', () => {
     expect(desktop()).toMatchObject({ fullscreen: false, notStarted: 'forge was not found' })
   })
 
+  it('says on the page that another window is in front, for its title bar', () => {
+    open('linux')
+    const { dataset } = document.documentElement
+    window.__forgeWindowState!({ behind: true })
+    expect(dataset.windowBehind).toBe('')
+    window.__forgeWindowState!({})
+    expect(dataset.windowBehind).toBeUndefined()
+    window.__forgeWindowState!({ behind: true })
+    stop?.()
+    expect(dataset.windowBehind).toBeUndefined()
+  })
+
   it('passes on what the window asks, and says what becomes of the program', () => {
     open('darwin')
     const heard = vi.fn()

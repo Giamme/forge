@@ -20,6 +20,7 @@ import (
 // (windowEnv in dash/internal/launcher/browser.go).
 type starter struct {
 	Program string            `json:"program"`       // forge-dash
+	Window  string            `json:"window"`        // this program, as it was installed: the bundle has a copy of it
 	Env     map[string]string `json:"env,omitempty"` // the settings of keptEnv that were set
 	Version string            `json:"-"`             // Forge's
 	// The window has the environment that the system gives a program from the Dock, in which `claude` and `codex` are not on
@@ -58,28 +59,30 @@ var (
 
 // open starts the app, or finds the one that runs, as `forge dash open` does, and answers its link.
 func (s starter) open(stderr io.Writer) (*url.URL, error) {
+	if s.Program == "" {
+		return nil, errors.New("nobody said where forge-dash is")
+	}
+	if _, err := os.Stat(s.Program); err != nil {
+		return nil, errors.New("it is no longer at " + s.Program)
+	}
 	env := os.Environ()
 	for name, value := range s.Env {
 		env = append(env, name+"="+value)
 	}
-	var link *url.URL
-	err := errors.New("nobody said where forge-dash is")
 	if argv := s.throughShell(os.Getenv("SHELL")); argv != nil {
-		if link, err = runOpen(argv, env, shellWait); err == nil {
+		link, err := runOpen(argv, env, shellWait)
+		if err == nil {
 			return link, nil
 		}
 		fmt.Fprintf(stderr, "forge-dash-window: starting the app without the shell's settings: %v\n", err)
 	}
-	if s.Program != "" {
-		link, err = runOpen([]string{s.Program, "open", "--no-browser"}, env, startWait)
-	}
-	return link, err
+	return runOpen([]string{s.Program, "open", "--no-browser"}, env, startWait)
 }
 
 // throughShell is the way through the person's own shell, which has what their settings say: the keys of a service, the folders
 // of a version manager. It is nil where the window has all that already.
 func (s starter) throughShell(shell string) []string {
-	if !s.bare || s.Program == "" || !filepath.IsAbs(shell) || strings.ContainsAny(s.Program, `'\`) {
+	if !s.bare || !filepath.IsAbs(shell) || strings.ContainsAny(s.Program, `'\`) {
 		return nil
 	}
 	// zsh, bash and fish read these the same way.
