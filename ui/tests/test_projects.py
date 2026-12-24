@@ -134,7 +134,7 @@ class OpenedFolderTests(unittest.TestCase):
         return root
 
     def opened(self, *rows):
-        self.file.write_text(json.dumps(dict(folders=[dict(root=str(root), opened=when) for root, when in rows])))
+        self.file.write_text(json.dumps(dict(folders=[dict(root=root.as_posix(), opened=when) for root, when in rows])))
 
     def test_it_is_listed_and_has_its_folder_and_its_branch(self):
         root = self.repository('app')
@@ -143,14 +143,14 @@ class OpenedFolderTests(unittest.TestCase):
         screen = P.Screen()
         found = screen.listing(catalog)['projects']
         self.assertEqual([(p['root'], p['name'], p['exists'], p['git'], p['runs'], p['last'], p['checkouts'], p['opened'], p['open_findings']) for p in found],
-                         [(str(root), 'app', True, True, 0, None, 1, 1700000000, 0)])
+                         [(root.as_posix(), 'app', True, True, 0, None, 1, 1700000000, 0)])
         detail = screen.detail(catalog, found[0]['id'])
         self.assertEqual((detail['runs'], detail['live']), ([], 0))
-        self.assertEqual(detail['checkouts'], [dict(path=str(root), exists=True, branch='main', runs=0, root=True)])
-        shutil.rmtree(root / '.git')
+        self.assertEqual(detail['checkouts'], [dict(path=root.as_posix(), exists=True, branch='main', runs=0, root=True)])
+        (root / '.git').rename(root / 'not-git')
         self.assertEqual([(p['exists'], p['git']) for p in P.Screen().listing(catalog)['projects']], [(True, False)])
-        shutil.rmtree(root)
-        self.assertEqual([(p['root'], p['exists'], p['git']) for p in P.Screen().listing(catalog)['projects']], [(str(root), False, None)])
+        root.rename(self.tmp / 'elsewhere')
+        self.assertEqual([(p['root'], p['exists'], p['git']) for p in P.Screen().listing(catalog)['projects']], [(root.as_posix(), False, None)])
 
     def test_with_its_first_run_it_is_the_same_project(self):
         root, other = self.repository('app'), self.repository('other')
@@ -160,7 +160,7 @@ class OpenedFolderTests(unittest.TestCase):
         found = P.Screen().listing(catalog)['projects']
         # The one opened last comes before one whose newest run is older than that.
         self.assertEqual([(p['name'], p['runs'], p['opened']) for p in found], [('other', 0, 9999999999), ('app', 1, 1700000000)])
-        self.assertEqual([c['runs'] for c in P.Screen().detail(catalog, P.project_id(str(root)))['checkouts']], [1])
+        self.assertEqual([c['runs'] for c in P.Screen().detail(catalog, P.project_id(root.as_posix()))['checkouts']], [1])
 
     def test_a_file_that_is_not_as_expected_adds_nothing(self):
         catalog = reader.Catalog(plans=[], registry=False)
@@ -178,23 +178,35 @@ class OpenedFolderTests(unittest.TestCase):
         root = self.repository('app')
         (root / 'src' / 'deep').mkdir(parents=True)
         git(root, 'worktree', 'add', '-q', '-b', 'side', str(self.tmp / 'side'))
-        whole = dict(id=P.project_id(str(root)), root=str(root), name='app', git=True)
+        whole = dict(id=P.project_id(root.as_posix()), root=root.as_posix(), name='app', git=True)
         for folder in (root, root / 'src' / 'deep', self.tmp / 'side'):
             self.assertEqual(P.of_folder(str(folder)), whole, folder)
         plain = self.tmp / 'notes'
         plain.mkdir()
-        self.assertEqual(P.of_folder(str(plain)), dict(id=P.project_id(str(plain)), root=str(plain), name='notes', git=False))
+        self.assertEqual(P.of_folder(str(plain)), dict(id=P.project_id(plain.as_posix()), root=plain.as_posix(), name='notes', git=False))
+
+    def test_a_folder_is_the_same_project_once_it_is_a_repository(self):
+        folder = self.tmp / 'notes'
+        folder.mkdir()
+        reached = folder
+        if os.name != 'nt':  # Windows wants a right for a link
+            (self.tmp / 'link').symlink_to(self.tmp)
+            reached = self.tmp / 'link' / 'notes'
+        before = P.of_folder(str(reached))
+        self.assertEqual((before['root'], before['git']), (folder.as_posix(), False))
+        git(folder, 'init', '-q')
+        self.assertEqual(P.of_folder(str(reached)), dict(before, git=True))
 
     def test_a_folder_in_a_home_that_is_a_repository_or_beside_a_bare_one_is_its_own(self):
         home = self.repository('home')
         (home / 'code').mkdir()
         with patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home)):
-            self.assertEqual(P.of_folder(str(home / 'code'))['root'], str(home / 'code'))
+            self.assertEqual(P.of_folder(str(home / 'code'))['root'], (home / 'code').as_posix())
         bare = self.tmp / 'store.git'
         git(self.repository('app'), 'clone', '-q', '--bare', '.', str(bare))
         git(bare, 'worktree', 'add', '-q', str(self.tmp / 'work'), 'main')
         (self.tmp / 'work' / 'src').mkdir()
-        self.assertEqual(P.of_folder(str(self.tmp / 'work' / 'src'))['root'], str(self.tmp / 'work'))
+        self.assertEqual(P.of_folder(str(self.tmp / 'work' / 'src'))['root'], (self.tmp / 'work').as_posix())
 
 
 class MemoryLinesTests(unittest.TestCase):

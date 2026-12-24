@@ -236,11 +236,13 @@ def opened_folders():
 def of_folder(folder):
     """The project a folder is in, as one of the list: the main working tree of its repository, else the folder itself.
     A home folder that is a repository keeps somebody's settings, and a bare one has no files to work in: what is below
-    them is a project of its own."""
+    them is a project of its own. Its path is written as git writes it, links resolved and with / on Windows too, so that
+    a folder is still the same project once it becomes a repository."""
     found = repos._checkout_identity(folder)[1]
-    root = found['root'] if found else folder
-    if found and root != folder and (repos._real(root) == repos._real(os.path.expanduser('~')) or repos._git_dir_of(root) is None):
-        root = found['worktree'] or folder
+    own = repos._real(folder).replace(os.sep, '/')
+    root = found['root'] if found else own
+    if found and root != own and (repos._real(root) == repos._real(os.path.expanduser('~')) or repos._git_dir_of(root) is None):
+        root = found['worktree'] or own
     return dict(id=project_id(root), root=root, name=_name(root), git=repos._git_dir_of(root) is not None)
 
 

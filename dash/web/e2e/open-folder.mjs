@@ -17,7 +17,8 @@ export async function openFolder({ page, app, step, fail, shots, bin, env, home,
   if (made.status !== 0) return fail(`board new in a folder of its own: ${made.status} ${made.stdout} ${made.stderr}`)
   const project = (name) => page.locator('[data-slot=page-header]').getByRole('button', { name: `Project: ${name}`, exact: true })
   const notice = page.locator('[data-slot=toast]')
-  const listed = async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === folder)
+  const root = folder.replaceAll('\\', '/') // as git writes it on Windows too, and so forge
+  const listed = async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === root)
 
   await app('PUT', '/app/prefs/projects.picked', shop)
   await app('POST', '/app/extensions/enable', { key: DESIGN })
@@ -37,9 +38,9 @@ export async function openFolder({ page, app, step, fail, shots, bin, env, home,
   await pressOn(page, use)
   const said = await until(() => project('atlas').count())
   const reads = await until(() => design.evaluate(() => window.studio.board?.name === 'harbour')) // the only one opens by itself
-  const root = await design.evaluate(() => window.studio.project?.root)
+  const worksIn = await design.evaluate(() => window.studio.project?.root)
   await picture('design')
-  if (wholeHome || !said || !reads || root !== folder) fail(`a folder opened as a project: the home folder may be used ${wholeHome}, the header says it ${!!said}, the page shows its board ${!!reads} and works in ${root}, not ${folder}`)
+  if (wholeHome || !said || !reads || worksIn !== root) fail(`a folder opened as a project: the home folder may be used ${wholeHome}, the header says it ${!!said}, the page shows its board ${!!reads} and works in ${worksIn}, not ${root}`)
   else step('a folder no run was in is opened from an extension’s header, whose page stays and works in it; the home folder is refused')
 
   // Off the list, back by Undo, and off again. The folder stays as it was.
