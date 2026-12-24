@@ -150,6 +150,10 @@ it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press
 options of your last `forge dash open`, or brings its window forward. On Windows and Linux a right click on the
 header brings the window's own menu, as on any title bar.
 
+On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
+them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
+two in Settings.
+
 Ctrl F (Cmd F) looks for words on the page. It goes through the panel in use first, then through the others from
 the left, and in a long table or diff through the rows out of sight too. Enter goes to the next place, Shift Enter
 to the one before, Esc ends the search and leaves the words marked. It goes through the page of an extension as
@@ -159,7 +163,6 @@ What a browser does that this window does not:
 
 - **Panels in a window of their own** (Alt Shift O): the desktop window opens no second window, so
   the command is left out there. A panel can still float inside the window.
-- **System notifications**: only on Windows. On macOS and Linux the bell keeps them.
 - **Downloads**: an export (a workspace, a run's report) is saved in your Downloads folder, and the app
   says where.
 
@@ -675,10 +678,17 @@ and forge's data going down. **Clear** empties that list alone, and looking at a
 reads what the bell has about it.
 
 Each kind has a switch in Settings (a failed task is off by default, since forge often retries it). A new one
-also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press, and
-as a system notification when you allow them. What is about the run, the plan or the chat in front of you shows there
-alone. The app tells each thing once. With system notifications on, your system also tells you that an AI waits for
-you to confirm a change, while no window of the app is in front.
+also shows for some seconds on the middle of the status bar, where it covers nothing you may want to press. What is
+about the run, the plan or the chat in front of you shows there alone. The app tells each thing once.
+
+**Also as system notifications**, in Settings and at the foot of the bell's list, has your system show them too, while
+no window of the app is in front, and with them that an AI waits for you to confirm a change. It is off until you turn
+it on. A press on one leads to what it is about, and one that you have read or answered goes by itself. In the app's
+own window they come in Forge's name: macOS asks you first whether Forge may, and keeps your answer in System
+Settings, under Notifications. On Linux the program that shows them for your desktop shows Forge's as well. For GNOME,
+which looks up who a notification comes from, the window keeps an entry of its own among yours,
+`~/.local/share/applications/io.github.giamme.forge.desktop`: it gives Forge its name and icon in GNOME's overview too,
+and it is in no list of programs.
 
 ## Read-only mode
 

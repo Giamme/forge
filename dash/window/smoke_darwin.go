@@ -10,7 +10,7 @@ import (
 
 // smokeOnMac checks what only a Mac has: the program by its name, its menu bar, and its place in the Dock.
 func (d *desktop) smokeOnMac() *macReport {
-	r := &macReport{Corner: systemCorner(d.win), Name: systemName(), Menus: barTitles("")}
+	r := &macReport{Corner: systemCorner(d.win), Name: systemName(), Known: systemKnows(), Menus: barTitles("")}
 	waitFor(func() bool { return d.pageCan("page") })
 	pick("Go", "Runs")
 	r.Picked = waitFor(func() bool { return d.pageCan("back") })
@@ -54,6 +54,18 @@ func pick(menu, title string) {
 // systemName is what the system calls this program, in the Dock and in the menu bar.
 func systemName() string {
 	return goString(send(send(class("NSRunningApplication"), "currentApplication"), "localizedName"))
+}
+
+// systemKnows says whether this bundle is on the system's list of programs (makeKnown), by which it knows who notifies.
+func systemKnows() bool {
+	own, _ := ownBundle()
+	here, err := os.Stat(own)
+	if err != nil {
+		return false
+	}
+	listed := send(send(class("NSWorkspace"), "sharedWorkspace"), "URLForApplicationWithBundleIdentifier:", nsString(bundleID))
+	there, err := os.Stat(goString(send(listed, "path")))
+	return err == nil && os.SameFile(here, there)
 }
 
 // rect is AppKit's NSRect: a place counted from the bottom left.

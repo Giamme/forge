@@ -16,20 +16,23 @@ export function ToolAsks() {
   const open = useTopic<{ asks?: unknown[] }>(TOOL_ASKS_TOPIC)
   const ask = useAsk()
   const prefs = usePrefsStore()
-  const asked = useRef(new Map<string, AbortController>())
+  const asked = useRef(new Map<string, () => void>()) // by id, what to do once it is answered
   useEffect(() => {
     const asks = (Array.isArray(open?.asks) ? open.asks : []).map(toolAskOf).filter((m): m is ToolAskMessage => !!m)
-    for (const [id, until] of asked.current) {
+    for (const [id, over] of asked.current) {
       if (asks.some((m) => m.id === id)) continue
       asked.current.delete(id)
-      until.abort()
+      over()
     }
     for (const m of asks) {
       if (asked.current.has(m.id)) continue
       const until = new AbortController()
-      asked.current.set(m.id, until)
       askTool(ask, m, until.signal, (command) => api.post('/app/extensions/tool/answer', { id: m.id, command }))
-      if (!inFront()) tellSystem(prefs, { id: m.id, title: `${m.action_title}?`, body: `Your AI waits for your answer. ${m.extension}` }, () => {})
+      const back = inFront() ? null : tellSystem(prefs, { id: m.id, title: `${m.action_title}?`, body: `Your AI waits for your answer. ${m.extension}` })
+      asked.current.set(m.id, () => {
+        until.abort()
+        back?.()
+      })
     }
   }, [open, ask, prefs])
   return null

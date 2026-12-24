@@ -1,0 +1,82 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// A Linux desktop knows a program by its entry among those installed: whose name and icon a window has in the overview and in the
+// dock, and in whose name a notification stands. Without one GNOME calls the window by its id, with the icon of no program, and
+// a press on a notification does not bring it to the front, but says that it is ready. So the window writes an entry of its own
+// where the person's are, before it opens. It is in no list of programs (NoDisplay): what stands there is theirs to say.
+//
+// The file is named by the window's id (LinuxOptions in window.go), which is how Wayland tells them to belong together.
+const entryName = "applications/" + bundleID + ".desktop"
+
+// iconPath is Forge's icon as a file, for the entry and for whoever shows a notification.
+func (d *desktop) iconPath() string { return filepath.Join(d.o.stateDir, "forge.png") }
+
+// writeEntry writes the entry, and what it leads to: the icon, and how the app is started.
+func (d *desktop) writeEntry() error {
+	program, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	if err := writeJSON(filepath.Join(d.o.stateDir, startFile), d.starter); err != nil {
+		return err
+	}
+	at := filepath.Join(dataFolder(os.Getenv), entryName)
+	if err := os.MkdirAll(filepath.Dir(at), 0o700); err != nil {
+		return err
+	}
+	for _, file := range []struct {
+		path string
+		data []byte
+	}{
+		{d.iconPath(), icon},
+		{at, entry(program, d.o.stateDir, d.iconPath())},
+	} {
+		// What is there already stays: a desktop reads all entries anew when one of them changes.
+		if now, err := os.ReadFile(file.path); err == nil && bytes.Equal(now, file.data) {
+			continue
+		}
+		if err := writeFile(file.path, file.data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dataFolder is where the person's own programs keep what they bring.
+func dataFolder(getenv func(string) string) string {
+	if folder := getenv("XDG_DATA_HOME"); filepath.IsAbs(folder) {
+		return folder
+	}
+	return filepath.Join(getenv("HOME"), ".local", "share")
+}
+
+// entry is the file (https://specifications.freedesktop.org/desktop-entry-spec/latest/). The program being gone takes it out of
+// use (TryExec).
+func entry(program, stateDir, picture string) []byte {
+	return []byte("[Desktop Entry]\n" +
+		"Type=Application\n" +
+		"Name=" + title + "\n" +
+		"Icon=" + entryValue(picture) + "\n" +
+		"TryExec=" + entryValue(program) + "\n" +
+		"Exec=" + entryValue(entryWord(program)+" --state "+entryWord(stateDir)+" --start") + "\n" +
+		"StartupWMClass=" + windowClass + "\n" +
+		"SingleMainWindow=true\n" + // the desktop offers no second one
+		"NoDisplay=true\n")
+}
+
+// entryWord is one word of a command in an entry, which is written as in a shell; a percent sign stands for something else there.
+func entryWord(word string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "`", "\\`", `$`, `\$`, `%`, `%%`).Replace(word) + `"`
+}
+
+// entryValue is what stands behind a name in an entry.
+func entryValue(value string) string {
+	return strings.NewReplacer(`\`, `\\`, "\n", `\n`, "\r", `\r`, "\t", `\t`).Replace(value)
+}

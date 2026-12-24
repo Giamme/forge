@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -108,13 +109,13 @@ func TestTheStarterIsKept(t *testing.T) {
 }
 
 func TestThePinnedButtonOpensTheApp(t *testing.T) {
-	if err := fakeStarter(t, "opens").openWindow(); err != nil {
+	if err := fakeStarter(t, "opens").openWindow(io.Discard); err != nil {
 		t.Errorf("it did not open: %v", err)
 	}
-	if err := fakeStarter(t, "refuses").openWindow(); err == nil || err.Error() != "the running app has 2 terminals open" {
+	if err := fakeStarter(t, "refuses").openWindow(io.Discard); err == nil || err.Error() != "the running app has 2 terminals open" {
 		t.Errorf("refused: %v", err)
 	}
-	if err := (starter{Program: filepath.Join(t.TempDir(), "gone")}).openWindow(); err == nil || !strings.HasPrefix(err.Error(), "it is no longer at ") {
+	if err := (starter{Program: filepath.Join(t.TempDir(), "gone")}).openWindow(io.Discard); err == nil || !strings.HasPrefix(err.Error(), "it is no longer at ") {
 		t.Errorf("gone: %v", err)
 	}
 }
@@ -161,7 +162,7 @@ func TestTheWindowStartsTheAppAgain(t *testing.T) {
 	}
 	w.starter = fakeStarter(t, "opens")
 	w.startAgain()
-	const canStart = `window.__forgeWindowState && window.__forgeWindowState({"maximised":false,"fullscreen":false,"canStart":true});`
+	const canStart = tellsPage + `{"maximised":false,"fullscreen":false,"canStart":true});`
 	if got := w.done(); got != canStart+" | forward to 127.0.0.1:8766" {
 		t.Errorf("did %q", got)
 	}
