@@ -108,7 +108,7 @@ def count(role):
 def emit(event):
     if CLAUDE:
         event.setdefault('session_id', SESSION)
-    sys.stdout.write(json.dumps(event) + '\n'); sys.stdout.flush()
+    sys.stdout.write(json.dumps(event, ensure_ascii=False) + '\n'); sys.stdout.flush()      # as the real ones: letters as they are
 
 
 steps, usage = 0, [0, 0, 0]
@@ -222,6 +222,8 @@ def edit(path, old, new, seconds=1.0):
 
 
 def done(text, error=False):
+    if tag('letters') is not None:
+        text = 'C’est prêt – “10 %” → 日本 🍵.\n\n' + text
     if CLAUDE:
         ask = '--include-partial-messages' in A
         say(text) if ask else emit({'type': 'assistant', 'message': {'id': 'msg_last', 'role': 'assistant', 'model': flag('--model'), 'content': [{'type': 'text', 'text': text}], 'usage': {'input_tokens': 900, 'output_tokens': len(text) // 4}}})
@@ -477,6 +479,9 @@ def planner():
                 code['subtasks'] = [
                     {'id': pid + '-lines', 'deps': [], 'difficulty': 'medium', 'files': [files[0]], 'title': title + ': its lines', 'approach': '', 'prompt': f'Write `{files[0]}`.\n\n## Acceptance criteria\n\n- `{files[0]}` exists.'},
                     {'id': pid + '-rules', 'deps': [], 'difficulty': 'low', 'files': [rules], 'title': title + ': what it refuses', 'approach': '', 'prompt': f'Write `{rules}`.\n\n## Acceptance criteria\n\n- `{rules}` exists.'}]
+        if tag('letters') is not None:
+            task['title'] += ' – “café” 日本'
+            task['approach'] += ' It’s “easy” → 🍵.'
         tasks.append(task)
     plan = {'tasks': tasks}
     if tag('groups') is not None and len(ids) > 2:
@@ -485,7 +490,7 @@ def planner():
                           {'id': 'orders-all', 'title': 'From a cart to an order', 'goal': 'A cart becomes an order with a receipt.', 'members': ids[half:]}]
     if tag('later') is not None and 'of a larger goal' not in PROMPT:
         plan['later'] = [{'title': 'Pay by card', 'goal': 'Take a payment for an order.'}, {'title': 'Ship it', 'goal': 'Hand an order over to a carrier.'}]
-    done('The shop has one module per part, so the plan has one task per part.\n\n```forge-plan\n' + json.dumps(plan, indent=1) + '\n```')
+    done('The shop has one module per part, so the plan has one task per part.\n\n```forge-plan\n' + json.dumps(plan, indent=1, ensure_ascii=False) + '\n```')
 
 
 # ---- implementer

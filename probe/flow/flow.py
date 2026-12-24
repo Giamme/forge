@@ -368,6 +368,29 @@ def profile():
     (where / 'decide.json').unlink()
 
 
+def letters():
+    """Words in other letters, in the goal and in what the models say."""
+    repo = shop()
+    git(repo, 'config', 'user.name', 'Zoë “Z” 日本')
+    plan = plan_of(repo, 'Orders from a cart, “with a coupon” – für das Café → 日本 🍵. [[n 2]] [[letters]] [[fail cart 1]]')
+    if not plan: return
+    now = data('run', 'show', plan, quiet=True)
+    if '🍵' not in json.dumps(now, ensure_ascii=False): fail('the goal lost its letters', json.dumps(now, ensure_ascii=False, indent=1)[:1500])
+    if not all('“café” 日本' in t.get('title', '') for t in now.get('tasks', [])): fail('the titles lost their letters', [t.get('title') for t in now.get('tasks', [])])
+    data('run', 'start', plan)
+    if merged(plan, over(plan)):
+        for verb, more in (('verify', []), ('review', []), ('integrate', ['--approved'])):
+            data('run', verb, plan, *more)
+            code = over(plan, 120, verb)
+            say(f'  {verb}: {code}')
+            if code != 0: fail(f'{verb} ended with {code}', tail(newest(plan, f'{verb}-*.log') or plan, 40))
+        say('  main now:', git(repo, 'log', '--format=%an %s', '-6').replace('\n', ' | '))
+    for one in sorted(plan.rglob('*')):
+        if one.is_file() and one.suffix in ('.json', '.last', '.md', '.txt', '.tsv', '.log', '.prompt', '.out', '') and '.git' not in one.parts and 'node_modules' not in one.parts:
+            text = one.read_bytes()
+            if b'\xef\xbf\xbd' in text or 'â€'.encode() in text or 'Ã©'.encode() in text: fail('letters were lost in ' + str(one.relative_to(plan)), text.decode(errors='replace')[:300])
+
+
 def server():
     """What the app shows of a run that ended: forge's data server reads it."""
     repo = shop()
