@@ -20,12 +20,19 @@ if str(SCRIPTS) not in sys.path:
 
 import forge_proc  # noqa: E402
 
-FRONT = SCRIPTS / 'forge-run.py'
 # A program that starts another one and ends, as an installer or a tool that starts a server does. It prints its number.
 LAUNCHER = '''import subprocess, sys
 flags = dict(creationflags=0x208) if sys.platform == 'win32' else {}
 print(subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, **flags).pid)'''
+# A program of the user's that tells its number and goes on: waits.py FILE.
+WAITS = '''import json, os, sys, time
+sys.path.insert(0, %r)
+import forge_proc
+with open(sys.argv[1] + '.tmp', 'w') as out: json.dump([os.getpid(), forge_proc.process_identity(os.getpid())], out)
+os.replace(sys.argv[1] + '.tmp', sys.argv[1])
+time.sleep(100)
+''' % str(SCRIPTS)
 # What the stand-in does is in $STAND_IN: {told: the folder it names processes in, sleep: seconds until its answer,
 # stay: seconds it stays open after it, leaves: a program that it runs first}.
 CLAUDE = r'''
@@ -44,7 +51,7 @@ def tell(name, pid):
     kept = os.path.join(do['told'], name)
     with open(kept + '.tmp', 'w') as out: json.dump([pid, forge_proc.process_identity(pid)], out)
     os.replace(kept + '.tmp', kept)
-sys.stdin.read()
+sys.stdin.readline() if '--input-format' in sys.argv else sys.stdin.read()      # messages can come while it works
 event(type='system', subtype='init')
 tell('model', os.getpid())
 if do.get('leaves'):
@@ -127,11 +134,36 @@ class HarnessCase(unittest.TestCase):
         self.assertEqual(dispatch.returncode, 0, said)
         return run, said
 
+    def forge(self, script, *args, stdin=None) -> str:
+        done = subprocess.run([sys.executable, str(SCRIPTS / script), *map(str, args)], cwd=self.repo, env=self.env, input=stdin,
+                              text=True, capture_output=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr + self.log())
+        return done.stdout
+
     def front(self, *args, stdin=None):
-        done = subprocess.run([sys.executable, str(FRONT), *map(str, args)], cwd=self.repo, env=self.env, input=stdin, text=True,
-                              capture_output=True, timeout=120)
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        return json.loads(done.stdout)
+        return json.loads(self.forge('forge-run.py', *args, stdin=stdin))
+
+    def waits(self, name) -> str:
+        """A command line that runs a shell script, which gives its place to a program that tells of itself and goes on: to
+        Windows two processes, and nothing says that the second came of the first."""
+        (self.root / 'waits.py').write_text(WAITS)
+        script = self.root / f'{name}.sh'
+        script.write_bytes(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" "{(self.root / "waits.py").as_posix()}" '
+                           f'"{(self.told / name).as_posix()}"\n'.encode())
+        return f'sh "{script.as_posix()}"'
+
+    def started(self, *flags) -> Path:
+        """The plan of a run that was just started, with one task."""
+        (self.root / 'goal.md').write_text('Add a file.\n')
+        plan = self.front('plan', '--repo', self.repo, '--goal-file', self.root / 'goal.md', '--plan', 'never',
+                          '--dwarf', 'sonnet:low:claude')['plan_dir']
+        self.assertEqual(self.front('start', plan, *flags)['state'], 'started')
+        return Path(plan)
+
+    def over(self, plan) -> str:
+        """How the run ended, once it has."""
+        self.assertTrue(until(lambda: list(plan.glob('run-*.done'))), self.log())
+        return next(plan.glob('run-*.done')).read_text().strip()
 
 
 class HarnessTests(HarnessCase):
@@ -194,6 +226,30 @@ class HarnessTests(HarnessCase):
         model = self.told_of('model')
         self.front('discard', plan)
         self.assertTrue(self.gone(model), 'the planner goes on with a plan nobody waits for')
+
+    def test_stopping_a_run_ends_the_model_at_work(self):
+        self.does(sleep=100)
+        plan = self.started()
+        model = self.told_of('model')
+        self.forge('forge-control.py', 'stop', plan, '--now')
+        self.assertTrue(self.gone(model), 'the model goes on with a task nobody waits for')
+        self.assertEqual(self.over(plan), '130')
+        self.assertEqual([one.read_text().strip() for one in plan.glob('tasks/*/status')], ['INTERRUPTED'])
+
+    def test_stopping_a_run_at_its_set_up_ends_that(self):
+        self.does()
+        plan = self.started('--setup', self.waits('setup'))
+        setup = self.told_of('setup')
+        self.forge('forge-control.py', 'stop', plan, '--now')
+        self.assertTrue(self.gone(setup), 'the set-up command goes on')
+        self.assertNotEqual(self.over(plan), '0')
+
+    def test_a_check_leaves_nothing_running(self):
+        lanes = self.root / 'lanes'
+        lanes.mkdir()
+        (lanes / 'tests').write_text(f'{self.waits("server")} &\nwhile [ ! -e "{(self.told / "server").as_posix()}" ]; do sleep 0.1; done\n')
+        self.forge('forge-verify.py', 'run', '--checkout', self.repo, '--out', self.root / 'out', '--lanes-dir', lanes)
+        self.assertTrue(self.gone(self.told_of('server')), 'a server that a check started goes on')
 
     def test_a_number_that_went_to_another_program_is_neither_the_answer_nor_the_planning(self):
         """As when the computer was started again meanwhile: what forge asked for is over, and Stop leaves the program alone."""

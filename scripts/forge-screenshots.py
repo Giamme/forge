@@ -313,7 +313,7 @@ def run_hook(plan, repo, hook, task, commit, files, screens, dest, log, phase, e
                    FORGE_SCREENSHOTS_RUN_DIR=str(plan), FORGE_SCREENSHOTS_PHASE=phase, **(extra_env or {}))
         argv = [str(hook), task, str(checkout), str(out), *files]
         if forge_proc.IS_WINDOWS:
-            argv = forge_proc.bash_cmd(*argv)
+            argv = forge_proc.held(forge_proc.bash_cmd(*argv))
         limit = timeout_s()
         with open(log, 'wb') as sink:
             proc = subprocess.Popen(argv, cwd=str(checkout), env=env, stdin=subprocess.DEVNULL, stdout=sink,

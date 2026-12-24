@@ -1820,7 +1820,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         root.mkdir(parents=True, exist_ok=True)
         log = open(root / 'group.out', 'ab')
         process = subprocess.Popen(
-            forge_proc.bash_cmd(script, '_group', str(plan), gid),
+            forge_proc.held(forge_proc.bash_cmd(script, '_group', str(plan), gid)),
             stdout=log, stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs(),
         )
         active[GROUP_KEY + gid] = process, log
@@ -2341,7 +2341,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 human.discard(name)
                 _remove(plan, 'tasks', name, 'retry.prepared')
                 process = subprocess.Popen(
-                    forge_proc.bash_cmd(script, '_task', str(plan), name),
+                    forge_proc.held(forge_proc.bash_cmd(script, '_task', str(plan), name)),
                     stdout=log, stderr=subprocess.STDOUT, env=env, **forge_proc.popen_group_kwargs(),
                 )
                 active[name] = process, log

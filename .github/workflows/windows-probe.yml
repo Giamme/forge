@@ -1,4 +1,4 @@
-# Throwaway, never merged: what a chat's Stop ends on Windows.
+# Throwaway, never merged: what Windows does with the numbers of processes, and what forge makes of them.
 name: Windows probe
 on:
   push:
@@ -13,7 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [HarnessTests, OwnPythonTests]
+        include:
+          - what: numbers
+            run: python3 probe/numbers.py stranger && python3 tests/run_tests.py -j 4 forge:test_proc. forge:test_guards. forge:test_worktree_half. forge:test_verify_lanes. forge:test_verify_coverage. forge:test_forge_win. forge:test_handoff.
+          - what: harness
+            run: cd tests && python3 -m unittest -v test_harness_processes.HarnessTests
+          - what: harness, forge's own python3
+            run: cd tests && python3 -m unittest -v test_harness_processes.OwnPythonTests
     defaults:
       run:
         shell: bash
@@ -22,4 +28,4 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.x'
-      - run: python3 probe/chat_tree.py.extra ${{ matrix.what }}
+      - run: ${{ matrix.run }}

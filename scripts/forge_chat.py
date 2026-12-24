@@ -761,7 +761,7 @@ def dispatch(turn_dir: Path, spec: str, repo, limit: int, session, agent=None, i
                                '--prompt-file', str(turn_dir / 'prompt.txt'), '--timeout', str(limit), '--stream', *more)
     with open(turn_dir / 'dispatch.log', 'ab') as log:
         try:
-            return subprocess.run(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+            return subprocess.run(forge_proc.held(argv), stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
                                   cwd=str(turn_dir), timeout=limit + 60).returncode
         except subprocess.TimeoutExpired:
             return 7

@@ -97,16 +97,13 @@ def _win_session(argv: list[str], record: str | None, orphans_file: str | None) 
     job = forge_proc.ProcessJob()
     job.attach(os.getpid())
     try:
-        rc = subprocess.Popen(exec_argv).wait()
+        rc = forge_proc.wait_as_it(subprocess.Popen(exec_argv))
     except FileNotFoundError:
         print('forge-guard: cannot execute %s: not found' % argv[0], file=sys.stderr)
         rc = 127
     except OSError as error:
         print('forge-guard: cannot execute %s: %s' % (argv[0], error), file=sys.stderr)
         rc = 126
-    except KeyboardInterrupt:
-        job.terminate(130)          # and this process with them
-        rc = 130
     if orphans_file:
         until = time.monotonic() + LEFT_WAIT_S
         while (left := job.others()) and time.monotonic() < until:

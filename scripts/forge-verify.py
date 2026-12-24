@@ -455,8 +455,8 @@ class Verification:
             )
             with os.fdopen(fd, 'ab') as fh:
                 offset = fh.tell()
-                proc = subprocess.Popen(forge_proc.bash_cmd('-c', lane['command']), cwd=self.checkout,
-                                        stdin=subprocess.DEVNULL, stdout=fh,
+                proc = subprocess.Popen(forge_proc.held(forge_proc.bash_cmd('-c', lane['command']), leaves_nothing=True),
+                                        cwd=self.checkout, stdin=subprocess.DEVNULL, stdout=fh,
                                         stderr=subprocess.STDOUT, **forge_proc.popen_group_kwargs())
         except (OSError, ValueError) as exc:  # ValueError: an embedded NUL in the command
             with open(log, 'ab') as fh:

@@ -154,25 +154,42 @@ def popen_group_kwargs(*, detached: bool = False) -> dict[str, object]:
     return {'start_new_session': True}
 
 
-def held(argv: list[str]) -> list[str]:
+def held(argv: list[str], *, leaves_nothing: bool = False) -> list[str]:
     """``argv``, so that all it starts ends when its process is ended. Elsewhere that is a process group (popen_group_kwargs).
     On Windows what a shell script starts can often not be told from the processes (win_descendants), so there
-    ``forge-guard.py session`` holds it in a Job Object, which goes with it."""
+    ``forge-guard.py session`` holds it in a Job Object, which goes with it. With ``leaves_nothing``, what is left of it once
+    it is over ends too, as a caller does elsewhere by ending the group."""
     if not IS_WINDOWS:
         return argv
-    return [sys.executable, str(Path(__file__).with_name('forge-guard.py')), 'session', '--', *argv]
+    return [sys.executable, str(Path(__file__).with_name('forge-guard.py')), 'session',
+            *(['--orphans', os.devnull] if leaves_nothing else []), '--', *argv]
+
+
+def wait_as_it(process: subprocess.Popen) -> int:
+    """The exit code of ``process``, which this one stands for. A Ctrl-C in their console reached both, and is its to answer."""
+    while True:
+        try:
+            return process.wait()
+        except KeyboardInterrupt:
+            continue
 
 
 def exec_or_exit(argv: list[str], env: dict[str, str] | None = None, *, inherit_fds: bool = False) -> None:
-    """Replace the current process on POSIX; on Windows run and exit so inherited locks remain held."""
+    """Replace the current process on POSIX. On Windows it stays, so that inherited locks remain held, and is what the command
+    is elsewhere: ending it ends all that the command started."""
     if not IS_WINDOWS:
         if env is not None:
             os.execve(argv[0], argv, env)
         else:
             os.execvp(argv[0], argv)
         raise AssertionError('unreachable')
-    done = subprocess.run(argv, env=env, close_fds=not inherit_fds)
-    sys.exit(done.returncode)
+    job = ProcessJob()
+    job.attach(os.getpid())
+    try:
+        code = wait_as_it(subprocess.Popen(argv, env=env, close_fds=not inherit_fds))
+    finally:
+        job.disarm()
+    sys.exit(code)
 
 
 if IS_WINDOWS:
@@ -549,8 +566,10 @@ class ProcessJob:
 
     Configures ``JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`` so an abrupt kill of the
     guardian cleans up the entire descendant tree atomically; ``disarm()`` clears
-    the flag after a clean wait. ``others()`` is then what the command left running:
-    no list of processes tells that, for it goes by numbers (see win_descendants).
+    the flag after a clean wait. A guardian that attaches itself before it starts
+    anything holds all of it from the first moment, and must disarm before it ends.
+    ``others()`` is then what the command left running: no list of processes tells
+    that, for it goes by numbers (see win_descendants).
     """
 
     def __init__(self) -> None:
