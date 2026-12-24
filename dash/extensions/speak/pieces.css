@@ -26,7 +26,7 @@ body {
   border-radius: var(--fd-radius-small);
 }
 .sounds > li:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 /* What is heard is on: a filled tile with a ring, and a line that says how much of it was heard. */
 .sounds > li[data-on] {

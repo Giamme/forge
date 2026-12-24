@@ -117,7 +117,7 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 .entry:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .entry[aria-current="page"] {
   border-color: var(--fd-tile-line);
@@ -260,7 +260,7 @@ h3 {
   min-width: 0;
 }
 .voice:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .voice[aria-checked="true"] {
   border-color: var(--fd-tile-line);
@@ -286,7 +286,7 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 .sounds > li:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .sounds > li[data-on] {
   background: var(--fd-key);
@@ -883,7 +883,7 @@ speak-wave > .heard {
   border-radius: var(--fd-radius-small);
 }
 .guess:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .guess > .word {
   height: 28px;

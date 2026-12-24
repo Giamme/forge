@@ -137,7 +137,7 @@ h3 {
   font-variant-numeric: tabular-nums;
 }
 .entry:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .entry[aria-current="page"] {
   border-color: var(--fd-tile-line);

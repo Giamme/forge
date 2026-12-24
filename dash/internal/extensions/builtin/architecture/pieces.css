@@ -60,7 +60,7 @@ p {
   cursor: pointer;
 }
 .row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink);
 }
 .row > fd-icon {

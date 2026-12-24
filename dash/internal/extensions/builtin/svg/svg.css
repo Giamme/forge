@@ -238,11 +238,11 @@
   font-variant-numeric: tabular-nums;
 }
 .entry:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .entry[aria-current="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
   color: var(--fd-ink-strong);
 }
 .entry[data-into] {
@@ -994,7 +994,7 @@ kbd {
   cursor: pointer;
 }
 .crumbs > button:hover {
-  background: var(--fd-key);
+  background: var(--fd-key-hover);
 }
 label.text {
   display: flex;

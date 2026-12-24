@@ -231,11 +231,11 @@ button.repo > fd-icon {
   transition: background-color var(--fd-motion-fast);
 }
 .row:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .row[aria-selected="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
 }
 .rows:focus-visible .row[aria-selected="true"] {
   border-color: var(--fd-route);
@@ -490,12 +490,12 @@ button.branch:hover {
   cursor: pointer;
 }
 .tabs > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
   color: var(--fd-ink-strong);
 }
 .tabs > button[aria-selected="true"] {
-  border-color: var(--fd-rule-2);
-  background: var(--fd-key);
+  border-color: var(--fd-tab-active-line);
+  background: var(--fd-tab-sheet-fill);
   color: var(--fd-ink-strong);
 }
 .tabs :is(fd-lamp, .delta) {
@@ -572,7 +572,7 @@ button.fact {
   border-radius: var(--fd-radius-small);
 }
 button.fact:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .fact > span:not(.who, .mark) {
   flex: 1;

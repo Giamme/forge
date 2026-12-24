@@ -895,7 +895,7 @@ fd-ramp[disabled] > div > button {
   display: none;
 }
 .fd-swatches[data-named] > button:hover {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .fd-swatches[data-named] > button[aria-current="true"] {
   background: var(--fd-key);
@@ -1032,7 +1032,7 @@ fd-tree > .fd-tree-space {
   color: var(--fd-muted);
 }
 .fd-row:is(:hover, [data-hovered]) {
-  background: var(--fd-module-2);
+  background: var(--fd-row-hover);
 }
 .fd-row[aria-selected="true"] {
   border-color: var(--fd-tile-line);
