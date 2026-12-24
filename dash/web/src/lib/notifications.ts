@@ -23,7 +23,11 @@ export const Note = obj('notification', {
   run: optional(str),
   task: optional(str),
   harness: optional(str),
+  chat: optional(str), // the key of the planning chat whose note it is
   extension: optional(str), // the id of the extension whose note it is
+  terminal: optional(str), // the id of the terminal whose note it is
+  // The page of that extension the note leads to (ui.notify), what it is told, and the project it is about.
+  opens: optional(obj('opens', { panel: str, context: optional(unknown), project: optional(str) })),
   // An action a run event's trigger offers: the bell opens the confirm dialog with it. Nothing ran.
   offer: optional(
     obj('offer', {
@@ -36,7 +40,7 @@ export const Note = obj('notification', {
     }),
   ),
   read: bool,
-  waiting: optional(bool), // a needs-you note whose task still waits
+  waiting: optional(bool), // a task, a plan or a terminal that still waits for the person
 })
 export type Note = Infer<typeof Note>
 
@@ -51,14 +55,16 @@ export type NoteList = Infer<typeof NoteList>
 // The kinds, as Settings words its switches (internal/notify Kinds keeps their order and defaults).
 export const KIND_LABELS: Record<string, string> = {
   'needs-you': 'A task asks a question, needs a decision or waits on a person',
-  'run-ended': 'A run finishes, ends with failures or stops',
-  review: 'A final review passes or fails',
-  verification: 'Verification fails',
-  'plan-ready': 'A plan is ready for your approval',
+  'run-ended': 'A run finishes, fails, stops or is taken into your branch',
+  review: 'A final review asks for changes, or one you started ends',
+  verification: 'The checks fail, or the ones you started end',
+  'plan-ready': 'A plan is ready for your approval, or its planning fails',
+  chat: 'A chat about a plan has its answer, or gets none, while you are elsewhere',
   'task-failed': 'A task fails (forge often retries it by itself)',
   'harness-update': 'A harness update is ready',
   'data-down': 'The data server stops',
   extension: 'An extension tells you something',
+  terminal: 'A terminal waits for you, or a long command ends in one',
 }
 
 // The setting of one kind's switch, read by the app (notifications.<kind>).
@@ -84,8 +90,9 @@ export function markRead(ids: string[] | 'all'): Promise<NoteList> {
   return api.post<NoteList>('/app/notifications/read', ids === 'all' ? { all: true } : { ids })
 }
 
-export function clearNotes(): Promise<NoteList> {
-  return api.post<NoteList>('/app/notifications/clear', {})
+// clearNotes forgets the notes but those in keep: what still waits.
+export function clearNotes(keep: string[] = []): Promise<NoteList> {
+  return api.post<NoteList>('/app/notifications/clear', { keep })
 }
 
 // lampOf is a note's lamp; a word this page does not know is unlit.
@@ -93,9 +100,17 @@ export function lampOf(note: Pick<Note, 'lamp'>): LampState {
   return (LAMP_STATES as string[]).includes(note.lamp) ? (note.lamp as LampState) : 'off'
 }
 
-// waitsOnYou: a needs-you note whose task still waits.
+// waitsOnYou: a note about something that still waits: a task, a plan, or a terminal.
 export function waitsOnYou(note: Pick<Note, 'kind' | 'waiting'>): boolean {
-  return note.kind === 'needs-you' && note.waiting === true
+  return (note.kind === 'needs-you' || note.kind === 'plan-ready' || note.kind === 'terminal') && note.waiting === true
+}
+
+// cameTo says in a word what became of something that waited: the question was answered, the plan approved. A plan that
+// was thrown away has no note any more, and one that did not come (red) never waited.
+export function cameTo(note: Pick<Note, 'kind' | 'waiting' | 'lamp'>): 'answered' | 'approved' | null {
+  if (note.waiting) return null
+  if (note.kind === 'needs-you') return 'answered'
+  return note.kind === 'plan-ready' && note.lamp !== 'red' ? 'approved' : null
 }
 
 // since is how long ago, as the bell's rows say it: now, 12m, 3h, 2d.

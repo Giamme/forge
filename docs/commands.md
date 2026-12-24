@@ -16,18 +16,18 @@ also installs forge and drives its optional tools.
 | `forge setup [--defaults \| --from FILE]` / `forge setup show [--json]` / `forge setup export` / `forge setup set KEY VALUE` | what a first run needs, asked once and saved as defaults: models (the default profile), review threshold and shadow review, `--sweep`, `--file-issues` and `--reviewer-session` defaults, brief, summaries and retro with their models, forge-ui (ask, always or never; read-only or with controls), this repository's memory (commit, local or off), decision models, storage, the update check and Ripwire. On a terminal only (`--defaults` and `--from` never prompt; without a terminal plain `forge setup` exits 2). `show` lists every answer, where it is stored and the command that changes it; `export` prints them as JSON for `--from` on another machine. Never calls a model; nothing is downloaded or sent unless an answer says so. See [setup](../references/setup.md) |
 | `forge ripwire status [--check]` / `install` / `update [--version TAG]` | the optional Ripwire context engine: the installed and latest release (`--check` asks GitHub now), install the latest release, or replace the copy forge installed in `~/.local/bin`; see [Ripwire](../references/ripwire.md) |
 | `forge doctor [--spec SPEC [--role R] [--service-tier fast]]` | without `--spec`: the agent harnesses on `PATH`, Ripwire, the skill catalogue and the agents, and which harnesses run additive and isolated agents; with `--spec`, the preflight of one spec (see [forge-dispatch.sh](#scriptsforge-dispatchsh)). No model is called |
-| `forge models [--json] [--all] [--latest] [--harness H] [--scan \| --refresh]` | the models this machine can run: each model in the registry with the harnesses on `PATH` that serve it, the efforts forge accepts there and the spec a profile names it by (the alias, or `alias:effort:harness` when its first harness is missing), the models of the providers in opencode's own config (such as a local Ollama), and what the harnesses themselves list. `--scan` asks them (codex through `codex app-server`, `opencode models`, `grok models`, `agy models`) and keeps the answers in `~/.config/forge/models.json`; a model only a harness knows is named `id:medium:harness`, and a registry model its harness did not list is marked. `--refresh` also has opencode update its list from models.dev. Each model has a family and a version read from its id; `--latest` keeps the newest of each family on each harness. `--all` lists the ones no harness here runs too. On `PATH` is not signed in; listing calls no model |
+| `forge models [--json] [--all] [--latest] [--harness H] [--scan \| --refresh]` | the models this machine can run: each model in the registry with the harnesses on `PATH` that serve it, the efforts forge accepts there and the spec a profile names it by (the alias, or `alias:effort:harness` when its first harness is missing), the models of the providers in opencode's own config (such as a local Ollama), and what the harnesses themselves list. `--scan` asks them (codex through `codex app-server`, `opencode models`, `grok models`, `agy models`) at the same time, and keeps the answers in `~/.config/forge/models.json`, with the reason of a harness that could not answer; a model only a harness knows is named `id:medium:harness`, and a registry model its harness did not list is marked. `--refresh` also has opencode update its list from models.dev. Each model has a family and a version read from its id; `--latest` keeps the newest of each family on each harness. `--all` lists the ones no harness here runs too. On `PATH` is not signed in; listing calls no model |
 | `forge skills scan\|list\|show\|doctor` | the agent skills installed on this machine and which harnesses load them, under what name; `--json` on each. See [skills and agents](skills-and-agents.md#the-catalogue-forge-skills) |
 | `forge skills search\|install\|update\|remove` | the skills marketplace ([Giamme/forge-skills](https://github.com/Giamme/forge-skills)): find a skill, install it from its pinned commit into the harnesses that load it (`--dry-run` shows the source, version, license and folders first), update installed ones to the index's versions, remove them. Never replaces a folder installed by hand without asking. See [the marketplace](skills-and-agents.md#the-marketplace) |
 | `forge agents list\|show\|create\|edit\|remove\|check` | named agents: sets of skills from the catalogue, with a mode (`isolated` or `additive`), roles, a fallback and optional instructions, kept for the user or in the repository's `.forge/agents/`. `list --json` (with `--check`, each agent's check; `--no-project` for yours only) and `create`/`edit`/`remove --json` are what forge-ui's Agents screen calls. See [named agents](skills-and-agents.md#named-agents-forge-agents) |
 | `forge update` | fast-forward a git checkout and refresh every harness installation; on an npm install it names the npm command instead. See [updating](install.md#updating-all-harness-installations) |
 | `forge version [--check]` | the installed version, and whether a newer release is out |
-| `forge run plan\|show\|start\|discard …` | plan a run and start it with no agent session: `plan` calls only the planner, stops at the approval table and prints it as JSON with the command that starts the run; `start` runs the approved plan detached; `discard` throws a plan away that never ran. Exit 0 ok, 2 usage, 3 refused. See [below](#forge-run) |
-| `forge run chat new\|say\|goal\|show\|stop\|list\|rm …` | talk a run over with a model you pick before planning it: each answer is one read-only dispatch in the repository, and `goal` has the model draft the goal for `forge run plan` from the talk. Exit 0 ok, 2 usage, 3 refused, 4 no answer. See [below](#forge-run-chat) |
+| `forge run plan\|show\|start\|verify\|review\|integrate\|discard …` | plan a run and take it to its end with no agent session: `plan` calls only the planner, stops at the approval table and prints it as JSON with the command that starts the run; `start` runs the approved plan detached; `verify`, `review` and `integrate` run the checks again, have one model read the whole run and take the work into your branch, detached too; `discard` throws a plan away that never ran. Exit 0 ok, 2 usage, 3 refused. See [below](#forge-run) |
+| `forge run chat new\|say\|goal\|retry\|show\|stop\|list\|rm …` | talk a run over with a model you pick before planning it: each answer is one read-only dispatch in the repository, and `goal` has the model draft the goal for `forge run plan` from the talk. Exit 0 ok, 2 usage, 3 refused, 4 no answer. See [below](#forge-run-chat) |
 | `forge runs [--repo DIR \| --all] [--limit N] [--json]` | this repo's recent runs, newest first: run id, kind, age, task states, `N subtasks in M split task(s)` when tasks were split, verification and final review, goal, `after <run>` when the plan was chained, `waiting on <owner>: <id> (<age>)` for each [external step](../references/decompose.md#external-steps) waiting now (`waiting_on` in `--json`), and the run dir. Read-only; the same summaries forge-ui shows. A split task's sub-plan is part of its run and is not listed by itself |
 | `forge runs tree RUN_DIR [--json]` | a plan's tasks and, under each split task, its subtasks through every level: status, title, the decision (`split into N`, kept whole, `bounded`) and its reason, the limits of the run, and each sub-plan's directory. Read-only. See [Splitting a task into subtasks](decomposed-runs.md#splitting-a-task-into-subtasks) |
 | `forge handoff [show] [RUN_DIR \| --repo DIR] [--json]` / `note RUN_DIR TEXT [--actor A] [--json]` / `claim RUN_DIR --harness H [--session S] [--take-over] [--json]` / `resume RUN_DIR [--take-over] [--harness H] [--session S] [--json]` | the run for the next session. `show` is the default (`forge handoff` and `forge handoff RUN_DIR`); it writes nothing. `--repo DIR`, or no argument inside a checkout, reports that repo's newest registered plan that is live or still has a task not `MERGED`. The report has the run, its option files and `run.flags.json`, scheduler liveness, task states, what needs a person (an `EXTERNAL` step with its owner, done-when line and since when), the last `control.log` changes, tasks left `RUNNING`, notes newest first, the driver and the next commands. `note` appends one line to `handoff.notes.jsonl` (`--actor` defaults to `cli`; whitespace collapses; empty text, text over 2000 characters and text that is not UTF-8 are refused). `claim` requires `--harness H` (`[a-z0-9._-]{1,40}`) and writes `handoff.driver.json` (`harness`, `session`, `since`, `last_seen`); `--session S` is an id with no whitespace, at most 200 characters. A different driver last seen under 12 hours ago is refused unless `--take-over` (one `control.log` line, action `take-over`, actor `cli`, and a dataset `control` event). `resume` claims (`--harness` defaults to `unknown`), follows a live scheduler and starts nothing, restarts nothing for a plan made with Fractal (removed in forge 0.23) and says so, and otherwise saves each stale `RUNNING` task's diff, resets that worktree, marks it `INTERRUPTED` without counting the attempt twice, prepares every `INTERRUPTED` task, does the same for the subtasks of each split task in their own plan, and restarts `run` detached from `run.flags.json`. `show` lists subtasks under their task (`subtasks` in `--json`), and what needs you names a subtask by path with the plan dir to answer it in. Exit 0 ok, 2 usage or not a run dir, 3 no run to report or another driver holds the run; a restart that cannot be launched exits 1. See [from another session](decomposed-runs.md#from-another-session-or-harness) |
-| `forge control show\|set\|pin\|unpin\|models\|agent\|agents\|skills\|drain\|resume\|stop\|retry\|add\|done PLAN_DIR …` | change a live plan: `set` takes `qa-threshold` (`P0`..`P3`, `none` or `default` for the plan, `inherit` per task), `timeout`, `escalate-after`, `escalate-effort` (`on`/`off`), `verify-retries`, `infra-backoff` (a backoff shape; `none` drops it), `infra-fallback` (`on`/`off`), `max-attempts` (a non-negative integer, `0` = no cap, and only with `--confirm`), `converge-window` (a non-negative integer), `pre-review-tests` (`on`/`off`), `pre-review-parallel` (1-64), `summaries` (`on`/`off`; on a finished run it also starts `forge summarize`; refused while the plan has no summaries model, naming the command that sets one), `summaries-model` (a spec the doctor accepts, or `default` to drop the plan's own: before planning that follows `forge config set summaries.model`, once planned it leaves none, so it is refused while summaries are on), `brief-model` (the same for brief change proposals, refused as `default` while brief is on and nothing would be left), `retry-budget`, `infra-retries` or `max-parallel` (1-64) (the last three only while a scheduler runs; `--task ID` for `qa-threshold`, `retry-budget` and `summaries`, value `inherit` drops the override); `pin PLAN_DIR TASK SPEC` sets the model the task's next full retry uses once (and prints the model id the spec runs), `unpin` drops it. `models PLAN_DIR TIER [--dwarf SPECS] [--qa SPECS]` sets the implementer and/or reviewer of every `low`, `medium` or `high` task that has not started yet (one spec, or a comma-separated pool handed out in task order, as `plan` does; started tasks and a scripted task's implementer are kept; no live run needed). While a scheduler runs: `drain` starts nothing new until `resume` (a run with nothing left to start ends as usual); `stop [--now]` ends the run once the running tasks finish (`--now` interrupts them; `run` exits 130 without verifying, unless every task had merged by then: it then verifies and exits 0 as usual); `retry PLAN_DIR TASK [--dwarf SPEC]` queues a retry, including a `CONFLICT` task (its reviewed commit is re-based on the integration branch, waiting while a running task works on a conflicted file: no model when clean, else the implementer, `--dwarf` if given, resolves and only the resolution is reviewed; no attempt spent) and a `STALE` task (its `prompt.md` or `approach.md` changed during the attempt: it is re-dispatched with the new text on the same implementer, and `--dwarf` is refused). `retry PLAN_DIR TASK --answer TEXT` (or `--answer-file F`, `-` for stdin) answers a `NEEDS_INPUT` task: 1 to 8000 characters after stripping, no NUL, and not combined with `--dwarf` or `--decide`. On a live run it is queued and the scheduler writes `tasks/<id>/answer.md` and resumes the task; with no live run it prepares the task through `forge-parallel.sh retry --answer-file --no-dispatch` for the next `run` (`forge-parallel.sh retry --answer` itself is unchanged). `--json` prints `{"queued": true, "request"}` when queued and `{"queued": false, "prepared": true}` when prepared. `control.log` records the value `answer` and `answer_chars`, never the text (`--actor` `ui` or `cli`, default `cli`). A `NEEDS_DECISION` task instead needs `--decide retry=N`, `--decide threshold=Pn` or `--decide files+=PATH[,PATH]` (paths no task declares, added to its `files`; logged as `files-added`, refused with nothing queued when another task declares one), or `--dwarf SPEC`, each with `--reason TEXT --approved`; a decision's `control.log` entry has `brief_changed` (whether the brief differs from what the last attempt was given, `null` when none recorded it); `add PLAN_DIR TASK` (a row appended to `tasks.tsv`) queues a request the scheduler applies or refuses. `done PLAN_DIR TASK --evidence TEXT [--by NAME]` marks an [external step](../references/decompose.md#external-steps) done, live run or not: the evidence (1 to 4000 characters) goes to `tasks/<id>/external.json` and `results.tsv`, the step counts as `MERGED` and its dependents start; refused for a task forge runs, a step already done, or one whose own deps have not merged (`forge-parallel.sh done` is the same command). `steer PLAN_DIR TASK TEXT` (or `--file F`, `-` for stdin; 1 to 8000 characters, at most 20 waiting) queues a message for the task's next implementer attempt, live run or not: it starts nothing, goes into that attempt's implementer and reviewer prompts, and is logged as `steer` without its text (`--json` prints `{"queued": true, "waiting", "live", "chars"}`); a MERGED task refuses it. `show` (`--json` for JSON) also says whether the run is drained or stopping, prints an `INFRA` task's cause, and, while a scheduler is live, lists each infrastructure pause with its reset and "needs you". The text table lists each task's attempts against its cap (`9/8`, or `9/-` when there is no cap). `agent PLAN_DIR TASK NAME|none|inherit [--role qa]` sets the task's own agent for its next attempt (`none`: without one, `inherit`: the plan's again) and `skills PLAN_DIR TASK +S -S =S [--role qa] [--clear]` forces, blocks or drops single skills for it, live run or not (see [a task's own skills](skills-and-agents.md#a-tasks-own-skills)); `agents PLAN_DIR TIER [--dwarf NAME] [--qa NAME]` does what `models` does for the agent: every `low`, `medium` or `high` task that has not started gets that agent (`none`, `inherit`) as its own, and started tasks keep theirs; `show` lists them under `agents and skills:`, and `show --json` carries each task's `difficulty`, the plan's `agents` and each tier's `agents`. Every change and every request's outcome is logged in `control.log`. Exit 2 invalid input, 3 refused. See [live controls](decomposed-runs.md#changing-a-run-while-it-works) |
+| `forge control show\|set\|pin\|unpin\|models\|agent\|agents\|skills\|drain\|resume\|stop\|retry\|add\|done PLAN_DIR …` | change a live plan: `set` takes `qa-threshold` (`P0`..`P3`, `none` or `default` for the plan, `inherit` per task), `timeout`, `escalate-after`, `escalate-effort` (`on`/`off`), `verify-retries`, `infra-backoff` (a backoff shape; `none` drops it), `infra-fallback` (`on`/`off`), `max-attempts` (a non-negative integer, `0` = no cap, and only with `--confirm`), `converge-window` (a non-negative integer), `pre-review-tests` (`on`/`off`), `pre-review-parallel` (1-64), `summaries` (`on`/`off`; on a finished run it also starts `forge summarize`; refused while the plan has no summaries model, naming the command that sets one), `summaries-model` (a spec the doctor accepts, or `default` to drop the plan's own: before planning that follows `forge config set summaries.model`, once planned it leaves none, so it is refused while summaries are on), `brief-model` (the same for brief change proposals, refused as `default` while brief is on and nothing would be left), `retry-budget`, `infra-retries` or `max-parallel` (1-64) (the last three only while a scheduler runs; `--task ID` for `qa-threshold`, `retry-budget` and `summaries`, value `inherit` drops the override); `pin PLAN_DIR TASK SPEC` sets the model the task's next full retry uses once (and prints the model id the spec runs), `unpin` drops it. `models PLAN_DIR TIER [--dwarf SPECS] [--qa SPECS]` sets the implementer and/or reviewer of every `low`, `medium` or `high` task that has not started yet (one spec, or a comma-separated pool handed out in task order, as `plan` does; started tasks and a scripted task's implementer are kept; no live run needed). While a scheduler runs: `drain` starts nothing new until `resume` (a run with nothing left to start ends as usual); `stop [--now]` ends the run once the running tasks finish (`--now` interrupts them; `run` exits 130 without verifying, unless every task had merged by then: it then verifies and exits 0 as usual). With no scheduler live, `stop --now` ends the command at work on the plan: a run that gets ready or is at its checks, `verify`, `review`, `attribute`, a standalone `retry`, or `integrate` until it merges into your branch; `retry PLAN_DIR TASK [--dwarf SPEC] [--steer TEXT]` queues a retry (`--steer`, or `--steer-file F`, `-` for stdin, leaves its implementer a message first, as `steer` does), including a `CONFLICT` task (its reviewed commit is re-based on the integration branch, waiting while a running task works on a conflicted file: no model when clean, else the implementer, `--dwarf` if given, resolves and only the resolution is reviewed; no attempt spent) and a `STALE` task (its `prompt.md` or `approach.md` changed during the attempt: it is re-dispatched with the new text on the same implementer, and `--dwarf` is refused). `retry PLAN_DIR TASK --answer TEXT` (or `--answer-file F`, `-` for stdin) answers a `NEEDS_INPUT` task: 1 to 8000 characters after stripping, no NUL, and not combined with `--dwarf` or `--decide`. On a live run it is queued and the scheduler writes `tasks/<id>/answer.md` and resumes the task; with no live run it prepares the task through `forge-parallel.sh retry --answer-file --no-dispatch` for the next `run` (`forge-parallel.sh retry --answer` itself is unchanged). `--json` prints `{"queued": true, "request"}` when queued and `{"queued": false, "prepared": true}` when prepared. `control.log` records the value `answer` and `answer_chars`, never the text (`--actor` `ui` or `cli`, default `cli`). A `NEEDS_DECISION` task instead needs `--decide retry=N`, `--decide threshold=Pn` or `--decide files+=PATH[,PATH]` (paths no task declares, added to its `files`; logged as `files-added`, refused with nothing queued when another task declares one), or `--dwarf SPEC`, each with `--reason TEXT --approved`; a decision's `control.log` entry has `brief_changed` (whether the brief differs from what the last attempt was given, `null` when none recorded it); `add PLAN_DIR TASK` (a row appended to `tasks.tsv`) queues a request the scheduler applies or refuses. With `--wait`, `retry`, `accept` and `add` say what a live run made of their request: they end once it took or refused it (exit 3, with the reason), or after 30 seconds. `done PLAN_DIR TASK --evidence TEXT [--by NAME]` marks an [external step](../references/decompose.md#external-steps) done, live run or not: the evidence (1 to 4000 characters) goes to `tasks/<id>/external.json` and `results.tsv`, the step counts as `MERGED` and its dependents start; refused for a task forge runs, a step already done, or one whose own deps have not merged (`forge-parallel.sh done` is the same command). `steer PLAN_DIR TASK TEXT` (or `--file F`, `-` for stdin; 1 to 8000 characters, at most 20 waiting) queues a message for the task's next implementer attempt, live run or not: it starts nothing, goes into that attempt's implementer and reviewer prompts, and is logged as `steer` without its text (`--json` prints `{"queued": true, "waiting", "live", "chars"}`); a MERGED task refuses it. `show` (`--json` for JSON) also says whether the run is drained or stopping, prints an `INFRA` task's cause, and, while a scheduler is live, lists each infrastructure pause with its reset and "needs you". The text table lists each task's attempts against its cap (`9/8`, or `9/-` when there is no cap). `agent PLAN_DIR TASK NAME|none|inherit [--role qa]` sets the task's own agent for its next attempt (`none`: without one, `inherit`: the plan's again) and `skills PLAN_DIR TASK +S -S =S [--role qa] [--clear]` forces, blocks or drops single skills for it, live run or not (see [a task's own skills](skills-and-agents.md#a-tasks-own-skills)); `agents PLAN_DIR TIER [--dwarf NAME] [--qa NAME]` does what `models` does for the agent: every `low`, `medium` or `high` task that has not started gets that agent (`none`, `inherit`) as its own, and started tasks keep theirs; `show` lists them under `agents and skills:`, and `show --json` carries each task's `difficulty`, the plan's `agents` and each tier's `agents`. Every change and every request's outcome is logged in `control.log`. Exit 2 invalid input, 3 refused. See [live controls](decomposed-runs.md#changing-a-run-while-it-works) |
 | `forge config show [--repo DIR] [--json]` / `forge config set <key> <value> [--repo DIR] [--json]` / `forge config unset <key> [--repo DIR] [--json]` | one view of every config source (registry, the legacy Jev file, decide, the user `features`, the repo's `.forge/verify`, `setup` and `verify-subset`, dataset, `FORGE_*` variables with secrets hidden); `set` / `unset` edit `repo.verify`, `repo.setup`, `repo.verify-subset` (must contain `{files}` or `{changed}`; `--repo` required) and `decide.gate.<gate>`, `decide.gate.<gate>.provider`, `decide.gate.<gate>.model` (`off`, `shadow` or `on`; those write the user level and do not need `--repo`). They also set the user feature keys: `retro` (`off`, `on` or `deep`), `brief` (`off`, `advisory`, `gated` or `strict`), `brief.scope` (`task`, `wave` or `plan`), `brief.model` (a spec), `summaries` (`off` or `on`), `summaries.model` (a spec), `storage.compact` (`auto`, the default, or `off`) and `storage.warn-gb` (gigabytes, `20` by default, or `off`; see [forge du](#forge-du)). Those write the user file and ignore `--repo`; `unset` removes one key. A bad value exits 2 and writes nothing. A model spec is checked for its form when it is set; whether it resolves is checked when `plan` uses it. Unset of a `decide.gate.*` key is refused: set the mode to `off`. `-` as a value reads stdin for the per-repo files. Exit 2 on invalid input |
 | `forge config profile list\|show\|create\|edit\|set\|unset\|rm\|use` | named bundles of routing, policy, gates and budget in `decide.json`; see [below](#forge-config-profile) |
 | `forge watch [RUN_DIR \| --repo DIR \| --all] [--interval S] [--settle S] [--until-done] [--no-notify] [--exec CMD]` | follow runs live: a line for every task status change, and a desktop notification, `--exec CMD` and the repo's `.forge/on-finish` when a run finishes or fails, a task fails or a final review gives its verdict; see [below](#forge-watch). Read-only |
@@ -43,7 +43,7 @@ also installs forge and drives its optional tools.
 | `forge pr [RUN_DIR \| --repo DIR] [--texts] [--paths] [--out FILE] [--create [--base B] [--head B]]` | a draft pull-request description for a finished run, on stdout; `--create` opens it as a draft PR with `gh`; see [below](#forge-pr) |
 | `forge retro note\|report\|issues\|signs\|review PLAN …` | retro notes on what got in a run's way (`plan --retro`): `note` records one by hand (`--type`, `--fixable-by`, `--summary`, and `--command`, `--exit`, `--error`, `--blocking`, `--tried` as needed), `report` writes `retro.md`, and `issues` drafts GitHub issues for forge's own repository and posts only with `--apply --approve HASH`. A pattern `--apply` filed, commented or skipped is not offered again for that run (`--all` does); a run with one not answered yet ends with a line naming `forge retro issues PLAN`, and the orchestrator asks once (#274). With `plan --retro=deep`, `signs` lists the warning signs forge found in the run's own records (`--save` writes `retro/signs.json`; the run does it), and `review PLAN SIGN --outcome forge\|user\|normal\|unsure [--summary S --record FILE --quote TEXT]` records what the orchestrator found; a note needs a quote from a record in the plan dir (#275). `record` is forge's own call after a dispatch. Exit 2 usage, 3 refused. See [retro notes](../references/decompose-opt-in.md#retro-notes-opt-in) |
 | `forge brief write\|show\|answer\|stale\|propose\|proposals\|apply\|reject PLAN …` | each task's open questions, asked before it starts (`plan --brief`), and the diff a wider answer waits on. `write` asks the missing ones (`--task ID`, `--jobs N`; `--force` redoes a task that already has `brief.json`). `show` lists them (`--task`, `--json`), parked questions by group and tasks marked `affected by <pid>`. `answer PLAN TASK QID TEXT` records an answer (`--file F`, `--actor`). A task answer goes into the prompt before the task starts and is late after. A parked `wave` or `plan` question is answerable only when `--brief-scope` is at least that wide; the answer is stored and the command prints `forge brief propose`. `stale PLAN TASK` flags dependents' open questions after a merge. `propose PLAN TASK QID` (`--actor`) turns that parked answer into `proposals/<pid>/`, one read-only dispatch. `proposals PLAN` (`--json`) lists every proposal with its state, scope, group, summary, diff and, while `proposed`, the apply line. `apply PLAN PID --approve HASH` (`--actor`, `--no-regenerate`) writes that diff. `--no-regenerate` marks affected tasks and does not regenerate their questions. `reject PLAN PID` (`--reason TEXT`, `--actor`) marks it `rejected` and touches no plan file. Exit 2 usage or an unknown task, question or proposal; 3 when PLAN is not a plan dir, when brief is off (`write`, `show`, `propose`), or when a proposal is refused (`propose`, `apply`, `reject`). See [brief mode](../references/decompose-opt-in.md#brief-mode-opt-in) |
-| `forge group show\|retry\|set PLAN …` | a plan's task groups (`plan --groups`, and `plan --group-review`). `show PLAN [--group GID] [--json]` is read-only: every group, and for a `review=group` group its round, status, implicated tasks and, when `NEEDS_DECISION`, the first line of `decision.md`. Exit 3 when there is no `groups.tsv`; exit 2 for an unknown group. `retry PLAN GID [--tasks a,b] [--reason TEXT]` answers an ambiguous `NEEDS_DECISION` (`--tasks` is required; those members become `FAIL`, and so does any member with its own blocking finding) or rearms `UNKNOWN`, `INFRA`, `TIMEOUT`, `INTERRUPTED` or `ERROR` to `INTERRUPTED` so the next run reviews again, with no member attempt spent. An oversized group is refused: split `groups.tsv` and run `plan` again. `set PLAN GID [--title T] [--goal G] [--reason TEXT]` rewrites a group's title or goal (one line each, at most 500 characters, empty for none) and freezes the groups again, logged as `group-set`; refused (exit 3) when the groups or a member's deps or files changed since `plan`. `--reason` is at most 2000 characters, logged in `control.log` with `actor` `cli`. Exit 0 ok, 2 usage or an unknown group or task (including `retry` with no `groups.tsv`), 3 refused (a state this command does not retry, or the control lock busy). A settle that fails returns that command's exit code. See [group review](reviews.md#group-review-opt-in) |
+| `forge group show\|retry\|set PLAN …` | a plan's task groups (`plan --groups`, and `plan --group-review`). `show PLAN [--group GID] [--json]` is read-only: every group, and for a `review=group` group its round, status, implicated tasks and, when `NEEDS_DECISION`, the first line of `decision.md`. Exit 3 when there is no `groups.tsv`; exit 2 for an unknown group. `retry PLAN GID [--tasks a,b] [--reason TEXT]` answers an ambiguous `NEEDS_DECISION` (`--tasks` is required; those members become `FAIL`, and so does any member with its own blocking finding) or rearms `UNKNOWN`, `INFRA`, `TIMEOUT`, `INTERRUPTED` or `ERROR` to `INTERRUPTED` so the next run reviews again, with no member attempt spent. An oversized group and one in `CONFLICT` are refused, and the message names the way out: `set … --review task`. `set PLAN GID [--title T] [--goal G] [--review task] [--reason TEXT]` rewrites a group's title or goal (one line each, at most 500 characters, empty for none) or its review and freezes the groups again, logged as `group-set`; refused (exit 3) when the groups or a member's deps or files changed since `plan`. `--review task` is for a group that one review cannot hold (its tasks conflict, or their diff is too large): the next run reviews each of its tasks alone and merges each by itself, with no attempt spent on work that is in. It is refused while a run is live, while the group is under review, once it passed and once it merged. `--reason` is at most 2000 characters, logged in `control.log` with `actor` `cli`. Exit 0 ok, 2 usage or an unknown group or task (including `retry` with no `groups.tsv`), 3 refused (a state this command does not retry, or the control lock busy). A settle that fails returns that command's exit code. See [group review](reviews.md#group-review-opt-in) |
 | `forge summarize PLAN [--task ID] [--force] [--json]` | a generated summary per task (`plan --summaries on`), in `tasks/<id>/summary.json`, rewritten only when its facts change. Exit 2 usage, 3 when PLAN is not a directory. See [task summaries](../references/decompose-opt-in.md#task-summaries-opt-in) |
 | `forge ui open\|status\|stop` | forge-ui, the run viewer; see [the command group](forge-ui.md#forge-ui-command-group) |
 | `forge dash open\|status\|stop` / `forge dash install [--yes]` | the dashboard app, an optional program: built from `dash/`, or downloaded by `install` from the GitHub release of the installed forge (one file for this machine, about 15 MB, its SHA-256 checked against the release's checksums before it goes into forge's data home; asks first, `--yes` off a terminal). Without the program, `open` offers that download on a terminal and otherwise says how to get it and exits 127; after a forge update, `open` offers the matching program. Nothing else changes. `open` opens the app in a window of its own (`--tab` for a browser tab). See [the dashboard app](dashboard.md) |
@@ -59,14 +59,21 @@ Plans a run and starts it from a plain terminal or a program, with no agent sess
 planner and stops there, you look at the table, and `start` runs it. The dashboard app's New run uses it.
 
 ```
-forge run plan --repo DIR --goal-file FILE|- [--plan-dir DIR] [--detach] [auto flags…] [-- run flags…]
+forge run plan --repo DIR --goal-file FILE|- [--after PLAN_DIR] [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
+forge run next PLAN_DIR [--plan-dir DIR] [--replace PLAN_DIR] [--detach] [auto flags…] [-- run flags…]
 forge run show PLAN_DIR [--log-lines N] [--planner-events N]
 forge run start PLAN_DIR [run flags…]
+forge run verify PLAN_DIR [verify flags…]
+forge run review PLAN_DIR [--qa SPEC] [review flags…]
+forge run integrate PLAN_DIR --approved [--final-review SPEC] [integrate flags…]
+forge run split PLAN_DIR TASK --reason TEXT --approved [--planner SPEC] [--fresh] [--harness H] [--take-over]
+forge run split PLAN_DIR --stop
 forge run discard PLAN_DIR
 ```
 
 - **`plan`** makes a new plan dir (`<data home>/plans/<repo name>-<YYYYmmdd-HHMMSS>`, or `--plan-dir`, which
-  must be new or empty and outside the repository) and plans in it with `auto`, never with `--approved`: the
+  must be new or empty and outside the repository; the run's branches and worktrees are named after it, so the
+  repository's name goes into it in plain letters, digits, `.`, `_` and `-`) and plans in it with `auto`, never with `--approved`: the
   planner is the only model called. Every other flag goes to `auto` as it is (`--planner`, `--profile`,
   `--decompose-level`, `--plan auto|always|never`, plan flags); the run flags after `--` are kept for `start`.
   The goal comes from FILE, or from stdin with `-`, and is kept verbatim as `request.md`. A small goal takes
@@ -74,48 +81,96 @@ forge run discard PLAN_DIR
   planner is called. `auto`'s output goes to `plan.log` and its exit code to `plan.done`. Without `--detach`,
   `plan` copies that output to stderr, waits, and exits with `auto`'s code; with `--detach` it prints the state
   (`planning`) at once and exits 0, and the planning goes on when the terminal or the program that started it
-  closes.
+  closes. `--replace` names a plan the new one takes the place of, one that failed or was not approved: it is
+  discarded, as `discard` does, once the new planning has started. `--after` names a plan whose tasks are all
+  merged: the new one [goes on from its work](../references/decompose-integration.md#chained-plans), which its
+  planner reads, whether or not that work is in your branch yet.
+- **`next`** plans the next stage of a goal that PLAN_DIR's planner found
+  [larger than one plan](decomposed-runs.md#a-goal-larger-than-one-plan), once PLAN_DIR has merged:
+  `forge-parallel.sh next`, with the planner, the models and the run flags of PLAN_DIR, then the flags given here (of a
+  flag given twice, the later wins). It goes on from PLAN_DIR's work, and prints, waits and exits as `plan` does. With
+  no stage left to plan, or tasks that are not merged, it is refused (exit 3) and leaves nothing behind.
 - **`show`** prints the plan's state, as below. It works on any plan dir, made by `plan` or by a `/forge` session.
 - **`start`** runs a plan that waits for approval, detached: `forge-parallel.sh run PLAN_DIR` with the run flags
   `plan` kept, then the ones given here (of a flag given twice, the later wins). Its output goes to
   `run-<epoch>.log` in the plan dir and its exit code to `run-<epoch>.done`. The run registers itself as every
   run does, so forge-ui, `forge runs` and the dashboard app list it as they list a run started from a harness.
-  It exits 0 once the run started; a second `start` of the same plan is refused.
+  It exits 0 once the run started; a second `start` of the same plan is refused, and so is one of a plan whose
+  repository is not there any more (exit 3; the plan goes on waiting).
+- **`verify`**, **`review`** and **`integrate`** end a run that is over: `forge-parallel.sh verify` (the checks
+  again, on the run's own branch), `review` (one model reads everything the run changed) and `integrate` (the
+  work goes into the branch the repository is on, once it merges and its checks pass there). Each runs detached,
+  as `start` does, with its output in `<command>-<epoch>.log` and its exit code in the `.done` file beside it. One
+  that is refused at once, because another command works on the plan or the working tree has changes of its own,
+  says why on stderr and exits with its code; else it exits 0 as soon as the work began, also when its answer turns
+  out to be no (the checks fail, the branches changed the same lines): `show` has how it ended. A run that stopped
+  goes on with `forge handoff resume PLAN_DIR`.
+- **`split`** has a planner split one task that has not passed into
+  [subtasks](decomposed-runs.md#splitting-a-task-into-subtasks), as `forge-parallel.sh retry --decide split --planner`
+  does, and the run goes on with them. It works detached and does not hold the plan: a run at work goes on with its
+  other tasks meanwhile and takes the subtasks up, and one that stands still is started again once they are there, as
+  `forge handoff resume --harness H` does (`forge-run` unless you name one; `--take-over` goes to it), unless it was told
+  to stop in the meantime. The planner is the plan's own (its `--split-planner`, else its `--planner`) unless `--planner`
+  names one, and it may keep the task in one piece. `--fresh` sets the work done on the task so far aside. TASK is a
+  task, or a subtask by its path (`cart/cart-code`). One task of a run is split at a time. A task that cannot be split
+  says why (exit 3), and nobody is asked; else it exits 0, also when the planner is done at once and gave no subtasks:
+  `split`, below, has how it ended. `--stop` ends the planner that is asked, and nothing else of the run; `forge control
+  stop PLAN_DIR --now` ends it with the run.
 - **`discard`** removes a plan dir that `plan` made and that never ran, after stopping its planning when that
   still goes on; a plan that `auto` registered leaves the registry through `forge runs rm --no-archive`. A plan
   that ran is kept: `forge runs rm` removes it, with an archive.
 
 Each command prints one JSON object on stdout (`plan` without `--detach`: once `auto` ended): `plan_dir`,
-`state`, `repo`, `goal` (the request's first line) and `made` (when `plan` made it, in epoch seconds; `null`
-for a plan made another way), and by state:
+`state`, `repo`, `goal` (the request's first line), `made` (when `plan` made it, in epoch seconds; `null`
+for a plan made another way) and `follows` (the plan it goes on from, `{plan_dir, goal, stage}`, where `stage` is the
+number of the stage it is of a larger goal; else `null`), and by state:
 
 | `state` | When | Also |
 |---|---|---|
-| `planning` | `auto` is at work | `plan: {pid, log, started}` and `log` (the last `--log-lines` lines of `plan.log`, 40 by default) |
-| `failed` | `auto` ended without a plan | `plan: {exit, log}` and `log` |
-| `stopped` | `auto` was stopped before it ended | `plan: {log}` and `log` |
-| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
-| `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way |
+| `planning` | `auto` is at work | `plan: {pid, log, started}`, `request` (the whole goal) and `log` (the last `--log-lines` lines of `plan.log`, 40 by default) |
+| `failed` | `auto` ended without a plan | `plan: {exit, log}`, `failure`, `request` and `log` |
+| `stopped` | `auto` was stopped before it ended | `plan: {log}`, `failure`, `request` and `log` |
+| `waiting` | planned, and nothing has run | `run_id`, `planner` (its spec; `null` when forge took the goal for one task and asked no planner), `tasks: [{id, title, difficulty, deps, files, dwarf, qa, wave}]`, `groups: [{id, title, goal, members, review}]` (`[]` for a plan without), `later: [{title, goal}]` (the stages of its goal that are planned after it), `waves`, `start: {argv, line}` (the `forge run start` command) and `run_command: {argv, line}` (what it runs) |
+| `started` | the run was started | `run: {pid, log, done, exit, alive, at}`, or `null` for a plan run another way, `after: {verify, review, integrate}`, the last of each that `forge run` started, with the same keys, and `split`, the last one it started, or `null` |
+
+`split` is `{task, planner, at, state, waits, ended, parts, text, words, failure}`. Its `state` is `working`, `split` (into
+so many `parts`), `whole` (the planner keeps the task in one piece, and `text` is why), `failed` (it gave no subtasks:
+`failure`, as below), `refused` (the task went on in the meantime, or the run said no) or `stopped`. `waits` is the forge
+command that the subtasks wait for once they are written: `verify`, say.
+
+`failure` says why there is no plan: `text`, a sentence; `code`, `auto`'s exit code (`null`: it wrote none); and
+what is known of `cause`, `harness`, `model`, `reset_at` (epoch seconds: when a limit lifts), `hint` (what forge says
+to do), `words` (the line that says why), `said` (what the planner answered instead of a plan, or what the plan gates
+still miss) and `log` (the last lines a person can read). `cause` is one of the [provider's](#scriptsforge-dispatchsh),
+or `timeout`, `not_installed` (the planner's harness), `unknown_model`, `no_planner` (neither a flag nor a profile
+names one), `not_git`, `no_commit` (the repository has none), `no_plan` (the planner answered without one), `refused`
+(its plan has a mistake), `sent_back` (the plan gates sent it back twice) or `unassigned` (no model is set for the
+difficulty of some of its tasks).
 
 Every state but `started` also gives `planner_events`: the planner's transcript, its last `--planner-events`
 events (30 by default), read the way forge-ui reads one. `discard` prints `{"plan_dir": …, "state": "discarded"}`. A refusal prints the plan's state with `error`
-added. forge-ui's run summary marks a plan in the `waiting` state with `approval: "waiting"`.
+added. forge-ui's run summary marks a plan in the `waiting` state with `approval: "waiting"`, and one in the `failed`
+state that has tasks with `approval: "failed"`.
 
 Exit codes: 0 ok (`plan`: the plan waits for approval) | 2 usage, or a path that is not a plan dir | 3 refused:
 the plan is not in the state the command needs (`start`: it does not wait for approval, or was started
-already; `discard`: it ran) | `plan` without `--detach` otherwise exits with `auto`'s code (4 the planner
-failed or its reply was refused, 8 the planner stopped on an infrastructure failure).
+already; `verify`, `review`, `integrate`, `split`: it has no run yet; `split`: the task has passed, runs, is split
+already, has a question or is at a limit; `discard` and `plan --replace`: it ran) | `plan` without
+`--detach` otherwise exits with `auto`'s code (4 the planner failed or its reply was refused, 8 the planner stopped on
+an infrastructure failure).
 
 ### `forge run chat`
 
 Talk a run over with a model before planning it: the model reads the repository, asks what is unclear and
 suggests how to scope the work, and when the talk is done it drafts the goal that `forge run plan` plans. The
-dashboard app's Start a run uses it.
+dashboard app's Start a run uses it, and so do the chats its extensions have.
 
 ```
-forge run chat new --repo DIR --model SPEC [--chat-dir DIR]
-forge run chat say CHAT_DIR --text-file FILE|- [--model SPEC] [--detach] [--timeout S]
+forge run chat new --repo DIR --model SPEC [--chat-dir DIR] [--setup FILE]
+forge run chat say CHAT_DIR --text-file FILE|- [--context-file FILE] [--image FILE]... [--setup FILE]
+                   [--model SPEC] [--detach] [--timeout S]
 forge run chat goal CHAT_DIR [--model SPEC] [--detach] [--timeout S]
+forge run chat retry CHAT_DIR [--setup FILE] [--model SPEC] [--detach] [--timeout S]
 forge run chat show CHAT_DIR [--events N]
 forge run chat stop CHAT_DIR
 forge run chat list
@@ -134,20 +189,43 @@ forge run chat rm CHAT_DIR
   can take part, and `--model` changes the model from this message on. A spec with no effort gets `medium`. The answer is written
   by a process of its own: without `--detach`, `say` waits for it; with `--detach` it prints the chat at once
   (state `replying`) and the answer still comes when the terminal closes. 900 seconds by default (`--timeout`).
+- **What a message is about** goes with it: `--context-file` is a JSON list of `{title, text}` (8 at most,
+  8,000 characters in all), and `--image` a picture (4 at most, 5 MB each). The chat keeps both.
+- **`--setup`** gives the chat an agent of its own instead of the planning brief, for a program that keeps a
+  chat of its own. It is a JSON file: `brief` stands in the place of the planning brief; `agent` is `{name,
+  instructions, skills: [{path, name}], mode, fallback}`, with `mode` and `fallback` as in
+  [skills and agents](skills-and-agents.md#what-an-attempt-gets); `servers` lists the MCP programs the harness
+  starts for this chat, `{name, command, call, env, tools}`; and `about` is kept and shown as it is. The model
+  still changes nothing in the repository: what it may change is what those servers let it.
+  [How each harness takes one](../references/harnesses.md#tools-for-one-run) says which harnesses can.
+  `"commands": "read"` holds the agent to commands that change nothing, for one whose instructions and skills
+  somebody else wrote; without it, or with `any`, it may run every command, as in a chat without a setup.
+  [What that means for each harness](../references/harnesses.md#an-agent-that-only-reads). Given to `say`, a
+  setup takes the place of the chat's own from that message on.
 - **`goal`** has the model draft, from the conversation, the goal forge's planner gets: it lands in the chat as
   a message of kind `goal` and in `<chat dir>/goal.md`, for `forge run plan --goal-file <chat dir>/goal.md`.
+- **`retry`** has the model do the last thing again after it failed or was stopped: answer your last message, or
+  draft the goal. What failed leaves the chat, and its files stay in `turns/<n>/`.
 - **`show`** prints the chat; while the model works, `turn.events` holds what it did so far (its last
   `--events` events, 30 by default, read the way forge-ui reads a transcript) and `turn.text` the text it is
   writing now (claude and openclaude stream it; other harnesses give each message once it is whole). **`stop`** stops the answer on
-  its way, **`list`** lists every chat (newest first, without their messages) and **`rm`** removes one.
+  its way and keeps what was written of it, **`list`** lists every chat (newest first, without their messages) and
+  **`rm`** removes one.
 - Nothing is sent from a repository whose `.forge/decide.json` says `"privacy": "never-send"`.
 
 Each command prints one JSON object (`list`: `{chats: […]}`): `chat_dir`, `id`, `repo`, `model`, `title` (the
-first message's first line), `made`, `updated`, `state` (`idle`, `replying` or `drafting`), `messages: [{n,
-role, kind, text, at, model}]` (`kind` is `message`, `goal`, `error` when the model gave no answer, with why, or
-`stopped`) and `turn` (`null`, or `{n, kind, model, started, events, text}`). Exit codes: 0 ok | 2 usage, or a path
-that is not a chat | 3 refused: the model is already answering, the repository says never-send, or there is
-nothing to draft a goal from | 4 the model gave no answer (`say` and `goal` without `--detach`).
+first message's first line), `about` (the setup's, or `null`), `made`, `updated`, `state` (`idle`, `replying` or
+`drafting`), `messages: [{n, role, kind, text, at, model, context, images, steps, seconds}]` (`kind` is `message`,
+`goal`, `error` when the model gave no answer, with why, or `stopped`) and `turn` (`null`, or `{n, kind, model,
+started, events, steps, text}`). An `error` says why in a sentence, and its `failure` has what is known: `code`
+([forge-dispatch.sh](#scriptsforge-dispatchsh)'s exit code), `cause` and `hint` where a provider stopped the call,
+`reset_at` when its limit lifts, `words` (the line of the log that says why) and `log` (its last lines). A
+`stopped` message has `wrote`, what the model had written until then, and both say `asked: goal` when it was
+the goal that was asked for. `steps` is what the model did on the way to an answer, one line each: `{kind,
+title, text, tool, error}`, where `kind` is `tool` (one of the setup's), `read`, `search`, `command`, `edit`,
+`web`, `other`, or `say` (what it wrote between two of them). Exit codes: 0 ok | 2 usage, or a path that is not a
+chat | 3 refused: the model is already answering, the repository says never-send, there is nothing to draft a
+goal from, or nothing failed | 4 the model gave no answer (`say`, `goal` and `retry` without `--detach`).
 
 ### `forge watch`
 
@@ -199,10 +277,11 @@ solo run), so a run started meanwhile fails to start instead of racing the delet
 What counts as the run's is decided from the run id, not read from the run directory: a worktree
 under `<repo>/../.forge-worktrees/<run id>/` on `forge/<run id>/<task>` or
 `forge/<run id>-integration`, or a detached scratch worktree forge left there (`_candidate-<n>` from
-`integrate`, `_attribute[-<n>]` from `attribute`). forge-ui's Worktrees screen uses the same rule
-(`scripts/forge_worktrees.py`). Any other worktree there is `foreign`, one with uncommitted changes
-is `dirty`; neither is touched, and a dirty one keeps the run directory only when `--worktrees`
-was asked. Branches are reported
+`integrate`, `_group-<group>` from a group's review, `_attribute[-<n>]` from `attribute`). forge-ui's
+Worktrees screen uses the same rule (`scripts/forge_worktrees.py`). Any other worktree there is
+`foreign`, one with uncommitted changes is `dirty`; neither is touched, and a dirty one keeps the run
+directory only when `--worktrees` was asked. One that git never finished making, because the computer
+went off meanwhile, holds no work and goes with the others. Branches are reported
 `merged` or `UNMERGED`, so you see what deleting them would lose. `--dry-run` changes nothing and
 reports; `--yes` skips the prompt for the run id (needed without a terminal); `--json` prints one
 object, on failure too. Exit 0 ok, 2 refused input, 3 busy or the run is active, 4 failed during
@@ -253,7 +332,8 @@ What forge takes on disk, for the repository at the current directory, `--repo D
 repository (`--all`): each registered run dir (total, review snapshots, logs, other files, anything
 forge does not create, and what `forge runs compact --logs` would take back), each run's worktree
 folder, and forge's data home (the dataset and its blobs, which are kept, archives, exports, legacy
-files). It ends with the commands that take each part back. Sizes are disk usage, as `du` counts it;
+files). It ends with the commands that take each part back. What a run holds that is at work, or changed
+within the hour, is told apart as space for later: a compact of many runs skips it. Sizes are disk usage, as `du` counts it;
 every file is visited, so a large tree takes a while. It reads only, apart from keeping the totals for
 the `storage.warn-gb` check. forge-ui's **Disk** screen shows the same report and, when the server can write, compacts from it after a dry run ([Controls](forge-ui.md#controls)).
 
@@ -338,7 +418,7 @@ forge findings edit REPO FP [--severity P0|P1|P2|P3] [--text-file F]
 forge findings triage REPO --spec S [--timeout N] [--max-findings N] [--detach]
 forge findings triage-status REPO [N]
 forge findings proposals REPO [N]
-forge findings apply REPO N PID --approve HASH [--plan-dir DIR]
+forge findings apply REPO N PID --approve HASH [--plan-dir DIR] [--prepare]
 forge findings reject REPO N PID [--reason TEXT]
 ```
 
@@ -352,6 +432,8 @@ A change that leaves an entry as it was is reported unchanged and is not written
 
 The record is `${XDG_STATE_HOME:-~/.local/state}/forge/findings/<identity key>.record.json` (`{"version": 1, "findings": {fp: entry}}`). An empty or relative `XDG_STATE_HOME` counts as unset. The identity key is 16 hex characters of the repository root, shared by every checkout. Beside it: `<key>.record.log.jsonl` (one JSON line per change) and a `finding_record` dataset event per change (fail-open). `<key>.lock` is the same lock `forge issues --apply` takes; a busy lock is retried for 10 seconds, then refused. Old per-checkout dismissals (`<checkout key>.json`) are merged in on read as `dismissed` and never written again.
 
+A fingerprint counts the repository's GitHub name in, so a repository that is pushed to GitHub, renamed there or moved to another owner has another one for each finding. The record keeps the names it had (`"names": ["owner/repo", …]`, the one it has now first), and the next listing, by `show`, `forge issues` or an app, moves each entry to the fingerprint its finding has now, with a line in the log whose `op` is `renamed`. What a triage proposed goes along too, so read its proposals again for their hashes.
+
 Stored statuses are `open`, `to-file`, `filed`, `fixed`, `dismissed` and `duplicate`. `open` in the record means reopened. An entry may also hold `tags`, `note`, `edit` (`severity`, `text`) and `draft` (`title`, `body`). A tag, note or edit on a finding the record has not seen stores it as `open`, and that hides a swept mark or an old dismissal the same way `reopen` does. `filed` is what `forge issues --apply` records, with the issue url; there is no findings subcommand that files.
 
 The status `show` prints is the first of these that answers:
@@ -363,9 +445,9 @@ The status `show` prints is the first of these that answers:
 
 Only `open` and `to-file` count as open. Default tags, when the record has none, come from the path, first match: `tests` (a `tests/` or `test/` directory, or `test_*`, `*_test.*`, `*.test.*`), `docs` (`docs/`, `site/`, `*.md`), `infra` (`.github/`, `ci/`, `scripts/forge-install`, `Dockerfile`, a root `*.yml` or `*.yaml`, a name starting with `install`), `ui` (`ui/`, `web/`, `frontend/`, `static/`, or `*.js`, `*.ts`, `*.tsx`, `*.css`, `*.html`), otherwise `backend`. No path gives no tag.
 
-`triage` asks one read-only model to propose what to do. `--spec` is required, named as `forge --dwarf` names a model. `--timeout` is seconds, default 3600, and must not be negative. `--max-findings` is 1 to 2000, default 400: the open and `to-file` findings, worst then newest. The dispatch is `forge-dispatch.sh side` (kind `triage`), after `doctor --spec S --role side`. It is refused when `FORGE_TRIAGE` is off, when the repository's privacy floor says never send, when the repository has no checkout to read, when a triage is already `running`, or when 200 triage dirs already exist. Nothing in a triage edits a finding, a file, a memory or an issue.
+`triage` asks one read-only model to propose what to do. `--spec` is required, named as `forge --dwarf` names a model. `--timeout` is seconds, default 3600, and must not be negative. `--max-findings` is 1 to 2000, default 400: the open and `to-file` findings, worst then newest. The dispatch is `forge-dispatch.sh side` (kind `triage`), after `doctor --spec S --role side`. It is refused when no finding is open for it to read (an open finding of a task that still runs is not), when `FORGE_TRIAGE` is off, when the repository's privacy floor says never send, when the repository has no checkout to read, when a triage is already `running`, or when 200 triage dirs already exist. Nothing in a triage edits a finding, a file, a memory or an issue.
 
-Each triage is `${XDG_STATE_HOME:-~/.local/state}/forge/triage/<identity key>/<N>/` with `state.json`, `findings.json`, `prompt.txt`, `proposals.json` and `done`, plus the dispatch's `side.last` and `side.resolved`. `state` is `running`, then `done` or `failed` (with `reason`). A `running` triage whose process is gone, or whose `done` exists, reads as `failed` with reason `lost`. The model replies once and, if the `forge-triage` block is unusable, once more; an empty proposal list is a successful `done`. `--detach` returns at once (`{"triage": N, "state": "running"}`, exit 0) and the job continues in its own session. That job is the internal `_triage-job` command, which `--help` does not list; it writes its exit code to `done`. Without `--detach` the command waits and exits 1 when the state is `failed`.
+Each triage is `${XDG_STATE_HOME:-~/.local/state}/forge/triage/<identity key>/<N>/` with `state.json`, `findings.json`, `prompt.txt`, `proposals.json` and `done`, plus the dispatch's `side.last` and `side.resolved`. `state` is `running`, then `done` or `failed` (with `reason`, and with `detail`: one line of what the harness or the model said, when it said something). A `running` triage whose process is gone, or whose `done` exists, reads as `failed` with reason `lost`. The model replies once and, if the `forge-triage` block is unusable, once more; an empty proposal list is a successful `done`. `--detach` returns at once (`{"triage": N, "state": "running"}`, exit 0) and the job continues in its own session. That job is the internal `_triage-job` command, which `--help` does not list; it writes its exit code to `done`. Without `--detach` the command waits and exits 1 when the state is `failed`.
 
 `triage-status` and `proposals` read triage `N`, or the newest when `N` is omitted. `proposals` prints `proposals.json`. Each proposal has `id` (`p1`, `p2`, …), `hash` (12 hex characters), `state` (`pending`, then `applied` or `rejected`) and one kind:
 
@@ -377,7 +459,7 @@ Each triage is `${XDG_STATE_HOME:-~/.local/state}/forge/triage/<identity key>/<N
 | `issue` | `fps`, `title`, `body` | marks them `to-file` with that draft. GitHub is never contacted |
 | `plan` | `fps`, `title`, `request`, `plan` | writes a plan dir and prints the command that would run it. Nothing is dispatched |
 
-`apply REPO N PID --approve HASH` applies one `pending` proposal. `HASH` is the hash `proposals` shows; it is checked against the proposal as it is now, and a mismatch is refused with nothing written. The record is written with actor `triage`. The person who asked is `decided.actor` on the proposal (`decided` is `{at, actor}` and, for a rejection, `reason`). A `plan` approval writes `request.md` and a plan `forge-planner.py parse` has accepted. `--plan-dir` chooses the directory; the default is `${XDG_STATE_HOME:-~/.local/state}/forge/plans/<identity key>/triage-<N>-<pid>`. The directory must not already exist. Findings that have no note get the note `in plan <dir>`. The command prints the plan dir and `bash scripts/forge-parallel.sh plan <dir> --repo <checkout>`. `reject` marks one `pending` proposal `rejected`. `--reason` is at most 500 characters. A proposal that is not `pending`, an unknown triage or id, or a fingerprint that is not a finding of the repository now, is refused and left as it was.
+`apply REPO N PID --approve HASH` applies one `pending` proposal. `HASH` is the hash `proposals` shows; it is checked against the proposal as it is now, and a mismatch is refused with nothing written. The record is written with actor `triage`. The person who asked is `decided.actor` on the proposal (`decided` is `{at, actor}` and, for a rejection, `reason`). A `plan` approval writes `request.md` and a plan `forge-planner.py parse` has accepted. `--plan-dir` chooses the directory; the default is `${XDG_STATE_HOME:-~/.local/state}/forge/plans/<identity key>/triage-<N>-<pid>`. The directory must not already exist; when an approval that was stopped midway left the default one, the next name is taken (`-2`, `-3`, …). Findings that have no note get the note `in plan <dir>`. The command prints the plan dir and `bash scripts/forge-parallel.sh plan <dir> --repo <checkout>`. With `--prepare` it runs that step too: the plan then waits as one that [`forge run plan`](#forge-run) made, in the lists of plans, and the command prints `forge run start <dir>`. When forge cannot plan it, for one because no default profile says which models do its tasks, the approval is refused, the directory is taken away and the proposal stays `pending`. `reject` marks one `pending` proposal `rejected`. `--reason` is at most 500 characters. A proposal that is not `pending`, an unknown triage or id, or a fingerprint that is not a finding of the repository now, is refused and left as it was.
 
 `show --json`:
 
@@ -465,7 +547,8 @@ their own issue text: a person accepted the work over the reviewer's verdict), P
 ones with `--include-plausible`, and what the whole-run review left open. A whole-run
 review the integration branch has moved past is outdated: the issue says so and names the
 tasks that merged after it. Each issue carries a hidden
-fingerprint, so a finding is never filed twice, by this command or by gh-proman. Also:
+fingerprint, so a finding is never filed twice, by this command or by gh-proman, also when
+the repository was renamed on GitHub in between. Also:
 `--min-severity`, `--repo`, `--lang`, `--label`, `--confirm-new`, `--max-issues` (default 10; pass
 the size of a `--only` selection).
 
@@ -590,7 +673,7 @@ a digit.
 
 | Subcommand | Does |
 |---|---|
-| `list` | one line per winning profile: name, level (`user`, `repo` or `builtin`), `default` when it is the effective default, and `shadows` the levels it hides. `--json` is `{default: {name, level}, profiles: [{name, level, shadowed, default}]}`; `name` and `level` are null when no default is set |
+| `list` | one line per winning profile: name, level (`user`, `repo` or `builtin`), `default` when it is the effective default, `shadows` the levels it hides, and `cannot be used` with why, for one written by hand that a run would refuse. A file or a profile that was skipped, and a default that is not found, are said on stderr. `--json` is `{default: {name, level}, profiles: [{name, level, shadowed, default, problems}], errors}`; `name` and `level` are null when no default is set. `problems` does not ask whether forge can run each model: `create`, `edit` and `use` do |
 | `show NAME` | the winning body, its level, what it shadows, and whether it is the default. `--json` adds `body` |
 | `create NAME` | exactly one of `--from OTHER` (a copy of a profile `show` can see), `--from-run PLAN` (routing and policy taken from that plan's files, with a frozen `profile.json` filling policy keys no file has), or `--file F` (`-` reads stdin). The body must be at most 1 MiB. Refuses a name that already exists at this level |
 | `edit NAME --file F` | replace the body stored at this level. `-` reads stdin |
@@ -755,6 +838,7 @@ forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service
 forge-dispatch.sh dwarf   <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
                                  [--agent-spec <file>]
 forge-dispatch.sh side    <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
+                                 [--agent-spec <file>] [--image <file>]...
 forge-dispatch.sh qa      <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--yolo] [--dry-run]
                                  [--native-review [--review-base <ref>]] [--image <file>]...
 forge-dispatch.sh planner <spec> --prompt-file <f> [--repo <dir>] [--run-dir <d>] [--dry-run]
@@ -787,10 +871,10 @@ that same model, so the row matches it; opencode's haiku does not. The line is
 | `--dry-run` | resolve and print the command; run nothing |
 | `--native-review` | qa only; use codex's built-in reviewer |
 | `--review-base <ref>` | qa only; base ref for the native review |
-| `--image <file>` | qa; repeatable. An image for the reviewer, such as a UI task's captures. codex gets it attached with `--image` when its help advertises the flag. Otherwise it is dropped with a note, and the prompt's file list stands. Other harnesses ignore it. `images=<n>` in `<role>.resolved`. See [screens in the review](decomposed-runs.md#screens-in-the-review) |
+| `--image <file>` | repeatable. A picture for the model: a UI task's captures for a reviewer, what the user attached to a message of `forge run chat`. codex gets it attached with `--image` when its help advertises the flag. Otherwise it is dropped with a note, and the prompt's file list stands. Other harnesses ignore it. `images=<n>` in `<role>.resolved`. See [screens in the review](decomposed-runs.md#screens-in-the-review) |
 | `--agy-timeout <s>` | antigravity `--print-timeout` (long runs need this raised) |
 | `--timeout <s>` | kill this dispatch after `<s>` seconds; `0` disables. See the precedence below |
-| `--agent-spec <file>` | the attempt's agent and skill changes, as `forge-skillset.py spec` writes them: builds `<run-dir>/<role>.skillset/`, adds the harness's arguments, environment and prompt preface, and records `<role>.skills`; exit 3, before the harness starts, when the harness cannot honour it. Not with `--native-review`. See [skills and agents](skills-and-agents.md#what-an-attempt-gets) |
+| `--agent-spec <file>` | the attempt's agent, skill changes and tools servers, as `forge-skillset.py spec` or `forge run chat --setup` writes them: builds `<run-dir>/<role>.skillset/`, adds the harness's arguments, environment and prompt preface, and records `<role>.skills`; exit 3, before the harness starts, when the harness cannot honour it. Not with `--native-review`. See [skills and agents](skills-and-agents.md#what-an-attempt-gets) |
 | `--stream` | the log gets the answer's text as it is written, for a caller that shows it coming (`forge run chat`): claude and openclaude get `--include-partial-messages` when their help advertises it, and run as before when it does not. Other harnesses ignore it |
 | `--service-tier fast` | ask for the fast tier on this one invocation. `doctor` preflights it the same way. `fast` is the only value. codex and claude only; any other harness exits 3 before a model call. See [the fast service tier](../references/harnesses.md#fast-service-tier) |
 
@@ -1081,13 +1165,14 @@ A `tasks.tsv` row whose `dwarf` column is `script` runs the executable `tasks/<i
 **Exit codes:** `0` ok · `2` usage or validation · `3` precondition (not a git repo, …), and `run` on a strict brief plan with open questions (nothing starts) ·
 `4` **`plan` only: the plan gates sent work back** (see below); **`auto`:** the planner failed, its reply was refused, or the gates sent items back a second time ·
 `5` some task failed QA (including one `--on-decision accept` merged with its findings open), the
-combined verification failed, or a task is still waiting for an answer or a decision · `6` integration conflict ·
+combined verification failed, or a task is still waiting for an answer or a decision · `6` integration conflict, or a merge that git did not make ·
 `8` **paused on an infrastructure failure** (`capacity`, `rate_limit`, `usage_limit`, `budget`,
 `auth`, `network`, `provider_down`, `empty` or `cancelled`; an old run may say `quota`): no
 attempt was spent and nothing was judged — fix a "needs you" cause, or run the same command again.
 **`auto`:** the planner stopped on an infrastructure failure, and nothing was dispatched after it ·
 `130` **interrupted or stopped** (a signal, or `forge control stop`): the running tasks are
-`INTERRUPTED` and verification was skipped or stopped; the summary prints the `retry` for each.
+`INTERRUPTED` and verification was skipped or stopped; the summary prints the `retry` for each. `verify` that was
+stopped exits `130` too.
 
 `auto` also exits `0` when it stops at the approval table (or when the run exits 0), `2` for
 its own usage (no planner, a plan dir that already has `tasks.tsv`, a bad flag, an unknown
@@ -1160,6 +1245,7 @@ fast tier: ROLES — billed at a higher rate (codex service_tier=fast; claude fa
 It is billed at a higher rate. Codex and claude are the only harnesses that take it.
 Claude's fast mode needs extra usage enabled; without it the CLI does not refuse, the run
 stays at standard speed, exits 0, and forge prints `forge: claude ran at standard speed: fast mode is unavailable (REASON)`.
+On a Claude plan and the Claude API `opus` (Opus 5.6) has no fast mode at all: name `opus-5.5` for a fast role.
 Codex can do the same when the tier is unsupported (EU data residency for GPT-6 models,
 for example): it continues at the default tier, exits 0, and forge prints one note. The
 note never changes the exit. openclaude, opencode, antigravity and grok are refused,

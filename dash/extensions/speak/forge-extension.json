@@ -1,0 +1,712 @@
+{
+  "forge_dash_extension": 1,
+  "id": "speak",
+  "name": "Speak",
+  "about": "Reads aloud, on this computer: say something and hear it, write a script for several voices and make sounds with captions of it, listen to a document, or have Forge say when a run has ended.",
+  "version": "0.1.0",
+  "app": {
+    "icon": "audio-lines",
+    "open": "speak",
+    "detail": [
+      "narrator"
+    ],
+    "opens": [
+      "md",
+      "txt"
+    ]
+  },
+  "panels": [
+    {
+      "id": "speak",
+      "title": "Speak",
+      "summary": "Say something and hear it, write scripts for several voices, and make sounds for the project of them.",
+      "page": "index.html",
+      "icon": "audio-lines",
+      "role": "main"
+    }
+  ],
+  "background": "background.html",
+  "commands": [
+    {
+      "id": "open",
+      "title": "Open Speak",
+      "open": "speak"
+    },
+    {
+      "id": "new",
+      "title": "New script",
+      "open": "speak",
+      "context": { "new": true },
+      "needs": "project"
+    }
+  ],
+  "chats": [
+    {
+      "id": "narrator",
+      "title": "Write with AI",
+      "icon": "sparkles",
+      "agent": "narrator",
+      "hello": "Say what should be said, and to whom. It writes the script beside you, picks the voices, and makes the sounds. Each change is one step, and you can take it back.",
+      "starters": [
+        "Write a welcome for new users of this project, 30 seconds, two voices",
+        "Make a script of what changed in the last release",
+        "Read the open script as a listener would, and make it easier to follow",
+        "Which words of the script would the voices get wrong?"
+      ]
+    }
+  ],
+  "agents": {
+    "narrator": {
+      "title": "Narrator",
+      "about": "Writes what is said, for the ear, and has it spoken",
+      "file": "agents/narrator.md",
+      "skills": [
+        "skills/voice"
+      ]
+    }
+  },
+  "skills": [
+    "skills/voice"
+  ],
+  "tools": {
+    "voices": {
+      "title": "List the voices",
+      "description": "The ten voices, what each is good for, and whether they are on this computer yet. Also how many scripts and sounds the project has, and where a new sound goes.",
+      "handler": "page"
+    },
+    "scripts": {
+      "title": "List the project's scripts",
+      "description": "Every script of the project: its lines, how long it is, who speaks, and the sound that was made of it, with whether that is older than the script.",
+      "handler": "page"
+    },
+    "read_script": {
+      "title": "Read a script",
+      "description": "A script with a number before each line, part and note: the other tools call them by it, and the user sees the same numbers.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The script, by its path or its name. Left out: the one the user has open",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Begin at this number, in a long script"
+          }
+        }
+      }
+    },
+    "write_script": {
+      "title": "Write a script",
+      "description": "Writes a new script, or one that is there anew as a whole. A paragraph is a line that is spoken. \"Host: \" before one says who speaks from there on; until then it is the first of the cast. \"## A part\" names a part, [pause 1.5] on its own keeps silent for so many seconds, <!-- a note --> is heard by nobody. It answers the script with its numbers, what will be hard to follow by ear, and the words whose sound the voices would guess. To change some lines use change_script.",
+      "handler": "page",
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What is said, in the form above",
+            "minLength": 1,
+            "maxLength": 200000
+          },
+          "name": {
+            "type": "string",
+            "description": "What the script is called. Its file is named so: voice/<name>.md",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "cast": {
+            "type": "object",
+            "description": "Who speaks, each with the voice they have, by the names that voices lists: {\"Host\": \"Kenzie\", \"Guest\": \"Owen\"}",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxProperties": 20
+          },
+          "script": {
+            "type": "string",
+            "description": "Write this one anew, as a whole, in place of making a new one. The user can take it back",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "change_script": {
+      "title": "Change a script",
+      "description": "Changes lines of a script in one step, which the user sees at once and can take back. Every number is the one that the item had when you read the script, also in the changes after the first. It answers the script as it is then.",
+      "handler": "page",
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The script, by its path or its name. Left out: the one the user has open",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "item"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "item": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "The number of the line, part or note. 0 is the place before all of them, for add"
+                },
+                "was": {
+                  "type": "string",
+                  "description": "How it begins now, as you read it. If it begins otherwise by now, nothing is changed",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "text": {
+                  "type": "string",
+                  "description": "Its new words, whole",
+                  "minLength": 0,
+                  "maxLength": 20000
+                },
+                "who": {
+                  "type": "string",
+                  "description": "Who says it: somebody of the cast, or a voice",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "pause": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 60,
+                  "description": "Seconds of silence after it"
+                },
+                "add": {
+                  "type": "string",
+                  "description": "New lines after it, in the form that write_script takes",
+                  "minLength": 1,
+                  "maxLength": 100000
+                },
+                "before": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Move it before this number. One more than there are puts it last"
+                },
+                "delete": {
+                  "type": "boolean",
+                  "description": "Take it out"
+                }
+              }
+            }
+          },
+          "cast": {
+            "type": "object",
+            "description": "Who speaks, each with the voice they have, by the names that voices lists: {\"Host\": \"Kenzie\", \"Guest\": \"Owen\"}",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "maxProperties": 20
+          },
+          "name": {
+            "type": "string",
+            "description": "Another name for the script",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "step": {
+            "type": "string",
+            "description": "What this step does, in a few words, as the user reads it in the history: Shorten the welcome",
+            "minLength": 1,
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "record": {
+      "title": "Make the sound of a script",
+      "description": "Has a script spoken and puts the sound among the project's files, with captions if you like. It answers the file and when each line is said, to the tenth of a second. The script keeps where its sound is: later the same call makes it anew.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 600,
+      "input": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The script, by its path or its name. Left out: the one the user has open",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "file": {
+            "type": "string",
+            "description": "Where the sound goes: assets/voice/welcome.ogg (small, for the web) or .wav (to edit it further). Left out: where it was before, or a name beside the project's other sounds",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "lines": {
+            "type": "array",
+            "description": "Only these lines, by their numbers",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "each": {
+            "type": "boolean",
+            "description": "A sound for each line, in a folder, in place of one for all"
+          },
+          "captions": {
+            "enum": [
+              "vtt",
+              "srt"
+            ],
+            "description": "Also write captions beside the sound: .vtt for the web, .srt for video editors"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Write over a file of another origin that is there already"
+          }
+        }
+      }
+    },
+    "say": {
+      "title": "Say something, as a sound",
+      "description": "Has a text spoken and puts the sound among the project's files: for one line of a video, a notice in an app, a test. For more than a few sentences, or for several voices, write a script and record it: then single lines can be changed.",
+      "handler": "page",
+      "changes": "document",
+      "timeout": 600,
+      "input": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What is said. Several paragraphs have a short silence between them",
+            "minLength": 1,
+            "maxLength": 20000
+          },
+          "voice": {
+            "type": "string",
+            "description": "Who says it, by the names that voices lists. Left out: Kenzie",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "file": {
+            "type": "string",
+            "description": "Where the sound goes: a path that ends in .ogg or .wav. Left out: a name beside the project's other sounds",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "captions": {
+            "enum": [
+              "vtt",
+              "srt"
+            ],
+            "description": "Also write captions beside the sound: .vtt for the web, .srt for video editors"
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Write over a file of another origin that is there already"
+          }
+        }
+      }
+    },
+    "check": {
+      "title": "Check a script for the ear",
+      "description": "What will not be said well: sentences too long to follow, code and addresses, two people with one voice, names the voices would have to guess. It also shows the lines that are read out otherwise than they are written, such as numbers and short forms. You cannot hear the script: this is how you know.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The script, by its path or its name. Left out: the one the user has open",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "lines": {
+            "type": "array",
+            "description": "Only these lines, by their numbers",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1,
+            "maxItems": 500
+          }
+        }
+      }
+    },
+    "pronounce": {
+      "title": "Say a word another way",
+      "description": "How this project says its names and terms, in every script and sound. Give what is written and how it sounds, in plain English words or syllables: {\"kubectl\": \"cube control\", \"Nginx\": \"engine X\"}. null has a word said as it is written again. Without words it lists them.",
+      "handler": "page",
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "words": {
+            "type": "object",
+            "description": "What is written, and how it sounds",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "maxProperties": 100
+          }
+        }
+      }
+    },
+    "selection": {
+      "title": "Read what the user has before them",
+      "description": "The script the user has open in Speak, and the lines they picked in it. Read it when they say \"this\", \"it\" or \"these lines\".",
+      "handler": "page"
+    },
+    "tell": {
+      "title": "Tell the user something aloud",
+      "description": "Says a sentence or two to the user, through their speakers, while they look elsewhere: that long work is done, or what you need from them. It is said only if they switched this on, else it is shown. Not for every step: once, when it matters.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "What they hear, as you would say it: The tests are green, and the change is ready for you",
+            "minLength": 1,
+            "maxLength": 400
+          },
+          "voice": {
+            "type": "string",
+            "description": "Another voice than the one the user chose for this",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        }
+      }
+    },
+    "show": {
+      "title": "Show the user a script",
+      "description": "Gives the user a key in the app that opens a script in Speak, or a document of the project (.md, .txt) to have it read aloud.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The script, by its path or its name. Left out: the one the user has open",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "file": {
+            "type": "string",
+            "description": "A document in place of a script: docs/plan.md",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "delete": {
+      "title": "Delete a script or a sound",
+      "description": "Only when the user asked for it. undo brings a script back.",
+      "handler": "page",
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "script": {
+            "type": "string",
+            "description": "The script, by its path or its name",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "sound": {
+            "type": "string",
+            "description": "The sound, by its path: .ogg or .wav",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        }
+      }
+    },
+    "undo": {
+      "title": "Take back what you did",
+      "description": "Takes back your own last steps in the project's scripts. What the user did stays.",
+      "handler": "page",
+      "changes": "document",
+      "input": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "How many; 1 when left out"
+          }
+        }
+      }
+    }
+  },
+  "models": [
+    {
+      "id": "kale",
+      "title": "Kale voices",
+      "about": "Ten voices that read English aloud on this computer, faster than one listens. Nothing you write is sent anywhere.",
+      "license": "Apache-2.0",
+      "home": "https://huggingface.co/KaleComputer/kale-tts-1-tiny",
+      "memory": 512,
+      "files": [
+        {
+          "path": "kale-tts-1-tiny.onnx",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/kale-tts-1-tiny.onnx",
+          "sha256": "8f255ef6f2b22c130cce15bdf92c5d420a821b2e5e39dbdef34064d52d6dc495",
+          "size": 79902853
+        },
+        {
+          "path": "voices.json",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices.json",
+          "sha256": "4875793c25eb5378bdf74c0fd49f3e1dc643ede4b9bb2db58721e39b0db689cd",
+          "size": 4155
+        },
+        {
+          "path": "tokenizer.json",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/tokenizer.json",
+          "sha256": "61188314434d9972e42677fb71dba9e19aa8698e980541b1c06a1f9f16086e60",
+          "size": 1789
+        },
+        {
+          "path": "ettin-tokenizer.json",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/ettin-tokenizer.json",
+          "sha256": "9fd55248d51d33976b324fc11592e28071da7d41e0e9401dfb7082e30574b7b1",
+          "size": 2132967
+        },
+        {
+          "path": "voices/d03.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/d03.bin",
+          "sha256": "179741da5b5fb1f7d49399043f4788f78c28eaf02b00115aa8f3ffee3ad4cb6b",
+          "size": 522240
+        },
+        {
+          "path": "voices/d03.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/d03.extra.bin",
+          "sha256": "c026f7cef743b802088f49c6d0790978234336c4b13ca0344b15692dee4838f8",
+          "size": 80
+        },
+        {
+          "path": "voices/d13.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/d13.bin",
+          "sha256": "add53ad105ba63b83e39bd85f3bfa96b2375bf550caa65d6c99feb7e66e7cee3",
+          "size": 522240
+        },
+        {
+          "path": "voices/d13.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/d13.extra.bin",
+          "sha256": "29f613b9e9aed386a1b1c46691d8d04ec8ad1a56f271ffe49f1a57e0efc2a7a4",
+          "size": 80
+        },
+        {
+          "path": "voices/f06.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/f06.bin",
+          "sha256": "d8335f35bf3d3446e2c8cc460936a06cde2aab2f3f8ccba93c612bafadfc541d",
+          "size": 522240
+        },
+        {
+          "path": "voices/f06.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/f06.extra.bin",
+          "sha256": "e09a4184f7a440a771608e261f30fee2042b052765f02ca232141be564dd168d",
+          "size": 80
+        },
+        {
+          "path": "voices/h013f.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/h013f.bin",
+          "sha256": "3ed78f53ea23af5b559e0511520c35193dafb4a6bc478a6babb81f1afcce270e",
+          "size": 522240
+        },
+        {
+          "path": "voices/h013f.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/h013f.extra.bin",
+          "sha256": "6ffa4f65360df91caca5b17ae618450e846f2555f9b98d5f7e6ab989397eed58",
+          "size": 80
+        },
+        {
+          "path": "voices/m3.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/m3.bin",
+          "sha256": "2d63ba440f340d6d2dff8d71178d3409375c253758aed97b7a1e370e49520ecf",
+          "size": 522240
+        },
+        {
+          "path": "voices/m3.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/m3.extra.bin",
+          "sha256": "4410afd6de29345f7fe1290c4f3e8fba3aa10b98f7ce8d408f2214e4f2e56cb4",
+          "size": 80
+        },
+        {
+          "path": "voices/s057b.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/s057b.bin",
+          "sha256": "6efc770ae27fcbe0ba68b3a8c67b4a7fb86fe7c8b364a4f2b3f2c729e377b4c1",
+          "size": 522240
+        },
+        {
+          "path": "voices/s057b.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/s057b.extra.bin",
+          "sha256": "1414630e357da14a528d4d6153c7e3eb2b2f2bc7b92f29c56c61718fc1405e9e",
+          "size": 80
+        },
+        {
+          "path": "voices/t071.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/t071.bin",
+          "sha256": "29f9c895a09cd1165420a1ca0808a6ebdfa016686c8b9a5e1ca52d750105610e",
+          "size": 522240
+        },
+        {
+          "path": "voices/t071.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/t071.extra.bin",
+          "sha256": "a34b744def95dce7d41d3684d09f08d77d1cdb77ea5bae4be16d7b954026ad6e",
+          "size": 80
+        },
+        {
+          "path": "voices/w165.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/w165.bin",
+          "sha256": "8c745b9b8b9e885d4e5d79173d9af2edfe2768d8c190776dbe45ee31bc2bb257",
+          "size": 522240
+        },
+        {
+          "path": "voices/w165.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/w165.extra.bin",
+          "sha256": "e4b85121125172cac19ede1de6043687623320faba5c206124a76e790d0c456f",
+          "size": 80
+        },
+        {
+          "path": "voices/w602.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/w602.bin",
+          "sha256": "36f07dd7fbe6bd76f8607f651bbb0d235632476ff9ec5c1805e496d8cd490fda",
+          "size": 522240
+        },
+        {
+          "path": "voices/w602.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/w602.extra.bin",
+          "sha256": "4a0fe5fb0e543cba7fa12d164007e89e84058c5cd7f83c299d080daa5721df81",
+          "size": 80
+        },
+        {
+          "path": "voices/x328.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/x328.bin",
+          "sha256": "6d9c428c34874279c6f8503cc1b9de42eef3a7dfbeddc9e486efea65cccf4a9b",
+          "size": 522240
+        },
+        {
+          "path": "voices/x328.extra.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/voices/x328.extra.bin",
+          "sha256": "65a8debc75ee03d887ba0b460be3f474e261537e98d9d2e7d07faa3dcd16d299",
+          "size": 80
+        },
+        {
+          "path": "frontend/words/g2p.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/g2p.bin",
+          "sha256": "aba532e5e07fb6887e78148957ab29c890374ead77bf555c247d99b2dc0f51f5",
+          "size": 1745840
+        },
+        {
+          "path": "frontend/words/lexicon.tsv",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/lexicon.tsv",
+          "sha256": "26b698662e26a8cead3dbc766fbdd25ff6a747e73c52681df11f194587b4501a",
+          "size": 2786691
+        },
+        {
+          "path": "frontend/words/override.public.tsv",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/override.public.tsv",
+          "sha256": "dfda0f2738c3dfa29923c555ff6c6a2977d7ca8e258a0bb6a1b40bae5de60ae0",
+          "size": 76579
+        },
+        {
+          "path": "frontend/words/terms.tsv",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/terms.tsv",
+          "sha256": "6e42a40cbb9cfcf01748f47ff47bbab356e98b7f6fa92084ca79d7dc35d6beac",
+          "size": 5718
+        },
+        {
+          "path": "frontend/words/en-gb/g2p.bin",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/en-gb/g2p.bin",
+          "sha256": "21e3753cc506d4bb7ead258dddb61b8c462528f6e0a154f24a89799ad96c9a18",
+          "size": 1743902
+        },
+        {
+          "path": "frontend/words/en-gb/lexicon.tsv",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/en-gb/lexicon.tsv",
+          "sha256": "564c296d99de362ed683ea1ec3eb2f67ff6b0c9738787309d041c69c2f94f50d",
+          "size": 2771109
+        },
+        {
+          "path": "frontend/words/en-gb/override.public.tsv",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/en-gb/override.public.tsv",
+          "sha256": "6e2d1df22dffbbc8b0dd1bfeb922b9fded8d4512486d758d0278b13840eb2adc",
+          "size": 68580
+        },
+        {
+          "path": "frontend/words/en-gb/terms.tsv",
+          "url": "https://huggingface.co/KaleComputer/kale-tts-1-tiny/resolve/ceb608294c99428dafb093b4a12613415b215720/frontend/words/en-gb/terms.tsv",
+          "sha256": "6e42a40cbb9cfcf01748f47ff47bbab356e98b7f6fa92084ca79d7dc35d6beac",
+          "size": 5718
+        },
+        {
+          "path": "ort-wasm-simd-threaded.wasm",
+          "url": "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort-wasm-simd-threaded.wasm",
+          "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+          "size": 14848852
+        }
+      ]
+    }
+  ],
+  "permissions": {
+    "runs": "read",
+    "folders": [
+      "voice"
+    ],
+    "files": {
+      "read": [
+        "md",
+        "txt",
+        "mp3",
+        "m4a"
+      ],
+      "write": [
+        "ogg",
+        "wav",
+        "vtt",
+        "srt"
+      ]
+    }
+  },
+  "capabilities": [
+    "wasm",
+    "workers",
+    "threads",
+    "large-files",
+    "sound"
+  ]
+}

@@ -5,13 +5,14 @@
 //   Plan       the planner is at work: no task yet
 //   Approval   the plan waits for the user's approval
 //   Work       tasks are not all done; the note says how many are ("5/8")
-//   Review     every task is done: verification or the final review is still to come, or asks for
-//              changes, or was made before the last merges
-//   Shipped    every task is done and the final review of it all passed
+//   Review     every task is done: the checks or the final review are still to come, or ask for changes, or another
+//              run goes on from its work, or the run changed nothing
+//   Shipped    the final review passed, so the work can go into the user's branch; without a note, it is there
 //
-// forge's run list says nothing of a push or a pull request: those are the Finish line's, so Shipped
-// is the end of what forge itself does.
-import type { RunSummary } from './forge'
+// forge's run list knows of a merge by hand, or through a pull request, once the run's page has asked git. So it is with
+// the files the run changed.
+import { finalVerdict, working, type RunSummary } from './forge'
+import { asksForChanges, countTasks, goesOn, hasBroken, runWaitingWord, type Stated } from './status'
 
 export const STAGES = ['goal', 'plan', 'approval', 'work', 'review', 'shipped'] as const
 export type Stage = (typeof STAGES)[number]
@@ -28,26 +29,26 @@ export const STAGE_TITLES: Record<Stage, string> = {
 export interface StageOf {
   stage: Stage
   note?: string // beside the stage's name: "5/8", "verifying"
-  alert: boolean // the stage stopped on something: a failed task, a question, a review that asks for changes
+  alert: boolean // the stage is stuck on something: a failed task, a review that asks for changes, a question nothing works beside
 }
 
-// The statuses of a task that is done (status.ts counts the same).
-const DONE = ['MERGED', 'PASS', 'NOCHANGES']
-const STOPPED = ['FAIL', 'ERROR', 'CONFLICT', 'TIMEOUT', 'BLOCKED', 'NEEDS_INPUT', 'NEEDS_DECISION', 'EXTERNAL', 'IMPLEMENTED']
+// What the current stage says while a command of forge's own works on the whole run.
+const AT_WORK: Record<string, string> = { review: 'under review', verify: 'checking', integrate: 'taking it in' }
 
-const sum = (counts: Record<string, number>, words: string[]) => words.reduce((total, word) => total + (counts[word] ?? 0), 0)
-
-export function stageOf(run: Pick<RunSummary, 'goal' | 'counts' | 'task_count' | 'verification_status' | 'approval' | 'final_review' | 'final_review_outdated'>): StageOf {
-  const total = Math.max(run.task_count, Object.values(run.counts).reduce((a, b) => a + b, 0))
+export function stageOf(run: Stated & Pick<RunSummary, 'goal'>, filesChanged?: number): StageOf {
+  const { total, done } = countTasks(run)
   if (total === 0) return run.goal?.trim() ? { stage: 'plan', note: 'planning', alert: false } : { stage: 'goal', alert: false }
   if (run.approval === 'waiting') return { stage: 'approval', note: 'waits for you', alert: false }
-  const done = sum(run.counts, DONE)
-  if (done < total) return { stage: 'work', note: `${done}/${total}`, alert: sum(run.counts, STOPPED) > 0 }
-  if (run.verification_status === 'RUNNING') return { stage: 'review', note: 'verifying', alert: false }
-  if (run.verification_status === 'FAIL') return { stage: 'review', note: 'verification failed', alert: true }
+  if (done < total) return { stage: 'work', note: `${done}/${total}`, alert: hasBroken(run) || (!working(run) && runWaitingWord(run) !== null) }
+  const doing = run.at_work && (AT_WORK[run.at_work.command] ?? 'checking')
+  if (doing || run.verification_status === 'RUNNING') return { stage: 'review', note: doing || 'checking', alert: false }
+  if (run.landed) return { stage: 'shipped', alert: false }
+  if (goesOn(run)) return { stage: 'review', note: 'goes on', alert: false }
+  if (run.verification_status === 'FAIL') return { stage: 'review', note: 'checks fail', alert: true }
+  if (run.verification_status === 'INTERRUPTED') return { stage: 'review', note: 'checks stopped', alert: false }
+  if (asksForChanges(run)) return { stage: 'review', note: 'failed', alert: true }
+  if (filesChanged === 0) return { stage: 'review', note: 'changed nothing', alert: false }
   // Work merged after the review: whatever it said, the run is to be reviewed again.
-  if (run.final_review && run.final_review_outdated) return { stage: 'review', note: 'review outdated', alert: false }
-  if (run.final_review === 'PASS') return { stage: 'shipped', alert: false }
-  if (run.final_review) return { stage: 'review', note: run.final_review.toLowerCase(), alert: true }
-  return { stage: 'review', note: 'to review', alert: false }
+  if (!finalVerdict(run)) return { stage: 'review', note: 'to review', alert: false }
+  return run.final_review_outdated ? { stage: 'review', note: 'review outdated', alert: false } : { stage: 'shipped', note: 'to take in', alert: false }
 }

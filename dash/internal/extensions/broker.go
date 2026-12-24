@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -86,17 +86,26 @@ const (
 	KindTimeout     = "timeout"
 	KindCancelled   = "cancelled"
 
-	// KindScript is a script error of a page, kept in the Problems list: no call ends with it.
-	KindScript = "script"
+	// KindChanged is a write that named the version it was made for, of something that says something else by now.
+	KindChanged = "changed"
+
+	// KindScript is a script error of a page, and KindStopped what kept a page's script from running at all; they are
+	// kept in the Problems list: no call ends with one.
+	KindScript  = "script"
+	KindStopped = "stopped"
 )
 
 // CallError is a call the broker refused or could not carry out.
 type CallError struct {
 	Kind    string `json:"kind"`
 	Message string `json:"message"`
+	// Off: the extension is not on, any more: the page that called goes a moment later, and hears nothing of this.
+	Off bool `json:"off,omitempty"`
 	// field and fix make a refusal a problem its author can act on: where in the manifest, if there,
 	// and what to do. They stay in the Problems list, not in the frame's answer.
 	field, fix string
+	// missing: the folder the call names is one the extension may use, but the project has none yet.
+	missing bool
 }
 
 // at says where the manifest decides the refusal, and how to fix it.
@@ -122,6 +131,9 @@ type Call struct {
 	// Confirmed: the user confirmed this change in the app's own dialog. Only the page sets it, after
 	// the dialog; a frame's params cannot.
 	Confirmed bool `json:"confirmed,omitempty"`
+	// Tool: the background page makes this call to answer a live tool, so Project is the project the AI
+	// works in, which need not be the picked one. The page sets it, for a tool's call it is waiting on.
+	Tool bool `json:"tool,omitempty"`
 	// ReadOnly: the app is in read-only mode, which changes nothing (the server sets it).
 	ReadOnly bool `json:"-"`
 }
@@ -134,7 +146,19 @@ type Answer struct {
 
 // Notifier puts a notification in the bell, once per extension and key; it says whether it was told
 // now (false: that key was told before).
-type Notifier func(e Extension, key, title, meta string) (bool, error)
+type Notifier func(e Extension, n Notice) (bool, error)
+
+// Notice is an extension's notification. Panel is the page of its own that the note leads to, "" for none;
+// Context what that page is told as it opens; Project the root of the project it is about.
+type Notice struct {
+	Key, Title, Meta string
+	Panel            string
+	Context          json.RawMessage
+	Project          string
+}
+
+// maxNoticeContext is how much of a notice's context the app keeps, in bytes: the notes stay in a file.
+const maxNoticeContext = 4 << 10
 
 // The runtime problems kept per extension, the newest first.
 const maxRuntime = 50
@@ -161,7 +185,11 @@ func Granted(e Extension, permission string) bool {
 	case "hosts":
 		return len(p.Hosts) > 0
 	case "folders":
-		return len(p.Folders) > 0
+		return len(p.Folders) > 0 || p.Files != nil || e.Manifest.Can(CapOwnFiles)
+	case "local":
+		return len(e.Manifest.Local) > 0
+	case "secrets":
+		return len(e.Manifest.Secrets) > 0
 	}
 	return false
 }
@@ -174,7 +202,9 @@ var grants = map[string][2]string{
 	"terminal": {"/permissions/terminal", `add "terminal": true to permissions`},
 	"programs": {"/permissions/programs", "list the programs its actions run in permissions.programs"},
 	"hosts":    {"/permissions/hosts", "list the hosts it reaches in permissions.hosts"},
-	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders"},
+	"local":    {"/local", "name the program in the manifest's local, with its port, its probe and its calls"},
+	"secrets":  {"/secrets", "declare the secret in the manifest's secrets, with its header and where it goes"},
+	"folders":  {"/permissions/folders", "list the project's folders it reads in permissions.folders, or the kinds of files it opens in permissions.files; for files of its own, declare the capability own-files"},
 }
 
 // Live is the extension with key while it is on.
@@ -198,7 +228,7 @@ func (m *Manager) liveLocked(key string) (Extension, bool) {
 func (m *Manager) Call(c Call) (Answer, *CallError) {
 	e, ok := m.Live(c.Key)
 	if !ok {
-		return Answer{}, callError(KindUnavailable, "the extension is not on")
+		return Answer{}, &CallError{Kind: KindUnavailable, Message: "the extension is not on", Off: true}
 	}
 	def, ok := Method(c.Method)
 	if !ok {
@@ -217,7 +247,7 @@ func (m *Manager) Call(c Call) (Answer, *CallError) {
 		return Answer{Page: true}, nil
 	}
 	if Granted(e, "folders") {
-		m.sawProject(e.Key, c.Project)
+		m.sawProject(e.Key, c.Project, !c.Tool)
 	}
 	switch def.Name {
 	case "act":
@@ -270,12 +300,14 @@ func (m *Manager) Report(key, method, kind, problem string) bool {
 		KindInvalid:    "send what api.json says the method takes",
 		KindPermission: "call it from a click or a key in the frame, as api.json marks the method (click)",
 		KindScript:     "fix the page's script there: the error stopped what it was doing",
+		KindStopped:    "mend it there: until then nothing of the page runs",
 	}[kind]
 	m.refuse(e, method, callError(kind, "%s", clipText(problem, 300)), Problem{File: ".", Fix: fix})
 	return true
 }
 
-// refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts.
+// refuse keeps a refusal among the extension's runtime problems; the same refusal again only counts. It is one of the
+// files as they are now: once they change, it is not told any more.
 func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) *CallError {
 	if err.field != "" {
 		p.File, p.Field = ManifestName, err.field
@@ -292,11 +324,10 @@ func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) 
 	p.Method = clipText(method, 64)
 	p.Problem = err.Message
 	p.Count = 1
-	p.At = m.opts.Now().UnixMilli()
+	p.At, p.hash = m.opts.Now().UnixMilli(), e.Hash
 	m.mu.Lock()
-	list := m.runtime[e.Key]
 	kept := []Problem{p}
-	for _, q := range list {
+	for _, q := range m.runtimeOf(e.Key, e.Hash) {
 		if q.Method == p.Method && q.Problem == p.Problem {
 			kept[0].Count += q.Count
 			continue
@@ -312,13 +343,15 @@ func (m *Manager) refuse(e Extension, method string, err *CallError, p Problem) 
 	return err
 }
 
-// runtimeOf is the extension's runtime problems. Called with mu held.
-func (m *Manager) runtimeOf(key string) []Problem {
-	list := m.runtime[key]
-	if len(list) == 0 {
-		return nil
+// runtimeOf is the extension's runtime problems, with its files as hash has them. Called with mu held.
+func (m *Manager) runtimeOf(key, hash string) []Problem {
+	var list []Problem
+	for _, p := range m.runtime[key] {
+		if p.hash == hash {
+			list = append(list, p)
+		}
 	}
-	return append([]Problem(nil), list...)
+	return list
 }
 
 // broker carries out a method the broker answers.
@@ -326,7 +359,7 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 	switch def.Name {
 	case "store.get", "store.set", "store.remove", "store.keys":
 		return m.store(e, def.Name, c)
-	case "files.list", "files.read", "files.write":
+	case "files.list", "files.read", "files.write", "files.move", "files.remove", "files.restore":
 		return m.files(e, def.Name, c)
 	case "files.watch":
 		return m.watch(e, c)
@@ -339,21 +372,14 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 		}
 		return map[string]any{"set": set}, nil
 	case "ui.notify":
-		var p struct {
-			Key   string `json:"key"`
-			Title string `json:"title"`
-			Meta  string `json:"meta"`
-		}
-		if err := params(c.Params, &p); err != nil {
-			return nil, err
-		}
-		if !storeKey(p.Key) || strings.TrimSpace(p.Title) == "" {
-			return nil, callError(KindInvalid, "ui.notify takes {key, title, meta}: a key of 1 to 256 characters and a title")
+		notice, cerr := noticeOf(e, c)
+		if cerr != nil {
+			return nil, cerr
 		}
 		if m.opts.Notify == nil {
 			return nil, callError(KindUnavailable, "the app has no notifications here")
 		}
-		told, err := m.opts.Notify(e, p.Key, clipText(p.Title, 200), clipText(p.Meta, 200))
+		told, err := m.opts.Notify(e, notice)
 		if err != nil {
 			return nil, callError(KindUnavailable, "%v", err)
 		}
@@ -385,6 +411,40 @@ func (m *Manager) broker(e Extension, def MethodDef, c Call) (any, *CallError) {
 	return nil, callError(KindUnavailable, "%s comes with a later version of the app", def.Name)
 }
 
+// noticeOf reads a ui.notify call.
+func noticeOf(e Extension, c Call) (Notice, *CallError) {
+	var p struct {
+		Key     string          `json:"key"`
+		Title   string          `json:"title"`
+		Meta    string          `json:"meta"`
+		Panel   string          `json:"panel"`
+		Context json.RawMessage `json:"context"`
+	}
+	if err := params(c.Params, &p); err != nil {
+		return Notice{}, err
+	}
+	title := steady(p.Title)
+	if !storeKey(p.Key) || strings.TrimSpace(title) == "" {
+		return Notice{}, callError(KindInvalid, "ui.notify takes {key, title, meta, panel, context}: a key of 1 to 256 characters and a title")
+	}
+	n := Notice{Key: p.Key, Title: clipText(title, 200), Meta: clipText(steady(p.Meta), 200)}
+	if string(p.Context) == "null" {
+		p.Context = nil
+	}
+	switch {
+	case p.Panel == "" && p.Context != nil:
+		return Notice{}, callError(KindInvalid, "a context is for the page the note opens: name it with panel")
+	case p.Panel == "":
+		return n, nil
+	case !slices.ContainsFunc(e.Manifest.Panels, func(own Panel) bool { return own.ID == p.Panel }):
+		return Notice{}, callError(KindInvalid, "no panel %s: name one of the extension's own", p.Panel)
+	case len(p.Context) > maxNoticeContext:
+		return Notice{}, callError(KindTooLarge, "a note keeps a context of %d KB at most: name what it is about, and read it as the page opens", maxNoticeContext>>10)
+	}
+	n.Panel, n.Context, n.Project = p.Panel, p.Context, c.Project
+	return n, nil
+}
+
 func params(raw json.RawMessage, into any) *CallError {
 	if len(raw) == 0 || string(raw) == "null" {
 		raw = []byte("{}")
@@ -397,9 +457,25 @@ func params(raw json.RawMessage, into any) *CallError {
 
 // ---- the store
 
-// dataDir is the folder of the extension's own data: its store and its settings.
+// dataDir is the folder of the extension's own data: its store, its settings, its secrets and its files.
 func (m *Manager) dataDir(e Extension) string {
-	return filepath.Join(m.opts.Data, e.ID)
+	return filepath.Join(m.opts.Data, dataName(e))
+}
+
+// dataName is the name of that folder: the extension's id. A repository's own extension has one for each clone, as
+// its consent is for that clone alone: another repository may bring one with the same id, and what the user typed
+// into this one is not for whoever wrote that.
+func dataName(e Extension) string {
+	if e.Source != SourceProject {
+		return e.ID
+	}
+	return e.ID + "." + keyMark(e.Key)
+}
+
+// keyMark is an extension's key in 16 characters that a folder and a host may have.
+func keyMark(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:8])
 }
 
 func storeKey(key string) bool {
@@ -421,12 +497,23 @@ func (m *Manager) storeFile(e Extension, scope, project string) (string, *CallEr
 	return "", callError(KindInvalid, "scope is global or project")
 }
 
+// versionOf names what a stored value or a file says: two that say the same have the same one, and what is not there
+// has none. Pages that change the same thing at the same moment know by it that another one was faster.
+func versionOf(data []byte) string {
+	if data == nil {
+		return ""
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:10])
+}
+
 func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	var p struct {
-		Key    string          `json:"key"`
-		Value  json.RawMessage `json:"value"`
-		Scope  string          `json:"scope"`
-		Prefix string          `json:"prefix"`
+		Key     string          `json:"key"`
+		Value   json.RawMessage `json:"value"`
+		Scope   string          `json:"scope"`
+		Prefix  string          `json:"prefix"`
+		Version *string         `json:"version"`
 	}
 	if err := params(c.Params, &p); err != nil {
 		return nil, err
@@ -434,25 +521,29 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 	if method != "store.keys" && !storeKey(p.Key) {
 		return nil, callError(KindInvalid, "%s takes a key of 1 to 256 characters", method)
 	}
-	file, err := m.storeFile(e, p.Scope, c.Project)
+	at, err := m.storeFile(e, p.Scope, c.Project)
 	if err != nil {
 		return nil, err
 	}
 	m.storeMu.Lock()
 	defer m.storeMu.Unlock()
+	file := dataFile(at)
 	values := map[string]json.RawMessage{}
-	if data, err := os.ReadFile(file); err == nil {
-		if json.Unmarshal(data, &values) != nil {
-			values = map[string]json.RawMessage{} // a broken file starts again
-		}
+	kept, rerr := file.Read()
+	if rerr == nil && kept != nil && json.Unmarshal(kept, &values) != nil {
+		values = map[string]json.RawMessage{} // it starts again, and what is broken stays beside it
+		_, rerr = file.Aside(m.opts.Now())
+	}
+	if rerr != nil {
+		return nil, callError(KindUnavailable, "the store cannot be used: %v", rerr)
 	}
 	switch method {
 	case "store.get":
 		value, ok := values[p.Key]
 		if !ok {
-			return map[string]any{"found": false}, nil
+			return map[string]any{"found": false, "version": ""}, nil
 		}
-		return map[string]any{"found": true, "value": value}, nil
+		return map[string]any{"found": true, "value": value, "version": versionOf(value)}, nil
 	case "store.keys":
 		keys := []string{}
 		for k := range values {
@@ -474,43 +565,49 @@ func (m *Manager) store(e Extension, method string, c Call) (any, *CallError) {
 		if len(p.Value) > Bridge.Limits.Message {
 			return nil, callError(KindTooLarge, "a value is 1 MB at most")
 		}
-		values[p.Key] = p.Value
+		if p.Version != nil && *p.Version != versionOf(values[p.Key]) {
+			return nil, callError(KindChanged, "another page wrote %s meanwhile: read it again", clipText(p.Key, 100))
+		}
+		// As the file will have it, so that its version is the one of what is read later.
+		stored, err := json.Marshal(p.Value)
+		if err != nil {
+			return nil, callError(KindInvalid, "%v", err)
+		}
+		values[p.Key] = stored
 	}
 	data, merr := json.Marshal(values)
 	if merr != nil {
 		return nil, callError(KindInvalid, "%v", merr)
 	}
-	before := int64(0)
-	if info, err := os.Stat(file); err == nil {
-		before = info.Size()
-	}
-	if used := folderSize(m.dataDir(e)) - before + int64(len(data)); used > int64(Bridge.Limits.Storage) {
+	if used := m.storeSize(e) - int64(len(kept)) + int64(len(data)); used > int64(Bridge.Limits.Storage) {
 		return nil, callError(KindTooLarge, "the extension's storage is 5 MB at most: remove something first")
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
-	}
-	if err := writeFile(file, data); err != nil {
-		return nil, callError(KindUnavailable, "the store was not saved: %v", err)
+	if err := file.Replace(data); err != nil {
+		return nil, callError(KindUnavailable, "%v", err)
 	}
 	if method == "store.remove" {
 		return map[string]any{"removed": true}, nil
 	}
-	return map[string]any{}, nil
+	return map[string]any{"version": versionOf(values[p.Key])}, nil
 }
 
-// folderSize is the size of the files in dir, its folders' too.
-func folderSize(dir string) int64 {
-	var total int64
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && d.Type().IsRegular() {
-			if info, err := d.Info(); err == nil {
-				total += info.Size()
+// storeSize is what the extension's store takes, for every project together. The rest of its data folder is not of
+// the store: its trash, its agents' skills and its own files have limits of their own. A broken store that was moved
+// aside is the user's to mend, not the extension's to remove.
+func (m *Manager) storeSize(e Extension) int64 {
+	var size int64
+	add := func(_ string, entry fs.DirEntry, err error) error {
+		if err == nil && entry.Type().IsRegular() && !strings.Contains(entry.Name(), ".broken-") {
+			if info, err := entry.Info(); err == nil {
+				size += info.Size()
 			}
 		}
 		return nil
-	})
-	return total
+	}
+	for _, kept := range []string{"projects", "store.json"} {
+		_ = filepath.WalkDir(filepath.Join(m.dataDir(e), kept), add)
+	}
+	return size
 }
 
 // ---- settings
@@ -526,7 +623,7 @@ func (m *Manager) settingsOf(e Extension) map[string]any {
 		return out
 	}
 	set := map[string]any{}
-	if data, err := os.ReadFile(filepath.Join(m.dataDir(e), SettingsFile)); err == nil && len(data) <= 1<<20 {
+	if data, err := dataFile(filepath.Join(m.dataDir(e), SettingsFile)).Read(); err == nil && data != nil {
 		_ = json.Unmarshal(data, &set)
 	}
 	for name, s := range e.Manifest.Settings {
@@ -573,11 +670,7 @@ func (m *Manager) SetSettings(key, project string, values map[string]any) (Exten
 	if err != nil {
 		return e, err
 	}
-	dir := m.dataDir(e)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return e, err
-	}
-	if err := writeFile(filepath.Join(dir, SettingsFile), append(data, '\n')); err != nil {
+	if err := dataFile(filepath.Join(m.dataDir(e), SettingsFile)).Replace(append(data, '\n')); err != nil {
 		return e, err
 	}
 	m.mu.Lock()

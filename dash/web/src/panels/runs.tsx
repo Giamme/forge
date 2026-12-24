@@ -3,10 +3,11 @@
 // All lists every run. Picking a run shows it in the panels that follow the selection; Enter or a
 // double click opens it in the Run layout.
 import { useCallback, useMemo, useState } from 'react'
+import { SearchField } from '@/components/search-field'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
-import { Input } from '@/components/ui/input'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Icon } from '@/components/icons'
+import { Reading } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useRuns } from '@/lib/live'
@@ -40,15 +41,7 @@ export default function RunsPanel() {
   return (
     <div data-slot="runs-panel" className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b border-rule px-2.5 py-1.5">
-        <Input
-          size="sm"
-          type="search"
-          aria-label="Filter runs"
-          placeholder="Filter"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          className="min-w-[60px] flex-1"
-        />
+        <SearchField label="Filter runs" value={text} onValue={setText} className="max-w-none min-w-[60px]" />
         <ToggleGroup size="sm" aria-label="Which runs" value={[scope]} onValueChange={(v) => v[0] && setScope(v[0])}>
           <ToggleGroupItem value="active">Active</ToggleGroupItem>
           <ToggleGroupItem value="all">All</ToggleGroupItem>
@@ -67,17 +60,17 @@ export default function RunsPanel() {
         </span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        {runs.loading ? (
-          <p className="m-0 px-3 py-3 text-body text-muted-foreground" aria-busy="true">
-            Reading forge's runs.
-          </p>
-        ) : !all?.length ? (
-          <Empty>
+        {!all ? (
+          <Reading what="the runs" error={runs.error} />
+        ) : !all.length ? (
+          <Empty className="min-h-full">
+            <EmptyIcon name="pulse" />
             <EmptyTitle>No runs yet</EmptyTitle>
             <EmptyDescription>Start one with New run, or from your agent with forge run.</EmptyDescription>
           </Empty>
         ) : !list.length ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="filter" />
             <EmptyTitle>No run here</EmptyTitle>
             <EmptyDescription>
               {text ? 'No run matches the filter.' : 'Nothing is at work, waiting or recent.'}

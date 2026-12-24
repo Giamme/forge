@@ -1,6 +1,6 @@
-// Session (F3): what the picked task's dwarf or reviewer says and does, read from its log, and the steer
-// line under it, each message through the confirm dialog.
-import { act, screen, within } from '@testing-library/react'
+// Session (F3): what the picked task's dwarf or reviewer says and does, read from its log, and the line under
+// it that talks to the task, each message through the confirm dialog.
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandState } from '@/lib/commands'
@@ -84,30 +84,78 @@ async function panel(pick: string | null, run: RunDetail = runDetail({ tasks: [t
   return { h, bodies }
 }
 
-const steerField = () => screen.getByRole('textbox', { name: 'Steer' })
-const key = (name: string) => within(screen.getByRole('form', { name: 'Steer tests' })).getByRole('button', { name })
+const word = (id = 'tests') => screen.getByRole('textbox', { name: `A word to ${id}` })
+const key = (name: string) => screen.getByRole('button', { name })
+const words = () => screen.getAllByRole('option').map((option) => option.textContent)
 
 describe('Session', () => {
-  it('offers the run\'s tasks to pick, in place, and shows the one picked', async () => {
-    await panel(null)
-    const list = await screen.findByRole('list', { name: 'Tasks to pick' })
-    await userEvent.click(within(list).getByText('tests'))
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+  it('reads the task at work while none is picked, each other one at work one press away', async () => {
+    const docs = testsTask({ id: 'docs', executions: [execution({ id: 'docs-dwarf-1', state: 'running', started: T0 + 490, ended: null, duration_s: null })] })
+    const { h } = await panel(null, runDetail({ tasks: [task(), testsTask(), docs] }))
+    expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBeNull() // reading it picks nothing
+    const busy = screen.getByRole('group', { name: 'Tasks at work' })
+    expect(within(busy).getAllByRole('button').map((b) => b.textContent)).toEqual(['tests', 'docs'])
+    await userEvent.click(within(busy).getByRole('button', { name: 'docs' }))
+    expect(await screen.findByRole('heading', { name: 'docs' })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBe('docs')
+  })
+
+  it('says whose session it is when that task is not one of those at work', async () => {
+    await panel('token-model', runDetail({ tasks: [task(), testsTask()] }))
+    expect(await screen.findByRole('heading', { name: 'token-model' })).not.toHaveClass('sr-only')
+    expect(within(screen.getByRole('group', { name: 'Tasks at work' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['tests'])
+  })
+
+  it('reads the last agent that worked once nothing runs, and offers the tasks when none ever did', async () => {
+    const early = task({ id: 'early', executions: [execution({ id: 'early-dwarf-1', started: T0, ended: T0 + 50 })] })
+    const { h } = await panel(null, runDetail({ tasks: [task(), early] }))
+    expect(await screen.findByRole('heading', { name: 'token-model' })).toBeInTheDocument()
+    h.send('run:k1', runDetail({ tasks: [task({ status: 'PENDING', executions: [] })] }))
+    expect(await screen.findByRole('list', { name: 'Tasks to pick' })).toBeInTheDocument()
+  })
+
+  it('reads the final review once it is the last thing that was at work', async () => {
+    const review = {
+      name: 'final',
+      source: 'log',
+      at: T0 + 900,
+      published: true,
+      verdict: 'PASS',
+      state: 'done',
+      spec: 'opus:high',
+      threshold: null,
+      outdated: null,
+      merged_since: [],
+      findings: null,
+      execution: 'final-1',
+      started: T0 + 800,
+      ended: T0 + 900,
+      duration_s: 100,
+    }
+    const { h } = await panel(null, runDetail({ tasks: [task()], final_reviews: [review] }), {
+      '/api/runs/k1/executions/final-1/transcript': transcript({ execution: 'final-1', role: 'qa', state: 'done', attempt: null, events: [{ kind: 'message', text: 'The parts hold together.' }] }),
+    })
+    expect(await screen.findByRole('heading', { name: 'Final review' })).toBeInTheDocument()
+    expect(await within(screen.getByRole('log', { name: 'Final review' })).findByText('The parts hold together.')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'passed' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    act(() => h.store.selection.pickTask('token-model'))
+    expect(await screen.findByRole('heading', { name: 'token-model' })).toBeInTheDocument()
   })
 
   it('shows what the running dwarf says and does, and the steps before it', async () => {
     await panel('tests')
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'running' })).toBeInTheDocument()
-    const log = screen.getByRole('log', { name: 'tests · dwarf, attempt 2' })
+    expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'at work' })).toBeInTheDocument()
+    const log = screen.getByRole('log', { name: 'tests: Try 2' })
     expect(await within(log).findByText('The expired-token case asserted 200. Changing it to 401.')).toBeInTheDocument()
     expect(within(log).getByText('pytest tests/auth -q')).toBeInTheDocument()
     expect(within(log).getByText('exit 1')).toBeInTheDocument()
     expect(within(log).getByText('keep 403 for a missing header').previousElementSibling).toHaveTextContent('you')
     expect(within(log).getAllByText('dwarf')).toHaveLength(2)
-    const steps = screen.getByRole('combobox', { name: 'Step' })
-    expect(within(steps).getAllByRole('option').map((o) => o.textContent)).toEqual(['attempt 2 · dwarf · running', 'attempt 1 · QA · FAIL', 'attempt 1 · dwarf · done'])
-    expect(steps).toHaveValue('tests-dwarf-2')
+    expect(words()).toEqual(['Try 2, at work', 'Review of try 1, asks for changes', 'Try 1'])
+    expect(screen.getByRole('combobox', { name: 'Step' })).toHaveValue('tests-dwarf-2')
   })
 
   it("reads an earlier step's log when it is picked", async () => {
@@ -122,89 +170,134 @@ describe('Session', () => {
       }),
     })
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Step' }), 'tests-qa-1')
-    const log = screen.getByRole('log', { name: 'tests · QA, attempt 1' })
+    const log = screen.getByRole('log', { name: 'tests: Review of try 1' })
     expect(await within(log).findByText('The expired-token test asserts 200, not 401.')).toBeInTheDocument()
-    expect(within(log).getByText('qa')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'tests · QA' })).toBeInTheDocument()
-    expect(screen.getByText('codex')).toBeInTheDocument()
+    expect(within(log).getByText('reviewer')).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'asks for changes' })).toBeInTheDocument()
     expect(h.fetch.mock.calls.map(([path]) => path)).toContain('/api/runs/k1/executions/tests-qa-1/transcript')
   })
 
-  it('sends a message now to an implementer that takes messages', async () => {
+  it('sends a message now to a dwarf that takes them', async () => {
     const { bodies } = await panel('tests')
-    expect(await screen.findByText("Send now reaches attempt 2's implementer at its next tool call.")).toBeInTheDocument()
-    expect(key('Send now')).toBeDisabled()
-    await userEvent.type(steerField(), '  keep 403 for a missing header {Enter}')
+    await screen.findByRole('heading', { name: 'tests' })
+    expect(word()).toHaveAttribute('placeholder', 'Tell tests something while it works')
+    expect(key('Send')).toBeDisabled()
+    await userEvent.type(word(), '  keep 403 for a missing header {Enter}')
     const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText("Send this message to tests's implementer now?")).toBeInTheDocument()
+    expect(within(dialog).getByText('Tell tests this now?')).toBeInTheDocument()
     expect(bodies).toEqual([{ kind: 'control.steer', run: 'k1', task: 'tests', text: 'keep 403 for a missing header', now: true }])
+  })
+
+  it('shows a message that was sent in the log at once, until its dwarf has read it', async () => {
+    const log = (text: string) => within(screen.getByRole('log')).queryByText(text)
+    let events: Transcript['events'] = [{ kind: 'message', text: 'I look around first.' }]
+    const { h } = await panel('tests', undefined, {
+      'GET /api/runs/k1/executions/tests-dwarf-2/transcript': () => transcript({ events }),
+      'POST /app/commands/c1/run': { ...prepared({ kind: 'control.steer' }), state: 'running' },
+    })
+    await screen.findByText('I look around first.')
+    await userEvent.type(word(), 'keep 403{Enter}')
+    await userEvent.click(await within(await screen.findByRole('alertdialog')).findByRole('button', { name: 'Send' }))
+    h.event('command:c1', { ...prepared({ kind: 'control.steer' }), line: 'forge control steer /runs/k1 tests --file - --now --actor ui', state: 'done', exit: 0 })
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(word()).toHaveValue('')
+    expect(screen.getByText(/^keep 403\s+\(it reads this at its next step\)$/)).toBeInTheDocument()
+    events = [...events, { kind: 'steer', text: 'keep 403' }]
+    await waitFor(() => expect(log('keep 403')).toBeInTheDocument(), { timeout: 4000 })
+    expect(screen.queryByText(/it reads this at its next step/)).toBeNull()
   })
 
   it('keeps a message you are writing while another page shows, each task its own', async () => {
     const { h } = await panel('tests', runDetail({ tasks: [task({ status: 'RUNNING' }), testsTask()] }))
-    await screen.findByRole('form', { name: 'Steer tests' })
-    await userEvent.type(steerField(), 'keep 403')
+    await screen.findByRole('heading', { name: 'tests' })
+    await userEvent.type(word(), 'keep 403')
     h.comeBack()
-    await screen.findByRole('form', { name: 'Steer tests' })
-    expect(steerField()).toHaveValue('keep 403')
+    await screen.findByRole('heading', { name: 'tests' })
+    expect(word()).toHaveValue('keep 403')
     act(() => h.store.selection.pickTask('token-model'))
-    await screen.findByRole('form', { name: 'Steer token-model' })
-    expect(steerField()).toHaveValue('')
+    await screen.findByRole('heading', { name: 'token-model' })
+    expect(word('token-model')).toHaveValue('')
     act(() => h.store.selection.pickTask('tests'))
-    await screen.findByRole('form', { name: 'Steer tests' })
-    expect(steerField()).toHaveValue('keep 403')
+    await screen.findByRole('heading', { name: 'tests' })
+    expect(word()).toHaveValue('keep 403')
   })
 
-  it('queues a message for the next attempt when the implementer takes none now, and says why', async () => {
-    const waiting = { actor: 'ui', at: T0, chars: 5, text: 'hello' }
-    const run = runDetail({
-      tasks: [
-        task(),
-        testsTask({
-          steer_live: null,
-          steer_waiting: [waiting, waiting],
-          executions: [execution({ id: 'tests-dwarf-2', attempt: 2, state: 'running', started: T0 + 480, ended: null, duration_s: null, model: codex })],
-        }),
-      ],
-    })
-    const { bodies } = await panel('tests', run)
-    expect(
-      await screen.findByText(
-        'Send now reaches a running claude or openclaude implementer; this one runs on codex. Queue gives the message to its next attempt. 2 messages wait for the next attempt.',
-      ),
-    ).toBeInTheDocument()
-    await userEvent.type(steerField(), 'use the fixtures in conftest')
-    expect(key('Send now')).toBeDisabled()
-    await userEvent.click(key('Queue'))
+  it('keeps a message for the next try when the dwarf takes none now, says why, and shows what waits', async () => {
+    const waiting = { actor: 'ui', at: T0, chars: 5, text: 'use the fixtures\nin conftest' }
+    const deaf = (messages: object[]) =>
+      runDetail({
+        tasks: [
+          task(),
+          testsTask({
+            steer_live: null,
+            steer_waiting: messages as Task['steer_waiting'],
+            executions: [execution({ id: 'tests-dwarf-2', attempt: 2, state: 'running', started: T0 + 480, ended: null, duration_s: null, model: codex })],
+          }),
+        ],
+      })
+    const { h, bodies } = await panel('tests', deaf([waiting]))
+    expect(await screen.findByText('codex takes no words while it works: tests reads this on its next try.')).toBeInTheDocument()
+    expect(screen.getByText('Waits for its next try: use the fixtures in conftest')).toBeInTheDocument()
+    await userEvent.type(word(), 'one more thing')
+    await userEvent.click(key('Keep it'))
     const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText("Queue this message for tests's next attempt?")).toBeInTheDocument()
-    expect(bodies).toEqual([{ kind: 'control.steer', run: 'k1', task: 'tests', text: 'use the fixtures in conftest' }])
+    expect(within(dialog).getByText("Keep this for tests's next try?")).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.steer', run: 'k1', task: 'tests', text: 'one more thing' }])
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    h.send('run:k1', deaf(Array.from({ length: 20 }, () => waiting)))
+    expect(await screen.findByText('Waits for its next try: 20 messages')).toBeInTheDocument()
+    expect(key('Keep it')).toBeDisabled() // forge keeps no more
   })
 
-  it('says when nothing is logged yet, and when no dwarf has started', async () => {
+  it('says when nothing is logged yet', async () => {
     await panel('tests', undefined, { '/api/runs/k1/executions/tests-dwarf-2/transcript': transcript({ events: [] }) })
     expect(await screen.findByText('Nothing logged yet: the agent has just started.')).toBeInTheDocument()
   })
 
-  it('offers only the queue to a task no dwarf has started on', async () => {
-    const docs = task({ id: 'docs', status: 'PENDING', verdict: null, merged_at: null, attempt: null, attempts_total: 0, executions: [] })
+  it('says what a task waits for that no dwarf has started on, and keeps a message for its start', async () => {
+    const docs = task({ id: 'docs', status: 'PENDING', verdict: null, merged_at: null, attempt: null, attempts_total: 0, deps: ['tests'], executions: [] })
     await panel('docs', runDetail({ tasks: [task(), testsTask(), docs] }))
-    expect(await screen.findByText('No dwarf has started on docs yet.')).toBeInTheDocument()
-    expect(screen.getByText('No implementer runs now: Queue gives the message to the next attempt.')).toBeInTheDocument()
+    expect(await screen.findByText('No dwarf has started on docs yet. It waits for tests.')).toBeInTheDocument()
+    expect(word('docs')).toHaveAttribute('placeholder', 'Tell docs something before it starts')
     expect(screen.queryByRole('combobox', { name: 'Step' })).toBeNull()
   })
 
-  it('has nothing to steer on a merged task, nor on a solo run', async () => {
-    await panel('token-model', undefined, {
-      '/api/runs/k1/executions/token-model-dwarf-1/transcript': transcript({ execution: 'token-model-dwarf-1', state: 'done', attempt: 1 }),
-    })
-    expect(await screen.findByText('Merged: there is nothing left to steer.')).toBeInTheDocument()
-    expect(await within(screen.getByRole('log', { name: 'token-model · dwarf, attempt 1' })).findByText('Understood, asserting 403.')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Steer' })).toBeNull()
+  it('answers the question of a task that asked, under what it said', async () => {
+    const asked = testsTask({ status: 'NEEDS_INPUT', now: null, needs_input: 'Which status?', executions: [execution({ id: 'tests-dwarf-2', attempt: 2 })] })
+    const { bodies } = await panel('tests', runDetail({ at_work: undefined, scheduler: null, tasks: [task(), asked] }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your answer to tests' }), '403{Enter}')
+    expect(within(await screen.findByRole('alertdialog')).getByText('Send this answer to tests?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.answer', run: 'k1', task: 'tests', text: '403', go_on: true }])
   })
 
-  it('takes no messages for a solo run', async () => {
-    await panel('tests', runDetail({ kind: 'solo', tasks: [task(), testsTask()] }))
-    expect(await screen.findByText('A solo run takes no messages: forge steers the tasks of a plan.')).toBeInTheDocument()
+  it('tries a task that stopped again, with a word to it or without', async () => {
+    const failed = testsTask({ status: 'FAIL', now: null, executions: [execution({ id: 'tests-dwarf-2', attempt: 2 })] })
+    const { bodies } = await panel('tests', runDetail({ at_work: undefined, scheduler: null, tasks: [task(), failed] }))
+    await screen.findByRole('heading', { name: 'tests' })
+    expect(word()).toHaveAttribute('placeholder', 'Tell tests what to do differently')
+    await userEvent.type(word(), 'Read the spec first')
+    await userEvent.click(key('Try again'))
+    expect(within(await screen.findByRole('alertdialog')).getByText('Try tests again?')).toBeInTheDocument()
+    expect(bodies).toEqual([{ kind: 'control.retry', run: 'k1', task: 'tests', text: 'Read the spec first', go_on: true }])
+  })
+
+  it('leads to the form for a decision', async () => {
+    const { h } = await panel('tests', runDetail({ tasks: [task(), testsTask({ status: 'NEEDS_DECISION', now: null })] }))
+    const openPanel = vi.spyOn(h.store, 'openPanel').mockImplementation(() => undefined)
+    expect(await screen.findByText('tests waits for your decision.')).toBeInTheDocument()
+    await userEvent.click(key('Decide'))
+    expect(openPanel).toHaveBeenCalledWith('task-controls')
+  })
+
+  it('has no line for a merged task, nor on a solo run', async () => {
+    const { h } = await panel('token-model', undefined, {
+      '/api/runs/k1/executions/token-model-dwarf-1/transcript': transcript({ execution: 'token-model-dwarf-1', state: 'done', attempt: 1 }),
+    })
+    expect(await within(await screen.findByRole('log', { name: 'token-model: Try 1' })).findByText('Understood, asserting 403.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    act(() => h.store.selection.pickTask('tests'))
+    h.send('run:k1', runDetail({ kind: 'solo', tasks: [task(), testsTask()] }))
+    expect(await screen.findByRole('heading', { name: 'tests' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 })

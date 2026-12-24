@@ -51,14 +51,14 @@ describe('the Library sidebar', () => {
   it('groups the Library, and lists the updates that are ready with a count', () => {
     sidebar(report(true))
     const side = screen.getByRole('complementary', { name: 'Library sidebar' })
-    expect(within(side).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Models', 'Skills', 'Agents', 'Harnesses', 'Updates'])
-    const updates = within(side).getByRole('region', { name: 'Updates' })
+    expect(within(side).getAllByRole('group').map((r) => r.getAttribute('aria-label'))).toEqual(['Models', 'Skills', 'Agents', 'Harnesses', 'Updates'])
+    const updates = within(side).getByRole('group', { name: 'Updates' })
     expect(within(updates).getByRole('link', { name: /codex 0\.165\.0/ })).toBeInTheDocument()
-    expect(within(side).getByRole('region', { name: 'Harnesses' })).toHaveTextContent('1')
+    expect(within(side).getByRole('group', { name: 'Harnesses' })).toHaveTextContent('1')
   })
 
   it('has no Updates group when none is ready', () => {
     sidebar(report(false))
-    expect(screen.queryByRole('region', { name: 'Updates' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Updates' })).not.toBeInTheDocument()
   })
 })

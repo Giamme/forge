@@ -1,7 +1,8 @@
 // The app's own window: a module of its own, so forge-dash carries no webview (see main.go).
 module github.com/Giamme/forge/dash/window
 
-go 1.26.0
+// The first Go whose linker takes -macsdk (MAC_SDK in dash/Makefile).
+go 1.27.0
 
 require (
 	github.com/ebitengine/purego v0.11.1

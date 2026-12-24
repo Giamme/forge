@@ -26,7 +26,8 @@
 #   attribution.json the findings attributed to members, with the round   members.paths  task<TAB>path
 #   qa.round-<n>.last the reply of round n, which the next round's prompt quotes from
 #   rounds.tsv       round, epoch, status, implicated (comma list or -), qa spec
-# The candidate worktree is <wt_root>/_group-<gid>; it stays (a later merge uses candidate.commit).
+# The candidate worktree is <wt_root>/_group-<gid>; it stays until the group has merged (the merge uses
+# candidate.commit), and `run` clears it at its end, with the worktrees of the merged tasks.
 # Written by _group_settle: settled.round (the round it settled), settle.tasks (round<TAB>ids a person named,
 # kept until the round is settled), decision.<round>.md (decision.md once a person answered).
 # Written by _merge_group: merged (the group's), invalidated.reason (integration-moved, integration-dirty,
@@ -63,6 +64,15 @@ group_candidate_remove() { # group_candidate_remove <plan> <repo> <path>: any ea
   git -C "$repo" worktree prune >/dev/null 2>&1
 }
 
+# A group merges whole: only a member that was accepted is merged by itself before that. The review is about the others.
+group_members_left() { # group_members_left <plan> <members, comma-separated>
+  local id left=""
+  for id in ${2//,/ }; do
+    [ -e "$1/tasks/$id/accepted.by" ] && [ "$(task_status "$1" "$id")" = MERGED ] || left="${left:+$left,}$id"
+  done
+  printf '%s\n' "$left"
+}
+
 do_group() (
   local PLAN="${1:?usage: forge-parallel.sh _group <plan> <gid>}" gid="${2:?usage: forge-parallel.sh _group <plan> <gid>}"
   [ -d "$PLAN" ] || die "$PLAN is not a plan directory" 2
@@ -71,6 +81,8 @@ do_group() (
   [ -n "$row" ] || die "$gid is not a group of $PLAN" 2
   IFS=$'\t' read -r _ review qa members _ <<< "$row"
   [ "$review" = group ] || die "group $gid has review=$review: only a review=group group is reviewed as one" 2
+  members="$(group_members_left "$PLAN" "$members")"
+  [ -n "$members" ] || { note "group $gid: every member is merged — nothing to review"; return 0; }
 
   # 1. Status and round.
   mkdir -p "$G" || die "could not create $G" 3
@@ -82,7 +94,7 @@ do_group() (
   # qa.round-<n>.last stay: the next prompt quotes them.
   rm -f "$G/qa.last" "$G/qa.input" "$G/qa.out" "$G/qa.gate" "$G/known_issues.md" "$G/infra.txt" "$G/decision.md" \
         "$G/conflict.files" "$G/candidate.base" "$G/candidate.commit" "$G/fingerprint" "$G/combined.diff" \
-        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason"
+        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason" "$G/setup.before"
   group_set_status "$G" REVIEWING
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"; wt_root="$(cat "$PLAN/wt_root")"
   # --timeout given to run/retry is kept in the plan and wins over the environment, as for a task.
@@ -121,14 +133,14 @@ do_group() (
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
   group_candidate_remove "$PLAN" "$REPO" "$cand"
-  if ! git -C "$REPO" worktree add --detach "$cand" "$base" > "$G/merge.out" 2>&1; then
+  if ! forge_worktree_add "$REPO" "$cand" --detach "$base" > "$G/merge.out" 2>&1; then
     note "group $gid: could not create the candidate worktree — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
   forge_worktree_event created "$PLAN" "$REPO" "$cand" - candidate
   printf '%s\n' "$base" > "$G/candidate.base"
   for id in "${ids[@]}"; do
-    if ! git -C "$cand" -c user.name=forge -c user.email=forge@local \
+    if ! forge_git -C "$cand" -c user.name=forge -c user.email=forge@local \
          merge --no-ff -m "forge: group $gid candidate: $id" "$(cat "$PLAN/tasks/$id/reviewed.commit")" >> "$G/merge.out" 2>&1; then
       git -C "$cand" diff --name-only --diff-filter=U > "$G/conflict.files" 2>/dev/null
       git -C "$cand" merge --abort >/dev/null 2>&1
@@ -172,15 +184,17 @@ do_group() (
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
   trap 'exit 143' TERM INT
-  if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap"; then
-    note "group $gid: could not make the review snapshot"
+  if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap" 2>> "$G/merge.out"; then
+    note "group $gid: could not make the reviewer's copy of the files — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
   run_worktree_setup "$PLAN" "$REPO" "$cand" "$G" "group-$gid"
   forge_review_deps "$cand" "$snap" "$G/review.deps"
-  cand_fp="$(forge_fingerprint "$cand")" || { group_end "$G" "$round" ERROR "$qa"; return 0; }
+  cand_fp="$(forge_fingerprint "$cand" 2>> "$G/merge.out")" \
+    || { note "group $gid: could not read the files of the candidate — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
   # A commit: an untracked file the reviewer leaves behind merges nothing, so only tracked content counts (#95).
-  snap_fp="$(forge_fingerprint "$snap" --tracked)" || { group_end "$G" "$round" ERROR "$qa"; return 0; }
+  snap_fp="$(forge_fingerprint "$snap" --tracked 2>> "$G/merge.out")" \
+    || { note "group $gid: could not read the files of the reviewer's copy — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
 
   # 6. The prompt.
   thr="$(qa_threshold_for "$PLAN" "")"
@@ -356,15 +370,23 @@ group_infra_class() { sed -n 's/^class=//p' "$1/infra.txt" 2>/dev/null | head -1
 # Which of this group's rounds a status leaves to a person or to the scheduler: the line a status that
 # settles nothing prints.
 group_status_line() { # group_status_line <gid> <group dir> <status>
-  local gid="$1" G="$2" st="$3"
+  local gid="$1" G="$2" st="$3" said
   case "$st" in
     PASS)          echo "group $gid: PASS — nothing to send back; merge it with _merge_group" ;;
-    NEEDS_DECISION) echo "group $gid: NEEDS_DECISION — see $G/decision.md; name who fixes it with _group_settle $PLAN $gid --tasks <id,id>" ;;
+    NEEDS_DECISION)
+      if [ "$(head -1 "$G/decision.md" 2>/dev/null)" = "reasons: oversized" ]; then
+        echo "group $gid: NEEDS_DECISION — too large for one review, see $G/decision.md; to have each of its tasks reviewed alone: forge group set $PLAN $gid --review task, then run again"
+      else
+        echo "group $gid: NEEDS_DECISION — see $G/decision.md; name who fixes it with _group_settle $PLAN $gid --tasks <id,id>"
+      fi ;;
     UNKNOWN)       echo "group $gid: UNKNOWN — the reviewer gave no verdict; review the group again" ;;
-    CONFLICT)      echo "group $gid: CONFLICT — its members conflict ($(tr '\n' ' ' 2>/dev/null < "$G/conflict.files" || true)); a member must change" ;;
+    CONFLICT)      echo "group $gid: CONFLICT — the work of its members does not merge ($(tr '\n' ' ' 2>/dev/null < "$G/conflict.files" | sed 's/ *$//' || true)); to have each of its tasks reviewed alone: forge group set $PLAN $gid --review task, then run again" ;;
     INFRA)         echo "group $gid: INFRA — infrastructure failure ($(group_infra_class "$G")); no attempt spent, review the group again" ;;
     TIMEOUT)       echo "group $gid: TIMEOUT — the review hit the dispatch timeout; review the group again" ;;
-    ERROR)         echo "group $gid: ERROR — the review could not run, see $G/merge.out and $G/qa.out" ;;
+    ERROR)
+      # do_group's last word. A review that was not started by a run said it to its caller and leaves no group.out.
+      said="$(sed -n "s/^forge: group $gid: //p" "$G/group.out" 2>/dev/null | tail -1)"
+      echo "group $gid: ERROR — the review could not run: ${said:-see $G/merge.out and $G/qa.out}" ;;
     INVALIDATED)   echo "group $gid: INVALIDATED — $(head -1 "$G/invalidated.reason" 2>/dev/null || echo 'the candidate changed during its review'); review the group again" ;;
     WAITING)       echo "group $gid: WAITING — a member is not IMPLEMENTED yet" ;;
     REVIEWING)     echo "group $gid: REVIEWING — a review is running" ;;
@@ -389,6 +411,7 @@ do_group_settle() (
   [ -n "$row" ] || die "$gid is not a group of $PLAN" 2
   IFS=$'\t' read -r _ review _ members _ <<< "$row"
   [ "$review" = group ] || die "group $gid has review=$review: only a review=group group is settled as one" 2
+  members="$(group_members_left "$PLAN" "$members")"
   local ids=() want=() n
   IFS=, read -ra ids <<< "$members"
   # Who a person named: members, written once, in member order.
@@ -530,6 +553,7 @@ merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
   IFS=$'\t' read -r _ review _ members _ <<< "$row"
   [ "$review" = group ] || die "group $gid has review=$review: only a review=group group is merged as one" 2
   if [ -f "$G/merged" ]; then note "group $gid: already merged"; return 0; fi
+  members="$(group_members_left "$PLAN" "$members")"
   st="$(head -1 "$G/status" 2>/dev/null | tr -d '[:space:]')"
   if [ "$st" != PASS ]; then note "group $gid: ${st:-not reviewed}, not PASS — nothing to merge"; return 1; fi
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
@@ -602,7 +626,7 @@ merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not
     } > "$PLAN/tasks/$id/.qa.last.merge.tmp"
   done
 
-  if ! git -C "$int_wt" merge --no-ff -m "forge: merge group $gid ($ids_csv)" "$commit" >/dev/null 2>&1; then
+  if ! forge_merge "$int_wt" --no-ff -m "forge: merge group $gid ($ids_csv)" "$commit" > "$G/merge.out" 2>&1; then
     # Which files collided is kept, and the abort erases it. No member is merged: nothing is promoted partly.
     git -C "$int_wt" diff --name-only --diff-filter=U > "$G/conflict.files" 2>/dev/null
     git -C "$int_wt" merge --abort >/dev/null 2>&1

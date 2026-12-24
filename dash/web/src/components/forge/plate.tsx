@@ -21,8 +21,9 @@ export function Plate({ size = 'default', className, ...props }: PlateProps) {
   )
 }
 
-// ModelPlate is a model and its effort, as forge resolves them: the alias in capitals, the effort in
-// mono. Without an effort, the name alone.
+// ModelPlate is a model and its effort, as forge resolves them: the alias in engraved capitals, the effort beside
+// it, on a small ground without an edge, for a table shows many of them. Without an effort, the name alone. It is read as it looks ("opus high"), so that a key with one on it
+// can be called by what it shows. Where there is too little room the name gives way, never the effort.
 export interface ModelPlateProps extends React.ComponentProps<'span'> {
   model: string
   effort?: string
@@ -32,14 +33,14 @@ export function ModelPlate({ model, effort, className, ...props }: ModelPlatePro
   return (
     <span
       data-slot="model-plate"
-      className={cn('inline-flex overflow-hidden rounded-small border border-rule-2 text-[12px] leading-[18px] whitespace-nowrap', className)}
+      className={cn('inline-flex max-w-full items-baseline gap-[5px] overflow-hidden rounded-small bg-module-2 px-1.5 text-[12px] leading-[19px] whitespace-nowrap', className)}
       {...props}
     >
-      <b className="bg-module-2 px-1.5 font-display font-bold tracking-[0.07em] text-ink uppercase">{model}</b>
+      <b className="min-w-0 truncate font-display font-bold tracking-[0.07em] text-ink uppercase">{model}</b>
       {effort && (
         <>
-          <span className="sr-only"> at </span>
-          <i className="border-l border-rule-2 px-1.5 font-mono not-italic text-muted-foreground">{effort}</i>
+          {' '}
+          <i className="flex-none not-italic text-muted-foreground">{effort}</i>
         </>
       )}
     </span>

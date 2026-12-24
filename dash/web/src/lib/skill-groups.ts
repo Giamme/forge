@@ -3,6 +3,7 @@
 // (a clash, a problem, a skill no harness loads, a skill a harness skips). Pure: the panel and its
 // tests share it.
 import type { Catalogue, Skill, SkillsView } from './skills'
+import { listed } from './words'
 
 export interface SkillGroup {
   key: string
@@ -44,6 +45,9 @@ function under(path: string, root: string): boolean {
   return path.startsWith(root + '/') || path.startsWith(root + '\\')
 }
 
+// skillKey names a skill among the installed ones: two can have one name.
+export const skillKey = (entry: Skill): string => entry.id ?? entry.name
+
 // groupSkills puts each skill under the deepest skills folder that holds it (its first install), in
 // the order forge lists the folders; a skill outside every folder goes under its parent folder.
 export function groupSkills(skills: Skill[], catalogue: Catalogue, view: SkillsView): SkillGroup[] {
@@ -81,25 +85,25 @@ export function groupSkills(skills: Skill[], catalogue: Catalogue, view: SkillsV
   return out
 }
 
-// needsLook says why a skill wants a look, or null: a problem forge found, a clash, no harness loads
-// it, or a harness that reads its folder skips it.
-export function needsLook(entry: Skill, view: SkillsView): string | null {
-  if (entry.problem) return entry.problem
-  if (view.clashes(entry)) return 'another skill answers to the same name'
-  if (!entry.harnesses || !Object.keys(entry.harnesses).length) return 'no harness loads it'
-  const skipped = Object.keys(entry.skipped ?? {})
-  if (skipped.length) return `${skipped.join(' and ')} ${skipped.length === 1 ? 'skips' : 'skip'} it`
-  return null
+// harnessesHere: the harnesses on PATH, in forge's order; every one where forge does not say.
+export function harnessesHere(catalogue: Catalogue, view: SkillsView): string[] {
+  const here = view.HARNESSES.filter((h) => catalogue.installed?.[h])
+  return here.length ? here : view.HARNESSES
 }
 
-// loaders: the harnesses that load a skill or skip it, in forge's order.
-export function loaders(entry: Skill, view: SkillsView, home: string | null): { harness: string; state: 'yes' | 'skip'; clash: boolean; title: string }[] {
-  const out: { harness: string; state: 'yes' | 'skip'; clash: boolean; title: string }[] = []
-  for (const harness of view.HARNESSES) {
-    const cell = view.cellOf(entry, harness, home)
-    if (cell.state !== 'none') out.push({ harness, state: cell.state, clash: cell.clash, title: cell.title })
-  }
-  return out
+export interface Look {
+  kind: 'problem' | 'clash' | 'not loaded' | 'skipped'
+  why: string
+}
+
+// needsLook says why a skill wants a look, or null: a problem forge found, a clash, no harness here loads
+// it, or one here reads its folder and skips it. What a harness that is not on PATH would do is no reason.
+export function needsLook(entry: Skill, view: SkillsView, here: string[]): Look | null {
+  if (entry.problem) return { kind: 'problem', why: entry.problem }
+  if (view.clashes(entry)) return { kind: 'clash', why: 'Another skill answers to the same name.' }
+  if (!here.some((h) => entry.harnesses?.[h])) return { kind: 'not loaded', why: 'No harness on this machine loads it.' }
+  const skipped = here.filter((h) => entry.skipped?.[h])
+  return skipped.length ? { kind: 'skipped', why: `${listed(skipped)} ${skipped.length === 1 ? 'skips' : 'skip'} it.` } : null
 }
 
 // brokenLinks: the links in a skills folder whose target is gone, worded for the panel's foot.

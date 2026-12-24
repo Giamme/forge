@@ -117,7 +117,7 @@ export function BarViewTiles({ labels }: { labels: boolean }) {
 function ViewMenu({ store, view, index, count, open, onOpenChange }: { store: WorkbenchStore; view: BarView; index: number; count: number; open: boolean; onOpenChange(open: boolean): void }) {
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger render={<span aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0" />} />
+      <DropdownMenuTrigger nativeButton={false} render={<span aria-hidden="true" tabIndex={-1} className="pointer-events-none absolute inset-0" />} />
       <DropdownMenuContent side="right" align="start" className="w-56">
         <DropdownMenuItem onClick={() => store.setBarDialog({ mode: 'edit', id: view.id })}>Rename or change icon…</DropdownMenuItem>
         <DropdownMenuItem disabled={index === 0} onClick={() => store.moveBarView(view.id, index - 1)}>
@@ -235,7 +235,6 @@ function ViewForm({ store }: { store: WorkbenchStore }) {
         </label>
         <Input
           id="bar-view-name"
-          autoFocus
           value={name}
           maxLength={MAX_VIEW_NAME}
           aria-invalid={problem ? true : undefined}
@@ -279,12 +278,12 @@ function ViewForm({ store }: { store: WorkbenchStore }) {
       </div>
       {problem && <FieldError id="bar-view-problem">{problem}</FieldError>}
       <p className="m-0 text-body text-muted-foreground">Drag a view on the bar to move it; a right click renames it or takes it off.</p>
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" onClick={() => store.setBarDialog(null)}>
-          Cancel
-        </Button>
+      <div className="flex flex-wrap gap-1.5">
         <Button type="submit" disabled={busy}>
           {editing ? 'Save' : 'Add to the bar'}
+        </Button>
+        <Button type="button" variant="outline" onClick={() => store.setBarDialog(null)}>
+          Cancel
         </Button>
       </div>
     </form>

@@ -6,6 +6,8 @@ import { defineConfig } from 'vite'
 
 // The label face and the 3D stage ship with forge-ui; the app uses those files rather than second copies.
 const forgeUIStatic = fileURLToPath(new URL('../../ui/forge_ui/static', import.meta.url))
+// The icons of the extensions' kit, which the app draws too (src/lib/kit-icons.ts).
+const kit = fileURLToPath(new URL('../internal/extensions/kit', import.meta.url))
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -33,11 +35,13 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: true,
-    fs: { allow: ['.', forgeUIStatic] },
+    fs: { allow: ['.', forgeUIStatic, kit] },
   },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // A page of a built-in extension asks for the kit at the address its frame has it.
+    alias: [{ find: /^.*\/~kit\//, replacement: `${kit}/` }],
   },
 })

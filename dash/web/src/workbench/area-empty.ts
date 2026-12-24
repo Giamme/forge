@@ -1,6 +1,6 @@
 // What an area says while it holds nothing (Z29): what goes there, and how to start, with the keys that
 // do. One copy per area, so the area's page and its sidebar say the same. Home has its own (three ways
-// to start), and so do the Terminals view (TilesEmpty), the Workspaces page (the dock's Watermark) and
+// to start), and so do the Terminals view (TerminalsHome), the Workspaces page (the dock's Watermark) and
 // each Library list.
 import type { IconName } from '@/components/icons'
 import type { AreaId } from './pages'
@@ -17,7 +17,7 @@ export const AREA_EMPTY: Partial<Record<AreaId, AreaEmptyText>> = {
     text: 'A run is forge at work on a goal: it plans the tasks, does each in a worktree of its own and reviews them. Runs you start here, or your agent starts with forge run, show up here.',
     actions: [
       { label: 'Describe a goal', href: '#/new/describe', icon: 'plus' },
-      { label: 'Talk it through first', href: '#/new/chat', icon: 'chat' },
+      { label: 'Talk it over first', href: '#/new/chat', icon: 'chat' },
     ],
   },
   projects: {

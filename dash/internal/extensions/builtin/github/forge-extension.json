@@ -2,159 +2,1259 @@
   "forge_dash_extension": 1,
   "id": "github",
   "name": "GitHub",
-  "about": "Pull requests, issues and milestones of the picked project's GitHub repository, through the gh you signed in to: the app holds no GitHub token.",
-  "version": "0.1.0",
+  "about": "The picked project's GitHub repository: pull requests with their changes, checks and reviews, issues and milestones, through the gh you signed in to. The app holds no GitHub token.",
+  "version": "1.0.0",
+  "app": { "title": "GitHub", "icon": "git-pull-request", "open": "github", "detail": ["maintainer"] },
   "panels": [
-    { "id": "prs", "title": "Pull requests", "summary": "The repository's pull requests, with their checks.", "page": "prs.html", "icon": "pull-request", "role": "main", "scope": "project", "rail": true },
-    { "id": "issues", "title": "Issues", "summary": "The repository's issues; a new one.", "page": "issues.html", "icon": "list", "role": "main", "scope": "project" },
-    { "id": "milestones", "title": "Milestones", "summary": "The repository's milestones and how far each is.", "page": "milestones.html", "icon": "target", "role": "main" },
-    { "id": "detail", "title": "GitHub detail", "summary": "The pull request, issue or milestone picked in the other panels.", "page": "detail.html", "icon": "inspect", "role": "detail" }
+    {
+      "id": "github",
+      "title": "GitHub",
+      "summary": "The project's pull requests, issues and milestones, and the one you read.",
+      "page": "index.html",
+      "icon": "git-pull-request",
+      "role": "main"
+    },
+    {
+      "id": "prs",
+      "title": "Pull requests",
+      "summary": "The project's pull requests, grouped by what each waits for.",
+      "page": "index.html",
+      "icon": "git-pull-request",
+      "role": "main",
+      "scope": "project",
+      "rail": true
+    },
+    {
+      "id": "issues",
+      "title": "Issues",
+      "summary": "The project's issues, and a new one.",
+      "page": "index.html",
+      "icon": "circle-dot",
+      "role": "main",
+      "scope": "project"
+    },
+    {
+      "id": "pick",
+      "title": "Issues to work on",
+      "summary": "The project's issues and pull requests, to put one into a message.",
+      "page": "pieces.html",
+      "icon": "circle-dot",
+      "role": "detail"
+    }
   ],
   "commands": [
+    { "id": "open", "title": "Open GitHub", "open": "github" },
     { "id": "prs", "title": "Show the pull requests", "open": "prs" },
-    { "id": "issues", "title": "Show the issues", "open": "issues" },
-    { "id": "milestones", "title": "Show the milestones", "open": "milestones" }
+    { "id": "issues", "title": "Show the issues", "open": "issues" }
   ],
-  "permissions": { "runs": "read", "programs": ["gh"], "terminal": true },
+  "background": "background.html",
+  "settings": {
+    "pictures": { "title": "Show the pictures in descriptions and comments", "type": "switch", "default": true },
+    "offer": {
+      "title": "Offer a pull request when a run of forge is finished",
+      "help": "In the bell, while the app is open: for a run in the picked project whose work no pull request has yet.",
+      "type": "switch",
+      "default": true
+    },
+    "every": {
+      "title": "Look for news",
+      "help": "While the page is open.",
+      "type": "choice",
+      "options": ["every minute", "every 5 minutes", "only when I refresh"],
+      "default": "every minute"
+    }
+  },
+  "permissions": {
+    "runs": "read",
+    "programs": ["gh", "git"],
+    "notify": true,
+    "terminal": true,
+    "hosts": ["github.com", "raw.githubusercontent.com", "user-images.githubusercontent.com", "private-user-images.githubusercontent.com", "camo.githubusercontent.com", "github-production-user-asset-6210df.s3.amazonaws.com", "img.shields.io"]
+  },
   "actions": {
-    "signed-in": { "title": "See whether gh is signed in", "run": ["gh", "auth", "status"], "cwd": "none" },
-    "repo": { "title": "Read the project's repository", "run": ["gh", "repo", "view", "--json", "nameWithOwner,url,description,defaultBranchRef,viewerPermission"], "cwd": "project" },
+    "repo": {
+      "title": "Read the project's repository",
+      "run": ["gh", "repo", "view", "--json", "nameWithOwner,url,description,defaultBranchRef,viewerPermission,isArchived,isPrivate,hasIssuesEnabled,squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed,viewerDefaultMergeMethod,deleteBranchOnMerge"],
+      "cwd": "project"
+    },
     "prs": {
       "title": "List pull requests",
-      "run": ["gh", "pr", "list", "--state", "{state}", "--limit", "100", "--json", "number,title,author,headRefName,isDraft,state,updatedAt,reviewDecision,statusCheckRollup,labels,milestone,url"],
-      "fields": { "state": { "pattern": "^(open|closed|merged|all)$" } },
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $size: Int!, $after: String, $open: Boolean!) { viewer { login } repository(owner: $owner, name: $name) { issues(states: OPEN) { totalCount } milestones(states: OPEN) { totalCount } open: pullRequests(states: OPEN, first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $open) { ...rows } closed: pullRequests(states: [CLOSED, MERGED], first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @skip(if: $open) { ...rows } } } fragment rows on PullRequestConnection { totalCount pageInfo { hasNextPage endCursor } nodes { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "size={size}", "-F", "after={after}", "-F", "open={open}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
+        "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
+        "open": { "pattern": "^(true|false)$" }
+      },
+      "cwd": "project"
+    },
+    "find": {
+      "title": "Search pull requests and issues",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($words: String!, $size: Int!, $after: String) { search(query: $words, type: ISSUE, first: $size, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { __typename ...pull ...issue } } } fragment pull on PullRequest { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } fragment issue on Issue { number title url condition: state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } }", "-f", "words={words}", "-F", "size={size}", "-F", "after={after}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "words": { "pattern": "^[^\\n\\r]{1,250}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
+        "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
+      },
+      "cwd": "project"
+    },
+    "waits": {
+      "title": "Read what waits for you",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($asked: String!, $own: String!, $todo: String!, $size: Int!) { asked: search(query: $asked, type: ISSUE, first: $size) { ...found } own: search(query: $own, type: ISSUE, first: $size) { ...found } todo: search(query: $todo, type: ISSUE, first: $size) { ...found } } fragment found on SearchResultItemConnection { issueCount nodes { __typename ...pull ...issue } } fragment pull on PullRequest { number title url state isDraft createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName isCrossRepository additions deletions mergeable reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reviewThreads { totalCount } reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 10) { nodes { state author { login } } } closingIssuesReferences(first: 5) { nodes { number url } } commits(last: 1) { totalCount nodes { commit { statusCheckRollup { state } } } } autoMergeRequest { enabledAt } } fragment issue on Issue { number title url condition: state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } }", "-f", "asked={asked}", "-f", "own={own}", "-f", "todo={todo}", "-F", "size={size}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "asked": { "pattern": "^[^\\n\\r]{1,250}$" },
+        "own": { "pattern": "^[^\\n\\r]{1,250}$" },
+        "todo": { "pattern": "^[^\\n\\r]{1,250}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" }
+      },
       "cwd": "project"
     },
     "pr": {
-      "title": "Show a pull request",
-      "run": ["gh", "pr", "view", "{number}", "--json", "number,title,body,author,state,isDraft,headRefName,baseRefName,mergeable,reviewDecision,reviewRequests,reviews,comments,statusCheckRollup,labels,assignees,milestone,url,additions,deletions,changedFiles"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" } },
+      "title": "Read a pull request",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $size: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { number title url body state isDraft locked createdAt updatedAt closedAt mergedAt headRefName headRefOid baseRefName baseRefOid isCrossRepository additions deletions changedFiles mergeable mergeStateStatus reviewDecision viewerDidAuthor viewerCanUpdate author { __typename login } mergedBy { login } headRepositoryOwner { login } milestone { title number } autoMergeRequest { enabledAt } viewerCanEnableAutoMerge baseRef { refUpdateRule { requiredApprovingReviewCount requiredStatusCheckContexts requiresConversationResolution requiresLinearHistory } rules(first: 100) { nodes { type parameters { ... on PullRequestParameters { allowedMergeMethods requiredApprovingReviewCount requiredReviewThreadResolution } ... on RequiredStatusChecksParameters { requiredStatusChecks { context } } } } } } reactionGroups { content users { totalCount } } labels(first: 100) { nodes { name color } } assignees(first: 20) { nodes { login } } reviewRequests(first: 50) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } } latestOpinionatedReviews(first: 50) { nodes { state author { login } } } closingIssuesReferences(first: 20) { nodes { number title url } } reviewThreads { totalCount } last: commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } commits(last: 100) { totalCount nodes { commit { oid messageHeadline messageBody committedDate author { name user { login } } } } } comments(last: $size) { totalCount pageInfo { hasPreviousPage startCursor } nodes { databaseId body createdAt url includesCreatedEdit isMinimized minimizedReason viewerDidAuthor author { login } reactionGroups { content users { totalCount } } } } reviews(last: $size) { totalCount pageInfo { hasPreviousPage startCursor } nodes { id submittedAt state body author { login } commit { oid } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "size={size}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" }
+      },
       "cwd": "project"
     },
-    "branch-prs": {
-      "title": "Find a branch's pull request",
-      "run": ["gh", "pr", "list", "--head", "{branch}", "--state", "all", "--limit", "5", "--json", "number,title,state,isDraft,headRefName,url"],
-      "fields": { "branch": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$" } },
+    "pr-more": {
+      "title": "Read a pull request's review threads",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $size: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { viewerCanUpdateBranch isInMergeQueue isMergeQueueEnabled viewerMergeHeadlineText viewerMergeBodyText reviewThreads(first: $size, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { id isResolved isOutdated path line startLine originalLine originalStartLine diffSide subjectType viewerCanReply viewerCanResolve viewerCanUnresolve resolvedBy { login } comments(first: 50) { totalCount nodes { databaseId body createdAt url diffHunk isMinimized minimizedReason includesCreatedEdit viewerDidAuthor author { login } pullRequestReview { id } } } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "size={size}", "-F", "after={after}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
+        "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
+      },
       "cwd": "project"
     },
-    "pr-diff": { "title": "Show a pull request's changes", "run": ["gh", "pr", "diff", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "cwd": "project" },
+    "pr-checks": {
+      "title": "Read a pull request's checks",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $after: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100, after: $after) { totalCount pageInfo { hasNextPage endCursor } nodes { __typename ... on CheckRun { name status conclusion startedAt completedAt detailsUrl isRequired(pullRequestNumber: $number) checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state targetUrl createdAt isRequired(pullRequestNumber: $number) } } } } } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "after={after}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" },
+        "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
+      },
+      "cwd": "project"
+    },
+    "pr-events": {
+      "title": "Read what happened to a pull request",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $before: String) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { timelineItems(last: 100, before: $before, itemTypes: [HEAD_REF_FORCE_PUSHED_EVENT, LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_EVENT, UNASSIGNED_EVENT, MILESTONED_EVENT, DEMILESTONED_EVENT, RENAMED_TITLE_EVENT, REVIEW_REQUESTED_EVENT, REVIEW_DISMISSED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT, MERGED_EVENT, CLOSED_EVENT, REOPENED_EVENT, CROSS_REFERENCED_EVENT, HEAD_REF_DELETED_EVENT, BASE_REF_CHANGED_EVENT]) { pageInfo { hasPreviousPage startCursor } nodes { __typename ... on HeadRefForcePushedEvent { createdAt actor { login } } ... on LabeledEvent { createdAt actor { login } label { name color } } ... on UnlabeledEvent { createdAt actor { login } label { name color } } ... on AssignedEvent { createdAt actor { login } assignee { ... on User { login } } } ... on UnassignedEvent { createdAt actor { login } assignee { ... on User { login } } } ... on MilestonedEvent { createdAt actor { login } milestoneTitle } ... on DemilestonedEvent { createdAt actor { login } milestoneTitle } ... on RenamedTitleEvent { createdAt actor { login } previousTitle currentTitle } ... on ReviewRequestedEvent { createdAt actor { login } requestedReviewer { ... on User { login } ... on Team { slug } } } ... on ReviewDismissedEvent { createdAt actor { login } } ... on ReadyForReviewEvent { createdAt actor { login } } ... on ConvertToDraftEvent { createdAt actor { login } } ... on MergedEvent { createdAt actor { login } mergeRefName commit { oid } } ... on ClosedEvent { createdAt actor { login } } ... on ReopenedEvent { createdAt actor { login } } ... on CrossReferencedEvent { createdAt actor { login } source { ... on Issue { number title url } ... on PullRequest { number title url } } } ... on HeadRefDeletedEvent { createdAt actor { login } } ... on BaseRefChangedEvent { createdAt actor { login } previousRefName currentRefName } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "before={before}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" },
+        "before": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
+      },
+      "cwd": "project"
+    },
+    "diff": {
+      "title": "Show what a pull request or a commit changes",
+      "run": ["gh", "api", "--hostname", "{host}", "-H", "Accept: application/vnd.github.diff", "repos/{repo}/{of}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "of": { "pattern": "^(pulls/[0-9]{1,8}|commits/[0-9a-f]{40})$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
+    "files": {
+      "title": "Read a large change in parts",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/{of}?per_page={size}&page={page}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "of": { "pattern": "^(pulls/[0-9]{1,8}/files|commits/[0-9a-f]{40})$" },
+        "size": { "pattern": "^(100|25|5|1)$" },
+        "page": { "pattern": "^[1-9][0-9]{0,3}$" }
+      },
+      "cwd": "project"
+    },
+    "file": {
+      "title": "Read a file as it is on a branch",
+      "run": ["gh", "api", "--hostname", "{host}", "-H", "Accept: application/vnd.github.raw+json", "repos/{repo}/contents/{path}?ref={sha}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "path": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}|[!'()*~])+$" },
+        "sha": { "pattern": "^[0-9a-f]{40}$" }
+      },
+      "cwd": "project"
+    },
+    "pictures": {
+      "title": "Read a picture of the repository",
+      "run": ["gh", "api", "--hostname", "{host}", "-H", "Accept: application/vnd.github.full+json", "repos/{repo}/{path}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "path": { "pattern": "^((issues|pulls)/[0-9]{1,8}(/(comments|reviews)\\?per_page=100)?|contents/[^?#\\s]{1,900}\\?ref=[0-9a-f]{40})$" }
+      },
+      "cwd": "project"
+    },
+    "check-job": {
+      "title": "Read the steps of a check",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/actions/jobs/{job}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" }
+      },
+      "cwd": "project"
+    },
+    "check-log": {
+      "title": "Read a part of the log of a check",
+      "run": ["gh", "api", "--hostname", "{host}", "--include", "-H", "Range: bytes={from}-{to}", "repos/{repo}/actions/jobs/{job}/logs"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "job": { "pattern": "^[0-9]{1,20}$" },
+        "from": { "pattern": "^[0-9]{1,12}$" },
+        "to": { "pattern": "^[0-9]{1,12}$" }
+      },
+      "cwd": "project",
+      "timeout": 60
+    },
     "issues": {
       "title": "List issues",
-      "run": ["gh", "issue", "list", "--state", "{state}", "--limit", "100", "--json", "number,title,author,state,labels,milestone,assignees,updatedAt,url"],
-      "fields": { "state": { "pattern": "^(open|closed|all)$" } },
-      "cwd": "project"
-    },
-    "milestone-issues": {
-      "title": "List a milestone's issues",
-      "run": ["gh", "issue", "list", "--milestone", "{milestone}", "--state", "all", "--limit", "200", "--json", "number,title,state,assignees,url"],
-      "fields": { "milestone": { "pattern": "^[^\\n\\r]{1,100}$" } },
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $size: Int!, $after: String, $open: Boolean!) { repository(owner: $owner, name: $name) { open: issues(states: OPEN, first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $open) { ...rows } closed: issues(states: CLOSED, first: $size, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) @skip(if: $open) { ...rows } } } fragment rows on IssueConnection { totalCount pageInfo { hasNextPage endCursor } nodes { number title url state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "size={size}", "-F", "after={after}", "-F", "open={open}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
+        "after": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
+        "open": { "pattern": "^(true|false)$" }
+      },
       "cwd": "project"
     },
     "issue": {
-      "title": "Show an issue",
-      "run": ["gh", "issue", "view", "{number}", "--json", "number,title,body,author,state,labels,assignees,milestone,comments,url"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" } },
+      "title": "Read an issue",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $size: Int!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { __typename ... on Issue { number title url body state stateReason isPinned locked createdAt updatedAt closedAt viewerDidAuthor viewerCanUpdate author { __typename login } milestone { title number } reactionGroups { content users { totalCount } } labels(first: 100) { nodes { name color } } assignees(first: 20) { nodes { login } } closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { number title url state isDraft } } comments(last: $size) { ...said } } } } } fragment said on IssueCommentConnection { totalCount pageInfo { hasPreviousPage startCursor } nodes { databaseId body createdAt url includesCreatedEdit isMinimized minimizedReason viewerDidAuthor author { login } reactionGroups { content users { totalCount } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "size={size}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" }
+      },
+      "cwd": "project"
+    },
+    "issue-events": {
+      "title": "Read what happened to an issue",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $before: String) { repository(owner: $owner, name: $name) { issue(number: $number) { timelineItems(last: 100, before: $before, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_EVENT, UNASSIGNED_EVENT, MILESTONED_EVENT, DEMILESTONED_EVENT, RENAMED_TITLE_EVENT, CLOSED_EVENT, REOPENED_EVENT, CROSS_REFERENCED_EVENT, PINNED_EVENT, UNPINNED_EVENT, TRANSFERRED_EVENT, LOCKED_EVENT, UNLOCKED_EVENT]) { pageInfo { hasPreviousPage startCursor } nodes { __typename ... on LabeledEvent { createdAt actor { login } label { name color } } ... on UnlabeledEvent { createdAt actor { login } label { name color } } ... on AssignedEvent { createdAt actor { login } assignee { ... on User { login } } } ... on UnassignedEvent { createdAt actor { login } assignee { ... on User { login } } } ... on MilestonedEvent { createdAt actor { login } milestoneTitle } ... on DemilestonedEvent { createdAt actor { login } milestoneTitle } ... on RenamedTitleEvent { createdAt actor { login } previousTitle currentTitle } ... on ClosedEvent { createdAt actor { login } stateReason closer { ... on PullRequest { number title url } ... on Commit { oid url } } } ... on ReopenedEvent { createdAt actor { login } } ... on CrossReferencedEvent { createdAt actor { login } willCloseTarget source { ... on Issue { number title url } ... on PullRequest { number title url state isDraft } } } ... on PinnedEvent { createdAt actor { login } } ... on UnpinnedEvent { createdAt actor { login } } ... on TransferredEvent { createdAt actor { login } } ... on LockedEvent { createdAt actor { login } } ... on UnlockedEvent { createdAt actor { login } } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "before={before}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" },
+        "before": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" }
+      },
+      "cwd": "project"
+    },
+    "earlier": {
+      "title": "Read earlier comments",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!, $size: Int!, $comments: String, $reviews: String, $said: Boolean!, $looked: Boolean!) { repository(owner: $owner, name: $name) { issueOrPullRequest(number: $number) { ... on Issue { comments(last: $size, before: $comments) @include(if: $said) { ...said } } ... on PullRequest { comments(last: $size, before: $comments) @include(if: $said) { ...said } reviews(last: $size, before: $reviews) @include(if: $looked) { ...looked } } } } } fragment said on IssueCommentConnection { totalCount pageInfo { hasPreviousPage startCursor } nodes { databaseId body createdAt url includesCreatedEdit isMinimized minimizedReason viewerDidAuthor author { login } reactionGroups { content users { totalCount } } } } fragment looked on PullRequestReviewConnection { totalCount pageInfo { hasPreviousPage startCursor } nodes { id submittedAt state body author { login } commit { oid } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}", "-F", "size={size}", "-F", "comments={comments}", "-F", "reviews={reviews}", "-F", "said={said}", "-F", "looked={looked}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" },
+        "size": { "pattern": "^(100|50|25|10|5|1)$" },
+        "comments": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
+        "reviews": { "pattern": "^(null|[A-Za-z0-9+/=_-]{1,250})$" },
+        "said": { "pattern": "^(true|false)$" },
+        "looked": { "pattern": "^(true|false)$" }
+      },
       "cwd": "project"
     },
     "milestones": {
-      "title": "List milestones",
-      "run": ["gh", "api", "repos/{repo}/milestones?state=all&per_page=100"],
-      "fields": { "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" } },
+      "title": "List the milestones",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/milestones?state=all&sort=due_on&per_page=100"],
+      "fields": { "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" }, "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" } },
       "cwd": "project"
     },
-    "labels": { "title": "List labels", "run": ["gh", "label", "list", "--limit", "200", "--json", "name,color,description"], "cwd": "project" },
-
-    "pr-merge": {
-      "title": "Merge the pull request",
-      "run": ["gh", "pr", "merge", "{number}", "--{how}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "how": { "pattern": "^(merge|squash|rebase)$", "title": "How" } },
-      "changes": true, "cwd": "project", "timeout": 120
+    "milestone": {
+      "title": "Show a milestone",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { milestone(number: $number) { number title description state dueOn url createdAt closedAt issues(first: 100, orderBy: { field: CREATED_AT, direction: ASC }) { totalCount nodes { number title url state stateReason createdAt updatedAt closedAt viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } assignees(first: 10) { nodes { login } } milestone { title number } comments { totalCount } reactions { totalCount } closedByPullRequestsReferences(first: 3) { nodes { number state url } } } } pullRequests(first: 50) { totalCount nodes { number title url state isDraft createdAt updatedAt headRefName reviewDecision viewerDidAuthor author { __typename login } labels(first: 10) { nodes { name color } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } } }", "-f", "owner={owner}", "-f", "name={name}", "-F", "number={number}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$" }
+      },
+      "cwd": "project"
     },
-    "pr-create": {
-      "title": "Open a pull request from a run's branch",
-      "run": ["gh", "pr", "create", "--head", "{branch}", "--title", "{title}", "--body-file", "-"],
+    "choices": {
+      "title": "Read the labels, people, milestones and templates",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!) { viewer { login } repository(owner: $owner, name: $name) { labels(first: 100, orderBy: { field: NAME, direction: ASC }) { totalCount nodes { name color description } } assignableUsers(first: 100) { totalCount nodes { login name } } milestones(first: 100, states: OPEN, orderBy: { field: DUE_DATE, direction: ASC }) { totalCount nodes { number title dueOn } } issueTemplates { name about title body } pullRequestTemplates { filename body } } }", "-f", "owner={owner}", "-f", "name={name}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "choices-find": {
+      "title": "Look for a label, a person, a milestone or a branch",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!, $words: String!) { repository(owner: $owner, name: $name) { labels(first: 20, query: $words) { nodes { name color description } } assignableUsers(first: 20, query: $words) { nodes { login name } } milestones(first: 20, states: OPEN, query: $words) { nodes { number title dueOn } } refs(refPrefix: \"refs/heads/\", first: 20, query: $words) { nodes { ...branch } } } } fragment branch on Ref { name target { oid ... on Commit { committedDate messageHeadline author { user { login } } } } associatedPullRequests(first: 3) { nodes { number state } } }", "-f", "owner={owner}", "-f", "name={name}", "-f", "words={words}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "words": { "pattern": "^[^\\n\\r]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "branches": {
+      "title": "List the branches on GitHub",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } refs(refPrefix: \"refs/heads/\", first: 100) { totalCount nodes { ...branch } } } } fragment branch on Ref { name target { oid ... on Commit { committedDate messageHeadline author { user { login } } } } associatedPullRequests(first: 3) { nodes { number state } } }", "-f", "owner={owner}", "-f", "name={name}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "owner": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" },
+        "name": { "pattern": "^[A-Za-z0-9_.-]{1,100}$" }
+      },
+      "cwd": "project"
+    },
+    "compare": {
+      "title": "Compare two branches on GitHub",
+      "run": ["gh", "api", "--hostname", "{host}", "repos/{repo}/compare/{base}...{head}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "base": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}$" },
+        "head": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}$" }
+      },
+      "cwd": "project"
+    },
+    "local-commits": {
+      "title": "List the commits of the project's own branch",
+      "run": ["git", "log", "--no-color", "--max-count=100", "--format=%x1e%H%x1f%cI%x1f%s%x1f%b", "{base}..{branch}"],
+      "fields": {
+        "base": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" },
+        "branch": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" }
+      },
+      "cwd": "project"
+    },
+    "local-diff": {
+      "title": "Show what the project's own branch changes",
+      "run": ["git", "diff", "--no-color", "--no-ext-diff", "{base}...{branch}"],
+      "fields": {
+        "base": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" },
+        "branch": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$" }
+      },
+      "cwd": "project"
+    },
+    "local-branches": {
+      "title": "List the project's own branches",
+      "run": ["git", "for-each-ref", "--sort=-committerdate", "--count=100", "--format=%(HEAD)%09%(refname:short)%09%(objectname)%09%(committerdate:iso-strict)%09%(upstream:short)%09%(contents:subject)", "refs/heads"],
+      "cwd": "project"
+    },
+    "pr-open": {
+      "title": "Open a pull request",
+      "run": ["gh", "pr", "create", "--head", "{branch}", "--base", "{base}", "--title", "{title}", "--body-file", "-", "--draft={draft}"],
       "stdin": "body",
       "fields": {
-        "branch": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$", "title": "Branch" },
+        "branch": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$", "title": "Branch" },
+        "base": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$", "title": "Into" },
         "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
-        "body": { "pattern": "^[\\s\\S]*$", "title": "Description" }
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Description" },
+        "draft": { "pattern": "^(true|false)$", "title": "As a draft" }
       },
-      "changes": true, "cwd": "project"
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "pr-ready": { "title": "Mark the pull request ready for review", "run": ["gh", "pr", "ready", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
-    "pr-close": { "title": "Close the pull request", "run": ["gh", "pr", "close", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
-    "pr-reopen": { "title": "Reopen the pull request", "run": ["gh", "pr", "reopen", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
-    "pr-comment": {
-      "title": "Comment on the pull request",
-      "run": ["gh", "pr", "comment", "{number}", "--body-file", "-"],
+    "branch-push": {
+      "title": "Push the branch to GitHub",
+      "run": ["git", "push", "--set-upstream", "{remote}", "{branch}"],
+      "fields": {
+        "remote": { "pattern": "^[A-Za-z0-9_][A-Za-z0-9_./-]{0,99}$", "title": "Remote" },
+        "branch": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$", "title": "Branch" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-merge": {
+      "title": "Merge the pull request",
+      "run": ["gh", "pr", "merge", "{number}", "--{how}", "--match-head-commit", "{sha}"],
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "how": { "pattern": "^(merge|squash|rebase)$", "title": "How" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-merge-words": {
+      "title": "Merge the pull request with these words",
+      "run": ["gh", "pr", "merge", "{number}", "--{how}", "--match-head-commit", "{sha}", "--subject", "{subject}", "--body-file", "-"],
       "stdin": "body",
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "body": { "pattern": "^[\\s\\S]+$", "title": "Comment" } },
-      "changes": true, "cwd": "project"
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "how": { "pattern": "^(merge|squash)$", "title": "How" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" },
+        "subject": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Text" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-merge-later": {
+      "title": "Merge the pull request once it may be",
+      "run": ["gh", "pr", "merge", "{number}", "--auto", "--{how}", "--match-head-commit", "{sha}"],
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "how": { "pattern": "^(merge|squash|rebase)$", "title": "How" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-merge-later-words": {
+      "title": "Merge the pull request once it may be, with these words",
+      "run": ["gh", "pr", "merge", "{number}", "--auto", "--{how}", "--match-head-commit", "{sha}", "--subject", "{subject}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "how": { "pattern": "^(merge|squash)$", "title": "How" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" },
+        "subject": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Text" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-merge-not": {
+      "title": "Stop the pull request from merging by itself",
+      "run": ["gh", "pr", "merge", "{number}", "--disable-auto"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-ready": {
+      "title": "Mark the pull request ready for review",
+      "run": ["gh", "pr", "ready", "{number}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-draft": {
+      "title": "Make the pull request a draft again",
+      "run": ["gh", "pr", "ready", "{number}", "--undo"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-update": {
+      "title": "Bring the pull request's branch up to date",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PUT", "repos/{repo}/pulls/{number}/update-branch", "-f", "expected_head_sha={sha}", "--jq", ".message"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Its last commit" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-base": {
+      "title": "Change the branch the pull request goes into",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/pulls/{number}", "-f", "base={base}", "--jq", ".html_url"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "base": { "pattern": "^[^\\s~^:?*\\[\\\\-][^\\s~^:?*\\[\\\\]{0,249}$", "title": "Into" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-close": {
+      "title": "Close the pull request",
+      "run": ["gh", "pr", "close", "{number}", "--comment", "{comment}"],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" }, "comment": { "pattern": "^[\\s\\S]*$", "title": "Comment" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-reviewers": {
+      "title": "Change who reviews the pull request",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "{method}", "repos/{repo}/pulls/{number}/requested_reviewers", "--input", "-", "--jq", ".html_url"],
+      "stdin": "people",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "method": { "pattern": "^(POST|DELETE)$", "title": "Ask or no longer" },
+        "people": { "pattern": "^\\{[\\s\\S]+\\}$", "title": "People and teams" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-approve": {
+      "title": "Approve the pull request",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=APPROVE", "-F", "body=@-", "--jq", ".html_url"],
+      "stdin": "body",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Up to the commit" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Words" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "pr-refuse": {
+      "title": "Ask for changes to the pull request",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "-f", "commit_id={sha}", "-f", "event=REQUEST_CHANGES", "-F", "body=@-", "--jq", ".html_url"],
+      "stdin": "body",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "sha": { "pattern": "^[0-9a-f]{40}$", "title": "Up to the commit" },
+        "body": { "pattern": "^[\\s\\S]+$", "title": "Words" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
     "pr-review": {
-      "title": "Ask for a review",
-      "run": ["gh", "pr", "edit", "{number}", "--add-reviewer", "{who}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "who": { "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}(/[A-Za-z0-9._-]{1,100})?$", "title": "Reviewer" } },
-      "changes": true, "cwd": "project"
+      "title": "Send the review",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/reviews", "--input", "-", "--jq", ".html_url"],
+      "stdin": "review",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "review": { "pattern": "^[\\s\\S]+$", "title": "Review" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "pr-label": {
-      "title": "Add a label to the pull request",
-      "run": ["gh", "pr", "edit", "{number}", "--add-label", "{label}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "label": { "pattern": "^[^,\\n\\r]{1,50}$", "title": "Label" } },
-      "changes": true, "cwd": "project"
+    "thread-reply": {
+      "title": "Answer the review comment",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/pulls/{number}/comments/{comment}/replies", "-F", "body=@-", "--jq", ".html_url"],
+      "stdin": "body",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request" },
+        "comment": { "pattern": "^[0-9]{1,20}$", "title": "Comment" },
+        "body": { "pattern": "^[\\s\\S]+$", "title": "Answer" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "pr-assign": {
-      "title": "Assign the pull request",
-      "run": ["gh", "pr", "edit", "{number}", "--add-assignee", "{who}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "who": { "pattern": "^(@me|[A-Za-z0-9][A-Za-z0-9-]{0,38})$", "title": "Assignee" } },
-      "changes": true, "cwd": "project"
+    "thread-resolve": {
+      "title": "Resolve the conversation",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=mutation($thread: ID!) { resolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }", "-f", "thread={thread}"],
+      "fields": { "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" }, "thread": { "pattern": "^[A-Za-z0-9_=+/-]{4,200}$", "title": "Conversation" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "pr-milestone": {
-      "title": "Set the pull request's milestone",
-      "run": ["gh", "pr", "edit", "{number}", "--milestone", "{milestone}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "milestone": { "pattern": "^[^\\n\\r]{1,100}$", "title": "Milestone" } },
-      "changes": true, "cwd": "project"
+    "thread-reopen": {
+      "title": "Reopen the conversation",
+      "run": ["gh", "api", "graphql", "--hostname", "{host}", "-f", "query=mutation($thread: ID!) { unresolveReviewThread(input: { threadId: $thread }) { thread { isResolved } } }", "-f", "thread={thread}"],
+      "fields": { "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" }, "thread": { "pattern": "^[A-Za-z0-9_=+/-]{4,200}$", "title": "Conversation" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "branch-delete": {
+      "title": "Delete the branch on GitHub",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "DELETE", "repos/{repo}/git/refs/heads/{branch}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "branch": { "pattern": "^(?:[A-Za-z0-9._/@+-]|%[0-9A-F]{2}){1,400}$", "title": "Branch" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120,
+      "destructive": true
     },
     "issue-create": {
-      "title": "Open a new issue",
+      "title": "Open an issue",
       "run": ["gh", "issue", "create", "--title", "{title}", "--body-file", "-"],
       "stdin": "body",
       "fields": { "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" }, "body": { "pattern": "^[\\s\\S]*$", "title": "Description" } },
-      "changes": true, "cwd": "project"
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "issue-close": { "title": "Close the issue", "run": ["gh", "issue", "close", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
-    "issue-reopen": { "title": "Reopen the issue", "run": ["gh", "issue", "reopen", "{number}"], "fields": { "number": { "pattern": "^[0-9]{1,8}$" } }, "changes": true, "cwd": "project" },
-    "issue-comment": {
-      "title": "Comment on the issue",
-      "run": ["gh", "issue", "comment", "{number}", "--body-file", "-"],
+    "issue-open": {
+      "title": "Open an issue",
+      "run": ["gh", "issue", "create", "--title", "{title}", "--body-file", "-", "--label", "{labels}", "--assignee", "{assignees}", "--milestone", "{milestone}"],
       "stdin": "body",
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "body": { "pattern": "^[\\s\\S]+$", "title": "Comment" } },
-      "changes": true, "cwd": "project"
+      "fields": {
+        "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Description" },
+        "labels": { "pattern": "^[^\\n\\r]{0,1000}$", "title": "Labels" },
+        "assignees": {
+          "pattern": "^$|^(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?)(,(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?))*$",
+          "title": "Assignees"
+        },
+        "milestone": { "pattern": "^[^\\n\\r]{0,250}$", "title": "Milestone" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "issue-label": {
-      "title": "Add a label to the issue",
-      "run": ["gh", "issue", "edit", "{number}", "--add-label", "{label}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "label": { "pattern": "^[^,\\n\\r]{1,50}$", "title": "Label" } },
-      "changes": true, "cwd": "project"
+    "issue-close": {
+      "title": "Close the issue",
+      "run": ["gh", "issue", "close", "{number}", "--reason", "{reason}", "--comment", "{comment}"],
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Issue" },
+        "reason": { "pattern": "^(completed|not planned)$", "title": "Why" },
+        "comment": { "pattern": "^[\\s\\S]*$", "title": "Comment" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "issue-assign": {
-      "title": "Assign the issue",
-      "run": ["gh", "issue", "edit", "{number}", "--add-assignee", "{who}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "who": { "pattern": "^(@me|[A-Za-z0-9][A-Za-z0-9-]{0,38})$", "title": "Assignee" } },
-      "changes": true, "cwd": "project"
+    "issue-pin": {
+      "title": "Pin the issue, or unpin it",
+      "run": ["gh", "issue", "{pin}", "{number}"],
+      "fields": { "pin": { "pattern": "^(pin|unpin)$", "title": "Do" }, "number": { "pattern": "^[0-9]{1,8}$", "title": "Issue" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     },
-    "issue-milestone": {
-      "title": "Set the issue's milestone",
+    "reopen": {
+      "title": "Reopen it",
+      "run": ["gh", "{noun}", "reopen", "{number}"],
+      "fields": { "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" }, "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "comment": {
+      "title": "Comment on it",
+      "run": ["gh", "{noun}", "comment", "{number}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": {
+        "noun": { "pattern": "^(pr|issue)$", "title": "Pull request or issue" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Number" },
+        "body": { "pattern": "^[\\s\\S]+$", "title": "Comment" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "title": {
+      "title": "Change its title",
+      "run": ["gh", "issue", "edit", "{number}", "--title", "{title}"],
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
+        "title": { "pattern": "^[^\\n\\r]{1,256}$", "title": "Title" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "body": {
+      "title": "Change its description",
+      "run": ["gh", "issue", "edit", "{number}", "--body-file", "-"],
+      "stdin": "body",
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
+        "body": { "pattern": "^[\\s\\S]*$", "title": "Description" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "labels": {
+      "title": "Change its labels",
+      "run": ["gh", "issue", "edit", "{number}", "--add-label", "{add}", "--remove-label", "{remove}"],
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
+        "add": { "pattern": "^[^\\n\\r]{0,1000}$", "title": "Add" },
+        "remove": { "pattern": "^[^\\n\\r]{0,1000}$", "title": "Take off" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "assignees": {
+      "title": "Change who has it",
+      "run": ["gh", "issue", "edit", "{number}", "--add-assignee", "{add}", "--remove-assignee", "{remove}"],
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
+        "add": {
+          "pattern": "^$|^(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?)(,(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?))*$",
+          "title": "Assign"
+        },
+        "remove": {
+          "pattern": "^$|^(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?)(,(@me|@copilot|[A-Za-z0-9][A-Za-z0-9-]{0,38}(\\[bot\\])?(/[A-Za-z0-9._-]{1,100})?))*$",
+          "title": "Take off"
+        }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "milestone-set": {
+      "title": "Set its milestone",
       "run": ["gh", "issue", "edit", "{number}", "--milestone", "{milestone}"],
-      "fields": { "number": { "pattern": "^[0-9]{1,8}$" }, "milestone": { "pattern": "^[^\\n\\r]{1,100}$", "title": "Milestone" } },
-      "changes": true, "cwd": "project"
+      "fields": {
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" },
+        "milestone": { "pattern": "^[^\\n\\r]{1,250}$", "title": "Milestone" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "milestone-none": {
+      "title": "Take it out of its milestone",
+      "run": ["gh", "issue", "edit", "{number}", "--milestone="],
+      "fields": { "number": { "pattern": "^[0-9]{1,8}$", "title": "Pull request or issue" } },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "comment-edit": {
+      "title": "Change the comment",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/{where}/comments/{comment}", "-F", "body=@-", "--jq", ".html_url"],
+      "stdin": "body",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "where": { "pattern": "^(issues|pulls)$" },
+        "comment": { "pattern": "^[0-9]{1,20}$", "title": "Comment" },
+        "body": { "pattern": "^[\\s\\S]+$", "title": "Comment" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "comment-delete": {
+      "title": "Delete the comment",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "DELETE", "repos/{repo}/{where}/comments/{comment}"],
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "where": { "pattern": "^(issues|pulls)$" },
+        "comment": { "pattern": "^[0-9]{1,20}$", "title": "Comment" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120,
+      "destructive": true
+    },
+    "milestone-new": {
+      "title": "Make a milestone",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "POST", "repos/{repo}/milestones", "--input", "-", "--jq", ".html_url"],
+      "stdin": "milestone",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "milestone": { "pattern": "^[\\s\\S]+$", "title": "Milestone" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "milestone-edit": {
+      "title": "Change the milestone",
+      "run": ["gh", "api", "--hostname", "{host}", "--method", "PATCH", "repos/{repo}/milestones/{number}", "--input", "-", "--jq", ".html_url"],
+      "stdin": "milestone",
+      "fields": {
+        "host": { "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$" },
+        "repo": { "pattern": "^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$" },
+        "number": { "pattern": "^[0-9]{1,8}$", "title": "Milestone" },
+        "milestone": { "pattern": "^[\\s\\S]+$", "title": "What changes" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
+    },
+    "label-new": {
+      "title": "Make a label",
+      "run": ["gh", "label", "create", "{label}", "--color", "{color}", "--description", "{about}"],
+      "fields": {
+        "label": { "pattern": "^[^,\\n\\r]{1,50}$", "title": "Label" },
+        "color": { "pattern": "^[0-9a-fA-F]{6}$", "title": "Colour" },
+        "about": { "pattern": "^[^\\n\\r]{0,100}$", "title": "What it is for" }
+      },
+      "changes": true,
+      "cwd": "project",
+      "timeout": 120
     }
   },
-  "on": [
-    {
-      "event": "run.ended", "when": { "outcome": "finished" }, "act": "pr-create",
-      "fields": { "branch": "{event.branch}", "title": "{event.goal}", "body": "Opened from the forge dashboard after run {event.run} finished." },
-      "title": "Open a pull request for the run's branch"
+  "tools": {
+    "overview": {
+      "title": "Look over the repository",
+      "description": "What the project's GitHub repository is, what waits for the person, its open pull requests by what each waits for, the issues changed last, the milestones, and forge's finished runs without a pull request. Begin here when nothing was named.",
+      "handler": "page"
+    },
+    "list": {
+      "title": "List pull requests, issues or milestones",
+      "description": "The pull requests, issues or milestones, the last changed first, narrowed by find. It looks through the fifty changed last; with everywhere, GitHub's own search looks through all of them, in their texts and comments too. Use everywhere to see whether something was reported before.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["pull_requests", "issues", "milestones"] },
+          "state": { "type": "string", "enum": ["open", "closed"], "description": "open when left out. closed holds merged pull requests too" },
+          "find": {
+            "type": "string",
+            "description": "Words, and GitHub's own terms: author:june, assignee:@me, label:\"good first issue\", milestone:1.4, review-requested:@me, status:failure, no:milestone",
+            "maxLength": 200
+          },
+          "everywhere": { "type": "boolean", "description": "Ask GitHub's own search" },
+          "most": { "type": "integer", "description": "How many at most, 40 when left out", "minimum": 1, "maximum": 100 }
+        },
+        "required": ["kind"],
+        "additionalProperties": false
+      }
+    },
+    "read": {
+      "title": "Read a pull request, an issue or a milestone",
+      "description": "A pull request or an issue whole: who, its state and what holds it back, its description, and all that was said and done since, with the reviews and the conversations on its lines. Or a milestone with what is in it. Read one before you say anything about it.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer", "description": "The number of the pull request or issue, such as 31", "minimum": 1, "maximum": 99999999 },
+          "milestone": { "type": "integer", "description": "The number of a milestone, in place of number", "minimum": 1, "maximum": 99999999 },
+          "from": { "type": "integer", "description": "The entry to begin with, when an answer says that earlier ones were left out", "minimum": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "changes": {
+      "title": "Read what a pull request changes",
+      "description": "The files a pull request changes, with each line and its numbers. A large one gives its files and as many lines as fit: ask for the others by file. commit gives what one of its commits changes.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer", "description": "The number of the pull request, such as 31", "minimum": 1, "maximum": 99999999 },
+          "file": { "type": "string", "description": "Only this file, by its path", "minLength": 1, "maxLength": 400 },
+          "commit": { "type": "string", "description": "One of its commits, by its number or the beginning of it", "pattern": "^[0-9a-f]{6,40}$" }
+        },
+        "required": ["number"],
+        "additionalProperties": false
+      }
+    },
+    "file": {
+      "title": "Read a file as it is on a pull request's branch",
+      "description": "A file as the pull request leaves it, with the lines around a change. The files in the project's folder may be of another branch.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer", "description": "The number of the pull request, such as 31", "minimum": 1, "maximum": 99999999 },
+          "path": { "type": "string", "description": "The file, by its path", "minLength": 1, "maxLength": 400 },
+          "from": { "type": "integer", "description": "The first line, 1 when left out", "minimum": 1 },
+          "to": { "type": "integer", "description": "The last line; 400 lines when left out", "minimum": 1 }
+        },
+        "required": ["number", "path"],
+        "additionalProperties": false
+      }
+    },
+    "checks": {
+      "title": "Read a pull request's checks",
+      "description": "The checks of a pull request, and what the first one that failed wrote, or the one named by check.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer", "description": "The number of the pull request, such as 31", "minimum": 1, "maximum": 99999999 },
+          "check": { "type": "string", "description": "A check, by its name or its job's number", "minLength": 1, "maxLength": 200 },
+          "lines": { "type": "integer", "description": "Lines of the log, 80 when left out", "minimum": 1, "maximum": 600 }
+        },
+        "required": ["number"],
+        "additionalProperties": false
+      }
+    },
+    "branches": {
+      "title": "List the branches, or read one",
+      "description": "The branches a pull request can be made of, here and on GitHub, and forge's finished runs without one. With branch: its commits and all it changes against the branch it would go into. Read that before you write a pull request.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "branch": { "type": "string", "description": "Read this one", "minLength": 1, "maxLength": 250 },
+          "into": { "type": "string", "description": "The branch it would go into; the main one when left out", "minLength": 1, "maxLength": 250 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "choices": {
+      "title": "Read the labels, people, milestones and templates",
+      "description": "What the repository has to choose from: its labels and what each is for, the people who can be assigned or asked for a review, the open milestones, and its templates for issues and pull requests. Read it before you set or name any of them.",
+      "handler": "page"
+    },
+    "selection": {
+      "title": "Read what the person has before them",
+      "description": "What is open in the GitHub page now, the words the person picked there, and all that was written in the page and not sent, by them or by you. Read it when they say \"this\", \"here\" or \"my draft\".",
+      "handler": "page"
+    },
+    "show": {
+      "title": "Show the person something in the page",
+      "description": "Opens a pull request, an issue, a milestone or an empty form in the GitHub page the person has before them, or one line of the changes. Use it when they ask to see something, or to point at a line you talk about.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer", "description": "The number of the pull request or issue, such as 31", "minimum": 1, "maximum": 99999999 },
+          "milestone": { "type": "integer", "description": "The number of a milestone, in place of number", "minimum": 1, "maximum": 99999999 },
+          "tab": {
+            "type": "string",
+            "enum": ["conversation", "changes", "checks", "commits"],
+            "description": "Of a pull request; the conversation when left out"
+          },
+          "file": { "type": "string", "description": "A file of its changes", "minLength": 1, "maxLength": 400 },
+          "line": { "type": "integer", "description": "A line of that file", "minimum": 1 },
+          "side": { "type": "string", "enum": ["new", "old"], "description": "old for a line that was taken away" },
+          "form": { "type": "string", "enum": ["issue", "pull_request", "milestone"], "description": "An empty form, in place of the rest" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "draft_comment": {
+      "title": "Draft a comment",
+      "description": "Writes a comment into the page, under the pull request or the issue, where the person reads it, changes it and sends it. This is how you answer for them. It replaces what you drafted there before.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer", "description": "The number of the pull request or issue, such as 31", "minimum": 1, "maximum": 99999999 },
+          "text": { "type": "string", "description": "The comment, in Markdown", "minLength": 1, "maxLength": 60000 },
+          "replace": { "type": "boolean", "description": "true to put yours in place of what the person began to write there. Only when they asked for it" }
+        },
+        "required": ["number", "text"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "draft_review": {
+      "title": "Draft a review",
+      "description": "Writes a review into the page, with comments on lines of the changes and words about all of it, where the person reads it and sends it. Read changes first: a comment can only be on a line that is in them. It replaces the review you drafted before; what the person wrote on lines stays.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer", "description": "The number of the pull request, such as 31", "minimum": 1, "maximum": 99999999 },
+          "text": { "type": "string", "description": "What to say about all of it, in Markdown; empty when the comments say it", "maxLength": 60000 },
+          "verdict": {
+            "type": "string",
+            "enum": ["comment", "approve", "request_changes"],
+            "description": "What you would choose; comment when left out. The person chooses in the end"
+          },
+          "comments": {
+            "type": "array",
+            "maxItems": 40,
+            "description": "The comments on lines",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": { "type": "string", "description": "The file, by its path", "minLength": 1, "maxLength": 400 },
+                "line": { "type": "integer", "description": "The line it is on, or the last of several", "minimum": 1 },
+                "from": { "type": "integer", "description": "The first line, when it is on several", "minimum": 1 },
+                "side": {
+                  "type": "string",
+                  "enum": ["new", "old"],
+                  "description": "new, or left out: numbers after the change. old: a line that was taken away, by its number before the change"
+                },
+                "body": { "type": "string", "description": "The comment, in Markdown", "minLength": 1, "maxLength": 20000 }
+              },
+              "required": ["path", "line", "body"],
+              "additionalProperties": false
+            }
+          },
+          "replace": { "type": "boolean", "description": "true to put yours in place of what the person began to write there. Only when they asked for it" }
+        },
+        "required": ["number"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "draft_issue": {
+      "title": "Draft an issue",
+      "description": "Writes a new issue into the page's form, where the person reads it and opens it. Look first whether it was reported before (list with everywhere). It replaces the issue you drafted before.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "description": "What it is about, in a few words", "minLength": 1, "maxLength": 256 },
+          "body": { "type": "string", "description": "The issue, in Markdown", "minLength": 1, "maxLength": 60000 },
+          "labels": {
+            "type": "array",
+            "description": "Labels the repository has (choices)",
+            "maxItems": 20,
+            "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+          },
+          "people": {
+            "type": "array",
+            "description": "Who has it, by their names on GitHub",
+            "maxItems": 10,
+            "items": { "type": "string", "minLength": 1, "maxLength": 100 }
+          },
+          "milestone": { "type": "string", "description": "An open milestone, by its title", "minLength": 1, "maxLength": 250 },
+          "replace": { "type": "boolean", "description": "true to put yours in place of what the person began to write there. Only when they asked for it" }
+        },
+        "required": ["title", "body"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "draft_pull_request": {
+      "title": "Draft a pull request",
+      "description": "Writes a new pull request into the page's form, where the person reads it and opens it. Read the branch first (branches with branch), and use the repository's template (choices). It replaces the one you drafted before.",
+      "handler": "page",
+      "input": {
+        "type": "object",
+        "properties": {
+          "branch": { "type": "string", "description": "The branch with the work", "minLength": 1, "maxLength": 250 },
+          "base": { "type": "string", "description": "The branch it goes into; the main one when left out", "minLength": 1, "maxLength": 250 },
+          "title": { "type": "string", "description": "What it does, in a few words", "minLength": 1, "maxLength": 256 },
+          "body": {
+            "type": "string",
+            "description": "The description, in Markdown. \"Closes #12\" closes an issue with it",
+            "minLength": 1,
+            "maxLength": 60000
+          },
+          "draft": { "type": "boolean", "description": "true to open it as a draft" },
+          "replace": { "type": "boolean", "description": "true to put yours in place of what the person began to write there. Only when they asked for it" }
+        },
+        "required": ["branch", "title", "body"],
+        "additionalProperties": false
+      },
+      "changes": "document"
+    },
+    "comment": {
+      "action": "comment",
+      "title": "Send a comment",
+      "description": "Sends a comment on a pull request or an issue at once. Draft it instead (draft_comment), unless the person asked you to send it.",
+      "fields": { "noun": "pr for a pull request, issue for an issue", "number": "Its number", "body": "The comment, in Markdown" }
+    },
+    "answer_thread": {
+      "action": "thread-reply",
+      "title": "Answer a conversation on a line",
+      "description": "Answers a conversation on a line of a pull request. read gives the numbers of its comments.",
+      "fields": {
+        "host": "The host overview gives, such as github.com",
+        "repo": "The repository, owner/name",
+        "number": "The number of the pull request",
+        "comment": "The number of the conversation's first comment",
+        "body": "The answer, in Markdown"
+      }
+    },
+    "resolve_thread": {
+      "action": "thread-resolve",
+      "title": "Resolve a conversation on a line",
+      "description": "Marks a conversation on a line as resolved, once what it asked for is done. read gives its id, which begins with PRRT_.",
+      "fields": { "host": "The host overview gives, such as github.com", "thread": "The conversation's id" }
+    },
+    "open_issue": {
+      "action": "issue-open",
+      "title": "Open an issue",
+      "description": "Opens an issue at once. Draft it instead (draft_issue), unless the person asked you to open it.",
+      "fields": {
+        "title": "What it is about, in a few words",
+        "body": "The issue, in Markdown",
+        "labels": "Labels the repository has, with commas between them, one that has a comma itself in double quotes; empty for none",
+        "assignees": "Who has it, with commas between them; @me is the person; empty for nobody",
+        "milestone": "An open milestone, by its title; empty for none"
+      }
+    },
+    "open_pull_request": {
+      "action": "pr-open",
+      "title": "Open a pull request",
+      "description": "Opens a pull request at once, from a branch that is on GitHub. Draft it instead (draft_pull_request), unless the person asked you to open it.",
+      "fields": {
+        "branch": "The branch with the work",
+        "base": "The branch it goes into",
+        "title": "What it does, in a few words",
+        "body": "The description, in Markdown",
+        "draft": "true to open it as a draft, else false"
+      }
+    },
+    "push_branch": {
+      "action": "branch-push",
+      "title": "Push a branch to GitHub",
+      "description": "Puts a branch of this computer on GitHub, or brings the one there up to date. A pull request can only be made of a branch that is on GitHub.",
+      "fields": { "remote": "The remote that is GitHub, most often origin", "branch": "The branch" }
+    },
+    "edit_title": {
+      "action": "title",
+      "title": "Change a title",
+      "description": "Changes the title of a pull request or an issue.",
+      "fields": { "number": "The number of the pull request or issue", "title": "The new title" }
+    },
+    "edit_description": {
+      "action": "body",
+      "title": "Change a description",
+      "description": "Puts another description in place of a pull request's or an issue's. Read the old one first and keep what is still true.",
+      "fields": { "number": "The number of the pull request or issue", "body": "All of the new description, in Markdown" }
+    },
+    "edit_labels": {
+      "action": "labels",
+      "title": "Change the labels",
+      "description": "Puts labels on a pull request or an issue, and takes others off. Only labels that the repository has (choices).",
+      "fields": {
+        "number": "The number of the pull request or issue",
+        "add": "Labels to put on, with commas between them, one that has a comma itself in double quotes; empty for none",
+        "remove": "Labels to take off, likewise; empty for none"
+      }
+    },
+    "edit_assignees": {
+      "action": "assignees",
+      "title": "Change who has it",
+      "description": "Gives a pull request or an issue to people, and takes it from others.",
+      "fields": {
+        "number": "The number of the pull request or issue",
+        "add": "Who gets it, with commas between them; @me is the person; empty for nobody",
+        "remove": "Who no longer has it, with commas between them; empty for nobody"
+      }
+    },
+    "set_milestone": {
+      "action": "milestone-set",
+      "title": "Set the milestone",
+      "description": "Puts a pull request or an issue into a milestone.",
+      "fields": { "number": "The number of the pull request or issue", "milestone": "An open milestone, by its title" }
+    },
+    "create_milestone": {
+      "action": "milestone-new",
+      "title": "Make a milestone",
+      "description": "Makes a milestone, which gathers issues and pull requests to be done by a day.",
+      "fields": {
+        "host": "The host overview gives, such as github.com",
+        "repo": "The repository, owner/name",
+        "milestone": "JSON: {\"title\": \"1.5\", \"description\": \"What is in it\", \"due_on\": \"2027-01-31T12:00:00Z\"}; title is needed, the others not"
+      }
+    },
+    "ask_reviewers": {
+      "action": "pr-reviewers",
+      "title": "Ask for a review",
+      "description": "Asks people or teams to review a pull request, or no longer asks them.",
+      "fields": {
+        "host": "The host overview gives, such as github.com",
+        "repo": "The repository, owner/name",
+        "number": "The number of the pull request",
+        "method": "POST to ask them, DELETE to no longer ask them",
+        "people": "JSON: {\"reviewers\": [\"okan\"], \"team_reviewers\": [\"design\"]}: people by their login, teams by the last part of their name. reviewers is always there, empty where only teams are meant"
+      }
+    },
+    "mark_ready": {
+      "action": "pr-ready",
+      "title": "Mark a pull request ready",
+      "description": "Marks a draft pull request ready for review.",
+      "fields": { "number": "The number of the pull request" }
+    },
+    "merge": {
+      "action": "pr-merge",
+      "title": "Merge a pull request",
+      "description": "Merges a pull request. Read it first: say so when a check failed, a review is missing or a conversation is open, and do it only when the person asked for it.",
+      "fields": {
+        "number": "The number of the pull request",
+        "how": "squash, merge or rebase: one of the ways that read names",
+        "sha": "Its last commit, all 40 characters, as read gives it: it is not merged when something new was pushed meanwhile"
+      }
+    },
+    "close_pull_request": {
+      "action": "pr-close",
+      "title": "Close a pull request",
+      "description": "Closes a pull request without merging it.",
+      "fields": { "number": "The number of the pull request", "comment": "Why, for the people who read it; empty for no words" }
+    },
+    "close_issue": {
+      "action": "issue-close",
+      "title": "Close an issue",
+      "description": "Closes an issue as done or as not planned.",
+      "fields": { "number": "The number of the issue", "reason": "completed, or not planned", "comment": "Why, for the people who read it; empty for no words" }
+    },
+    "reopen": {
+      "action": "reopen",
+      "title": "Reopen a pull request or an issue",
+      "description": "Opens a closed pull request or issue again.",
+      "fields": { "noun": "pr for a pull request, issue for an issue", "number": "Its number" }
     }
+  },
+  "agents": {
+    "maintainer": {
+      "title": "Maintainer",
+      "about": "Reads pull requests and issues with you, reviews changes and writes the answers",
+      "file": "agents/maintainer.md",
+      "skills": ["skills/review", "skills/issues", "skills/pull-request"]
+    }
+  },
+  "chats": [
+    {
+      "id": "maintainer",
+      "title": "Maintainer",
+      "icon": "bot",
+      "agent": "maintainer",
+      "hello": "Ask about what you have open, or let it review the changes, write an answer or an issue. What it writes waits in the page for you to read and send.",
+      "starters": ["What waits for me here, and what should I do first?", "Review the open pull request with me", "Why does the check fail, and what would mend it?", "Write an answer to the last comment", "Write an issue about something I found", "Which open issues say the same, and which are done already?"]
+    }
+  ],
+  "pieces": [
+    { "id": "pull", "slot": "runs.row", "kind": "mark", "title": "Its pull request", "icon": "git-pull-request", "open": "github" },
+    {
+      "id": "run-entry",
+      "slot": "runs.row",
+      "kind": "menu",
+      "title": "Open its pull request",
+      "icon": "git-pull-request",
+      "open": "github",
+      "state": true
+    },
+    {
+      "id": "run",
+      "slot": "run.header",
+      "kind": "key",
+      "title": "Open its pull request",
+      "icon": "git-pull-request",
+      "open": "github",
+      "state": true
+    },
+    {
+      "id": "run-section",
+      "slot": "run.sections",
+      "kind": "section",
+      "title": "Pull request",
+      "icon": "git-pull-request",
+      "page": "pieces.html",
+      "state": true
+    },
+    { "id": "file", "slot": "finding.row", "kind": "key", "title": "File as an issue", "icon": "circle-dot", "open": "github", "state": true },
+    { "id": "issue", "slot": "finding.row", "kind": "mark", "title": "Its issue", "icon": "circle-dot", "open": "github" },
+    { "id": "attach", "slot": "composer", "kind": "provider", "title": "From an issue", "icon": "circle-dot", "open": "pick" }
   ]
 }

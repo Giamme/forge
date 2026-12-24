@@ -18,7 +18,9 @@ is that plan's directory. See the [plan flags](../docs/commands.md#scriptsforge-
 `plan` writes `<prev>`'s absolute path to `after` and the starting commit to
 `integration.base`, and creates `forge/<run>-integration` at `<prev>`'s
 `accepted.integration`. A branch that already points at that commit is kept. The approval
-table prints `after: <run> (<base>)`, with the first 12 characters of that commit. A later `plan` of the same directory without `--after` keeps the
+table prints `after: <run> (<base>)`, with the first 12 characters of that commit. `auto <dir> --after <prev>` (and
+so `forge run plan --after`) lets its planner read that commit, not your checkout: it is checked out in
+`<dir>/planner.tree` while the planner works. What the list below refuses is refused before the planner is called. A later `plan` of the same directory without `--after` keeps the
 files and the branch. A chained plan skips the warning about uncommitted changes in the
 repository: its worktrees start from the previous plan's accepted tip.
 
@@ -217,7 +219,7 @@ The user's own branch and working tree are untouched for the whole run.
 | a group left `INFRA`, `TIMEOUT` or `INTERRUPTED` | the review did not finish. The next `run` reviews it again. `forge group retry` rearms it to `INTERRUPTED`. No member attempt was spent |
 | a group left `UNKNOWN` | no verdict. The next `run` reviews it again while `--retry-failed` budget remains; otherwise it stays. `forge group retry` rearms it. No member attempt was spent |
 | a group left `ERROR` | the dispatch failed, or the review ended while still `REVIEWING`. The next `run` leaves it. `forge group retry` rearms it to `INTERRUPTED`. No member attempt was spent |
-| task status `INTERRUPTED`, `run` exits `130` | the run was signalled or stopped with `forge control stop --now`; verification was skipped. The summary prints `forge-parallel.sh retry <plan> <id>` for each one; a plain `run` does not dispatch them |
+| task status `INTERRUPTED`, `run` exits `130` | the run was signalled or stopped with `forge control stop --now`; verification was skipped, or stopped (`verification.status` is `INTERRUPTED`: `forge-parallel.sh verify <plan>` runs it again). The summary prints `forge-parallel.sh retry <plan> <id>` for each one; a plain `run` does not dispatch them |
 | a run that sits idle with tasks `PENDING` | `forge control drain` is in effect (`forge control show` says `drained`; `forge control resume` continues), every scope a task needs is paused on infrastructure (`infra.paused`), or `max-parallel` is lower than you think |
 | a `FAIL` task merged anyway | the threshold (`P2` by default) tolerated its findings, or a person ran `accept`; see `known_issues.md` and `qa.gate` |
 | a task `FAIL`ed although its reviewer said `PASS` | forge's gate: a CONFIRMED finding at or above the threshold was listed (`qa.gate` decision `fail`); the retry starts with a note saying so |
@@ -254,7 +256,9 @@ the integration checkout. Forge records `verification.command`, `.log`, `.exit`,
 and `.status` in the plan directory. Failed checks or source changes fail the run. With no
 command, the result is explicitly UNVERIFIED. A `retry` that leaves tasks still to run
 (PENDING or BLOCKED) skips its verification and says so: the `run` that dispatches them verifies
-the integration branch at its end, and `integrate` verifies its candidate.
+the integration branch at its end, and `integrate` verifies its candidate. Neither verifies a
+branch that is still where it started, with tasks left and none merged: the result would be that of
+the code before the run.
 
 A failed command whose source fingerprint is unchanged is rerun (`--verify-retries N`, default
 `1`, `0` = strict single run). When the repository has `.forge/verify-subset` (a test command

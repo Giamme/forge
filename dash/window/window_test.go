@@ -13,6 +13,7 @@ func TestReadLinkTakesTheLaunchersLink(t *testing.T) {
 	for _, raw := range []string{
 		"http://127.0.0.1:8766/?token=abc_DEF-123\n",
 		"http://127.0.0.1:41234/?token=abc#/runs/forge-x-1\r\n",
+		"http://127.0.0.1:8766/?token=abc&extensions=off#/extensions/manage\n",
 		"http://127.0.0.1:8766/?token=abc", // no newline: the pipe closed after it
 	} {
 		link, err := readLink(strings.NewReader(raw))
@@ -66,7 +67,7 @@ func TestSizeKeepsWhatTheWindowClosedWith(t *testing.T) {
 	if got := loadSize(dir); got != (windowSize{Width: defaultWidth, Height: defaultHeight}) {
 		t.Fatalf("first size: %+v", got)
 	}
-	want := windowSize{Width: 1280, Height: 800, Maximised: true}
+	want := windowSize{Width: 1280, Height: 800, Maximised: true, Ground: ground{Colour: "#ebeeeb", System: true}}
 	if err := want.save(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -88,13 +89,16 @@ func TestSizeKeepsWhatTheWindowClosedWith(t *testing.T) {
 
 func TestSizeOutOfReachGivesWayToTheFirstSize(t *testing.T) {
 	dir := t.TempDir()
-	for _, data := range []string{`{"width": 10, "height": 20}`, `{"width": 99999, "height": 900}`, `not json`, `[]`} {
+	for _, data := range []string{`{"width": 10, "height": 20}`, `{"width": 99999, "height": 900}`, `{"ground": {"colour": "red"}}`, `not json`, `[]`} {
 		if err := os.WriteFile(filepath.Join(dir, sizeFile), []byte(data), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		got := loadSize(dir)
 		if got.Width < minWidth || got.Width > maxSide || got.Height < minHeight || got.Height > maxSide {
 			t.Errorf("%s: %+v", data, got)
+		}
+		if got.Ground != (ground{}) {
+			t.Errorf("%s: a ground that is no colour: %+v", data, got.Ground)
 		}
 	}
 }
@@ -123,6 +127,27 @@ func TestStateScriptTellsThePage(t *testing.T) {
 	}
 }
 
+// A window that another one covers says so to the page once, and again when it is back.
+func TestThePageHearsThatAnotherWindowIsInFront(t *testing.T) {
+	w := tryDesktop("linux")
+	w.track()
+	w.done()
+	for _, behind := range []bool{true, false} {
+		w.setBehind(behind)
+		want := ""
+		if behind {
+			want = `,"behind":true`
+		}
+		if got := w.done(); got != `window.__forgeWindowState && window.__forgeWindowState({"maximised":false,"fullscreen":false`+want+`});` {
+			t.Errorf("behind %v: told %q", behind, got)
+		}
+		w.setBehind(behind)
+		if got := w.done(); got != "" {
+			t.Errorf("behind %v: told twice: %q", behind, got)
+		}
+	}
+}
+
 func TestSmokeScriptsUseThePagesButtons(t *testing.T) {
 	if !strings.Contains(pageCheckScript("windows"), `[data-window-control="close"]`) {
 		t.Error("the page check on Windows does not look for the page's buttons")
@@ -143,6 +168,7 @@ func TestUsage(t *testing.T) {
 	}
 	stderr.Reset()
 	dir := t.TempDir()
+	t.Setenv(bundledVariable, "1") // on a Mac this program would go on from a bundle, and it is the tests
 	if code := run([]string{"--state", dir}, strings.NewReader("http://example.com/\n"), &stderr); code != exitUsage {
 		t.Errorf("another site's link: exit %d", code)
 	}

@@ -1,8 +1,9 @@
-// The Settings sidebar (Z16): the app's sections and forge's tabs, and a filter that finds a setting by
-// its name across all of them, naming the setting it found beside its section.
-import { act, render, screen, within } from '@testing-library/react'
+// The Settings sidebar (Z16): the app's sections and forge's tabs, and a filter that finds a setting by its name, or by
+// another word for it, across all of them, and leads to it.
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { sectionRead, settingShown, wantedSetting } from '@/lib/settings'
 import { FakeWebSocket, fakeSocket, Providers, stubFetch } from '@/test/fakes'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { WorkbenchProvider } from './context'
@@ -39,7 +40,6 @@ describe('the Settings sidebar', () => {
       'Appearance',
       'Themes',
       'Permissions',
-      'Harness updates',
       'Terminals',
       'Notifications',
       'Pages',
@@ -52,16 +52,40 @@ describe('the Settings sidebar', () => {
     expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Appearance')
   })
 
-  it('finds a setting by its name, says which, and goes to its section', async () => {
+  it('finds a setting by its name or another word for it, says where it is, and leads to it', async () => {
     const side = sidebar('#/settings')
-    await userEvent.type(within(side).getByRole('searchbox', { name: 'Filter settings' }), 'interface')
-    expect(rows(side)).toEqual(['Appearance'])
-    expect(within(side).getByRole('link', { name: /Appearance/ })).toHaveTextContent('Interface size')
-    await userEvent.clear(within(side).getByRole('searchbox', { name: 'Filter settings' }))
-    await userEvent.type(within(side).getByRole('searchbox', { name: 'Filter settings' }), 'worktrees')
-    expect(rows(side)).toEqual(['Storage'])
-    await userEvent.click(within(side).getByRole('link', { name: /Storage/ }))
-    expect(window.location.hash).toBe('#/settings/storage')
+    const filter = within(side).getByRole('searchbox', { name: 'Filter settings' })
+    await userEvent.type(filter, 'size')
+    expect(rows(side)).toEqual(['Interface size\nAppearance', 'Text size\nTerminals', ...['What takes the space', 'By project', 'Largest runs', 'Models of extensions'].map((name) => `${name}\nStorage`)])
+    await userEvent.clear(filter)
+    await userEvent.type(filter, 'accent')
+    expect(rows(side)).toEqual(['Customise a theme\nThemes'])
+    await userEvent.clear(filter)
+    await userEvent.type(filter, 'scrollback')
+    await userEvent.click(within(side).getByRole('link', { name: /Lines kept/ }))
+    expect(window.location.hash).toBe('#/settings/terminals?setting=lines-kept')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Lines kept')
+    await waitFor(() => expect(wantedSetting()).toBe('lines-kept'))
+    settingShown()
+  })
+
+  it('finds a section and the settings of another in one go, and forge’s settings by their keys', async () => {
+    const side = sidebar('#/settings')
+    const filter = within(side).getByRole('searchbox', { name: 'Filter settings' })
+    await userEvent.type(filter, 'terminals')
+    expect(rows(side)).toEqual(['Terminals', 'Read terminals to a screen reader\nTerminals'])
+    await userEvent.clear(filter)
+    await userEvent.type(filter, 'brief.model')
+    expect(rows(side)).toEqual(['Model of the brief\nforge configuration'])
+    await userEvent.click(within(side).getByRole('link'))
+    expect(window.location.hash).toBe('#/settings/forge?setting=model-of-the-brief')
+    settingShown()
+  })
+
+  it('comes back to the page, not to the setting one was led to', async () => {
+    sidebar('#/settings/terminals?setting=shell')
+    await waitFor(() => expect(mounted!.prefs.get('nav.last')).toMatchObject({ address: '#/settings/terminals' }))
+    settingShown()
   })
 
   it('marks the tab in front when the address names none', () => {
@@ -69,6 +93,29 @@ describe('the Settings sidebar', () => {
     expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Storage')
     act(() => mounted!.store.go('#/settings'))
     expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Storage')
+  })
+
+  it('marks the section one reads as the app’s page scrolls, and the tab in front of the others', () => {
+    const side = sidebar('#/settings/themes')
+    const marked = () => within(side).getByRole('link', { current: 'page' })
+    expect(marked()).toHaveTextContent('Themes')
+    act(() => sectionRead('keyboard'))
+    expect(marked()).toHaveTextContent('Keyboard')
+    act(() => mounted!.store.go('#/settings/forge'))
+    expect(marked()).toHaveTextContent('forge configuration')
+    act(() => sectionRead(null))
+  })
+
+  it('marks the section of a setting one was led to once the filter is empty', async () => {
+    const side = sidebar('#/settings/terminals?setting=shell')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Terminals')
+    const filter = within(side).getByRole('searchbox', { name: 'Filter settings' })
+    await userEvent.type(filter, 'term')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent(/^Terminals$/)
+    await userEvent.clear(filter)
+    await userEvent.type(filter, 'shell')
+    expect(within(side).getByRole('link', { current: 'page' })).toHaveTextContent('Shell')
+    settingShown()
   })
 
   it('says so when no setting has the words', async () => {

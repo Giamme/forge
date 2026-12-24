@@ -5,19 +5,23 @@
 // looks at the machine again. Every key that changes something asks first, with the exact lines.
 import { useCallback, useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
+import { Say } from '@/components/say'
 import { Tip } from '@/components/tooltip-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAsk } from '@/lib/ask'
 import {
   checkHarnesses,
+  isHarnessId,
   newestOf,
   scanHarnesses,
   skillNeedsLink,
   useHarnesses,
   useHarnessUsage,
+  useScanAgain,
   useSkipped,
   type Found,
   type Report,
@@ -27,9 +31,11 @@ import { useNarrow } from '@/lib/size'
 import { useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useCommands } from '@/workbench/context'
+import { useAddressPick } from '@/workbench/library-picks'
 import type { PanelProps } from '@/workbench/panels'
-import { checkedText, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
+import { checkedText, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
 import { HarnessLamp } from './harness-parts'
+import { OpenSession } from './open-session'
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -40,6 +46,7 @@ type Next = { label: string; act: () => void; primary?: boolean } | null
 
 export default function HarnessesPanel(_props: PanelProps) {
   const report = useHarnesses()
+  useScanAgain(report, 60_000)
   const box = useRef<HTMLDivElement>(null)
   const [narrow, measure] = useNarrow(520)
   const usage = useHarnessUsage(box)
@@ -60,7 +67,7 @@ export default function HarnessesPanel(_props: PanelProps) {
       {report ? (
         <Body report={report} narrow={narrow} usage={usage} />
       ) : (
-        <p className="m-0 px-3 py-3 text-body text-muted-foreground">Looking for the harnesses.</p>
+        <Say aria-busy="true">Looking for the harnesses.</Say>
       )}
     </div>
   )
@@ -68,11 +75,13 @@ export default function HarnessesPanel(_props: PanelProps) {
 
 function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usage: { uses?: Use[]; detail?: string } }) {
   const [picked, pick] = usePicked(report)
+  useAddressPick('harness', (id) => isHarnessId(id) && pick(id))
   const skipped = useSkipped()
   const ask = useAsk()
   const commands = useCommands()
   const now = useNow(30_000)
   const [error, setError] = useState<string | null>(null)
+  const [installOf] = useInstall(report)
 
   const usesOf = (id: string): Use[] => (usage.uses ?? []).filter((use) => use.harness === id)
   const installed = report.harnesses.filter((f) => f.state !== 'missing')
@@ -81,12 +90,21 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
     commands.openPanel('harness')
   }
   const next = (f: Found): Next => {
-    if (f.state === 'missing') return { label: 'Install', act: () => show(f.id) }
+    if (f.state === 'missing') {
+      const action = installOf(f.id)
+      return {
+        label: 'Install',
+        act: () => {
+          show(f.id)
+          if (action && !action.manual) ask(installAsk(f.id, action))
+        },
+      }
+    }
     const newest = newestOf(report, f.id, skipped[f.id])
     const update = report.update[f.id]
     if (newest?.state === 'ready') {
       // A key on a row also picks it: This harness follows what is being changed, during and after.
-      if (update?.lines?.length && !update.manual && !report.read_only)
+      if (update?.lines?.length && !update.manual)
         return {
           label: 'Update',
           act: () => {
@@ -97,7 +115,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
         }
       return { label: 'Update', act: () => show(f.id) }
     }
-    if (skillNeedsLink(f.skill) && report.link && !report.read_only)
+    if (skillNeedsLink(f.skill) && report.link)
       return {
         label: 'Link forge',
         act: () => {
@@ -112,7 +130,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 
   const toolbar = (
     <div className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-rule px-2.5 py-1">
-      <span className="min-w-0 flex-1 truncate mono-meta text-muted-foreground" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-2" title={report.last_check ? new Date(report.last_check).toLocaleString() : undefined}>
         {checkedText(report, now)}
       </span>
       <Tip label="Ask each installed harness's channel for its newest version now">
@@ -131,14 +149,11 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
   return (
     <>
       {toolbar}
-      {error && (
-        <p role="alert" className="m-0 border-b border-rule px-3 py-1.5 text-body text-alert-ink">
-          {error}
-        </p>
-      )}
+      <Problem text={error} className="border-b border-rule px-3 py-1.5" />
       <div className="min-h-0 flex-1 overflow-auto">
         {installed.length === 0 && !report.scanning ? (
-          <Empty>
+          <Empty className="min-h-full">
+            <EmptyIcon name="term" />
             <EmptyTitle>No harness on this machine</EmptyTitle>
             <EmptyDescription>
               forge works with six agent CLIs, and none was found on PATH or in the usual folders. The Marketplace says what each offers, and installs one.
@@ -176,7 +191,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     key={f.id}
                     aria-selected={selected}
                     data-harness={f.id}
-                    className={cn('cursor-pointer', selected && '[&>th]:shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+                    className="cursor-pointer"
                     onClick={() => pick(f.id)}
                   >
                     <TableHead scope="row" className="pl-3.5">
@@ -198,7 +213,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                     <TableCell>
                       <Version found={f} report={report} skipped={skipped[f.id]} />
                     </TableCell>
-                    <TableCell className="font-mono text-[14px] text-ink">{f.models?.length ?? 0}</TableCell>
+                    <TableCell className="tabular-nums text-ink">{f.models?.length ?? 0}</TableCell>
                     <TableCell>
                       {f.state === 'missing' ? null : uses.length ? (
                         <span className="text-ink-strong" title={uses.map((use) => use.title).join('\n')}>
@@ -209,7 +224,7 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      {key && (
+                      {key ? (
                         <Button
                           size="sm"
                           variant={key.primary ? 'default' : 'outline'}
@@ -221,6 +236,10 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
                         >
                           {key.label}
                         </Button>
+                      ) : (
+                        <OpenSession harness={f.id} size="sm" variant="outline" disabled={report.read_only} aria-label={`Open ${f.id}`} onPick={() => pick(f.id)}>
+                          Open
+                        </OpenSession>
                       )}
                     </TableCell>
                   </TableRow>
@@ -236,10 +255,10 @@ function Body({ report, narrow, usage }: { report: Report; narrow: boolean; usag
 }
 
 function Version({ found, report, skipped }: { found: Found; report: Report; skipped?: string }) {
-  if (found.state === 'missing') return <span className="text-muted-foreground">not installed</span>
+  if (found.state === 'missing') return <span className="text-muted-foreground">Not installed</span>
   const newest = newestOf(report, found.id, skipped)
   return (
-    <span className="flex flex-wrap items-center gap-1.5 font-mono text-[12px] text-ink">
+    <span className="flex flex-wrap items-center gap-1.5 text-[13px] text-ink">
       {found.version ? <span>{found.version}</span> : <span className="text-muted-foreground" title={found.broken}>no version</span>}
       {newest?.state === 'ready' && newest.version && <Badge variant="warn">{newest.version} ready</Badge>}
       {found.state === 'off-path' && <span className="text-muted-foreground">not on PATH</span>}
@@ -266,7 +285,7 @@ function ShortRow({
   return (
     <li
       data-harness={found.id}
-      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'bg-module-2 shadow-[inset_0_0_0_1px_var(--fd-rule-2)]')}
+      className={cn('flex min-h-9 items-center gap-2 border-b border-rule px-3', picked && 'tile-on')}
     >
       <HarnessLamp found={found} />
       <button
@@ -292,7 +311,7 @@ function Footer({ report, usageDetail, onMarket }: { report: Report; usageDetail
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-rule px-3 py-2 mono-meta text-muted-foreground">
       <span title={looked.length ? looked.join('\n') : undefined}>
-        looked in PATH{looked.length ? ` and ${looked.length} known ${looked.length === 1 ? 'folder' : 'folders'}` : ''}
+        Looked in PATH{looked.length ? ` and ${looked.length} known ${looked.length === 1 ? 'folder' : 'folders'}` : ''}
       </span>
       {report.doctor && <span className="text-warn-ink">{report.doctor}</span>}
       {usageDetail && <span className="text-warn-ink">{usageDetail}</span>}

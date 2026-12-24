@@ -2,8 +2,11 @@
 // /api/skills: `forge skills list --json --as-saved`), and what the marketplace offers (GET
 // /api/skills/market: the Giamme/forge-skills index). Worded and matched by forge-ui's own skillsview.js
 // helpers. An install runs only after its dry run was shown (internal/command/library.go).
+import { useCallback } from 'react'
+import type { Ask } from './ask'
 import { useForgeUI } from './forge-ui'
-import { useRead } from './live'
+import { useFresh } from './fresh'
+import { useKept } from './kept'
 import { usePref } from './prefs'
 import { arr, bool, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
 
@@ -20,6 +23,7 @@ export const Skill = obj('skill', {
   installs: optional(arr(unknown)),
   source: optional(nullable(unknown)),
   problem: optional(nullable(str)),
+  yaml_problems: optional(arr(unknown)),
 })
 export type Skill = Infer<typeof Skill>
 
@@ -110,21 +114,76 @@ export function useSkillsView(): { view: SkillsView | null; failure: string | nu
   return { view: module, failure }
 }
 
-export function useCatalogue(version: unknown) {
-  return useRead('/api/skills', Catalogue, version)
+// useCatalogue is the skills forge finds on this machine, and with a project those in its repository too. forge looks at
+// their folders again each time it is asked.
+export function useCatalogue(version: unknown, project = '') {
+  return useFresh(project ? `/api/skills?project=${encodeURIComponent(project)}` : '/api/skills', Catalogue, version)
+}
+
+const inRepo = (install: unknown) => {
+  const kinds = (install as { kinds?: unknown } | null)?.kinds
+  return Array.isArray(kinds) && kinds.length > 0 && kinds.every((kind) => kind === 'project')
+}
+
+// withoutRepo leaves out the skills that only a repository has: an agent of yours works in every repository.
+export function withoutRepo(catalogue: Catalogue): Catalogue {
+  return { ...catalogue, skills: catalogue.skills.filter(({ installs }) => !installs?.length || !installs.every(inRepo)) }
 }
 
 export function useMarket(version: unknown) {
-  return useRead('/api/skills/market', Market, version)
+  return useFresh('/api/skills/market', Market, version)
 }
 
 function isName(value: unknown): value is string {
   return typeof value === 'string'
 }
 
-// The marketplace skill picked to install, which the Install panel shows.
+// The marketplace skill picked to install, which the Skill pane shows beside the marketplace.
 export function usePickedSkill() {
   return usePref('skills.picked', '', isName)
+}
+
+// What the Skill pane has ticked for a marketplace skill: the harnesses it is installed for, null for those
+// defaultHarnesses names, and whether folders installed by hand are replaced.
+export interface InstallChoice {
+  harnesses: string[] | null
+  force: boolean
+}
+
+const UNTOUCHED: InstallChoice = { harnesses: null, force: false }
+
+// useInstallChoice is that choice, for the pane and for the key on the skill's card: both ask for the same install.
+// It is of one skill at a time, the last one changed.
+export function useInstallChoice(): [(name: string) => InstallChoice, (name: string, next: Partial<InstallChoice>) => void] {
+  const [kept, keep] = useKept<{ name: string; choice: InstallChoice } | null>('skills:install', null)
+  const of = (name: string) => (kept?.name === name ? kept.choice : UNTOUCHED)
+  return [of, (name, next) => keep({ name, choice: { ...of(name), ...next } })]
+}
+
+// The installed skill picked (its key in skill-groups.ts), which the Skill pane shows beside the installed
+// ones; null before any pick.
+export function useInstalledPick() {
+  return useKept<string | null>('skills:installed', null)
+}
+
+// The version of the catalogue on screen, and how to say that it changed: the list and the pane beside it read
+// it again together.
+export function useSkillsVersion(): [number, () => void] {
+  const [version, setVersion] = useKept('skills:version', 0)
+  const changed = useCallback(() => setVersion((n) => n + 1), [setVersion])
+  return [version, changed]
+}
+
+// rescan asks to read every skills folder again.
+export function rescan(onDone: () => void): Ask {
+  return {
+    title: 'Rescan every skills folder?',
+    text: 'forge reads the folders each harness loads skills from again, and saves what it finds as the catalogue.',
+    action: 'Rescan',
+    request: { kind: 'skills.scan' },
+    closeOnDone: true,
+    onDone,
+  }
 }
 
 // The harnesses an install offers ticked first: those the entry is for that are on PATH here, as

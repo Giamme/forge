@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -61,6 +62,9 @@ class FrontDoorCase(auto.AutoCase):
         self.assertEqual(shown['state'], 'waiting', shown)
         return Path(shown['plan_dir']), shown
 
+    def head(self, ref='HEAD'):
+        return self.git('rev-parse', '--verify', ref).decode().strip()
+
     def ended(self, plan):
         return self.until(plan, lambda s: s['state'] == 'started' and s['run'] and s['run']['exit'] is not None,
                           'the run did not end')
@@ -78,7 +82,7 @@ class PlanTests(FrontDoorCase):
         self.assertTrue(shown['run_id'])
         self.assertEqual([(t['id'], t['deps'], t['files'], t['dwarf'], t['qa'], t['wave']) for t in shown['tasks']],
                          [('a', [], ['a.txt'], 'sol', 'opus', 1), ('b', [], ['b.txt'], 'sol', 'opus', 1)])
-        self.assertEqual(shown['waves'], 1)
+        self.assertEqual((shown['waves'], shown['groups']), (1, []))
         self.assertEqual(shown['start']['argv'], ['forge', 'run', 'start', str(plan)])
         self.assertEqual(shown['run_command']['argv'], [str(PARALLEL), 'run', str(plan), '--max-parallel', '2'])
         # The planner was the only model called, and the request is kept verbatim.
@@ -88,6 +92,85 @@ class PlanTests(FrontDoorCase):
         self.assertIn('auto: dispatching the planner', (plan / 'plan.log').read_text())
         # The plan is registered, as every plan is, so forge-ui lists it.
         self.assertIn(str(real), forge_registry.runs_registry(self.repo).read_text())
+
+    def test_show_names_the_groups_of_a_plan(self):
+        plan, shown = self.planned(task('a'), task('b'), args=('--groups', 'waves'))
+        self.assertEqual(shown['groups'], [dict(id='w1', title='Wave 1', goal=None, members=['a', 'b'], review='task')])
+        # A table forge cannot read is start's to refuse: show says what it can.
+        (plan / 'groups.tsv').write_text('not a group\n')
+        shown = self.state(self.front('show', plan))
+        self.assertEqual((shown['state'], len(shown['tasks']), shown['groups']), ('waiting', 2, []))
+
+    def test_a_plan_goes_on_from_the_work_of_a_run_that_is_not_taken_in(self):
+        first, _ = self.planned(task('a'))
+        self.assertEqual(self.front('start', first).returncode, 0)
+        self.ended(first)
+        self.env['SEES'] = str(self.root / 'sees')
+        before = self.git('worktree', 'list')
+        # The path counts from where the person is, not from where forge works.
+        plan, shown = self.planned(task('b'), args=('--after', os.path.relpath(first, self.repo)))
+        self.assertEqual(shown['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=None))
+        self.assertEqual((plan / 'after').read_text().strip(), str(first.resolve()))
+        # Its planner read that work, which the person's own checkout does not have, and nothing of that is left.
+        self.assertEqual((self.root / 'sees').read_text().split(), ['qa', 'a.txt', 'base.txt'])
+        self.assertFalse((self.repo / 'a.txt').exists())
+        self.assertEqual((self.git('worktree', 'list'), (plan / 'planner.tree').exists()), (before, False))
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        self.ended(plan)
+        result = self.front('integrate', plan, '--approved')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.until(plan, lambda s: s['after'].get('integrate', {}).get('exit') == 0, 'the chain was not taken in')
+        self.assertTrue((self.repo / 'a.txt').exists() and (self.repo / 'b.txt').exists())
+
+    def test_a_run_with_work_left_is_not_gone_on_from_and_no_planner_is_called(self):
+        first, _ = self.planned(task('a'))
+        called = len(self.calls())
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--after', first, *PLAN_FLAGS)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        shown = self.state(result)
+        self.assertEqual((shown['state'], shown['failure']['text']), ('failed', 'forge could not start the planning.'))
+        self.assertIn('not finished: not merged yet: a (PENDING)', shown['failure']['words'])
+        self.assertEqual(shown['follows']['plan_dir'], str(first.resolve()))
+        self.assertEqual(len(self.calls()), called)
+
+    def test_next_plans_the_stage_that_follows(self):
+        first, _ = self.planned(task('a'))
+        result = self.front('next', first)
+        self.assertEqual(result.returncode, 3)
+        self.assertIn('has no later stage', self.state(result)['error'])
+        stages = [dict(title='The second stage', goal='Add b on top of a.'), dict(title='The third', goal='Add c.')]
+        (first / 'later.json').write_text(json.dumps(dict(later=stages)))
+        self.assertEqual(self.show(first)['later'], stages)
+        made = len(list(first.parent.iterdir()))
+        result = self.front('next', first)
+        self.assertEqual(result.returncode, 3)
+        self.assertIn('1 task(s) have not: a', self.state(result)['error'])
+        self.assertEqual(len(list(first.parent.iterdir())), made)       # refused at once, with no plan left behind
+        self.assertEqual(self.front('start', first).returncode, 0)
+        self.ended(first)
+        self.planner_says('No plan at all.')
+        result = self.front('next', first)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        failed = self.state(result)
+        self.assertEqual((failed['state'], failed['failure']['cause'], failed['goal']), ('failed', 'no_plan', 'The second stage'))
+        self.assertEqual(failed['follows'], dict(plan_dir=str(first.resolve()), goal='Add a limits section to the config.', stage=2))
+        self.planner_says(reply(task('b')))
+        result = self.front('next', first, '--replace', failed['plan_dir'], '--detach', '--', '--timeout', '900')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        shown = self.until(self.state(result)['plan_dir'], lambda s: s['state'] != 'planning', 'the stage was not planned')
+        self.assertEqual((shown['state'], shown['planner'], shown['later']), ('waiting', 'sol', stages[1:]))
+        self.assertEqual(shown['run_command']['argv'][-4:], ['--max-parallel', '2', '--timeout', '900'])     # the first as the stage before it
+        self.assertFalse(Path(failed['plan_dir']).exists())
+        branches = self.git('branch', '--list', 'forge/*').decode()
+        self.assertIn(shown['run_id'], branches)
+        self.assertEqual(self.front('discard', shown['plan_dir']).returncode, 0)
+        self.assertEqual(self.git('branch', '--list', 'forge/*').decode(), branches.replace(f'  forge/{shown["run_id"]}-integration\n', ''))
+
+    def test_a_goal_taken_for_one_task_was_planned_by_nobody(self):
+        plan, shown = self.planned(args=('--plan', 'never'))
+        self.assertEqual([(t['id'], t['files']) for t in shown['tasks']], [('task', ['.'])])
+        self.assertIsNone(shown['planner'])   # --planner named one, and it was not asked
+        self.assertEqual(self.calls(), [])
 
     def test_the_goal_can_come_from_stdin_into_a_plan_dir_of_your_choice(self):
         self.planner_says(reply(task('a'), task('b')))
@@ -125,6 +208,57 @@ class PlanTests(FrontDoorCase):
         shown = self.state(result)
         self.assertEqual((shown['state'], shown['plan']['exit']), ('failed', 4))
         self.assertTrue(any('refused' in line for line in shown['log']), shown['log'])
+        # In a sentence for a person, with the planner's own words; and the whole goal, to plan it again.
+        self.assertEqual({k: shown['failure'].get(k) for k in ('text', 'cause', 'code', 'harness', 'said')},
+                         dict(text='Codex answered without a plan.', cause='no_plan', code=4, harness='codex',
+                              said='There is no plan in this reply.'))
+        self.assertEqual(shown['request'], auto.SMALL_GOAL)
+
+    def test_a_plan_that_did_not_come_says_why(self):
+        def failure(*args, repo=None):
+            result = self.front('plan', '--repo', repo or self.repo, '--goal-file', self.goal(), '--plan', 'always',
+                                '--explore', '0', '--no-memory', '--no-profile', *args)
+            shown = self.state(result)
+            self.assertEqual((shown['state'], result.returncode), ('failed', shown['plan']['exit']), result.stderr)
+            return shown['failure']
+        crew = ('--dwarf', 'sol', '--qa', 'opus')
+        with self.subTest('a mistake in the plan'):
+            self.planner_says(reply(dict(task('a'), id='Not An Id')))
+            why = failure('--planner', 'sol', *crew)
+            self.assertEqual((why['text'], why['cause']), ('forge could not use the plan Codex wrote.', 'refused'))
+            self.assertIn("id 'Not An Id' does not match", why['words'])
+        with self.subTest('no model for its tasks'):
+            self.planner_says(reply(task('a'), task('b')))
+            why = failure('--planner', 'sol', '--qa', 'opus')
+            self.assertEqual((why['text'], why['cause']), ('No model is set for 2 of the tasks Codex planned.', 'unassigned'))
+        with self.subTest('a usage limit'):
+            self.scenario({'change.qa.*': auto.USAGE_LIMIT})
+            why = failure('--planner', 'sol', *crew)
+            self.assertEqual((why['text'], why['cause']), ("Codex's usage limit is reached.", 'usage_limit'))
+            self.assertIn('reset_at', why)
+        with self.subTest('its command failed'):
+            self.scenario({'change.qa.*': {'rc': 1, 'stderr': 'Error: the connection was closed'}})
+            why = failure('--planner', 'opus', *crew)
+            self.assertEqual((why['text'], why['words']), ('Claude stopped with an error.', 'The connection was closed'))
+        # Before any model is called.
+        with self.subTest('a model forge does not know'):
+            why = failure('--planner', 'nosuch:high', *crew)
+            self.assertEqual((why['text'], why['cause']), ('forge cannot use the model nosuch:high.', 'unknown_model'))
+        with self.subTest('no planner'):
+            self.assertEqual(failure(*crew)['cause'], 'no_planner')
+        with self.subTest('not a repository'):
+            plain = self.root / 'plain'
+            plain.mkdir()
+            self.assertEqual(failure('--planner', 'sol', *crew, repo=plain)['text'], 'plain is not a git repository.')
+        with self.subTest('a repository with no commit'):
+            new = self.root / 'new'
+            subprocess.run(['git', 'init', '-q', str(new)], check=True)
+            why = failure('--planner', 'sol', *crew, repo=new)
+            self.assertEqual((why['text'], why['cause']), ('new has no commit yet.', 'no_commit'))
+        with self.subTest('a flag plan does not take'):
+            self.planner_says(reply(task('a')))
+            why = failure('--planner', 'sol', *crew, '--no-such-flag')
+            self.assertEqual((why['text'], why['words']), ('forge could not make a plan of what Codex answered.', "Plan: unknown option '--no-such-flag'"))
 
     def test_bad_command_lines_change_nothing(self):
         for args, why in [(('plan', '--goal-file', self.goal()), 'needs --repo'),
@@ -178,6 +312,20 @@ class StartTests(FrontDoorCase):
         self.assertEqual(self.state(refused)['state'], 'failed')
         self.assertFalse((plan / 'run.start').exists())
 
+    def test_nothing_starts_in_a_repository_that_was_moved(self):
+        plan, _ = self.planned(task('a'))
+        was, self.repo = self.repo, self.repo.rename(self.root / 'moved')
+        refused = self.front('start', plan)
+        self.assertEqual(refused.returncode, 3)
+        self.assertIn(f'its repository {was.resolve()} is not there any more', self.state(refused)['error'])   # macOS's /var is /private/var
+        self.assertFalse((plan / 'run.start').exists())
+        self.assertEqual(self.show(plan)['state'], 'waiting')
+        ran = self.run_script('forge-parallel.sh', 'run', plan)
+        self.assertEqual((ran.returncode, 'is not there any more' in ran.stdout), (3, True), ran.stdout)
+        self.repo = self.repo.rename(was)
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        self.assertEqual(self.ended(plan)['run']['exit'], 0)
+
     def test_a_plan_run_some_other_way_shows_as_started(self):
         plan, _ = self.planned(task('a'), task('b'))
         ran = self.run_script('forge-parallel.sh', 'run', plan)
@@ -185,6 +333,129 @@ class StartTests(FrontDoorCase):
         shown = self.show(plan)
         self.assertEqual((shown['state'], shown['run']), ('started', None))
         self.assertEqual(self.front('start', plan).returncode, 3)
+
+
+class PlainNameTests(FrontDoorCase):
+    def test_a_repository_of_any_name_can_be_planned_and_run(self):
+        # The run's id, branches and worktrees are named after the plan's folder: git takes no space or colon there.
+        self.repo = self.repo.rename(self.root / 'caff\u00e8 & cr\u00e8me (v2)')
+        plan, shown = self.planned(task('a'), task('b'))
+        self.assertTrue(plan.name.startswith('caffe-creme-v2-'), plan.name)
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        end = self.ended(plan)
+        self.assertEqual(end['run']['exit'], 0, Path(end['run']['log']).read_text())
+        self.assertTrue(self.head(f'forge/{shown["run_id"]}-integration'))
+
+    def test_a_plan_folder_git_cannot_name_is_refused_before_the_planner_is_called(self):
+        self.planner_says(reply(task('a')))
+        result = self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--plan-dir', self.root / 'my plan', *PLAN_FLAGS)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertIn('cannot be part of a branch name', result.stderr)
+        self.assertEqual(self.calls(), [])
+
+
+class AfterTests(FrontDoorCase):
+    """verify, review and integrate, on a run that is over."""
+
+    def over(self):
+        plan, _ = self.planned(task('a'), task('b'), run_args=('--max-parallel', '2', '--verify', 'true'))
+        self.assertEqual(self.front('start', plan).returncode, 0)
+        self.assertEqual(self.ended(plan)['run']['exit'], 0)
+        return plan
+
+    def after(self, plan, verb):
+        """What the command came to: its exit code and what it printed."""
+        end = self.until(plan, lambda s: s['after'][verb]['exit'] is not None, f'{verb} did not end')['after'][verb]
+        self.assertFalse(end['alive'])
+        return end['exit'], Path(end['log']).read_text()
+
+    def test_review_reads_the_whole_run_and_integrate_takes_it_in(self):
+        plan = self.over()
+        before = self.head()
+        result = self.front('review', plan, '--qa', 'opus')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(self.state(result)['after']), {'review'})
+        code, log = self.after(plan, 'review')
+        self.assertEqual(code, 0, log)
+        self.assertEqual((plan / 'final-review.verdict').read_text().strip(), 'PASS')
+        self.assertEqual(self.head(), before)
+
+        result = self.front('integrate', plan, '--approved')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 0, log)
+        self.assertTrue((self.repo / 'a.txt').exists() and (self.repo / 'b.txt').exists())
+        [kept] = plan.glob('integrate-*/integrate.result')
+        record = dict(line.split('=', 1) for line in kept.read_text().splitlines())
+        self.assertEqual((record['state'], record['parent'], record['commit']), ('merged', before, self.head()))
+        self.assertEqual(record['branch'], self.git('rev-parse', '--abbrev-ref', 'HEAD').decode().strip())
+        self.assertEqual(record['target'], (plan / 'accepted.integration').read_text().strip())
+        self.assertEqual((plan / 'integrated').read_text(), kept.read_text())
+
+    def test_verify_runs_the_checks_again(self):
+        plan = self.over()
+        (plan / 'verify_cmd').write_text('exit 9')
+        self.assertEqual(self.front('verify', plan).returncode, 0)  # it did its work: that they fail is its answer
+        code, log = self.after(plan, 'verify')
+        self.assertEqual(code, 5, log)
+        self.assertEqual((plan / 'verification.status').read_text().strip(), 'FAIL')
+
+    def test_what_is_refused_at_once_says_why(self):
+        plan = self.over()
+        (self.repo / 'mine.txt').write_text('not committed\n')
+        refused = self.front('integrate', plan, '--approved')
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn('working tree is dirty', refused.stderr)
+        self.assertIn('mine.txt', refused.stderr)
+        self.assertEqual(self.state(refused)['after']['integrate']['exit'], 2)
+
+    def test_a_git_that_holds_the_repository_is_waited_for_and_named(self):
+        plan, before = self.over(), self.head()
+        lock = self.repo / '.git/index.lock'
+        lock.touch()                                            # one that broke off: nobody takes it away
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual((code, self.head()), (6, before), log)
+        [kept] = plan.glob('integrate-*/integrate.result')
+        self.assertIn('state=refused', kept.read_text())
+        self.assertRegex((kept.parent / 'merge.log').read_text().splitlines()[-1], r'when none runs, remove \S.*index\.lock$')
+
+        def frees():                                            # one that is done in a moment
+            while len(list(plan.glob('integrate-*/merging'))) < 2:
+                time.sleep(0.05)
+            time.sleep(0.7)
+            lock.unlink()
+
+        threading.Thread(target=frees, daemon=True).start()
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 0, log)
+        self.assertNotEqual(self.head(), before)
+
+    def test_a_conflict_is_recorded_with_its_files(self):
+        plan = self.over()
+        (self.repo / 'a.txt').write_text('mine\n')
+        self.git('add', 'a.txt')
+        self.git('commit', '-qm', 'mine')
+        self.assertEqual(self.front('integrate', plan, '--approved').returncode, 0)
+        code, log = self.after(plan, 'integrate')
+        self.assertEqual(code, 6, log)
+        [kept] = plan.glob('integrate-*/integrate.result')
+        self.assertIn('state=conflict', kept.read_text())
+        self.assertEqual((kept.parent / 'conflict.files').read_text().split(), ['a.txt'])
+        self.assertFalse((plan / 'integrated').exists())
+
+    def test_a_plan_with_no_run_and_a_missing_approval_are_refused(self):
+        plan, _ = self.planned(task('a'), task('b'))
+        for verb in ('verify', 'review', 'integrate'):
+            with self.subTest(verb):
+                refused = self.front(verb, plan, *(('--approved',) if verb == 'integrate' else ()))
+                self.assertEqual(refused.returncode, 3, refused.stderr)
+                self.assertIn('no run to ' + verb, self.state(refused)['error'])
+        refused = self.front('integrate', plan)
+        self.assertEqual(refused.returncode, 2)
+        self.assertIn('--approved', refused.stderr)
+        self.assertFalse(list(plan.glob('integrate-*')))
 
 
 class DiscardTests(FrontDoorCase):
@@ -215,10 +486,34 @@ class DiscardTests(FrontDoorCase):
         plan, _ = self.planned(task('a'), task('b'))
         self.assertEqual(self.front('start', plan).returncode, 0)
         self.ended(plan)
-        refused = self.front('discard', plan)
-        self.assertEqual(refused.returncode, 3)
-        self.assertIn('forge runs rm', self.state(refused)['error'])
+        plans = set(plan.parent.iterdir())
+        # Neither discard nor a plan that would take its place removes it.
+        for args in (('discard', plan), ('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS, '--replace', plan)):
+            refused = self.front(*args)
+            self.assertEqual(refused.returncode, 3, args)
+            self.assertIn('forge runs rm', self.state(refused)['error'])
         self.assertTrue((plan / 'tasks.tsv').exists())
+        self.assertEqual(set(plan.parent.iterdir()), plans)       # and the one refused left no folder of its own
+
+    def test_discard_stops_a_planner_that_reads_another_runs_work(self):
+        first, _ = self.planned(task('a'))
+        self.assertEqual(self.front('start', first).returncode, 0)
+        self.ended(first)
+        before = self.git('worktree', 'list')
+        self.scenario({'change.qa.*': {'sleep': 30, 'findings': reply(task('b')), 'verdict': 'none'}})
+        plan = Path(self.state(self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), '--after', first, '--detach', *PLAN_FLAGS))['plan_dir'])
+        self.until(plan, lambda s: (plan / 'planner.tree' / 'a.txt').exists(), 'the planner has nothing to read')
+        self.assertEqual(self.front('discard', plan).returncode, 0)
+        self.assertEqual((plan.exists(), self.git('worktree', 'list')), (False, before))
+
+    def test_a_new_plan_takes_the_place_of_one_that_failed(self):
+        self.planner_says('No plan here.')
+        failed = Path(self.state(self.front('plan', '--repo', self.repo, '--goal-file', self.goal(), *PLAN_FLAGS))['plan_dir'])
+        self.assertTrue(failed.is_dir())
+        plan, _ = self.planned(task('a'), task('b'), args=('--replace', failed))
+        self.assertFalse(failed.exists())
+        self.assertTrue((plan / 'tasks.tsv').is_file())
+        self.assertNotIn('--replace', (plan / 'plan.log').read_text())
 
 
 class LauncherTests(FrontDoorCase):

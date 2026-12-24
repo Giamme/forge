@@ -209,6 +209,11 @@ def _note(row):
 
 # ---- the run dirs ------------------------------------------------------------------------------
 
+def _names_a_folder(run_id):
+    """Whether a run's worktrees can be in a folder of this name: a damaged run_id takes only its own run away."""
+    return bool(run_id) and run_id not in ('.', '..') and not any(c in run_id for c in '/\\\0')
+
+
 def _runs(catalog):
     """[{key, path, run_id, repo, root, tasks: {id: status}, live, integration}] for each plan forge-ui lists."""
     out = []
@@ -217,7 +222,7 @@ def _runs(catalog):
     except Exception:
         return out
     for run in listed:
-        if run.get('kind') != 'plan' or not run.get('repo') or not run.get('run_id'):
+        if run.get('kind') != 'plan' or not run.get('repo') or not _names_a_folder(run.get('run_id')):
             continue
         read = reader._Read(run['path'])
         try:
@@ -234,7 +239,7 @@ def _runs(catalog):
         for sub in reader.sub_plans(run['path']):
             below = reader._Read(sub)
             run_id = below.line('run_id')
-            if not run_id:
+            if not _names_a_folder(run_id):
                 continue
             states = {t['id']: t['status'] for t in reader._tasks(below)}
             out.append(dict(key=reader.run_key(sub), path=str(below.path), run_id=run_id, repo=run['repo'],
@@ -599,7 +604,7 @@ def _unknown(rows, path, run_id, by_root):
         return
     run = by_root.get(_real(os.path.dirname(path))) if run_id else None
     name = os.path.basename(path)
-    kind = 'integration' if name == '_integration' else 'candidate' if name.startswith('_candidate-') else \
+    kind = 'integration' if name == '_integration' else 'candidate' if name.startswith(('_candidate-', '_group-')) else \
         'attribute' if name.startswith('_attribute') else 'task' if run_id else None
     rows[real] = dict(path=path, repo=run['root'] if run else None, git_dir=None, run=run['key'] if run else None,
                       run_id=run_id, run_path=run['path'] if run else None, task=name if kind == 'task' else None,

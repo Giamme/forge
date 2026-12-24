@@ -9,13 +9,14 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
 )
 
-// Result is a board's check: problems keep the design board from showing it as drawn; warnings are
+// Result is a board's check: problems keep Design from showing it as it was meant; warnings are
 // things that are likely mistakes.
 type Result struct {
 	Board    *Board               `json:"-"`
@@ -30,7 +31,7 @@ type checker struct {
 	dir      string
 	board    *Board
 	result   *Result
-	frames   map[string]Frame // by file
+	frames   map[string]Frame // the first frame that shows a page, by the page's file
 	resource map[string]bool  // the board's files already looked at, as CSS
 }
 
@@ -43,8 +44,8 @@ func (c *checker) warning(file, field string, line int, problem, fix string) {
 }
 
 // Check reads the board in dir and says what is wrong with it: board.json and comments.json against
-// their schemas, frames and tokens that are there, ids that match, and what each frame loads and
-// links to. The design board shows frames with no network and only the board's own files, so a frame
+// their schemas, pages and tokens that are there, ids that match, and what each page and component
+// loads and links to. Design shows them with no network and only the board's own files, so a page
 // that loads anything else is a problem here rather than a blank spot there.
 func Check(dir string) Result {
 	r := Result{Problems: []extensions.Problem{}, Warnings: []extensions.Problem{}}
@@ -53,6 +54,7 @@ func Check(dir string) Result {
 	if c.board != nil {
 		r.Board = c.board
 		c.checkFrames()
+		c.checkComponents()
 		c.checkComments()
 		c.unlisted()
 	}
@@ -164,6 +166,11 @@ func (c *checker) boardFile(name string) string {
 
 func (c *checker) checkFrames() {
 	b := c.board
+	type size struct {
+		file          string
+		width, height int
+	}
+	sizes := map[size]string{}
 	ids := map[string]int{}
 	for i, f := range b.Frames {
 		if j, seen := ids[f.ID]; seen {
@@ -171,8 +178,15 @@ func (c *checker) checkFrames() {
 			continue
 		}
 		ids[f.ID] = i
-		if other, seen := c.frames[f.File]; seen {
-			c.warning(BoardName, field(i, "file"), 0, fmt.Sprintf("the frame %q shows %s too", other.ID, f.File), "give each frame a file of its own")
+		// A page may stand on the board at several sizes; twice at one is a slip.
+		shown := size{f.File, f.Width, f.Height}
+		if other, twice := sizes[shown]; twice {
+			c.warning(BoardName, field(i, "file"), 0, fmt.Sprintf("the frame %q shows %s at %d x %d too", other, f.File, f.Width, f.Height),
+				"give it another size, or a page of its own")
+			continue
+		}
+		sizes[shown] = f.ID
+		if _, seen := c.frames[f.File]; seen {
 			continue
 		}
 		if why := c.boardFile(f.File); why != "" {
@@ -208,8 +222,85 @@ func (c *checker) checkFrames() {
 	}
 	sort.Strings(files)
 	for _, file := range files {
-		c.checkFrame(c.frames[file])
+		c.checkPage(file)
 	}
+}
+
+// componentsDir holds the board's components, a page each.
+const componentsDir = "components"
+
+var componentName = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+
+// checkComponents looks at the components that no frame shows: their copies stand in the frames.
+func (c *checker) checkComponents() {
+	list, err := os.ReadDir(filepath.Join(c.dir, componentsDir))
+	if err != nil {
+		return
+	}
+	for _, entry := range list {
+		file := componentsDir + "/" + entry.Name()
+		if _, shown := c.frames[file]; shown || entry.IsDir() || strings.HasPrefix(entry.Name(), ".") || path.Ext(file) != ".html" {
+			continue
+		}
+		if why := c.boardFile(file); why != "" {
+			c.problem(file, "", 0, "the component "+why, "write its page there, or delete it")
+			continue
+		}
+		c.checkPage(file)
+	}
+}
+
+// checkCopy checks an element that says it is a copy of a component (data-component).
+func (c *checker) checkCopy(file, name string, line int) {
+	if !componentName.MatchString(name) || c.boardFile(componentsDir+"/"+name+".html") != "" {
+		c.warning(file, "", line, fmt.Sprintf("it has a copy of the component %q, which is not in %s", clip(name), componentsDir),
+			"write the component's page there, or take the copy's data-component away")
+	}
+}
+
+// componentsSheet dresses the components, and their copies on every page that links it.
+const componentsSheet = "components.css"
+
+var (
+	// What a copy most likely says of a variant of its component: a quiet button, a small one.
+	copyVariant = regexp.MustCompile(`^data-(?:kind|variant|size|tone|look)$`)
+	// An attribute that a selector asks for, with how and which value it says.
+	cssAsked = regexp.MustCompile(`\[\s*([\w-]+)\s*(?:([~|^$*]?=)\s*(?:"([^"]*)"|'([^']*)'|([^\]\s]+))\s*[is]?\s*)?\]`)
+)
+
+// checkVariant checks what a copy says of a variant of its component: a rule of components.css answers it, or one that
+// the page has itself, or it says what the component does. own is what the page has in its <style>.
+func (c *checker) checkVariant(file, name, attr, value, own string, line int) {
+	if !copyVariant.MatchString(attr) || !componentName.MatchString(name) || c.boardFile(componentsDir+"/"+name+".html") != "" {
+		return
+	}
+	read := func(file string) string {
+		data, _ := os.ReadFile(filepath.Join(c.dir, filepath.FromSlash(file)))
+		return string(data)
+	}
+	var known []string
+	for _, m := range cssAsked.FindAllStringSubmatch(blank(read(componentsSheet)+own, cssComment), -1) {
+		if m[1] != attr {
+			continue
+		}
+		says := m[3] + m[4] + m[5]
+		if m[2] != "=" || says == value {
+			return
+		}
+		if !slices.Contains(known, says) {
+			known = append(known, says)
+		}
+	}
+	for _, a := range htmlAttr.FindAllStringSubmatch(read(componentsDir+"/"+name+".html"), -1) {
+		if a[1] == attr && strings.Trim(a[2], `"'`) == value {
+			return
+		}
+	}
+	fix := fmt.Sprintf("add a rule for it there, [%s=%q], or take the attribute away", attr, clip(value))
+	if len(known) > 0 {
+		fix = fmt.Sprintf("say one that it has (%s), or add a rule for this one", clip(strings.Join(known, ", ")))
+	}
+	c.warning(file, "", line, fmt.Sprintf("a copy of the component %q says %s=%q, which no rule of %s answers", clip(name), attr, clip(value), componentsSheet), fix)
 }
 
 func overlap(a, b Frame) bool {
@@ -245,13 +336,18 @@ func blank(text string, re *regexp.Regexp) string {
 	})
 }
 
-func (c *checker) checkFrame(f Frame) {
-	data, err := os.ReadFile(filepath.Join(c.dir, filepath.FromSlash(f.File)))
+// checkPage checks a page of the board: a frame's, or a component's.
+func (c *checker) checkPage(file string) {
+	data, err := os.ReadFile(filepath.Join(c.dir, filepath.FromSlash(file)))
 	if err != nil {
-		c.problem(f.File, "", 0, err.Error(), "")
+		c.problem(file, "", 0, err.Error(), "")
 		return
 	}
 	text := blank(string(data), htmlComment)
+	own := ""
+	for _, block := range styleBlock.FindAllStringSubmatch(text, -1) {
+		own += "\n" + block[1]
+	}
 	linksTokens := false
 	for _, tag := range htmlTag.FindAllStringSubmatchIndex(text, -1) {
 		name := strings.ToLower(text[tag[2]:tag[3]])
@@ -259,25 +355,35 @@ func (c *checker) checkFrame(f Frame) {
 			continue
 		}
 		attrs := text[tag[4]:tag[5]]
+		copied := ""
+		for _, a := range htmlAttr.FindAllStringSubmatch(attrs, -1) {
+			if strings.EqualFold(a[1], "data-component") {
+				copied = strings.Trim(a[2], `"'`)
+			}
+		}
 		for _, a := range htmlAttr.FindAllStringSubmatchIndex(attrs, -1) {
 			attr := strings.ToLower(attrs[a[2]:a[3]])
 			value := strings.Trim(attrs[a[4]:a[5]], `"'`)
 			line := lineAt(text, tag[4]+a[0])
 			switch {
 			case attr == "style":
-				c.checkCSS(f.File, value, line)
+				c.checkCSS(file, value, line)
+			case attr == "data-component":
+				c.checkCopy(file, value, line)
+			case copied != "" && strings.HasPrefix(attr, "data-"):
+				c.checkVariant(file, copied, attr, value, own, line)
 			case !loads[attr]:
 				continue
 			case (name == "a" || name == "area") && attr == "href":
-				c.checkLink(f, value, line)
+				c.checkLink(file, value, line)
 			case attr == "srcset":
 				for _, part := range strings.Split(value, ",") {
 					if url, _, _ := strings.Cut(strings.TrimSpace(part), " "); url != "" {
-						c.checkLoad(f.File, url, line)
+						c.checkLoad(file, url, line)
 					}
 				}
 			default:
-				target := c.checkLoad(f.File, value, line)
+				target := c.checkLoad(file, value, line)
 				if name == "link" && target != "" && c.board.Tokens != "" && target == path.Clean(c.board.Tokens) {
 					linksTokens = true
 				}
@@ -288,11 +394,12 @@ func (c *checker) checkFrame(f Frame) {
 		}
 	}
 	for _, block := range styleBlock.FindAllStringSubmatchIndex(text, -1) {
-		c.checkCSS(f.File, text[block[2]:block[3]], lineAt(text, block[2]))
+		c.checkCSS(file, text[block[2]:block[3]], lineAt(text, block[2]))
+		c.checkApart(file, text[block[2]:block[3]], lineAt(text, block[2]))
 	}
 	if c.board.Tokens != "" && !linksTokens {
-		rel := strings.Repeat("../", strings.Count(f.File, "/")) + c.board.Tokens
-		c.warning(f.File, "", 0, fmt.Sprintf("it does not link the board's tokens (%s): its colours and sizes may drift from the other frames'", c.board.Tokens),
+		rel := strings.Repeat("../", strings.Count(file, "/")) + c.board.Tokens
+		c.warning(file, "", 0, fmt.Sprintf("it does not link the board's tokens (%s): its colours and sizes may drift from the other pages'", c.board.Tokens),
 			fmt.Sprintf(`add <link rel="stylesheet" href="%s"> to its head`, rel))
 	}
 }
@@ -308,6 +415,36 @@ func (c *checker) checkCSSFile(name string) {
 		return
 	}
 	c.checkCSS(name, string(data), 1)
+}
+
+var (
+	cssHead = regexp.MustCompile(`([^{};]+)\{`)
+	// What a rule may say of a page itself, and the steps of a movement.
+	cssGround = regexp.MustCompile(`^(?:(?:html|body|:root)(?:[.:\[][^\s>+~]*)?|from|to|[\d.]+%)$`)
+)
+
+// checkApart checks the <style> of a component's page: a rule there dresses the component on that page alone, and
+// none of its copies.
+func (c *checker) checkApart(file, css string, first int) {
+	if path.Dir(file) != componentsDir {
+		return
+	}
+	css = blank(css, cssComment)
+	for _, m := range cssHead.FindAllStringSubmatchIndex(css, -1) {
+		head := strings.TrimSpace(css[m[2]:m[3]])
+		if strings.HasPrefix(head, "@") {
+			continue
+		}
+		for _, part := range strings.Split(head, ",") {
+			if cssGround.MatchString(strings.TrimSpace(part)) {
+				continue
+			}
+			at := m[2] + strings.Index(css[m[2]:m[3]], head)
+			c.warning(file, "", first+strings.Count(css[:at], "\n"), fmt.Sprintf("it dresses the component in a <style> of its own (%s), which its copies do not read", clip(head)),
+				"say it in components.css, which every page with a copy links")
+			return
+		}
+	}
 }
 
 func (c *checker) checkCSS(file, css string, first int) {
@@ -368,7 +505,7 @@ func local(from, ref string) (string, string) {
 // in the board when it is one.
 func (c *checker) checkLoad(file, ref string, line int) string {
 	if remote(ref) {
-		c.problem(file, "", line, fmt.Sprintf("it loads %s from the network, which the design board never reaches", clip(ref)),
+		c.problem(file, "", line, fmt.Sprintf("it loads %s from the network, which a board never reaches", clip(ref)),
 			"copy the file into the board's folder and load it by a relative path")
 		return ""
 	}
@@ -387,22 +524,22 @@ func (c *checker) checkLoad(file, ref string, line int) string {
 	return target
 }
 
-// checkLink checks a link of a frame: the prototype follows it to another frame of the board.
-func (c *checker) checkLink(f Frame, ref string, line int) {
+// checkLink checks a link of a page: the prototype follows it to another frame of the board.
+func (c *checker) checkLink(file, ref string, line int) {
 	if remote(ref) {
-		c.warning(f.File, "", line, fmt.Sprintf("the link to %s leaves the board: the prototype cannot follow it", clip(ref)), "link to a frame of the board")
+		c.warning(file, "", line, fmt.Sprintf("the link to %s leaves the board: the prototype cannot follow it", clip(ref)), "link to a frame of the board")
 		return
 	}
-	target, why := local(f.File, ref)
+	target, why := local(file, ref)
 	if why != "" {
-		c.problem(f.File, "", line, fmt.Sprintf("the link %s: %s", clip(ref), why), "link to a frame's file by a path relative to this frame")
+		c.problem(file, "", line, fmt.Sprintf("the link %s: %s", clip(ref), why), "link to a frame's file by a path relative to this file")
 		return
 	}
 	if target == "" {
 		return
 	}
 	if _, ok := c.frames[target]; !ok {
-		c.problem(f.File, "", line, fmt.Sprintf("the link %s goes to no frame of the board", clip(ref)), "link to a frame listed in board.json, or add the frame")
+		c.problem(file, "", line, fmt.Sprintf("the link %s goes to no frame of the board", clip(ref)), "link to a frame listed in board.json, or add the frame")
 	}
 }
 

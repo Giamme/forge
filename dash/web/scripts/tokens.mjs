@@ -13,8 +13,9 @@ const css = fileURLToPath(new URL('../src/theme/tokens.css', import.meta.url))
 // hello brings the theme the app shows, and the type styles as classes.
 const kitCss = fileURLToPath(new URL('../../internal/extensions/kit/forge-kit-tokens.css', import.meta.url))
 
-// Where the app finds each font file the tokens name (an alias in vite.config.ts).
-const FONT_DIR = '@forge-ui-static'
+// Where the app finds a font file the tokens name: one of its own (src/theme/fonts, made by scripts/fonts.py), or
+// forge-ui's, by its alias in vite.config.ts.
+const fontFile = (file) => (file.startsWith('@') ? file : `@/theme/${file}`)
 
 // shadcn's theme variables, from the component library's README.
 export const SHADCN = {
@@ -53,6 +54,33 @@ const SHADOWED = new Set(['muted'])
 // shadcn parts use these radius names; they take the nearest Forge radius.
 const RADIUS_ALIASES = { sm: 'radius-small', md: 'radius-key', lg: 'radius-panel', xl: 'radius-panel' }
 
+// The styles of one line stand beside an icon, a lamp or a count, or in a key, by the middle of their line. A browser takes
+// what a face needs above and below its baseline in whole dots of the screen, and halves the room that is left over
+// downwards: under the interface size's zoom the words stood up to 1.3 dots too high. So their line is what the face needs
+// and an even number of dots more, the nearest to the token's. What a face needs, of its size, is in its file (Inter,
+// JetBrains Mono); another face that a theme brings stands as well as it did.
+const NEEDS = { sans: [0.96875, 0.2412], mono: [1.02, 0.3] }
+const ONE_LINE = new Set(['text-panel', 'text-item', 'text-row', 'label-key', 'label-plate', 'label-small', 'mono-readout', 'mono-value', 'mono-meta', 'mono-code'])
+function lineOf(style, group) {
+  const line = `var(--fd-${style.name}-line)`
+  // A text's line is told to what stands in it, whose sizes are others: a share of the size, no sum of dots.
+  if (style.name === 'text-body') return `calc(${line} - var(--fd-line-less))`
+  if (!ONE_LINE.has(style.name)) return line
+  const [above, below] = NEEDS[style.family ?? group.family]
+  const dots = (size) => `round(${size}, var(--fd-dot))`
+  // The last bit is for the browser's own sum of these, which can come out a hair below the whole dots.
+  return `calc(${dots(`${above}em`)} + ${dots(`${below}em`)} + 2 * ${dots(`max(0em, (${line} - ${+(above + below).toFixed(4)}) * 0.5em)`)} + 0.05px)`
+}
+
+// dotVars say how large a dot of the screen is at the interface size of now, usual where the page has not said it, and what
+// a text's line gives up there to come out even at 12, 13 and 14 px. At 90%, the usual size, and at 110% it needs that; at
+// the others 1.45 is right as it is.
+const dotVars = (usual) => {
+  const zoom = `var(--fd-zoom, ${usual})`
+  const less = [[0.055, 0.9], [0.08, 1.1]].map(([part, at]) => `${part} * max(0, 1 - 50 * max(${zoom} - ${at}, ${at} - ${zoom}))`)
+  return [`--fd-dot: calc(1px / ${zoom});`, `--fd-line-less: calc(${less.join(' + ')});`]
+}
+
 export function render(tokens) {
   const colors = tokens.color.tokens
   const out = []
@@ -69,10 +97,9 @@ export function render(tokens) {
   line('   Tailwind\'s theme below point at them. */')
   line()
   for (const font of tokens.type.fonts) {
-    const file = font.file.split('/').pop()
     block('@font-face', [
       `font-family: "${font.family}";`,
-      `src: url("${FONT_DIR}/${file}") format("woff2");`,
+      `src: url("${fontFile(font.file)}") format("woff2");`,
       `font-weight: ${font.weight};`,
       'font-style: normal;',
       'font-display: swap;',
@@ -96,9 +123,11 @@ export function render(tokens) {
     ...tokens.radius.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.shadow.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.size.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...tokens.motion.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     // Each type style is a set of variables a theme may change: --fd-<style>-size, -line, -weight,
     // -tracking, and for the label and mono styles -face and -case too.
     ...typeVars(tokens).map(([name, value]) => `--fd-${name}: ${value};`),
+    ...dotVars('0.9'),
     // Emphasis: each choice's default option, as the variables the components read.
     ...(tokens.emphasis?.tokens ?? []).flatMap((e) => Object.entries(e.options[e.default].vars).map(([name, value]) => `--fd-${name}: ${value};`)),
   ]
@@ -124,6 +153,10 @@ export function render(tokens) {
     '--spacing: var(--fd-space-1);',
     ...tokens.spacing.tokens.filter((t) => !t.name.startsWith('space-')).map((t) => `--spacing-${t.name}: var(--fd-${t.name});`),
     ...tokens.size.tokens.map((t) => `--spacing-${t.name.replace(/^size-/, '')}: var(--fd-${t.name});`),
+    // `transition` alone answers the hand; ease-out and ease-in-out are the app's own curves.
+    '--default-transition-duration: var(--fd-motion-fast);',
+    '--default-transition-timing-function: var(--fd-ease-out);',
+    ...tokens.motion.tokens.filter((t) => t.name.startsWith('ease-')).map((t) => `--${t.name}: var(--fd-${t.name});`),
   ]
   for (const group of tokens.type.groups) {
     if (group.family !== 'sans') continue
@@ -131,7 +164,7 @@ export function render(tokens) {
       const name = s.name.replace(/^text-/, '')
       theme.push(
         `--text-${name}: var(--fd-${s.name}-size);`,
-        `--text-${name}--line-height: var(--fd-${s.name}-line);`,
+        `--text-${name}--line-height: ${lineOf(s, group)};`,
         `--text-${name}--font-weight: var(--fd-${s.name}-weight);`,
         `--text-${name}--letter-spacing: var(--fd-${s.name}-tracking);`,
       )
@@ -148,7 +181,7 @@ export function render(tokens) {
       const body = [
         `font-family: var(--fd-${s.name}-face);`,
         `font-size: var(--fd-${s.name}-size);`,
-        `line-height: var(--fd-${s.name}-line);`,
+        `line-height: ${lineOf(s, group)};`,
         `font-weight: var(--fd-${s.name}-weight);`,
         `letter-spacing: var(--fd-${s.name}-tracking);`,
         `text-transform: var(--fd-${s.name}-case);`,
@@ -197,7 +230,9 @@ export function renderKit(tokens) {
     ...tokens.radius.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.shadow.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...tokens.size.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
+    ...tokens.motion.tokens.map((t) => `--fd-${t.name}: ${t.value};`),
     ...typeVars(tokens).map(([name, value]) => `--fd-${name}: ${value};`),
+    ...dotVars('1'), // the kit's script says the size of the frame's own dots
     ...(tokens.emphasis?.tokens ?? []).flatMap((e) => Object.entries(e.options[e.default].vars).map(([name, value]) => `--fd-${name}: ${value};`)),
   ])
   for (const group of tokens.type.groups) {
@@ -206,7 +241,7 @@ export function renderKit(tokens) {
       const body = [
         `font-family: ${face};`,
         `font-size: var(--fd-${s.name}-size);`,
-        `line-height: var(--fd-${s.name}-line);`,
+        `line-height: ${lineOf(s, group)};`,
         `font-weight: var(--fd-${s.name}-weight);`,
         `letter-spacing: var(--fd-${s.name}-tracking);`,
       ]
@@ -218,9 +253,13 @@ export function renderKit(tokens) {
   return out.join('\n') + '\n'
 }
 
-// kitTokenNames are the variables the kit's stylesheet defines, without --fd-.
+// KIT_COUNTS are the variables, without --fd-, that a frame's page counts by itself (dotVars): the app sends none of them.
+export const KIT_COUNTS = ['dot', 'line-less']
+
+// kitTokenNames are the variables of the theme that the kit's stylesheet defines, without --fd-.
 export function kitTokenNames(tokens) {
-  return [...renderKit(tokens).matchAll(/^\s*--fd-([a-z0-9-]+):/gm)].map((m) => m[1]).filter((n, i, all) => all.indexOf(n) === i)
+  const names = [...renderKit(tokens).matchAll(/^\s*--fd-([a-z0-9-]+):/gm)].map((m) => m[1])
+  return [...new Set(names)].filter((name) => !KIT_COUNTS.includes(name))
 }
 
 // typeVars are the type styles' variables with their values from tokens.json: [name, value] pairs.

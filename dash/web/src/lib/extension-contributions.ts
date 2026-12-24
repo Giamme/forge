@@ -4,19 +4,26 @@
 // extension: only one that is on adds anything.
 import { useSyncExternalStore } from 'react'
 import type { SerializedDockview } from 'dockview-react'
+import type { IconName } from '@/components/icons'
 import { describe, takenByApp, type Chord } from '@/workbench/keys'
 import { registry, extensionPanelId } from '@/workbench/registry'
 import { PANELS_VERSION, readLayoutFile } from '@/workbench/saved-layouts'
+import { again, NO_ANSWER } from './again'
 import { methodDef } from './bridge-api'
 import { isHidden, piece } from './extension-hidden'
+import { extensionIcon, iconOf } from './extension-icons'
 import type { Extension } from './extensions'
+import { own } from './own'
 
 export interface ExtensionCommand {
   id: string // ext:<extension>:<command>
   title: string
   extension: string // its name, shown beside the title
   extensionKey: string
+  icon: IconName // of the panel it opens, else the extension's
   open?: string // the panel's id in the workbench
+  begin?: { panel: string; context: Record<string, string | number | boolean> } // what its page is told as it opens: the panel's id in the extension
+  needs?: 'project' // offered only while a project is picked
   act?: { action: string; fields: Record<string, string> }
   chord?: Chord
   keys?: string // the chord as the app writes it
@@ -37,7 +44,7 @@ export interface KeyProblem {
   problem: string
 }
 
-const MODIFIERS: Record<string, keyof Omit<Chord, 'code' | 'key'>> = {
+const MODIFIERS: Record<string, 'ctrl' | 'alt' | 'shift'> = {
   ctrl: 'ctrl',
   control: 'ctrl',
   cmd: 'ctrl',
@@ -60,7 +67,7 @@ export function parseChord(text: string): Chord | string {
   const key = parts.pop()
   const chord: Chord = { code: '' }
   for (const part of parts) {
-    const modifier = MODIFIERS[part.toLowerCase()]
+    const modifier = own(MODIFIERS, part.toLowerCase())
     if (!modifier) return `“${part}” is not a modifier: write Ctrl, Alt or Shift`
     chord[modifier] = true
   }
@@ -89,9 +96,14 @@ export function commandsOf(e: Extension, taken: Map<string, string>): { commands
   const panels = new Set((e.manifest.panels ?? []).filter((p) => !isHidden(e.id, piece.panel(p.id))).map((p) => p.id))
   for (const c of e.manifest.commands ?? []) {
     if (isHidden(e.id, piece.command(c.id))) continue
-    const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key }
-    if (c.open && panels.has(c.open)) command.open = extensionPanelId(e.id, c.open)
-    else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
+    const opens = e.manifest.panels?.find((p) => p.id === c.open)
+    const icon = iconOf(opens?.icon, e.frame) ?? extensionIcon(e)
+    const command: ExtensionCommand = { id: `ext:${e.id}:${c.id}`, title: c.title, extension: e.name, extensionKey: e.key, icon }
+    if (c.needs) command.needs = c.needs
+    if (c.open && panels.has(c.open)) {
+      command.open = extensionPanelId(e.id, c.open)
+      if (c.context) command.begin = { panel: c.open, context: c.context }
+    } else if (c.act && e.manifest.actions?.[c.act] && actsNow()) command.act = { action: c.act, fields: { ...(c.fields ?? {}) } }
     else continue
     if (c.keys) {
       const chord = parseChord(c.keys)
@@ -117,12 +129,15 @@ async function readLayout(e: Extension, path: string, index: number): Promise<Ex
   let found = read.get(cacheKey)
   if (!found) {
     found = (async () => {
-      const response = await fetch(`${e.frame}${path}`, { headers: { Accept: 'application/json' } })
+      const response = await again(() => fetch(`${e.frame}${path}`, { headers: { Accept: 'application/json' } }))
       if (!response.ok) return `${path} did not load (${response.status})`
       const file = readLayoutFile(await response.text())
       if (typeof file === 'string') return `${path}: ${file}`
       return { id: `x-${e.id}-${index + 1}`, name: file.name, extension: e.name, panels: PANELS_VERSION, arrangement: file.arrangement }
-    })().catch((error: unknown) => `${path} did not load: ${String(error)}`)
+    })().catch(() => {
+      read.delete(cacheKey)
+      return `${path} did not load: ${NO_ANSWER}`
+    })
     read.set(cacheKey, found)
   }
   return found
@@ -131,9 +146,33 @@ async function readLayout(e: Extension, path: string, index: number): Promise<Ex
 // layoutProblems are what went wrong reading each extension's layouts, by its key.
 const layoutProblems = new Map<string, string[]>()
 const keyProblems = new Map<string, KeyProblem[]>()
+const takeInProblems = new Map<string, string[]>()
 
-export function problemsOf(key: string): { keys: KeyProblem[]; layouts: string[] } {
-  return { keys: keyProblems.get(key) ?? [], layouts: layoutProblems.get(key) ?? [] }
+export interface ContributionProblems {
+  keys: KeyProblem[]
+  layouts: string[]
+  takenIn: string[] // what it adds that the app stumbled over
+}
+
+export function problemsOf(key: string): ContributionProblems {
+  return { keys: keyProblems.get(key) ?? [], layouts: layoutProblems.get(key) ?? [], takenIn: takeInProblems.get(key) ?? [] }
+}
+
+// takeIn reads something an extension adds. One the app stumbles over adds none of it, and says so on its page:
+// the app and every other extension go on.
+export function takeIn<T>(e: Extension, what: string, read: () => T, none: T): T {
+  try {
+    return read()
+  } catch (error) {
+    console.error(`The app could not take in ${what} of the extension ${e.id}.`, error)
+    takeInProblems.set(e.key, [...(takeInProblems.get(e.key) ?? []), `The app could not take in ${what}: ${error instanceof Error ? error.message : String(error)}`])
+    return none
+  }
+}
+
+// takenAnew forgets what the app stumbled over: the list is read again from the start.
+export function takenAnew() {
+  takeInProblems.clear()
 }
 
 // Each sync tells the registry's listeners; seen counts them, so a render reads problemsOf again.
@@ -141,7 +180,7 @@ let seen = 0
 const counted = () => seen
 
 // useContributionProblems is problemsOf(key), kept current.
-export function useContributionProblems(key: string): { keys: KeyProblem[]; layouts: string[] } {
+export function useContributionProblems(key: string): ContributionProblems {
   useSyncExternalStore(subscribeCounting, counted)
   return problemsOf(key)
 }
@@ -165,7 +204,7 @@ export function syncContributions(list: readonly Extension[], complete = true) {
   keyProblems.clear()
   const commands: ExtensionCommand[] = []
   for (const e of on) {
-    const got = commandsOf(e, taken)
+    const got = takeIn(e, 'its commands', () => commandsOf(e, taken), { commands: [], problems: [] })
     commands.push(...got.commands)
     if (got.problems.length) keyProblems.set(e.key, got.problems)
   }

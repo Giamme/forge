@@ -1,8 +1,12 @@
 // The panel registry (#359): the app's own panels and the ones extensions add, in one list; a layout keeps
 // an extension's panel while the extension is not installed, and the panel says so.
-import { render, screen } from '@testing-library/react'
+import { act, cleanup, screen } from '@testing-library/react'
 import type { IDockviewPanelProps } from 'dockview-react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ExtensionState } from '@/lib/extensions'
+import { FakeWebSocket } from '@/test/fakes'
+import { renderPanel } from '@/test/panel'
+import { harbor } from '@/test/pieces'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
@@ -13,9 +17,12 @@ const PRS = { panel: 'prs', title: 'Pull requests', icon: 'branch' as const, rol
 
 let mounted: Mounted | undefined
 afterEach(() => {
+  cleanup()
   mounted?.unmount()
   mounted = undefined
   registry.clear()
+  vi.unstubAllGlobals()
+  FakeWebSocket.all = []
 })
 
 describe('the registry', () => {
@@ -77,13 +84,30 @@ describe('a layout with an extension’s panel', () => {
     expect(mounted.api.getPanel('ext.github.issues')).toBeUndefined()
   })
 
-  it('says when its extension is not installed', () => {
-    const api = { id: 'ext.github.prs' } as unknown as IDockviewPanelProps['api']
-    const { rerender } = render(<ExtensionPanel api={api} containerApi={undefined as never} params={{}} />)
+  const panel = (id: string) => <ExtensionPanel api={{ id } as unknown as IDockviewPanelProps['api']} containerApi={undefined as never} params={{}} />
+
+  it('says when its extension is not installed, once the extensions are read', async () => {
+    await renderPanel(panel('ext.github.prs'))
+    expect(screen.queryByText('Extension not installed')).toBeNull()
+    act(() => registry.setLayouts([]))
     expect(screen.getByText('Extension not installed')).toBeInTheDocument()
     expect(screen.getByText('github')).toBeInTheDocument()
-    registry.setExtension('github', [PRS])
-    rerender(<ExtensionPanel api={api} containerApi={undefined as never} params={{}} />)
+    expect(screen.getByRole('link', { name: 'Look in the index' })).toHaveAttribute('href', '#/extensions/manage?get=index')
+    act(() => registry.setExtension('github', [PRS]))
     expect(screen.getByText('Pull requests')).toBeInTheDocument()
+  })
+
+  it.each<[ExtensionState, string, string]>([
+    ['off', 'Harbor is turned off', 'Turn it on'],
+    ['consent', 'Harbor waits for your OK', 'Read what it asks'],
+    ['changed', 'Harbor asks for something new', 'Read what changed'],
+    ['problems', 'Harbor cannot run', 'See its problems'],
+    ['on', 'Harbor has no such panel', 'Open its page'],
+  ])('says why an extension that is here shows none: %s', async (state, words, key) => {
+    const h = await renderPanel(panel('ext.harbor.deploys'))
+    act(() => registry.setLayouts([]))
+    h.event('extensions', { dir: '/x', extensions: [harbor([], { state })] })
+    expect(await screen.findByText(words)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: key })).toHaveAttribute('href', '#/extensions/manage/harbor')
   })
 })

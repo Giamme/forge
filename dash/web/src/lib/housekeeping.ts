@@ -121,6 +121,7 @@ export const StorageRun = obj('run dir', {
   strays: num,
   other: num,
   reclaimable: num,
+  held: optional(nullable(str)), // active, recent: compacting many runs leaves this one for later
   complete: optional(bool),
   commands: arr(RowCommand),
   key: optional(nullable(str)),
@@ -141,7 +142,8 @@ export const StorageData = obj('disk report', {
     runs: num,
     worktrees: num,
     data_home: num,
-    reclaimable: num,
+    reclaimable: num, // by the runs that are not held
+    later: optional(num), // by those that are
     snapshots: optional(num),
     logs: optional(num),
     strays: optional(num),
@@ -178,7 +180,7 @@ export interface RepoUse {
 // storageview.js, as far as the panel calls it.
 export interface StorageView {
   humanBytes(n: number | null | undefined): string
-  summary(data: StorageData): { total: number; text: string; reclaimable: number }
+  summary(data: StorageData): { total: number; text: string; reclaimable: number; later: number }
   homeParts(home: StorageData['data_home']): { key: string; label: string; bytes: number }[]
   repoName(path: string | null | undefined): string
   breakdown(data: StorageData): DiskPart[]
@@ -196,27 +198,18 @@ export function useStorageView() {
 // while it measures, as forge-ui's page does.
 const MEASURE_POLL_MS = 2_000
 
-// useStorage is /api/storage; measure() asks forge-ui to measure again (?refresh=1).
-export function useStorage(version: unknown) {
+// useStorage is /api/storage; measure() asks forge-ui to measure again (?refresh=1). The report is read once it was
+// asked to, not beside that: read sooner, it is the old one, and nothing says that a new one comes.
+export function useStorage() {
   const data = useForgeData()
+  const [asked, setAsked] = useState(0)
   const [measuring, setMeasuring] = useState(false)
-  const live = useFollow('/api/storage', StorageAnswer, measuring ? MEASURE_POLL_MS : null, version)
+  const live = useFollow('/api/storage', StorageAnswer, measuring ? MEASURE_POLL_MS : null, asked)
   const now = live.value?.state === 'measuring'
   if (live.value && now !== measuring) setMeasuring(now)
   const measure = async () => {
     await data.read('/api/storage?refresh=1', StorageAnswer, {}, true)
-    setMeasuring(true)
+    setAsked((n) => n + 1)
   }
   return { live, measure }
-}
-
-// Each kind's colour: the chart tokens in storageview.js PARTS order, so a kind keeps its colour whatever
-// else is on screen. The kinds are always named in text beside them.
-export const PART_CLASS: Record<string, string> = {
-  snapshots: 'bg-chart-1',
-  logs: 'bg-chart-2',
-  other: 'bg-chart-3',
-  strays: 'bg-chart-4',
-  worktrees: 'bg-chart-5',
-  home: 'bg-chart-6',
 }

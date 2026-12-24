@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tarfile
 import tempfile
@@ -187,6 +188,19 @@ class BuildTests(unittest.TestCase):
         self.assertTrue(env['PATH'].startswith('/opt/go/bin' + os.pathsep))
         self.assertEqual(env['CGO_ENABLED'], '0')
         self.assertNotIn('GOTOOLCHAIN', env)
+
+    def test_every_build_of_the_window_names_the_same_mac(self):
+        """The system that the window says it was made for decides what WebKit lets its pages do, and how it looks: a
+        build by hand, by this command, by the release and by CI's try of it (smoke.sh) must not differ in it."""
+        flags = {system: BUILD.build_steps('go', '', system)[-1][1] for system in ('darwin', 'linux')}
+        self.assertIn('-s -w -macsdk=' + BUILD.MAC_SDK, flags['darwin'])
+        self.assertIn('-s -w', flags['linux'])
+        makefile = (BUILD.DASH / 'Makefile').read_text(encoding='utf-8')
+        self.assertIn('\nMAC_SDK := %s\n' % BUILD.MAC_SDK, makefile)
+        self.assertEqual(makefile.count('-macsdk=$(MAC_SDK)'), 2)  # `make` and `make release`
+        self.assertIn('-macsdk=%s' % BUILD.MAC_SDK, (BUILD.DASH / 'window' / 'smoke.sh').read_text(encoding='utf-8'))
+        go = re.search(r'(?m)^go 1\.(\d+)', (BUILD.DASH / 'window' / 'go.mod').read_text(encoding='utf-8'))
+        self.assertGreaterEqual(int(go.group(1)), 27)  # the first linker with -macsdk
 
     def test_the_window_packages_for_each_package_manager(self):
         with mock.patch.object(BUILD.os, 'geteuid', return_value=1000):

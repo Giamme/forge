@@ -12,7 +12,7 @@ export const SPEED_KEY = 'runmap.speed'
 export const LAYERS: { id: keyof StageLayers; label: string; hint: string }[] = [
   { id: 'cables', label: 'Cables', hint: 'The cables from each task to the tasks that wait on it' },
   { id: 'beads', label: 'Flow', hint: 'Beads flowing down the cables into running tasks' },
-  { id: 'lamps', label: 'Lamps', hint: 'The lamps on each block: one per attempt' },
+  { id: 'lamps', label: 'Lamps', hint: 'The lamps on each block: one for each try' },
   { id: 'roof', label: 'Roof text', hint: 'Task id, title, models and finding counts on each roof' },
   { id: 'labels', label: 'Readouts', hint: 'The status line on the front of each block' },
   { id: 'beacons', label: 'Findings', hint: 'A mark over the block per review finding, shaped by its severity' },
@@ -24,22 +24,22 @@ export const LAYERS: { id: keyof StageLayers; label: string; hint: string }[] = 
 
 export const MARKS: { id: 'critical' | 'arcs' | 'ghosts'; label: string; hint: string }[] = [
   { id: 'critical', label: 'Critical path', hint: 'The chain of dependencies that bounded the wall time' },
-  { id: 'arcs', label: 'Review marks', hint: 'Shadow disagreements' },
+  { id: 'arcs', label: 'Review marks', hint: 'Where a second review came to another verdict' },
   { id: 'ghosts', label: 'Projected', hint: "Where the tasks that have not started would run, by forge-schedule's rules" },
 ]
 
 export const HEIGHTS: { value: StageOverlay['height']; label: string }[] = [
-  { value: 'none', label: 'difficulty' },
-  { value: 'duration', label: 'duration' },
-  { value: 'tokens', label: 'tokens' },
-  { value: 'attempts', label: 'attempts' },
+  { value: 'none', label: 'Difficulty' },
+  { value: 'duration', label: 'Duration' },
+  { value: 'tokens', label: 'Tokens' },
+  { value: 'attempts', label: 'Tries' },
 ]
 
 export const COLOURS: { value: StageOverlay['color']; label: string }[] = [
-  { value: 'status', label: 'status' },
-  { value: 'model', label: 'model' },
-  { value: 'duration', label: 'duration' },
-  { value: 'tokens', label: 'tokens' },
+  { value: 'status', label: 'Status' },
+  { value: 'model', label: 'Model' },
+  { value: 'duration', label: 'Duration' },
+  { value: 'tokens', label: 'Tokens' },
 ]
 
 // forge-ui's own starting view (scene3d.js): every layer on, the critical path off.
@@ -69,6 +69,11 @@ export function isSpeed(value: unknown): value is Speed {
   return SPEEDS.includes(value as Speed)
 }
 
+// speedFor is the speed of a replay until one is picked: the fastest that leaves the run some seconds to be watched.
+export function speedFor(seconds: number): Speed {
+  return SPEEDS.findLast((speed) => seconds / speed >= 12) ?? SPEEDS[0]
+}
+
 // changed counts what differs from forge-ui's starting view, for the View key's badge.
 export function changed(layers: StageLayers, overlay: StageOverlay): number {
   let n = 0
@@ -92,8 +97,9 @@ export function useRunModel() {
   return useForgeUI<RunModel>('runmodel')
 }
 
-// The run as it was at time t, for the views drawn by the app: each task's status then.
+// The run as it was at time t, for the views drawn by the app: each task's status then. What an agent does
+// now, or why a task waits now, is no part of it.
 export function runAt(model: RunModel, run: RunDetail, t: number): RunDetail {
   const state = model.stateAt(run, t)
-  return { ...run, tasks: run.tasks.map((task) => ({ ...task, status: state.tasks[task.id]?.status ?? task.status })) }
+  return { ...run, tasks: run.tasks.map((task) => ({ ...task, status: state.tasks[task.id]?.status ?? task.status, now: null, waiting: null })) }
 }

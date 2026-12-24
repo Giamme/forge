@@ -1,0 +1,216 @@
+/* Architecture in the app's own pages (view/pieces.js): a run's changes, a project's map, and the parts to attach to a
+   message. */
+body:not(.fd-app) {
+  padding: 0 var(--fd-space-3) var(--fd-space-3);
+}
+#app {
+  color: var(--fd-ink);
+  font: 12.5px / 1.45 var(--fd-font-sans);
+}
+p {
+  margin: 0;
+}
+.quiet {
+  color: var(--fd-muted);
+}
+
+/* The picture, a key as a whole. */
+.shot {
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--fd-rule);
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-desk);
+  cursor: pointer;
+}
+.shot:hover {
+  border-color: var(--fd-rule-2);
+}
+.shot canvas {
+  display: block;
+  width: 100%;
+}
+.shot[aria-busy] {
+  cursor: default;
+}
+
+.lead {
+  margin: 8px 0 4px;
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.rows {
+  margin: 0 -6px;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.row:hover {
+  background: var(--fd-module-2);
+  color: var(--fd-ink);
+}
+.row > fd-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--fd-muted);
+}
+.row > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.row b {
+  color: var(--fd-ink);
+  font-weight: 500;
+}
+.row code {
+  font: 11.5px var(--fd-font-mono);
+}
+[data-was="new"] > fd-icon {
+  color: var(--fd-add-ink);
+}
+[data-was="gone"] > fd-icon {
+  color: var(--fd-del-ink);
+}
+[data-was="bad"] > fd-icon {
+  color: var(--fd-lamp-red);
+}
+
+/* On a project's page there is room for the picture and what is said beside it. */
+.beside {
+  display: grid;
+  gap: var(--fd-space-3);
+}
+@media (min-width: 620px) {
+  .beside {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  }
+}
+.beside .lead {
+  margin-top: 0;
+}
+
+/* The parts to attach fill the panel a text box opened. */
+.fd-app > #app {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.find {
+  padding: var(--fd-space-3) var(--fd-space-3) var(--fd-space-2);
+}
+.fd-app .fd-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--fd-space-2) var(--fd-space-3);
+}
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: var(--fd-radius-small);
+}
+.pick:hover,
+.pick:focus-within {
+  background: var(--fd-module-2);
+}
+.pick[data-on] {
+  background: var(--fd-key);
+  box-shadow: inset 0 0 0 1px var(--fd-rule-2);
+}
+.twist {
+  position: absolute;
+  left: calc(2px + var(--deep, 0) * 16px);
+  display: grid;
+  width: 18px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.take {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 34px 0 calc(22px + var(--deep, 0) * 16px);
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--fd-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pick fd-icon {
+  flex: none;
+  color: var(--fd-muted);
+}
+.pick span {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick small {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font: 11px var(--fd-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.check {
+  position: absolute;
+  right: 6px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 50%;
+  background: var(--fd-module);
+  color: transparent;
+  cursor: pointer;
+  opacity: 0;
+}
+.pick:hover > .check,
+.check:focus-visible,
+.fd-app:has(footer) .check {
+  opacity: 1;
+}
+.check[aria-checked="true"] {
+  border-color: var(--fd-route);
+  background: var(--fd-route);
+}
+.check[aria-checked="true"] fd-icon {
+  color: var(--fd-route-ink);
+}
+footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding: var(--fd-space-2) var(--fd-space-3);
+  border-top: 1px solid var(--fd-rule);
+}

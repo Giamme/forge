@@ -12,6 +12,8 @@ const PLAIN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 // An extension's id and its panels' ids, as the app's manifest check allows them.
 const EXTENSION = /^[a-z][a-z0-9-]{1,31}$/
 const PANEL = /^[a-z][a-z0-9-]{0,31}$/
+// The key of a document that is open in one (documents.ts).
+const DOCUMENT = /^[0-9a-f]{16}(-\d{1,3})?$/
 
 // ITEMS is the shape of each item a page's pattern names, by the page and the parameter. A parameter
 // that is not listed is a tab, a step or a section, which the page matches against its own list.
@@ -25,10 +27,13 @@ const ITEMS: Record<string, Record<string, RegExp>> = {
 
 // QUERY is the shape of each item a page's query names: a workspace shows its own run and project
 // (?run=, ?project=), which go into the picked run and project and the workspace's kept picks; New run
-// its plan and chat (?plan=, ?chat=), which it reads by their keys.
+// its plan and chat (?plan=, ?chat=), which it reads by their keys; Settings the setting one is led to; an extension's page
+// a document that is open in it (?doc=).
 const QUERY: Record<string, Record<string, RegExp>> = {
+  settings: { setting: PLAIN },
   new: { plan: PLAIN, chat: PLAIN },
   workspaces: { run: RUN_KEY, project: PLAIN },
+  'extensions/panel': { doc: DOCUMENT },
 }
 
 const fits = (shapes: Record<string, RegExp> | undefined, values: Record<string, string | undefined>) =>

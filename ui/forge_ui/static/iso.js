@@ -65,19 +65,40 @@ export function wrap(s, n) {
   }
   if (c) o.push(c); return o;
 }
-export function fit(s, width, hmax, fmax, lines, fmin = 3.5, step = .5) {
+export function fit(s, width, hmax, fmax, lines, fmin = 3.5, advance = CW) {
   s = String(s == null ? '' : s); if (!s) return null;
-  for (let f = fmax; f >= fmin; f -= step) {
-    const n = Math.floor(width / (CW * f)); if (n < 1) continue;
+  for (let f = fmax; f >= fmin; f -= .5) {
+    const n = Math.floor(width / (advance * f)); if (n < 1) continue;
     const L = wrap(s, n);
     if (L.length <= lines && L.every(l => l.length <= n) && L.length * f * 1.18 <= hmax) return { f, L };
   }
   // still too long at the smallest size: keep the first lines and end with an ellipsis
-  const f = fmin, n = Math.max(1, Math.floor(width / (CW * f))), L = wrap(s, n).slice(0, Math.max(1, Math.min(lines, Math.floor(hmax / (f * 1.18)))));
+  const f = fmin, n = Math.max(1, Math.floor(width / (advance * f))), L = wrap(s, n).slice(0, Math.max(1, Math.min(lines, Math.floor(hmax / (f * 1.18)))));
   const last = L.length - 1; if (L[last].length >= n) L[last] = L[last].slice(0, n - 1) + '…'; else L[last] += '…';
   return { f, L };
 }
 export const ellipsis = (s, n) => { s = String(s == null ? '' : s); return s.length <= n ? s : s.slice(0, Math.max(1, n - 1)) + '…'; };
+
+// Lamps and beads breathe on their own: their next frame comes after `least` ms, or after three times as long as
+// this one took when that is more. A large scene, or a machine without a graphics card, gets fewer frames, and the
+// page around the stage keeps its time.
+export function breather(draw) {
+  let waits = false;
+  return (began, least) => {
+    if (waits) return;
+    waits = true;
+    // the first timer runs once the frame is on the screen, however long that took
+    setTimeout(() => setTimeout(() => { waits = false; draw(); }, Math.max(least, 3 * (performance.now() - began))));
+  };
+}
+
+// How finely a label is drawn, in canvas pixels per plan unit: its finest, halved as often as it stays half as fine
+// again as the screen, where a unit is `px` pixels wide. A map of 300 tasks seen whole needs 6 MB this way, not 300.
+export function sharpnessFor(finest, px) {
+  let s = finest;
+  while (s > .5 && s / 2 >= px * 1.5) s /= 2;
+  return s;
+}
 
 export async function createEngine(host, { reduceMotion = false } = {}) {
   const box = () => { const r = host.getBoundingClientRect(); return [Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height))]; };
@@ -116,6 +137,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
 
   /* ---------- materials ---------- */
   const accent = new THREE.Color('#ff9d3c');
+  const picked = accent.clone();                             // the edge and the name of what is picked: the accent, or a page's own (--stage-picked)
   const devRes = () => renderer.getDrawingBufferSize(new THREE.Vector2());
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: .9, metalness: .05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const LINE_COL = new THREE.Color(0x4f5357), MAJOR_COL = new THREE.Color(0x393c3f), EDGE_COL = new THREE.Color(0x27292c), BG_COL = new THREE.Color(0x121314);
@@ -282,11 +304,15 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   /* ---------- per-element materials, so anything can dim, fade or light up on its own ---------- */
   const OUT_FS = 'uniform vec3 color; uniform float opacity; void main() { gl_FragColor = vec4(color, opacity); }';
   const INKHI = new THREE.Color(), DETAIL = new THREE.Color(), GLASSON = new THREE.Color(), TMPC = new THREE.Color();
+  // what the print and its labels are drawn with, which a page may name too
+  const PRINT = { ink: '--stage-ink', inkHi: '--stage-ink-high', line: '--stage-rule', bg: '--stage-label' };
   let PALC = null;
   const lineMats = new Set();
-  function palette() {
-    const C = PAL[theme], light = theme === 'light', hi = TMPC.copy(accent).lerp(new THREE.Color(light ? 0x000000 : 0xffffff), light ? .3 : .42);
-    PALC = { ...C, acc: '#' + accent.getHexString(), accHi: '#' + hi.getHexString(), light };
+  function palette(named = () => null) {
+    const C = { ...PAL[theme] }, light = theme === 'light', far = new THREE.Color(light ? 0x000000 : 0xffffff);
+    const hex = (c, up = 0) => '#' + TMPC.copy(c).lerp(far, up).getHexString(), up = light ? .3 : .42;
+    for (const [k, name] of Object.entries(PRINT)) { const c = named(name); if (c) C[k] = '#' + c.getHexString(); }
+    PALC = { ...C, acc: hex(accent), accHi: hex(accent, up), pick: hex(picked), pickHi: hex(picked, up), light };
     INKHI.set(C.inkHi); DETAIL.set(C.detail); GLASSON.set(C.glassOn);
   }
   palette();
@@ -314,14 +340,27 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     const lo = op * (.1 + .9 * vis); for (const m of M.labs) m.opacity = lo;
   }
   const lineCol = (m, base, hot, vis, col = accent) => { m.color.copy(base); if (hot > .01) m.color.lerp(col, hot); if (vis < .999) m.color.lerp(BG_COL, 1 - vis); };
+  // Every solid is the same rounded box with its corners farther apart, so its faces, and which of its edges are drawn,
+  // are worked out once for each number of steps around a corner. A point of it is kept as five numbers: the side of
+  // the box it is on and its place in the corner's arc (in radii), for the width and for the depth; and 1 at the top.
+  const BOXES = new Map();
+  function boxParts(steps) {
+    if (BOXES.has(steps)) return BOXES.get(steps);
+    const sh = new THREE.Shape(); roundRect(sh, -200, -200, 400, 400, 100);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 400, bevelEnabled: false, curveSegments: steps });
+    g.rotateX(-Math.PI / 2); g.scale(TS, TS, TS);
+    const parts = at => { const out = []; for (let i = 0; i < at.length; i += 3) { const X = at[i] / TS / 100, Y = at[i + 1] / TS / 100, Z = at[i + 2] / TS / 100, a = Math.sign(X), b = Math.sign(Z); out.push(a, X - a, b, Z - b, Y > 2 ? 1 : 0); } return out; };
+    const box = { body: parts(g.attributes.position.array), normal: g.attributes.normal.array, line: parts(creaseLines(g, 30)), major: parts(creaseLines(g, 60)) };
+    g.dispose(); BOXES.set(steps, box); return box;
+  }
   function solid(x, y, z, w, d, h, r, M, parent, ud) {
     r = Math.max(.01, Math.min(r, w / 2 - .01, d / 2 - .01));
-    const sh = new THREE.Shape(); roundRect(sh, x, -(y + d), w, d, r);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false, curveSegments: r > 3 ? 10 : 4 });
-    g.rotateX(-Math.PI / 2); g.translate(0, z, 0); g.scale(TS, TS, TS);
+    const box = boxParts(r > 3 ? 10 : 4), cx = x + w / 2, cy = y + d / 2, hx = w / 2 - r, hy = d / 2 - r;
+    const at = parts => { const out = new Float32Array(parts.length / 5 * 3); for (let i = 0, k = 0; i < parts.length; i += 5) { out[k++] = (cx + parts[i] * hx + parts[i + 1] * r) * TS; out[k++] = (z + parts[i + 4] * h) * TS; out[k++] = (cy + parts[i + 2] * hy + parts[i + 3] * r) * TS; } return out; };
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at(box.body), 3)).setAttribute('normal', new THREE.BufferAttribute(box.normal.slice(), 3));
     const m = new THREE.Mesh(g, M.body); m.userData = ud || {};
-    m.add(noRay(new THREE.Mesh(g, M.out)));
-    for (const [thr, mat] of [[30, M.line], [60, M.major]]) { const a = creaseLines(g, thr); if (a.length) { const l = noRay(fat(a, mat)); if (mat === M.major) l.renderOrder = 1; m.add(l); } }
+    const major = noRay(fat(at(box.major), M.major)); major.renderOrder = 1;
+    m.add(noRay(new THREE.Mesh(g, M.out)), noRay(fat(at(box.line), M.line)), major);
     parent.add(m); return m;
   }
   const loopAt = (x, y, w, d, r, z, mat, parent, n = 8) => { const sh = new THREE.Shape(); roundRect(sh, x, -(y + d), w, d, Math.max(.01, Math.min(r, w / 2 - .01, d / 2 - .01)));
@@ -341,25 +380,71 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
 
   /* ---------- print: canvases lying on faces, drawn in plan units ---------- */
   const TXT = new Set();
-  const font = (x, f, s, wt = 400) => { x.font = `${wt} ${(f * s).toFixed(2)}px ${MONO3}`; };
+  let inkUntil = Infinity;                                  // when this frame stops drawing labels; the next goes on
+  // the screen's pixels for one plan unit at a label
+  const nearest = new THREE.Vector3();
+  function pxAt(mesh, reach) {
+    const wide = camera === ortho ? orthoH / ortho.zoom : Math.max(persp.near, nearest.setFromMatrixPosition(mesh.matrixWorld).distanceTo(camera.position) - reach) * fovK();
+    return VH / wide * TS * renderer.getPixelRatio();
+  }
+  // The faces of the print, which a page may name: --stage-mono for names and numbers of programs, --stage-words for
+  // what people wrote. Without them both are the system's monospace (setTheme reads them).
+  let mono = MONO3, prose = '';
+  const font = (x, f, s, wt = 400, face = mono) => { x.font = `${wt} ${(f * s).toFixed(2)}px ${face}`; };
+  // how wide a letter of these words is on average, in em: in the monospace face all are alike, a page's face for words
+  // is measured, as large as a label shows it (a face may draw its small letters wider)
+  const ruler = document.createElement('canvas').getContext('2d');
+  function advance(text, wt) {
+    if (!prose || !text) return CW;
+    const px = 12 * renderer.getPixelRatio(); font(ruler, px, 1, wt, prose);
+    return ruler.measureText(text).width / px / text.length || CW;
+  }
+  // fit and one line of what a person wrote, in the face for words
+  const fitWords = (text, width, hmax, fmax, count, fmin, wt) => { const F = fit(text, width, hmax, fmax, count, fmin, advance(text, wt)); return F && Object.assign(F, { words: true }); };
+  function line(x, s, f, text, X, Y, color, maxW, wt) {
+    font(x, f, s, wt, prose || mono); x.fillStyle = color;
+    x.fillText(ellipsis(text, Math.floor(maxW / (f * advance(text, wt)))), X * s, Y * s, maxW * s);
+  }
+  // heading is a name on the plate or over the blocks: as it is written in a page's face for words, in capitals set wide
+  // in the monospace one. em is its width at a size of 1.
+  function heading(name, wt = 400, track = .14) {
+    const text = prose ? String(name) : String(name).toUpperCase(), wide = prose ? 0 : track;
+    return {
+      em: text.length * (advance(text, wt) + wide),
+      draw(x, s, f, X, Y, color, maxW) {
+        font(x, f, s, wt, prose || mono); x.fillStyle = color; x.letterSpacing = `${(f * wide * s).toFixed(2)}px`;
+        x.fillText(text, X * s, Y * s, maxW && maxW * s); x.letterSpacing = '0px';
+      },
+    };
+  }
   function tplane(w, h, P, draw, parent, M) {
-    const s = Math.max(.6, Math.min(P, 1024 / w, 1024 / h)), cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
-    const c = document.createElement('canvas'); c.width = cw; c.height = ch;
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const finest = Math.max(.6, Math.min(P, 1024 / w, 1024 / h)), reach = Math.hypot(w, h) / 2 * TS;
+    const c = document.createElement('canvas'); c.width = c.height = 1;
+    const tex = new THREE.Texture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -12 });
     const mesh = noRay(new THREE.Mesh(new THREE.PlaneGeometry(w * TS, h * TS), mat)); mesh.renderOrder = 3;
-    const t = { c, x: c.getContext('2d'), tex, s, w, h, mesh, mat, gone: false };
-    t.redraw = () => { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = t.x; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, s, PALC, t); t.gone = false; tex.needsUpdate = true; };
+    // drawn when it first comes into view, as finely as it is seen, and again when it comes closer
+    const t = { c, x: c.getContext('2d'), tex, s: 0, w, h, mesh, mat, gone: true };
+    t.redraw = () => {
+      const x = t.x, s = t.s, cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
+      if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+      x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, s, PALC, t); t.gone = false; tex.needsUpdate = true;
+    };
     tex.onUpdate = () => { c.width = c.height = 1; };      // once on the GPU the canvas is not needed until the next redraw
-    mesh.onBeforeRender = () => { if (t.gone) t.redraw(); };
+    mesh.onBeforeRender = () => {
+      const s = sharpnessFor(finest, pxAt(mesh, reach)); if (!t.gone && s <= t.s) return;
+      if (performance.now() > inkUntil) { invalidate(); return; }
+      if (s !== t.s) tex.dispose();                         // the size of a texture on the GPU is fixed
+      t.s = s; t.redraw();
+    };
     mesh.userData.tp = t;
-    t.redraw(); TXT.add(t); parent.add(mesh); if (M) M.labs.push(mat); return t;
+    TXT.add(t); parent.add(mesh); if (M) M.labs.push(mat); return t;
   }
-  const release = g => g.traverse(o => { const t = o.userData && o.userData.tp; if (t && !t.gone) { t.tex.dispose(); t.c.width = t.c.height = 1; t.gone = true; } });
+  const release = g => g.traverse(o => { const t = o.userData && o.userData.tp; if (t && !t.gone) { t.tex.dispose(); t.c.width = t.c.height = 1; t.gone = true; t.s = 0; } });
   const roofAt = (t, x, y, z) => { t.mesh.rotation.x = -Math.PI / 2; t.mesh.position.copy(W(x + t.w / 2, y + t.h / 2, z + .14)); return t; };
   const frontAt = (t, x, y, ztop) => { t.mesh.position.copy(W(x + t.w / 2, y + .14, ztop - t.h / 2)); return t; };
   function lines(x, s, F, X, Y, color, maxW, wt) {
-    font(x, F.f, s, wt); x.fillStyle = color; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+    font(x, F.f, s, wt, F.words && prose || mono); x.fillStyle = color; x.textAlign = 'left'; x.textBaseline = 'alphabetic';
     F.L.forEach((ln, i) => x.fillText(ln, X * s, (Y + F.f * (.82 + i * 1.18)) * s, maxW * s));
   }
   const rr = (x, s, X, Y, w, h, r) => { x.beginPath(); x.roundRect(X * s, Y * s, Math.max(0, w) * s, Math.max(0, h) * s, Math.max(0, Math.min(r, w / 2, h / 2)) * s); };
@@ -390,7 +475,11 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   /* ---------- colours from style.css: status colours (--st on .st-<status>) and the stage tokens ---------- */
   const probe = document.createElement('span');
   probe.className = 'stage-probe'; probe.setAttribute('aria-hidden', 'true'); host.append(probe);
+  // read at once, so never on its way from the colour before: a page that shortens every transition for less motion
+  // (the dashboard's "Less motion") gives one to what had none
+  probe.style.setProperty('transition', 'none', 'important');
   const COLORS = new Map();
+  let unread = false;   // a colour was asked for while the stage was out of the page, in a tab behind another: it has none there
   // a custom property's colour, resolved by the browser (tokens are light-dark() pairs, so the raw value is not a colour)
   function cssColor(className, prop) {
     const key = className + '|' + prop;
@@ -399,6 +488,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
       probe.style.setProperty('color', `var(${prop})`);
       const cs = getComputedStyle(probe), v = cs.getPropertyValue(prop).trim() ? cs.color : '';
       let c = null; try { if (v) c = new THREE.Color(v); } catch (_) { c = null; }
+      if (!probe.isConnected) { unread = true; return c; }
       COLORS.set(key, c);
     }
     return COLORS.get(key);
@@ -410,16 +500,39 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   // a finding severity's colour (--sev on .sev-P0…P3): a ramp of its own, never a status lamp
   const sevColor = p => cssColor('sev-' + String(p).replace(/[^A-Za-z0-9]/g, ''), '--sev') || statusColor('unknown');
   const sevHex = p => '#' + sevColor(p).getHexString();
+  // A state whose lamp is hollow (--st-fill: transparent) waits for somebody, or was cut short. On a page that sets
+  // --stage-hollow its part in 3D is hollow too: an edge in the state's colour, and a body without a tint.
+  const HOLLOW = new Map();
+  let hollows = false;
+  function isHollow(s) {
+    const name = stClass(s);
+    if (hollows && !HOLLOW.has(name)) {
+      if (!probe.isConnected) { unread = true; return false; }
+      probe.className = 'stage-probe ' + name; HOLLOW.set(name, getComputedStyle(probe).getPropertyValue('--st-fill').trim() === 'transparent');
+    }
+    return hollows && HOLLOW.get(name);
+  }
+  // a state's lamp printed on a label: a disc, or a ring for a hollow one
+  function lamp(x, s, X, Y, r, state) {
+    x.beginPath();
+    if (isHollow(state)) { x.arc(X * s, Y * s, r * .75 * s, 0, 7); x.strokeStyle = statusHex(state); x.lineWidth = r * .5 * s; x.stroke(); }
+    else { x.arc(X * s, Y * s, r * s, 0, 7); x.fillStyle = statusHex(state); x.fill(); }
+  }
 
   /* ---------- theme: follows the page (prefers-color-scheme), colours from style.css ---------- */
   const themeHooks = new Set();
   let appliedKey = '';
   function setTheme(t) {
     theme = t; const T = THEMES[t], light = t === 'light';
-    COLORS.clear();
+    COLORS.clear(); HOLLOW.clear(); unread = false;
+    const styles = getComputedStyle(host);
+    hollows = styles.getPropertyValue('--stage-hollow').trim() !== '';
+    mono = styles.getPropertyValue('--stage-mono').trim() || MONO3;
+    prose = styles.getPropertyValue('--stage-words').trim();
     const bg = cssColor('', '--stage-bg'), acc = cssColor('', '--stage-accent');
     BG_COL.set(bg || T.bg); scene.background.copy(BG_COL);
     if (acc) accent.copy(acc);
+    picked.copy(cssColor('', '--stage-picked') || accent);
     const tok = (name, d) => cssColor('', name) || new THREE.Color(d);
     bodyMat.color.copy(tok('--stage-body', T.body));
     LINE_COL.copy(tok('--stage-line', T.line)); MAJOR_COL.copy(tok('--stage-major', T.major)); EDGE_COL.copy(tok('--stage-edge', T.edge)); appliedKey = '';
@@ -428,7 +541,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     hemi.color.set(T.sky); hemi.groundColor.set(T.ground); hemi.intensity = T.hemi; ambient.intensity = T.amb; sun.intensity = T.sun; fill.intensity = T.fill;
     for (const m of glowMats) { m.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending; m.uniforms.light.value = light ? 1 : 0; m.needsUpdate = true; m.visible = !light; }
     for (const m of softGlows) m.visible = !light;
-    palette();
+    palette(name => cssColor('', name));
     for (const f of themeHooks) f(t);
     for (const t of TXT) if (!t.gone) t.redraw();
     invalidate();
@@ -514,12 +627,14 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
       const R = n.getBoundingClientRect();
       if (!R.width || !R.height || R.right <= H.left || R.left >= H.right || R.bottom <= H.top || R.top >= H.bottom) continue;
       const cl = Math.max(R.left, H.left), cr = Math.min(R.right, H.right), ct = Math.max(R.top, H.top), cb = Math.min(R.bottom, H.bottom);
-      if (cb - ct > H.height * .5) { if (cl - H.left < H.right - cr) I.l = Math.max(I.l, cr - H.left); else I.r = Math.max(I.r, H.right - cl); }
+      // tall for the stage, or by its own shape: a slim column of keys covers a side of the highest stage too
+      if (cb - ct > H.height * .5 || cb - ct > 2 * (cr - cl)) { if (cl - H.left < H.right - cr) I.l = Math.max(I.l, cr - H.left); else I.r = Math.max(I.r, H.right - cl); }
       else if (ct - H.top < H.bottom - cb) I.t = Math.max(I.t, cb - H.top); else I.b = Math.max(I.b, H.bottom - ct);
     }
     return I;
   }
-  // the last framing, redone when the stage changes size, until the user moves the camera themselves
+  // The last framing, redone when the stage changes size, until the user moves the camera themselves. inset is what
+  // the page's overlays cover, or a list of such: what is shown stands where it is largest.
   let autoFrame = null;
   function frameBox(bx, dur = 900, minEl = 26, dirOverride = null, inset = null) {
     resize();                                               // the host may have just been shown or moved: fit its real size
@@ -529,7 +644,7 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     dir = dir.lengthSq() > 1e-8 ? dir.normalize() : DIR_ISO.clone();
     const el = Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)), lo = THREE.MathUtils.degToRad(minEl);
     if (el < lo) { const hz = Math.hypot(dir.x, dir.z) || 1; dir.set(dir.x / hz * Math.cos(lo), Math.sin(lo), dir.z / hz * Math.cos(lo)); }
-    const { c, D } = fitFor(bx, dir, inset);
+    const { c, D } = [].concat(inset).map(one => fitFor(bx, dir, one)).reduce((a, b) => b.D < a.D ? b : a);
     const to = { t: c, off: dir.clone().multiplyScalar(D), zoom: camera === ortho ? orthoH / (D * fovK()) : null };
     if (reduceMotion || dur <= 1) {
       controls.target.copy(to.t); camera.position.copy(to.t).add(to.off);
@@ -586,17 +701,19 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
     applyWeight();
     const bufH = renderer.getDrawingBufferSize(tmpV).y, pxScale = camera === ortho ? bufH * ortho.zoom / orthoH : bufH / fovK();
     for (const m of glowMats) m.uniforms.scale.value = pxScale;
+    inkUntil = performance.now() + Math.max(8, dt * 250);  // a quarter of the time where a frame takes long
     composer.render();
     // controls.update() fires 'change', whose invalidate() may already have asked for the next frame:
     // ask once, or the copies double every frame while the camera moves
     if ((more || now < wakeUntil) && visible && onScreen) { if (!raf) raf = requestAnimationFrame(frame); }
     else if (!raf) last = 0;
   }
+  const breathe = breather(() => invalidate());
   controls.addEventListener('change', () => invalidate());
   controls.addEventListener('start', () => { autoFrame = null; });
   const onVisibility = () => { visible = document.visibilityState === 'visible'; if (visible) invalidate(); };
   document.addEventListener('visibilitychange', onVisibility);
-  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { onScreen = es.some(e => e.isIntersecting); if (onScreen) invalidate(); }) : null;
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(es => { onScreen = es.some(e => e.isIntersecting); if (onScreen) { if (unread) setTheme(theme); invalidate(); } }) : null;
   if (io) io.observe(host);
   function resize() {
     const [w, h] = box(); if (w === VW && h === VH) return;
@@ -729,17 +846,20 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
 
   /* ---------- sprites: labels that always face the camera ---------- */
   // screen: true keeps a constant size in pixels (px tall), else the sprite is w × h plan units in the world
-  const SCREEN = new Set();
+  const SCREEN = new Set(), AT = new THREE.Vector3();
   function sprite(w, h, P, draw, { screen = false, px = 14 } = {}) {
-    const s = Math.max(.6, Math.min(P, 1024 / w, 1024 / h)), cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
+    // one of a constant size has one point for each of the screen's: made finer, it would come out soft
+    const ratio = renderer.getPixelRatio(), finest = screen ? px / h * ratio : P;
+    const s = Math.max(.6, Math.min(finest, 1024 / w, 1024 / h)), cw = Math.max(2, Math.ceil(w * s)), ch = Math.max(2, Math.ceil(h * s));
     const c = document.createElement('canvas'); c.width = cw; c.height = ch;
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    if (screen) { tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; }
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, sizeAttenuation: !screen });
     const sp = new THREE.Sprite(mat); sp.renderOrder = 4;
-    const t = { c, x: c.getContext('2d'), tex, s, w, h, mesh: sp, mat, gone: false, screen, px };
+    const t = { c, x: c.getContext('2d'), tex, s, w, h, mesh: sp, mat, gone: false, px: s === finest ? [cw / ratio, ch / ratio] : [px * w / h, px], at: null };
     t.redraw = () => { if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; } const x = t.x; x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cw, ch); draw(x, s, PALC, t); t.gone = false; tex.needsUpdate = true; };
     tex.onUpdate = () => { c.width = c.height = 1; };
-    sp.onBeforeRender = () => { if (t.gone) t.redraw(); };
+    sp.onBeforeRender = () => { if (t.gone) t.redraw(); if (screen) onPixels(t); };
     sp.userData.tp = t;
     if (screen) { SCREEN.add(t); screenScale(t); } else sp.scale.set(w * TS, h * TS, 1);
     t.redraw(); TXT.add(t); return t;
@@ -748,7 +868,24 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   // sized in view units at distance 1; orthographic ones in world units
   function screenScale(t) {
     const unit = camera === ortho ? (ortho.top - ortho.bottom) / ortho.zoom / VH : 2 * Math.tan(THREE.MathUtils.degToRad(persp.fov / 2)) / VH;
-    t.mesh.scale.set(t.px * t.w / t.h * unit, t.px * unit, 1);
+    t.mesh.scale.set(t.px[0] * unit, t.px[1] * unit, 1);
+  }
+  // A label is seen whole as long as what it names is in the view: hold keeps its edge inside, and hung is where a label
+  // of w × h pixels with the middle of its foot at (x, y) comes to stand.
+  const hold = (edge, room, size) => Math.max(6, Math.min(edge, room - size - 6));
+  const hung = (x, y, w, h) => ({ x: hold(x - w / 2, VW, w) + w / 2, y: hold(y - h, VH, h) + h });
+  // It stands on whole pixels, or its letters come out soft. t.at is where it was hung (mesh.center); this moves it a little.
+  function onPixels(t) {
+    const to = t.mesh.center, ratio = renderer.getPixelRatio();
+    t.at ??= to.clone();
+    AT.setFromMatrixPosition(t.mesh.matrixWorld).project(camera);
+    const seen = Math.abs(AT.x) < 1 && Math.abs(AT.y) < 1;
+    for (const [k, room, size] of [['x', VW, t.px[0]], ['y', VH, t.px[1]]]) {
+      const p = (AT[k] + 1) / 2 * room;
+      let edge = p - t.at[k] * size;
+      if (seen) edge = hold(edge, room, size);
+      to[k] = (p - Math.round(edge * ratio) / ratio) / size;
+    }
   }
   weightHooks.add(() => { for (const t of SCREEN) screenScale(t); });
 
@@ -801,14 +938,14 @@ export async function createEngine(host, { reduceMotion = false } = {}) {
   controls.target.set(0, 0, 0); camera.position.copy(DIR_ISO).multiplyScalar(20);
 
   return {
-    THREE, W, TS, CW, MONO3, scene, renderer, canvas, controls, host,
+    THREE, W, TS, CW, scene, renderer, canvas, controls, host,
     get camera() { return camera; }, get theme() { return theme; }, get PALC() { return PALC; }, get size() { return [VW, VH]; }, get hover() { return hoverAt; },
-    accent, BG_COL, INKHI, DETAIL, GLASSON, bodyMat, lineMat, majorMat, outlineMat, recessMat, accentLineMat,
+    accent, picked, BG_COL, INKHI, DETAIL, GLASSON, bodyMat, lineMat, majorMat, outlineMat, recessMat, accentLineMat,
     glowPoints, softMat, fat, loopL, noRay, rbox, inset, seg, polyLine, cumLen, alongPts, moveGlow, roundRect,
     mats, lmat, paint, lineCol, setOp, solid, loopAt, roofPlate, cone,
-    tplane, release, roofAt, frontAt, lines, rr, font, fit, wrap, ellipsis, pxIn,
-    ends, curve, arc, statusColor, statusHex, sevColor, sevHex, cssColor,
-    frameBox, fitFor, zoomBy, cancelCam, settleCam, setOrtho, overlayInset, isOrtho: () => camera === ortho, invalidate, tickers, themeHooks, weightHooks,
+    tplane, release, roofAt, frontAt, lines, rr, font, advance, fitWords, line, heading, hung, fit, wrap, ellipsis, pxIn,
+    ends, curve, arc, statusColor, statusHex, isHollow, lamp, sevColor, sevHex, cssColor,
+    frameBox, fitFor, zoomBy, cancelCam, settleCam, setOrtho, overlayInset, isOrtho: () => camera === ortho, invalidate, breathe, tickers, themeHooks, weightHooks,
     pick, pickHit, rayAt, project, pxPerUnit, handlers, disposeGroup, dispose, reduceMotion, now: () => NOW,
     setProfile, get profile() { return profile; }, unitSolid, solidFrom, disposeShared, sprite, outlineInstanced, mixColor,
     LineSegments2, LineSegmentsGeometry, creaseLines,

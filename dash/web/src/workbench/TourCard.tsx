@@ -4,8 +4,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { Button } from '@/components/ui/button'
+import { KeysGoHome } from '@/lib/keys-home'
 import { usePref, usePrefsStore } from '@/lib/prefs'
 import { useWorkbench } from './context'
+import { written } from './keys'
 import { TOUR_DONE, TOUR_DUE, TOUR_STEPS, tour, useTourStep, type TourStep } from './tour'
 
 export function Tour() {
@@ -19,7 +21,12 @@ export function Tour() {
     if (prefs.get(TOUR_DONE) !== true) tour.start()
   }, [prefs, due])
   if (step === null) return null
-  return <TourCard key={step} index={step} step={TOUR_STEPS[step]} done={() => void prefs.set(TOUR_DONE, true)} />
+  return (
+    <>
+      <KeysGoHome />
+      <TourCard key={step} index={step} step={TOUR_STEPS[step]} done={() => void prefs.set(TOUR_DONE, true)} />
+    </>
+  )
 }
 
 function TourCard({ index, step, done }: { index: number; step: TourStep; done: () => void }) {
@@ -88,7 +95,7 @@ function TourCard({ index, step, done }: { index: number; step: TourStep; done: 
             </span>
             {/* Not Popover.Title: its aria-labelledby would drop "Tour, i of n" from the card's name. */}
             <h2 className="m-0 text-item font-normal text-ink-strong">{step.title}</h2>
-            <PopoverPrimitive.Description className="m-0 text-body text-ink-2">{step.text}</PopoverPrimitive.Description>
+            <PopoverPrimitive.Description className="m-0 text-body text-ink-2">{written(step.text)}</PopoverPrimitive.Description>
             <div className="mt-1 flex items-center gap-1.5">
               <Button variant="ghost" size="sm" onClick={finish}>
                 Skip the tour

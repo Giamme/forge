@@ -2,10 +2,17 @@
 // (/api/projects...): each one's findings, every review finding and what happened to it, its memories
 // (the learnings forge gives its dwarves), and the triage of its findings. A project is named by
 // forge-ui's 8-hex id; the app finds its folders from that id (internal/command/library.go).
+import { useCallback, useMemo } from 'react'
+import type { LampState } from '@/components/forge/states'
 import { repoOf, type RunSummary } from './forge'
+import type { Live } from './forgedata'
+import { useFresh } from './fresh'
+import { useKept } from './kept'
+import { useFollow, useForgeData, useRead, useRuns } from './live'
+import { inAll, needsOf, useAside, type Aside } from './needs'
 import { usePref } from './prefs'
-import { useFollow, useRead } from './live'
-import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer } from './shape'
+import { arr, bool, literal, nullable, num, obj, optional, rec, str, unknown, type Infer, type Shape } from './shape'
+import { useNow } from './time'
 
 export const ProjectRow = obj('project', {
   id: str,
@@ -17,11 +24,12 @@ export const ProjectRow = obj('project', {
   last: optional(nullable(num)),
   checkouts: optional(num),
   memory_lines: optional(nullable(num)),
-  open_findings: optional(nullable(num)),
+  open_findings: optional(nullable(num)), // null while forge still counts them
 })
 export type ProjectRow = Infer<typeof ProjectRow>
 
-export const ProjectList = obj('the project list', { projects: arr(ProjectRow) })
+// counting: the list came before the findings of every run were read, and is asked for again (forgedata.ts).
+export const ProjectList = obj('the project list', { projects: arr(ProjectRow), counting: optional(bool) })
 export type ProjectList = Infer<typeof ProjectList>
 
 export const Checkout = obj('checkout', { path: str, exists: bool, branch: optional(nullable(str)), runs: num, root: optional(bool) })
@@ -52,7 +60,20 @@ export const SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const
 export const FINDING_STATES = ['open', 'to-file', 'filed', 'fixed', 'swept', 'dismissed', 'duplicate', 'shadow', 'unlabelled', 'superseded'] as const
 export type FindingState = (typeof FINDING_STATES)[number]
 
+// Occurrence is one review that found it: a finding repeated over rounds is one row with each of them.
+export const Occurrence = obj('occurrence', {
+  run: optional(nullable(str)),
+  run_id: optional(nullable(str)),
+  task: optional(nullable(str)),
+  attempt: optional(nullable(num)),
+  kind: optional(nullable(str)),
+  reviewer: optional(nullable(str)),
+  at: optional(nullable(num)),
+})
+export type Occurrence = Infer<typeof Occurrence>
+
 export const Finding = obj('finding', {
+  id: optional(nullable(str)), // its id in a diff (lib/diff.ts): <execution>:<n>
   fp: nullable(str),
   record_fp: optional(nullable(str)),
   status: str,
@@ -64,11 +85,14 @@ export const Finding = obj('finding', {
   run: optional(nullable(str)),
   run_id: optional(nullable(str)),
   task: optional(nullable(str)),
+  final_review: optional(nullable(str)), // the final review that found it, when one did
+  attempt: optional(nullable(num)),
   kind: optional(nullable(str)),
   reviewer: optional(nullable(str)),
   verdict: optional(nullable(str)),
   at: optional(nullable(num)),
   count: optional(num),
+  occurrences: optional(arr(Occurrence)),
   superseded: optional(bool),
   tags: optional(arr(str)),
   origin: optional(nullable(str)),
@@ -92,14 +116,27 @@ export const Learning = obj('learning', {
   text: str,
   count: num,
   states: rec(str),
+  rows: optional(arr(obj('learning row', { role: optional(nullable(str)), text: optional(nullable(str)) }))), // who wrote it down each time, and how
   last: optional(nullable(str)),
   dataset_only: optional(bool),
 })
 export type Learning = Infer<typeof Learning>
 
+// MemorySource is a checkout's memory.md: what it holds now, by category, and the most lines it may. A
+// checkout that has no memory yet, or whose memory forge could not read (ok is false), says null for it.
+export const MemorySource = obj('memory source', {
+  path: str,
+  root: optional(bool),
+  branch: optional(nullable(str)),
+  ok: optional(bool),
+  memory: optional(nullable(arr(obj('memory section', { category: str, lines: arr(obj('memory line', { text: str })) })))),
+  max_lines: optional(nullable(num)),
+})
+export type MemorySource = Infer<typeof MemorySource>
+
 export const Memories = obj('memories', {
   id: str,
-  sources: arr(obj('memory source', { path: str, root: optional(bool), branch: optional(nullable(str)), ok: optional(bool) })),
+  sources: arr(MemorySource),
   differs: optional(bool),
   learnings: arr(Learning),
   notes: optional(arr(str)),
@@ -114,7 +151,8 @@ export const TriageState = obj('triage state', {
   finished: optional(nullable(str)),
   findings: optional(nullable(num)),
   proposals: optional(nullable(num)),
-  reason: optional(nullable(str)),
+  reason: optional(nullable(str)), // why it failed, in forge's word for it (triageWhy says it)
+  detail: optional(nullable(str)), // what the model or its harness said last, of one that failed
 })
 export type TriageState = Infer<typeof TriageState>
 
@@ -128,7 +166,12 @@ export const Proposal = obj('proposal', {
   commit: optional(nullable(str)),
   tags: optional(arr(str)),
   title: optional(nullable(str)),
-  why: optional(nullable(str)),
+  why: optional(nullable(str)), // of a duplicate
+  evidence: optional(nullable(str)), // of one that is fixed
+  body: optional(nullable(str)), // an issue's text
+  request: optional(nullable(str)), // what a plan would be asked for
+  plan_dir: optional(nullable(str)), // where forge wrote a plan that was approved
+  run: optional(nullable(str)), // and its key among the runs
   decided: optional(unknown),
   state: optional(nullable(str)),
 })
@@ -142,25 +185,85 @@ export type Triage = Infer<typeof Triage>
 
 // ---- reads
 
+// progressOf says how far runs are, in a word that changes when there is one more, when a task goes on to another state and
+// when a review is in: what they found and learned may be more then.
+const progress = new WeakMap<readonly RunSummary[], string>()
+export function progressOf(runs: readonly RunSummary[]): string {
+  const known = progress.get(runs)
+  if (known !== undefined) return known
+  const counts = new Map<string, number>()
+  const count = (what: string, n: number) => counts.set(what, (counts.get(what) ?? 0) + n)
+  for (const run of runs) {
+    for (const [state, n] of Object.entries(run.counts)) count(state, n)
+    if (run.final_review) count(`review ${run.final_review}`, 1)
+  }
+  const word = [`${runs.length} runs`, ...[...counts].map(([what, n]) => `${what} ${n}`).sort()].join(', ')
+  progress.set(runs, word)
+  return word
+}
+
+const LIST = '/api/projects'
+
+// useProjects is the list of them, read again as the runs go on, and after the app changed what it counts.
 export function useProjects() {
-  return useRead('/api/projects', ProjectList)
+  const runs = useRuns().value?.runs
+  return useRead(LIST, ProjectList, runs && progressOf(runs))
 }
 
 export function useProject(id: string | null) {
-  return useRead(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail)
+  return useFresh(id ? `/api/projects/${encodeURIComponent(id)}` : null, ProjectDetail)
 }
 
-export function useFindings(id: string | null, version?: unknown) {
-  return useRead(id ? `/api/projects/${encodeURIComponent(id)}/findings` : null, Findings, version)
+// useOfProject is an answer about a project that its runs add to, and that other programs change. changed() reads it again
+// after a command of the app changed it, and the list, which counts it.
+function useOfProject<T>(id: string | null, what: 'findings' | 'memories', shape: Shape<T>): [Live<T>, () => void] {
+  const data = useForgeData()
+  const [version, setVersion] = useKept(`${what}:${id}:version`, 0)
+  const root = useProjects()[0].value?.projects.find((p) => p.id === id)?.root
+  const runs = useRuns().value?.runs
+  const far = useMemo(() => (root && runs ? progressOf(runsIn(runs, root)) : ''), [root, runs])
+  const [live] = useFresh(id ? `/api/projects/${encodeURIComponent(id)}/${what}` : null, shape, `${version}: ${far}`)
+  const changed = useCallback(() => {
+    setVersion((n) => n + 1)
+    data.refresh(LIST, Date.now())
+  }, [data, setVersion])
+  return [live, changed]
 }
 
-export function useMemories(id: string | null, version?: unknown) {
-  return useRead(id ? `/api/projects/${encodeURIComponent(id)}/memories` : null, Memories, version)
-}
+// useFindings are a project's findings, for each panel that shows them, and useMemories what forge learned in it.
+export const useFindings = (id: string | null) => useOfProject(id, 'findings', Findings)
+export const useMemories = (id: string | null) => useOfProject(id, 'memories', Memories)
 
 // useTriage reads the project's triage, again every 5 s while one runs.
 export function useTriage(id: string | null, running: boolean, version?: unknown) {
   return useFollow(id ? `/api/projects/${encodeURIComponent(id)}/triage` : null, Triage, running ? 5000 : null, version)
+}
+
+// ---- what a project does now
+
+export interface ProjectNow {
+  lamp: LampState
+  word: string
+  waits: number // what waits for you there: questions, decisions, steps, runs that stopped and plans to approve
+  alert: boolean // it needs you, or its folder is gone
+}
+
+// projectNow is what a project does now, the first that is true of it: its folder is gone, something there
+// waits for you, a run is at work, or nothing. now is in epoch seconds.
+export function projectNow(project: Pick<ProjectRow, 'root' | 'exists' | 'live'>, runs: readonly RunSummary[], now: number, aside?: Aside): ProjectNow {
+  const waits = inAll(needsOf(runsIn(runs, project.root), now, aside))
+  if (!project.exists) return { lamp: 'hollow-red', word: 'Folder gone', waits, alert: true }
+  if (waits > 0) return { lamp: 'hollow-red', word: waits === 1 ? '1 needs you' : `${waits} need you`, waits, alert: true }
+  if (project.live > 0) return { lamp: 'amber', word: project.live === 1 ? '1 run at work' : `${project.live} runs at work`, waits, alert: false }
+  return { lamp: 'off', word: 'Idle', waits, alert: false }
+}
+
+// useProjectNow says it wherever projects are listed, so that a project has the same lamp in all of them.
+export function useProjectNow(): (project: ProjectRow) => ProjectNow {
+  const runs = useRuns().value?.runs
+  const now = useNow(60_000)
+  const [aside] = useAside()
+  return useCallback((project) => projectNow(project, runs ?? [], now / 1000, aside), [runs, now, aside])
 }
 
 // ---- the picked project
@@ -180,21 +283,12 @@ export function usePickedProject(list: ProjectRow[] | undefined): [string | null
   return [newestFirst(list ?? [])[0]?.id ?? null, setPicked]
 }
 
-// projectMeta is a project's line under its name: "3 runs · 1 live · 13 open findings · folder gone".
-export function projectMeta(p: ProjectRow): string {
-  const bits = [`${p.runs} ${p.runs === 1 ? 'run' : 'runs'}`]
-  if (p.live > 0) bits.push(`${p.live} live`)
-  if (p.open_findings) bits.push(`${p.open_findings} open ${p.open_findings === 1 ? 'finding' : 'findings'}`)
-  if (!p.exists) bits.push('folder gone')
-  return bits.join(' · ')
-}
-
 // ---- findings
 
 export interface FindingFilter {
   status: 'open' | 'all' | FindingState
   severity: 'all' | (typeof SEVERITIES)[number]
-  shadow: boolean // shadow reviews' findings too
+  shadow: boolean // second reviews' findings too
   text: string
 }
 
@@ -236,9 +330,48 @@ export function fpOf(row: Finding): string | null {
   return fp && /^[0-9a-f]{12}$/.test(fp) ? fp : null
 }
 
-// summaryOf is a finding's text without forge's "- [P1][CONFIRMED] file:line —" lead.
-export function summaryOf(row: Finding): string {
-  return row.summary.replace(/^\s*-\s*(\[[^\]]*\]\s*)*/, '').replace(/^\S+:\d+(-\d+)?\s+[—-]\s+/, '').trim() || row.summary
+// withoutLead is a finding's text without forge's "- [P1][CONFIRMED] file:line —" lead, as a sentence.
+function withoutLead(text: string): string {
+  const said = text.replace(/^\s*-\s*(\[[^\]]*\]\s*)*/, '').replace(/^\S+:\d+(-\d+)?\s+[—-]\s+/, '').trim() || text
+  return said.charAt(0).toUpperCase() + said.slice(1)
+}
+
+// summaryOf is a finding in a line, textOf all its reviewer wrote.
+export const summaryOf = (row: Finding): string => withoutLead(row.summary)
+export const textOf = (row: Finding): string => withoutLead(row.text || row.summary)
+
+// findingKey tells a project's findings apart, for a list's rows and for the one that is picked.
+export function findingKey(row: Finding): string {
+  return `${row.fp ?? row.record_fp ?? ''}:${row.run ?? ''}:${row.task ?? ''}:${row.summary.slice(0, 40)}`
+}
+
+// severityOf is a finding's severity as a number, or null when its reviewer gave none.
+export function severityOf(row: Finding): 0 | 1 | 2 | 3 | null {
+  const at = SEVERITIES.indexOf(row.severity as (typeof SEVERITIES)[number])
+  return at < 0 ? null : (at as 0 | 1 | 2 | 3)
+}
+
+// fileOf is the file a finding is about, without its line.
+export function fileOf(row: Finding): string | null {
+  return row.location?.replace(/:\d+(-\d+)?$/, '').trim() || null
+}
+
+const RECORDED: [string, string][] = [
+  ['reason', 'Why'],
+  ['commit', 'Fixed by'],
+  ['duplicate_of', 'Repeats'],
+  ['issue', 'Issue'],
+  ['note', 'Note'],
+]
+
+// recordedOf is what forge wrote down about a finding when its state changed.
+export function recordedOf(row: Finding): { name: string; text: string }[] {
+  const record = (typeof row.record === 'object' && row.record !== null ? row.record : {}) as Record<string, unknown>
+  return RECORDED.flatMap(([key, name]) => {
+    const value = record[key]
+    const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : ''
+    return text ? [{ name, text }] : []
+  })
 }
 
 export const STATE_WORD: Record<string, string> = {
@@ -249,31 +382,80 @@ export const STATE_WORD: Record<string, string> = {
   swept: 'Swept',
   dismissed: 'Dismissed',
   duplicate: 'Duplicate',
-  shadow: 'Shadow',
+  shadow: 'Second review',
   unlabelled: 'Unlabelled',
   superseded: 'Superseded',
 }
 
 // ---- memories
 
-export const LEARNING_STATE: Record<string, string> = {
-  in_memory: 'In memory',
-  waiting: 'Waiting for a second run',
-  stale: 'Dropped: stale',
-  capped: 'Trimmed by the cap',
-  muted: 'Not given (curated out)',
-  dropped: 'Dropped',
-  gone: 'From a checkout that is gone',
+// What forge does with a learning, in words and as a lamp.
+export const LEARNING_LOOK: Record<string, { word: string; lamp: LampState }> = {
+  in_memory: { word: 'Told to the agents', lamp: 'green' },
+  unwritten: { word: 'Not in memory.md now: told again once an agent has worked here', lamp: 'hollow-amber' },
+  waiting: { word: 'Waits until a second run finds it too', lamp: 'hollow-amber' },
+  stale: { word: 'Dropped: the path it is about is gone', lamp: 'off' },
+  capped: { word: 'Left out: the memory is full', lamp: 'hollow-amber' },
+  muted: { word: 'Not told: curated out', lamp: 'off' },
+  dropped: { word: 'Dropped', lamp: 'off' },
+  gone: { word: 'From a checkout that is gone', lamp: 'off' },
 }
 
-export const CATEGORY_WORD: Record<string, string> = { verify: 'Verify', trap: 'Known trap', finding: 'Recurring finding' }
+export const CATEGORIES = ['verify', 'trap', 'finding'] as const
+export type Category = (typeof CATEGORIES)[number]
+export const isCategory = (kind: string): kind is Category => (CATEGORIES as readonly string[]).includes(kind)
+export const CATEGORY_WORD: Record<string, string> = { verify: 'Check to run', trap: 'Known trap', finding: 'Recurring finding' }
+export const CATEGORY_HEAD: Record<Category, string> = { verify: 'Checks to run', trap: 'Known traps', finding: 'Findings that recur' }
 
-// learningState is what forge does with a learning: in memory in any checkout wins.
-export function learningState(learning: Learning): string {
+// byHand says that you wrote a learning down, not a run.
+export const byHand = (learning: Learning) => !!learning.rows?.length && learning.rows.every((row) => row.role === 'person')
+
+// learningParts are a learning's words and the paths it is about, which forge keeps at its end: "Money is
+// integer cents [src/payments]".
+export function learningParts(text: string): { words: string; paths: string[] } {
+  const found = /\s*\[([^\][]+)\]\s*$/.exec(text)
+  if (!found) return { words: text, paths: [] }
+  return { words: text.slice(0, found.index), paths: found[1].split(',').map((path) => path.trim()).filter(Boolean) }
+}
+
+// linesOf is how many lines a checkout's memory holds.
+export const linesOf = (source: MemorySource): number => (source.memory ?? []).reduce((sum, part) => sum + part.lines.length, 0)
+
+// ROLES are who forge tells its memory, and TOLD what of it each gets (docs/memory.md, Slices).
+export const ROLES = { planner: 'The planner', dwarf: 'The dwarves', qa: 'The reviewers' } as const
+export type Role = keyof typeof ROLES
+export const TOLD: Record<Category, readonly Role[]> = { verify: ['planner', 'dwarf'], trap: ['planner', 'dwarf', 'qa'], finding: ['planner', 'dwarf', 'qa'] }
+
+// A run is told what the memory.md of its checkout holds, whoever wrote that, and forge writes the file again from the
+// learnings at the end of each agent's work. So what is in a file that was changed by hand is told once.
+const textsOf = (learning: Learning) => [learning.text, ...(learning.rows ?? []).flatMap((row) => row.text ?? [])]
+
+const holds = (source: MemorySource, learning: Learning) =>
+  (source.memory ?? []).some((part) => part.category === learning.category && part.lines.some((line) => textsOf(learning).includes(line.text)))
+
+// learningState is what forge does with a learning: in memory in any checkout wins, where its memory.md holds it.
+export function learningState(learning: Learning, sources: MemorySource[]): string {
   const states = Object.values(learning.states)
   if (states.length === 0) return learning.dataset_only ? 'gone' : 'dropped'
-  for (const word of ['in_memory', 'waiting', 'capped', 'stale', 'muted']) if (states.includes(word)) return word
+  const kept = sources.filter((source) => learning.states[source.path] === 'in_memory')
+  if (kept.length) return kept.some((source) => holds(source, learning)) ? 'in_memory' : 'unwritten'
+  for (const word of ['waiting', 'capped', 'stale', 'muted']) if (states.includes(word)) return word
   return states[0]
+}
+
+// A line of a memory.md that no learning has: somebody wrote it into the file, under one of its headings.
+export interface FileLine {
+  category: Category
+  text: string
+}
+
+export const sameLine = (one: { category: string; text: string }, other: { category: string; text: string }) => one.category === other.category && one.text === other.text
+
+// onlyInFile are the lines that go when forge writes memory.md again.
+export function onlyInFile({ sources, learnings }: Pick<Memories, 'sources' | 'learnings'>): FileLine[] {
+  const known = learnings.flatMap((learning) => textsOf(learning).map((text) => ({ category: learning.category, text })))
+  const lines = sources.flatMap((source) => (source.memory ?? []).flatMap(({ category, lines }) => (isCategory(category) ? lines.map(({ text }) => ({ category, text })) : [])))
+  return lines.filter((line, n) => !known.some((one) => sameLine(one, line)) && lines.findIndex((one) => sameLine(one, line)) === n)
 }
 
 export const keyOf = (learning: Learning) => `${learning.category}:${learning.key}`
@@ -293,23 +475,40 @@ export function proposalFps(p: Proposal): string[] {
   return [...new Set(raw.filter((fp): fp is string => typeof fp === 'string' && fp !== ''))]
 }
 
-const noun = (n: number) => `${n} finding${n === 1 ? '' : 's'}`
-
-export function proposalLine(p: Proposal): string {
-  const n = proposalFps(p).length
-  switch (p.kind) {
-    case 'duplicate':
-      return `${p.fp ?? '?'} repeats ${p.of ?? '?'}`
-    case 'fixed':
-      return `${p.fp ?? '?'} is fixed${p.commit ? ` by ${p.commit.slice(0, 12)}` : ''}`
-    case 'tag':
-      return `Tag ${noun(n)}: ${(p.tags ?? []).join(', ')}`
-    case 'issue':
-      return `An issue for ${noun(n)}: ${p.title ?? ''}`
-    case 'plan':
-      return `A plan for ${noun(n)}: ${p.title ?? ''}`
+// findingsByFp finds the findings a proposal names. forge names them by their record's fingerprint, which counts the
+// repository's name in, so a row's own is not the same one in a project with a GitHub address; that one is known too,
+// for a triage made before the project had it. Of the runs that found it, one where it is open comes first, then the newest.
+export function findingsByFp(rows: readonly Finding[]): Map<string, Finding> {
+  const found = new Map<string, Finding>()
+  for (const row of [...rows].sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)))) {
+    for (const fp of [row.record_fp, row.fp]) if (fp && !found.has(fp)) found.set(fp, row)
   }
-  return p.kind
+  return found
+}
+
+// triageable is how many findings a triage reads: those forge can file or mark, and one that came back in several runs
+// once. The list shows more as open: each run's own, those of work that goes on, those of runs whose folder is gone.
+export function triageable(rows: readonly Finding[]): number {
+  return new Set(rows.flatMap((row) => (row.fileable && isOpen(row) ? [row.record_fp ?? row.fp ?? findingKey(row)] : []))).size
+}
+
+// WHY says why a triage failed, from the word forge keeps for it (forge_findings/triage.py and forge_side in scripts/).
+const WHY: Record<string, string> = {
+  error: 'The model could not be asked, or stopped before it was done.',
+  timeout: 'The model took too long, so forge stopped it.',
+  lost: 'It was stopped before it ended: this computer slept or restarted, or its process was ended.',
+  'no-proposals-block': 'The model answered twice, and not in the form forge can read.',
+  env: 'Triage is switched off on this computer, with FORGE_TRIAGE.',
+  'never-send': 'This project is set never to be sent to a model.',
+  missing: 'A part of forge is missing on this computer. Installing it again brings it back.',
+}
+
+// triageWhy is why a triage failed, in words, and what the model or its harness said last, where that tells more.
+export function triageWhy(state: TriageState): { why: string; said: string | null } {
+  const reason = state.reason?.trim() ?? ''
+  if (reason.startsWith('invalid: ')) return { why: `The model answered twice, and forge could not take it: ${reason.slice(9)}`, said: null }
+  const why = WHY[reason] ?? (reason.startsWith('error: ') ? WHY.error : reason)
+  return { why: why || 'forge gave no reason.', said: state.detail?.trim() || null }
 }
 
 export function decided(p: Proposal): string | null {
@@ -333,4 +532,10 @@ export function sameFolder(a: string | null | undefined, b: string | null | unde
 
 export function runsIn(runs: readonly RunSummary[], root: string): RunSummary[] {
   return runs.filter((run) => sameFolder(repoOf(run), root)).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
+}
+
+// decidedAt is when a proposal was approved or rejected, in milliseconds; 0 when nobody wrote it down.
+export function decidedAt(p: Proposal): number {
+  const at = p.decided && typeof p.decided === 'object' ? (p.decided as { at?: unknown }).at : undefined
+  return typeof at === 'string' ? Date.parse(at) || 0 : 0
 }

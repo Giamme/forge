@@ -1,11 +1,12 @@
 // The page's live connection: one Socket for the whole page, the store of forge's data on top of it
 // (lib/forgedata.ts), and the hooks panels read them with.
-import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { AppStatus } from './api'
 import { RunDetail, RunList } from './forge'
 import { ForgeData, NOTHING, type Live, type Mismatch } from './forgedata'
 import type { Shape } from './shape'
 import { Socket, type SocketState } from './socket'
+import { talkOver } from './windows'
 
 const SocketContext = createContext<Socket | null>(null)
 const DataContext = createContext<ForgeData | null>(null)
@@ -14,7 +15,11 @@ export function LiveProvider({ socket, data, children }: { socket: Socket; data?
   const store = useMemo(() => data ?? new ForgeData(socket), [socket, data])
   useEffect(() => {
     socket.start()
-    return () => socket.stop()
+    const quiet = talkOver(socket)
+    return () => {
+      quiet()
+      socket.stop()
+    }
   }, [socket])
   // The app reads forge's data less often while every page's tab is hidden.
   useEffect(() => {
@@ -87,6 +92,69 @@ export function useRun(key: string | null | undefined): Live<RunDetail> {
   return key && !topic ? NOT_A_RUN : live
 }
 
+// How long a change waits at most until forge was read again, in ms.
+const SHOWN_LIMIT = 1000
+
+// useShown is whether what the page has of a run was read at since (epoch ms) or later, so that a change made by then
+// shows. True too for a run that nothing on the page follows, and once forge takes too long to wait for.
+export function useShown(run: string | undefined, since: number | undefined): boolean {
+  const data = useForgeData()
+  const at = run ? data.updatedAt(`run:${run}`) : undefined
+  const [, look] = useState(0)
+  const [late, setLate] = useState<number>()
+  const waits = since !== undefined && at !== undefined && at < since && late !== since
+  useEffect(() => {
+    if (!waits) return
+    const again = setInterval(() => look((n) => n + 1), 30) // an answer that is the one before changes nothing but its time
+    const limit = setTimeout(() => setLate(since), SHOWN_LIMIT)
+    return () => {
+      clearInterval(again)
+      clearTimeout(limit)
+    }
+  }, [waits, since])
+  return !waits
+}
+
+// useRunsRead is whether forge has answered for each of these runs, well or not. It follows them, so what draws one next
+// has it at once.
+export function useRunsRead(keys: readonly string[]): boolean {
+  const data = useForgeData()
+  const topics = keys
+    .filter((key) => RUN_KEY.test(key))
+    .map((key) => `run:${key}`)
+    .join(' ')
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const stops = topics ? topics.split(' ').map((topic) => data.watch(topic, RunDetail as Shape<unknown>, changed)) : []
+      return () => stops.forEach((stop) => stop())
+    },
+    [data, topics],
+  )
+  return useSyncExternalStore(subscribe, () => !topics || topics.split(' ').every((topic) => !data.stream(topic).loading))
+}
+
+// HOLD is how long the run before stays on screen while the next one is read, in ms.
+export const HOLD = 400
+
+// useSteady is value, which is about run, as a panel should draw it: when it turns to another run, what it was
+// stays until forge answered for that one. A run is read in a few hundredths of a second, and without this every
+// panel of the page would empty itself for that moment. An answer that takes longer than HOLD is not waited for:
+// the panel says that it reads the run.
+export function useSteady<T>(value: T, run: string | null): T {
+  const { loading } = useRun(run)
+  const [shown, setShown] = useState({ value, run })
+  const [late, setLate] = useState<string | null>(null)
+  const waits = loading && run !== null && shown.run !== null && run !== shown.run && run !== late
+  useEffect(() => {
+    if (!waits) return
+    const timer = setTimeout(() => setLate(run), HOLD)
+    return () => clearTimeout(timer)
+  }, [waits, run])
+  if (waits) return shown.value
+  if (shown.value !== value || shown.run !== run) setShown({ value, run })
+  return value
+}
+
 // useRead is an answer a panel reads on demand, from the page's cache: read again whenever version
 // changes (see ForgeData.read). The second value reads it again now.
 export function useRead<T>(path: string | null, shape: Shape<T>, version?: unknown): [Live<T>, () => void] {
@@ -103,8 +171,8 @@ export function useRead<T>(path: string | null, shape: Shape<T>, version?: unkno
 }
 
 // useFollow is an answer that keeps changing, such as a log being written: while every is set it is read
-// again every ms after the last answer came (never two requests at once, however slow forge is);
-// otherwise it is read once for version, as useRead reads.
+// again every ms after the last answer came (never two requests at once, however slow forge is, and one for all
+// that follow it); otherwise it is read once for version, as useRead reads.
 export function useFollow<T>(path: string | null, shape: Shape<T>, every: number | null, version?: unknown): Live<T> {
   const data = useForgeData()
   const subscribe = useCallback((changed: () => void) => (path ? data.watchRead(path, changed) : () => {}), [data, path])
@@ -120,8 +188,7 @@ export function useFollow<T>(path: string | null, shape: Shape<T>, every: number
     const next = () => {
       if (!stopped) timer = setTimeout(step, every)
     }
-    // Each read asks for a version no read had, so it goes to forge.
-    const step = () => void data.read(path, shape as Shape<unknown>, {}).then(next, next)
+    const step = () => void data.keepUp(path, shape as Shape<unknown>, version, every).then(next, next)
     step()
     return () => {
       stopped = true

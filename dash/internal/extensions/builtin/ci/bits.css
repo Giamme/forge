@@ -1,0 +1,406 @@
+/* bits.css: the small things of view/bits.js, on the page and in the pieces: words that can be pressed, a state, a bar,
+   what waits and what went wrong. Colours, faces and sizes are the app's tokens. */
+
+button:is(.words, .repo, .fact, .pick, .todo, .cell, .stand-title, .find-row, .job, .place-key, .dot, .fold, .branch) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+button.words {
+  color: var(--fd-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--fd-rule-2);
+  text-underline-offset: 3px;
+}
+button.words:hover {
+  color: var(--fd-ink-strong);
+  text-decoration-color: currentColor;
+}
+.mono {
+  font-family: var(--fd-font-mono);
+  font-size: 0.95em;
+}
+time {
+  white-space: nowrap;
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.n {
+  margin-left: 5px;
+  color: var(--fd-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--fd-muted);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 9px 0 8px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: 11px;
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+  font: 600 12px / 1 var(--fd-font-sans);
+  white-space: nowrap;
+}
+.sha {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-mono);
+}
+button.sha {
+  cursor: pointer;
+}
+button.sha:hover {
+  color: var(--fd-ink-strong);
+}
+.took {
+  flex: none;
+  color: var(--fd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bar {
+  display: block;
+  flex: 1;
+  min-width: 48px;
+  max-width: 180px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fd-muted) 28%, transparent);
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--fd-lamp-amber);
+}
+
+/* ---- being read, not read */
+/* Grey lines show only once the wait is one: an answer that is there at once has none before it. */
+.wait {
+  display: grid;
+  gap: 10px;
+  padding: 4px 0;
+  animation: appear 0.2s 0.12s backwards;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+.wait > i {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--fd-rule);
+  animation: wait 1.4s ease-in-out infinite alternate;
+}
+.wait > i:nth-child(2n) {
+  animation-delay: 0.25s;
+}
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+.turning {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: var(--fd-muted);
+}
+.turning > fd-icon {
+  animation: turning 1s linear infinite;
+}
+@keyframes turning {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wait > i,
+  .turning > fd-icon {
+    animation: none;
+  }
+}
+/* What could not be read, and what somebody should know first: a line in the place of the thing, with a key beside it.
+   Red is for what failed in a check, not for this. */
+.trouble,
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 12px 16px;
+  color: var(--fd-ink-2);
+}
+:is(.trouble, .notice) > fd-icon {
+  flex: none;
+  color: var(--fd-muted);
+}
+:is(.trouble > p, .notice > span) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% - 25px);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.trouble b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.unread {
+  margin: 12px 16px;
+  color: var(--fd-muted);
+}
+:is(.alone, .part) > :is(.trouble, .unread) {
+  margin-inline: 0;
+}
+.notice {
+  margin: 0;
+}
+.notice b {
+  color: var(--fd-ink);
+  font-weight: 500;
+}
+.quiet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--fd-muted);
+}
+.quiet > fd-icon {
+  color: var(--fd-lamp-green);
+}
+.fd-spacer {
+  flex: 1;
+}
+
+/* ---- what a log says, on the app's glass */
+.glass {
+  max-height: 416px;
+  padding: 8px 0;
+  overflow: auto;
+  border-radius: var(--fd-radius-key);
+  background: var(--fd-glass);
+  scrollbar-color: var(--fd-glass-off) transparent;
+}
+.glass .log-line {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+.glass .log-line > code {
+  line-break: auto;
+  overflow-wrap: anywhere;
+}
+.log-line {
+  color: var(--fd-term-white);
+  font: 12px / 20px var(--fd-font-mono);
+}
+.log-line > code {
+  padding-right: 12px;
+  font: inherit;
+  line-break: anywhere;
+  white-space: break-spaces;
+}
+/* A very long line shows its beginning, and how much more there is. */
+.log-rest {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--fd-glass-off) 60%, transparent);
+  color: var(--fd-glass-dim);
+  font: 11px / 16px var(--fd-font-sans);
+}
+/* Where a line points at the one above it, none of them breaks: they go on to the side. */
+.glass[data-points] .log-line {
+  grid-template-columns: 52px max-content;
+  width: max-content;
+  min-width: 100%;
+}
+.glass[data-points] .log-line > code {
+  white-space: pre;
+}
+.log-no {
+  padding: 0 12px 0 0;
+  border: 0;
+  background: none;
+  color: var(--fd-glass-dim);
+  font: 11px / 20px var(--fd-font-mono);
+  text-align: right;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.log-line[data-kind="error"] > code {
+  color: var(--fd-glass-red);
+}
+.log-line[data-kind="warning"] > code {
+  color: var(--fd-glass-amber);
+}
+.log-line[data-kind="command"] > code {
+  color: var(--fd-glass-ink);
+}
+.log-line .bold {
+  color: var(--fd-glass-ink);
+  font-weight: 600;
+}
+.log-line .dim {
+  opacity: 0.85;
+}
+.log-line .on {
+  color: var(--fd-glass);
+}
+.log-line .slant {
+  font-style: italic;
+}
+.log-line .under {
+  text-decoration: underline;
+}
+button.place {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--fd-glass-off);
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+button.place:hover {
+  color: var(--fd-glass-ink);
+  text-decoration-color: currentColor;
+  text-decoration-style: solid;
+}
+
+/* The colours a program gave its words: the theme's own for a terminal. */
+.fg-black {
+  color: var(--fd-term-black);
+}
+.bg-black {
+  background: var(--fd-term-black);
+}
+.fg-red {
+  color: var(--fd-term-red);
+}
+.bg-red {
+  background: var(--fd-term-red);
+}
+.fg-green {
+  color: var(--fd-term-green);
+}
+.bg-green {
+  background: var(--fd-term-green);
+}
+.fg-yellow {
+  color: var(--fd-term-yellow);
+}
+.bg-yellow {
+  background: var(--fd-term-yellow);
+}
+.fg-blue {
+  color: var(--fd-term-blue);
+}
+.bg-blue {
+  background: var(--fd-term-blue);
+}
+.fg-magenta {
+  color: var(--fd-term-magenta);
+}
+.bg-magenta {
+  background: var(--fd-term-magenta);
+}
+.fg-cyan {
+  color: var(--fd-term-cyan);
+}
+.bg-cyan {
+  background: var(--fd-term-cyan);
+}
+.fg-white {
+  color: var(--fd-term-white);
+}
+.bg-white {
+  background: var(--fd-term-white);
+}
+.fg-bright-black {
+  color: var(--fd-term-bright-black);
+}
+.bg-bright-black {
+  background: var(--fd-term-bright-black);
+}
+.fg-bright-red {
+  color: var(--fd-term-bright-red);
+}
+.bg-bright-red {
+  background: var(--fd-term-bright-red);
+}
+.fg-bright-green {
+  color: var(--fd-term-bright-green);
+}
+.bg-bright-green {
+  background: var(--fd-term-bright-green);
+}
+.fg-bright-yellow {
+  color: var(--fd-term-bright-yellow);
+}
+.bg-bright-yellow {
+  background: var(--fd-term-bright-yellow);
+}
+.fg-bright-blue {
+  color: var(--fd-term-bright-blue);
+}
+.bg-bright-blue {
+  background: var(--fd-term-bright-blue);
+}
+.fg-bright-magenta {
+  color: var(--fd-term-bright-magenta);
+}
+.bg-bright-magenta {
+  background: var(--fd-term-bright-magenta);
+}
+.fg-bright-cyan {
+  color: var(--fd-term-bright-cyan);
+}
+.bg-bright-cyan {
+  background: var(--fd-term-bright-cyan);
+}
+.fg-bright-white {
+  color: var(--fd-term-bright-white);
+}
+.bg-bright-white {
+  background: var(--fd-term-bright-white);
+}
+
+/* ---- high contrast: the system takes away every fill, every shadow and every colour of ours. What a fill alone
+   tells has a line there, and what is a picture, a bar or a dot, keeps its own colours. */
+@media (forced-colors: active) {
+  .bar,
+  .bar > i {
+    forced-color-adjust: none;
+  }
+  .wait > i {
+    background: GrayText;
+    forced-color-adjust: none;
+  }
+}

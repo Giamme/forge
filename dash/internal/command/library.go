@@ -26,7 +26,7 @@ import (
 //	findings.to-file  project, fps, title?               forge findings to-file ROOT FP… [--title T]
 //	                                                     (each: --actor ui --json)
 //	triage.start      project, spec, max_findings?       forge findings triage ROOT --spec S [--max-findings N] --detach
-//	triage.apply      project, triage, proposal, hash    forge findings apply ROOT N PID --approve HASH
+//	triage.apply      project, triage, proposal, hash    forge findings apply ROOT N PID --approve HASH --prepare
 //	triage.reject     project, triage, proposal, reason? forge findings reject ROOT N PID [--reason T]
 //	memory.add        project, checkout?, category,      forge memory add CHECKOUT --category C --text T [--path P]…
 //	                  text, paths?
@@ -233,25 +233,7 @@ func (r *Runner) prepareLibrary(ctx context.Context, kind string, body []byte) (
 	if p.gate != "" {
 		c.gate = "library\x00" + kind + "\x00" + p.gate
 	}
-	var lines []string
-	for _, args := range p.steps {
-		argv := append(append([]string{}, r.opts.Program...), args...)
-		line := Line(append([]string{r.opts.Shown}, args...))
-		c.steps = append(c.steps, step{argv: argv, line: line})
-		lines = append(lines, line)
-	}
-	if len(c.steps) == 1 {
-		c.steps = nil // one command: no steps to show
-		c.argv = append(append([]string{}, r.opts.Program...), p.steps[0]...)
-	} else {
-		c.argv = c.steps[0].argv
-	}
-	c.line = strings.Join(lines, "\n")
-	c.copy = strings.Join(lines, " && ")
-	if p.input != "" {
-		c.stdin = []byte(p.input)
-		c.copy = "printf '%s' " + Quote(p.input) + " | " + c.copy
-	}
+	r.carry(c, p.steps, eachReads)
 	return r.keep(c)
 }
 
@@ -407,7 +389,9 @@ func (r *Runner) planFindings(ctx context.Context, q *libraryRequest) (libraryPl
 			if !proposalSum.MatchString(q.Hash) {
 				return libraryPlan{}, invalid("hash is not a proposal's hash")
 			}
-			plan.steps = [][]string{append([]string{"findings", "apply", root, q.Triage, q.Proposal, "--approve", q.Hash}, tail...)}
+			// --prepare: an approved plan comes out waiting to be started, as one of New run does, and
+			// Plans.Ended says which one it is. It means nothing for the other kinds of proposal.
+			plan.steps = [][]string{append([]string{"findings", "apply", root, q.Triage, q.Proposal, "--approve", q.Hash, "--prepare"}, tail...)}
 			break
 		}
 		args := []string{"findings", "reject", root, q.Triage, q.Proposal}

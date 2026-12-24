@@ -36,7 +36,7 @@ func TestTheGuidesReferenceIsTheCodes(t *testing.T) {
 func TestTheReferenceNamesEveryFieldAndMethod(t *testing.T) {
 	ref := Reference()
 	for _, want := range []string{"`forge_dash_extension`", "`panels[].page`", "`actions.{name}.run`", "`permissions.folders`", "`on[].when`",
-		"`runs.control`", "`files.write`", "`ui.copy` | none, after a click", "`run.ended`"} {
+		"`runs.control`", "`files.write`", "`ui.copy` | none, after a click", "`run.ended`", "`fd-tree`", "`.fd-pane`", "`data-tip`", "`~kit/history.js`"} {
 		if !strings.Contains(ref, want) {
 			t.Errorf("the reference has no %s", want)
 		}

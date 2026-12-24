@@ -1,0 +1,82 @@
+// The page of Speak from its own main.js: what a person writes on it, and how it gets to the script's file.
+import { readFileSync } from 'node:fs'
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import '../../../internal/extensions/kit/controls.js'
+import { $, $$, press, stage, until, words } from './page-app.js'
+import { speakWorld } from './speak-world.js'
+
+const kit = vi.hoisted(() => ({ forge: null }))
+vi.mock('../../../internal/extensions/kit/forge-kit.js', () => ({ get forge() { return kit.forge } }))
+
+const TEXT = '# Welcome\n\nKenzie: Hello there.\n\nAmy: And hello to you.\n'
+const app = {} // what the page told the app
+let world, studio
+
+beforeAll(async () => {
+  stage('speak', readFileSync('../extensions/speak/index.html', 'utf8'))
+  // A layout, as far as the page asks for one, and nothing to hear.
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  HTMLMediaElement.prototype.load = () => {}
+  world = speakWorld({ 'voice/welcome.md': TEXT })
+  const { bridge } = world
+  bridge.files.watch = async () => {}
+  kit.forge = Object.assign(bridge, {
+    hello: Promise.resolve({ read_only: false, context: { script: 'welcome.md' } }),
+    state: { get: async () => ({ state: null }), set: async () => {} },
+    panel: { set: async (fields) => void Object.assign(app, fields), actions: async () => {} },
+    commands: { set: async () => {} },
+    chat: { context: async () => ({ running: false }) },
+    menu: async () => {},
+  })
+  await import('../../../extensions/speak/main.js')
+  ;({ studio } = window)
+})
+beforeEach(async () => {
+  world.put('voice/welcome.md', TEXT)
+  await studio.reload()
+  await studio.open('welcome.md')
+  await until(() => expect(line()?.closest('.item').dataset.id).toBe(studio.script.items[0].id))
+})
+
+const line = () => $('#script .item[data-kind="line"] .text')
+// write puts words into a line, as somebody does who types there.
+const write = (el, text) => {
+  el.focus()
+  el.textContent = text
+  el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' }))
+}
+const text = () => world.text('voice/welcome.md')
+
+it('writes what was typed as soon as the hands go elsewhere, since the page may be gone a moment later', async () => {
+  write(line(), 'Good morning.')
+  await new Promise((done) => setTimeout(done, 50))
+  expect(text()).toBe(TEXT) // the hands are still at it
+  line().dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+  await new Promise((done) => setTimeout(done, 50))
+  expect(text()).toBe(TEXT.replace('Hello there.', 'Good morning.'))
+})
+
+it('says for as long as it lasts that the file did not get it, on every page, and marks the tab', async () => {
+  const { write: writes } = world.bridge.files
+  world.bridge.files.write = async () => Promise.reject(Object.assign(new Error('welcome.md could not be written: the disk is full'), { kind: 'unavailable' }))
+  write(line(), 'Good evening.')
+  line().dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+  const says = 'welcome.md could not be written: the disk is full. What you wrote is kept here, and tried again.'
+  await until(() => expect(words($('#owed'))).toBe(says))
+  await until(() => expect(app).toMatchObject({ title: 'Welcome', dirty: true }))
+  press($$('#left button').find((el) => words(el) === 'Pronunciations'))
+  await until(() => expect([studio.place, words($('#owed'))]).toEqual(['words', says]))
+  world.bridge.files.write = writes
+  await studio.steps.owing[0].owed.again()
+  await until(() => expect(app).toMatchObject({ title: 'Pronunciations', dirty: false }))
+  expect([words($('#owed')), $('#owed').children.length, text(), world.toasts]).toEqual(['', 0, TEXT.replace('Hello there.', 'Good evening.'), []])
+})
+
+it('makes one new script of a double click, and has its name written over at once', async () => {
+  const button = $('#left button[aria-label="New script"]')
+  press(button)
+  press(button)
+  await until(() => expect(studio.doc.path).toBe('new-script.md'))
+  await new Promise((done) => setTimeout(done, 50))
+  expect(world.paths().filter((path) => path.includes('new-script'))).toEqual(['voice/new-script.md'])
+})

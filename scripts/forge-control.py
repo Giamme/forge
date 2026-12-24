@@ -27,7 +27,12 @@
   skills <plan> <task> [+S] [-S] [=S] [--role dwarf|qa] [--clear]
                                                  force (+S) or block (-S) a skill for the task's next attempt, or
                                                  drop that line (=S); without --role for both roles (#234)
-  retry <plan> <task> [--dwarf SPEC]             queue a retry of a stopped or failed task into the live run
+  retry <plan> <task> [--dwarf SPEC] [--steer TEXT]
+                                                 queue a retry of a stopped or failed task into the live run; with no
+                                                 run live, `forge-parallel.sh retry --no-dispatch` prepares it for the
+                                                 next `run`, and `forge handoff resume` starts that; --steer (or
+                                                 --steer-file F, - for stdin) tells its implementer something, as
+                                                 `steer` does
   retry <plan> <task> --answer TEXT              answer a NEEDS_INPUT task's question (or --answer-file F, - for stdin):
                                                  queued into the live run, which writes tasks/<id>/answer.md and
                                                  requeues the task; with no run live, `forge-parallel.sh retry
@@ -39,8 +44,12 @@
                                                  characters): tasks/<id>/steer.jsonl, given to the next dispatch
                                                  whatever starts it; it starts nothing, and control.log keeps no text
   accept <plan> <task> --reason TEXT --approved  queue an accept of a FAIL, UNKNOWN or NEEDS_DECISION task into the
-                                                 live run: its findings become known issues, it merges, its dependents start
+                                                 live run: its findings become known issues, it merges, its dependents
+                                                 start; with no run live it merges now, and the next `run` starts them
   add   <plan> <task>                            queue a row added to tasks.tsv (with its prompt.md) into the live run
+                                                 retry, accept and add take --wait: say what the live run made of the
+                                                 request, for up to 30 seconds (exit 3 with its reason when it refused);
+                                                 before that, wait as long for a run that gets ready or is at its checks
   done  <plan> <task> --evidence TEXT [--by NAME]
                                                  mark an external step (#227, a dwarf cell of `external`) done: its
                                                  evidence (a URL or text, 1 to 4000 characters) goes to
@@ -54,7 +63,11 @@
   stop  <plan> [--now]                           start nothing new and end the run once running tasks are done
                                                  (exit 130, no verification; when every task has merged by then,
                                                  the run ends as usual: it verifies and exits 0); --now interrupts
-                                                 them like SIGTERM
+                                                 them like SIGTERM, and a planner that `forge run split` asks with them.
+                                                 With no scheduler live, --now ends the forge command at work on the
+                                                 plan: a run that gets ready or is at its checks, or verify, review,
+                                                 attribute, a standalone retry, `forge run split`, or integrate (until
+                                                 it merges into your branch)
 
 `show` reports escalate-after and verify-retries at their defaults (3 and 1) when unset,
 escalate-effort, infra-fallback and pre-review-tests as on or off (off when the file is absent),
@@ -65,18 +78,24 @@ Every change is validated, written atomically under the plan's control lock (`co
 appended to `control.log` and recorded as a dataset `control` event. This is the only writer of
 human changes to a running plan; forge-ui calls it and never writes run files itself. Some
 controls can only change while a scheduler is live (`scheduler.live` names a live pid):
-retry-budget, infra-retries, max-parallel, drain, resume, stop, retry and add.
+retry-budget, infra-retries, max-parallel, drain, resume, stop and add.
 
-retry and add only queue a request in control.requests/ (one JSON file each): the scheduler
-applies or refuses it at its next pass and logs the outcome in control.log, with the same
-`request` id, as actor `scheduler`. A request never outlives the scheduler that was live
-when it was queued. A task-level change or a pin on a MERGED task is refused.
+On a live run retry, accept and add only queue a request in control.requests/ (one JSON file each):
+the scheduler applies or refuses it at its next pass and logs the outcome in control.log, with the
+same `request` id, as actor `scheduler`. A request never outlives the scheduler that was live when it
+was queued. With no run live, retry and accept act at once, through forge-parallel.sh, and
+control.log has one line with `live` false. A task-level change or a pin on a MERGED task is refused.
 
-`models` rewrites the dwarf and qa columns of tasks.tsv for the PENDING tasks of that tier that have
-never started an attempt (a running, finished, merged or retried task keeps its model: a pin or a retry
-changes that one), and leaves a scripted task's dwarf column alone. It needs no live run, so a plan can
+`models` rewrites the dwarf and qa columns of tasks.tsv for the tasks of that tier that have never
+started an attempt: PENDING, or BLOCKED behind one that failed (a running, finished, merged or retried
+task keeps its model: a pin or a retry changes that one), and leaves a scripted task's dwarf column alone. It needs no live run, so a plan can
 be adjusted before `run`. The file is replaced atomically, and only if no other writer changed it in
-between (an escalation rewrites a started task's row). `show --json` lists each tier's pending tasks
+between (an escalation rewrites a started task's row).
+
+What is set for a run holds for the subtasks of its split tasks too, at every level (#153): `models` and `agents`
+rewrite the subtasks of the tier that have not started, and `set` without --task writes the keys that a sub-plan has
+of its own into each one whose work is not in yet. A subtask goes by its path there (`cart/cart-code`), also in the
+`log` of `show`, which has what was asked of a subtask in its own plan. `show --json` lists each tier's pending tasks
 and their specs (`tiers`), the model each spec of the plan resolves to (`models`) and the registry
 (`registry`, {alias: [[harness, model], ...]}, the first row the default), so forge-ui can show what a
 spec runs before it is applied (#169, #187).
@@ -124,6 +143,7 @@ import forge_models  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_side  # noqa: E402
+import forge_split  # noqa: E402
 
 SKILL = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 LOCK_WAIT = 5.0
@@ -399,6 +419,20 @@ def load(plan_arg):
     return plan, rows
 
 
+def below(plan, done=False):
+    """[(prefix, sub-plan)] for the tasks of a plan that were split and still wait for their subtasks (with `done`, also
+    those whose subtasks are all in), through every level (#153), a parent before its children. What is set for a run
+    holds for the subtasks of its tasks too. In the run a subtask goes by its place in the tree, which is the prefix and
+    its id: `cart/cart-code`."""
+    found = []
+    for row in forge_decompose.read_rows(plan):
+        if (forge_decompose.is_split if done else forge_decompose.is_open)(plan, row['id']):
+            sub = os.path.realpath(forge_decompose.sub_dir(plan, row['id']))
+            found.append((row['id'] + '/', sub))
+            found += [(f"{row['id']}/{prefix}", inner) for prefix, inner in below(sub, done)]
+    return found
+
+
 def require_task(rows, task):
     if not valid_task_id(task):
         raise Invalid(f'invalid task id: {task!r}')
@@ -407,12 +441,39 @@ def require_task(rows, task):
 
 
 def is_live(plan):
-    """scheduler.live names a live pid. Nothing probes schedule.lock: a probe could fail a starting run."""
+    """scheduler.live names a live process. Nothing probes schedule.lock: a probe could fail a starting run."""
     try:
-        pid = json.loads(read_file(plan, 'scheduler.live') or '')['pid']
-    except (ValueError, KeyError, TypeError):
+        live = json.loads(read_file(plan, 'scheduler.live') or '')
+        return forge_proc.still_running(live['pid'], live.get('id'))
+    except (ValueError, KeyError, TypeError, AttributeError):
         return False
-    return forge_proc.pid_alive(pid)
+
+
+def holder_of(plan):
+    """The forge command at work on the plan, from what each one that takes the plan lock writes down: {command, pid, at,
+    id}. None when none is."""
+    try:
+        holder = json.loads(read_file(plan, 'schedule.holder') or '')
+        if holder['command'].isidentifier() and forge_proc.still_running(holder['pid'], holder.get('id')):
+            return holder
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return None
+
+
+def goes_on_by(plan, otherwise):
+    """What takes up a task that was prepared with no run live, in words: `otherwise` for a plan of its own. A subtask's
+    plan is run by the plan it is part of (#153), at once while that one's run is live."""
+    root = str(forge_decompose.root_of(plan))
+    if forge_decompose.parent_link(plan) is None:
+        return otherwise
+    if is_live(root):
+        return f'the run of {root} goes on with it by itself'
+    return f'forge handoff resume {shlex.quote(root)} goes on with the run it is part of'
+
+
+def held_by(holder):
+    return f'forge-parallel.sh {holder["command"]} (pid {holder["pid"]})'
 
 
 def task_status(plan, task, strict=False):
@@ -531,20 +592,31 @@ def show(plan, rows):
             info = forge_infra.parse_stop(get(base + 'infra.txt'))
             tasks[task]['infra'] = forge_infra.stop_of(task, info, pauses, now)
     agents = agents_view(plan)
-    log = []
+    # What was asked of a subtask is in the log of its own plan. Here it goes by its place in the tree.
+    log = last_changes(plan)
+    for prefix, sub in below(plan, done=True):
+        log += [dict(entry, task=f"{prefix}{entry.get('task') or ''}".rstrip('/')) for entry in last_changes(sub)]
+        log.sort(key=lambda entry: entry['at'] if isinstance(entry.get('at'), (int, float)) else 0, reverse=True)
+    log = log[:LOG_SHOWN]
+    return dict(plan=plan, run_id=get('run_id') or os.path.basename(plan).removeprefix('forge-'),
+                live=live, removed='Fractal' if forge_legacy.was_fractal(plan) else None, run=run, tasks=tasks, log=log,
+                tiers=tier_summary(plan, rows, agents), models=spec_models(tasks), registry=registry_map(),
+                decomposition=decomposition(plan), agents=agents)
+
+
+def last_changes(plan):
+    """The newest LOG_SHOWN entries of a plan's control.log, the newest first."""
+    found = []
     for line in reversed((read_file(plan, 'control.log', tail=LOG_TAIL) or '').splitlines()):
         try:
             entry = json.loads(line)
         except ValueError:
             continue
         if isinstance(entry, dict):
-            log.append(entry)
-            if len(log) == LOG_SHOWN:
+            found.append(entry)
+            if len(found) == LOG_SHOWN:
                 break
-    return dict(plan=plan, run_id=get('run_id') or os.path.basename(plan).removeprefix('forge-'),
-                live=live, removed='Fractal' if forge_legacy.was_fractal(plan) else None, run=run, tasks=tasks, log=log,
-                tiers=tier_summary(plan, rows, agents), models=spec_models(tasks), registry=registry_map(),
-                decomposition=decomposition(plan), agents=agents)
+    return found
 
 
 def agents_view(plan):
@@ -589,14 +661,23 @@ def spec_models(tasks):
 
 
 def not_started(plan, task):
-    """A task `models` may change: PENDING and no attempt ever started."""
-    return task_status(plan, task) == 'PENDING' and not has(plan, f'tasks/{task}/attempt')
+    """A task `models` may change: no attempt ever started. A BLOCKED one starts when what it waits for passes."""
+    return task_status(plan, task) in ('PENDING', 'BLOCKED') and not has(plan, f'tasks/{task}/attempt')
 
 
 def tier_summary(plan, rows, agents=None):
     """{tier: {tasks, pending, dwarf: [specs], qa: [specs], agents: {dwarf: [names], qa: [names]}}}: the specs
-    and agents (`none` for a task without one) the not-started tasks of the tier use. `agents` is plan_view's."""
+    and agents (`none` for a task without one) the not-started tasks of the tier use, subtasks included. `agents` is
+    plan_view's."""
     out = {tier: dict(tasks=0, pending=0, dwarf=[], qa=[], agents=dict(dwarf=[], qa=[])) for tier in DIFFICULTIES}
+    add_tiers(out, plan, rows, agents)
+    for _, sub in below(plan, done=True):
+        add_tiers(out, sub, load(sub)[1], agents_view(sub))
+    return out
+
+
+def add_tiers(out, plan, rows, agents):
+    """The tasks of one plan of the tree, counted into tier_summary's `out`."""
     per_task = (agents or {}).get('tasks') or {}
     for row in rows:
         if len(row) != 7 or row[2] not in out or not valid_task_id(row[0]):
@@ -613,7 +694,6 @@ def tier_summary(plan, rows, agents=None):
             name = ((per_task.get(row[0]) or {}).get(key) or {}).get('agent') or 'none'
             if name not in entry['agents'][key]:
                 entry['agents'][key].append(name)
-    return out
 
 
 # ------------------------------------------------------------------------------------ changes
@@ -760,6 +840,10 @@ KEYS = {
     'summaries-model': ('plan', _summaries_model, 'summaries_model', False, NEXT_CHANGE),
     'brief-model': ('plan', _brief_model, 'brief_model', False, NEXT_BRIEF),
 }
+# The ones that a sub-plan has as well (forge_decompose.OPTION_FILES, and the budgets its run is given): set for a run,
+# they hold for the subtasks of its split tasks too. The others are the whole run's, or judge what it makes.
+FOR_SUBTASKS = ('qa-threshold', 'timeout', 'escalate-after', 'escalate-effort', 'retry-budget', 'infra-retries', 'infra-backoff',
+                'infra-fallback', 'pre-review-tests', 'pre-review-parallel', 'max-attempts', 'converge-window')
 
 
 def emit(plan, entry):
@@ -833,19 +917,27 @@ def cmd_set(args):
     # Plan-wide stop markers go when the policy that wrote them changes: the policy turned off
     # (escalate-after 0), or the effort step turned on, which may yet have a move for them.
     wide = (args.key == 'escalate-after' and value == '0') or (args.key == 'escalate-effort' and value == 'on')
-    markers = [f'tasks/{row[0]}/{m}' for row in rows if valid_task_id(row[0]) for m in STOP_MARKERS] if wide else []
+
+    def put(here, rows):
+        previous = text_of(here, rel, strict=True)
+        markers = [f'tasks/{row[0]}/{m}' for row in rows if valid_task_id(row[0]) for m in STOP_MARKERS] if wide else []
+        for target in markers:   # all checked before the first change: nothing is half done
+            probe(here, target)
+        if drop:
+            changed = remove_safe(here, rel)
+        else:
+            write_atomic(here, rel, value + '\n')
+            changed = previous != value
+        swept = [remove_safe(here, target) for target in markers]   # as `run --escalate-after 0` and `--escalate-effort`
+        return previous, changed or any(swept)
 
     def work():
-        previous = text_of(plan, rel, strict=True)
-        for target in markers:   # all checked before the first change: nothing is half done
-            probe(plan, target)
-        if drop:
-            changed = remove_safe(plan, rel)
-        else:
-            write_atomic(plan, rel, value + '\n')
-            changed = previous != value
-        swept = [remove_safe(plan, target) for target in markers]   # as `run --escalate-after 0` and `--escalate-effort`
-        return value, previous, changed or any(swept)
+        previous, changed = put(plan, rows)
+        for _, sub in below(plan) if task is None and args.key in FOR_SUBTASKS else ():
+            if not live_only or is_live(sub):
+                with control_lock(sub):
+                    changed = put(sub, load(sub)[1])[1] or changed
+        return value, previous, changed
 
     where = f'task {task}' if task else 'the plan'
     done = change(args, plan, rows, 'set', task, args.key, work, applies,
@@ -979,8 +1071,8 @@ def cmd_agent(args):
 
 
 def cmd_agents(args):
-    """The agent of every not-started task of one difficulty tier, per role (#239): what `models` does for
-    the model. Each task gets its own agent file, so tasks already started keep theirs."""
+    """The agent of every not-started task of one difficulty tier, per role (#239), subtasks included: what `models` does
+    for the model. Each task gets its own agent file, so tasks already started keep theirs."""
     plan, rows = load(args.plan)
     if args.tier not in DIFFICULTIES:
         raise Invalid('the tier is low, medium or high')
@@ -1004,15 +1096,14 @@ def cmd_agents(args):
         for role, name in wanted.items():
             if name in frozen and not forge_agents.for_role(frozen[name], role):
                 raise Invalid(f'agent {name} is meant for {", ".join(frozen[name]["roles"])}, not {role}')
-    tier_tasks = [r[0] for r in rows if len(r) == 7 and r[2] == args.tier and valid_task_id(r[0])]
     changed, kept = [], {}
-    with control_lock(plan):
-        probe(plan, 'control.log')
-        for task in tier_tasks:
-            if not not_started(plan, task):
-                kept[task] = task_status(plan, task)
+
+    def rewrite(prefix, here, rows):
+        for task in [r[0] for r in rows if len(r) == 7 and r[2] == args.tier and valid_task_id(r[0])]:
+            if not not_started(here, task):
+                kept[prefix + task] = task_status(here, task)
                 continue
-            current = ss.read_task_agents(plan, task)
+            current = ss.read_task_agents(here, task)
             before = dict(current)
             for role, name in wanted.items():
                 if name == 'inherit':
@@ -1020,12 +1111,19 @@ def cmd_agents(args):
                 else:
                     current[role] = '-' if name == 'none' else name
             if current != before:
-                ss.write_task_agents(plan, task, current)
-                changed.append(dict(task=task, **{role: [before.get(role), current.get(role)] for role in wanted}))
+                ss.write_task_agents(here, task, current)
+                changed.append(dict(task=prefix + task, **{role: [before.get(role), current.get(role)] for role in wanted}))
         if frozen:
-            data = ss.load_plan(plan)
+            data = ss.load_plan(here)
             data['agents'].update(frozen)
-            ss.save_plan(plan, data)
+            ss.save_plan(here, data)
+
+    with control_lock(plan):
+        probe(plan, 'control.log')
+        rewrite('', plan, rows)
+        for prefix, sub in below(plan):
+            with control_lock(sub):
+                rewrite(prefix, sub, load(sub)[1])
         value = ';'.join(f'{role}={name}' for role, name in wanted.items())
         if changed:
             audit(plan, args.actor, 'agents', None, args.tier, value, None, tasks=[c['task'] for c in changed])
@@ -1105,7 +1203,7 @@ def pool_specs(text, what):
 
 
 def cmd_models(args):
-    """The implementer and/or reviewer of every not-started task of one difficulty tier (#169)."""
+    """The implementer and/or reviewer of every not-started task of one difficulty tier (#169), subtasks included."""
     plan, rows = load(args.plan)
     if args.tier not in DIFFICULTIES:
         raise Invalid('the tier is low, medium or high')
@@ -1117,16 +1215,17 @@ def cmd_models(args):
         doctor(spec, 'dwarf')
     for spec in qas or []:
         doctor(spec, 'qa')
-    result = {}
+    result = dict(changed=[], kept={})
+    given = dict(dwarf=0, qa=0)      # how many of each pool's specs are given out: they go round over the whole tree
 
-    def rewrite(text):
-        lines, changed, kept, d_i, q_i = text.split('\n'), [], {}, 0, 0
+    def rewrite(prefix, here, text):
+        lines, changed, kept, d_i, q_i = text.split('\n'), [], {}, given['dwarf'], given['qa']
         for i, line in enumerate(lines):
             cells = line.split('\t')
             if line.startswith('#') or len(cells) != 7 or cells[2] != args.tier or not valid_task_id(cells[0]):
                 continue
-            if not not_started(plan, cells[0]):
-                kept[cells[0]] = task_status(plan, cells[0])
+            if not not_started(here, cells[0]):
+                kept[prefix + cells[0]] = task_status(here, cells[0])
                 continue
             before = list(cells)
             if dwarfs and cells[4] != 'script':
@@ -1137,30 +1236,34 @@ def cmd_models(args):
                 q_i += 1
             if cells != before:
                 lines[i] = '\t'.join(cells)
-                changed.append(dict(task=cells[0], dwarf=[before[4], cells[4]], qa=[before[5], cells[5]]))
-        return '\n'.join(lines), changed, kept
+                changed.append(dict(task=prefix + cells[0], dwarf=[before[4], cells[4]], qa=[before[5], cells[5]]))
+        return '\n'.join(lines), changed, kept, dict(dwarf=d_i, qa=q_i)
 
-    def work():
+    def work(prefix, here):
         for _ in range(5):
-            text = read_file(plan, 'tasks.tsv', strict=True)
-            new, changed, kept = rewrite(text)
-            result.update(changed=changed, kept=kept)
-            if not changed:
-                return None, None, False
-            # Compare and swap: an escalation may rewrite a started task's row meanwhile.
-            if read_file(plan, 'tasks.tsv', strict=True) != text:
-                continue
-            write_atomic(plan, 'tasks.tsv', new)
-            value = ';'.join(x for x in (f'dwarf={args.dwarf}' if dwarfs else '', f'qa={args.qa}' if qas else '') if x)
-            return value, None, True
+            text = read_file(here, 'tasks.tsv', strict=True)
+            new, changed, kept, now = rewrite(prefix, here, text)
+            if changed:
+                # Compare and swap: an escalation may rewrite a started task's row meanwhile.
+                if read_file(here, 'tasks.tsv', strict=True) != text:
+                    continue
+                write_atomic(here, 'tasks.tsv', new)
+            given.update(now)
+            result['changed'] += changed
+            result['kept'].update(kept)
+            return
         raise Refused('tasks.tsv kept changing under the change; try again')
 
+    value = None
     with control_lock(plan):
         probe(plan, 'control.log')
-        value, previous, changed = work()
-        if changed:
-            audit(plan, args.actor, 'models', None, args.tier, value, previous,
-                  tasks=[c['task'] for c in result['changed']])
+        work('', plan)
+        for prefix, sub in below(plan):
+            with control_lock(sub):
+                work(prefix, sub)
+        if result['changed']:
+            value = ';'.join(x for x in (f'dwarf={args.dwarf}' if dwarfs else '', f'qa={args.qa}' if qas else '') if x)
+            audit(plan, args.actor, 'models', None, args.tier, value, None, tasks=[c['task'] for c in result['changed']])
     controls = show(plan, load(args.plan)[1])
     models = forge_models.registry_rows()
     labels = {s: forge_models.describe(s, models) for s in (dwarfs or []) + (qas or [])}
@@ -1207,10 +1310,64 @@ def cmd_resume(args):
     return run_command(args, 'resume', 'drain', None, lambda v: 'resumed the plan')
 
 
+# The commands that `stop --now` ends when no scheduler is live. Any other is done in a moment.
+STOPPABLE = ('run', 'retry', 'verify', 'review', 'attribute', 'integrate')
+
+
+def split_at_work(plan):
+    """`forge run split` while it works on a task of the run, as split.json has it. It holds no plan: the run goes on
+    beside it."""
+    asked = forge_split.read(plan)
+    return dict(asked, command='split') if asked and asked['state'] == 'working' and asked.get('pid') else None
+
+
+def named(command):
+    """A forge command at work, in words."""
+    return f'the planner that is asked to split {command["task"]} (pid {command["pid"]})' if command['command'] == 'split' \
+        else held_by(command)
+
+
+def end_command(command):
+    """End a forge command with everything it started."""
+    if not forge_split.end(command):
+        raise Refused(f'{named(command)} was told to end, and still runs')
+
+
+def stop_commands(args, plan, commands):
+    """stop while no scheduler is live but forge commands work on the plan: there is no task to wait for or to cut
+    off, and no scheduler to read a stop file."""
+    words = ' and '.join(map(named, commands))
+    if commands[0]['command'] not in (*STOPPABLE, 'split'):
+        raise Refused(f'{named(commands[0])} is done in a moment: there is nothing to stop')
+    if not args.now:
+        raise Refused(f'no task is at work, only {words}, and it ends when it is done. --now ends it at once')
+    integrates = [entry for entry in os.listdir(plan) if re.fullmatch('integrate-[0-9]+-[0-9]+', entry)]
+    if commands[0]['command'] == 'integrate' and integrates and has(plan, f'{max(integrates)}/merging'):
+        raise Refused(f'{named(commands[0])} is merging into your branch now, and is done in a moment')
+    with control_lock(plan):
+        probe(plan, 'control.log')
+        audit(plan, args.actor, 'stop', None, None, 'now', None, stopped=commands[0]['command'])
+    for command in commands:
+        end_command(command)
+    if args.json:
+        json.dump(dict(ok=True, stopped=commands[0]['command']), sys.stdout, indent=2)
+        sys.stdout.write('\n')
+    else:
+        print(f'stopped {words}')
+    return 0
+
+
 def cmd_stop(args):
+    plan, _ = load(args.plan)
+    commands = [found for found in (None if is_live(plan) else holder_of(plan), split_at_work(plan)) if found]
+    if commands and not is_live(plan):
+        return stop_commands(args, plan, commands)
     mode = 'now' if args.now else 'graceful'
-    return run_command(args, 'stop', 'stop', mode, lambda v: 'stopping the run now' if args.now else
+    done = run_command(args, 'stop', 'stop', mode, lambda v: 'stopping the run now' if args.now else
                        'stopping the run once running tasks are done')
+    for command in commands if args.now else []:
+        end_command(command)
+    return done
 
 
 # ------------------------------------------------------------------------------------ requests
@@ -1287,19 +1444,53 @@ def brief_changed(plan, task):
     return False
 
 
+WAIT_S = 30        # how long --wait looks for what the run made of a request
+
+
+def await_turn(plan):
+    """--wait before a request: a run that gets ready or is at its checks holds the plan, and has no scheduler to take one.
+    Either ends soon, or the person is told what to do."""
+    end = time.monotonic() + WAIT_S
+    while not is_live(plan) and (holder := holder_of(plan)):
+        if time.monotonic() >= end:
+            raise Refused(f'{held_by(holder)} is at work on the plan and takes no request now. Try again once it is done, '
+                          f'or end it: forge control stop {plan} --now')
+        time.sleep(0.05)
+
+
+def outcome_of(plan, name):
+    """What the live run made of the request `name`: (applied or refused, the reason), or None when it did not come to it
+    in WAIT_S seconds. It logs the outcome first and removes the request then."""
+    end = time.monotonic() + WAIT_S
+    while True:
+        live = is_live(plan)
+        if read_file(plan, f'{REQUESTS}/{name}') is None:
+            for line in reversed((read_file(plan, 'control.log', tail=READ_MAX) or '').splitlines()):
+                try:
+                    entry = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(entry, dict) and entry.get('request') == name and entry.get('outcome'):
+                    return entry['outcome'], entry.get('reason')
+            return None
+        if not live:
+            return 'refused', 'the run ended before it came to it'
+        if time.monotonic() >= end:
+            return None
+        time.sleep(0.05)
+
+
 def queue(args, plan, verb, task, dwarf, decision=None, accept_reason=None, answer=None, subtasks=None):
-    """Write the request under the control lock, live only; log it with its id.
+    """Write the request under the control lock, live only; log it with its id. With --wait, say what came of it.
     decision: a retry's (--decide choice or None, reason, approved) for a NEEDS_DECISION task.
     accept_reason: an accept's reason; it is given with --approved (#138).
     answer: a NEEDS_INPUT task's answer (#147); the log records that there was one, never the text.
     subtasks: a split's checked subtasks (#153), as the name of the file they are stored in under the task."""
     with control_lock(plan):
         probe(plan, 'control.log')
-        if not is_live(plan):
-            if verb == 'accept':
-                raise Refused(f'accept needs a live run (no live scheduler for this plan); with no run going, accept it '
-                              f'directly: forge-parallel.sh accept {plan} {task} --reason TEXT --approved')
-            raise Refused(f'{verb} needs a live run (no live scheduler for this plan)')
+        if not is_live(plan):   # retry and accept come here only while one was: it ended meanwhile
+            raise Refused(f'{verb} needs a live run (no live scheduler for this plan)'
+                          + ('' if verb == 'add' else ': the run ended just now, so try again'))
         if verb == 'retry':
             refuse_task(plan, task)
         name = f'{time.time_ns()}-{os.getpid()}.json'
@@ -1324,12 +1515,18 @@ def queue(args, plan, verb, task, dwarf, decision=None, accept_reason=None, answ
         write_atomic(plan, f'{REQUESTS}/{name}', body)
         audit(plan, args.actor, verb, task, None,
               'answer' if answer is not None else dwarf or (decision[0] if decision else None), None, request=name, **extra)
+    outcome, why = (outcome_of(plan, name) if args.wait else None) or (None, None)
+    if outcome == 'refused':
+        raise Refused(f'the run refused it: {why}')
     if args.json:
-        json.dump(dict(queued=True, request=name), sys.stdout)
+        json.dump(dict(queued=True, request=name, **({'outcome': outcome} if args.wait else {})), sys.stdout)
         sys.stdout.write('\n')
+        return 0
+    what = f'{verb} of task {task}' + (f' on {dwarf}' if dwarf else '') + (' with an answer' if answer is not None else '')
+    if outcome:
+        print(f'the run took it: {what}')
     else:
-        print(f'queued {verb} of task {task}' + (f' on {dwarf}' if dwarf else '') + (' with an answer' if answer is not None else '')
-              + f' (request {name}); '
+        print(f'queued {what} (request {name}); '
               'the scheduler applies or refuses it at its next pass and logs the outcome in control.log')
     return 0
 
@@ -1459,13 +1656,13 @@ def forge_script(name):
     return forge_proc.bash_cmd(script) if forge_proc.IS_WINDOWS else ['bash', script]
 
 
-def passed_through(args, command):
+def passed_through(args, command, env=None):
     """Run a forge command for this call. With --json, stdout is the JSON: the command's own words go to stderr."""
     if args.json:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
         sys.stderr.write(done.stdout + done.stderr)
     else:
-        done = subprocess.run(command, stdin=subprocess.DEVNULL)
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, env=env)
     return done.returncode
 
 
@@ -1483,7 +1680,8 @@ def retry_split(args, plan, decision):
             json.dump(dict(queued=False, prepared=True, split=True), sys.stdout)
             sys.stdout.write('\n')
         elif rc == 0:
-            print(f'no run is live: task {args.task} is split; the next `forge-parallel.sh run {plan}` runs its subtasks')
+            print(f'no run is live: task {args.task} is split; '
+                  + goes_on_by(plan, f'the next `forge-parallel.sh run {plan}` runs its subtasks'))
         return rc
     name = f'split.request.{time.time_ns()}-{os.getpid()}.json'
     stored = os.path.join(plan, 'tasks', args.task, name)
@@ -1584,7 +1782,13 @@ def steer_text(args):
     """The message --file or TEXT gives (stripped), checked as an answer is."""
     if (args.text is None) == (args.file is None):
         raise Invalid('give the message as TEXT or with --file FILE (- for stdin), not both')
-    text = args.text if args.file is None else answer_file_text(args.file)
+    return steer_message(args.text, args.file)
+
+
+def steer_message(text, path):
+    """One message for an implementer, given as text or in a file (stripped), checked as an answer is."""
+    if path is not None:
+        text = answer_file_text(path)
     text = text.strip()
     if not text:
         raise Invalid('the message is empty')
@@ -1620,6 +1824,21 @@ def cmd_steer(args):
     text = steer_text(args)
     if args.now:
         return steer_now(args, plan, text)
+    waiting = steer_queue(args, plan, text)
+    live = is_live(plan)
+    if args.json:
+        json.dump(dict(ok=True, queued=True, task=args.task, waiting=waiting, live=live, chars=len(text)), sys.stdout,
+                  indent=2)
+        sys.stdout.write('\n')
+    else:
+        print(f'queued a message for task {args.task}\'s next attempt ({waiting} waiting); it starts nothing: '
+              + ('the run gives it at the task\'s next dispatch' if live else
+                 'the next run, retry or resume of the task gives it'))
+    return 0
+
+
+def steer_queue(args, plan, text):
+    """Puts text among the messages for the task's next implementer attempt, and answers how many wait."""
     rel = f'tasks/{args.task}/{STEER_FILE}'
     with control_lock(plan):
         probe(plan, 'control.log')
@@ -1631,16 +1850,7 @@ def cmd_steer(args):
         waiting = len(steer_entries(plan, rel))
         audit(plan, args.actor, 'steer', args.task, 'steer', 'queued', None, steer_chars=len(text),
               sha256=entry['sha256'], waiting=waiting)
-    live = is_live(plan)
-    if args.json:
-        json.dump(dict(ok=True, queued=True, task=args.task, waiting=waiting, live=live, chars=len(text)), sys.stdout,
-                  indent=2)
-        sys.stdout.write('\n')
-    else:
-        print(f'queued a message for task {args.task}\'s next attempt ({waiting} waiting); it starts nothing: '
-              + ('the run gives it at the task\'s next dispatch' if live else
-                 'the next run, retry or resume of the task gives it'))
-    return 0
+    return waiting
 
 
 def steer_feeder(plan, task):
@@ -1867,9 +2077,20 @@ def cmd_steer_close(args):
     return 0
 
 
+def done_now(args, plan, verb, value, **extra):
+    """The change-log line of a retry or an accept made with no run live. It is done already, so it names no
+    request and no outcome follows it."""
+    try:
+        with control_lock(plan):
+            audit(plan, args.actor, verb, args.task, None, value, None, live=False, **extra)
+    except (Refused, Invalid, OSError) as error:
+        print(f'forge control: {verb} {args.task} is done, but control.log does not say so: {error}', file=sys.stderr)
+
+
 def retry_prepared(args, plan, answer):
     """No scheduler is live: prepare the answered task for the next `run`, as `forge-parallel.sh retry
     --answer-file --no-dispatch` does, and pass its exit code through."""
+    probe(plan, 'control.log')
     fd, tmp = tempfile.mkstemp(dir=plan, prefix='.answer-', suffix='.txt')   # 0600
     try:
         with os.fdopen(fd, 'w', encoding='utf-8') as handle:
@@ -1879,19 +2100,60 @@ def retry_prepared(args, plan, answer):
     finally:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
+    if rc == 0:
+        done_now(args, plan, 'retry', 'answer', answer_chars=len(answer))
     if rc == 0 and args.json:
         json.dump(dict(queued=False, prepared=True), sys.stdout)
         sys.stdout.write('\n')
     elif rc == 0:
-        print(f'no run is live: task {args.task} is prepared with your answer; the next `forge-parallel.sh run {plan}` '
-              'dispatches it')
+        print(f'no run is live: task {args.task} is prepared with your answer; '
+              + goes_on_by(plan, f'the next `forge-parallel.sh run {plan}` dispatches it'))
     return rc
+
+
+def retry_ready(args, plan, dwarf, decision):
+    """No scheduler is live: prepare the retry for the next `run`, as `forge-parallel.sh retry --no-dispatch`
+    does, and pass its exit code through. That command holds the plan lock, so a run that starts meanwhile
+    is never changed under its feet."""
+    probe(plan, 'control.log')
+    command = ['retry', plan, args.task]
+    if decision and decision[0]:
+        command += ['--decide', decision[0]]
+    if dwarf:
+        command += ['--dwarf', dwarf]
+    if decision:
+        command += ['--reason', decision[1], '--approved']
+    rc = passed_through(args, forge_script('forge-parallel.sh') + command + ['--no-dispatch'])
+    if rc == 0:
+        done_now(args, plan, 'retry', dwarf or (decision[0] if decision else None),
+                 **({'reason': decision[1]} if decision else {}))
+    if rc == 0 and args.json:
+        json.dump(dict(queued=False, prepared=True), sys.stdout)
+        sys.stdout.write('\n')
+    elif rc == 0:
+        print(f'no run is live: task {args.task} is prepared; '
+              + goes_on_by(plan, f'forge handoff resume {shlex.quote(plan)} goes on with the run'))
+    return rc
+
+
+def retry_message(args):
+    """What --steer or --steer-file says to the implementer of this retry, None when neither is given."""
+    if args.steer is None and args.steer_file is None:
+        return None
+    if args.steer is not None and args.steer_file is not None:
+        raise Invalid('give --steer or --steer-file, not both')
+    if args.answer is not None or args.answer_file is not None:
+        raise Invalid('--answer is what the implementer is told: it is not combined with --steer')
+    return steer_message(args.steer, args.steer_file)
 
 
 def cmd_retry(args):
     plan, rows = load(args.plan)
     require_task(rows, args.task)
+    message = retry_message(args)
     answer = answer_of(args)
+    if args.wait:
+        await_turn(plan)
     if answer is not None:
         refuse_task(plan, args.task)
         status = task_status(plan, args.task, strict=True)
@@ -1907,17 +2169,40 @@ def cmd_retry(args):
     decision = decision_of(plan, args, dwarf)
     if decision and decision[0] and SPLIT.fullmatch(decision[0]):
         return retry_split(args, plan, decision)
+    live = is_live(plan)
+    if not live and task_status(plan, args.task, strict=True) == 'NEEDS_INPUT':
+        raise Refused(f'task {args.task} is waiting for your answer, and only an answer resumes it: '
+                      f'forge control retry {plan} {args.task} --answer TEXT')
     if dwarf:
         doctor(dwarf)
+    if message is not None:   # first: the attempt it is for reads the messages as it starts
+        steer_queue(args, plan, message)
+    if not live:
+        return retry_ready(args, plan, dwarf, decision)
     return queue(args, plan, 'retry', args.task, dwarf, decision)
 
 
 ACCEPTABLE = ('FAIL', 'UNKNOWN', 'NEEDS_DECISION')   # what plain `accept` takes: a verdict to override
 
 
+def accept_now(args, plan, reason):
+    """No scheduler is live: `forge-parallel.sh accept` itself, which holds the plan lock while it merges the
+    work, with who asked for it. Its exit code is passed through."""
+    probe(plan, 'control.log')
+    command = forge_script('forge-parallel.sh') + ['accept', plan, args.task, '--reason', reason, '--approved']
+    rc = passed_through(args, command, env=dict(os.environ, FORGE_ACCEPT_ACTOR=args.actor))
+    if rc == 0:
+        done_now(args, plan, 'accept', None, reason=reason)
+    if rc == 0 and args.json:
+        json.dump(dict(queued=False, accepted=True), sys.stdout)
+        sys.stdout.write('\n')
+    return rc
+
+
 def cmd_accept(args):
     """Queue an accept into the live run (#138): the scheduler holds the plan lock that plain
-    `forge-parallel.sh accept` needs, so it applies the request itself at its next pass."""
+    `forge-parallel.sh accept` needs, so it applies the request itself at its next pass. With no live run
+    nothing holds that lock, and the work is accepted now."""
     plan, rows = load(args.plan)
     require_task(rows, args.task)
     refuse_task(plan, args.task)
@@ -1928,10 +2213,14 @@ def cmd_accept(args):
         raise Invalid('--reason is limited to 2000 characters')
     if not args.approved:
         raise Invalid('accept needs --approved: it overrides the reviewer\'s verdict, and is only given on the user\'s instruction')
+    if args.wait:
+        await_turn(plan)
     status = task_status(plan, args.task, strict=True)
     if status not in ACCEPTABLE:
         raise Refused(f'task {args.task} is {status}: accept overrides a reviewer\'s verdict, so it takes a FAIL, '
                       'UNKNOWN or NEEDS_DECISION task')
+    if not is_live(plan):
+        return accept_now(args, plan, reason)
     return queue(args, plan, 'accept', args.task, None, accept_reason=reason)
 
 
@@ -1988,6 +2277,8 @@ def cmd_add(args):
     dwarf, qa = check_row(plan, rows, args.task)
     doctor(dwarf, 'dwarf')
     doctor(qa, 'qa')
+    if args.wait:
+        await_turn(plan)
     return queue(args, plan, 'add', args.task, None)
 
 
@@ -2131,7 +2422,8 @@ def parser():
     common(p)
     p.add_argument('task')
     p.set_defaults(func=cmd_unpin)
-    p = sub.add_parser('retry', help='queue a retry of a stopped or failed task into the live run')
+    wait = f'say what the live run made of the request, for up to {WAIT_S} seconds; exit 3 with its reason when it refused'
+    p = sub.add_parser('retry', help='retry a stopped or failed task: queued into the live run, or prepared for the next one')
     common(p)
     p.add_argument('task')
     p.add_argument('--dwarf', metavar='SPEC', help='the implementer for this retry (an explicit escalation)')
@@ -2140,8 +2432,12 @@ def parser():
     p.add_argument('--subtasks', metavar='FILE', help='with --decide split: the subtasks, a forge-plan block or its JSON')
     p.add_argument('--answer', metavar='TEXT', help="answer a NEEDS_INPUT task's question (1 to 8000 characters)")
     p.add_argument('--answer-file', metavar='FILE', help='the answer, read from FILE (- for stdin)')
+    p.add_argument('--steer', metavar='TEXT', help=f'something to tell its implementer on this retry (1 to {STEER_MAX} '
+                   'characters), as `steer` does')
+    p.add_argument('--steer-file', metavar='FILE', help='that message, read from FILE (- for stdin)')
     p.add_argument('--reason', metavar='TEXT', help='why (a decision needs it)')
     p.add_argument('--approved', action='store_true', help='the decision is the user\'s (a decision needs it)')
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_retry)
     p = sub.add_parser('steer', help="queue a message for a task's next implementer attempt (it starts nothing)")
     common(p)
@@ -2170,16 +2466,18 @@ def parser():
     p.add_argument('plan')
     p.add_argument('task')
     p.set_defaults(func=cmd_steer_close)
-    p = sub.add_parser('accept', help="queue an accept of a FAIL or NEEDS_DECISION task into the live run: "
-                       "its findings become known issues and it merges (the user's decision only)")
+    p = sub.add_parser('accept', help="accept a FAIL or NEEDS_DECISION task's work as it is, queued into the live run "
+                       "or now: its findings become known issues and it merges (the user's decision only)")
     common(p)
     p.add_argument('task')
     p.add_argument('--reason', metavar='TEXT', required=False, help='why the work is acceptable despite the reviewer (required)')
     p.add_argument('--approved', action='store_true', help="the decision is the user's (required)")
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_accept)
     p = sub.add_parser('add', help='queue a row added to tasks.tsv into the live run')
     common(p)
     p.add_argument('task')
+    p.add_argument('--wait', action='store_true', help=wait)
     p.set_defaults(func=cmd_add)
     p = sub.add_parser('done', help='mark an external step done, with its evidence: its dependents start')
     common(p)

@@ -27,8 +27,10 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import forge_flock as fcntl  # noqa: E402
+import forge_identity  # noqa: E402
 import forge_proc  # noqa: E402
 import forge_side  # noqa: E402
+from forge_findings import fingerprint  # noqa: E402
 
 DISPATCH = SCRIPTS / "forge-dispatch.sh"
 PLANNER = SCRIPTS / "forge-planner.py"
@@ -42,6 +44,7 @@ MAX_TITLE = 200
 MAX_BODY = 20000
 MAX_WHY = 2000
 MAX_PLAN_TASKS = 20
+MAX_DETAIL = 300
 DOCTOR_TIMEOUT = 120
 
 NO_BLOCK = "no-proposals-block"
@@ -229,6 +232,33 @@ def read_state(dest) -> dict | None:
         lost["reason"] = "lost"
         return lost
     return state
+
+
+def read_proposals(dest, ident) -> dict | None:
+    """proposals.json of one triage dir, None when it has no proposals (yet).
+
+    A fingerprint counts the repository's GitHub name in: a finding of a triage made under another name has the one it
+    has now, as in the finding record (store.carried), and a proposal that names it has the hash that goes with that.
+    """
+    data = read_json(Path(dest) / "proposals.json")
+    if not isinstance(data, dict) or not isinstance(data.get("proposals"), list):
+        return None
+    given = read_json(Path(dest) / "findings.json")
+    rows = given.get("findings") if isinstance(given, dict) else None
+    name = forge_identity.github_slug(ident) or ""
+    now = {row["fp"]: fingerprint(name, row["file"], row["text"]) for row in rows or []
+           if isinstance(row, dict) and all(isinstance(row.get(key), str) for key in ("fp", "file", "text"))}
+    for item in data["proposals"]:
+        if not isinstance(item, dict):
+            continue
+        named = {key: item[key] for key in ("fp", "of") if isinstance(item.get(key), str)}
+        named = {key: now.get(fp, fp) for key, fp in named.items()}
+        if isinstance(item.get("fps"), list):
+            named["fps"] = [now.get(fp, fp) if isinstance(fp, str) else fp for fp in item["fps"]]
+        if any(item[key] != value for key, value in named.items()):
+            item.update(named)
+            item["hash"] = proposal_hash(item)
+    return data
 
 
 # --- the findings and the prompt -------------------------------------------------------------------
@@ -459,7 +489,7 @@ def preflight(spec) -> None:
 def start(ident, rows, spec, checkout, max_findings=DEFAULT_MAX_FINDINGS, actor="cli"):
     """Preflight, allocate and write the triage dir. Returns `(n, dest)`; the state is `running`.
 
-    Raises Refused (doctor, `triage_allowed`, a triage already running, the cap, no checkout).
+    Raises Refused (nothing open, doctor, `triage_allowed`, a triage already running, the cap, no checkout).
     """
     if not isinstance(max_findings, int) or isinstance(max_findings, bool) \
             or not 1 <= max_findings <= MAX_FINDINGS_LIMIT:
@@ -468,6 +498,9 @@ def start(ident, rows, spec, checkout, max_findings=DEFAULT_MAX_FINDINGS, actor=
         raise Refused("a triage needs a model: --spec")
     if not isinstance(checkout, str) or not os.path.isdir(checkout):
         raise Refused("this repository has no checkout on this machine to read")
+    chosen = select_findings(rows, max_findings)
+    if not chosen:   # a model asked about nothing costs a call and can only answer nothing
+        raise Refused("no finding of this repository is open for a triage to read")
     preflight(spec)
     ok, reason = forge_side.triage_allowed(checkout, spec)
     if not ok:
@@ -493,7 +526,6 @@ def start(ident, rows, spec, checkout, max_findings=DEFAULT_MAX_FINDINGS, actor=
         except (OSError, ValueError) as error:
             raise Failed(f"cannot allocate a triage dir: {error}")
         n = int(dest.name)
-        chosen = select_findings(rows, max_findings)
         findings_path = dest / "findings.json"
         write_json(findings_path, {"triage": n, "findings": chosen})
         write_atomic(dest / "prompt.txt", build_prompt(findings_path, checkout, len(chosen)))
@@ -539,6 +571,23 @@ def _finish(dest, current, **fields):
     return final
 
 
+def _said(dest, last) -> dict:
+    """`{"detail": line}`: what the harness said of a triage that failed, for the person who reads its state. The
+    `detail` forge-dispatch.sh keeps when the model never got to work (side.infra: no credit, not signed in, a busy
+    service), else the first line of its last message. Empty when it said nothing."""
+    try:
+        infra = (Path(dest) / "side.infra").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        infra = ""
+    kept = next((line[len("detail="):] for line in infra.splitlines() if line.startswith("detail=")), "")
+    for text in (kept, last if isinstance(last, str) else ""):
+        for line in text.splitlines():
+            line = " ".join(line.split())
+            if line:
+                return {"detail": forge_side.cap(line, MAX_DETAIL)}
+    return {}
+
+
 def run_job(dest, checkout, n, timeout=DEFAULT_TIMEOUT):
     """The job: dispatch, validate, retry once, store. Returns the final state. Never raises.
 
@@ -569,9 +618,9 @@ def _job(dest, state, checkout, n, timeout):
     proposals, error = None, NO_BLOCK
     for attempt in (1, 2):
         result = forge_side.run_triage(dest, checkout, prompt + reminder, spec, timeout=timeout)
-        if not result.get("ok"):
-            return _finish(dest, state, state="failed", reason=result.get("reason") or "error")
         last = result.get("last")
+        if not result.get("ok"):
+            return _finish(dest, state, state="failed", reason=result.get("reason") or "error", **_said(dest, last))
         if attempt == 1 and isinstance(last, str):
             try:
                 write_atomic(dest / "reply.1.txt", last)
@@ -582,7 +631,7 @@ def _job(dest, state, checkout, n, timeout):
             break
         reminder = "\n\n" + REMINDER % error
     if proposals is None:
-        return _finish(dest, state, state="failed", reason=reason_of(error))
+        return _finish(dest, state, state="failed", reason=reason_of(error), **_said(dest, last))
     stored = []
     for k, proposal in enumerate(proposals, 1):
         entry = dict(proposal)

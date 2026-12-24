@@ -282,6 +282,10 @@ class ControlTests(unittest.TestCase):
         self.put('scheduler.live', 'not json')
         self.code(3, 'set', self.plan, 'retry-budget', '2')
         self.assertFalse(self.show()['live'])
+        # Another program has the number the scheduler had before the computer restarted.
+        self.put('scheduler.live', json.dumps({'pid': os.getpid(), 'started': 1, 'id': 'an-earlier-boot:1'}))
+        self.code(3, 'set', self.plan, 'retry-budget', '2')
+        self.assertFalse(self.show()['live'])
 
     def test_retry_budget_is_written_while_live_at_plan_and_task_level(self):
         self.live()
@@ -559,12 +563,93 @@ class ControlTests(unittest.TestCase):
         calls = Path(str(self.stub) + '.calls').read_text().splitlines()
         self.assertEqual(calls, ['--spec astra:xhigh --role dwarf', '--spec haiku --role dwarf', '--spec sonnet --role qa'])
 
+    def test_a_task_blocked_behind_a_failed_one_has_not_started_either(self):
+        self.tiered()
+        self.put('tasks/m1/status', 'FAIL\n')
+        self.put('tasks/m1/attempt', '1\n')
+        self.put('tasks/l1/status', 'BLOCKED\n')
+        self.assertEqual(self.show()['tiers']['low']['pending'], 2)
+        self.ok('models', self.plan, 'low', '--dwarf', 'haiku')
+        self.assertEqual(self.columns()['l1'], ('haiku', 'opus'))
+        self.put('tasks/l1/attempt', '1\n')
+        self.ok('models', self.plan, 'low', '--dwarf', 'astra')
+        self.assertEqual(self.columns()['l1'], ('haiku', 'opus'))
+
     def test_a_pool_alternates_across_the_tier(self):
         self.tiered()
         self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku')
         (self.plan / 'tasks/l3/status').unlink(); (self.plan / 'tasks/l3/attempt').unlink()
         self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku')
         self.assertEqual([self.columns()[t][0] for t in ('l1', 'l2', 'l3')], ['astra', 'script', 'haiku'])
+
+    def in_parts(self):
+        """l1 was split into p1 and p2, and p1 once more, into q1. Of the others, h1 was split and its subtask is in."""
+        self.tiered()
+        for sub, task, row in (('tasks/l1/sub', 'l1', 'p1\t-\tmedium\tsrc\tsol\topus\tOne\np2\t-\tlow\tsrc\tsol\topus\tTwo\n'),
+                               ('tasks/l1/sub/tasks/p1/sub', 'p1', 'q1\t-\tlow\tsrc\tsol\topus\tDeep\n'),
+                               ('tasks/h1/sub', 'h1', 'r1\t-\tlow\tsrc\tsol\topus\tIn\n')):
+            self.put(f'{sub}/parent.json', json.dumps({'task': task}))
+            self.put(f'{sub}/tasks.tsv', row)
+        self.put('tasks/h1/sub.merged', '')
+        self.put('tasks/h1/sub/tasks/r1/merged', '')
+
+    def in_sub(self, sub, rel):
+        path = self.plan / sub / rel
+        return path.read_text() if path.exists() else None
+
+    def test_the_models_of_a_tier_reach_the_subtasks_that_have_not_started(self):
+        self.in_parts()
+        self.assertEqual({tier: (of['tasks'], of['pending']) for tier, of in self.show()['tiers'].items()},
+                         {'low': (7, 4), 'medium': (2, 2), 'high': (1, 1)})
+        self.put('tasks/l1/sub/tasks/p2/attempt', '1\n')
+        self.put('tasks/l1/sub/tasks/p2/status', 'RUNNING\n')
+        done = json.loads(self.ok('models', self.plan, 'low', '--dwarf', 'astra,haiku', '--json').stdout)
+        # The pool goes round over the whole tree, and a subtask goes by its place in it.
+        self.assertEqual([(t['task'], t['dwarf'][1]) for t in done['tasks']], [('l1', 'astra'), ('l1/p1/q1', 'haiku')])
+        self.assertEqual(done['kept'], {'l3': 'RUNNING', 'l4': 'MERGED', 'l1/p2': 'RUNNING'})
+        self.assertEqual(done['controls']['tiers']['low']['dwarf'], ['astra', 'haiku'])
+        self.assertIn('\thaiku\topus\tDeep', self.in_sub('tasks/l1/sub/tasks/p1/sub', 'tasks.tsv'))
+        self.assertIn('p1\t-\tmedium\tsrc\tsol\t', self.in_sub('tasks/l1/sub', 'tasks.tsv'))
+        self.assertEqual([entry['tasks'] for entry in self.log()], [['l1', 'l1/p1/q1']])    # one line, in the run's own log
+        self.assertIn('2 medium tasks (m1, l1/p1) now use qa opus:high',
+                      self.ok('models', self.plan, 'medium', '--qa', 'opus:high').stdout)
+
+    def test_what_is_set_for_a_run_holds_for_its_subtasks(self):
+        self.in_parts()
+        middle, deep, done = 'tasks/l1/sub', 'tasks/l1/sub/tasks/p1/sub', 'tasks/h1/sub'
+        self.put(f'{deep}/tasks/q1/escalation.stop', '3\tsol\n')
+        for key, value, name in (('timeout', '90', 'timeout'), ('qa-threshold', 'P1', 'qa_threshold'),
+                                 ('escalate-after', '0', 'escalate_after')):
+            self.ok('set', self.plan, key, value)
+            self.assertEqual([self.in_sub(sub, name) for sub in ('.', middle, deep, done)],
+                             [value + '\n', value + '\n', value + '\n', None], key)
+        self.assertIsNone(self.in_sub(deep, 'tasks/q1/escalation.stop'))
+        # What only a subtask's plan had of its own goes with it, and that is a change of the run.
+        self.put(f'{deep}/qa_threshold', 'P3\n')
+        self.assertNotIn('nothing changed', self.ok('set', self.plan, 'qa-threshold', 'P1').stdout)
+        self.ok('set', self.plan, 'qa-threshold', 'default')
+        self.assertEqual([self.in_sub(sub, 'qa_threshold') for sub in ('.', middle, deep)], [None] * 3)
+        # The run's verification and its summaries are not for a sub-plan, and a task's own value is that task's.
+        self.ok('set', self.plan, 'verify-retries', '2')
+        self.ok('set', self.plan, 'qa-threshold', 'P2', '--task', 'l1')
+        self.assertEqual([self.in_sub(middle, name) for name in ('verify_retries', 'qa_threshold')], [None, None])
+
+    def test_a_budget_reaches_the_subtasks_that_a_scheduler_works_on(self):
+        self.in_parts()
+        self.live()
+        self.put('tasks/l1/sub/scheduler.live', json.dumps({'pid': os.getpid(), 'started': time.time()}))
+        self.ok('set', self.plan, 'retry-budget', '2')
+        self.assertEqual([self.in_sub(sub, 'retry_budget') for sub in ('.', 'tasks/l1/sub', 'tasks/l1/sub/tasks/p1/sub')],
+                         ['2\n', '2\n', None])
+
+    def test_show_has_what_was_asked_of_a_subtask_by_its_place_in_the_tree(self):
+        self.in_parts()
+        for sub, at, task in (('.', 1.0, 'l1'), ('tasks/l1/sub', 2.0, 'p2'), ('tasks/l1/sub/tasks/p1/sub', 3.0, 'q1'),
+                              ('tasks/h1/sub', 0.5, 'r1'), ('tasks/l1/sub', 4.0, None)):
+            before = self.in_sub(sub, 'control.log') or ''
+            self.put(f'{sub}/control.log', before + json.dumps({'at': at, 'actor': 'ui', 'task': task}) + '\n')
+        self.assertEqual([(e['at'], e['task']) for e in self.show()['log']],
+                         [(4.0, 'l1'), (3.0, 'l1/p1/q1'), (2.0, 'l1/p2'), (1.0, 'l1'), (0.5, 'h1/r1')])
 
     def test_models_refuses_a_bad_tier_a_bad_spec_no_role_and_a_fractal_plan_and_changes_nothing(self):
         self.tiered()

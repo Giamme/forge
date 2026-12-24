@@ -33,6 +33,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Giamme/forge/dash/internal/userfile"
 )
 
 // Topic is the hub topic the list goes out on (List without a project).
@@ -55,6 +57,7 @@ const (
 	StateConsent  = "consent"  // never allowed: off until the user accepts its card
 	StateChanged  = "changed"  // what it asks for changed since it was allowed: off until the new card is accepted
 	StateProblems = "problems" // it does not pass the check, so it cannot run
+	StateReplaced = "replaced" // it stands back while the same extension is being written in another folder
 )
 
 // The trust marks the consent card shows.
@@ -77,6 +80,7 @@ var ProjectFolder = filepath.Join(".forge", "extensions")
 var (
 	ErrNotFound   = errors.New("there is no such extension")
 	ErrProblems   = errors.New("the extension has problems, so it cannot be turned on")
+	ErrReplaced   = errors.New("the extension stands back while a copy of it is being written")
 	ErrStale      = errors.New("the extension changed what it asks for since its card was shown; read the card again")
 	ErrNoConsent  = errors.New("the extension has not been allowed; accept its card first")
 	ErrNotRemoved = errors.New("only an extension in the extensions folder can be removed")
@@ -97,6 +101,8 @@ type Extension struct {
 	Dir     string `json:"dir,omitempty"`
 	Project string `json:"project,omitempty"`
 	State   string `json:"state"`
+	// ReplacedBy is the key of the one being written that runs in its place (StateReplaced).
+	ReplacedBy string `json:"replaced_by,omitempty"`
 	// Hash is the hash of its files now; FilesChanged says it differs from the hash when it was allowed.
 	Hash         string `json:"hash"`
 	FilesChanged bool   `json:"files_changed,omitempty"`
@@ -121,8 +127,11 @@ type Extension struct {
 	// Frame is the address its panels' pages are under while it is on: /ext/<id>/<key>/, where the key
 	// is 32 random bytes, new at each start of the app, that open this extension's files and nothing else.
 	Frame string `json:"frame,omitempty"`
-	// Settings are its settings in effect, while it is on; Runtime the calls the broker refused since
-	// the app started, newest first.
+	// Host is the name its pages may have for themselves, http://<host>.localhost with the app's port, while it is on:
+	// two extensions never share one (internal/server/names.go).
+	Host string `json:"host,omitempty"`
+	// Settings are its settings in effect, while it is on; Runtime what went wrong since its files last changed or the
+	// app started: the calls the broker refused, and its pages' script errors, newest first.
 	Settings map[string]any `json:"settings,omitempty"`
 	Runtime  []Problem      `json:"runtime,omitempty"`
 	// Programs are the programs it may run, each with the full path PATH gives it now ("" when PATH
@@ -150,6 +159,8 @@ type List struct {
 	Dir        string      `json:"dir"`
 	Project    string      `json:"project,omitempty"`
 	Extensions []Extension `json:"extensions"`
+	// Names is what the app's page checks before the pages of extensions go by their Host; "" when they may not.
+	Names string `json:"names,omitempty"`
 }
 
 // Options configure a Manager.
@@ -159,10 +170,16 @@ type Options struct {
 	BuiltIn fs.FS  // the built-in extensions, one folder each; nil for none
 	// Publish, when set, is told the list (without a project) whenever it changes.
 	Publish func(List)
+	// Names, when set, gives the list its Names.
+	Names func() string
 	// FilesChanged, when set, is told what came, changed or went in a folder an extension watches
 	// (files.watch); nil: files.watch is unavailable.
 	FilesChanged func(FilesChange)
-	Now          func() time.Time
+	// Listeners, when set, is how many of the app's pages listen to each topic: a watched folder that none
+	// listens to is not looked at. Hidden, when set, says whether nobody sees any of the pages.
+	Listeners func() map[string]int
+	Hidden    func() bool
+	Now       func() time.Time
 	// Data is the folder of the extensions' own data (their stores and settings), one folder per id;
 	// "" puts it beside the consent file, in extension-data.
 	Data string
@@ -174,6 +191,15 @@ type Options struct {
 	// folder; "" for none. Skill is the forge-extension skill each new draft gets a copy of.
 	Drafts string
 	Skill  fs.FS
+	// Models is the folder of the models the app fetched for extensions, one file per hash; "" for
+	// none, and then no model can be fetched. ModelsChanged is told when one started, came on, ended
+	// or went.
+	Models        string
+	ModelsChanged func([]ModelState)
+	// OwnPorts are the ports the app itself listens on now, with those of the servers it started: no
+	// extension talks to them. LocalChanged is told how the local programs stand when that changes.
+	OwnPorts     func() []int
+	LocalChanged func([]LocalState)
 }
 
 // Manager finds the extensions and keeps the consent file. Its methods are safe for concurrent use.
@@ -182,18 +208,27 @@ type Manager struct {
 
 	mu      sync.Mutex
 	consent map[string]record
+	file    userfile.File // the consent file
+	unread  error         // why it was not read, while it is there: then no consent is given or changed
 	dev     []string
 	hashes  map[string]hashed
-	last    []byte // the last list published
+	checks  map[string]*verdict // what each extension's check said, by its Key
+	last    []byte              // the last list published
 	// keys holds each extension's frame key (by its Key), and live the extensions that are on now by
 	// their frame key: the /ext/ routes serve only these.
 	keys map[string]string
 	live map[string]Extension
-	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time.
+	// runtime holds each extension's refused calls (by its Key); storeMu keeps one store write at a time, and filesMu one
+	// files.write, so that none comes between another's look at the version and its write.
 	runtime map[string][]Problem
 	storeMu sync.Mutex
-	// reading counts each extension's reads running now (by its Key).
+	filesMu sync.Mutex
+	// reading counts each extension's reads running now (by its Key), and reads all of them; ended is done
+	// once the app stops (Close), and end makes it so.
 	reading map[string]int
+	reads   sync.WaitGroup
+	ended   context.Context
+	end     context.CancelFunc
 	// net is how net.fetch reaches the network; secretMu guards the secrets files.
 	net      netConfig
 	secretMu sync.Mutex
@@ -201,11 +236,22 @@ type Manager struct {
 	firedOnce map[string]time.Time
 	firedHour map[string][]time.Time
 	fired     map[string][]FiredRecord
-	// The project files: the project each extension's frames were last given (by its Key), the
-	// folders watched, and whether a goroutine looks at them.
-	projectOf map[string]string
-	watches   map[string]*folderWatch
-	watching  bool
+	// The project files: the project each extension's frames were last given (by its Key), every
+	// project it was given by id (projectID), the folders watched, whether a goroutine looks at them, that one
+	// and the looks it began, and the extensions that watch their own files.
+	projectOf  map[string]string
+	projectsOf map[string]map[string]string
+	watches    map[string]*folderWatch
+	watching   bool
+	looks      sync.WaitGroup
+	ownWatched map[string]bool
+	ownMost    int64 // OwnMax; less in a test
+	// models keeps the files of the extensions' models; nil without a folder for them.
+	models *modelStore
+	// local is what the app knows of the local programs extensions talk to.
+	local *localDesk
+	// calls holds the latest calls of each extension's live tools (by its Key), newest first.
+	calls map[string][]ToolCallRecord
 }
 
 type record struct {
@@ -221,6 +267,8 @@ type record struct {
 	// Auto holds the triggers the user lets run without asking: by index and project, the hash of the
 	// trigger and its action as they were then (triggers.go).
 	Auto map[string]string `json:"auto,omitempty"`
+	// Local is what the user chose for its local programs, by their id.
+	Local map[string]LocalChoice `json:"local,omitempty"`
 }
 
 type consentFile struct {
@@ -247,8 +295,8 @@ func ConsentPath(prefsPath string) string {
 	return filepath.Join(filepath.Dir(prefsPath), "extensions.json")
 }
 
-// Open reads the consent file. A file that does not read is moved aside (the note says so) and every
-// extension starts off, which is the safe side.
+// Open reads the consent file. One that is not valid is moved aside (the note says so), one that cannot
+// be read is left as it is, and either way every extension starts off, which is the safe side.
 func Open(opts Options) (*Manager, string) {
 	if opts.Now == nil {
 		opts.Now = time.Now
@@ -256,25 +304,61 @@ func Open(opts Options) (*Manager, string) {
 	if opts.Data == "" {
 		opts.Data = filepath.Join(filepath.Dir(opts.Consent), "extension-data")
 	}
-	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, keys: map[string]string{},
-		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet()}
+	m := &Manager{opts: opts, consent: map[string]record{}, hashes: map[string]hashed{}, checks: map[string]*verdict{}, keys: map[string]string{},
+		live: map[string]Extension{}, runtime: map[string][]Problem{}, reading: map[string]int{}, net: defaultNet(), ownMost: OwnMax,
+		file: userfile.File{Path: opts.Consent, Name: "the extensions' consent file", Most: MaxConsent}}
+	m.ended, m.end = context.WithCancel(context.Background())
+	if opts.Models != "" {
+		m.models = newModelStore(opts.Models, func() netConfig { return m.net }, func() {
+			if opts.ModelsChanged != nil {
+				opts.ModelsChanged(m.Models())
+			}
+		})
+	}
+	m.local = m.newLocalDesk()
 	m.loadDrafts()
-	data, err := os.ReadFile(opts.Consent)
+	note := m.readConsent()
+	if note != "" {
+		note += "; every extension is off"
+	}
+	return m, note
+}
+
+// readConsent takes what the user accepted from the consent file. Without one, or with one that is moved
+// aside, what the manager has stays. Called with mu held.
+func (m *Manager) readConsent() (note string) {
+	data, err := m.file.Read()
+	m.unread = err
 	if err != nil {
-		return m, ""
+		return err.Error()
+	}
+	if data == nil {
+		return ""
 	}
 	var file consentFile
-	if len(data) > MaxConsent || json.Unmarshal(data, &file) != nil || file.Version != 1 {
-		aside := fmt.Sprintf("%s.broken-%s", opts.Consent, opts.Now().Format("20060102-150405"))
-		if os.Rename(opts.Consent, aside) == nil {
-			return m, fmt.Sprintf("the extensions' consent file did not read; it was moved to %s and every extension is off", aside)
+	if json.Unmarshal(data, &file) != nil || file.Version != 1 {
+		aside, err := m.file.Aside(m.opts.Now())
+		if err != nil {
+			m.unread = fmt.Errorf("the extensions' consent file (%s) is not valid and could not be moved aside: %w", m.opts.Consent, err)
+			return m.unread.Error()
 		}
-		return m, "the extensions' consent file does not read; every extension is off"
+		return "the extensions' consent file was not valid; it was moved to " + aside
 	}
+	m.consent = make(map[string]record, len(file.Extensions))
 	for key, r := range file.Extensions {
 		m.consent[key] = r
 	}
-	return m, ""
+	return ""
+}
+
+// Close ends the programs that the extensions' calls run now, with what these started, and lets no other start, and
+// looks at the watched folders no more: the app stops.
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.end()
+	m.mu.Unlock()
+	m.reads.Wait()
+	m.looks.Wait()
 }
 
 // Folder is the extensions folder.
@@ -284,7 +368,11 @@ func (m *Manager) Folder() string { return m.opts.Dir }
 func (m *Manager) List(project string) List {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return List{Dir: m.opts.Dir, Project: project, Extensions: m.scan(project)}
+	list := List{Dir: m.opts.Dir, Project: project, Extensions: m.scan(project)}
+	if m.opts.Names != nil {
+		list.Names = m.opts.Names()
+	}
+	return list
 }
 
 // Find is the extension with key, among those List(project) finds.
@@ -321,6 +409,8 @@ func (m *Manager) allow(key, project, digest string) (Extension, error) {
 		return Extension{}, ErrNotFound
 	case e.State == StateProblems:
 		return e, ErrProblems
+	case e.State == StateReplaced:
+		return e, ErrReplaced
 	case digest != e.Digest:
 		return e, ErrStale
 	}
@@ -354,6 +444,8 @@ func (m *Manager) setOn(key, project string, on bool) (Extension, error) {
 		switch {
 		case e.State == StateProblems:
 			return e, ErrProblems
+		case e.State == StateReplaced:
+			return e, ErrReplaced
 		case !allowed:
 			return e, ErrNoConsent
 		case r.Digest != e.Digest:
@@ -491,11 +583,19 @@ func (m *Manager) publish() {
 	m.mu.Unlock()
 	if !same {
 		m.opts.Publish(list)
+		if m.models != nil && m.opts.ModelsChanged != nil {
+			m.opts.ModelsChanged(m.Models()) // an extension that came on brings its models
+		}
+		m.tellLocal() // and its local programs
 	}
 }
 
-// save replaces the consent record of key (nil forgets it) and writes the file. Called with mu held.
+// save replaces the consent record of key (nil forgets it) and writes the file. Called with mu held, after
+// a scan, which read the file again if another program changed it.
 func (m *Manager) save(key string, r *record) error {
+	if m.unread != nil {
+		return m.unread
+	}
 	next := make(map[string]record, len(m.consent)+1)
 	for k, v := range m.consent {
 		next[k] = v
@@ -509,8 +609,8 @@ func (m *Manager) save(key string, r *record) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFile(m.opts.Consent, append(data, '\n')); err != nil {
-		return fmt.Errorf("the consent file was not saved: %w", err)
+	if err := m.file.Replace(append(data, '\n')); err != nil {
+		return err
 	}
 	m.consent = next
 	return nil
@@ -518,6 +618,9 @@ func (m *Manager) save(key string, r *record) error {
 
 // scan finds and checks every extension. Called with mu held.
 func (m *Manager) scan(project string) []Extension {
+	if m.unread != nil || m.file.Changed() {
+		m.readConsent() // forge dash ext wrote it, which it does while the app does not answer
+	}
 	found := []Extension{}
 	for _, dir := range m.dev {
 		e := m.load(SourceDev, devKey(dir), os.DirFS(dir), dir, "")
@@ -550,6 +653,11 @@ func (m *Manager) scan(project string) []Extension {
 			continue
 		}
 		if other, taken := first[e.ID]; taken {
+			if other.Source == SourceDev && e.Source != SourceDev && e.State != StateProblems {
+				// Working on a copy of an installed one is no mistake: the copy being written is the one that runs.
+				e.State, e.ReplacedBy = StateReplaced, other.Key
+				continue
+			}
 			e.Problems = append(e.Problems, Problem{File: ManifestName, Field: "/id",
 				Problem: fmt.Sprintf("another extension has the id %q (%s)", e.ID, describe(other)), Fix: "give this one another id, or remove one of them"})
 			e.State = StateProblems
@@ -576,6 +684,7 @@ func (m *Manager) track(found []Extension, project string) {
 		if !e.On() {
 			if ok {
 				delete(m.live, key)
+				m.local.leave(e.Key)
 			}
 			continue
 		}
@@ -584,12 +693,14 @@ func (m *Manager) track(found []Extension, project string) {
 			m.keys[e.Key] = key
 		}
 		e.Frame = "/ext/" + e.ID + "/" + key + "/"
+		e.Host = "x-" + e.ID + "-" + keyMark(e.Key) // x-: an id may begin as names in another script do, with xn--
 		m.live[key] = *e
 	}
 	for key, e := range m.live {
 		// A scan sees every place but the projects it was not asked about.
 		if !seen[e.Key] && (e.Source != SourceProject || e.Project == project) {
 			delete(m.live, key)
+			m.local.leave(e.Key)
 		}
 	}
 }
@@ -651,8 +762,13 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			e.Trust = TrustIndex
 		}
 	}
-	manifest, problems := Check(fsys, dir)
-	e.Problems = problems
+	said := m.checks[key]
+	if said == nil || !said.holds(fsys, dir) {
+		said = check(fsys, dir)
+		m.checks[key] = said
+	}
+	manifest := said.manifest // the same one until its text changes: nobody writes to it
+	e.Problems = slices.Clone(said.problems)
 	hash, problem := m.hash(key, fsys, dir)
 	e.Hash = hash
 	if problem != "" {
@@ -675,7 +791,19 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 			// Places are where its panels show and what they are given (role, scope). Left out when
 			// no panel sets either, so the extensions accepted before them keep their consent.
 			Places map[string]Place `json:"places,omitempty"`
-		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools, placesOf(manifest)})
+			// What makes it an app of its own (round 2), each left out when it is not used, for the
+			// same reason: what its frames may use, its icon on the bar, who answers in its chats,
+			// what it adds to the app's own panels, the models it fetches, and the programs of this
+			// computer it talks to.
+			Capabilities []string         `json:"capabilities,omitempty"`
+			App          *App             `json:"app,omitempty"`
+			Agents       map[string]Agent `json:"agents,omitempty"`
+			Chats        []Chat           `json:"chats,omitempty"`
+			Pieces       []Piece          `json:"pieces,omitempty"`
+			Models       []Model          `json:"models,omitempty"`
+			Local        []Local          `json:"local,omitempty"`
+		}{manifest.Permissions, manifest.Actions, manifest.Secrets, manifest.On, e.Programs, manifest.Tools, placesOf(manifest),
+			manifest.Capabilities, manifest.App, manifest.Agents, manifest.Chats, manifest.Pieces, manifest.Models, manifest.Local})
 		for _, p := range manifest.Permissions.Programs {
 			if !KnowsVerbs(p) && !refused(p) {
 				e.Unsure = append(e.Unsure, p)
@@ -707,7 +835,7 @@ func (m *Manager) load(source Source, key string, fsys fs.FS, dir, project strin
 		e.State = StateOn
 	}
 	e.FilesChanged = allowed && r.Hash != e.Hash
-	e.Runtime = m.runtimeOf(key)
+	e.Runtime = m.runtimeOf(key, e.Hash)
 	if e.State == StateOn || e.State == StateOff {
 		e.Settings = m.settingsOf(e)
 	}
@@ -809,7 +937,7 @@ func (m *Manager) hash(key string, fsys fs.FS, dir string) (string, string) {
 			fmt.Fprintf(h, "link\x00%s\x00", target)
 			continue
 		}
-		if file, err := fsys.Open(f.name); err == nil {
+		if file, err := openPlain(fsys, f.name); err == nil {
 			_, _ = io.Copy(h, io.LimitReader(file, MaxBytes))
 			file.Close()
 		}
@@ -849,30 +977,7 @@ func limit(entries []fs.DirEntry) []fs.DirEntry {
 	return entries
 }
 
-// writeFile replaces path with data, mode 0600, whole or not at all.
-func writeFile(path string, data []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".extensions-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if err := tmp.Chmod(0o600); err != nil && !errors.Is(err, errors.ErrUnsupported) {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+// dataFile is a file an extension's data is kept in.
+func dataFile(path string) *userfile.File {
+	return &userfile.File{Path: path, Name: "the extension's data", Most: MaxBytes}
 }

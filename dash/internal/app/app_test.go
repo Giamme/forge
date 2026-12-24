@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,10 +63,11 @@ func fakeForge(t *testing.T) forgeReader {
 	body := `#!/bin/sh
 case "$*" in
   "setup show --json") echo '{"agents":["claude"],"answers":{"models":"balanced"},"done":false}' ;;
-  "config profile list --json") echo '{"default":{"name":null,"level":null},"profiles":[{"name":"balanced","level":"builtin","default":false},{"name":"lite","level":"builtin","default":false}]}' ;;
+  "config profile list --json") echo '{"default":{"name":null,"level":null},"profiles":[{"name":"balanced","level":"builtin","default":false},{"name":"lite","level":"builtin","default":false,"problems":["routing: not an object"]}],"errors":["decide.json: not valid JSON"]}' ;;
   "config profile show balanced --json") echo '{"name":"balanced","body":{"routing":{"planner":"sonnet:high"}}}' ;;
-  "config profile show lite --json") echo 'not json'; exit 2 ;;
+  "config profile show lite --json") echo 'not json'; echo 'lite: no such profile' >&2; exit 2 ;;
   "models --json") echo '{"version":1,"models":[{"alias":"opus","usable":true}],"opencode":[]}' ;;
+  leaves) sleep 30 & echo 'said' ;;
   doctor) echo 'HARNESS STATUS DETAIL'; echo 'claude found /usr/bin/claude'; exit 1 ;;
   *) sleep 30 ;;
 esac
@@ -74,6 +76,15 @@ esac
 		t.Fatal(err)
 	}
 	return forgeReader{program: []string{script}, env: os.Environ()}
+}
+
+func TestAProgramThatACommandLeavesBehindHoldsNobodyUp(t *testing.T) {
+	forge := fakeForge(t)
+	began := time.Now()
+	out, _, err := forge.output(context.Background(), time.Minute, "leaves")
+	if took := time.Since(began); err != nil || strings.TrimSpace(out) != "said" || took > 15*time.Second {
+		t.Errorf("a command that is over, while a program of its own keeps the output open: %q, %v, after %v", out, err, took)
+	}
 }
 
 func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
@@ -89,6 +100,7 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 		} `json:"setup"`
 		Profiles struct {
 			Profiles []map[string]any `json:"profiles"`
+			Errors   []string         `json:"errors"`
 		} `json:"profiles"`
 		Models struct {
 			Models []map[string]any `json:"models"`
@@ -106,6 +118,9 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 	if _, ok := got.Profiles.Profiles[1]["body"]; ok {
 		t.Errorf("lite, whose show failed, has a body: %v", got.Profiles.Profiles[1])
 	}
+	if problems, _ := got.Profiles.Profiles[1]["problems"].([]any); len(problems) != 1 || !slices.Equal(got.Profiles.Errors, []string{"decide.json: not valid JSON"}) {
+		t.Errorf("what forge says it cannot use: %s", data)
+	}
 
 	out, err := reader.read(context.Background(), ReadTimeout, "doctor")
 	if err == nil || !strings.Contains(out, "claude found") {
@@ -113,11 +128,34 @@ func TestTheFirstLaunchReadsForgesSetupAndProfiles(t *testing.T) {
 	}
 	start := time.Now()
 	_, err = reader.read(context.Background(), 200*time.Millisecond, "hang")
-	if err == nil || !strings.Contains(err.Error(), "gave no answer within") || time.Since(start) > 5*time.Second {
+	if err == nil || !strings.Contains(err.Error(), "no answer within 200ms") || time.Since(start) > 5*time.Second {
 		t.Errorf("a forge that hangs: %v after %s", err, time.Since(start))
 	}
-	if _, err := reader.readJSON(context.Background(), "config", "profile", "show", "lite", "--json"); err == nil {
-		t.Error("an answer that is not JSON")
+	_, err = reader.readJSON(context.Background(), "config", "profile", "show", "lite", "--json")
+	if err == nil || err.Error() != "forge config profile show lite --json: exit status 2: lite: no such profile" {
+		t.Errorf("an answer that is not JSON: %v", err)
+	}
+}
+
+// A scan that fails is told with what forge said of it, not with its exit status alone.
+func TestAModelScanThatFailsSaysWhatForgeSaid(t *testing.T) {
+	root := filepath.Dir(fakeForge(t).program[0])
+	body := `#!/bin/sh
+case "$*" in
+  "models --json") echo '{"version":2}' ;;
+  *) echo 'Traceback' >&2; echo 'no room for it' >&2; exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(root, "forge"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	read := modelsReader(forgefind.Result{State: forgefind.Found, Root: root})
+	if out, err := read(context.Background(), ""); err != nil || string(out) != "{\"version\":2}\n" {
+		t.Errorf("the list: %q %v", out, err)
+	}
+	if _, err := read(context.Background(), "scan"); err == nil ||
+		err.Error() != "forge models --json --scan: exit status 1: no room for it" {
+		t.Errorf("the scan: %v", err)
 	}
 }
 

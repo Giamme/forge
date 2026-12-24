@@ -1,7 +1,8 @@
 // The shadcn parts in the Forge look (D2): their variants, and what each says to a screen reader.
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { AlertDialog, AlertDialogBody, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogTitle } from './alert-dialog'
 import { Badge } from './badge'
 import { Button } from './button'
 import {
@@ -19,6 +20,7 @@ import { Input } from './input'
 import { Item, ItemGroup, ItemTitle } from './item'
 import { NativeSelect, NativeSelectOption } from './native-select'
 import { Stepper, StepperItem } from './stepper'
+import { Switch } from './switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './table'
 import { Toaster, toast } from './toast'
 import { ToggleGroup, ToggleGroupItem } from './toggle-group'
@@ -44,11 +46,30 @@ describe('Button', () => {
       </>,
     )
     expect(screen.getByRole('button', { name: 'Outline' })).toHaveClass('bg-key', 'border-rule-2')
-    expect(screen.getByRole('button', { name: 'Ghost' })).toHaveClass('bg-transparent', 'text-muted-foreground')
+    expect(screen.getByRole('button', { name: 'Ghost' })).toHaveClass('bg-transparent', 'text-ink-2')
     expect(screen.getByRole('button', { name: 'Stop' })).toHaveClass('border-lamp-red', 'text-alert-ink')
     expect(screen.getByRole('button', { name: 'Marketplace' })).toHaveClass('text-ink-2')
     expect(screen.getByRole('button', { name: 'Small' })).toHaveClass('h-key-small')
     expect(screen.getByRole('button', { name: 'Large' })).toHaveClass('h-key-large')
+  })
+
+  it('stands in a tile with a ring while it is on, and is dim while it is off', () => {
+    render(
+      <>
+        <Button variant="ghost" aria-pressed="true">
+          Find
+        </Button>
+        <Button variant="outline" aria-pressed="true">
+          Play
+        </Button>
+        <Button variant="ghost" disabled>
+          Undo
+        </Button>
+      </>,
+    )
+    expect(screen.getByRole('button', { name: 'Find', pressed: true })).toHaveClass('aria-pressed:tile-on')
+    expect(screen.getByRole('button', { name: 'Play', pressed: true })).toHaveClass('aria-pressed:border-ink-2', 'aria-pressed:shadow-none')
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveClass('disabled:opacity-45')
   })
 
   it('does nothing when disabled', async () => {
@@ -80,6 +101,27 @@ describe('ToggleGroup', () => {
     expect(all).toHaveAttribute('aria-pressed', 'true')
     expect(active).toHaveAttribute('aria-pressed', 'false')
     expect(change).toHaveBeenLastCalledWith(['all'], expect.anything())
+  })
+})
+
+describe('Switch', () => {
+  it('is on or off, by a press or by Space, and says which', async () => {
+    const change = vi.fn()
+    render(<Switch aria-label="Tell me" onCheckedChange={change} />)
+    const lever = screen.getByRole('switch', { name: 'Tell me' })
+    expect(lever).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(lever)
+    expect(lever).toHaveAttribute('aria-checked', 'true')
+    await userEvent.keyboard(' ')
+    expect(lever).toHaveAttribute('aria-checked', 'false')
+    expect(change.mock.calls.map(([on]) => on)).toEqual([true, false])
+  })
+
+  it('stays as it is while disabled', async () => {
+    const change = vi.fn()
+    render(<Switch aria-label="Tell me" disabled onCheckedChange={change} />)
+    await userEvent.click(screen.getByRole('switch', { name: 'Tell me' }))
+    expect(change).not.toHaveBeenCalled()
   })
 })
 
@@ -116,7 +158,7 @@ describe('Field', () => {
 })
 
 describe('Badge', () => {
-  it('has a mono chip, a label, a warning and a toggle', () => {
+  it('has a chip, a label, a warning and a toggle', () => {
     render(
       <>
         <Badge>0.164.0</Badge>
@@ -127,7 +169,7 @@ describe('Badge', () => {
         </Badge>
       </>,
     )
-    expect(screen.getByText('0.164.0')).toHaveClass('font-mono')
+    expect(screen.getByText('0.164.0')).toHaveClass('tabular-nums')
     expect(screen.getByText('Update')).toHaveClass('label-small')
     expect(screen.getByText('Needs input')).toHaveClass('text-warn-ink')
     expect(screen.getByRole('button', { name: 'opus' })).toHaveAttribute('aria-pressed', 'true')
@@ -202,7 +244,7 @@ describe('Stepper', () => {
         </StepperItem>
       </Stepper>,
     )
-    expect(screen.getByRole('img', { name: 'working' })).toHaveClass('animate-pulse-lamp')
+    expect(screen.getByRole('img', { name: 'working' })).toHaveClass('lamp-live')
   })
 })
 
@@ -243,6 +285,37 @@ describe('DropdownMenu', () => {
   })
 })
 
+describe('AlertDialog', () => {
+  const question = (variant: 'default' | 'destructive') => (
+    <AlertDialog open>
+      <AlertDialogContent>
+        <AlertDialogBody>
+          <AlertDialogTitle>Go on?</AlertDialogTitle>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <Button variant={variant}>Go on</Button>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+
+  it('gives the keyboard to its main key, but to Cancel where that takes something away', async () => {
+    const { unmount } = render(question('default'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Go on' })).toHaveFocus())
+    unmount()
+    render(question('destructive'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus())
+  })
+
+  it('takes no Enter that is held down since it opened', () => {
+    render(question('default'))
+    const main = screen.getByRole('button', { name: 'Go on' })
+    expect(fireEvent.keyDown(main, { key: 'Enter', repeat: true })).toBe(false)
+    expect(fireEvent.keyDown(main, { key: 'Enter' })).toBe(true)
+  })
+})
+
 describe('Toast', () => {
   it('shows a message with its lamp and closes', async () => {
     render(<Toaster>{null}</Toaster>)
@@ -251,7 +324,9 @@ describe('Toast', () => {
     })
     expect(await screen.findByText('Run started')).toBeInTheDocument()
     expect(screen.getByText('payments-api')).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: 'running' })).toBeInTheDocument()
+    // The words say it: a lamp read aloud before them would say "running Run started".
+    expect(document.querySelector('[data-slot=toast] [data-slot=lamp]')).toHaveAttribute('data-state', 'amber')
+    expect(within(document.querySelector<HTMLElement>('[data-slot=toast]')!).queryByRole('img')).toBeNull()
     // Base UI keeps the close key out of the reading order until the toast has the focus.
     const close = document.querySelector<HTMLButtonElement>('[data-slot=toast-close]')!
     expect(close).toHaveAttribute('aria-label', 'Dismiss')

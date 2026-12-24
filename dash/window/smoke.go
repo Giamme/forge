@@ -6,6 +6,23 @@ import (
 	"time"
 )
 
+// corner is how far the three buttons that a Mac draws over the page reach from its top left corner. The page keeps clear
+// of them (--corner and --corner-height in dash/web/src/index.css).
+type corner struct {
+	Right  float64 `json:"right"`
+	Bottom float64 `json:"bottom"`
+}
+
+// macReport is what the smoke run finds of what only a Mac has.
+type macReport struct {
+	Corner *corner  `json:"corner"`
+	Name   string   `json:"name"`   // what the system calls the program
+	Menus  []string `json:"menus"`  // the titles in the menu bar
+	Picked bool     `json:"picked"` // an item picked there reached the page
+	Closed bool     `json:"closed"` // the window closed and the program went on
+	Back   bool     `json:"back"`   // opened again, as by its icon in the Dock, it had its window back
+}
+
 // smokeReport is the smoke run's result: CI opens the window on each system through `forge dash open`
 // and checks it (.github/workflows/dash.yml).
 type smokeReport struct {
@@ -14,6 +31,11 @@ type smokeReport struct {
 	Seconds float64 `json:"seconds"`
 	// Page: the page found the window: its header drags it and, but on macOS, carries its buttons.
 	Page bool `json:"page"`
+	// Popovers: the page can open one.
+	Popovers bool `json:"popovers"`
+	// Ground: the colour of the page's ground, which the page tells the window to open in next time.
+	Ground string     `json:"ground"`
+	Mac    *macReport `json:"mac,omitempty"`
 	// Start: the window's size and state before the maximise check.
 	Start struct {
 		Width     int  `json:"width"`
@@ -47,16 +69,18 @@ func (d *desktop) smoke() {
 		}
 		d.win.Focus()
 		time.Sleep(smokeHold)
-		d.app.Quit()
+		d.end()
 	}()
 	time.Sleep(time.Second) // the page settles: its first layout, the window's state
 	d.win.ExecJS(pageCheckScript(d.goos))
 	select {
-	case report.Page = <-d.pageCheck:
+	case answer := <-d.pageCheck:
+		report.Page, report.Popovers = answer != eventPageBad, answer == eventPageOK
 	case <-time.After(smokeWait):
 		report.Error = "the page did not answer"
 		return
 	}
+	waitFor(func() bool { report.Ground = d.heard(); return report.Ground != "" })
 	// The button (or on macOS the double click) toggles: a window that opens as large as the screen
 	// (a small one, as a CI machine's may be) counts as maximised from the start.
 	before := d.win.IsMaximised()
@@ -74,6 +98,7 @@ func (d *desktop) smoke() {
 		d.win.UnMinimise()
 		waitFor(func() bool { return !d.win.IsMinimised() })
 	}
+	report.Mac = d.smokeOnMac()
 }
 
 // waitFor is whether done turns true within smokeWait.

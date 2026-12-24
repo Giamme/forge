@@ -4,10 +4,19 @@
 //
 // Objects allow keys the shape does not name: forge may add fields at any time. A key the shape names
 // must be there unless it is optional(), and hold the type it says.
+//
+// An answer that does not fit is mended before a panel reads it (mend): one field that forge renamed must not take
+// a page with it. What fits stays as it is; an empty text, 0, no, an empty list or null stands in for what does not,
+// and a row that is no row is left out.
+
+// OTHER is mend's answer for a value that is of another kind altogether: nothing of it can be kept.
+export const OTHER = Symbol('of another kind')
 
 export interface Shape<T> {
   readonly name: string // for messages: "string", "number or null", "RunSummary"...
   check(value: unknown, path: string, problems: string[]): value is T
+  mend(value: unknown): T | typeof OTHER // what fits of value keeps its identity
+  empty(): T // stands in where there must be one
   readonly optional?: boolean // object keys only: the key may be absent
 }
 
@@ -23,24 +32,34 @@ function fail(path: string, expected: string, value: unknown, problems: string[]
   return false
 }
 
-function primitive<T>(name: string, test: (value: unknown) => boolean): Shape<T> {
+// near is what a value of another type says all the same: a number as a text, a number that is no integer.
+function primitive<T>(name: string, test: (value: unknown) => boolean, stand: T, near: (value: unknown) => T | typeof OTHER = () => OTHER): Shape<T> {
   return {
     name,
     check: (value, path, problems): value is T => test(value) || fail(path, name, value, problems),
+    mend: (value) => (test(value) ? (value as T) : near(value)),
+    empty: () => stand,
   }
 }
 
-export const str = primitive<string>('a string', (v) => typeof v === 'string')
-export const num = primitive<number>('a number', (v) => typeof v === 'number' && Number.isFinite(v))
-export const int = primitive<number>('an integer', (v) => typeof v === 'number' && Number.isInteger(v))
-export const bool = primitive<boolean>('true or false', (v) => typeof v === 'boolean')
-export const unknown = primitive<unknown>('anything', () => true)
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+export const str = primitive<string>('a string', (v) => typeof v === 'string', '', (v) => (isNumber(v) ? String(v) : OTHER))
+export const num = primitive<number>('a number', isNumber, 0)
+export const int = primitive<number>('an integer', (v) => Number.isInteger(v), 0, (v) => (isNumber(v) ? v : OTHER))
+export const bool = primitive<boolean>('true or false', (v) => typeof v === 'boolean', false)
+export const unknown = primitive<unknown>('anything', () => true, null)
 
 // literal: one of the given strings. forge adding a word fails the check, which is the point: the app
-// shows every word it knows with a lamp, and a new one needs one.
+// shows every word it knows with a lamp, and a new one needs one. A panel gets the new word as it is.
 export function literal<const T extends string>(...words: T[]): Shape<T> {
   const set = new Set<string>(words)
-  return primitive<T>(words.map((w) => JSON.stringify(w)).join(' | '), (v) => typeof v === 'string' && set.has(v))
+  return primitive<T>(
+    words.map((w) => JSON.stringify(w)).join(' | '),
+    (v) => typeof v === 'string' && set.has(v),
+    words[0],
+    (v) => (typeof v === 'string' ? (v as T) : OTHER),
+  )
 }
 
 export function nullable<T>(shape: Shape<T>): Shape<T | null> {
@@ -58,8 +77,12 @@ export function nullable<T>(shape: Shape<T>): Shape<T | null> {
       problems.push(...inner.slice(0, Math.max(0, MAX_PROBLEMS - problems.length)))
       return false
     },
+    mend: (value) => orElse(value === null ? null : shape.mend(value), null),
+    empty: () => null,
   }
 }
+
+const orElse = <T, E>(value: T | typeof OTHER, stand: E): T | E => (value === OTHER ? stand : (value as T))
 
 // optional marks an object key that may be absent (forge leaves some keys out when a run records none).
 export function optional<T>(shape: Shape<T>): Shape<T | undefined> & { readonly optional: true } {
@@ -67,6 +90,8 @@ export function optional<T>(shape: Shape<T>): Shape<T | undefined> & { readonly 
     name: shape.name,
     optional: true as const,
     check: (value, path, problems): value is T | undefined => value === undefined || shape.check(value, path, problems),
+    mend: (value) => orElse(value === undefined ? undefined : shape.mend(value), undefined),
+    empty: () => undefined,
   }
 }
 
@@ -81,6 +106,12 @@ export function arr<T>(shape: Shape<T>): Shape<T[]> {
       })
       return ok
     },
+    mend(value) {
+      if (!Array.isArray(value)) return OTHER
+      const items = value.map((item) => shape.mend(item)).filter((item): item is T => item !== OTHER)
+      return items.length === value.length && items.every((item, i) => Object.is(item, value[i])) ? (value as T[]) : items
+    },
+    empty: () => [],
   }
 }
 
@@ -96,6 +127,15 @@ export function rec<T>(shape: Shape<T>): Shape<Record<string, T>> {
       }
       return ok
     },
+    mend(value) {
+      if (!isObject(value)) return OTHER
+      const entries = Object.entries(value)
+        .map(([key, item]) => [key, shape.mend(item)] as const)
+        .filter((entry): entry is readonly [string, T] => entry[1] !== OTHER)
+      const same = entries.length === Object.keys(value).length && entries.every(([key, item]) => Object.is(item, value[key]))
+      return same ? (value as Record<string, T>) : Object.fromEntries(entries)
+    },
+    empty: () => ({}),
   }
 }
 
@@ -125,7 +165,23 @@ export function obj<F extends Fields>(name: string, fields: F): Shape<ObjectOf<F
       }
       return ok
     },
+    mend: (value) => (isObject(value) ? filled(fields, value) : OTHER),
+    empty: () => filled(fields, {}),
   }
+}
+
+// filled is value with every field it must have, each as its shape has it.
+function filled<F extends Fields>(fields: F, value: Record<string, unknown>): ObjectOf<F> {
+  let out = value
+  for (const [key, shape] of Object.entries(fields)) {
+    if (!(key in value) && shape.optional) continue
+    const mended = key in value ? shape.mend(value[key]) : OTHER
+    const next = mended === OTHER ? shape.empty() : mended
+    if (key in value && Object.is(next, value[key])) continue
+    if (out === value) out = { ...value }
+    out[key] = next
+  }
+  return out as ObjectOf<F>
 }
 
 export function union<A, B>(a: Shape<A>, b: Shape<B>): Shape<A | B> {
@@ -136,6 +192,22 @@ export function union<A, B>(a: Shape<A>, b: Shape<B>): Shape<A | B> {
       if (a.check(value, path, scratch) || b.check(value, path, [])) return true
       return fail(path, `${a.name} or ${b.name}`, value, problems)
     },
+    mend(value) {
+      if (a.check(value, '', []) || b.check(value, '', [])) return value
+      const first = a.mend(value)
+      return first === OTHER ? b.mend(value) : first
+    },
+    empty: () => a.empty(),
+  }
+}
+
+// lazy is a shape looked up only once it is used, for one that has itself in it: a task has the parts it was split into.
+export function lazy<T>(name: string, shape: () => Shape<T>): Shape<T> {
+  return {
+    name,
+    check: (value, path, problems): value is T => shape().check(value, path, problems),
+    mend: (value) => shape().mend(value),
+    empty: () => shape().empty(),
   }
 }
 

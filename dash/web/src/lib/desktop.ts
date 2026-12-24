@@ -1,15 +1,19 @@
 // The app's desktop window (dash/window: `forge dash open` starts it): a window of the system's own
 // webview with no title bar, where the header is the title bar. The header drags the window and a double
-// click on it maximises the window; on Linux and Windows it carries the window's buttons
+// click on it maximises the window; on Linux and Windows the window's buttons stand at its end
 // (WindowControls) and the window's edges resize it, while macOS keeps its own buttons, inset in the
 // header, and its own edges.
 //
 // The window puts a bridge in the page once it has loaded, window._wails.invoke(message), and says so
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
-// wails:resize:<edge>, wails:drag:doubleclick) and the window's events, bare names (forge:window:...);
-// the window tells the page its state through window.__forgeWindowState. The window's side is
+// wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
+// words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
+// (forge:menu:{...}) and what becomes of the program (forge:quit...). The window tells the page its state through
+// window.__forgeWindowState, and asks something of it through window.__forgeCommand. The window's side is
 // dash/window/page.go.
 import { useSyncExternalStore } from 'react'
+import { watchTheme } from './bridge-theme'
+import { returnFocus } from './frame-focus'
 
 export type DesktopOS = 'darwin' | 'linux' | 'windows'
 
@@ -17,6 +21,23 @@ export type DesktopOS = 'darwin' | 'linux' | 'windows'
 export interface WindowState {
   maximised: boolean
   fullscreen: boolean
+  behind?: boolean // another window is in front: index.css
+  canStart?: boolean // it can start an app that has stopped again (workbench/AppGone.tsx)
+  notStarted?: string // why it did not, the last time
+}
+
+// What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts), or
+// Quit (workbench/Quit.tsx). On a Mac alone.
+export interface WindowAsk {
+  kind: string
+}
+
+// What the menu bar and the Dock of a Mac show of the page.
+export interface MenuState {
+  can: string[] // what the page can do now, in the words of dash/window/menu.json (needs)
+  shown: string[] // what of it is shown, so that an item says Hide
+  waiting: number // how many things wait for the person
+  stopped?: boolean // the app behind the page has stopped
 }
 
 export interface Desktop extends WindowState {
@@ -28,11 +49,20 @@ type Invoke = (message: string) => void
 declare global {
   interface Window {
     _wails?: { invoke?: Invoke; environment?: { OS?: string } }
+    webkit?: { messageHandlers?: { external?: unknown } }
+    chrome?: { webview?: unknown }
     __forgeWindowState?: (state: Partial<WindowState>) => void
+    __forgeCommand?: (ask: WindowAsk) => void
   }
 }
 
 export type WindowCommand = 'minimise' | 'maximise' | 'close'
+
+// What becomes of the program: the page takes care of Quit, it asks the person something, so that a closed window comes
+// back, the app has ended and its window goes with it, and a stopped app is wanted back.
+export type WindowWord = 'took' | 'front' | 'quit' | 'start'
+
+const SETTLED = 150 // ms
 
 let current: Desktop | null = null
 let invoke: Invoke | null = null
@@ -52,8 +82,11 @@ export function desktop(): Desktop | null {
   return current
 }
 
+// inDesktop says whether the page is in the app's window. It knows from its first line on, as the tables of the keys want
+// (workbench/keys.ts), long before the bridge is there: the system's webview has the way on which the bridge sends its
+// messages, on Windows one name and on macOS and Linux another.
 export function inDesktop(): boolean {
-  return current !== null
+  return current !== null || !!window._wails || !!window.webkit?.messageHandlers?.external || !!window.chrome?.webview
 }
 
 export function useDesktop(): Desktop | null {
@@ -63,6 +96,35 @@ export function useDesktop(): Desktop | null {
 // windowCommand presses one of the window's buttons.
 export function windowCommand(command: WindowCommand) {
   invoke?.(`wails:event:emit:forge:window:${command}`)
+}
+
+export function tellWindow(word: WindowWord) {
+  invoke?.(`forge:${word}`)
+}
+
+const hearers = new Set<(ask: WindowAsk) => void>()
+
+// hearWindow hears what the window asks of the page.
+export function hearWindow(hear: (ask: WindowAsk) => void): () => void {
+  hearers.add(hear)
+  return () => {
+    hearers.delete(hear)
+  }
+}
+
+// tellMenu says what the menu bar shows of the page, once it has stood still for a moment, and only what is new: the window
+// takes what comes close together in any order.
+let menu = ''
+let menuSoon = 0
+export function tellMenu(state: () => MenuState) {
+  if (current?.os !== 'darwin') return
+  window.clearTimeout(menuSoon)
+  menuSoon = window.setTimeout(() => {
+    const now = JSON.stringify(state())
+    if (now === menu) return
+    menu = now
+    invoke?.(`forge:menu:${now}`)
+  }, SETTLED)
 }
 
 function osOf(value: string | undefined): DesktopOS | null {
@@ -91,18 +153,55 @@ export function watchDesktop(): () => void {
   }
 }
 
+// The colour of the page's ground (--fd-desk) as the window was last told it. The window opens in that colour next time,
+// before the page is there, and shows it beside the page while it is made larger. ":system" says that the theme is light
+// or dark as the system is, which can change while the app is closed.
+let ground = ''
+function tellGround() {
+  // A browser says every colour a theme can have this way; one that is not there at all has a 0 at its end.
+  const parts = /^rgba?\((\d+), (\d+), (\d+)(?:, 0\.\d+)?\)$/.exec(getComputedStyle(document.body).backgroundColor)?.slice(1, 4)
+  if (!parts) return
+  const hex = parts.map((part) => Number(part).toString(16).padStart(2, '0')).join('')
+  const said = `forge:ground:#${hex}${document.documentElement.dataset.theme ? '' : ':system'}`
+  if (said === ground) return
+  ground = said
+  invoke?.(said)
+}
+
+// watchGround tells it once the theme has stood still for a moment: a colour that somebody slides in the theme's editor
+// changes a hundred times, and the window takes what comes close together in any order.
+function watchGround(): () => void {
+  let soon = 0
+  ground = ''
+  tellGround()
+  const unwatch = watchTheme(() => {
+    window.clearTimeout(soon)
+    soon = window.setTimeout(tellGround, SETTLED)
+  })
+  return () => {
+    window.clearTimeout(soon)
+    unwatch()
+  }
+}
+
 function attach(os: DesktopOS): () => void {
   current = { os, maximised: false, fullscreen: false }
   const root = document.documentElement
   root.dataset.desktop = os
   window.__forgeWindowState = (state) => {
     if (!current) return
-    current = { ...current, maximised: state.maximised === true, fullscreen: state.fullscreen === true }
+    current = { os: current.os, maximised: state.maximised === true, fullscreen: state.fullscreen === true, canStart: state.canStart === true, notStarted: state.notStarted }
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
+    if (state.behind) root.dataset.windowBehind = ''
+    else delete root.dataset.windowBehind
     if (current.maximised || current.fullscreen) setEdge(null)
     notify()
   }
+  window.__forgeCommand = (ask) => {
+    for (const hear of [...hearers]) hear(ask)
+  }
+  menu = ''
   const options = { capture: true }
   window.addEventListener('mousedown', onMouseDown, options)
   window.addEventListener('mousemove', onMouseMove, options)
@@ -110,18 +209,23 @@ function attach(os: DesktopOS): () => void {
   window.addEventListener('click', onClick, options)
   window.addEventListener('dblclick', onDoubleClick)
   window.addEventListener('contextmenu', onContextMenu)
+  const unwatchGround = watchGround()
   notify()
   invoke?.('wails:event:emit:forge:window:ready')
   return () => {
+    unwatchGround()
     window.removeEventListener('mousedown', onMouseDown, options)
     window.removeEventListener('mousemove', onMouseMove, options)
     window.removeEventListener('mouseup', onMouseUp, options)
     window.removeEventListener('click', onClick, options)
     window.removeEventListener('dblclick', onDoubleClick)
     window.removeEventListener('contextmenu', onContextMenu)
+    window.clearTimeout(menuSoon)
     delete window.__forgeWindowState
+    delete window.__forgeCommand
     delete root.dataset.desktop
     delete root.dataset.windowFullscreen
+    delete root.dataset.windowBehind
     setEdge(null)
     current = null
     notify()
@@ -156,10 +260,17 @@ const INTERACTIVE = [
   '[data-window-control]',
 ].join(', ')
 
-// titleBar says whether target is the title bar itself: inside [data-window-drag], and not in
-// something of it that takes the click.
-export function titleBar(target: EventTarget | null): boolean {
+// titleBar says whether an event is on the title bar itself: inside [data-window-drag], and not in something of it that
+// takes the click. What lies over the whole page behind a question or the palette ([data-scrim]) puts the title bar's
+// keys out of reach, but not the window: there it is the title bar wherever that lies under it.
+export function titleBar({ target, clientX: x, clientY: y }: Pick<MouseEvent, 'target' | 'clientX' | 'clientY'>): boolean {
   if (!(target instanceof Element)) return false
+  if (target.matches('[data-scrim]')) {
+    return [...document.querySelectorAll('[data-window-drag]')].some((bar) => {
+      const { left, top, right, bottom } = bar.getBoundingClientRect()
+      return x >= left && x < right && y >= top && y < bottom
+    })
+  }
   const bar = target.closest('[data-window-drag]')
   if (!bar) return false
   const control = target.closest(INTERACTIVE)
@@ -213,10 +324,12 @@ function setEdge(next: Edge | null) {
 // move or the resize: the page may see no release.
 let armed: 'move' | Edge | null = null
 let moving = false
+let writing: Element | null = null // what had the keyboard when the button went down
 
 function onMouseDown(event: MouseEvent) {
   armed = null
   moving = false
+  writing = document.activeElement
   if (event.button !== 0 || !current) return
   const at = edgeOf(event)
   if (at) {
@@ -226,11 +339,13 @@ function onMouseDown(event: MouseEvent) {
   }
   // The second press of a double click is the double click's, not a move's (Wails does the same).
   if (event.detail > 1 && current.os !== 'windows') return
-  if (titleBar(event.target)) armed = 'move'
+  if (titleBar(event)) armed = 'move'
 }
 
 function onMouseMove(event: MouseEvent) {
   if (armed && event.buttons & 1) {
+    // A press beside a field takes the keyboard from it. Moving the window is no reason to: one writes on afterwards.
+    if (writing?.isConnected && document.activeElement === document.body && returnFocus(writing)) (writing as HTMLElement).focus({ preventScroll: true })
     invoke?.(armed === 'move' ? 'wails:drag' : `wails:resize:${armed}-resize`)
     armed = null
     moving = true
@@ -258,7 +373,7 @@ function onClick(event: MouseEvent) {
 }
 
 function onDoubleClick(event: MouseEvent) {
-  if (event.defaultPrevented || event.button !== 0 || !current || !titleBar(event.target)) return
+  if (event.defaultPrevented || event.button !== 0 || !current || !titleBar(event)) return
   event.preventDefault()
   // macOS does what the system's setting for a double click on a title bar says.
   invoke?.(current.os === 'darwin' ? 'wails:drag:doubleclick' : 'wails:event:emit:forge:window:maximise')

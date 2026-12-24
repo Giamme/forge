@@ -246,6 +246,7 @@ decomposed task then ends as **`INFRA`**, not `ERROR`/`FAIL`, and:
   `escalations.tsv` with source `fallback`); a pinned task, or a pool with no healthy member,
   waits as above;
 - verification is skipped for a paused run (it is unfinished); the next `run` verifies at its end.
+  It is also skipped while no task has merged: the code is as it was before the run.
 
 For a planned outage, `forge control drain <plan>` lets the running tasks finish and starts
 nothing new until `forge control resume <plan>`, inside the same run.
@@ -413,6 +414,15 @@ merges through the same checks as any other
 task, and puts everything back if the merge conflicts (exit `6`). Dependents are not touched;
 `run` continues them.
 
+It also takes a task whose last attempt **changed nothing**. Forge fails such an attempt without a
+review (`noretry`), but often the work is in the code already, because an earlier task did it or it was
+there before the run. `accept` then takes the task as done: an empty commit merges for it, its
+dependents can start, and `accepted.by` says `change=none`. There is no `known_issues.md`, since there
+is no review.
+
+A member of a [group with one review](#group-review-opt-in) that you accept is merged by itself, and
+the review goes on with the others.
+
 ## Whole-run review (opt-in)
 
 Per-task QA only sees one slice. In one real run, a holistic review of the combined result still
@@ -480,6 +490,21 @@ reviewed and not truncated: the group stops for a decision. That is separate fro
 [whole-run review](#whole-run-review-opt-in), which reads the combined result after the run
 and does truncate. Group review runs no shadow review and does not continue a reviewer session
 across rounds.
+
+**When one review cannot hold the group.** Its tasks changed the same lines (`CONFLICT`), or
+their diff is over the limit. No reviewer was asked, and the work of each task is in. Have each
+task reviewed alone, then run again:
+
+```bash
+forge group set <plan> <group> --review task
+forge-parallel.sh run <plan>
+```
+
+Each task then gets a review of its own, with no attempt spent, and merges by itself. When two
+of them changed the same lines, the second one is `CONFLICT` after its review, and its `retry`
+fits it to the first. Smaller groups in `groups.tsv`, or a higher `--group-max-diff-kb`, then
+`plan` and `run` again, work too: a task you leave out of every group is reviewed alone. In the
+dashboard the run's page offers it as **Review each alone**.
 
 ## Reviewer session (opt-in experiment)
 

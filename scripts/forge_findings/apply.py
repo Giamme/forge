@@ -4,7 +4,8 @@
 hash is recomputed from `proposals.json`, so a proposal that changed after the person read it is
 refused. The effect goes through the finding record (`store`), with the actor `triage`; the person
 who asked is kept in the proposal's `decided`. A `plan` proposal becomes a plan dir that
-`forge-planner.py parse` has accepted; nothing is dispatched and GitHub is never contacted.
+`forge-planner.py parse` has accepted, and with `prepare` one that waits for approval, as `forge run
+plan` leaves one; nothing is dispatched and GitHub is never contacted.
 
 The whole of one apply (checks, effect, bookkeeping) runs under a lock file in the triage dir, so two
 approvals of one proposal cannot both apply. Any failure leaves the proposal `pending`. The record
@@ -13,6 +14,7 @@ write fails; a failure before the record changes (a refusal, a planner error) le
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -29,12 +31,15 @@ if str(SCRIPTS) not in sys.path:
 
 import forge_identity  # noqa: E402
 import forge_posix  # noqa: E402
+import forge_proc  # noqa: E402
+import forge_registry  # noqa: E402
 import forge_side  # noqa: E402
 from forge_findings import store, triage  # noqa: E402
 
 LOCK_NAME = ".apply.lock"
 MAX_REASON = 500
 PLANNER_TIMEOUT = 120
+PREPARE_TIMEOUT = 90   # below what the dashboard gives the whole approval
 PID_RE = re.compile(r"p[0-9]+\Z")
 COMMIT_RE = re.compile(r"[0-9a-f]{7,40}\Z")
 ACTOR = "triage"
@@ -59,8 +64,8 @@ def _load(ident, n, pid):
     if found is None:
         raise Refused(f"no triage {n}")
     dest = found[1]
-    data = triage.read_json(dest / "proposals.json")
-    if not isinstance(data, dict) or not isinstance(data.get("proposals"), list):
+    data = triage.read_proposals(dest, ident)
+    if data is None:
         state = triage.read_state(dest) or {}
         raise Refused(f"triage {n} has no proposals ({state.get('state', 'no state')})")
     for item in data["proposals"]:
@@ -185,6 +190,14 @@ def default_plan_dir(ident, n, pid) -> Path:
     return root / "forge" / "plans" / ident["key"] / f"triage-{n}-{pid}"
 
 
+def _free(plan_dir) -> Path:
+    """The default dir, or the next name when it is there: an approval that was stopped midway left it, still pending."""
+    for n in range(2, 100):
+        if not os.path.lexists(plan_dir if n == 2 else f"{plan_dir}-{n - 1}"):
+            return Path(plan_dir if n == 2 else f"{plan_dir}-{n - 1}")
+    return Path(plan_dir)
+
+
 def _existing_checkout(ident):
     for candidate in forge_identity.checkouts(ident):
         if candidate and os.path.isdir(candidate):
@@ -194,7 +207,7 @@ def _existing_checkout(ident):
 
 
 def _make_plan(proposal, plan_dir, dest, rows):
-    """request.md, then the planner's parse. Raises Refused (planner refusal) or Failed."""
+    """request.md and goal.txt, then the planner's parse. Raises Refused (planner refusal) or Failed."""
     plan = proposal.get("plan")
     if not isinstance(plan, dict):
         raise Refused(f"{proposal.get('id')}: plan must be an object")
@@ -203,10 +216,13 @@ def _make_plan(proposal, plan_dir, dest, rows):
         reply = "```forge-plan\n" + json.dumps(plan, ensure_ascii=True) + "\n```\n"
     except (TypeError, ValueError) as exc:
         raise Refused(f"{proposal.get('id')}: the plan cannot be written: {exc}") from exc
+    title = proposal.get("title")
     try:
         (plan_dir / "request.md").write_text(request, encoding="utf-8")
+        if isinstance(title, str) and title.strip():   # what the lists of runs call it; its folder's name otherwise
+            (plan_dir / "goal.txt").write_text(" ".join(title.split()) + "\n", encoding="utf-8")
     except (OSError, UnicodeError) as exc:
-        raise Failed(f"cannot write {plan_dir / 'request.md'}: {exc}") from exc
+        raise Failed(f"cannot write the plan in {plan_dir}: {exc}") from exc
     scratch = tempfile.mkdtemp(prefix="forge-triage-reply-")
     try:
         reply_path = Path(scratch) / "reply.md"
@@ -227,6 +243,36 @@ def _make_plan(proposal, plan_dir, dest, rows):
         raise Failed(f"the planner failed ({done.returncode}): {message}")
 
 
+def _prepare(plan_dir, checkout):
+    """forge's plan step on the new plan dir (`forge-parallel.sh plan`): the waves and the models of its tasks. The plan
+    then waits for approval and `forge run start` starts it. Raises Refused (forge cannot plan it) or Failed."""
+    argv = forge_proc.bash_cmd(SCRIPTS / "forge-parallel.sh", "plan", str(plan_dir), "--repo", str(checkout))
+    try:
+        done = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=PREPARE_TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise Failed(f"forge's plan step did not run: {exc}") from exc
+    if done.returncode != 0:
+        if "UNASSIGNED" in done.stderr:
+            raise Refused("no default profile says which models do its tasks: set one, or approve it without --prepare")
+        said = [line.strip() for line in (done.stderr or done.stdout or "").splitlines() if line.strip()]
+        why = said[-1].removeprefix("forge: ") if said else f"exit {done.returncode}"
+        raise Refused(f"forge cannot plan it: {why}"[:MAX_REASON])
+    sys.stderr.write(done.stderr)   # what it says while it plans, such as the notice of retro, which it says once
+
+
+def _remove(plan_dir, prepared):
+    """Take back a plan dir whose approval did not stick; the plan step had put a prepared one in the lists of runs."""
+    if prepared:
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            subprocess.run([sys.executable, str(SCRIPTS / "forge-runs-rm.py"), str(plan_dir), "--yes", "--no-archive", "--json"],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=PLANNER_TIMEOUT)
+    shutil.rmtree(plan_dir, ignore_errors=True)
+    if prepared:
+        with contextlib.suppress(OSError):
+            forge_registry.unregister_run_dir(plan_dir)
+
+
 def _create_dir(plan_dir):
     """Make the plan dir; Refused when it exists. Its parents may be created and are kept."""
     if os.path.lexists(plan_dir):
@@ -240,16 +286,19 @@ def _create_dir(plan_dir):
         raise Failed(f"cannot create {plan_dir}: {exc.strerror or exc}") from exc
 
 
-def _effect_plan(ident, proposal, dest, rows, n, pid, plan_dir):
-    """The plan dir. Removed here when the planner fails; the caller removes it when the apply does not stick."""
-    target = Path(plan_dir) if plan_dir else default_plan_dir(ident, n, pid)
+def _effect_plan(ident, proposal, dest, rows, n, pid, plan_dir, prepare_in=None):
+    """The plan dir, planned for the checkout `prepare_in` when one is given. Removed here when the planner or the plan
+    step fails; the caller removes it when the apply does not stick."""
+    target = Path(plan_dir) if plan_dir else _free(default_plan_dir(ident, n, pid))
     if not target.is_absolute():
         target = Path(os.path.abspath(target))
     _create_dir(target)
     try:
         _make_plan(proposal, target, dest, rows)
+        if prepare_in:
+            _prepare(target, prepare_in)
     except BaseException:
-        shutil.rmtree(target, ignore_errors=True)
+        _remove(target, bool(prepare_in))
         raise
     return target
 
@@ -379,8 +428,9 @@ def _decide(dest, data, proposal, state, actor, reason=None, plan_dir=None):
     triage.write_json(Path(dest) / "proposals.json", data)
 
 
-def apply(ident, n, pid, approve, rows_fn, actor="cli", plan_dir=None):
-    """Apply one proposal. `rows_fn()` returns the current `forge findings show --json` rows.
+def apply(ident, n, pid, approve, rows_fn, actor="cli", plan_dir=None, prepare=False):
+    """Apply one proposal. `rows_fn()` returns the current `forge findings show --json` rows. `prepare` takes a plan
+    through forge's plan step too, so what is left to do is start it; the other kinds have nothing to prepare.
 
     Returns `{"proposal", "changed", "plan_dir"?, "next"?}`. Raises Refused or Failed.
     """
@@ -406,12 +456,14 @@ def apply(ident, n, pid, approve, rows_fn, actor="cli", plan_dir=None):
         try:
             nxt = None
             if kind == "plan":
-                target = _effect_plan(ident, proposal, dest, rows, n, pid, plan_dir)
-                nxt = f"{PARALLEL} plan {shlex.quote(str(target))} --repo {shlex.quote(_existing_checkout(ident))}"
+                checkout = _existing_checkout(ident)
+                target = _effect_plan(ident, proposal, dest, rows, n, pid, plan_dir, checkout if prepare else None)
+                nxt = (f"forge run start {shlex.quote(str(target))}" if prepare
+                       else f"{PARALLEL} plan {shlex.quote(str(target))} --repo {shlex.quote(checkout)}")
             changed, out = _commit(ident, dest, data, proposal, actor, kind, target, nxt)
         except BaseException:
             if target is not None:
-                shutil.rmtree(target, ignore_errors=True)
+                _remove(target, prepare)
             raise
         return {"proposal": proposal, "changed": [fp for fp, _before, _after in changed], **out}
     finally:

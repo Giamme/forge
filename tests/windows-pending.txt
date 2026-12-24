@@ -26,10 +26,12 @@ forge:test_brief_plan_diff
 forge:test_brief_proposals
 forge:test_brief_schedule
 forge:test_chain
+forge:test_commit_hooks
 forge:test_compare
 forge:test_conflict_retry
 forge:test_control
 forge:test_control_answer
+forge:test_control_idle
 forge:test_control_requests
 forge:test_dataset
 forge:test_dataset_history
@@ -99,6 +101,7 @@ forge:test_setup_stale.SetupStaleRunTests
 forge:test_run_front_door
 forge:test_run_chat
 forge:test_run_flags
+forge:test_run_split
 forge:test_runs_rm
 forge:test_runtime
 forge:test_schedule_live

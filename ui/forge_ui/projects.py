@@ -26,6 +26,7 @@ are cached by its `updated` time, the CLI answers for CACHE_S, and ?refresh=1 re
 """
 from __future__ import annotations
 
+import functools
 import importlib.machinery
 import importlib.util
 import inspect
@@ -41,6 +42,8 @@ ISSUES = Path(__file__).resolve().parents[2] / 'scripts' / 'forge-issues.py'
 SCRIPTS = ISSUES.parent
 CACHE_S = 300
 ONLINE_S = 60                    # the online listing may take this long before the offline one is read instead
+COUNT_S = 0.3                    # how long the page's project list waits for findings nobody has counted yet
+_MEMORY_MAX = 32 << 20           # a memory file over this is not read, as forge_memory_list has it
 _SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 _STATE = {}
 _LOCK = threading.Lock()
@@ -78,8 +81,9 @@ def project_id(root):
     return '%08x' % h
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def parsed_finding(first_line):
-    """The finding `forge issues` parses from a first line ({file, text, ...}), else None.
+    """The finding `forge issues` parses from a first line ({file, text, ...}), else None. Kept, so never changed.
     The canonical `[P1][CONFIRMED] path:line — text` form first, then the other forms forge issues reads from a
     known_issues.md (`parse_known`), so a tolerated finding written another way still finds its entry."""
     module = issues_module()
@@ -94,15 +98,24 @@ def parsed_finding(first_line):
         return None
 
 
-def fingerprint(first_line):
-    """`forge issues`' key for a finding whose first line it can parse, else None (such rows never collapse)."""
+@functools.lru_cache(maxsize=1 << 16)
+def _keyed(first_line, slug=None):
+    """(key, file) of the finding with this first line: its key in the repository named `slug`, or the one `forge
+    issues` has for it before it knows a name. (None, None) for a line it cannot parse. Kept, since a project with
+    thousands of findings asks for all of them again each time one of its runs moves on."""
     parsed = parsed_finding(first_line)
     if parsed is None:
-        return None
+        return None, None
     try:
-        return issues_module().finding_key(parsed)
+        module = issues_module()
+        return module.finding_key(parsed) if slug is None else module.fingerprint(slug, parsed), parsed.get('file')
     except Exception:
-        return None
+        return None, parsed.get('file')
+
+
+def fingerprint(first_line):
+    """`forge issues`' key for a finding whose first line it can parse, else None (such rows never collapse)."""
+    return _keyed(first_line)[0]
 
 
 class _Record:
@@ -171,25 +184,15 @@ def _isdir(path):
         return False
 
 
-def _first_line(path):
-    try:
-        with open(path, encoding='utf-8', errors='replace') as stream:
-            return stream.readline(4096).strip() or None
-    except (OSError, ValueError):
-        return None
-
-
 # ---- runs and projects ---------------------------------------------------------------------------
 
 def _catalog_runs(catalog):
     """Run summaries with their repository fields, identity source and dataset uid."""
-    listed, identities = reader.batch(reader.discover(**catalog.options))
     out = []
-    for path, source, entry in listed:
-        identity = identities[entry[0]]
-        summary = reader._with_repo(reader.summarize(path, source), identity)
+    for path, _source, summary, identity in reader.summaries(reader.discover(**catalog.options)):
+        summary = reader._with_repo(summary, identity)
         summary['identity_source'] = identity['source']
-        summary['dataset_uid'] = _first_line(os.path.join(str(path), 'dataset.uid'))
+        summary['dataset_uid'] = repos._read_line(os.path.join(str(path), 'dataset.uid')) or None
         summary['no_memory'] = os.path.exists(os.path.join(str(path), 'no_memory'))
         out.append(summary)
     out.sort(key=lambda r: r['updated'] if r['updated'] is not None else float('-inf'), reverse=True)
@@ -208,11 +211,8 @@ def _names(projects):
 
 
 def _memory_lines(root):
-    try:
-        with open(os.path.join(root, '.forge', 'memory.md'), encoding='utf-8', errors='replace') as stream:
-            return sum(1 for line in stream if line.startswith('- '))
-    except (OSError, ValueError):
-        return None
+    text = repos._read_file(os.path.join(root, '.forge', 'memory.md'), _MEMORY_MAX)
+    return None if text is None else sum(1 for line in text.splitlines() if line.startswith('- '))
 
 
 def group(runs):
@@ -248,7 +248,19 @@ def checkouts(project):
     return sorted(seen.values(), key=lambda c: (not c['root'], c['path']))
 
 
+def _on_branch(checkout):
+    """The checkout with the branch it is on now. One that is gone, or that cannot tell, keeps the branch its
+    runs started on."""
+    known, branch = repos.branch_now(checkout['path']) if checkout['exists'] else (False, None)
+    return dict(checkout, branch=branch) if known else checkout
+
+
 # ---- findings --------------------------------------------------------------------------------------
+
+def _listed(text):
+    """[(finding, its fingerprint)] of a reply."""
+    return [(item, fingerprint((item['text'] or '').split('\n', 1)[0])) for item in F.listing(text) or []]
+
 
 def _review_rows(rd, run, owner, reviews, names=None):
     """One occurrence per finding of each review in `reviews` (oldest first), with `superseded` set. `names`
@@ -258,8 +270,7 @@ def _review_rows(rd, run, owner, reviews, names=None):
     for index, review in enumerate(reviews):
         if not review['last']:
             continue
-        text = rd.text(review['last'])
-        listed = F.listing(text) if text else None
+        listed = executions._cached(rd, review['last'], 'rows', _listed, executions._LISTED)
         if not listed:
             continue
         info = rd.stat(review['last'])
@@ -274,8 +285,7 @@ def _review_rows(rd, run, owner, reviews, names=None):
             return pass_index > index
         superseded = any(later(i, r) for i, r in passes)
         final_name = names[index] if names else None
-        for n, item in enumerate(listed):
-            first = (item['text'] or '').split('\n', 1)[0]
+        for n, (item, fp) in enumerate(listed):
             fid = reader._finding_id(review, n)
             if final_name:
                 href = '#/runs/%s/final-review/%s/diff/finding/%s' % (run['key'], final_name, fid)
@@ -285,20 +295,23 @@ def _review_rows(rd, run, owner, reviews, names=None):
                             final_review=final_name, attempt=attempt, kind=review['kind'], reviewer=review['spec'],
                             verdict=review['verdict'], at=at, id=fid, severity=item['severity'],
                             confidence=item['status'], location=item['location'], summary=item['summary'],
-                            text=item['text'], fp=fingerprint(first), superseded=superseded, href=href))
+                            text=item['text'], fp=fp, superseded=superseded, href=href))
     return out
 
 
-def run_occurrences(run):
-    """Every finding of every review of one run dir, oldest review first within each task."""
+def run_occurrences(run, give_way=lambda: None):
+    """Every finding of every review of one run dir, oldest review first within each task. `give_way` is called
+    before each task."""
     rd = reader._Read(run['path'])
+    rd.keep = False
     kind = reader._kind(rd.path)
     out = []
     if kind is None:
         return out
-    task_ids = ['solo'] if kind == 'solo' else [t['id'] for t in reader._tasks(rd)]
-    for task_id in task_ids:
-        ctx = reader._diff_task(rd, task_id)
+    tasks = None if kind == 'solo' else reader._tasks(rd)
+    for task_id in ['solo'] if tasks is None else [t['id'] for t in tasks]:
+        give_way()
+        ctx = reader._diff_task(rd, task_id, tasks)
         if ctx:
             out += _review_rows(rd, run, task_id, ctx['reviews'])
     if kind == 'plan':
@@ -390,9 +403,10 @@ def _real(path):
 
 def issue_index(listing):
     """{(run dir, task, forge issues key): entry} of an offline `forge issues --json --all-runs` listing. The key
-    holds the run and the task: the same text found in two runs is two findings, each with its own state."""
+    holds the run and the task: the same text found in two runs is two findings, each with its own state. (run dir,
+    key) is the first entry of the run with that key, whatever its task."""
     module = issues_module()
-    out = {}
+    out, dirs = {}, {}
     for entry in (listing or {}).get('findings') or []:
         if not isinstance(entry, dict) or not isinstance(entry.get('text'), str):
             continue
@@ -401,20 +415,21 @@ def issue_index(listing):
         except Exception:
             key = None
         if key:
-            out.setdefault((_real(entry.get('plan_dir')), entry.get('task'), key), entry)
+            path = entry.get('plan_dir')
+            where = dirs[path] if path in dirs else dirs.setdefault(path, _real(path))
+            out.setdefault((where, entry.get('task'), key), entry)
+            out.setdefault((where, key), entry)
     return out
 
 
-def issue_for(index, row, run_path):
-    """The entry of a row found in a run dir: same run, same task (none for a final review). A solo run's task is
-    named after its dir in forge issues and `solo` here: any entry of that run with the key is its own."""
-    if not row['fp'] or row['source'] != 'run' or not run_path:
+def issue_for(index, row, where):
+    """The entry of a row found in the run dir `where` (its real path): same run, same task (none for a final
+    review). A solo run's task is named after its dir in forge issues and `solo` here: any entry of that run with the
+    key is its own."""
+    if not row['fp'] or row['source'] != 'run' or not where:
         return None
-    where = _real(run_path)
     found = index.get((where, row['task'], row['fp']))
-    if found is None and row['task'] == 'solo':
-        found = next((e for (w, _t, k), e in index.items() if w == where and k == row['fp']), None)
-    return found
+    return index.get((where, row['fp'])) if found is None and row['task'] == 'solo' else found
 
 
 def _first_of(row):
@@ -426,6 +441,18 @@ def _slug_of(ident):
         return record_modules().identity.github_slug(ident) or ''
     except Exception:
         return ''
+
+
+def _carried(ident, slug, rows, entries):
+    """`entries` with what was recorded of these rows before the repository was called `slug` (forge_findings.store
+    `carried`): `forge issues` moves it for the runs that are here, not for the rows only the dataset has. Read only."""
+    if not ident:
+        return entries
+    try:
+        found = [(parsed['file'], parsed['text']) for parsed in (parsed_finding(_first_of(row)) for row in rows) if parsed]
+        return record_modules().store.carried(ident, slug, found, keep=False)[0]
+    except Exception:
+        return entries
 
 
 def _issues_call(issues, path, online):
@@ -443,9 +470,12 @@ def _issues_call(issues, path, online):
 class Screen:
     """Cached answers for one server: per-run findings by `updated`, the CLI's by CACHE_S."""
 
-    def __init__(self):
+    def __init__(self, server=None):
+        self.server = server
         self.lock = threading.Lock()
         self.runs = {}            # run path -> (updated, occurrences)
+        self.counting = None      # the thread that reads the findings of runs nobody has counted yet
+        self.waiting = 0          # the lists that wait for it
         self.cli = {}             # key -> (time, value)
 
     def _cli_at(self, key, call, refresh, now):
@@ -486,21 +516,75 @@ class Screen:
     def project(self, catalog, pid):
         return self.projects(catalog).get(pid)
 
-    def listing(self, catalog):
+    def listing(self, catalog, patience=None):
+        """The projects, the one with the newest run first.
+
+        A run's findings are read once and kept, but the first time that is every review of every run: seconds, with
+        hundreds of runs or one of hundreds of tasks. With `patience` (seconds) a thread reads them and the list does
+        not wait longer than that for it: a project with runs not read yet has `open_findings` null and the answer
+        says `counting`, so that the list asked for again has them. None reads them all here."""
         with self.lock:
-            projects = self.projects(catalog)
-            out = []
-            for p in projects.values():
-                # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
-                # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
-                # findings are not known here: the Findings tab's own count can be lower still.
-                open_findings = self._open_findings(p, collapse([o for run in p['runs'] for o in self.occurrences(run)]))
-                out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], runs=len(p['runs']),
-                                live=p['live'], last=p['last'], path_only=p['path_only'],
-                                checkouts=len(checkouts(p)), memory_lines=_memory_lines(p['root']) if p['exists'] else None,
-                                open_findings=open_findings))
-            out.sort(key=lambda p: p['last'] or 0, reverse=True)
-            return dict(projects=out)
+            projects = sorted(self.projects(catalog).values(), key=lambda p: p['last'] or 0, reverse=True)
+            if patience is not None and self.counting is None:
+                missing = [run for p in projects for run in p['runs'] if not self._counted(run)]
+                if missing:
+                    self.counting = threading.Thread(target=self._count, args=(missing,), daemon=True)
+                    self.counting.start()
+            counting = self.counting
+            if patience is None or patience <= 0 or counting is None:
+                return self._listing(projects, patience is None)
+            self.waiting += 1
+        counting.join(patience)
+        with self.lock:
+            self.waiting -= 1
+            return self._listing(projects, False)
+
+    def _counted(self, run):
+        hit = self.runs.get(run['path'])
+        return hit is not None and hit[0] == run['updated']
+
+    def _listing(self, projects, read):
+        """The list of these projects; `read`: with the findings of runs nobody has counted yet. The lock is held."""
+        out, later = [], False
+        for p in projects:
+            found, known = [], True
+            for run in p['runs']:
+                if read or self._counted(run):
+                    found += self.occurrences(run)
+                else:
+                    hit, later = self.runs.get(run['path']), True
+                    known = known and hit is not None       # what it had before it changed does until then
+                    found += hit[1] if hit is not None else []
+            # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
+            # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
+            # findings are not known here: the Findings tab's own count can be lower still.
+            out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], runs=len(p['runs']),
+                            live=p['live'], last=p['last'], path_only=p['path_only'],
+                            checkouts=len(checkouts(p)), memory_lines=_memory_lines(p['root']) if p['exists'] else None,
+                            open_findings=self._open_findings(p, collapse(found)) if known else None))
+        listed = {run['path'] for p in projects for run in p['runs']}
+        if len(self.runs) > len(listed):
+            self.runs = {path: hit for path, hit in self.runs.items() if path in listed}
+        return dict(projects=out, counting=True) if later else dict(projects=out)
+
+    def _give_way(self):
+        """The count is in nobody's way: it waits while a page waits for something else, though not for long."""
+        if self.server is not None:
+            self.server.give_way(lambda: self.waiting)
+
+    def _count(self, runs):
+        """Read the findings of these runs, one at a time and without the lock, so that the pages are answered."""
+        try:
+            for run in runs:
+                try:
+                    found = run_occurrences(run, self._give_way)
+                except Exception as exc:    # one odd run dir does not leave the others uncounted
+                    print(f"forge-ui: cannot read the findings of {run['path']}: {type(exc).__name__}: {exc}", file=sys.stderr)
+                    found = []
+                with self.lock:
+                    self.runs[run['path']] = (run['updated'], found)
+        finally:
+            self.counting = None
 
     def _open_findings(self, p, rows):
         record = read_record(p['root']) if p['exists'] else (None, {})
@@ -509,6 +593,7 @@ class Screen:
             return sum(1 for row in rows if not row['superseded'])
         ident, entries = record
         slug = _slug_of(ident) if ident and entries else ''
+        entries = _carried(ident, slug, rows, entries) if entries else entries
         count = 0
         for row in rows:
             entry = entries.get(self._record_fp(slug, row)) if entries else None
@@ -521,20 +606,14 @@ class Screen:
         """The record's key of a row: its issues entry's `fp`, else the one forge-issues computes for its first line."""
         if issue is not None and isinstance(issue.get('fp'), str) and issue['fp']:
             return issue['fp']
-        parsed = parsed_finding(_first_of(row))
-        if parsed is None:
-            return None
-        try:
-            return issues_module().fingerprint(slug, parsed)
-        except Exception:
-            return None
+        return _keyed(_first_of(row), slug)[0]
 
     def detail(self, catalog, pid):
         p = self.project(catalog, pid)
         if p is None:
             return None
         return dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], live=p['live'], last=p['last'],
-                    path_only=p['path_only'], checkouts=checkouts(p), runs=p['runs'],
+                    path_only=p['path_only'], checkouts=[_on_branch(c) for c in checkouts(p)], runs=p['runs'],
                     memory_off_runs=sum(1 for r in p['runs'] if r.get('no_memory')))
 
     def _dataset_runs(self, p, hist, all_projects):
@@ -606,7 +685,7 @@ class Screen:
             if hist:
                 occ += _dataset_occurrences(hist, gone)
             index = issue_index(listing)
-            paths = {run['key']: run['path'] for run in p['runs']}
+            dirs = {run['key']: _real(run['path']) for run in p['runs']}
             rows = collapse(occ)
             record = read_record(p['root']) if p['exists'] else (None, {})
             modules = record_modules()
@@ -614,19 +693,22 @@ class Screen:
             slug = (listing or {}).get('repo') if listing is not None else None
             if not isinstance(slug, str):
                 slug = _slug_of(ident) if (ident and listing is None) else ''
+            entries = _carried(ident, slug, rows, entries) if entries else entries
+            tags = {}                                      # the default ones, by file
             for row in rows:
-                issue = issue_for(index, row, paths.get(row['run']))
+                issue = issue_for(index, row, dirs.get(row['run']))
                 row['record_fp'] = self._record_fp(slug, row, issue)
                 if modules is None or record is None:
                     row['status'], row['record'], row['tags'], row['draft'] = status_of(row, issue), None, [], None
                 else:
                     entry = entries.get(row['record_fp']) if row['record_fp'] else None
-                    parsed = None if issue else parsed_finding(_first_of(row))
-                    where = ((issue or {}).get('file') or (parsed or {}).get('file')
-                             or str(row.get('location') or '').rsplit(':', 1)[0])
+                    where = (issue.get('file') if issue else _keyed(_first_of(row), slug)[1]) or \
+                        str(row.get('location') or '').rsplit(':', 1)[0]
                     row['record'] = entry
                     row['status'] = modules.status.effective(entry, issue, row)
-                    row['tags'] = modules.tags.tags_for(entry, where)
+                    if entry is None and where not in tags:
+                        tags[where] = modules.tags.tags_for(None, where)
+                    row['tags'] = tags[where] if entry is None else modules.tags.tags_for(entry, where)
                     row['draft'] = entry.get('draft') if isinstance(entry, dict) else None
                 row['fileable'] = (issue is not None and row['status'] in ('open', 'to-file')
                                    and row['source'] == 'run')
@@ -661,7 +743,7 @@ class Screen:
                     continue
                 stamp = tuple(_mtime(os.path.join(c['path'], '.forge', name)) for name in ('ledger.tsv', 'memory.md'))
                 got = self._cli(('memory', c['path'], stamp), lambda: learnings(c['path']), refresh, now)
-                sources.append(dict(path=c['path'], root=c['root'], branch=c['branch'], result=got))
+                sources.append(dict(path=c['path'], root=c['root'], branch=_on_branch(c)['branch'], result=got))
             hist = self._cli('history', history, refresh, now)
             merged = _merge_learnings(sources, p, hist, self._dataset_runs(p, hist, projects) if hist else set())
             texts = {s['path']: _memory_text(s['result']) for s in sources if s['result'] and s['result'].get('memory') is not None}
@@ -760,5 +842,5 @@ def screen(server):
     with _LOCK:
         found = getattr(server, 'project_screen', None)
         if found is None:
-            found = server.project_screen = Screen()
+            found = server.project_screen = Screen(server)
         return found

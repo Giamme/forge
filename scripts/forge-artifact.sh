@@ -91,6 +91,77 @@ forge_export_tree() ( # source repository, tree, destination; no archive attribu
   git -C "$1" read-tree "$2" && git -C "$1" checkout-index --all --force --prefix="$3/"
 )
 
+# --- the commits forge makes ---
+# Its commits and merges are the record of a run: made by itself, on forge/ branches, in worktrees of its own, and
+# judged by the task's review and the run's checks. What a repository sets up for the commits of a person stays out of
+# them. A commit hook looks for tools a worktree may not have, wants another kind of message, or changes files after
+# their diff was taken for the review, and one that lives in the repository may be one the task has just written; a
+# signature says that the user made the commit, and can ask for a passphrase while nobody is there; a resolution that
+# git remembers (rerere) is one that nobody reviewed. FORGE_COMMIT_HOOKS=on leaves the hooks and the signature to git.
+forge_git() { # forge_git <git arguments>: git for a commit or a merge of forge's own
+  if [ "${FORGE_COMMIT_HOOKS:-off}" = on ]; then git -c rerere.enabled=false "$@"
+  else git -c rerere.enabled=false -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@"; fi
+}
+
+# forge_merge <worktree> <git merge arguments>: a merge in the user's name, or in forge's where git knows no name for
+# the user, and would refuse it.
+forge_merge() {
+  local wt="$1"; shift
+  if git -C "$wt" var GIT_COMMITTER_IDENT >/dev/null 2>&1; then forge_git -C "$wt" merge "$@"
+  else forge_git -C "$wt" -c user.name=forge -c user.email=forge@local merge "$@"; fi
+}
+
+# forge_worktree_half <repo> <worktree>: is that place taken by a worktree that git never finished? A git that is killed
+# while it makes one (the computer went off) leaves some of the files, no index, and the registration locked. It looks like
+# a worktree, but nothing can be committed in it; `git worktree prune` keeps it, and git makes no other in its place, not
+# even when the folder is gone. A lock that a person set is on a worktree with an index: that one is never half made.
+# forge-runs-rm.py has the same rule (unfinished).
+forge_worktree_half() (
+  unset CDPATH; exec 2>/dev/null
+  if [ -f "$2/.git" ]; then           # empty, or zeros: the power went before what git had written was on the disk
+    at=""; IFS= read -r at < "$2/.git"
+    case "$at" in "gitdir: "*) ;; *) exit 0 ;; esac
+  fi
+  cd "$1" && cd "$(git rev-parse --git-common-dir)/worktrees" || exit 1
+  for lock in */locked; do
+    dir="${lock%/*}" at=""
+    [ -e "$lock" ] && [ ! -s "$dir/index" ] && [ -e "$dir/gitdir" ] || continue
+    IFS= read -r at < "$dir/gitdir"
+    at="${at%/.git}"                  # a full path, or one from $dir (worktree.useRelativePaths)
+    [ "${at##*/}" = "${2##*/}" ] || continue
+    (cd "$dir" && [ "${at%/*}" -ef "${2%/*}" ]) && exit 0
+  done
+  exit 1
+)
+
+# forge_worktree_add <repo> <worktree> <the rest of git worktree add's arguments>: a post-checkout hook does run, for it
+# may be what sets a worktree up. git passes its failure on as its own, though the worktree is there and whole by then:
+# that is a hook that failed, not a worktree that is missing. What an earlier git left half made there goes first: nothing
+# has worked in it yet.
+forge_worktree_add() {
+  local repo="$1" wt="$2" had=0; shift 2
+  if forge_worktree_half "$repo" "$wt"; then
+    # Twice --force: it is locked. The second time for one whose .git git cannot read: its folder has to go first.
+    git -C "$repo" worktree remove --force --force "$wt" >/dev/null 2>&1 \
+      || { rm -rf "$wt"; git -C "$repo" worktree remove --force --force "$wt" >/dev/null 2>&1; }
+  fi
+  [ ! -e "$wt/.git" ] || had=1
+  git -C "$repo" worktree add "$wt" "$@" && return 0
+  [ "$had" = 0 ] && [ -e "$wt/.git" ] && git -C "$wt" rev-parse -q --verify HEAD >/dev/null 2>&1 || return 1
+  echo "the repository's post-checkout hook failed; the worktree is used as it is"
+}
+
+# forge_commit_hooks <repo>: the commit hooks that git would run there, one a line.
+forge_commit_hooks() (
+  cd "$1" 2>/dev/null && dir="$(git rev-parse --git-path hooks 2>/dev/null)" || exit 0
+  for name in pre-commit prepare-commit-msg commit-msg pre-merge-commit; do
+    [ -x "$dir/$name" ] || continue
+    # husky puts a stand-in for every hook in .husky/_ and the repository's own beside that folder.
+    case "$dir" in */_) [ -f "$dir/../$name" ] || continue ;; esac
+    printf '%s\n' "$name"
+  done
+)
+
 forge_review_snapshot() ( # source, baseline tree, final tree, destination
   local src="$1" base="$2" tree="$3" dest="$4"
   [ ! -e "$dest" ] || exit 1

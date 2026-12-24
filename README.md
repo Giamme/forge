@@ -209,7 +209,7 @@ forge dash install && forge dash open
 ```
 
 <p align="center">
-  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app on a run's page: the area bar and the runs in the sidebar, the run's stage strip and its tasks, the inspector beside them, and the picked task's session below.">
+  <img src="dash/docs/media/run.webp" width="880" alt="The dashboard app on a run's page: the area bar and the runs in the sidebar, the run's stages and its tasks, the picked task beside them, and its session below.">
 </p>
 
 → [The dashboard app](docs/dashboard.md)

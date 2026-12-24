@@ -64,7 +64,7 @@ describe('the New run tile', () => {
     expect(hash()).toBe('#/new/plan?plan=p1')
     // Approve and run: forge's list calls the run planned until its first task starts.
     act(() => {
-      m.store.planStarted('p1')
+      m.store.planOver('p1')
       m.store.openRun('p1')
     })
     await userEvent.click(tile())
@@ -80,6 +80,21 @@ describe('the New run tile', () => {
     await userEvent.click(tile())
     expect(hash()).toBe('#/new/describe')
     expect(m.store.selection.getPlan()).toBeNull()
+  })
+
+  it('opens a new goal once the plan was discarded, which leaves another plan alone', async () => {
+    const m = await renderShell()
+    act(() => m.store.openPlan('p1'))
+    act(() => m.store.goArea('home'))
+    act(() => m.store.leavePlan('p1'))
+    expect(hash()).toBe('#/home')
+    await userEvent.click(tile())
+    expect(hash()).toBe('#/new/describe')
+    act(() => m.store.openPlan('p2'))
+    act(() => m.store.leavePlan('p1')) // it took a while, and the person reads the next plan
+    expect(hash()).toBe('#/new/plan?plan=p2')
+    act(() => m.store.leavePlan('p2'))
+    expect(hash()).toBe('#/new/describe')
   })
 
   it('opens a new goal when New run is already open', async () => {
@@ -121,7 +136,7 @@ describe('the plan New run shows', () => {
     await userEvent.click(within(steps).getByRole('button', { name: /Describe/ }))
     expect(hash()).toBe('#/new/describe?plan=p1')
     expect(m.store.selection.getPlan()).toBe('p1')
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(hash()).toBe('#/new/chat?plan=p1')
     await userEvent.click(within(steps).getByRole('button', { name: /Approve/ }))
     expect(hash()).toBe('#/new/plan?plan=p1')
@@ -129,7 +144,7 @@ describe('the plan New run shows', () => {
 
   it('is in the address when picked in the list, and leaves it when it is gone', async () => {
     const m = await renderShell({ routes: { '/app/plans': { plans: [plan()] } }, at: '#/new/plan' })
-    const list = await screen.findByRole('region', { name: 'Plans you started' })
+    const list = await screen.findByRole('list', { name: 'Plans that did not run' })
     await userEvent.click(within(list).getByRole('button', { name: /Paginate the product search/ }))
     expect(hash()).toBe('#/new/plan?plan=p1')
     // Its read answers 404: it was discarded.
@@ -142,7 +157,7 @@ describe('the plan New run shows', () => {
     const m = await renderShell({ routes: { '/app/plans': { plans: [plan()] } } })
     await act(() => m.store.newWorkspace('Plans', { template: 'new-run' }))
     const at = hash()
-    const list = await screen.findByRole('region', { name: 'Plans you started' })
+    const list = await screen.findByRole('list', { name: 'Plans that did not run' })
     await userEvent.click(within(list).getByRole('button', { name: /Paginate the product search/ }))
     expect(m.store.selection.getPlan()).toBe('p1')
     expect(hash()).toBe(at)
@@ -152,21 +167,21 @@ describe('the plan New run shows', () => {
 describe('a plan being made', () => {
   const made = (over: Partial<Plan> = {}) => plan({ key: 'p2', state: 'planning', goal: 'Add CSV export', plan: { pid: 1, log: null, started: 1797000000 }, ...over })
   const side = (name: string) => within(screen.getByRole('complementary', { name: `${name} sidebar` }))
-  const rows = (name: string) => within(side(name).getByRole('region', { name: 'Being planned' })).getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])
+  const rows = (name: string) => within(side(name).getByRole('group', { name: 'Plans' })).getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href')])
 
-  it('is listed under Being planned before forge lists it as a run, and leads back to it', async () => {
+  it('is listed under Plans before forge lists it as a run, and leads back to it', async () => {
     const m = await renderShell({
       routes: { '/app/plans': { plans: [made(), made({ key: 'p3', state: 'failed', goal: 'Drop Python 3.9' }), plan({ key: 'p4', state: 'started' })] } },
       at: '#/new/describe',
     })
-    await waitFor(() => expect(rows('New run')).toEqual([['Add CSV exportPlanning', '#/new/plan?plan=p2'], ['Drop Python 3.9No plan', '#/new/plan?plan=p3']]))
+    await waitFor(() => expect(rows('New run')).toEqual([['Add CSV export Planning', '#/new/plan?plan=p2'], ['Drop Python 3.9 No plan', '#/new/plan?plan=p3']]))
     await userEvent.click(side('New run').getByRole('link', { name: /Add CSV export/ }))
     expect(m.store.selection.getPlan()).toBe('p2')
     expect(side('New run').getByRole('link', { name: /Add CSV export/ })).toHaveAttribute('aria-current', 'page')
     // Runs lists the one at work too, and not one whose planning ended.
     act(() => m.store.go('#/runs/all'))
     listRuns([])
-    expect(rows('Runs')).toEqual([['Add CSV exportPlanning', '#/new/plan?plan=p2']])
+    expect(rows('Runs')).toEqual([['Add CSV export Planning', '#/new/plan?plan=p2']])
     // Once made, forge lists it as a run: one row, the run's.
     listRuns([runSummary({ key: 'p2', goal: 'Add CSV export', approval: 'waiting', counts: { PENDING: 2 } })])
     expect(rows('Runs')).toEqual([[expect.stringContaining('Add CSV export'), '#/new/plan?plan=p2']])

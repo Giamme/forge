@@ -1,6 +1,7 @@
 // The app menu: the theme, the terminals' and harnesses' settings, the first-launch setup again, which forge
 // the app uses, and Quit. The new shell reaches the same settings from its Settings area; this menu stays
 // where there is no shell: over the page that says forge is missing or too old.
+import { PathWords } from '@/components/forge/path-words'
 import { Icon } from '@/components/icons'
 import { Tip } from '@/components/tooltip-button'
 import { Button } from '@/components/ui/button'
@@ -25,6 +26,7 @@ import { usePref } from '@/lib/prefs'
 import { askQuit } from '@/lib/quit'
 import { cn } from '@/lib/utils'
 import { SETUP_DONE_KEY } from '@/lib/setup'
+import { upper } from '@/lib/words'
 import {
   DEFAULT_FONT_SIZE,
   DEFAULT_SCROLLBACK,
@@ -93,8 +95,8 @@ export function ForgeAbout({ className }: { className?: string }) {
             forge {forge.version}
             {forge.state === 'too-old' && <span className="text-alert-ink"> (too old: {forge.min_version} or later)</span>}
           </span>
-          <span className="mono-meta break-all text-ink-2">{forge.root}</span>
-          {forge.source && FOUND_BY[forge.source] && <span className="mono-meta text-muted-foreground">{FOUND_BY[forge.source]}</span>}
+          <span className="mono-code wrap-anywhere text-ink-2"><PathWords text={forge.root} /></span>
+          {forge.source && FOUND_BY[forge.source] && <span className="mono-meta text-muted-foreground">{upper(FOUND_BY[forge.source])}</span>}
         </>
       )}
     </div>
@@ -111,7 +113,7 @@ function HarnessSettings() {
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           Look for updates
-          <DropdownMenuShortcut>{checks === 'daily' ? 'daily' : 'off'}</DropdownMenuShortcut>
+          <DropdownMenuShortcut>{checks === 'daily' ? 'Daily' : 'Off'}</DropdownMenuShortcut>
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-52">
           <DropdownMenuRadioGroup value={checks} onValueChange={(value) => isChecks(value) && setChecks(value)}>
@@ -127,7 +129,7 @@ function HarnessSettings() {
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>
           Install updates
-          <DropdownMenuShortcut>{updates === 'ask' ? 'ask' : 'when idle'}</DropdownMenuShortcut>
+          <DropdownMenuShortcut>{updates === 'ask' ? 'Ask' : 'When idle'}</DropdownMenuShortcut>
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent className="w-60">
           <DropdownMenuRadioGroup value={updates} onValueChange={(value) => isUpdates(value) && setUpdates(value)}>

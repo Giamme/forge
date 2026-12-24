@@ -1,87 +1,32 @@
-// Start a run (E13, board 1): Home's composer for the next run. Enter talks it over with a model first
-// (the Chat screen: the model reads the repository and drafts the goal when you are ready); Plan it
-// skips the talk and plans the text as the goal, as before, with the settings of Plan settings.
-import { useState } from 'react'
-import { Icon } from '@/components/icons'
-import { Button } from '@/components/ui/button'
-import { useAsk } from '@/lib/ask'
-import { chatApi, useChatModels } from '@/lib/chats'
-import { useAppStatus } from '@/lib/live'
-import { draftProblem, planRequest, useDraft } from '@/lib/plans'
-import { useCommands } from '@/workbench/context'
-import { Composer, ModelChip, RepoChip } from './chat-parts'
+// Start a run (E13, board 1): the goal of the next run on New run's first step. Enter talks it over with a
+// model first (the Chat screen); Plan it skips the talk and plans the text as the goal, with the settings
+// of Plan settings. Below the composer: what happens once it is planned, and the goals of earlier runs, to
+// start from one of them.
+import { useDraft } from '@/lib/plans'
+import { EarlierGoals } from './earlier-goals'
+import { NextRunComposer } from './next-run'
+import { RunPath } from './run-path'
 
 export default function StartRunPanel() {
-  const [draft, change] = useDraft()
-  const store = useCommands()
-  const ask = useAsk()
-  const status = useAppStatus()
-  const { models, model, choose } = useChatModels()
-  const [problem, setProblem] = useState<string | null>(null)
-  const [sending, setSending] = useState(false)
-  const readOnly = status?.read_only ?? false
-
-  const talk = async () => {
-    if (!draft.repo.trim()) {
-      setProblem('Pick the repository first.')
-      return
-    }
-    setProblem(null)
-    setSending(true)
-    try {
-      const chat = await chatApi.create(draft.repo.trim(), model, draft.goal.trim())
-      change({ goal: '' })
-      store.openChat(chat.key)
-    } catch (error) {
-      setProblem(`The chat could not start: ${error instanceof Error ? error.message : String(error)}`)
-    } finally {
-      setSending(false)
-    }
-  }
-
-  const plan = () => {
-    const why = draftProblem(draft)
-    setProblem(why)
-    if (why) return
-    ask({
-      title: 'Plan this run?',
-      text: 'forge calls the planner alone, in the background, and stops at the plan for you to approve: nothing else runs before you do. Closing the app loses nothing.',
-      action: 'Plan it',
-      closeOnDone: true,
-      request: planRequest(draft),
-      onDone: (state) => {
-        if (state.plan) store.openPlan(state.plan)
-      },
-    })
-  }
-
+  const [{ after }] = useDraft()
   return (
-    <div data-slot="start-run" aria-label="Start a run" role="group" className="flex h-full min-h-0 flex-col gap-1.5 overflow-auto px-3 py-2.5">
-      <Composer
-        label="What should this run do?"
-        placeholder={readOnly ? 'The app is read-only: turn it off in Settings to start a run.' : 'What should this run do? Enter talks it over with a model first.'}
-        value={draft.goal}
-        onChange={(goal) => change({ goal })}
-        onSend={() => void talk()}
-        disabled={readOnly || sending || !model}
-        chips={
-          <>
-            <RepoChip repo={draft.repo} onPick={(repo) => change({ repo })} />
-            <ModelChip model={model} models={models} onPick={choose} />
-          </>
-        }
-        extra={
-          <Button size="sm" variant="ghost" disabled={readOnly || !draft.goal.trim()} onClick={plan} title="Plan this goal now, with no talk first">
-            Plan it
-            <Icon name="arrow" size={12} />
-          </Button>
-        }
-      />
-      {problem && (
-        <p role="alert" className="m-0 px-1 text-[12px] text-alert-ink">
-          {problem}
-        </p>
-      )}
+    <div data-slot="start-run" aria-label="Start a run" role="group" data-scroll-key="start-run" className="@container/start h-full min-h-0 overflow-auto">
+      <div className="mx-auto flex w-full max-w-[880px] flex-col gap-4 px-3 py-3 @[560px]/start:px-6 @[560px]/start:py-8">
+        <div className="flex flex-col gap-1">
+          <h2 className="m-0 text-[22px] leading-tight font-semibold text-ink-strong">What should the next run do?</h2>
+          <p className="m-0 text-body text-pretty text-muted-foreground">
+            Write the goal and plan it: nothing starts before you approve the plan.{after ? '' : ' Or talk it over with a model first.'}
+          </p>
+        </div>
+        <NextRunComposer label="What should this run do?" placeholder="A sentence, or a short spec: what should change, and how you will know it works." minRows={4} autoFocus />
+        <div className="mt-4 grid gap-x-10 gap-y-7 @[680px]/start:grid-cols-2">
+          <section aria-label="What happens next" className="flex min-w-0 flex-col gap-3">
+            <h3 className="m-0 text-item text-ink-strong">What happens next</h3>
+            <RunPath afterGoal />
+          </section>
+          <EarlierGoals />
+        </div>
+      </div>
     </div>
   )
 }

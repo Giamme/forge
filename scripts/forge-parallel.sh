@@ -195,7 +195,8 @@
 #   3. planning: the spec is --planner, else the routing.planner of the profile the plan flags
 #      select (neither: exit 2). A preflight (forge-dispatch.sh doctor) runs before any model
 #      call, the planner is dispatched into the plan dir (with the fast tier when planner is a
-#      fast role), and its reply is parsed strictly by forge-planner.py parse
+#      fast role), and its reply is parsed strictly by forge-planner.py parse. With --after it
+#      reads a checkout of the commit the plan starts from, not the repo as it is
 #   4. `plan` with every flag before `--` that is not auto's own, plus --collapse-chains unless
 #      --no-collapse. When its gates send items back (plan.sendback.md, exit 4), the planner is
 #      re-dispatched once with that file appended and the reply planned again
@@ -240,6 +241,10 @@ OUTPUT=summary
 
 die()  { printf 'forge: %s\n' "$1" >&2; exit "${2:-2}"; }
 note() { printf 'forge: %s\n' "$*" >&2; }
+has_a_commit() { # has_a_commit <repo>: every task branches off a commit, so a repository without one is refused
+  git -C "$1" rev-parse --verify --quiet 'HEAD^{commit}' >/dev/null 2>&1 \
+    || die "'$1' has no commit yet. Every task starts from the last commit: make the first one, then try again." 3
+}
 
 # --- tsv helpers --------------------------------------------------------------
 # awk rather than `read`, because tab is IFS-whitespace: `IFS=$'\t' read` collapses
@@ -942,6 +947,7 @@ do_plan() {
     esac
   done
   [ -d "$PLAN" ] || die "plan dir '$PLAN' does not exist"
+  plans_name_check "$PLAN"
   [ "$GRP_REVIEW" = 0 ] || [ "$GRP_SRC" = waves ] || die "--group-review goes with --groups waves (it sets the review of the groups waves derives)"
   # The decomposition limits (#153): a bad value, or a change after the first run froze them, refuses the call.
   forge_decompose_limits "$PLAN" "$SPLIT_DEPTH" "$SPLIT_CHILDREN" "$SPLIT_NODES"
@@ -1082,6 +1088,10 @@ PY
     note "         so those edits will NOT be visible to any dwarf. Commit or stash first"
     note "         if the tasks depend on them."
   fi
+  # What a commit hook checks goes unchecked, so it is said while there is still time to add it to the checks.
+  local hooks=""
+  [ "${FORGE_COMMIT_HOOKS:-off}" = on ] || hooks="$(forge_commit_hooks "$REPO" | awk '{ printf "%s%s", sep, $0; sep = ", " }')"
+  [ -z "$hooks" ] || note "'$REPO' has commit hooks ($hooks). forge's own commits do not run them: what they check belongs in the check command (--verify)"
 
   # --- jev: plan-time gates ------------------------------------------------------
   # Prompt adequacy and drift: warnings about the task text and its declared files. Drift
@@ -1846,38 +1856,48 @@ populate_submodules() { # populate_submodules <repo> <wt> <tdir> <id>
 # Non-fatal by design. A setup step that fails leaves a worktree the dwarf can still
 # work in — it just has to install things itself, which is the status quo this exists
 # to improve on. Failing the task instead would turn a slow run into a dead one.
+#
+# One that never came to its end is another matter: the run was stopped meanwhile, or the
+# computer went off. <tdir>/setup.unfinished is there until it did, and a run that goes on
+# later sets the worktree up once more (ensure_worktree, and run for the integration one).
 run_worktree_setup() { # run_worktree_setup <plan> <repo> <wt> <tdir> <id>
-  local PLAN="$1" REPO="$2" wt="$3" tdir="$4" id="$5" cmd before_ignored=""
+  local PLAN="$1" REPO="$2" wt="$3" tdir="$4" id="$5" cmd before="$4/setup.before" rc=0
+  : > "$tdir/setup.unfinished"
   # Every worktree forge makes reaches here once, right after it exists, so the submodules'
   # files are in place before `.forge/setup` runs. The outcome lands in <tdir>/submodules.txt.
   populate_submodules "$REPO" "$wt" "$tdir" "$id"
   cmd="$(worktree_setup_command "$PLAN" "$REPO")"
-  [ -n "$cmd" ] || return 0
-  before_ignored="$(mktemp "${TMPDIR:-/tmp}/forge-setup-ignored.XXXXXX" 2>/dev/null || true)"
-  [ -z "$before_ignored" ] || forge_capture_ignored_before "$wt" "$before_ignored"
-  if (cd "$wt" && eval "$cmd") >"$tdir/setup.out" 2>&1; then
-    note "$id: worktree setup ok"
-    python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$tdir/setup.commit" 2>/dev/null || true
-  else
-    note "$id: worktree setup failed (continuing) — see $tdir/setup.out"
+  if [ -n "$cmd" ]; then
+    # The list of the first time counts: what a setup that was cut short made is the setup's too.
+    [ -e "$before" ] || forge_capture_ignored_before "$wt" "$before"
+    (cd "$wt" && eval "$cmd") >"$tdir/setup.out" 2>&1 || rc=$?
+    if [ "$rc" = 0 ]; then
+      note "$id: worktree setup ok"
+      python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$tdir/setup.commit" 2>/dev/null || true
+    else
+      note "$id: worktree setup failed (continuing) — see $tdir/setup.out"
+    fi
+    case "$rc" in 129|130|137|143) return 0 ;; esac     # ended by a signal: it is not over
+    [ ! -e "$before" ] || forge_record_setup_generated "$wt" "$before"
   fi
-  if [ -n "$before_ignored" ]; then
-    forge_record_setup_generated "$wt" "$before_ignored"
-    rm -f "$before_ignored"
-  fi
+  rm -f "$before" "$tdir/setup.unfinished"
 }
 
 add_task_worktree() { # add_task_worktree <repo> <wt> <br> <base>: on <br> when it exists, else a new <br> at <base>
   if (cd "$1" && git rev-parse --verify --quiet "$3" >/dev/null 2>&1); then
-    (cd "$1" && git worktree add "$2" "$3")
+    forge_worktree_add "$1" "$2" "$3"
   else
-    (cd "$1" && git worktree add -b "$3" "$2" "$4")
+    forge_worktree_add "$1" "$2" -b "$3" "$4"
   fi
 }
 
 ensure_worktree() { # ensure_worktree <repo> <wt> <br> <base> <tdir> <plan> <id>
   local REPO="$1" wt="$2" br="$3" base="$4" tdir="$5" PLAN="$6" id="$7"
-  [ ! -e "$wt/.git" ] || return 0
+  if [ -e "$wt/.git" ] && ! forge_worktree_half "$REPO" "$wt"; then
+    [ ! -e "$tdir/setup.unfinished" ] || run_worktree_setup "$PLAN" "$REPO" "$wt" "$tdir" "$id"
+    return 0
+  fi
+  rm -f "$tdir/setup.before"; : > "$tdir/setup.unfinished"
   # A worktree directory deleted by hand leaves its registration behind, and that registration
   # blocks `worktree add` with "already exists": prune, then add again. Only after a failed add:
   # tasks start together, and a prune while another task's add is midway removes that task's
@@ -2589,10 +2609,11 @@ do_task_body() (
       [ -z "$owned" ] || note "$id: another task of this run declares some of them, so its merge may conflict: $owned"
     fi
 
-    (cd "$wt" && git -c user.name=forge -c user.email=forge@local \
-        commit --allow-empty -q -m "forge($id) attempt $attempt: $(field "$T" "$id" title)$([ "$is_script" != 1 ] || echo ' (script)')$([ "$is_split" != 1 ] || echo ' (subtasks)')") >/dev/null 2>&1 || {
-      echo ERROR > "$tdir/status"; return 1;
+    (cd "$wt" && forge_git -c user.name=forge -c user.email=forge@local \
+        commit --allow-empty -q -m "forge($id) attempt $attempt: $(field "$T" "$id" title)$([ "$is_script" != 1 ] || echo ' (script)')$([ "$is_split" != 1 ] || echo ' (subtasks)')") >"$tdir/commit.out" 2>&1 || {
+      echo ERROR > "$tdir/status"; note "$id: git did not commit its work — see $tdir/commit.out"; return 1;
     }
+    rm -f "$tdir/commit.out"
     reviewed="$(git -C "$wt" rev-parse HEAD)" || return 1
     git -C "$wt" diff --binary "$base" "$reviewed" -- . ':(exclude).forge' > "$tdir/committed.diff" || return 1
     if ! cmp -s "$tdir/changes.diff" "$tdir/committed.diff" ||
@@ -2981,7 +3002,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
     forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=INVALIDATED --set reason=task-moved
     return 1
   fi
-  if (cd "$int_wt" && git merge --no-ff -m "forge: merge $id" "$reviewed" >/dev/null 2>&1); then
+  if forge_merge "$int_wt" --no-ff -m "forge: merge $id" "$reviewed" >"$tdir/merge.out" 2>&1; then
     local integration
     integration="$(git -C "$int_wt" rev-parse HEAD)"
     printf '%s\n' "$integration" > "$PLAN/accepted.integration"
@@ -3001,6 +3022,7 @@ merge_task() { # merge_task <plan> <id> -> 0 merged, 1 conflicted
   # below erases it, so it is kept first.
   (cd "$int_wt" && git diff --name-only --diff-filter=U) > "$tdir/conflict.files" 2>/dev/null
   (cd "$int_wt" && git merge --abort >/dev/null 2>&1)
+  [ -s "$tdir/conflict.files" ] || note "$id: git did not merge it, and no file conflicts — see $tdir/merge.out"
   echo CONFLICT > "$PLAN/tasks/$id/status"
   forge_dataset_event merge --dir "$PLAN" --task "$id" --set status=CONFLICT --set commit="$reviewed" \
     --set conflicts="$(tr '\n' ' ' 2>/dev/null < "$tdir/conflict.files")"
@@ -3348,7 +3370,7 @@ do_retry() {
     note "$PLAN is the sub-plan of a split task: forge-parallel.sh run $(forge_decompose_py root "$PLAN" 2>/dev/null) brings its merged subtasks into the task and reviews it"
   elif [ -n "$left" ]; then
     note "verification deferred: tasks still to run ($left); the next run, or integrate, verifies the integration branch"
-  else
+  elif ! nothing_merged "$PLAN" "$(cat "$PLAN/wt_root")/_integration"; then
     verify_result "$PLAN" "$(cat "$PLAN/wt_root")/_integration" "$PLAN" || { write_results "$PLAN"; run_report_extras "$PLAN"; return 5; }
   fi
   write_results "$PLAN"
@@ -3469,6 +3491,18 @@ verify_mark_interrupted() { # verify_mark_interrupted <out>
 verify_stopped() { # verify_stopped <out>
   [ "$FORGE_VERIFY_STOP" = 1 ] || return 1
   verify_mark_interrupted "$1"
+}
+
+# True while the plan leaves tasks to do and none of its work is in: the integration branch is where it started, and its
+# verification would tell how the code was before the run, for all the minutes that takes.
+nothing_merged() { # nothing_merged <plan> <integration checkout>
+  local base id
+  base="$(head -1 "$1/integration.base" 2>/dev/null)"
+  [ -n "$base" ] && [ "$(git -C "$2" rev-parse HEAD 2>/dev/null)" = "$base" ] || return 1
+  for id in $(all_ids "$1/tasks.tsv"); do
+    [ "$(task_status "$1" "$id")" = MERGED ] || { note "verification skipped: no task has merged, so the code is as it was"; return 0; }
+  done
+  return 1
 }
 
 verify_result() ( verify_result_body "$@" ) # plan, checkout, artifact directory[, fixed source]
@@ -4024,6 +4058,7 @@ do_run() {
   compute_waves "$PLAN"
   local REPO run_id wt_root int_wt int_br
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"
+  [ -d "$REPO" ] || die "the repository '$REPO' is not there any more." 3
   # A plan made with --after: the plan it follows must still end where this one starts (#143).
   plans_chain_run_check "$PLAN" "$REPO"
   # Before any decision-model step: the privacy floor and the run budget read these.
@@ -4094,21 +4129,23 @@ do_run() {
     # A chained plan starts where the plan it follows ended, not at HEAD, even when its branch is gone.
     local int_start=HEAD
     [ ! -s "$PLAN/after" ] || [ ! -s "$PLAN/integration.base" ] || int_start="$(head -1 "$PLAN/integration.base")"
+    [ "$int_start" != HEAD ] || has_a_commit "$REPO"
     (cd "$REPO" && git branch "$int_br" "$int_start") || die "could not create $int_br" 3
     # Where the integration branch started, so a whole-run review can diff exactly what
     # this run added. Plans created before this file existed fall back to a merge-base.
     git -C "$REPO" rev-parse "$int_start" > "$PLAN/integration.base"
   fi
-  if [ ! -d "$int_wt" ]; then
-    (cd "$REPO" && git worktree add "$int_wt" "$int_br" >/dev/null 2>&1) \
+  local int_dir="$PLAN/tasks/_integration"
+  if [ ! -d "$int_wt" ] || forge_worktree_half "$REPO" "$int_wt"; then
+    mkdir -p "$int_dir"; rm -f "$int_dir/setup.before"; : > "$int_dir/setup.unfinished"
+    forge_worktree_add "$REPO" "$int_wt" "$int_br" >/dev/null 2>&1 \
       || die "could not create integration worktree" 3
     forge_worktree_event created "$PLAN" "$REPO" "$int_wt" "$int_br" integration
-    # The integration worktree is where a merged result gets validated, so it needs
-    # the same setup the task worktrees get. Without it, the one checkout holding
-    # every task's merged work is the one checkout that cannot build or test it.
-    mkdir -p "$PLAN/tasks/_integration"
-    run_worktree_setup "$PLAN" "$REPO" "$int_wt" "$PLAN/tasks/_integration" _integration
   fi
+  # The integration worktree is where a merged result gets validated, so it needs
+  # the same setup the task worktrees get. Without it, the one checkout holding
+  # every task's merged work is the one checkout that cannot build or test it.
+  [ ! -e "$int_dir/setup.unfinished" ] || run_worktree_setup "$PLAN" "$REPO" "$int_wt" "$int_dir" _integration
 
   if [ -s "$PLAN/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$PLAN/accepted.integration")" ]; then
     die "integration branch changed outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\"" 3
@@ -4166,7 +4203,7 @@ do_run() {
   # verifying; the next `run` resumes and verifies at its end. An interrupted run has
   # merged only part of its work: a verification of that is not worth its minutes, and it
   # would run again as the rerun if it were killed.
-  if [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$is_sub" = 0 ]; then
+  if [ "$paused" = 0 ] && [ "$interrupted" = 0 ] && [ "$is_sub" = 0 ] && ! nothing_merged "$PLAN" "$int_wt"; then
     run_phase=verification
     ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
     run_child=$!
@@ -4188,6 +4225,11 @@ do_run() {
       [ -e "$wt_root/$id" ] || continue
       (cd "$REPO" && git worktree remove --force "$wt_root/$id" >/dev/null 2>&1) \
         && forge_worktree_event removed "$PLAN" "$REPO" "$wt_root/$id" "forge/$run_id/$id" task "$id"
+    done
+    # What the one review of a group read. The integration branch has it now.
+    for id in "$PLAN"/groups/*/merged; do
+      id="${id%/merged}"; id="${id##*/}"
+      [ ! -e "$wt_root/_group-$id" ] || group_candidate_remove "$PLAN" "$REPO" "$wt_root/_group-$id"
     done
   fi
 
@@ -4389,8 +4431,21 @@ do_verify() {
     case "$(task_status "$PLAN" "$lid")" in PENDING|BLOCKED|RUNNING) left="${left:+$left }$lid" ;; esac
   done
   [ -z "$left" ] || note "tasks still to run ($left): this verifies the integration branch as it is now, without them"
-  local rc=0
-  verify_result "$PLAN" "$int_wt" "$PLAN" || rc=$?
+  # As the checks of a run: a stop (Ctrl-C, `forge control stop --now`) ends the command with all it started, and the
+  # result says INTERRUPTED. Without a word there the plan reads as one whose checks never ran.
+  local rc=0 run_rc=0 verify_job="" verify_stop=0
+  FORGE_RUN_STOPPABLE=1
+  trap 'verify_stop=1; [ -n "$verify_job" ] && kill -TERM "$verify_job" 2>/dev/null' TERM INT
+  ( verify_result_body "$PLAN" "$int_wt" "$PLAN" ) <&0 &
+  verify_job=$!
+  [ "$verify_stop" = 1 ] && kill -TERM "$verify_job" 2>/dev/null
+  run_wait "$verify_job"; rc=$run_rc
+  trap - TERM INT
+  if [ "$verify_stop" = 1 ] && [ "$rc" != 0 ]; then
+    rc=130
+    # A stop that killed the job before its own handler was set left no word.
+    [ -s "$PLAN/verification.status" ] || verify_mark_interrupted "$PLAN"
+  fi
   write_results "$PLAN"
   report_verify_notes "$PLAN"
   echo "verification of $(git -C "$int_wt" rev-parse --short HEAD 2>/dev/null): $(cat "$PLAN/verification.status" 2>/dev/null || echo UNVERIFIED)"
@@ -4398,6 +4453,38 @@ do_verify() {
 }
 
 # --- integrate ----------------------------------------------------------------
+# How an integrate stands, for whoever looks at the run later (forge-ui, the dashboard app): integrate.result
+# in its folder, key=value lines. state: trying, then one of conflict (conflict.files lists where), refused (git did
+# not make the merge for another reason, such as a signature it could not make: merge.log), checks (the combined
+# work failed its verification), review (the final review stopped it), moved (your branch or working tree changed
+# meanwhile) or merged, with the commit your branch is at. target is the run's own commit it takes in.
+# The one that merged is kept as `integrated` in the plan too: while its target is the commit the run accepted, all
+# of the run's work is in that branch.
+integrate_record() { # integrate_record <integrate dir> <state> <branch> <parent> <target> [<commit>]
+  { echo "state=$2"; echo "branch=$3"; echo "parent=$4"; echo "target=$5"; [ -z "${6:-}" ] || echo "commit=$6"; echo "at=$(date +%s)"; } \
+    > "$1/.integrate.result.tmp" 2>/dev/null && mv -f "$1/.integrate.result.tmp" "$1/integrate.result" 2>/dev/null ||
+    note "could not record how the integrate stands in $1"
+  [ "$2" != merged ] || { cp "$1/integrate.result" "$PLAN/.integrated.tmp" 2>/dev/null &&
+    mv -f "$PLAN/.integrated.tmp" "$PLAN/integrated" 2>/dev/null; } || note "could not record in $PLAN that the run is integrated"
+}
+
+# The last step: the user's branch goes forward to the merged work. A git that holds the repository's index (an editor
+# that looks at it, another run that is taken in) is waited for, up to 5 s; what git says of a failure is added to the log.
+integrate_forward() { # integrate_forward <repo> <commit it is at> <commit it goes to> <log>
+  local lock said n=0
+  lock="$(git -C "$1" rev-parse --git-path index.lock)"
+  case "$lock" in /*|[A-Za-z]:*) ;; *) lock="$1/$lock" ;; esac
+  until said="$(git -C "$1" merge --ff-only "$3" 2>&1)"; do
+    if [ ! -e "$lock" ] || [ "$n" -ge 20 ] || [ "$(git -C "$1" rev-parse HEAD)" != "$2" ]; then
+      printf '%s\n' "$said" | tee -a "$4" >&2
+      [ ! -e "$lock" ] || echo "another git program is at work in $1, or one broke off there: when none runs, remove $lock" | tee -a "$4" >&2
+      return 1
+    fi
+    n=$((n + 1)); sleep 0.25
+  done
+  printf '%s\n' "$said"
+}
+
 do_integrate() {
   local PLAN="${1:?}"; shift
   local APPROVED=0
@@ -4427,16 +4514,26 @@ $(printf '%s\n' "$dirty" | head -10)"
   [ ! -s "$PLAN/after" ] || echo "this brings plans $(plans_chain_names "$PLAN")"
   out="$PLAN/integrate-$(date +%s)-$$"; mkdir -p "$out"
   candidate="$(cat "$PLAN/wt_root")/_candidate-$$"
-  git -C "$REPO" worktree add --detach "$candidate" "$parent" > "$out/setup.log" 2>&1 || return 3
+  forge_worktree_add "$REPO" "$candidate" --detach "$parent" > "$out/setup.log" 2>&1 || return 3
   forge_worktree_event created "$PLAN" "$REPO" "$candidate" - candidate
-  if ! git -C "$candidate" merge --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+  integrate_record "$out" trying "$cur" "$parent" "$target"
+  # This merge is the user's, on their own branch: signed when they sign their commits.
+  local sign=(); [ "$(git -C "$REPO" config --bool --get commit.gpgsign 2>/dev/null)" != true ] || sign=(-S)
+  if ! forge_merge "$candidate" ${sign[@]+"${sign[@]}"} --no-ff -m "forge: integrate run $run_id" "$target" > "$out/merge.log" 2>&1; then
+    git -C "$candidate" diff --name-only --diff-filter=U > "$out/conflict.files" 2>/dev/null
+    if [ ! -s "$out/conflict.files" ]; then
+      integrate_record "$out" refused "$cur" "$parent" "$target"
+      note "git did not make the merge, though no file conflicts; your branch is as it was. Inspect $candidate and $out/merge.log"; return 6
+    fi
+    integrate_record "$out" conflict "$cur" "$parent" "$target"
     forge_dataset_event integrate_conflict --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
       --set target="$target" --set conflicts="$(git -C "$candidate" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')" \
       --file merge_log="$out/merge.log"
     note "candidate merge conflicted; inspect $candidate and $out/merge.log"; return 6
   fi
   run_worktree_setup "$PLAN" "$REPO" "$candidate" "$out" integration-candidate
-  verify_result "$PLAN" "$candidate" "$out" || { report_verify_notes "$out"; return 5; }
+  verify_result "$PLAN" "$candidate" "$out" || {
+    integrate_record "$out" checks "$cur" "$parent" "$target"; report_verify_notes "$out"; return 5; }
   candidate_sha="$(git -C "$candidate" rev-parse HEAD)" || return 3
   report_verify_notes "$out"
   report_known_issues "$PLAN"
@@ -4455,13 +4552,24 @@ $(printf '%s\n' "$dirty" | head -10)"
   fi
   if [ -n "$PP_FINAL_REVIEW" ]; then
     declare -F final_review_for_integrate >/dev/null || die "the final review is not available in this build" 3
-    final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || return $?
+    local frc=0
+    final_review_for_integrate "$PLAN" "$parent" "$candidate_sha" "$candidate" "$out" "$PP_FINAL_REVIEW" || frc=$?
+    [ "$frc" = 0 ] || { integrate_record "$out" review "$cur" "$parent" "$target"; return "$frc"; }
   fi
   [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = "$cur" ] &&
     [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ] &&
     [ "$(git -C "$REPO" rev-parse "$int_br")" = "$target" ] &&
-    [ -z "$(user_tree_changes "$REPO")" ] || die "branch or working tree changed during verification" 3
-  git -C "$REPO" merge --ff-only "$candidate_sha" || return 6
+    [ -z "$(user_tree_changes "$REPO")" ] || {
+      integrate_record "$out" moved "$cur" "$parent" "$target"; die "branch or working tree changed during verification" 3; }
+  : > "$out/merging"   # from here on `forge control stop --now` leaves it alone
+  if ! integrate_forward "$REPO" "$parent" "$candidate_sha" "$out/merge.log"; then
+    if [ "$(git -C "$REPO" rev-parse HEAD)" = "$parent" ]; then
+      integrate_record "$out" refused "$cur" "$parent" "$target"
+      note "git did not move $cur to the merged work; your branch is as it was. Inspect $candidate and $out/merge.log"
+    else integrate_record "$out" moved "$cur" "$parent" "$target"; fi
+    return 6
+  fi
+  integrate_record "$out" merged "$cur" "$parent" "$target" "$candidate_sha"
   # The user's branch has moved: the run shipped. Recorded now, because the cleanup below
   # can still fail and make the command's exit code say otherwise.
   forge_dataset_event integrate_advanced --dir "$PLAN" --set branch="$cur" --set parent="$parent" \
@@ -4526,15 +4634,17 @@ forge_auto_record_planner() { # forge_auto_record_planner <plan>
 # One planner dispatch: prompt in $PLAN/planner.prompt, reply in $PLAN/planner.last. Sets
 # AUTO_RC (0, 4 or 8) for the caller instead of exiting, so a send-back can reuse it.
 forge_auto_dispatch() { # forge_auto_dispatch <plan-dir> <repo> <spec> <fast-option-or-empty>
-  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0
+  local plan="$1" repo="$2" spec="$3" tier="$4" rc=0 reads="$2"
   AUTO_RC=0
   AUTO_PLANNER_RECORDED=0
+  [ -z "${CHAIN_PREV:-}" ] || reads="$(plans_chain_tree "$plan" "$repo")" || exit $?
   note "auto: dispatching the planner ($spec) for the whole plan"
   # Last. The planner runs before `plan` stores retro_mode; AUTO_RETRO_FLAG says whether
   # this call's flags will turn it on. Off appends nothing, so the file stays as written.
   forge_retro_prompt "$plan" planner >> "$plan/planner.prompt"
-  bash "$DISPATCH" planner "$spec" --repo "$repo" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
+  bash "$DISPATCH" planner "$spec" --repo "$reads" --run-dir "$plan" --prompt-file "$plan/planner.prompt" \
     --output summary ${tier:+$tier} >&2 || rc=$?
+  [ "$reads" = "$repo" ] || plans_chain_tree_drop "$plan" "$repo"
   # No task: the planner is the whole plan. Its result is AUTO_RC, set below, not this.
   # run_id is written by `plan`, which has not run yet on a new directory. Record now only
   # when that file is already there (a send-back); otherwise the caller records after `plan`.
@@ -4593,6 +4703,8 @@ do_auto() {
   [ ! -e "$PLAN/tasks.tsv" ] || die "auto starts a new plan; use plan and run on an existing one"
   (cd "$REPO" && git rev-parse --git-dir >/dev/null 2>&1) \
     || die "'$REPO' is not a git repository. Decomposed runs need worktrees, and there is no honest fallback without them." 3
+  has_a_commit "$REPO"          # before the planner is paid for
+  plans_name_check "$PLAN"
   mkdir -p "$PLAN" || die "could not create plan dir '$PLAN'" 3
   PLAN="$(cd "$PLAN" && pwd)"
 
@@ -4609,6 +4721,8 @@ do_auto() {
   fi
   local PLANNER_PY="$SKILL_DIR/scripts/forge-planner.py" REQUEST="$PLAN/request.md" rc=0 from_planner=0 fast_tier=""
   PLAN_ARGS=(--repo "$REPO" ${PLAN_ARGS[@]+"${PLAN_ARGS[@]}"})
+  # What `plan` refuses of --after is refused before the planner is paid for.
+  plans_chain_early "$PLAN" "${PLAN_ARGS[@]}"
   [ -z "$DLEVEL" ] || PLAN_ARGS+=(--decompose-level "$DLEVEL")
   [ "$COLLAPSE" = 0 ] || PLAN_ARGS+=(--collapse-chains)
 
@@ -4769,7 +4883,7 @@ esac
 need_fn() { declare -F "$1" >/dev/null || die "'$CMD' is not available: $1 is missing" 3; }
 # A plan with a frozen profile asks its decision-model gates from that copy (`plan` does it itself,
 # after it freezes). The internal subcommands inherit it from the `run` that started them.
-case "$CMD" in run|retry|integrate|accept|adopt|review|split|attribute|verify) forge_profile_export "${1:-}" ;; esac
+case "$CMD" in run|retry|integrate|accept|adopt|review|split|attribute|verify|_split_ask) forge_profile_export "${1:-}" ;; esac
 case "$CMD" in
   plan)      do_plan "$@"; rc=$?; forge_update_notice; exit "$rc" ;;
   auto)      do_auto "$@" ;;
@@ -4822,6 +4936,9 @@ case "$CMD" in
   # The live scheduler's --on-decision accept of a FAIL with no retry left (#263); it holds the plan lock.
   _policy_accept) need_fn forge_policy_accept; forge_policy_accept "$@" ;;
   _prepare_retry) retry_for_scheduler "$@" ;;
+  # What forge run split (scripts/forge_split.py) asks of forge.
+  _split_planner) need_fn forge_split_planner; forge_split_planner "$@" ;;
+  _split_ask) need_fn forge_split_ask; forge_split_ask "$@" ;;
   _qa_only)  qa_only_next "$@" ;;
   _waves)    compute_waves "$@" ;;
   _sweep)    sweep_plan "$@" ;;

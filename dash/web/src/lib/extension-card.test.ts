@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import schema from '../../../internal/extensions/schema.json'
 import { cardDiff, cardLines, commandLine } from './extension-card'
 import type { Asks } from './extensions'
 
@@ -28,7 +29,41 @@ describe('the consent card', () => {
       ['action', 'Comment: asks you first, with this line, in the picked project', '/usr/bin/gh pr comment {number} --body-file - < {body}', 'changes'],
       ['action', 'View a pull request: runs at once, in the picked project', '/usr/bin/gh pr view {number} --json title', 'reads'],
       ['secret', 'Keep a secret, A token, that you type in; it goes only in the Authorization header to api.github.com', '', ''],
-      ['trigger', 'When run.ended and outcome is done: Show the pull request', 'view', ''],
+      ['trigger', 'When a run ends, if its outcome is done: Show the pull request', 'view', ''],
+    ])
+  })
+
+  it('says which program of this computer it talks to, each call, and which of them ask first', () => {
+    const lines = cardLines({
+      permissions: {},
+      secrets: { key: { title: 'Its key', header: 'Authorization', local: 'ollama' } },
+      local: [
+        {
+          id: 'ollama',
+          title: 'Ollama',
+          about: 'It writes the drawings',
+          port: 11434,
+          optional: true,
+          probe: { path: '/api/version', has: 'version' },
+          calls: [
+            { method: 'POST', path: '/api/chat', title: 'Write', stream: true },
+            { method: 'POST', path: '/api/pull', title: 'Fetch a model', stream: true, changes: true },
+            { method: 'DELETE', path: '/api/blobs/*', changes: true },
+          ],
+        },
+      ],
+    })
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? '', l.tone ?? ''])).toEqual([
+      ['secret', 'Keep a secret, Its key, that you type in; it goes only in the Authorization header to Ollama on this computer', '', ''],
+      [
+        'local',
+        'Talk to Ollama on this computer, port 11434, while you run it. It writes the drawings. What Ollama does with what it hears is up to Ollama. It works without it, too.',
+        '127.0.0.1:11434',
+        '',
+      ],
+      ['call', 'Write: goes at once', 'POST /api/chat', 'reads'],
+      ['call', 'Fetch a model: asks you first, each time', 'POST /api/pull', 'changes'],
+      ['call', 'DELETE /api/blobs/*: asks you first, each time', 'DELETE /api/blobs/*', 'destructive'],
     ])
   })
 
@@ -50,6 +85,16 @@ describe('the consent card', () => {
     expect(lines.map((l) => [l.text, l.code])).toEqual([
       ['Your AI may call Tag HEAD (it asks you first, as the extension does)', 'tag'],
       ['Your AI may call List the tags (it runs at once)', 'tags'],
+    ])
+  })
+
+  it('says which kinds of files it opens wherever they are', () => {
+    const lines = cardLines({ permissions: { files: { read: ['png', 'jpg', 'svg'], write: ['svg'] } }, app: { icon: 'box', open: 'main', opens: ['svg'] } })
+    expect(lines.map((l) => [l.kind, l.text, l.code ?? ''])).toEqual([
+      ['folder', 'Read and change every .svg file of the picked project, wherever it is', '*.svg'],
+      ['folder', 'Read every .png or .jpg file of the picked project, wherever it is', '*.png *.jpg'],
+      ['app', 'Have an icon of its own on the bar and a page that fills the window', ''],
+      ['app', 'Be offered where the app shows a .svg file, to open it', ''],
     ])
   })
 
@@ -102,6 +147,48 @@ describe('the consent card', () => {
     const now: Asks = { places: { prs: { role: 'main', scope: 'project' }, detail: { role: 'detail' } } }
     expect(cardLines(now, undefined, [], panels).map((l) => l.text)).toEqual(['Show GitHub detail in the detail pane', 'Show Pull requests as a tab on every project page, given that project'])
     expect(cardDiff({}, now, undefined, [], panels).every((l) => l.change === 'new')).toBe(true)
+  })
+
+  it('says what makes it an app: its page, agents, chats, pieces, models, and what its frame may use', () => {
+    const lines = cardLines({
+      capabilities: ['wasm', 'fullscreen'],
+      app: { title: 'Design', icon: 'pen', open: 'canvas' },
+      tools: {
+        add_frame: { handler: 'page', title: 'Add a frame', description: 'x', changes: 'document' },
+        read_page: { handler: 'page', title: 'Read a page', description: 'y' },
+      },
+      agents: { designer: { title: 'Designer', file: 'agents/designer.md', skills: ['skills/web'] } },
+      chats: [{ id: 'chat', title: 'Designer', agent: 'designer' }],
+      pieces: [{ id: 'open', slot: 'run.header', kind: 'key', title: 'Open in Design', open: 'canvas' }],
+      models: [
+        {
+          id: 'svg',
+          title: 'Unlimited-SVG',
+          license: 'MIT',
+          files: [
+            { path: 'a.onnx', url: 'https://huggingface.co/a.onnx', sha256: 'aa', size: 2_000_000_000 },
+            { path: 'b.onnx', url: 'https://huggingface.co/b.onnx', sha256: 'bb', size: 600_000_000 },
+          ],
+        },
+      ],
+    })
+    expect(lines.map((l) => [l.kind, l.text])).toEqual([
+      ['tool', 'Your AI may call Add a frame (it changes the extension’s own documents at once, and you can undo it there)'],
+      ['tool', 'Your AI may call Read a page (it only reads, at once)'],
+      ['app', 'Have an icon of its own on the bar, Design, and a page that fills the window'],
+      ['agent', 'Bring an agent, Designer, with its instructions and 1 skill of its own'],
+      ['chat', 'Have a chat, Designer, where Designer answers on the harness you pick: it reads your project and uses 2 tools of the extension'],
+      ['piece', 'Put a key, Open in Design: the strip at the top of a run\'s page'],
+      ['model', 'Ask you to get the model Unlimited-SVG, 2.6 GB from huggingface.co. It runs on this computer'],
+      ['capability', 'Run compiled code (WebAssembly) inside its own page'],
+      ['capability', 'Fill the screen when you ask it to'],
+    ])
+  })
+
+  it('has words for every capability that a manifest may name', () => {
+    const lines = cardLines({ capabilities: schema.properties.capabilities.items.enum })
+    expect(lines).toHaveLength(9)
+    for (const { text, code } of lines) expect(text, code).not.toBe(`Use ${code}`)
   })
 
   it('says where a panel that names no role shows by its home', () => {

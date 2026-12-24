@@ -4,9 +4,12 @@ the setup question; and that scanning writes nothing outside forge's config."""
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 import dataset_isolation  # noqa: F401  (throwaway config and data homes for this process)
@@ -35,6 +38,17 @@ def skill(folder: Path, name, description='does a thing', body='Use it well.\n',
 def link(target: Path, at: Path):
     at.parent.mkdir(parents=True, exist_ok=True)
     os.symlink(str(target), str(at), target_is_directory=True)
+
+
+def aged(root: Path) -> Path:
+    """Everything below root as written a minute ago: a clock that ticks coarsely puts no file after a scan of now."""
+    then = time.time() - 60
+    for top, dirs, files in os.walk(root, topdown=False):
+        for name in dirs + files:
+            full = os.path.join(top, name)
+            if os.path.exists(full):
+                os.utime(full, (then, then))
+    return root
 
 
 def tree(root: Path) -> dict:
@@ -76,6 +90,74 @@ class Home(unittest.TestCase):
         merged = dict(self.env, **(env or {}))
         return subprocess.run([sys.executable, str(CLI), *args], env=merged, cwd=str(cwd or self.root),
                               capture_output=True, text=True, timeout=120)
+
+
+class PagesTests(Home):
+    """`forge skills list --as-saved`, which forge's pages ask with: nobody tells them that something changed."""
+
+    def test_the_list_follows_the_folders_and_the_harnesses_and_is_the_saved_one_otherwise(self):
+        folder, path = self.home / '.claude' / 'skills', self.root / 'bin'
+        path.mkdir()
+        skill(folder / 'one', 'one')
+
+        def listed(*how):
+            done = self.cli('list', '--json', *how, env={'PATH': str(path)})
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return json.loads(done.stdout)
+
+        def names(catalogue):
+            return {e['name']: e['description'] for e in catalogue['skills']}
+
+        self.assertEqual(self.cli('scan', '--no-project', '--quiet', env={'PATH': str(path)}).returncode, 0)
+        saved = listed()
+        self.assertEqual(listed('--as-saved'), saved)   # nothing changed: not scanned again
+        skill(folder / 'two', 'two')
+        self.assertEqual(listed(), saved)   # the command line says how old its list is
+        self.assertEqual(names(listed('--as-saved')), {'one': 'does a thing', 'two': 'does a thing'})
+        skill(folder / 'two', 'two', 'does another thing')
+        self.assertEqual(names(listed('--as-saved'))['two'], 'does another thing')
+        shutil.rmtree(folder / 'one')
+        now = listed('--as-saved')
+        self.assertEqual(names(now), {'two': 'does another thing'})
+        self.assertFalse(now['installed']['codex'])
+        codex = path / ('codex.cmd' if os.name == 'nt' else 'codex')
+        codex.write_text('')
+        codex.chmod(0o755)
+        self.assertTrue(listed('--as-saved')['installed']['codex'])
+        self.assertEqual(listed('--as-saved'), listed())
+
+    def test_a_repository_that_the_saved_one_does_not_cover_is_scanned_for_that_answer_only(self):
+        repo = self.root / 'repo'
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        skill(self.home / '.claude' / 'skills' / 'mine', 'mine')
+        skill(repo / '.claude' / 'skills' / 'tokens', 'tokens')
+        self.assertEqual(self.cli('scan', '--no-project', '--quiet').returncode, 0)
+
+        def names(*how):
+            done = self.cli('list', '--json', *how)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return sorted(e['name'] for e in json.loads(done.stdout)['skills'])
+
+        self.assertEqual(names('--as-saved', '--repo', str(repo)), ['mine', 'tokens'])
+        self.assertEqual(names('--repo', str(repo)), ['mine', 'tokens'])
+        self.assertEqual(self.cli('show', 'tokens', '--repo', str(repo)).returncode, 0)
+        self.assertEqual((names(), names('--as-saved')), (['mine'], ['mine']))
+        # one that covers it is the saved one, followed as ever
+        self.assertEqual(self.cli('scan', '--repo', str(repo), '--quiet').returncode, 0)
+        self.assertEqual(names('--as-saved'), ['mine', 'tokens'])
+        skill(repo / '.claude' / 'skills' / 'sizes', 'sizes')
+        self.assertEqual(names('--as-saved', '--repo', str(repo)), ['mine', 'sizes', 'tokens'])
+        self.assertEqual(names('--as-saved'), ['mine', 'sizes', 'tokens'])
+
+    def test_a_skill_from_the_future_does_not_scan_each_time(self):
+        made = skill(self.home / '.claude' / 'skills' / 'one', 'one')
+        aged(self.root)
+        os.utime(made / 'SKILL.md', (4102444800, 4102444800))   # 2100, as an archive with a wrong clock leaves it
+        catalogue = self.scan()
+        self.assertFalse(forge_skills.changed(catalogue, env=self.env, home=self.home))
+        time.sleep(0.05)   # more than a tick of the clock
+        (made / 'reference.md').write_text('More.\n')
+        self.assertTrue(forge_skills.changed(catalogue, env=self.env, home=self.home))
 
 
 @unittest.skipIf(os.name == 'nt', 'POSIX symlinks; the Windows junction case is JunctionTests')
@@ -194,6 +276,8 @@ class CatalogueTests(Home):
         self.assertEqual(sorted(fmt['harnesses']), ['codex'])
         (h / '.codex' / 'config.toml').write_text('[plugins."cx@mkt"]\nenabled = false\n')
         self.assertEqual(self.entry(self.scan(), 'cx:fmt')['harnesses'], {})
+        (h / '.codex' / 'config.toml').write_bytes('# caf\u00e9\n[plugins."cx@mkt"]\nenabled = true\n'.encode('latin-1'))
+        self.assertEqual(self.entry(self.scan(), 'cx:fmt')['harnesses'], {}, 'codex cannot read it either')
 
     def test_codex_bundled_skills_are_not_listed(self):
         system = self.home / '.codex' / 'skills' / '.system'
@@ -280,6 +364,47 @@ class CatalogueTests(Home):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('no catalogue yet', done.stdout)
         self.assertTrue((self.config / 'forge' / 'skills.json').is_file())
+
+    def test_a_saved_catalogue_in_another_shape_counts_as_none(self):
+        kept = self.root / 'skills.json'
+        for skills in ({}, ['x'], [7, None], [{}], [{'id': 'pdf#1', 'name': 'pdf'}]):
+            kept.write_text(json.dumps({'version': 1, 'skills': skills}), encoding='utf-8')
+            self.assertIsNone(forge_skills.load(kept), skills)
+        self.populate()
+        forge_skills.save(self.scan(), kept)
+        self.assertTrue(forge_skills.load(kept)['skills'])
+
+    def test_a_scan_is_new_enough_until_a_folder_or_a_link_changes(self):
+        shared = self.populate()
+
+        def changed(catalogue):
+            return forge_skills.changed(catalogue, env=self.env, home=self.home)
+
+        aged(self.root)
+        catalogue = self.scan()
+        self.assertFalse(changed(catalogue))
+        (self.home / '.claude' / 'skills' / 'gone').unlink()   # the broken link
+        self.assertTrue(changed(catalogue))
+        catalogue = self.scan()
+        self.assertFalse(changed(catalogue))
+        time.sleep(0.05)   # more than a tick of the clock
+        skill(shared, 'reviewer', 'reviews a pull request')   # where the links lead
+        self.assertTrue(changed(catalogue))
+        self.env['OPENCODE_DISABLE_CLAUDE_CODE_SKILLS'] = '1'   # a folder that one harness reads no more
+        self.assertTrue(changed(self.scan() | {'roots': catalogue['roots']}))
+        for part in ('skills', 'roots', 'broken'):   # one that something else wrote
+            self.assertTrue(changed(self.scan() | {part: [{}]}), part)
+
+    def test_the_skills_are_shown_when_the_list_cannot_be_kept(self):
+        skill(self.home / '.claude' / 'skills' / 'solo', 'solo')
+        self.config.mkdir(exist_ok=True)
+        (self.config / 'forge').write_text('a file where the folder goes, as good as a full disk')
+        done = self.cli('list', '--no-project', '--json')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([e['name'] for e in json.loads(done.stdout)['skills']], ['solo'])
+        self.assertRegex(done.stderr, r'the list of skills was not kept in .*skills\.json: ')
+        quiet = self.cli('scan', '--no-project', '--quiet')
+        self.assertEqual((quiet.returncode, quiet.stdout.strip()), (0, 'forge skills: 1 skills found'))
 
     def test_doctor_without_a_catalogue_scans_but_saves_nothing(self):
         skill(self.home / '.gemini' / 'skills' / 'gem-loose', 'gem-loose')
@@ -389,6 +514,19 @@ class FrontmatterTests(unittest.TestCase):
             self.assertFalse(info['frontmatter'])
             (folder / 'SKILL.md').write_text('---\nname: s\n')
             self.assertIn('closing', forge_skills.read_skill(str(folder))['problem'])
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_link_to_what_is_no_file_is_not_read(self):
+        # A cloned repository can bring a link to a device, whose reading never ends; a pipe stands in for it.
+        with tempfile.TemporaryDirectory() as tmp:
+            folder, found = skill(Path(tmp) / 's', 's'), []
+            os.mkfifo(str(Path(tmp) / 'device'))
+            os.symlink(str(Path(tmp) / 'device'), str(folder / forge_skills.MANIFEST))
+            reading = threading.Thread(target=lambda: found.append(forge_skills.read_skill(str(folder))), daemon=True)
+            reading.start()
+            reading.join(20)
+            self.assertTrue(found, 'it waits for the other end of the pipe')
+            self.assertEqual((found[0]['name'], found[0]['manifest'], found[0]['problem']), ('s', None, None))
 
     def test_hash_ignores_forge_files_and_line_ends(self):
         with tempfile.TemporaryDirectory() as tmp:

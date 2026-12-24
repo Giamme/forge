@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -45,6 +46,9 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	if code != 0 || json.Unmarshal([]byte(out), &schema) != nil || schema["manifest"] == nil || schema["bridge"] == nil || schema["kit"] == nil {
 		t.Fatalf("schema: %d %.200q", code, out)
 	}
+	if code, out, _ = runCLI("ext", "schema", "--types"); code != 0 || !strings.Contains(out, "export declare const forge: Forge") {
+		t.Fatalf("the kit's types: %d %.200q", code, out)
+	}
 	code, out, _ = runCLI("ext", "dir", "--json")
 	var dir struct{ Dir string }
 	if code != 0 || json.Unmarshal([]byte(out), &dir) != nil || !strings.HasSuffix(dir.Dir, filepath.Join("forge", "dash", "extensions")) {
@@ -58,7 +62,7 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 		ID    string
 		Files []string
 	}
-	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.ID != "github-viewer" || len(made.Files) != 4 {
+	if code != 0 || json.Unmarshal([]byte(out), &made) != nil || made.ID != "github-viewer" || len(made.Files) != 5 {
 		t.Fatalf("new: %d %q", code, out)
 	}
 	if code, out, _ := runCLI("ext", "check", made.Dir); code != 0 || !strings.Contains(out, `an extension the app takes (github-viewer, "GitHub viewer")`) {
@@ -70,6 +74,18 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	}
 	if code, _, errOut := runCLI("ext", "new", "GitHub viewer", "--in", work); code != launcher.ExitState || !strings.Contains(errOut, "not empty") {
 		t.Fatalf("new over it: %d %q", code, errOut)
+	}
+
+	// --template app writes the starter of an app, and no other is taken.
+	code, out, _ = runCLI("ext", "new", "Notes", "--template", "app", "--in", work, "--json")
+	if code != 0 || !strings.Contains(out, "background.js") {
+		t.Fatalf("new --template app: %d %q", code, out)
+	}
+	if code, out, _ := runCLI("ext", "check", filepath.Join(work, "notes")); code != 0 {
+		t.Fatalf("check the app: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("ext", "new", "Game", "--template", "game", "--in", work); code != launcher.ExitUsage || !strings.Contains(errOut, "panel or app") {
+		t.Fatalf("new --template game: %d %q", code, errOut)
 	}
 
 	// A broken one: exit 5, and each problem as a record.
@@ -96,14 +112,23 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	}
 	code, out, _ = runCLI("ext", "list", "--json")
 	var list extensions.List
-	if code != 0 || json.Unmarshal([]byte(out), &list) != nil || len(list.Extensions) != 4 {
-		t.Fatalf("list: %d %q", code, out)
+	if code != 0 || json.Unmarshal([]byte(out), &list) != nil {
+		t.Fatalf("list: %d %.400q", code, out)
 	}
-	// The one added, and the built-in GitHub, CI and design board extensions: each waits for its card.
+	// The one added, and those that come with the app: each waits for its card.
+	var added, builtIn int
 	for _, e := range list.Extensions {
-		if e.State != extensions.StateConsent || (e.Key != "built-in:github" && e.Key != "built-in:ci" && e.Key != "built-in:board" && e.ID != "github-viewer") {
+		if e.State != extensions.StateConsent {
 			t.Fatalf("listed %s in state %s", e.Key, e.State)
 		}
+		if strings.HasPrefix(e.Key, "built-in:") {
+			builtIn++
+		} else if e.ID == "github-viewer" {
+			added++
+		}
+	}
+	if added != 1 || builtIn < 5 || added+builtIn != len(list.Extensions) {
+		t.Fatalf("listed %d of the app's and %d added, of %d", builtIn, added, len(list.Extensions))
 	}
 	if code, _, errOut := runCLI("ext", "enable", "github-viewer"); code != launcher.ExitState || !strings.Contains(errOut, "accept its card") {
 		t.Fatalf("enable: %d %q", code, errOut)
@@ -150,6 +175,16 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 	if code, _, errOut := runCLI("ext", "dev", made.Dir); code != launcher.ExitNotRunning || !strings.Contains(errOut, "forge dash open") {
 		t.Fatalf("dev with no app: %d %q", code, errOut)
 	}
+	// Words that other tools have for a command do the same, and an unknown one is answered with those there are.
+	if code, out, _ := runCLI("ext", "install", made.Dir); code != 0 || !strings.Contains(out, "Added GitHub viewer") {
+		t.Fatalf("install: %d %q", code, out)
+	}
+	if code, out, _ := runCLI("ext", "uninstall", "github-viewer"); code != 0 || !strings.Contains(out, "Removed GitHub viewer") {
+		t.Fatalf("uninstall: %d %q", code, out)
+	}
+	if _, _, errOut := runCLI("ext", "nope"); !strings.Contains(errOut, "unknown ext command: nope. There are new, check, dev, add,") {
+		t.Errorf("an unknown command says %q", errOut)
+	}
 	for _, args := range [][]string{{"ext"}, {"ext", "nope"}, {"ext", "new"}, {"ext", "check"}, {"ext", "rm", "a", "b"}, {"ext", "list", "--bogus"}} {
 		if code, _, _ := runCLI(args...); code != launcher.ExitUsage {
 			t.Errorf("%v: exit %d", args, code)
@@ -160,9 +195,10 @@ func TestExtCommandsWithoutTheApp(t *testing.T) {
 // fakeApp answers as the running app: its health, its list, and the routes ext uses, keeping what
 // they were sent.
 type fakeApp struct {
-	mu   sync.Mutex
-	sent []string
-	list extensions.List
+	mu     sync.Mutex
+	sent   []string
+	list   extensions.List
+	models string // its answer about them, as it is
 }
 
 func (f *fakeApp) start(t *testing.T) {
@@ -176,6 +212,7 @@ func (f *fakeApp) start(t *testing.T) {
 		defer f.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(f.list)
 	})
+	mux.HandleFunc("GET /app/extensions/models", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, f.models) })
 	mux.HandleFunc("POST /app/extensions/{verb}", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Forge-Dash-Token") != "secret" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -223,10 +260,13 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	sandbox(t)
 	app := &fakeApp{list: extensions.List{Dir: "/x", Extensions: []extensions.Extension{
 		{Key: "user:board", ID: "board", Name: "Board", State: extensions.StateOff, Dir: "/x/board"},
+		{Key: "built-in:ci", ID: "ci", Name: "CI", State: extensions.StateProblems, Problems: []extensions.Problem{{File: "forge-extension.json", Problem: "another extension has the id"}}},
+		{Key: "dev:x", ID: "x", Name: "X", State: extensions.StateOn, Dir: "/x/x",
+			Runtime: []extensions.Problem{{File: ".", Method: "main.html", Problem: "main.js:1: a mistake", Fix: "mend it"}}},
 	}}}
 	app.start(t)
 
-	if code, out, _ := runCLI("ext", "list"); code != 0 || !strings.Contains(out, "user:board") {
+	if code, out, _ := runCLI("ext", "list"); code != 0 || !strings.Contains(out, "user:board") || !strings.Contains(out, "CI (another extension has the id)") {
 		t.Fatalf("list: %d %q", code, out)
 	}
 	if code, _, errOut := runCLI("ext", "enable", "board"); code != ExitProblems || !strings.Contains(errOut, "has problems") {
@@ -242,29 +282,31 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	// dev: loads the folder, loads it again at a save, lets it go when stopped.
 	devEvery = 20 * time.Millisecond
 	t.Cleanup(func() { devEvery = 500 * time.Millisecond })
-	folder, _, err := extensions.New(t.TempDir(), "board")
+	folder, _, err := extensions.New(t.TempDir(), "board", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	var out, errOut bytes.Buffer
+	var out printed
+	var errOut bytes.Buffer
 	done := make(chan int)
 	go func() { done <- ext(ctx, []string{"dev", folder, "--json"}, &out, &errOut) }()
-	waitFor := func(n int) {
+	// Each load is a line, and what went wrong in the app with the files it loaded is one after it, told once.
+	waitFor := func(lines int) {
 		t.Helper()
-		for deadline := time.Now().Add(5 * time.Second); len(app.calls()) < n; {
+		for deadline := time.Now().Add(20 * time.Second); len(out.lines()) < lines; {
 			if time.Now().After(deadline) {
-				t.Fatalf("the app was sent %q", app.calls())
+				t.Fatalf("dev printed %q; the app was sent %q", out.lines(), app.calls())
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	waitFor(3)
-	time.Sleep(50 * time.Millisecond)
+	waitFor(2)
 	if err := os.WriteFile(filepath.Join(folder, "main.js"), []byte("// saved again\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(4)
+	time.Sleep(3 * devEvery)
 	cancel()
 	if code := <-done; code != 0 {
 		t.Fatalf("dev: %d %q", code, errOut.String())
@@ -274,14 +316,151 @@ func TestExtCommandsGoThroughTheRunningApp(t *testing.T) {
 	if len(got) != 3 || got[0] != load || got[1] != load || got[2] != `dev {"dir":`+strconv.Quote(folder)+`,"drop":true}` {
 		t.Fatalf("dev sent %q", got)
 	}
-	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	lines := out.lines()
 	var first struct {
 		Key   string
 		State string
 		Check checked
 	}
-	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Key != "dev:x" || !first.Check.OK {
-		t.Fatalf("dev printed %q", out.String())
+	var met struct {
+		Key     string
+		Problem extensions.Problem
+	}
+	if len(lines) != 4 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Key != "dev:x" || !first.Check.OK ||
+		json.Unmarshal([]byte(lines[1]), &met) != nil || met.Key != "dev:x" || met.Problem.Problem != "main.js:1: a mistake" {
+		t.Fatalf("dev printed %q", lines)
+	}
+}
+
+// printed is an output that is read while it is written.
+type printed struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (p *printed) Write(b []byte) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.text.Write(b)
+}
+
+func (p *printed) lines() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return strings.FieldsFunc(p.text.String(), func(r rune) bool { return r == '\n' })
+}
+
+// passTheCheck fails when one of these folders is not an extension without a problem and without a warning.
+func passTheCheck(t *testing.T, folders []string) {
+	t.Helper()
+	code, out, _ := runCLI(append([]string{"ext", "check", "--json"}, folders...)...)
+	var checks map[string]checked
+	if code != 0 || json.Unmarshal([]byte(out), &checks) != nil {
+		t.Fatalf("check: %d %s", code, out)
+	}
+	for path, r := range checks {
+		if !r.OK || len(r.Warnings) > 0 {
+			t.Errorf("%s: %+v", path, r)
+		}
+	}
+}
+
+// The index's list says what an install brings along: what a model weighs and its license, the programs of this computer
+// it talks to, its tools for AIs. An index with none of it, as before those fields, is listed all the same.
+func TestTheIndexIsListedWithWhatEachBringsAlong(t *testing.T) {
+	sandbox(t)
+	file := filepath.Join(t.TempDir(), "extensions.json")
+	entry := func(id, more string) string {
+		return `{"id": "` + id + `", "name": "` + strings.ToUpper(id) + `", "repo": "acme/tools", "path": "` + id + `", "commit": "` + strings.Repeat("c", 40) + `"` + more + `}`
+	}
+	index := `{"version": 1, "extensions": [` + strings.Join([]string{
+		entry("imagine", `, "tools": 14,
+			"models": [{"id": "bonsai", "title": "Bonsai", "license": "Apache-2.0", "size": 3867865900, "hosts": ["huggingface.co"], "needs": ["gpu"]},
+			           {"id": "small", "title": "Small", "license": "MIT", "size": 0, "hosts": []}],
+			"local": [{"id": "comfyui", "title": "ComfyUI", "port": 8188, "optional": true}]`),
+		entry("plain", ""),
+	}, ",") + `]}`
+	if err := os.WriteFile(file, []byte(index), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(extensions.IndexVariable, file)
+	code, out, _ := runCLI("ext", "index")
+	if code != 0 || !strings.Contains(out, "PLAIN") {
+		t.Fatalf("index: %d %q", code, out)
+	}
+	for _, line := range []string{
+		"Model: Bonsai, Apache-2.0, 3.9 GB from huggingface.co once you ask for it; needs a graphics card\n",
+		"Model: Small, MIT, in its folder\n",
+		"Talks to ComfyUI on this computer, port 8188, while you run it; works without it, too\n",
+		"14 tools for your AI\n",
+	} {
+		if strings.Count(out, line) != 1 {
+			t.Errorf("%q is not in\n%s", line, out)
+		}
+	}
+	var listed struct{ Extensions []extensions.IndexEntry }
+	code, out, _ = runCLI("ext", "index", "--json")
+	if code != 0 || json.Unmarshal([]byte(out), &listed) != nil || len(listed.Extensions) != 2 || listed.Extensions[0].Models[0].Size != 3867865900 {
+		t.Fatalf("index --json: %d %q", code, out)
+	}
+}
+
+// A person sees in a terminal what the models weigh, and an AI what is here before it asks for a tool that needs one.
+func TestTheModelsAreListedWithWhatOfEachIsHere(t *testing.T) {
+	sandbox(t)
+	if code, out, _ := runCLI("ext", "models"); code != 0 || out != "No extension that is on brings a model.\n" {
+		t.Fatalf("with no app and no extension: %d %q", code, out)
+	}
+	app := &fakeApp{models: `{"models": [
+		{"extension": "user:speak", "id": "kale", "title": "Kale voices", "license": "Apache-2.0", "size": 111000000, "have": 111000000, "state": "ready"},
+		{"extension": "user:imagine", "id": "bonsai", "title": "Bonsai", "license": "Apache-2.0", "needs": ["gpu"], "memory": 4000,
+			"size": 3900000000, "have": 0, "state": "missing", "hosts": ["huggingface.co"]},
+		{"extension": "user:one", "id": "a", "title": "A", "license": "MIT", "size": 2000000, "have": 1000000, "rate": 500000, "state": "getting"},
+		{"extension": "user:one", "id": "b", "title": "B", "license": "MIT", "size": 2000000, "have": 1000000, "state": "paused"},
+		{"extension": "user:one", "id": "c", "title": "C", "license": "MIT", "size": 2000000, "have": 0, "state": "waiting"},
+		{"extension": "user:one", "id": "d", "title": "D", "license": "MIT", "size": 2000000, "have": 0, "state": "failed", "problem": "its hash is another"},
+		{"extension": "user:one", "id": "e", "title": "E", "license": "MIT", "size": 0, "have": 0, "state": "ready"}
+	], "unused": {"files": 2, "bytes": 1500000000}, "memory": 16, "read_only": false}`}
+	app.start(t)
+	code, out, _ := runCLI("ext", "models")
+	if code != 0 {
+		t.Fatalf("models: %d %q", code, out)
+	}
+	for _, line := range []string{
+		"kale                 Kale voices, of user:speak\n                     here, 111 MB\n                     Apache-2.0\n",
+		"not here: 3.9 GB from huggingface.co, once you press Get it in the app\n                     Apache-2.0, needs a graphics card, takes 4 GB of memory\n",
+		"comes now, 1 MB of 2 MB, 500 KB a second\n", "paused, 1 MB of 2 MB\n", "waits for another one to be here, 0 bytes of 2 MB\n",
+		"did not come: its hash is another\n", "here, in the extension's folder\n",
+		"1.5 GB belong to no extension any more: Settings, Storage in the app deletes them.\n",
+	} {
+		if strings.Count(out, line) != 1 {
+			t.Errorf("%q is not in\n%s", line, out)
+		}
+	}
+	var listed struct {
+		Models []extensions.ModelState
+		Unused struct{ Files, Bytes int64 }
+	}
+	if code, out, _ := runCLI("ext", "models", "--json"); code != 0 || json.Unmarshal([]byte(out), &listed) != nil || len(listed.Models) != 7 || listed.Unused.Files != 2 {
+		t.Fatalf("models --json: %d %q", code, out)
+	}
+}
+
+// Forge's own extensions for the index (dash/extensions) pass the check, too, and each says what it is and what others
+// made of it: whoever installs one gets its folder and nothing around it.
+func TestTheIndexsExtensionsPassTheCheck(t *testing.T) {
+	sandbox(t)
+	folders, _ := filepath.Glob(filepath.Join("..", "..", "extensions", "*"))
+	if len(folders) == 0 {
+		t.Fatal("no extension in dash/extensions")
+	}
+	passTheCheck(t, folders)
+	for _, folder := range folders {
+		for _, name := range []string{"README.md", "THIRD_PARTY_NOTICES.md"} {
+			if _, err := os.Stat(filepath.Join(folder, name)); err != nil {
+				t.Error(err)
+			}
+		}
 	}
 }
 
@@ -294,22 +473,13 @@ func TestTheSkillsExamplesPassTheCheck(t *testing.T) {
 	if len(examples) < 2 {
 		t.Fatalf("examples: %v", examples)
 	}
-	code, out, _ := runCLI(append([]string{"ext", "check", "--json"}, examples...)...)
-	var checks map[string]checked
-	if code != 0 || json.Unmarshal([]byte(out), &checks) != nil {
-		t.Fatalf("check: %d %s", code, out)
-	}
-	for path, r := range checks {
-		if !r.OK || len(r.Warnings) > 0 {
-			t.Errorf("%s: %+v", path, r)
-		}
-	}
+	passTheCheck(t, examples)
 	text, err := os.ReadFile(filepath.Join(skill, "SKILL.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, verb := range regexp.MustCompile("forge dash ext ([a-z]+)").FindAllStringSubmatch(string(text), -1) {
-		if !strings.Contains("new check dev add list rm enable disable dir schema tools call", verb[1]) {
+		if !strings.Contains("new check dev add list rm enable disable dir schema models tools call", verb[1]) {
 			t.Errorf("the skill names ext %s", verb[1])
 		}
 	}

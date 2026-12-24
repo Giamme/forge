@@ -1,0 +1,63 @@
+// Times as the panels say them: short ones to the second or the minute, long ones in days.
+import { describe, expect, it, vi } from 'vitest'
+import { ago, agoSaid, clock, duration, hourOf, span } from './time'
+
+const HOUR = 3600
+const DAY = 86400
+
+describe('duration and span', () => {
+  it('say a short time as before', () => {
+    expect([45, 461, 3720].map(duration)).toEqual(['45s', '7m41s', '1h02m'])
+    expect([45, 461, 5460].map(span)).toEqual(['45s', '7m', '1h31m'])
+  })
+
+  it('say a long one in days, from two of them on', () => {
+    expect(span(48 * HOUR - 60)).toBe('47h59m')
+    expect(span(48 * HOUR)).toBe('2d00h')
+    expect(span(169 * HOUR + 35 * 60)).toBe('7d01h')
+    expect(duration(3 * DAY + 4 * HOUR + 59 * 60)).toBe('3d04h')
+    expect(span(40 * DAY + 5 * HOUR)).toBe('40d')
+  })
+
+  it('say that there is none', () => {
+    expect([null, undefined, Number.NaN].map((s) => span(s))).toEqual(['—', '—', '—'])
+    expect(duration(-3)).toBe('0s')
+  })
+})
+
+describe('clock and hourOf', () => {
+  const at = new Date(2026, 11, 23, 8, 4, 5).getTime() / 1000
+  it('say the hour one way, with the date for another day', () => {
+    expect([hourOf(at), hourOf(at, true)]).toEqual(['08:04', '08:04:05'])
+    expect(clock(at, at * 1000)).toBe('08:04')
+    expect(clock(at, (at + DAY) * 1000)).toMatch(/23.* 08:04$/)
+  })
+})
+
+describe('ago', () => {
+  it('goes from now to days', () => {
+    expect([0, 40_000, 12 * 60_000, 3 * HOUR * 1000, 5 * DAY * 1000].map(ago)).toEqual(['now', '40 s ago', '12 min ago', '3 h ago', '5 d ago'])
+  })
+  it('reads in a sentence', () => {
+    expect([0, 40_000].map((ms) => `Read ${agoSaid(ms)}.`)).toEqual(['Read just now.', 'Read 40 s ago.'])
+  })
+})
+
+describe('clock', () => {
+  const at = (...when: [number, number, number, number, number]) => new Date(...when).getTime()
+  const now = at(2026, 11, 23, 14, 0)
+
+  it('says the time of day, and the date when it is another day', () => {
+    expect(clock(at(2026, 11, 23, 9, 5) / 1000, now)).toBe('09:05')
+    expect(clock(at(2026, 11, 2, 18, 40) / 1000, now)).toBe(`${new Date(2026, 11, 2).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} 18:40`)
+    expect(clock(null, now)).toBe('—')
+  })
+
+  it('makes no formatter for each date: a list writes hundreds', () => {
+    const slow = vi.spyOn(Date.prototype, 'toLocaleDateString')
+    const made = vi.spyOn(Intl, 'DateTimeFormat')
+    clock(at(2026, 11, 2, 18, 40) / 1000, now)
+    expect(slow.mock.calls.length + made.mock.calls.length).toBe(0)
+    vi.restoreAllMocks()
+  })
+})

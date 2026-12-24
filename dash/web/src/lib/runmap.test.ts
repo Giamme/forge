@@ -1,7 +1,7 @@
 // The Run map's view settings and the run as it was at a moment (#319).
 import { describe, expect, it } from 'vitest'
 import { runDetail } from '@/test/runs'
-import { changed, DEFAULT_LAYERS, DEFAULT_OVERLAY, isLayers, isOverlay, isSpeed, runAt, type RunModel } from './runmap'
+import { changed, DEFAULT_LAYERS, DEFAULT_OVERLAY, isLayers, isOverlay, isSpeed, runAt, speedFor, type RunModel } from './runmap'
 
 describe('the Run map view', () => {
   it("takes only a whole set of layers and a whole overlay, in forge-ui's words", () => {
@@ -17,6 +17,11 @@ describe('the Run map view', () => {
     expect(isOverlay({ ...DEFAULT_OVERLAY, critical: 1 })).toBe(false)
     expect(isSpeed(60)).toBe(true)
     expect(isSpeed(30)).toBe(false)
+  })
+
+  it('replays a run in seconds one can watch, until a speed is picked', () => {
+    // half a minute, two minutes, twenty, an hour, a night
+    expect([30, 120, 1200, 3600, 8 * 3600].map(speedFor)).toEqual([10, 10, 60, 60, 600])
   })
 
   it("counts what differs from forge-ui's starting view", () => {

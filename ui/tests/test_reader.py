@@ -7,11 +7,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest.mock import patch
 
-from forge_ui import export
+from forge_ui import export, reader
 from forge_ui.reader import Catalog, detail, discover, run_key, summarize
 import run_fixture as F
 
@@ -19,7 +20,7 @@ import run_fixture as F
 FIXTURE = Path(__file__).parent / 'fixtures' / 'plan-full'
 SOLO = Path(__file__).parent / 'fixtures' / 'solo-full'
 LEGACY = Path(__file__).parent / 'fixtures' / 'solo-legacy'
-NEW_SETTINGS = dict(max_parallel=None, qa_threshold='P2', qa_threshold_source='default', escalate_after=None, verify_retries=None, final_qa=None, profile=None)
+NEW_SETTINGS = dict(max_parallel=None, qa_threshold='P2', qa_threshold_source='default', escalate_after=None, verify_retries=None, final_qa=None, profile=None, planner=None)
 SOLO_SETTINGS = dict(explore=None, shadow_rate=None, shadow_qa=None, timeout=None, **NEW_SETTINGS)
 # A reply with verdict lines and no finding blocks.
 NO_FINDINGS = dict(P0=0, P1=0, P2=0, P3=0, unlabelled=0, plausible=0, confirmed=0, worst=None)
@@ -77,7 +78,7 @@ class ReaderTests(unittest.TestCase):
             'dwarf_tail': None, 'executions': [],
             'merged_at': (FIXTURE / 'tasks/reader/merged').stat().st_mtime, 'findings': NO_FINDINGS,
             'gate': None, 'known_issues': False, 'needs_input': None, 'fail_first': None, 'pre_review': None, 'now': None, 'waiting': None, 'sweep': None, 'swept': [],
-            'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 3, 'attempt_cap': 8,
+            'infra': None, 'lateral': [], 'ledger': [], 'decision': None, 'decisions': [], 'attempts_total': 2, 'attempt_cap': 8,
             'summary': None, 'summaries_override': None, 'brief': None, 'steer_waiting': [],
             'steer_live': None, 'steer_sending': [],
         })
@@ -174,8 +175,9 @@ class ReaderTests(unittest.TestCase):
             # a selection that said no was an ordinary run; one that cannot be parsed counts as Fractal
             self.write(run / 'fractal-selection.json', '{"enabled": false}')
             self.assertIsNone(summarize(run)['removed'])
-            self.write(run / 'fractal-selection.json', '{not json')
-            self.assertEqual(summarize(run)['removed']['name'], 'Fractal')
+            for text in ('{not json', '[' * 100_000):   # the second is a RecursionError, which is no ValueError
+                self.write(run / 'fractal-selection.json', text)
+                self.assertEqual(summarize(run)['removed']['name'], 'Fractal')
 
     def test_settings_profile_is_the_frozen_profile_or_null(self):
         plan = F.make_plan(self.base)
@@ -253,12 +255,12 @@ class ReaderTests(unittest.TestCase):
                 self.assertIsNone(data['tasks'][0]['shadow'][0]['spec'])
                 self.assertTrue(any('shadow.json' in w for w in data['warnings']))
                 json.dumps(data, allow_nan=False)
-        original = Path.open
-        def deny_request(path, *args, **kwargs):
-            if path.name == 'request.md':
+        original = reader._open
+        def deny_request(path):
+            if os.path.basename(path) == 'request.md':
                 raise PermissionError('denied')
-            return original(path, *args, **kwargs)
-        with patch.object(Path, 'open', deny_request):
+            return original(path)
+        with patch.object(reader, '_open', deny_request):
             data = detail(plan)
         self.assertIsNone(data['request'])
         self.assertTrue(any('request.md' in w for w in data['warnings']))
@@ -266,7 +268,7 @@ class ReaderTests(unittest.TestCase):
     def test_log_read_is_bounded_and_utf8_tail_is_clean(self):
         plan = self.copy_plan()
         self.write(plan / 'verification.log', '尾' * 100000)
-        original = Path.open
+        original = reader._open
         bytes_read = []
         class CheckedStream:
             def __init__(self, stream):
@@ -281,10 +283,10 @@ class ReaderTests(unittest.TestCase):
                 value = self.stream.read(size)
                 bytes_read.append(len(value))
                 return value
-        def checked_open(path, *args, **kwargs):
-            stream = original(path, *args, **kwargs)
-            return CheckedStream(stream) if path.name == 'verification.log' else stream
-        with patch.object(Path, 'open', checked_open):
+        def checked_open(path):
+            stream = original(path)
+            return CheckedStream(stream) if os.path.basename(path) == 'verification.log' else stream
+        with patch.object(reader, '_open', checked_open):
             data = detail(plan)
         self.assertEqual(sum(bytes_read), 65536)
         self.assertEqual(data['verification']['log_tail'], '…' + '尾' * 4000)
@@ -530,6 +532,19 @@ class ReaderTests(unittest.TestCase):
         with patch.dict(os.environ, {'XDG_CONFIG_HOME': str(config)}):
             self.assertEqual(discover(), [(root.resolve() / 'one', 'registry'), (external.resolve(), 'registry')])
 
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_registry_entry_that_is_no_file_is_passed_over(self):
+        """A pipe would hold the read for ever, and with it the whole run list."""
+        plan, registry = self.copy_plan(), self.base / 'registry'
+        (registry / 'a.txt').mkdir(parents=True)
+        os.mkfifo(registry / 'b.txt')
+        self.write(registry / 'c.txt', f'{plan}\n')
+        found = []
+        look = threading.Thread(target=lambda: found.extend(discover(registry_dir=registry)), daemon=True)
+        look.start()
+        look.join(10)
+        self.assertEqual(found, [(plan.resolve(), 'registry')])
+
     def test_default_registry_resolves_xdg_config_home_like_forge_writes_it(self):
         # forge_registry.registry_dir() expands ~ and treats a relative config home as unset.
         external, default = self.copy_plan('external'), self.copy_plan('default')
@@ -580,13 +595,14 @@ class ReaderTests(unittest.TestCase):
         summarize(solo)
         self.assertEqual(snapshot(plan), before_plan)
         self.assertEqual(snapshot(solo), before_solo)
-        original = Path.open
+        original = reader._open
         def guard(allowed):
-            def wrapped(path, *args, **kwargs):
-                self.assertIn(path.name, allowed)
-                return original(path, *args, **kwargs)
+            reader._SUMMARIES.items.clear()
+            def wrapped(path):
+                self.assertIn(os.path.basename(path), allowed)
+                return original(path)
             return wrapped
-        with patch.object(Path, 'open', guard(
+        with patch.object(reader, '_open', guard(
                 {'run_id', 'repo', 'goal.txt', 'decompose_level', 'verification.status', 'tasks.tsv', 'status',
                  'final-review.verdict'})):
             self.assertEqual(summarize(plan)['task_count'], 3)
@@ -604,7 +620,7 @@ class ReaderTests(unittest.TestCase):
             os.utime(solo / 'prompt.md', (500, 500))
             self.assertEqual(summarize(solo)['updated'], 400.0)
         with self.subTest('solo summary reads'):
-            with patch.object(Path, 'open', guard({'repo', 'goal.txt', 'status', 'verdict', 'dwarf.spec', 'qa.spec',
+            with patch.object(reader, '_open', guard({'repo', 'goal.txt', 'status', 'verdict', 'dwarf.spec', 'qa.spec',
                                                    'dwarf.resolved', 'qa.resolved'})):
                 summary = summarize(solo)
             self.assertEqual(summary['task_count'], 1)
@@ -1146,6 +1162,59 @@ class ReaderTests(unittest.TestCase):
             self.assertTrue(any('unknown retry source' in warning for warning in data['warnings']))
 
 
+class WholeRunTests(unittest.TestCase):
+    """Who reads every task of a run: its page, its environment, its files and its findings."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.plans = [F.make_plan(Path(tmp.name) / name) for name in ('one', 'two')]
+        self.catalog = Catalog(plans=self.plans, registry=False)
+        self.keys = [reader.run_key(plan) for plan in self.plans]
+
+    def together(self, read, calls):
+        """Makes each (name, key) call at once, `read` standing in for what reads the run."""
+        failed = []
+
+        def one(name, key):
+            try:
+                getattr(self.catalog, name)(key)
+            except Exception as error:
+                failed.append(error)
+        fakes = {name: lambda path, *a, **k: read(path) for name in ('detail', 'run_environment', 'files_detail', 'run_findings')}
+        with patch.multiple(reader, **fakes):
+            threads = [threading.Thread(target=one, args=call) for call in calls]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(20)
+        self.assertEqual(failed, [])
+
+    def test_those_of_one_run_take_turns(self):
+        """Side by side they get in each other's way: three panels on a run of 300 tasks took four times as long."""
+        lock, inside, most, reads = threading.Lock(), [], [], []
+
+        def read(path):
+            with lock:
+                inside.append(path)
+                most.append(len(inside))
+            time.sleep(.03)
+            with lock:
+                inside.remove(path)
+                reads.append(path)
+            return dict(path=str(path), repo=None)
+        self.together(read, [(name, self.keys[0]) for name in ('get', 'environment', 'files', 'findings') * 2])
+        self.assertEqual((len(reads), max(most)), (8, 1))
+
+    def test_one_run_does_not_wait_for_another(self):
+        both = threading.Barrier(2)
+
+        def read(path):
+            both.wait(10)                                  # only when the other is being read too
+            return dict(path=str(path), repo=None)
+        self.together(read, [('findings', key) for key in self.keys])
+
+
 class StopRecordTests(unittest.TestCase):
     """The run files a stop leaves: infra.txt, the pause keys, lateral.tsv, ledger.tsv, decision.md, decisions.tsv
     and max_attempts, as the plan's tasks and scheduler carry them."""
@@ -1286,6 +1355,24 @@ class StopRecordTests(unittest.TestCase):
         self.assertEqual(tasks['graph']['decision'], dict(reasons=['split'], text='x' * 20000 + '…'))
         self.assertIn('tasks/graph/decision', data['truncated'])
 
+    def test_a_task_whose_plan_has_to_change_says_which_files_it_needs(self):
+        F.write(self.plan / 'tasks/page/status', 'NEEDS_DECISION\n')
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\nThe review wants a change elsewhere.\n')
+        F.write(self.plan / 'tasks/page/outside.json', json.dumps([
+            {'path': 'docs/page.md', 'owner': None, 'owners': [], 'owner_status': None},
+            {'path': 'src/graph.py', 'owner': 'graph', 'owners': ['graph'], 'owner_status': 'MERGED'}, 'not a file']))
+        _, tasks = self.read()
+        self.assertEqual(tasks['page']['decision']['outside'], [
+            dict(path='docs/page.md', owner=None, owner_status=None), dict(path='src/graph.py', owner='graph', owner_status='MERGED')])
+        # Left from an earlier stop: this one is for another reason.
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: cap\n')
+        self.assertNotIn('outside', self.read()[1]['page']['decision'])
+        F.write(self.plan / 'tasks/page/decision.md', 'reasons: plan\n')
+        F.write(self.plan / 'tasks/page/outside.json', '{not json')
+        data, tasks = self.read()
+        self.assertNotIn('outside', tasks['page']['decision'])
+        self.assertIn('tasks/page/outside.json: not JSON', data['warnings'])
+
     def test_the_attempt_cap_without_a_plan_file_zero_and_a_bad_value(self):
         F.write(self.plan / 'tasks/page/decisions.tsv', F.tsv([(1760621000, 2, 'retry=3', '')]))
         for label, text, expected, warning in (('missing', None, 8, None), ('zero', '0\n', None, None),
@@ -1388,6 +1475,19 @@ class SummaryExtensionTests(unittest.TestCase):
         for name, at in (('prompt.md', 800), ('repo', 700), ('request.md', 750), ('goal.txt', 760)):
             os.utime(solo / name, (at, at))
         self.assertEqual(summarize(solo)['created'], 700.0)
+
+    def test_worked_adds_up_the_commands_that_ended_and_never_moves_updated(self):
+        os.utime(self.plan, (1000, 1000))
+        before = summarize(self.plan)
+        self.assertIsNone(before['worked'])
+        for stem, end in (('run-4000000000', 4000000090), ('resume-4000003600', 4000003630), ('integrate-4000090000', 4000090002)):
+            (self.plan / f'{stem}.log').write_text('')
+            (self.plan / f'{stem}.done').write_text('0\n')
+            os.utime(self.plan / f'{stem}.done', (end, end))
+        (self.plan / 'resume-4000100000.log').write_text('')   # at work: it has not ended
+        os.utime(self.plan, (1000, 1000))   # the folder itself changed, as the files in it did
+        after = summarize(self.plan)
+        self.assertEqual((after['worked'], after['updated']), (122.0, before['updated']))
 
 
 class TaskSummaryTests(unittest.TestCase):

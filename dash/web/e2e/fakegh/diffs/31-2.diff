@@ -1,0 +1,94 @@
+diff --git a/src/checkout/cart.ts b/src/checkout/cart.ts
+index 7e72b5b..76e1eca 100644
+--- a/src/checkout/cart.ts
++++ b/src/checkout/cart.ts
+@@ -2,16 +2,16 @@ import type { Item } from '../types'
+ 
+ const KEY = 'cart'
+ 
+-let items: Item[] = []
++let items: Item[] = JSON.parse(localStorage.getItem(KEY) ?? '[]')
+ 
+ export const cart = {
+   items: () => items,
+   add(item: Item) {
+-    items.push(item)
++    items = [...items, item]
+     keep()
+   },
+   remove(id: string) {
+-    items = items.filter((item) => item.id != id)
++    items = items.filter((item) => item.id !== id)
+     keep()
+   },
+   clear() {
+@@ -21,5 +21,5 @@ export const cart = {
+ }
+ 
+ function keep() {
+-  sessionStorage.setItem(KEY, JSON.stringify(items))
++  localStorage.setItem(KEY, JSON.stringify(items))
+ }
+diff --git a/src/checkout/pay.test.ts b/src/checkout/pay.test.ts
+index 0b8121c..d27f005 100644
+--- a/src/checkout/pay.test.ts
++++ b/src/checkout/pay.test.ts
+@@ -17,3 +17,8 @@ test('an order empties the cart', async () => {
+   expect(await pay({ token: 't' })).toEqual({ ok: true, order: '1042' })
+   expect(cart.items()).toEqual([])
+ })
++
++test('it says what the bank said', async () => {
++  vi.spyOn(api, 'post').mockResolvedValue({ status: 402, body: { code: 'expired_card' } })
++  expect(await pay({ token: 't' })).toEqual({ ok: false, why: 'This card has expired', again: false })
++})
+diff --git a/src/checkout/pay.ts b/src/checkout/pay.ts
+index 70ff1ec..9e5d66a 100644
+--- a/src/checkout/pay.ts
++++ b/src/checkout/pay.ts
+@@ -1,26 +1,32 @@
+-import { api } from '../api'
++import { api, Offline } from '../api'
+ import type { Card, Item } from '../types'
+ import { cart } from './cart'
+ 
+-export type Result = { ok: true; order: string } | { ok: false; why: string }
++export type Result = { ok: true; order: string } | { ok: false; why: string; again: boolean }
++
++const WHY: Record<string, string> = {
++  card_declined: 'Your bank said no to this card',
++  expired_card: 'This card has expired',
++}
+ 
+ // pay charges the card and makes the order. The cart is emptied once the order is there, so that a payment
+ // that fails leaves everything where it was.
+-export async function pay(card: Card): Promise<Result> {
++export async function pay(card: Card, key = crypto.randomUUID()): Promise<Result> {
+   const items = cart.items()
+-  const answer = await api.post('/orders', { items, card: card.token })
+-  if (answer.status !== 201) {
+-    return { ok: false, why: 'The payment failed' }
++  try {
++    const answer = await api.post('/orders', { items, card: card.token }, { key })
++    if (answer.status !== 201) {
++      return { ok: false, why: WHY[answer.body.code] ?? 'The payment failed', again: answer.status >= 500 }
++    }
++    cart.clear()
++    return { ok: true, order: answer.body.id }
++  } catch (error) {
++    if (error instanceof Offline) return { ok: false, why: 'You seem to be offline', again: true }
++    throw error
+   }
+-  cart.clear()
+-  return { ok: true, order: answer.body.id }
+ }
+ 
+ // total is what the items cost together, in cents.
+ export function total(items: Item[]) {
+-  let sum = 0
+-  for (const item of items) {
+-    sum += item.price * item.count
+-  }
+-  return sum
++  return items.reduce((sum, item) => sum + item.price * item.count, 0)
+ }

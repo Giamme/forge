@@ -18,6 +18,7 @@ const home: FolderListing = {
   parent: '/home',
   home: '/home/me',
   repo: false,
+  top: '',
   folders: [
     { name: 'notes', path: '/home/me/notes', repo: false },
     { name: 'src', path: '/home/me/src', repo: false },
@@ -30,6 +31,7 @@ const src: FolderListing = {
   parent: '/home/me',
   home: '/home/me',
   repo: false,
+  top: '',
   folders: [
     { name: 'blog', path: '/home/me/src/blog', repo: true },
     { name: 'shop', path: '/home/me/src/shop', repo: true },
@@ -59,6 +61,37 @@ describe('Folder picker', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
     expect(picked).toEqual(['/home/me/src/shop'])
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('looks at a typed folder before it takes it: the repository it is in, or what is wrong', async () => {
+    const picked: string[] = []
+    const at = (path: string, top: string) => ({ ...home, path, top, folders: [] })
+    let slow: (listing: object) => void = () => {}
+    await renderPanel(<RepoChip repo="" onPick={(path) => picked.push(path)} />, {
+      routes: {
+        [folderURL('~/notes', false)]: at('/home/me/notes', ''),
+        [folderURL('/home/me/src/shop/api', false)]: at('/home/me/src/shop/api', '/home/me/src/shop'),
+        [`GET ${folderURL('/home/me/src/blog', false)}`]: () => new Promise((done) => (slow = done)),
+      },
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Pick a repository' }))
+    const field = await screen.findByRole('textbox', { name: 'Another folder' })
+    await userEvent.type(field, '~/notes{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('notes is not a git repository, and a run needs one. Run git init in it first.')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    // Typing on takes the words away. A folder that is not there has its own.
+    await userEvent.type(field, 'x')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    await userEvent.type(field, '{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is no folder at ~/notesx.')
+    // An answer that comes after one went on typing changes nothing.
+    await userEvent.clear(field)
+    await userEvent.type(field, '/home/me/src/blog{Enter}/')
+    slow(at('/home/me/src/blog', '/home/me/src/blog'))
+    await userEvent.clear(field)
+    await userEvent.type(field, '/home/me/src/shop/api{Enter}')
+    await waitFor(() => expect(picked).toEqual(['/home/me/src/shop']))
+    expect(screen.queryByRole('textbox', { name: 'Another folder' })).not.toBeInTheDocument()
   })
 
   it('goes up with Backspace and says when a folder is not a repository', async () => {

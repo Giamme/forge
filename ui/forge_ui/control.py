@@ -772,7 +772,7 @@ def _repo_of(path):
     """The repository the run's own `repo` file names, or None."""
     try:
         with open(os.path.join(path, 'repo'), encoding='utf-8') as handle:
-            line = handle.readline().strip()
+            line = handle.readline().rstrip('\r\n')
     except (OSError, UnicodeDecodeError):
         return None
     return _directory(line)
@@ -1074,7 +1074,7 @@ def _projects(ctx):
         _query_params(ctx.query, ())
     except BadBody as exc:
         return _invalid(str(exc))
-    return 200, projects.screen(ctx.server).listing(ctx.server.catalog)
+    return 200, projects.screen(ctx.server).listing(ctx.server.catalog, patience=projects.COUNT_S)
 
 
 def _project(ctx):
@@ -1764,6 +1764,7 @@ _PROPOSAL_ID = re.compile(r'^p[0-9]{1,4}$')
 _RESOLVED_KEY = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 _MAX_SPEC = 120
 _MAX_TRIAGE_FINDINGS = 2000
+_TRIAGES_BACK = 5   # how many triages before the newest are asked for proposals, when it has none
 # control.py is ui/forge_ui/control.py; the skill root is three directories up, as forge-control.py's
 # SKILL is two up from scripts/. Doctor is that script, never a model and never a shell string.
 _DISPATCH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))),
@@ -1906,7 +1907,9 @@ def _triage_get(ctx):
     """GET `[?n=N]`: `{state, proposals}` from `triage-status` and `proposals`, each time, uncached.
 
     No triage yet (the status command exits 3 with that message) is 200 `{state: null, proposals: null}`.
-    A triage with no proposals yet leaves `proposals` null and still returns the state. A read: no lock.
+    A triage with no proposals yet leaves `proposals` null and still returns the state; without `n`, the last
+    triage before it that has some gives them (`proposals.triage` says which). A proposal whose plan forge made
+    carries `run`, the key of that plan in the list of runs. A read: no lock.
     """
     ctx.route = 'triage'
     try:
@@ -1925,10 +1928,34 @@ def _triage_get(ctx):
         return status, state
     pstatus, proposals = ctx.call('findings', 'proposals', repo, *number, '--json')
     if pstatus == 409:
-        proposals = None
+        proposals = None if number else _proposals_before(ctx, repo, state)
     elif pstatus != 200:
         return pstatus, proposals
-    return 200, {'state': state, 'proposals': proposals}
+    return 200, {'state': state, 'proposals': _with_runs(proposals)}
+
+
+def _proposals_before(ctx, repo, state):
+    """What the last triage that ended well proposed, while the newest one runs or after it failed: what a person has
+    still to decide does not go away with it. None when none of the ones just before it has any."""
+    newest = state.get('triage') if isinstance(state, dict) else None
+    if not isinstance(newest, int) or isinstance(newest, bool):
+        return None
+    for n in range(newest - 1, max(0, newest - 1 - _TRIAGES_BACK), -1):
+        status, proposals = ctx.call('findings', 'proposals', repo, str(n), '--json')
+        if status == 200:
+            return proposals
+    return None
+
+
+def _with_runs(proposals):
+    """The proposals, each approved plan with `run`: the key its folder has in the list of runs."""
+    from forge_ui.reader import run_key
+    items = proposals.get('proposals') if isinstance(proposals, dict) else None
+    if not isinstance(items, list):
+        return proposals
+    return {**proposals, 'proposals': [
+        {**p, 'run': run_key(p['plan_dir'])} if isinstance(p, dict) and isinstance(p.get('plan_dir'), str) and p['plan_dir'] else p
+        for p in items]}
 
 
 def _triage_apply(ctx):

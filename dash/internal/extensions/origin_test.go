@@ -2,9 +2,13 @@ package extensions
 
 import (
 	"context"
+	"errors"
+	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +21,14 @@ func TestARepositoryIsNamedPlainly(t *testing.T) {
 		"acme/board@feat/x":                {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "feat/x"},
 		"https://git.example.com/a/b":      {Repo: "https://git.example.com/a/b", URL: "https://git.example.com/a/b"},
 		"https://git.example.com/a/b@main": {Repo: "https://git.example.com/a/b", URL: "https://git.example.com/a/b", Ref: "main"},
+		// GitHub's own spellings: a repository's page, what its clone key copies, a link to a folder in it.
+		"https://github.com/acme/board":                                          {Repo: "acme/board", URL: "https://github.com/acme/board.git"},
+		"https://github.com/acme/board.git@v1":                                   {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "v1"},
+		"github.com/acme/board/":                                                 {Repo: "acme/board", URL: "https://github.com/acme/board.git"},
+		"git@github.com:acme/board.git":                                          {Repo: "acme/board", URL: "https://github.com/acme/board.git"},
+		"https://github.com/acme/board/tree/dev":                                 {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "dev"},
+		"https://github.com/acme/board/tree/main/ext/tides/":                     {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "main", Path: "ext/tides"},
+		"https://github.com/acme/board/blob/main/ext/tides/forge-extension.json": {Repo: "acme/board", URL: "https://github.com/acme/board.git", Ref: "main", Path: "ext/tides"},
 	} {
 		got, err := ParseRepo(spec)
 		if err != nil || got != want {
@@ -24,8 +36,9 @@ func TestARepositoryIsNamedPlainly(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{
-		"-acme/board", "acme/board@--upload-pack=touch", "acme/board@a..b", "acme/board@", "ssh://host/a/b", "git@github.com:a/b",
+		"-acme/board", "acme/board@--upload-pack=touch", "acme/board@a..b", "acme/board@", "ssh://host/a/b", "git@host:a/b",
 		"file:///tmp/repo", "/tmp/repo", "http://host/a/b", "https://user@host/a/b", "https://host/a/../b", "https://host",
+		"https://github.com/acme/board/tree/main/../x", "https://github.com/acme/board/tree/--x", "https://github.com/acme/board/tree/main/.git", "https://github.com/acme",
 	} {
 		if _, err := ParseRepo(bad); err == nil {
 			t.Errorf("%q was taken", bad)
@@ -76,6 +89,96 @@ func (r *repoLab) commit(sub, manifest string) string {
 	return r.git("rev-parse", "HEAD")
 }
 
+// A host that takes the connection and never says a word: git's own helper holds it, and waits as long.
+func TestAHostThatNeverAnswersIsGivenUp(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	let := make(chan struct{}, 8) // a connection that git let go
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				_, _ = io.Copy(io.Discard, conn)
+				conn.Close()
+				let <- struct{}{}
+			}()
+		}
+	}()
+	o, err := ParseRepo("https://" + listener.Addr().String() + "/a/b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("NO_PROXY", "127.0.0.1")
+	t.Setenv("no_proxy", "127.0.0.1")
+	scratch := t.TempDir()
+	for what, ask := range map[string]func(ctx context.Context) error{
+		"fetch":  func(ctx context.Context) error { _, err := FetchRepo(ctx, &o, scratch); return err },
+		"latest": func(ctx context.Context) error { _, err := Latest(ctx, o); return err },
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		answered := make(chan error, 1)
+		go func() { answered <- ask(ctx) }()
+		select {
+		case err := <-answered:
+			if err == nil || !strings.Contains(err.Error(), "did not end in time") {
+				t.Errorf("%s: %v", what, err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s still waits for the host", what)
+		}
+		cancel()
+		select {
+		case <-let:
+		case <-time.After(10 * time.Second):
+			t.Errorf("%s left a program that holds the connection", what)
+		}
+	}
+	if left, _ := os.ReadDir(scratch); len(left) != 0 {
+		t.Errorf("left behind: %v", left)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := Latest(ctx, o); err == nil || !strings.Contains(err.Error(), "was stopped") {
+		t.Errorf("a call that was given up: %v", err)
+	}
+}
+
+// What an install that a crash cut short left in the folder goes at the next start, and an extension that was being
+// replaced is not lost.
+func TestWhatAnInstallThatWasCutShortLeftIsCleared(t *testing.T) {
+	l := newLab(t, nil)
+	folder := l.m.Folder()
+	now := l.m.opts.Now()
+	at := func(name string) string { return filepath.Join(folder, name) }
+	for _, name := range []string{".fetching-123", ".adding-shared-0123456789ab", ".removing-shared-0123456789ab", ".removing-lost-0123456789ab", ".fetching-456", ".mine", ".adding-notes"} {
+		writeExtension(t, at(name), fromRepo, "index.html")
+		made := now.Add(-2 * time.Hour)
+		if name == ".fetching-456" {
+			made = now.Add(-time.Minute)
+		}
+		if err := os.Chtimes(at(name), made, made); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeExtension(t, at("shared"), fromRepo, "index.html")
+	l.m.Tidy()
+	var left []string
+	entries, _ := os.ReadDir(folder)
+	for _, entry := range entries {
+		left = append(left, entry.Name())
+	}
+	// The one that a command may be fetching right now stays, and what is not the app's.
+	if want := ".adding-notes .fetching-456 .mine lost shared"; strings.Join(left, " ") != want {
+		t.Errorf("left %v, not %s", left, want)
+	}
+}
+
 const fromRepo = `{"forge_dash_extension": 1, "id": "shared", "name": "Shared", "panels": [{"id": "main", "title": "Main", "page": "index.html"}]}`
 
 func TestAnExtensionComesFromARepositoryPinnedToACommit(t *testing.T) {
@@ -120,6 +223,74 @@ func TestAnExtensionComesFromARepositoryPinnedToACommit(t *testing.T) {
 	pinned.Ref = first
 	if latest, err := Latest(context.Background(), pinned); err != nil || latest != first {
 		t.Errorf("pinned: %s %v", latest, err)
+	}
+}
+
+func TestAnExtensionInAFolderOfARepositoryIsFound(t *testing.T) {
+	r := newRepo(t)
+	githubURL = func(string) string { return r.dir }
+	t.Cleanup(func() { githubURL = func(repo string) string { return "https://github.com/" + repo + ".git" } })
+	r.commit("ext/tides", fromRepo)
+	l := newLab(t, nil)
+	ctx := context.Background()
+	// It has one, so that is the one meant; its folder is kept, and an update follows it when it moves.
+	e, _, err := l.m.InstallFrom(ctx, " https://github.com/acme/tides ", "", false)
+	if err != nil || e.ID != "shared" || e.State != StateConsent || e.Origin.Path != "ext/tides" || e.Origin.Repo != "acme/tides" {
+		t.Fatalf("the one in a folder: %+v %v", e, err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, "acme/tides", "", false); !errors.Is(err, ErrInstalled) {
+		t.Errorf("twice: %v", err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, "acme/tides", "", true); err != nil {
+		t.Errorf("in its place: %v", err)
+	}
+	r.git("mv", "ext", "extensions")
+	r.commit("extensions/other", strings.Replace(fromRepo, `"shared"`, `"other"`, 1))
+	if u, _, err := Update(ctx, e.Dir, "", false, time.Now()); err != nil || !u.Updated || l.one(e.Key, "").Origin.Path != "extensions/tides" {
+		t.Errorf("after its folder moved: %+v %v", u, err)
+	}
+	// Of two, neither is taken by itself: both are named.
+	var elsewhere *ElsewhereError
+	_, _, err = l.m.InstallFrom(ctx, "acme/tides", "", true)
+	if want := []Found{{Path: "extensions/other", ID: "other", Name: "Shared"}, {Path: "extensions/tides", ID: "shared", Name: "Shared"}}; !errors.As(err, &elsewhere) || !reflect.DeepEqual(elsewhere.Found, want) {
+		t.Errorf("of two: %v", err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, "acme/tides", "extensions/none", false); !errors.As(err, &elsewhere) || err.Error() != "acme/tides has no extension in extensions/none; it has 2: extensions/other, extensions/tides" {
+		t.Errorf("a folder that is not there: %v", err)
+	}
+	if e, _, err := l.m.InstallFrom(ctx, "acme/tides/tree/main/extensions/other", "", false); err == nil {
+		t.Errorf("a link without its host was taken: %+v", e)
+	}
+	if e, _, err := l.m.InstallFrom(ctx, "github.com/acme/tides/tree/main/extensions/other", "", false); err != nil || e.ID != "other" || e.Origin.Ref != "main" {
+		t.Errorf("a link to the folder: %+v %v", e.Origin, err)
+	}
+	// A folder of this computer, by its whole path; and what is neither.
+	writeExtension(t, filepath.Join(r.dir, "local"), strings.Replace(fromRepo, `"shared"`, `"local"`, 1), "index.html")
+	if e, _, err := l.m.InstallFrom(ctx, filepath.Join(r.dir, "local"), "", false); err != nil || e.ID != "local" || e.Origin != nil {
+		t.Errorf("a folder: %+v %v", e, err)
+	}
+	if _, _, err := l.m.InstallFrom(ctx, filepath.Join(r.dir, "gone"), "", false); err == nil || !strings.Contains(err.Error(), "there is no folder") {
+		t.Errorf("a folder that is not there: %v", err)
+	}
+	for _, neither := range []string{"tides", "./local", "", "ssh://host/a/b"} {
+		if _, _, err := l.m.InstallFrom(ctx, neither, "", false); !errors.Is(err, ErrNoPlace) {
+			t.Errorf("%q: %v", neither, err)
+		}
+	}
+	// What git says of a repository or a ref that is not there is said of them.
+	for ref, want := range map[string]string{"none": "acme/tides has no branch, tag or commit named none", "44d331d": "a commit is given in full"} {
+		if _, _, err := l.m.InstallFrom(ctx, "acme/tides@"+ref, "", false); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", ref, err)
+		}
+	}
+	for said, want := range map[string]string{
+		"fatal: could not read Username for 'https://github.com': terminal prompts disabled": "there is no public repository acme/tides",
+		"remote: Repository not found.\nfatal: repository 'https://github.com/x/' not found": "there is no public repository acme/tides",
+		"fatal: unable to access 'https://x/': Could not resolve host: github.com":           "acme/tides could not be reached",
+	} {
+		if err := notFetched(Origin{Repo: "acme/tides"}, errors.New(said)); !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", said, err)
+		}
 	}
 }
 

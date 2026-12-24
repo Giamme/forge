@@ -117,7 +117,7 @@ describe('Run cloud', () => {
     const card = screen.getByRole('complementary', { name: 'Picked run' })
     expect(within(card).getByRole('heading', { name: 'Export invoices as CSV' })).toBeInTheDocument()
     expect(within(card).getByText('2 of 2 done')).toBeInTheDocument()
-    expect(props().inset).toMatchObject({ r: 324 })
+    expect(props().inset).toMatchObject([{ r: 324, b: 0 }])
     await userEvent.click(within(card).getByRole('button', { name: 'Go to it' }))
     expect(cloud.focusRun).toHaveBeenCalledWith('k2')
     // Put back the run the user moved, with an undo.
@@ -134,7 +134,18 @@ describe('Run cloud', () => {
     expect(screen.queryByRole('complementary', { name: 'Picked run' })).toBeNull()
   })
 
-  it('keeps the runs the user moved in the settings, and puts them back from the Positions menu', async () => {
+  it('leaves the card to the Selected run panel when the page has it beside the cloud', async () => {
+    const h = await panel()
+    await screen.findByText('2 of 3 runs')
+    const shows = vi.spyOn(h.store, 'shows').mockImplementation((id) => id === 'selected-run')
+    act(() => props().onSelect('k2'))
+    expect(props().sel).toBe('k2')
+    expect(screen.queryByRole('complementary', { name: 'Picked run' })).toBeNull()
+    expect(props().inset).toBeNull()
+    shows.mockRestore()
+  })
+
+  it('keeps the runs the user moved in the settings, and puts them back from the View menu', async () => {
     const h = await panel({ 'cloud.positions': { layouts: { helix: { k1: [1, 2, 3, 100] } } } })
     await screen.findByText('2 of 3 runs')
     expect(props().positions).toEqual({ layouts: { helix: { k1: [1, 2, 3, 100] } } })
@@ -144,7 +155,10 @@ describe('Run cloud', () => {
     localStorage.setItem('forge-ui-cloud-layout-v1', JSON.stringify({ layouts: { helix: { k1: [1, 2, 3, 100], k2: [4, 5, 6, 200] } } }))
     act(() => props().onMoved())
     expect(h.saved.get('cloud.positions')).toEqual({ layouts: { helix: { k2: [4, 5, 6, 200], k1: [1, 2, 3, 100] } } })
-    await userEvent.click(screen.getByRole('button', { name: 'Positions · 2 moved' }))
+    await userEvent.click(screen.getByRole('button', { name: 'View: 2 moved' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^Show every run again/ }))
+    expect(cloud.resetView).toHaveBeenCalledOnce()
+    await userEvent.click(screen.getByRole('button', { name: 'View: 2 moved' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Put the moved runs back' }))
     expect(cloud.resetPositions).toHaveBeenCalledWith('layout')
     expect(screen.getByRole('status')).toHaveTextContent('The runs you moved went back to their places in Helix.')

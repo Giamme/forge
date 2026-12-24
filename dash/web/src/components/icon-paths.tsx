@@ -8,6 +8,10 @@ export const PATHS = {
   'dock-l': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9 4.5v15" /></>,
   'dock-b': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 14h17" /></>,
   'dock-r': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M15 4.5v15" /></>,
+  // The same three with their part filled: the region is on the page.
+  'dock-l-on': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M9 4.5v15H5.5a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2z" fill="currentColor" /></>,
+  'dock-b-on': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M3.5 14h17v3.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" fill="currentColor" /></>,
+  'dock-r-on': <><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><path d="M15 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H15z" fill="currentColor" /></>,
   grip: (
     <>
       {[6, 12, 18].map((y) => (
@@ -74,6 +78,7 @@ export const PATHS = {
   'chev-l': <path d="M15 6l-6 6 6 6" />,
   'chev-u': <path d="M6 15l6-6 6 6" />,
   undo: <><path d="M9 7L5 11l4 4" /><path d="M5 11h9a5 5 0 0 1 0 10h-2" /></>,
+  redo: <><path d="M15 7l4 4-4 4" /><path d="M19 11h-9a5 5 0 0 0 0 10h2" /></>,
   lock: <><rect x="5.5" y="11" width="13" height="9" rx="1.5" /><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3" /></>,
   pin: <><path d="M9 4h6l-1 6 3 3H7l3-3z" /><path d="M12 13v7" /></>,
   save: <><path d="M5 4h11l3 3v13H5z" /><path d="M8 4v5h7V4M8 20v-6h8v6" /></>,
@@ -86,6 +91,11 @@ export const PATHS = {
   link: <><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></>,
 } as const
 
-export type IconName = keyof typeof PATHS
+// OwnIcon is one of the app's drawings.
+export type OwnIcon = keyof typeof PATHS
 
-export const ICON_NAMES = Object.keys(PATHS) as IconName[]
+// An extension's icon is one of the app's, else one of the kit's (kit:<name>) or a drawing of its own
+// (url:/ext/<id>/<key>/<file>.svg): lib/extension-icons.ts tells which.
+export type IconName = OwnIcon | `kit:${string}` | `url:/ext/${string}`
+
+export const ICON_NAMES = Object.keys(PATHS) as OwnIcon[]

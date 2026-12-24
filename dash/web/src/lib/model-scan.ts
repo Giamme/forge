@@ -3,7 +3,8 @@
 // own model lists (POST /app/models/scan, `forge models --scan`; {refresh: true} has opencode update its
 // list from models.dev too). The newest answer is shared, so a scan in one panel shows in the others.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { api } from './api'
+import { api, RequestError } from './api'
+import { useLookAgain } from './fresh'
 import { compareRows, type CatalogRow, type ModelScan } from './profile-draft'
 import { ago } from './time'
 
@@ -58,6 +59,9 @@ export function sourceOf(row: CatalogRow): string {
   return parts.join(' · ')
 }
 
+// countedAs is the name forge counts a model's work by: its alias, or its id when forge has none for it.
+export const countedAs = (row: CatalogRow): string => row.alias ?? row.model
+
 // noteOf is why a row is dimmed, or null.
 export function noteOf(row: CatalogRow): string | null {
   if (!row.here) return `${row.harness} is not on this machine`
@@ -76,11 +80,31 @@ export function scannedAgo(when: string | null | undefined, now = Date.now()): s
 // ---- the newest answer, shared
 
 let shared: ModelScan | null = null
+let asked = -Infinity // when it was last asked for, epoch ms
+let asking: Promise<void> | undefined // until the answer that is on its way is there
 const listeners = new Set<() => void>()
 
 function publish(scan: ModelScan) {
   shared = scan
   for (const listener of listeners) listener()
+}
+
+// ask has the shared answer be one that was asked for at since (epoch ms) or later. One question is on its way at a time,
+// whatever panels come and go: forge takes seconds on a slow computer, and each would hold one of the browser's few
+// connections as long.
+function ask(since: number): Promise<void> {
+  if (asking) return asked >= since ? asking : asking.catch(() => {}).then(() => ask(since))
+  asked = Date.now()
+  const mine: Promise<void> = api
+    .get<ModelScan>('/app/models')
+    .then((scan) => {
+      if (asking === mine) publish(scan)
+    })
+    .finally(() => {
+      if (asking === mine) asking = undefined
+    })
+  asking = mine
+  return mine
 }
 
 function subscribe(listener: () => void) {
@@ -96,6 +120,20 @@ export function useSharedScan(fallback: ModelScan | null | undefined): ModelScan
 
 export type ScanWay = 'scan' | 'refresh'
 
+// One scan runs at a time, whichever window asked. A window that asks while one runs waits for that one: it
+// looks every THEIRS_EVERY ms whether the answer is there, for THEIRS_FOR ms at most.
+const THEIRS_EVERY = 1500
+const THEIRS_FOR = 90_000
+
+async function theirScan(before: string | null | undefined): Promise<ModelScan> {
+  for (const end = Date.now() + THEIRS_FOR; Date.now() < end; ) {
+    await new Promise((resolve) => setTimeout(resolve, THEIRS_EVERY))
+    const now = await api.get<ModelScan>('/app/models')
+    if (now.scanned_at && now.scanned_at !== before) return now
+  }
+  throw new Error('another scan is running, and it takes long: try again later')
+}
+
 export interface ModelsState {
   scan?: ModelScan | null
   error?: string // GET /app/models failed
@@ -105,41 +143,46 @@ export interface ModelsState {
   again: () => void
 }
 
-// useModels reads forge models (once, and again on again()), and scans on scanNow().
+// useModels reads forge models (when what uses it opens, when the person comes back to it, and on again()), and scans on
+// scanNow().
 export function useModels({ read = true }: { read?: boolean } = {}): ModelsState {
   const scan = useSyncExternalStore(subscribe, () => shared)
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState<ScanWay | null>(null)
   const [failed, setFailed] = useState<string>()
-  const [round, setRound] = useState(0)
+  const [since, setSince] = useState(-Infinity) // what is on its way will do as it opens
   useEffect(() => {
     if (!read) return
     let current = true
-    api.get<ModelScan>('/app/models').then(
-      (value) => {
-        if (current) {
-          setError(undefined)
-          publish(value)
-        }
-      },
+    ask(since).then(
+      () => current && setError(undefined),
       (e: unknown) => current && setError(e instanceof Error ? e.message : String(e)),
     )
     return () => {
       current = false
     }
-  }, [read, round])
+  }, [read, since])
+  useLookAgain((since) => {
+    if (read && asked < since) setSince(since)
+  })
   const scanNow = useCallback(async (way: ScanWay = 'scan') => {
     setBusy(way)
     setFailed(undefined)
+    const before = shared?.scanned_at
     try {
-      publish(await api.post<ModelScan>('/app/models/scan', way === 'refresh' ? { refresh: true } : {}))
+      publish(
+        await api.post<ModelScan>('/app/models/scan', way === 'refresh' ? { refresh: true } : {}).catch((e: unknown) => {
+          if (e instanceof RequestError && e.code === 'busy') return theirScan(before)
+          throw e
+        }),
+      )
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(null)
     }
   }, [])
-  const again = useCallback(() => setRound((n) => n + 1), [])
+  const again = useCallback(() => setSince(Date.now()), [])
   return { scan, error, busy, failed, scanNow, again }
 }
 
@@ -154,5 +197,7 @@ export function claimAutoScan(): boolean {
 // forgetSharedScan forgets the shared answer and the scan made by itself, between tests.
 export function forgetSharedScan() {
   shared = null
+  asking = undefined
+  asked = -Infinity
   autoScanned = false
 }

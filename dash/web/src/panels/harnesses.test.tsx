@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeWebSocket } from '@/test/fakes'
 import { missing, report, harnessUse } from '@/test/harnesses'
 import { renderPanel, type PanelHarness } from '@/test/panel'
+import { runSummary } from '@/test/runs'
 import type { PanelDef } from '@/workbench/panels'
 import HarnessesPanel from './harnesses'
 
@@ -44,12 +45,12 @@ describe('Harnesses', () => {
     expect(within(row('claude')).queryByRole('button', { name: /^(Update|Install|Link forge|Why) claude$/ })).toBeNull()
     expect(within(row('openclaude')).getByRole('img', { name: 'forge not linked' })).toBeInTheDocument()
     expect(within(row('openclaude')).getByRole('button', { name: 'Link forge openclaude' })).toBeInTheDocument()
-    expect(within(row('antigravity')).getByText('not installed')).toBeInTheDocument()
-    expect(within(row('antigravity')).getByRole('img', { name: 'not installed' })).toBeInTheDocument()
+    expect(within(row('antigravity')).getByText('Not installed')).toBeInTheDocument()
+    expect(within(row('antigravity')).queryByRole('img')).toBeNull() // its lamp would say those words again
     expect(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' })).toBeInTheDocument()
     expect(within(row('grok')).getByText('1')).toBeInTheDocument() // one model in forge's registry
-    expect(screen.getByText('checked 9 min ago')).toBeInTheDocument()
-    expect(screen.getByText('looked in PATH and 2 known folders')).toBeInTheDocument()
+    expect(screen.getByText('Checked for new versions 9 min ago')).toBeInTheDocument()
+    expect(screen.getByText('Looked in PATH and 2 known folders')).toBeInTheDocument()
   })
 
   it('asks before an update, with what uses the harness, and waits for it', async () => {
@@ -79,6 +80,23 @@ describe('Harnesses', () => {
     expect(open).toHaveBeenCalledWith('harness')
   })
 
+  it('asks for the install of a missing harness from its row, also of the one picked already', async () => {
+    const m = await render({ 'harness.picked': 'antigravity' })
+    m.event('harnesses', report())
+    fireEvent.click(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' }))
+    expect(await screen.findByRole('alertdialog', { name: "Install antigravity with Antigravity's installer?" })).toBeInTheDocument()
+    await waitFor(() => expect(posted(m, '/app/commands')).toEqual([{ kind: 'harness.install', harness: 'antigravity', channel: 'installer' }]))
+  })
+
+  it('only shows a missing harness that one installs by hand', async () => {
+    const m = await render()
+    const byHand = { channel: 'installer', name: "Antigravity's installer", manual: { note: 'It asks questions, so run it in a terminal.' } }
+    m.event('harnesses', report({ install: { antigravity: [byHand] } }))
+    fireEvent.click(within(row('antigravity')).getByRole('button', { name: 'Install antigravity' }))
+    expect(m.saved.get('harness.picked')).toBe('antigravity')
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
   it('picks a harness for This harness, from its row', async () => {
     const m = await render()
     m.event('harnesses', report())
@@ -87,6 +105,23 @@ describe('Harnesses', () => {
     fireEvent.click(within(row('claude')).getByRole('button', { name: 'claude' }))
     expect(m.saved.get('harness.picked')).toBe('claude')
     expect(row('claude')).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('opens a harness that needs nothing: in a folder and with a model of your choice, on the Terminals page', async () => {
+    const SESSION = { id: 't9', title: 'claude', command: ['claude'], dir: '/home/u/code/api', harness: 'claude', running: true }
+    const m = await render({}, { 'POST /app/harnesses/claude/sessions': SESSION })
+    m.event('harnesses', report())
+    const start = vi.spyOn(m.store, 'openInTerminals').mockReturnValue()
+    fireEvent.click(within(row('claude')).getByRole('button', { name: 'Open claude' }))
+    expect(m.saved.get('harness.picked')).toBe('claude')
+    const form = await screen.findByRole('form', { name: 'Open claude' })
+    m.send('runs', { runs: [runSummary({ repo_root: '/home/u/code/api' })] })
+    expect(within(form).queryByRole('combobox', { name: 'Open' })).toBeNull() // the harness is given
+    fireEvent.change(within(form).getByRole('combobox', { name: 'In' }), { target: { value: '/home/u/code/api' } })
+    fireEvent.change(within(form).getByRole('combobox', { name: 'Model' }), { target: { value: 'sol' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Open' }))
+    await waitFor(() => expect(start).toHaveBeenCalledWith(SESSION))
+    expect(posted(m, '/app/harnesses/claude/sessions')).toEqual([{ dir: '/home/u/code/api', model: 'sol' }])
   })
 
   it('does not offer a version the user skipped', async () => {
@@ -106,7 +141,22 @@ describe('Harnesses', () => {
     m.event('harnesses', report({ scanning: true, checking: true }))
     expect(screen.getByRole('button', { name: 'Scanning…' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled()
-    expect(screen.getByText('checking…')).toBeInTheDocument()
+    expect(screen.getByText('Checking for new versions')).toBeInTheDocument()
+  })
+
+  it('looks at the machine again when one comes back to it after a while: a harness may have been installed in a terminal', async () => {
+    const m = await render()
+    m.event('harnesses', report())
+    m.comeBack()
+    fireEvent(window, new Event('focus'))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(0) // it did just now
+    m.event('harnesses', report({ at: Date.now() - 61_000 }))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(0) // nobody came back yet
+    fireEvent(window, new Event('focus'))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(1)
+    m.event('harnesses', report({ at: Date.now() - 61_000, scanning: true }))
+    fireEvent(window, new Event('focus'))
+    expect(posted(m, '/app/harnesses/scan')).toHaveLength(1) // it looks now
   })
 
   it('points to the Marketplace when no harness is installed', async () => {
@@ -118,13 +168,13 @@ describe('Harnesses', () => {
     expect(open).toHaveBeenCalledWith('marketplace')
   })
 
-  it('offers no change in read-only mode', async () => {
+  it('keeps its keys in read-only mode, where the dialog shows the command to copy', async () => {
     const m = await render()
+    m.event('status', { read_only: true, data_server: { state: 'up' } })
     m.event('harnesses', report({ read_only: true }))
-    expect(within(row('codex')).getByRole('button', { name: 'Update codex' })).toBeInTheDocument() // shows This harness, where the lines are
-    expect(within(row('openclaude')).queryByRole('button', { name: 'Link forge openclaude' })).toBeNull()
-    fireEvent.click(within(row('codex')).getByRole('button', { name: 'Update codex' }))
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(m.saved.get('harness.picked')).toBe('codex')
+    expect(within(row('claude')).getByRole('button', { name: 'Open claude' })).toBeDisabled() // no terminal opens
+    expect(within(row('codex')).getByRole('button', { name: 'Update codex' })).toBeEnabled()
+    fireEvent.click(within(row('openclaude')).getByRole('button', { name: 'Link forge openclaude' }))
+    expect(within(await screen.findByRole('alertdialog')).getByText('Read-only: copy the command')).toBeInTheDocument()
   })
 })

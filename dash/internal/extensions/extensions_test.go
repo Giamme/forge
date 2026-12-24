@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -129,14 +130,23 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		fix   string
 	}{
 		{"misspelt field", func(m map[string]any) { m["permisions"] = m["permissions"] }, "/permisions", "not a field of the manifest", `did you mean "permissions"`},
+		{"a kind of file that is only read", func(m map[string]any) {
+			m["permissions"].(map[string]any)["files"] = map[string]any{"read": []any{"bin", "mtl"}, "write": []any{"glb", "bin"}}
+		}, "/permissions/files/write/1", "it must be one of", ""},
 		{"unknown nested field", func(m map[string]any) { panel(m, 0)["onclick"] = "x" }, "/panels/0/onclick", "not a field", "remove it"},
 		{"bad id", func(m map[string]any) { m["id"] = "GitHub" }, "/id", "does not match", "lower-case"},
+		{"the app's own address", func(m map[string]any) { m["id"] = "manage" }, "/id", "the app's own page of extensions", "another id"},
 		{"missing name", func(m map[string]any) { delete(m, "name") }, "/name", "missing", `add "name"`},
+		{"a name that turns what follows it", func(m map[string]any) { m["name"] = "GitHub\u202e" }, "/name", "it has the letter U+202E", "take it out"},
+		{"a title that steers a terminal", func(m map[string]any) { action(m, "comment")["title"] = "Comment\x1b[2K" }, "/actions/comment/title", "it has the letter U+001B", "take it out"},
 		{"page not there", func(m map[string]any) { panel(m, 0)["page"] = "gone.html" }, "/panels/0/page", `"gone.html" is not in the folder`, ""},
 		{"page leaves the folder", func(m map[string]any) { panel(m, 0)["page"] = "../x.html" }, "/panels/0/page", "is not a path inside the folder", ""},
 		{"same panel id", func(m map[string]any) { panel(m, 1)["id"] = "prs" }, "/panels/1/id", "another panel", ""},
 		{"command opens nothing known", func(m map[string]any) { command(m, 0)["open"] = "nope" }, "/commands/0/open", `no panel "nope"`, ""},
 		{"command does nothing", func(m map[string]any) { delete(command(m, 0), "open") }, "/commands/0", "neither opens", ""},
+		{"command context for no panel", func(m map[string]any) { command(m, 1)["context"] = map[string]any{"new": true} }, "/commands/1/context", "for the panel that opens", ""},
+		{"command context too deep", func(m map[string]any) { command(m, 0)["context"] = map[string]any{"new": []any{1}} }, "/commands/0/context/new", "", ""},
+		{"command needs nothing known", func(m map[string]any) { command(m, 0)["needs"] = "sun" }, "/commands/0/needs", "", ""},
 		{"command field unknown", func(m map[string]any) { command(m, 1)["fields"] = map[string]any{"nope": "1"} }, "/commands/1/fields/nope", `has no field "nope"`, ""},
 		{"program not listed", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"git", "log"} }, "/actions/pr-view/run/0", "not listed in permissions.programs", `add "git"`},
 		{"program is a path", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"/usr/bin/gh"} }, "/actions/pr-view/run/0", "is a path", ""},
@@ -227,8 +237,41 @@ func TestTheCheckReadsBrokenFiles(t *testing.T) {
 	dir := t.TempDir()
 	writeExtension(t, dir, "{\n  \"forge_dash_extension\": 1,\n  \"id\": \"x\"\n  \"name\": \"y\"\n}")
 	_, problems := CheckDir(dir)
-	if len(problems) != 1 || problems[0].Line != 4 || !strings.Contains(problems[0].Problem, "not JSON") {
+	if len(problems) != 1 || problems[0].Line != 3 || !strings.Contains(problems[0].Problem, "a comma is missing") {
 		t.Fatalf("got %v", problems)
+	}
+	// The mistakes a hand makes most are said in words, each with what to do.
+	const plain = `{"forge_dash_extension": 1, "id": "xy", "name": "y"}`
+	for text, want := range map[string]string{
+		"":                               "forge-extension.json: it is empty",
+		"{\n  \"id\": \"xy\",\n}\n":      "forge-extension.json:2: it is not JSON: a comma stands before the closing } (take that comma out)",
+		"// mine\n" + plain:              "forge-extension.json:1: it is not JSON: it has a comment, and JSON takes none (take the comment out)",
+		"{\n  'id': 1\n}":                `forge-extension.json:2: it is not JSON: ' stands where a text begins (write every text and name between " and ")`,
+		"{\n  \"id\": 1\n  \"name\": 2}": "forge-extension.json:2: it is not JSON: a comma is missing (put a comma at the end of the line)",
+		"\xff\xfe{\x00}\x00":             "forge-extension.json: it is written in UTF-16 (save it as UTF-8)",
+	} {
+		writeExtension(t, dir, text)
+		if _, problems := CheckDir(dir); len(problems) != 1 || problems[0].String() != want {
+			t.Errorf("%q: %v, want %s", text, problems, want)
+		}
+	}
+	// What an editor puts in front of a UTF-8 file is not a mistake.
+	writeExtension(t, dir, "\xef\xbb\xbf"+plain)
+	if m, problems := CheckDir(dir); m == nil || len(problems) != 0 {
+		t.Errorf("with a byte order mark: %v", problems)
+	}
+	// A name that stands twice would count once, and not where one reads it.
+	writeExtension(t, dir, `{"forge_dash_extension": 1, "id": "xy", "name": "y", "permissions": {"runs": "read"}, "panels": [
+		{"id": "a", "title": "A", "page": "index.html"}, {"id": "b", "title": "B", "id": "c", "page": "index.html"}], "permissions": {}}`, "index.html")
+	_, problems = CheckDir(dir)
+	var fields []string
+	for _, p := range problems {
+		if strings.Contains(p.Problem, "more than once") {
+			fields = append(fields, p.Field)
+		}
+	}
+	if strings.Join(fields, " ") != "/panels/1/id /permissions" {
+		t.Errorf("what stands twice: %v", problems)
 	}
 	writeExtension(t, dir, `{"forge_dash_extension": 2, "id": "xy", "name": "y"}`)
 	if _, problems := CheckDir(dir); len(problems) != 1 || !strings.Contains(problems[0].Problem, "takes version 1") {
@@ -283,6 +326,7 @@ func newLab(t *testing.T, builtIn fstest.MapFS) *lab {
 	if note != "" {
 		t.Fatal(note)
 	}
+	t.Cleanup(m.Close)
 	l.m = m
 	return l
 }
@@ -414,6 +458,34 @@ func TestAProjectsConsentIsForThatClone(t *testing.T) {
 	}
 }
 
+// A host of its own keeps an extension's pages apart from those of every other, one with the same id in another project
+// too, whatever a valid id is.
+func TestEachExtensionHasAHostOfItsOwn(t *testing.T) {
+	l := newLab(t, nil)
+	const id = "xn--an-id-as-long-as-one-may-be0"
+	label := regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$`)
+	hosts := map[string]bool{}
+	for _, root := range []string{l.project, t.TempDir()} {
+		dir := filepath.Join(root, ProjectFolder, id)
+		writeExtension(t, dir, `{"forge_dash_extension": 1, "id": "`+id+`", "name": "Long"}`)
+		e := l.one("project:"+dir, root)
+		if e.Host != "" || len(e.Problems) != 0 {
+			t.Fatalf("before it is on: %q %v", e.Host, e.Problems)
+		}
+		e, err := l.m.Allow(e.Key, root, e.Digest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !label.MatchString(e.Host) || e.Host[2:4] == "--" {
+			t.Errorf("%q is no name of a host", e.Host)
+		}
+		hosts[e.Host] = true
+	}
+	if len(hosts) != 2 {
+		t.Errorf("two extensions share a host: %v", hosts)
+	}
+}
+
 func TestTheFirstOfAnIDWins(t *testing.T) {
 	l := newLab(t, nil)
 	writeExtension(t, filepath.Join(l.m.Folder(), "github"), good, goodFiles...)
@@ -426,12 +498,22 @@ func TestTheFirstOfAnIDWins(t *testing.T) {
 	if len(list.Extensions) != 2 || list.Extensions[0].Source != SourceDev || list.Extensions[0].State != StateConsent {
 		t.Fatalf("got %+v", list.Extensions)
 	}
-	if second := list.Extensions[1]; second.State != StateProblems || !strings.Contains(second.Problems[0].Problem, "loaded from "+dev) {
-		t.Fatalf("second: %s %v", second.State, second.Problems)
+	// The installed one stands back for the copy being written, which is no mistake of its own.
+	installed := list.Extensions[1]
+	if installed.State != StateReplaced || installed.ReplacedBy != list.Extensions[0].Key || len(installed.Problems) != 0 {
+		t.Fatalf("second: %s %v", installed.State, installed.Problems)
+	}
+	if _, err := l.m.Allow(installed.Key, "", installed.Digest); !errors.Is(err, ErrReplaced) {
+		t.Errorf("allowed while it stands back: %v", err)
 	}
 	l.m.DropDev(dev)
 	if list := l.m.List(""); len(list.Extensions) != 1 || list.Extensions[0].State != StateConsent {
 		t.Fatalf("after dropping: %+v", list.Extensions)
+	}
+	// Two that are both installed cannot both have it: the second says so.
+	writeExtension(t, filepath.Join(l.m.Folder(), "github-2"), good, goodFiles...)
+	if second := l.m.List("").Extensions[1]; second.State != StateProblems || !strings.Contains(second.Problems[0].Problem, `another extension has the id "github"`) {
+		t.Fatalf("two installed: %s %v", second.State, second.Problems)
 	}
 }
 

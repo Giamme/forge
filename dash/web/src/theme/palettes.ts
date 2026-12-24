@@ -7,8 +7,8 @@
 // The page shows a theme through a <style> of its own, read after tokens.css: its rules carry the theme's
 // values for <html data-palette>, so tokens.css's light-or-dark rules keep working under it. boot.js
 // applies the last one before the first paint from the copy kept in localStorage.
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
-import { usePref } from '@/lib/prefs'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
+import { usePref, usePrefsStore } from '@/lib/prefs'
 import themes from './themes.json'
 import tokens from './tokens.json'
 
@@ -70,9 +70,10 @@ const STYLE_WORDS: Record<string, string> = {
   'label-plate': 'Tabs and model names',
   'label-small': 'Small labels',
   'label-caps': 'Capital labels',
-  'mono-readout': 'Readout numbers',
+  'mono-readout': 'Clocks and values',
   'mono-value': 'Code values',
   'mono-meta': 'Details',
+  'mono-code': 'Paths, commands, ids',
 }
 
 const FACES = [
@@ -190,7 +191,7 @@ export const SHARED_BY_NAME = new Map(SHARED_TOKENS.map((t) => [t.name, t]))
 // token's bounds, shadows from lengths and colours, the rest from a short list. Nothing that could close
 // a rule. The same patterns go into theme-schema.json, which `forge dash theme check` applies.
 export const PATTERNS: Record<SharedKind | 'colour', string> = {
-  colour: '^(#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\\([0-9\\s.,%/+-]+\\))$',
+  colour: '^(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(rgb|hsl)a?\\(\\s*[0-9.]+%?((\\s*,\\s*|\\s+)[0-9.]+%?){2}(\\s*[,/]\\s*[0-9.]+%?)?\\s*\\))$',
   font: '^[\\w\\s"\',.-]{1,200}$',
   length: '^[0-9]{1,3}(\\.[0-9]{1,2})?px$',
   shadow: '^(none|[\\w\\s#.,()%/+-]{1,200})$',
@@ -203,8 +204,22 @@ export const PATTERNS: Record<SharedKind | 'colour', string> = {
 }
 const REGEX = Object.fromEntries(Object.entries(PATTERNS).map(([k, v]) => [k, new RegExp(v)])) as Record<SharedKind | 'colour', RegExp>
 
+// closed is whether every bracket and quote of a value has its other half: without it, it takes the rules after it
+// along. internal/themes has the same check.
+function closed(value: string): boolean {
+  let open = 0
+  let quote = ''
+  for (const c of value) {
+    if (quote) quote = c === quote ? '' : quote
+    else if (c === '"' || c === "'") quote = c
+    else if (c === '(') open++
+    else if (c === ')' && --open < 0) return false
+  }
+  return open === 0 && !quote
+}
+
 export function validValue(token: string, value: string): boolean {
-  if (/[;{}<>\\]/.test(value)) return false
+  if (/[;{}<>\\]/.test(value) || !closed(value)) return false
   const v = value.trim()
   if (COLOUR_TOKENS.includes(token)) return REGEX.colour.test(v)
   const shared = SHARED_BY_NAME.get(token)
@@ -244,8 +259,83 @@ export function isThemeDef(value: unknown): value is ThemeDef {
   )
 }
 
-export function isThemeList(value: unknown): value is ThemeDef[] {
-  return Array.isArray(value) && value.every(isThemeDef) && new Set(value.map((t) => t.id)).size === value.length
+// The user's themes as the settings hold them. One that another version of the app wrote, or that was changed by
+// hand, takes nothing with it: a value this app does not know is left out of the theme and stays in the settings,
+// and an entry that is no theme at all stays there as it is, until the person deletes it.
+export interface OwnThemes {
+  themes: ThemeDef[]
+  unread: unknown[]
+}
+
+const stored = new WeakMap<ThemeDef, Record<string, unknown>>() // what the settings hold of a theme read in part
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const takes = (part: 'dark' | 'light' | 'shared', token: string, value: unknown): value is string =>
+  typeof value === 'string' && (part === 'shared' ? SHARED_BY_NAME.has(token) : COLOUR_TOKENS.includes(token)) && validValue(token, value)
+
+// split parts a theme's values into the ones the app takes and the rest.
+function split(part: 'dark' | 'light' | 'shared', values: unknown): { good: Record<string, string>; rest: Record<string, unknown> } {
+  const entries = isObject(values) ? Object.entries(values) : []
+  return {
+    good: Object.fromEntries(entries.filter(([k, v]) => takes(part, k, v))) as Record<string, string>,
+    rest: Object.fromEntries(entries.filter(([k, v]) => !takes(part, k, v))),
+  }
+}
+
+function readTheme(entry: unknown, taken: string[]): ThemeDef | null {
+  if (isThemeDef(entry) && !taken.includes(entry.id)) return entry
+  if (!isObject(entry) || (!isObject(entry.dark) && !isObject(entry.light))) return null
+  const name = typeof entry.name === 'string' ? entry.name.trim().slice(0, 60) : ''
+  if (!name) return null
+  const id = typeof entry.id === 'string' && /^[\w-]{1,60}$/.test(entry.id) && !taken.includes(entry.id) ? entry.id : newId(name, taken)
+  const theme: ThemeDef = {
+    id,
+    name,
+    ...(typeof entry.about === 'string' ? { about: entry.about } : {}),
+    ...(typeof entry.base === 'string' ? { base: entry.base } : {}),
+    ...(typeof entry.source === 'string' && entry.source.length <= 200 ? { source: entry.source } : {}),
+    dark: split('dark', entry.dark).good,
+    light: split('light', entry.light).good,
+    ...(isObject(entry.shared) ? { shared: split('shared', entry.shared).good } : {}),
+  }
+  stored.set(theme, entry)
+  return theme
+}
+
+// readThemes is every theme of the user's that the app can show, and what it cannot read.
+export function readThemes(value: unknown): OwnThemes {
+  const own: OwnThemes = { themes: [], unread: [] }
+  if (value === undefined || value === null) return own
+  for (const entry of Array.isArray(value) ? (value as unknown[]) : [value]) {
+    const theme = readTheme(entry, own.themes.map((t) => t.id))
+    if (theme) own.themes.push(theme)
+    else own.unread.push(entry)
+  }
+  return own
+}
+
+// leftOut counts the values of a theme that this app does not take.
+export function leftOut(theme: ThemeDef): number {
+  const raw = stored.get(theme)
+  return raw ? (['dark', 'light', 'shared'] as const).reduce((n, part) => n + Object.keys(split(part, raw[part]).rest).length, 0) : 0
+}
+
+// toStore is what the settings are to hold for the user's themes: these, with the values this app did not take where
+// they were, and what it could not read.
+export function toStore(themes: ThemeDef[], before: OwnThemes): unknown[] {
+  const kept = themes.map((theme) => {
+    const raw = stored.get(theme) ?? stored.get(before.themes.find((t) => t.id === theme.id) ?? theme)
+    if (!raw) return theme
+    const part = (key: 'dark' | 'light' | 'shared') => ({ ...split(key, raw[key]).rest, ...theme[key] })
+    const more = raw.shared !== undefined || theme.shared ? { shared: part('shared') } : {}
+    return { ...raw, ...theme, dark: part('dark'), light: part('light'), ...more }
+  })
+  return [...kept, ...before.unread]
+}
+
+// nameOf is what an entry that is no theme calls itself.
+export function nameOf(entry: unknown): string {
+  return isObject(entry) && typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim().slice(0, 60) : 'without a name'
 }
 
 function isText(value: unknown): value is string {
@@ -303,12 +393,22 @@ function declarations(values: Record<string, string>): string {
     .join('\n')
 }
 
+// themeStyle is a whole theme as the variables of one element, so that a part of the page is drawn in a theme the
+// page is not in (the pictures of the themes in Settings).
+export function themeStyle(theme: ThemeDef, mode: Mode): Record<string, string> {
+  const shared = Object.fromEntries(SHARED_TOKENS.map((t) => [t.name, sharedValue(theme, t.name)]))
+  return Object.fromEntries(cssValues({ ...shared, ...colours(theme, mode) }).map(([name, value]) => [`--fd-${name}`, value]))
+}
+
 // cssFor is the stylesheet that shows a theme over tokens.css, or '' for Forge as it comes.
 export function cssFor(theme: ThemeDef): string {
   const full = resolved(theme)
   const id = full.id
   const dark = declarations(full.dark)
-  const light = declarations(full.light)
+  // The rule of the dark colours holds on a light page too, so a colour that is changed in the dark alone is said there
+  // as the app has it.
+  const own = Object.fromEntries(Object.keys(full.dark).map((name) => [name, DEFAULTS[name]?.light ?? '']))
+  const light = declarations({ ...own, ...full.light })
   const shared = declarations(full.shared ?? {})
   if (!dark && !light && !shared) return ''
   const at = `:root[data-palette="${id}"]`
@@ -348,6 +448,14 @@ export function applyPalette(theme: ThemeDef, root: HTMLElement = document.docum
   }
 }
 
+// newName is a name for a user's theme that no theme has yet: two themes of one name cannot be told apart.
+export function newName(name: string, taken: string[]): string {
+  const used = new Set(taken.map((t) => t.trim().toLowerCase()))
+  let own = name.trim().slice(0, 60)
+  for (let n = 2; used.has(own.toLowerCase()); n++) own = `${name.trim().slice(0, 56)} ${n}`
+  return own
+}
+
 // newId is an id for a user's theme that no theme has yet.
 export function newId(name: string, taken: string[]): string {
   const stem = `my-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'theme'}`
@@ -377,15 +485,37 @@ function subscribePreview(tell: () => void) {
 // App's (usePalettes({ apply: true })), with the editor's draft over the choice while there is one.
 export function usePalettes(options: { apply?: boolean } = {}) {
   const [id, setId] = usePref<string>(PALETTE_KEY, initialPalette(), isText)
-  const [custom, setCustom] = usePref<ThemeDef[]>(CUSTOM_KEY, [], isThemeList)
+  const [held] = usePref<unknown>(CUSTOM_KEY, NONE)
+  const { themes: custom, unread } = useMemo(() => readThemes(held), [held])
+  const store = usePrefsStore()
+  // The settings as they are when it is called count, not as they were drawn: an Undo comes later, and another window
+  // may have added a theme since.
+  const change = useCallback(
+    (to: (now: ThemeDef[]) => ThemeDef[]) => {
+      const now = readThemes(store.get(CUSTOM_KEY))
+      void store.set(CUSTOM_KEY, toStore(to(now.themes), now))
+    },
+    [store],
+  )
+  // forgetUnread deletes what cannot be read. What it answers with puts that back.
+  const forgetUnread = useCallback(() => {
+    const before = readThemes(store.get(CUSTOM_KEY))
+    void store.set(CUSTOM_KEY, toStore(before.themes, { ...before, unread: [] }))
+    return () => {
+      const now = readThemes(store.get(CUSTOM_KEY))
+      void store.set(CUSTOM_KEY, toStore(now.themes, { ...now, unread: [...now.unread, ...before.unread] }))
+    }
+  }, [store])
   const current = useMemo(() => themeById(id, custom), [id, custom])
   const draft = useSyncExternalStore(subscribePreview, () => preview, () => null)
   const shown = draft ?? current
   useEffect(() => {
     if (options.apply) applyPalette(shown)
   }, [options.apply, shown])
-  return { id: current.id, current, custom, all: [...BUILT_IN, ...custom], setId, setCustom }
+  return { id: current.id, current, custom, all: [...BUILT_IN, ...custom], unread, setId, change, forgetUnread }
 }
+
+const NONE: unknown[] = []
 
 function initialPalette(): string {
   try {

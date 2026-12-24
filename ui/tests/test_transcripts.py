@@ -66,6 +66,30 @@ class Formats(unittest.TestCase):
                 self.assertEqual(brief(result['events']), events)
                 self.assertEqual(result['tokens'], tokens)
 
+    def test_json_nested_too_deep_to_read_is_text(self):
+        # json.loads raises RecursionError for it, which is no ValueError: past 1,000 levels in Python 3.9, 65,000 in 3.15.
+        self.assertEqual(self.deep(400_000), ['text'])
+
+    def test_json_too_deep_to_be_indented_is_shown_all_the_same(self):
+        # Python 3.12 reads 10,000 levels of it, and raises RecursionError where it indents more than 1,000.
+        for levels in (900, 2_000, 8_000):
+            with self.subTest(levels):
+                self.assertEqual(len(self.deep(levels)), 1)
+
+    def deep(self, levels):
+        """The kinds of the events of a log that is one JSON object of so many levels. As a line of its own, a tool's
+        input and a tool's answer it leaves the rest of a session as it is."""
+        deep = '{"a":' + '[' * levels + ']' * levels + '}'
+        log = self.home / 'deep.jsonl'
+        ran = {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Bash', 'input': {'command': 'cat deep.json'}}]}}
+        said = {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': deep}]}}
+        used = '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t2","name":"Look","input":%s}]}}' % deep
+        log.write_text('\n'.join([json.dumps(ran), deep, json.dumps(said), used, '{"type":"result","result":"Done."}']) + '\n')
+        events = transcripts.transcript(log, 'claude', home=self.home, environ={})['events']
+        self.assertEqual((events[0]['command'], events[-1]['text']), ('cat deep.json', 'Done.'))
+        log.write_text(deep)
+        return [ev['kind'] for ev in transcripts.transcript(log, 'claude', home=self.home, environ={})['events']]
+
     def test_outputs_and_edits_are_kept_readable(self):
         events = self.read('grok.jsonl')['events']
         self.assertEqual(events[2]['output'], 'def status(task):\n    return read(task)\n')   # grok's FileContent
@@ -116,6 +140,14 @@ class Formats(unittest.TestCase):
         with open(log, 'a') as fh:
             fh.write(lines[5])                                       # it finished: the same event, done
         self.assertEqual(read()[2:], [('command', None, 0)])
+
+    def test_what_claude_says_of_itself_before_its_first_message_is_no_event(self):
+        log = self.home / 'claude.log'
+        ids = dict(uuid='74669ca7-0462-4874-8c7a-e39d6beae4b9', session_id=CLAUDE_SESSION)
+        early = [dict(type='active_goal', value=None, **ids), dict(type='autocompact_state', value=dict(enabled=True), **ids)]
+        log.write_text(''.join(json.dumps(line) + '\n' for line in early))
+        read = transcripts.transcript(log, None, running=True)
+        self.assertEqual((read['format'], read['events']), ('claude', []))
 
     def test_live_steering_shows_the_messages_sent_while_it_ran(self):
         # #252: --replay-user-messages repeats each user message where the CLI took it in; the first is the prompt.

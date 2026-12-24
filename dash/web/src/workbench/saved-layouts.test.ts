@@ -44,7 +44,7 @@ describe('migrate', () => {
       edgeGroups: { left: { group: { views: string[]; activeView?: string } } }
     }
     expect(Object.keys(json.panels).sort()).toEqual(['diff', 'run-map', 'tasks'])
-    expect(json.panels['run-map']).toEqual({ id: 'run-map', contentComponent: 'run-map', title: 'Run map' })
+    expect(json.panels['run-map']).toEqual({ id: 'run-map', contentComponent: 'run-map', title: 'Run map', renderer: 'onlyWhenVisible' })
     expect(json.grid.root.data[0].data).toEqual({ id: '1', views: ['tasks', 'run-map'], activeView: 'run-map' })
     expect(json.grid.root.data[1].data).toEqual({ id: '2', views: [] }) // emptied: the store drops it
     expect(json.floatingGroups[0].data.views).toEqual(['diff'])
@@ -58,6 +58,26 @@ describe('migrate', () => {
     const copy = JSON.stringify(before)
     migrate(before, 1)
     expect(JSON.stringify(before)).toBe(copy)
+  })
+
+  it('draws each panel and its tab the way the app does, whatever the arrangement says', () => {
+    const odd = arrangement()
+    for (const state of Object.values(odd.panels)) Object.assign(state, { renderer: { a: null }, tabComponent: 'constructor' })
+    for (const state of Object.values(migrate(odd, 1, {}, undefined, true)!.arrangement.panels)) {
+      expect(state.renderer).toBe('onlyWhenVisible')
+      expect(state).not.toHaveProperty('tabComponent')
+    }
+  })
+
+  it('opens a dock that dockview had folded to a strip: the app hides docks, and folds none', () => {
+    const folded = arrangement()
+    folded.edgeGroups = {
+      right: { size: 320, visible: true, collapsed: true, group: { id: '5', views: ['diff'] } },
+      bottom: { size: 200, visible: false, collapsed: true, group: { id: '6', views: [] } },
+    } as unknown as SerializedDockview['edgeGroups']
+    const docks = migrate(folded, 2, {}, () => true)!.arrangement.edgeGroups!
+    expect(docks.right).toEqual({ size: 320, visible: true, group: { id: '5', views: ['diff'] } })
+    expect(docks.bottom).toEqual({ size: 200, visible: false, group: { id: '6', views: [] } })
   })
 
   it('takes a current arrangement as it is, and refuses what is not one', () => {
@@ -163,5 +183,21 @@ describe('a terminal tile’s launch record (Z32)', () => {
     expect(text).not.toContain('curl')
     expect(text).toContain('terminal:t9')
     expect(own.panels['terminal:t9'].params).toHaveProperty('launch')
+  })
+})
+
+describe('the tab of a document', () => {
+  it('is about the project that is picked in a layout from elsewhere, and its folder is in no export', () => {
+    const own = arrangement() as unknown as { grid: { root: { data: { data: { views: string[] } }[] } }; panels: Record<string, unknown> }
+    const id = 'ext.draw.canvas:0123456789abcdef'
+    own.grid.root.data[0].data.views.push(id)
+    own.panels[id] = { id, contentComponent: 'extension', title: 'Tea house', params: { document: 'design/tea-house', project: '/home/ada/shop' } }
+    const text = exportText('Mine', own as unknown as SerializedDockview)
+    expect(text).not.toContain('/home/ada')
+    const from = JSON.parse(text)
+    from.arrangement.panels[id].params.project = '/home/ada/letters'
+    const read = readLayoutFile(JSON.stringify(from))
+    if (typeof read === 'string') throw new Error(read)
+    expect(read.arrangement.panels[id].params).toEqual({ document: 'design/tea-house' })
   })
 })

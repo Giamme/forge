@@ -1,6 +1,7 @@
 // The app's own endpoints (/app/...) and forge's data (/api/..., forge-ui's JSON API through the app).
 // The page is signed in by a cookie the launcher's link set, so requests carry nothing else; writes
 // are JSON, which the server requires.
+import { again, NO_ANSWER, unanswered } from './again'
 
 export class RequestError extends Error {
   readonly status: number
@@ -14,14 +15,20 @@ export class RequestError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // Every write is JSON, a DELETE with no body too: the server refuses any other content type.
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (method !== 'GET') headers['Content-Type'] = 'application/json'
-  const init: RequestInit = { method, headers }
+  const init: RequestInit = { method, headers, signal }
   if (body !== undefined) init.body = JSON.stringify(body)
-  const response = await fetch(path, init)
-  const text = await response.text()
+  const send = async () => {
+    const response = await fetch(path, init)
+    return { response, text: await response.text() }
+  }
+  // A read, or a value that is set, comes to the same when it is asked twice.
+  const { response, text } = await (method === 'GET' || method === 'PUT' ? again(send) : send()).catch((error: unknown) => {
+    throw unanswered(error) ? new TypeError(NO_ANSWER, { cause: error }) : error
+  })
   let data: unknown = null
   try {
     data = text ? JSON.parse(text) : null
@@ -36,7 +43,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>('GET', path),
+  get: <T>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, signal),
   post: <T>(path: string, body: unknown) => request<T>('POST', path, body),
   put: <T>(path: string, body: unknown) => request<T>('PUT', path, body),
   delete: <T>(path: string) => request<T>('DELETE', path),

@@ -99,7 +99,6 @@ func Run(ctx context.Context, cfg Config) error {
 	hub := server.NewHub()
 	// One reader of forge's data for every page: the run list and the runs pages have open.
 	poller := &live.Poller{Hub: hub, Fast: 2 * time.Second, Slow: 5 * time.Second, Hidden: 15 * time.Second}
-	hub.OnSubscribe = func(string) { poller.Wake() }
 	hub.OnVisibility = poller.Wake
 
 	// The notifications: opened once the settings are, and told of the data server's state from the start.
@@ -137,7 +136,7 @@ func Run(ctx context.Context, cfg Config) error {
 			center.DataServer(data.State, data.Error)
 		}
 		if data.State == dataserver.Up {
-			poller.Wake() // read at once what waited while it was down
+			poller.Back() // read at once what waited while it was down
 		}
 	}
 
@@ -162,20 +161,42 @@ func Run(ctx context.Context, cfg Config) error {
 	if stateDir != "" {
 		extData = filepath.Join(stateDir, "extensions")
 	}
+	// The models extensions bring are large: they stay with the user's data, not among the settings.
+	models := ""
+	if dir, err := paths.DataDir(); err == nil {
+		models = filepath.Join(dir, "models")
+	}
+	var listens atomic.Int64 // the app's own port, known further down
+	var names atomic.Value   // and the word for the names of extensions' pages (internal/server/names.go)
+	names.Store("")
 	installed, note := extensions.Open(extensions.Options{
 		Dir: extensions.Dir(settings.Path()), Consent: extensions.ConsentPath(settings.Path()), Data: extData,
 		BuiltIn: extensions.BuiltInFS(),
 		Drafts:  extensions.DraftsDir(settings.Path()), Skill: skills.Extension(),
 		Publish: func(list extensions.List) { hub.Publish(extensions.Topic, list) },
+		Names:   func() string { return names.Load().(string) },
+		Models:  models,
+		ModelsChanged: func(states []extensions.ModelState) {
+			hub.Publish(server.ModelsTopic, map[string]any{"models": states})
+		},
+		OwnPorts: func() []int { return []int{int(listens.Load()), supervisor.Status().Port} },
+		LocalChanged: func(states []extensions.LocalState) {
+			hub.Publish(server.LocalTopic, map[string]any{"programs": states})
+		},
 		FilesChanged: func(change extensions.FilesChange) {
 			hub.PublishStream(extensions.FilesTopic, map[string]any{}, change)
 		},
-		Notify: func(e extensions.Extension, key, title, meta string) (bool, error) {
+		Listeners: hub.Subscribed, Hidden: hub.AllHidden,
+		Notify: func(e extensions.Extension, n extensions.Notice) (bool, error) {
 			center := notes.Load()
 			if center == nil {
 				return false, errors.New("the notifications are not open yet")
 			}
-			return center.ExtensionNote(e.ID, e.Name, key, title, meta), nil
+			var opens *notify.Opens
+			if n.Panel != "" {
+				opens = &notify.Opens{Panel: n.Panel, Context: n.Context, Project: n.Project}
+			}
+			return center.ExtensionNote(e.ID, e.Name, n.Key, n.Title, n.Meta, opens), nil
 		},
 		Events: func(after int64, limit int) (any, error) {
 			center := notes.Load()
@@ -185,8 +206,15 @@ func Run(ctx context.Context, cfg Config) error {
 			return center.Events(after, limit), nil
 		},
 	})
+	hub.OnSubscribe = func(topic string) {
+		poller.Wake()
+		installed.Heard(topic)
+	}
 	if note != "" {
 		logger.Print(note)
+	}
+	if !cfg.ReadOnly && !locked() {
+		go installed.Tidy()
 	}
 
 	// The extensions' triggers: a run event fires them with no page open (X31). The runner and the log
@@ -212,7 +240,17 @@ func Run(ctx context.Context, cfg Config) error {
 		ReadOnly: cfg.ReadOnly, Locked: locked, Home: home, Version: buildinfo.Version(), Harness: catalogue.HarnessOf,
 		Shell: func() string { return settings.String(ShellSetting) },
 		OnChange: func(list []term.Info) {
-			hub.Publish("terminals", server.TerminalList{Sessions: list, Max: terminals.Max(), ReadOnly: terminals.ReadOnly()})
+			hub.Publish("terminals", server.TerminalsOf(terminals, list))
+		},
+		OnNews: func(news term.News) {
+			if center := notes.Load(); center != nil {
+				center.TerminalNote(terminalNews(news))
+			}
+		},
+		OnSeen: func(id string) {
+			if center := notes.Load(); center != nil {
+				center.TerminalSeen(id)
+			}
 		},
 	})
 	hub.Publish("terminals", server.Terminals(terminals))
@@ -236,13 +274,13 @@ func Run(ctx context.Context, cfg Config) error {
 	})
 
 	// New run: the plans the app started, which forge plans in the background.
-	planned := planManager(found, stateDir, hub, fetch)
+	planned := planManager(found, stateDir, hub, fetch, center, logger)
 
 	// Start a run's planning chat: forge keeps the chats, and writes each answer in the background.
-	talks := chatManager(found, hub)
+	talks := chatManager(found, hub, center)
 
 	// Every change the app makes is a command the user saw first.
-	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed})
+	commandLog, commands = commandRunner(cfg, found, home, stateDir, hub, fetch, harnesses, planned, locked, extensionActs{installed}, poller.Again)
 	hub.Publish(command.RecentTopic, commandLog.Recent())
 
 	listener, err := server.Listen(cfg.Port)
@@ -250,6 +288,9 @@ func Run(ctx context.Context, cfg Config) error {
 		return fmt.Errorf("cannot listen on %s: %w", server.Host, err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
+	listens.Store(int64(port))
+	named, word := server.ListenNames(port)
+	names.Store(word)
 	srv := server.New(server.Options{
 		Token:       cfg.Token,
 		Port:        port,
@@ -267,7 +308,7 @@ func Run(ctx context.Context, cfg Config) error {
 				}
 			}
 			return map[string]any{"app": "forge-dash", "version": buildinfo.Version(), "build": buildinfo.BuildID(),
-				"pid": os.Getpid(), "read_only": cfg.ReadOnly, "terminals": running}
+				"pid": os.Getpid(), "read_only": cfg.ReadOnly, "terminals": running, "commands": commands.AtWork()}
 		},
 		Status:    func() any { return current() },
 		Data:      supervisor.Target,
@@ -298,6 +339,8 @@ func Run(ctx context.Context, cfg Config) error {
 		Config:     configReader(found, forgeLibrary{fetch: fetch}),
 		Plans:      planned,
 		Chats:      talks,
+		Program:    program(),
+		ProgramEnv: programEnv(),
 		Layouts:    saved,
 		Notes:      center,
 		OpenURL:    browser.This(runtime.GOOS).OpenURL,
@@ -305,6 +348,7 @@ func Run(ctx context.Context, cfg Config) error {
 		Clipboard:  copyToClipboard,
 		ThemesDir:  themes.Dir(settings.Path()),
 		Extensions: installed,
+		Names:      word,
 	})
 	httpServer := &http.Server{
 		Handler:           srv,
@@ -313,7 +357,7 @@ func Run(ctx context.Context, cfg Config) error {
 	}
 
 	var running sync.WaitGroup
-	running.Add(6)
+	running.Add(8)
 	go func() {
 		defer running.Done()
 		installed.Watch(ctx, 2*time.Second) // the folders, for a dropped or edited extension
@@ -325,6 +369,14 @@ func Run(ctx context.Context, cfg Config) error {
 	go func() {
 		defer running.Done()
 		center.Run(ctx) // looks at each run list the poller reads
+	}()
+	go func() {
+		defer running.Done()
+		planned.Follow(ctx) // until each planning ended
+	}()
+	go func() {
+		defer running.Done()
+		talks.Follow(ctx) // until each answer came
 	}()
 	go func() {
 		defer running.Done()
@@ -340,6 +392,13 @@ func Run(ctx context.Context, cfg Config) error {
 	}()
 	served := make(chan error, 1)
 	go func() { served <- httpServer.Serve(listener) }()
+	if named != nil {
+		go func() {
+			if err := httpServer.Serve(named); !errors.Is(err, http.ErrServerClosed) {
+				logger.Printf("the pages of extensions lost their names: %v", err)
+			}
+		}()
+	}
 
 	address := "http://" + server.Host + ":" + strconv.Itoa(port) + "/"
 	// The launcher waits for this line; it never carries the token.
@@ -357,6 +416,7 @@ func Run(ctx context.Context, cfg Config) error {
 	defer cancel()
 	terminals.CloseAll() // every process the terminals started, before the pages are told the app stops
 	commands.Close()     // and the commands still running
+	installed.Close()    // and what the extensions' calls run
 	hub.Close()
 	_ = httpServer.Shutdown(shutdown)
 	running.Wait() // the data server is stopped
@@ -394,7 +454,7 @@ func stateFolder(cfg Config) string {
 // commandRunner is the runner of the app's commands, and its log in the state folder.
 func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hub *server.Hub,
 	fetch func(context.Context, string) ([]byte, error), harnesses command.Harnesses, planned command.Plans,
-	locked func() bool, acts command.Extensions) (*command.Log, *command.Runner) {
+	locked func() bool, acts command.Extensions, ended func()) (*command.Log, *command.Runner) {
 	logPath := ""
 	if stateDir != "" {
 		logPath = filepath.Join(stateDir, "commands.jsonl")
@@ -404,6 +464,8 @@ func commandRunner(cfg Config, found forgefind.Result, home, stateDir string, hu
 		Env: command.ProgramEnv(dataserver.ForgeEnv(os.Environ()), runtime.GOOS), Dir: home, ReadOnly: cfg.ReadOnly, Locked: locked, Locate: locateRun(fetch),
 		Publish: hub.Publish, Forget: hub.Forget, Log: commandLog, Harnesses: harnesses, Plans: planned,
 		Library: forgeLibrary{fetch: fetch}, Extensions: acts,
+		Acted: func(end command.ActEnd) { hub.PublishStream(server.ActsTopic, map[string]any{}, end) },
+		Ended: ended,
 	}
 	switch found.State {
 	case forgefind.Found:
@@ -551,14 +613,7 @@ func modelsReader(found forgefind.Result) func(context.Context, string) (json.Ra
 		case "refresh":
 			args, timeout = append(args, "--refresh"), ScanTimeout
 		}
-		out, err := reader.read(ctx, timeout, args...)
-		if !json.Valid([]byte(out)) {
-			if err == nil {
-				err = errors.New("its answer is not JSON")
-			}
-			return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
-		}
-		return json.RawMessage(out), nil
+		return reader.answer(ctx, timeout, args...)
 	}
 }
 
@@ -575,8 +630,10 @@ func harnessSessions(list []term.Info) []harness.Use {
 	return uses
 }
 
-// ReadTimeout bounds a forge command that only reads (forge doctor, forge setup show).
-const ReadTimeout = 30 * time.Second
+// ReadTimeout bounds a forge command that only reads (forge doctor, forge setup show). These take a second or two,
+// but `forge setup show` starts some fifteen programs, and forge's agents and their tests keep a computer busy: on
+// Windows with every processor at work it took 25 to 40 seconds.
+const ReadTimeout = 2 * time.Minute
 
 // forgeReader runs forge commands that only read and change nothing, so they need no confirm: forge
 // doctor's harness table, forge setup show. Every change is a command of the runner instead.
@@ -600,7 +657,7 @@ func (f forgeReader) read(ctx context.Context, timeout time.Duration, args ...st
 }
 
 // output runs `forge ARGS...` and answers what it printed on its standard output and its standard
-// error (the newest 4 KB of that), and how it exited.
+// error (the newest 4 KB of that), and how it exited. Which command it was is for the caller to say in an error.
 func (f forgeReader) output(ctx context.Context, timeout time.Duration, args ...string) (string, string, error) {
 	return f.outputIn(ctx, timeout, "", args...)
 }
@@ -616,15 +673,20 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	errs := &tailBuffer{max: 4 << 10}
 	cmd.Stdout = &out
 	cmd.Stderr = errs
+	// A program that keeps the output open after the command is over does not hold the app up. On Windows Git Bash runs
+	// forge, and leaves one behind now and then when it is ended while it starts.
+	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return "", "", err
 	}
 	done := make(chan struct{})
 	var err error
 	go func() {
-		err = cmd.Wait()
+		if err = proc.Wait(cmd); errors.Is(err, exec.ErrWaitDelay) {
+			err = nil // it ended well, and all it said is there
+		}
 		close(done)
 	}()
 	timer := time.NewTimer(timeout)
@@ -637,15 +699,24 @@ func (f forgeReader) outputIn(ctx context.Context, timeout time.Duration, stdin 
 	}
 	proc.Stop(cmd, done, 2*time.Second)
 	<-done
-	return out.String(), errs.String(), fmt.Errorf("forge %s gave no answer within %s", strings.Join(args, " "), timeout)
+	return out.String(), errs.String(), fmt.Errorf("no answer within %s", timeout)
 }
 
-// readJSON runs a forge command that prints JSON, and answers it.
+// readJSON is answer for a command that only reads.
 func (f forgeReader) readJSON(ctx context.Context, args ...string) (json.RawMessage, error) {
-	out, err := f.read(ctx, ReadTimeout, args...)
+	return f.answer(ctx, ReadTimeout, args...)
+}
+
+// answer runs a forge command that prints JSON, and answers it. With none, the error ends with what forge said last
+// on its standard error.
+func (f forgeReader) answer(ctx context.Context, timeout time.Duration, args ...string) (json.RawMessage, error) {
+	out, errs, err := f.output(ctx, timeout, args...)
 	if !json.Valid([]byte(out)) {
 		if err == nil {
 			err = errors.New("its answer is not JSON")
+		}
+		if said := lastLine(errs); said != "" {
+			err = fmt.Errorf("%w: %s", err, said)
 		}
 		return nil, fmt.Errorf("forge %s: %w", strings.Join(args, " "), err)
 	}
@@ -674,6 +745,7 @@ func (f forgeReader) setup(ctx context.Context) (any, error) {
 	var profiles struct {
 		Default  json.RawMessage              `json:"default"`
 		Profiles []map[string]json.RawMessage `json:"profiles"`
+		Errors   []string                     `json:"errors,omitempty"` // what forge left out, and why
 	}
 	if err := json.Unmarshal(list, &profiles); err != nil {
 		return nil, fmt.Errorf("forge config profile list: %w", err)

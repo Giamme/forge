@@ -96,8 +96,11 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 	if len(m.On) > 0 {
 		used["runs"] = true
 	}
-	if len(m.Secrets) > 0 {
-		used["hosts"] = true
+	for _, s := range m.Secrets {
+		used["secrets"] = true
+		if len(s.Hosts) > 0 {
+			used["hosts"] = true
+		}
 	}
 	for _, permission := range sortedKeys(grants) {
 		if permission == "programs" || !Granted(ext, permission) || used[permission] {
@@ -118,8 +121,52 @@ func Warnings(fsys fs.FS, m *Manifest) []Problem {
 			Fix:     `mark each action that changes something with "changes": true; the consent card tells the user the app cannot check it`})
 	}
 	warnings = append(warnings, placeWarnings(m)...)
+	warnings = append(warnings, iconWarnings(m)...)
+	warnings = append(warnings, skillWarnings(fsys, m)...)
 	sort.SliceStable(warnings, func(i, j int) bool { return warnings[i].File < warnings[j].File })
 	return warnings
+}
+
+// What a skill may ask of its harness that an extension's agent, which only reads, does not get
+// (scripts/forge_skillset.py).
+var (
+	skillAsks    = regexp.MustCompile(`^(allowed-tools|hooks)\s*:`)
+	skillCommand = regexp.MustCompile("(^|\\s)!`[^`]+`|^\\s*```!")
+)
+
+// skillWarnings are the lines of the agents' skills that do not work in a chat.
+func skillWarnings(fsys fs.FS, m *Manifest) []Problem {
+	var out []Problem
+	read := map[string]bool{}
+	for _, name := range sortedKeys(m.Agents) {
+		for _, folder := range m.Agents[name].Skills {
+			file := path.Join(folder, "SKILL.md")
+			data, err := readLimited(fsys, file, 1<<20)
+			if err != nil || read[file] {
+				continue
+			}
+			read[file] = true
+			lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+			front := len(lines) > 0 && strings.TrimPrefix(lines[0], "\uFEFF") == "---"
+			for i, line := range lines {
+				if front && i > 0 && line == "---" {
+					front = false
+				}
+				if front {
+					if asks := skillAsks.FindStringSubmatch(line); asks != nil {
+						out = append(out, Problem{File: file, Line: i + 1,
+							Problem: fmt.Sprintf("a skill with %s does not load in Claude Code: a chat's agent only reads, and nobody is there to allow it more", asks[1]),
+							Fix:     "remove it: the agent changes things through the tools of its chat"})
+					}
+				} else if skillCommand.MatchString(line) {
+					out = append(out, Problem{File: file, Line: i + 1,
+						Problem: "the command in this line does not run as the skill loads: a chat's agent only reads",
+						Fix:     "say what to look at, and the agent looks when it needs to"})
+				}
+			}
+		}
+	}
+	return out
 }
 
 // roleOfHome is the role the app reads from an old home.
@@ -129,6 +176,10 @@ var roleOfHome = map[string]string{"center": "main", "right": "detail", "bottom"
 // the app cannot use (a scope is for a page's tab, so it needs role main).
 func placeWarnings(m *Manifest) []Problem {
 	var out []Problem
+	if len(m.Panels)+len(m.Commands)+len(m.Layouts)+len(m.Chats)+len(m.Pieces)+len(m.Tools)+len(m.On)+len(m.Models) == 0 {
+		out = append(out, Problem{File: ManifestName, Problem: "it adds nothing to the app: no panel, command, piece, chat, tool, trigger, workspace or model",
+			Fix: "declare what it adds: a panel is a page of its own (forge dash ext new NAME writes one)"})
+	}
 	for i, p := range m.Panels {
 		at := pointer("/panels", i)
 		if p.Home != "" && p.Role == "" {
@@ -182,6 +233,8 @@ func usedNames() []usedName {
 		}
 		out = append(out, usedName{name: m.Name, permission: m.Permission, pattern: regexp.MustCompile(pattern)})
 	}
+	// The kit's forge.local(id) is a program to talk to, with methods of its own.
+	out = append(out, usedName{name: "local.fetch", permission: "local", pattern: regexp.MustCompile(`\bforge\.local\s*\(`)})
 	for _, e := range Bridge.Events {
 		out = append(out, usedName{name: e.Name, permission: e.Permission, event: true,
 			pattern: regexp.MustCompile(`['"]` + regexp.QuoteMeta(e.Name) + `['"]`)})
@@ -206,6 +259,7 @@ var (
 	literalControl = regexp.MustCompile(`\bruns\.control\(\s*\{[^}]*\bkind\s*:\s*['"]([^'"]{1,64})['"]`)
 	literalFetch   = regexp.MustCompile(`\bnet\.fetch\(\s*\{([^}]*)\}`)
 	literalURL     = regexp.MustCompile(`\burl\s*:\s*['"\x60]https://([^/'"\x60:?#$]+)`)
+	literalLocal   = regexp.MustCompile(`\bforge\.local\(\s*['"]([^'"]{1,64})['"]`)
 	literalSecret  = regexp.MustCompile(`\bsecret\s*:\s*['"]([^'"]{1,64})['"]`)
 	literalKey     = regexp.MustCompile(`(?:^|,)\s*['"]?([A-Za-z_][A-Za-z0-9_-]*)['"]?\s*:`)
 )
@@ -228,6 +282,11 @@ func literalRefusals(m *Manifest, text string) []*CallError {
 	for _, call := range literalControl.FindAllStringSubmatch(text, -1) {
 		if ControlKind(call[1]) && !slices.Contains(m.Permissions.Controls, call[1]) {
 			out = append(out, ControlOff(call[1]))
+		}
+	}
+	for _, call := range literalLocal.FindAllStringSubmatch(text, -1) {
+		if _, ok := m.LocalNamed(call[1]); !ok {
+			out = append(out, NoLocal(call[1]))
 		}
 	}
 	for _, call := range literalFetch.FindAllStringSubmatch(text, -1) {

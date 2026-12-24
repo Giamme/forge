@@ -1,13 +1,20 @@
 // The docking workbench: dockview, themed through dock.css, with Forge's panel chrome. The store lays
 // out the layout once dockview is ready.
-import { lazy, useEffect, useLayoutEffect, useRef, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
-import { DockviewReact, type DockviewTheme, type IDockviewPanelProps } from 'dockview-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FunctionComponent, type MouseEvent, type RefObject } from 'react'
+import { DockviewReact, type DockviewApi, type DockviewTheme, type DroptargetOverlayModel, type IDockviewPanelProps } from 'dockview-react'
+import { watchTheme } from '@/lib/bridge-theme'
+import { keysStay } from '@/lib/keys-stay'
 import { zoomNow } from '@/theme/theme'
 import { HeaderActions, Tab, Watermark } from './chrome'
 import { useWorkbench } from './context'
+import { DeskClicks } from './DeskClicks'
 import { detailOver, useDetailOver } from './detail-over'
+import { dragPictures } from './drag-picture'
+import { dropZonesAsSeen } from './drop-zones'
 import { InItsWindow } from './InItsWindow'
+import { askBeforeClosing } from './last-moment'
 import { useNarrow } from './narrow'
+import { panelBody } from './panel-body'
 import { PanelFrame } from './PanelFrame'
 import { ExtensionPanel } from './ExtensionPanel'
 import { PANELS } from './panels'
@@ -20,9 +27,9 @@ import { listenForTab } from './frame-tab'
 const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> = {
   ...Object.fromEntries(
     PANELS.map((def) => {
-      const Lazy = def.load ? lazy(def.load) : null
+      const Code = def.load ? panelBody(def.load) : null
       const Body = ({ api, params }: IDockviewPanelProps) => (
-        <InItsWindow api={api}>{Lazy ? <PanelFrame def={def} Body={Lazy} api={api} params={params} /> : <Placeholder def={def} />}</InItsWindow>
+        <InItsWindow api={api}>{Code ? <PanelFrame def={def} Body={Code} api={api} params={params} /> : <Placeholder def={def} />}</InItsWindow>
       )
       Body.displayName = `Panel(${def.id})`
       return [def.id, Body]
@@ -34,9 +41,20 @@ const PANEL_COMPONENTS: Record<string, FunctionComponent<IDockviewPanelProps>> =
 const THEME: DockviewTheme = {
   name: 'forge',
   className: 'dockview-theme-forge',
-  gap: 6,
   dndOverlayMounting: 'absolute',
   dndPanelOverlay: 'group',
+}
+
+// At the edge of the page a panel lands along its whole side, and has about a third of it beside the others.
+const EDGES: DroptargetOverlayModel = { size: { type: 'percentage', value: 33 }, activationSize: { type: 'pixels', value: 10 } }
+
+// The space between two panels is the theme's own (its gutter, as around them), which dockview wants as a number.
+const gutter = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fd-gutter')) || 8
+
+function useDockTheme(): DockviewTheme {
+  const [gap, setGap] = useState(gutter)
+  useEffect(() => watchTheme(() => setGap(gutter())), [])
+  return useMemo(() => ({ ...THEME, gap }), [gap])
 }
 
 // A click on the open tab of a dock leaves the dock open. dockview folds a dock then, as VS Code's
@@ -102,7 +120,7 @@ function useDockFillsItsBox(root: RefObject<HTMLElement | null>) {
     if (!dock) return
     const observer = new ResizeObserver(([{ contentRect }]) => {
       const [width, height] = [contentRect.width, contentRect.height].map(Math.round)
-      if (width && height) store.api?.layout(width, height)
+      if (width && height) store.resize(width, height)
     })
     observer.observe(dock)
     return () => observer.disconnect()
@@ -113,35 +131,66 @@ export function Workbench() {
   const store = useWorkbench()
   useEdgesFollowThePointer()
   // Let go of the dock before dockview disposes it (a parent's cleanup runs before its children's), so
-  // the store saves the layout while it can still be read and never uses a disposed dock.
-  useLayoutEffect(() => () => store.detach(), [store])
+  // the store saves the layout while it can still be read and never uses a disposed dock. React in development
+  // runs each effect twice over the one dock (StrictMode), so the store takes it again.
+  const dock = useRef<DockviewApi | null>(null)
+  useLayoutEffect(() => {
+    if (dock.current && !store.api) store.attach(dock.current)
+    return () => store.detach()
+  }, [store])
   // An extension's frame is drawn from the end of the page: Tab goes through it where it shows.
   useEffect(() => listenForTab(document, () => store.api), [store])
-  // A narrow window's detail pane lays over the main area (Z28).
+  useEffect(askBeforeClosing, [])
   const root = useRef<HTMLDivElement>(null)
+  useEffect(
+    () =>
+      keysStay({
+        give: () => store.giveKeys(),
+        page: () => store.pageKey(),
+        holds: (at) => at instanceof HTMLIFrameElement || !!root.current?.contains(at),
+      }),
+    [store],
+  )
+  // A narrow window's detail pane lays over the main area (Z28).
   useDockFillsItsBox(root)
   useNarrow()
   useDetailOver(store, root)
   const over = detailOver(store)
+  const theme = useDockTheme()
   return (
-    <div ref={root} className="h-full w-full" onClickCapture={keepDocksOpen} data-detail-over={over.over || undefined} style={over.over ? over.style : undefined}>
+    <DeskClicks
+      ref={root}
+      className="h-full w-full"
+      onClickCapture={keepDocksOpen}
+      data-detail-over={over.over || undefined}
+      style={over.over ? over.style : undefined}
+    >
       <DockviewReact
         className="h-full w-full"
-        theme={THEME}
+        theme={theme}
         components={PANEL_COMPONENTS}
         defaultTabComponent={Tab}
         rightHeaderActionsComponent={HeaderActions}
         watermarkComponent={Watermark}
-        onReady={(event) => store.attach(event.api)}
+        onReady={({ api }) => {
+          dock.current = api
+          dropZonesAsSeen(api, root.current)
+          dragPictures(api)
+          store.attach(api)
+        }}
         popoutUrl="/popout.html"
         floatingGroupBounds="boundedWithinViewport"
         floatingGroupDragHandle="tabbar"
+        dndEdges={EDGES}
         tabGroupAccent="off"
         singleTabMode="default"
+        // The browser scrolls a row of tabs. dockview's own bar writes the place back that it reads, which WebKit rounds:
+        // the row crept back by up to 9 px, and cut its last tab.
+        scrollbars="native"
         // Not dockview's numbered chevron list of hidden tabs: the tab row scrolls, and every panel's
         // More menu lists the tabs of its group.
         disableTabsOverflowList
       />
-    </div>
+    </DeskClicks>
   )
 }

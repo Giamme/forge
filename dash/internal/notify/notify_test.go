@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -23,11 +26,19 @@ type task struct{ id, status, title string }
 
 type run struct {
 	key, goal, repo  string
+	kind             string // "" is a plan's
 	verification     string
 	review, approval string
-	branch           string
+	outdated         bool   // the review is of the work before
+	branch           string // the repository's
+	atWork           string // the command that works on it
+	atWorkSince      time.Time
+	landed           string // the branch that has all of it
+	ofTask           bool   // it has the subtasks of a task
 	updated          time.Time
 	tasks            []task
+	parts            []task // of those that were split, by their paths
+	split            map[string]any
 }
 
 func list(runs ...run) []byte {
@@ -39,21 +50,34 @@ func list(runs ...run) []byte {
 			counts[t.status]++
 			statuses = append(statuses, map[string]any{"id": t.id, "status": t.status, "title": t.title, "difficulty": nil, "accepted": false})
 		}
-		item := map[string]any{"key": r.key, "goal": r.goal, "repo": r.repo, "run_id": "r-" + r.key, "counts": counts,
-			"task_count": len(r.tasks), "task_statuses": statuses, "verification_status": nil, "final_review": nil}
-		if r.verification != "" {
-			item["verification_status"] = r.verification
+		item := map[string]any{"key": r.key, "kind": "plan", "goal": r.goal, "repo": r.repo, "repo_root": r.repo, "run_id": "r-" + r.key,
+			"counts": counts, "task_count": len(r.tasks), "task_statuses": statuses, "verification_status": nil, "final_review": nil,
+			"final_review_outdated": r.outdated}
+		for name, value := range map[string]string{"kind": r.kind, "verification_status": r.verification, "final_review": r.review,
+			"approval": r.approval, "repo_branch": r.branch} {
+			if value != "" {
+				item[name] = value
+			}
 		}
-		if r.review != "" {
-			item["final_review"] = r.review
+		if r.atWork != "" {
+			item["at_work"] = map[string]any{"command": r.atWork, "at": float64(r.atWorkSince.Unix())}
 		}
-		if r.approval != "" {
-			item["approval"] = r.approval
+		if r.landed != "" {
+			item["landed"] = map[string]any{"branch": r.landed, "at": 1}
 		}
-		if r.branch != "" {
-			item["repo_branch"] = r.branch
+		if r.ofTask {
+			item["parent"] = map[string]any{"key": "p1", "task": "t1"}
 		}
-		item["repo_root"] = r.repo
+		if r.parts != nil {
+			var parts []map[string]any
+			for _, t := range r.parts {
+				parts = append(parts, map[string]any{"id": t.id, "status": t.status, "title": t.title})
+			}
+			item["decomposition"] = map[string]any{"split": 1, "subtasks": len(parts), "statuses": parts}
+		}
+		if r.split != nil {
+			item["split"] = r.split
+		}
 		if !r.updated.IsZero() {
 			item["updated"] = float64(r.updated.UnixMilli()) / 1000
 		}
@@ -63,21 +87,26 @@ func list(runs ...run) []byte {
 	return body
 }
 
-// forge answers a run's detail: its scheduler and its tasks' questions.
+// forge answers a run's detail: its scheduler, its tasks' questions, and what more a test puts in it.
 type forge struct {
+	mu      sync.Mutex
 	live    bool
 	tasks   []map[string]any
+	more    map[string]any
 	reads   int
 	failing bool
 }
 
 func (f *forge) fetch(_ context.Context, path string) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.reads++
 	if f.failing {
 		return nil, errors.New("the data server is not running")
 	}
-	return json.Marshal(map[string]any{"key": strings.TrimPrefix(path, "/api/runs/"), "scheduler": map[string]any{"live": f.live},
-		"tasks": f.tasks})
+	detail := map[string]any{"key": strings.TrimPrefix(path, "/api/runs/"), "scheduler": map[string]any{"live": f.live}, "tasks": f.tasks}
+	maps.Copy(detail, f.more)
+	return json.Marshal(detail)
 }
 
 type sent struct{ retained, change List }
@@ -89,7 +118,8 @@ type fixture struct {
 	forge    *forge
 	settings map[string]bool
 	sent     []sent
-	events   []Events // the changes sent on EventsTopic
+	events   []Events      // the changes sent on EventsTopic
+	again    time.Duration // after how long the last look wants another one
 	c        *Center
 }
 
@@ -117,7 +147,7 @@ func (f *fixture) look(runs ...run) []Note {
 	for _, n := range f.c.List().Notes {
 		before[n.ID] = true
 	}
-	f.c.look(context.Background(), list(runs...))
+	f.again = f.c.look(context.Background(), list(runs...))
 	var added []Note
 	for _, n := range f.c.List().Notes {
 		if !before[n.ID] {
@@ -136,192 +166,6 @@ func (f *fixture) lastFresh() []string {
 
 func working(key string, tasks ...task) run {
 	return run{key: key, goal: "Remove the legacy XML exporter\nand its tests", repo: "/src/catalog-service", tasks: tasks}
-}
-
-func TestTheFirstLookOnlyLearnsWhereRunsStand(t *testing.T) {
-	f := newFixture(t)
-	if notes := f.look(working("a1", task{"t1", "RUNNING", ""}), working("b2", task{"t1", "NEEDS_INPUT", ""})); len(notes) != 0 {
-		t.Fatalf("a first look tells nothing: %+v", notes)
-	}
-	// A plan that is new is the exception: it waits for the user.
-	plan := run{key: "c3", goal: "Paginate the product search", repo: "/src/catalog-service", approval: "waiting", updated: t0.Add(-time.Minute),
-		tasks: []task{{"t1", "PENDING", ""}, {"t2", "PENDING", ""}, {"t3", "PENDING", ""}, {"t4", "PENDING", ""}, {"t5", "PENDING", ""}, {"t6", "PENDING", ""}}}
-	old := run{key: "d4", goal: "An old plan", approval: "waiting", updated: t0.Add(-3 * time.Hour), tasks: []task{{"t1", "PENDING", ""}}}
-	notes := f.look(working("a1", task{"t1", "RUNNING", ""}), plan, old)
-	if len(notes) != 1 || notes[0].Title != "Plan ready: Paginate the product search" || notes[0].Meta != "6 tasks · catalog-service" ||
-		notes[0].Kind != PlanReady || notes[0].Lamp != "off" || notes[0].Run != "c3" {
-		t.Fatalf("a new plan is told, an old one is not: %+v", notes)
-	}
-}
-
-func TestAFinishedRunIsToldOnceAlsoAcrossARestart(t *testing.T) {
-	f := newFixture(t)
-	f.look(working("a1", task{"t1", "MERGED", ""}, task{"t2", "RUNNING", ""}))
-	finished := working("a1", task{"t1", "MERGED", ""}, task{"t2", "MERGED", ""})
-	finished.review = "PASS"
-	finished.updated = t0.Add(-time.Second)
-	notes := f.look(finished)
-	if len(notes) != 2 {
-		t.Fatalf("the run finished and its final review passed: %+v", notes)
-	}
-	var end Note
-	for _, n := range notes {
-		if n.Kind == RunEnded {
-			end = n
-		}
-	}
-	if end.Title != "Remove the legacy XML exporter finished" || end.Meta != "catalog-service · 2 tasks merged · final review passed" ||
-		end.Lamp != "green" || end.At != t0.Add(-time.Second).UnixMilli() || end.Read {
-		t.Fatalf("the end: %+v", end)
-	}
-	if fresh := f.lastFresh(); len(fresh) != 2 {
-		t.Fatalf("both are worth telling at once: %v", fresh)
-	}
-	if len(f.sent[len(f.sent)-1].retained.Fresh) != 0 {
-		t.Fatal("a page that subscribes later gets the list without the fresh ids")
-	}
-	if notes := f.look(finished); len(notes) != 0 {
-		t.Fatalf("told once: %+v", notes)
-	}
-
-	// The app restarts, and the page reloads: nothing is told again.
-	if note := f.open(); note != "" {
-		t.Fatal(note)
-	}
-	if got := f.c.List(); len(got.Notes) != 2 || got.Unread != 2 {
-		t.Fatalf("the notes are kept: %+v", got)
-	}
-	if notes := f.look(finished); len(notes) != 0 {
-		t.Fatalf("a restart tells nothing again: %+v", notes)
-	}
-}
-
-func TestWhatEndedWhileTheAppWasClosedIsToldAtItsNextLook(t *testing.T) {
-	f := newFixture(t)
-	f.look(working("a1", task{"t1", "RUNNING", ""}))
-	f.open()
-	f.clock.now = t0.Add(5 * time.Hour)
-	finished := working("a1", task{"t1", "MERGED", ""})
-	finished.updated = t0.Add(time.Hour)
-	notes := f.look(finished)
-	if len(notes) != 1 || notes[0].At != t0.Add(time.Hour).UnixMilli() {
-		t.Fatalf("told, as of when it ended: %+v", notes)
-	}
-	if fresh := f.lastFresh(); len(fresh) != 0 {
-		t.Fatalf("four hours later it goes to the list without a toast: %v", fresh)
-	}
-}
-
-func TestATaskThatNeedsTheUserSaysWhatItAsks(t *testing.T) {
-	f := newFixture(t)
-	runs := func(t1, t2, t3 string) run {
-		r := working("a1", task{"reconcile", t1, "Reconcile payouts"}, task{"retry-backoff", t2, "Parallel uploads"},
-			task{"sign-off", t3, "Legal sign-off"})
-		r.repo = "/src/ledger-import"
-		return r
-	}
-	f.look(runs("RUNNING", "RUNNING", "PENDING"))
-	f.forge.live = true
-	f.forge.tasks = []map[string]any{
-		{"id": "reconcile", "needs_input": "The implementer asked:\n\n  Which date column decides the payout day?\nThe ledger has two.", "decision": nil},
-		{"id": "retry-backoff", "needs_input": nil, "decision": map[string]any{"reasons": []string{"cap"}, "text": "It failed review three times."}},
-	}
-	notes := f.look(runs("NEEDS_INPUT", "NEEDS_DECISION", "EXTERNAL"))
-	if len(notes) != 3 || f.forge.reads != 1 {
-		t.Fatalf("three tasks wait, read with one look at the run: %d reads, %+v", f.forge.reads, notes)
-	}
-	want := map[string][2]string{
-		"reconcile":     {"Which date column decides the payout day?", "ledger-import · Reconcile payouts"},
-		"retry-backoff": {"retry-backoff stopped: it used every attempt it had", "ledger-import · Parallel uploads · needs a decision"},
-		"sign-off":      {"Legal sign-off waits on a person", "ledger-import · Remove the legacy XML exporter"},
-	}
-	for _, n := range notes {
-		if w := want[n.Task]; n.Title != w[0] || n.Meta != w[1] || n.Kind != NeedsYou || n.Lamp != "hollow-red" || !n.Waiting {
-			t.Errorf("%s: %+v", n.Task, n)
-		}
-	}
-	// Answered: the note stays, and no longer waits.
-	f.look(runs("RUNNING", "NEEDS_DECISION", "EXTERNAL"))
-	for _, n := range f.c.List().Notes {
-		if n.Waiting != (n.Task != "reconcile") {
-			t.Errorf("%s waiting %v", n.Task, n.Waiting)
-		}
-	}
-}
-
-func TestAQuestionIsToldEvenWhenItsWordsCannotBeRead(t *testing.T) {
-	f := newFixture(t)
-	f.look(working("a1", task{"t1", "RUNNING", "Reconcile payouts"}))
-	f.forge.failing = true
-	notes := f.look(working("a1", task{"t1", "NEEDS_INPUT", "Reconcile payouts"}))
-	if len(notes) != 1 || notes[0].Title != "Reconcile payouts needs your answer" {
-		t.Fatalf("%+v", notes)
-	}
-}
-
-func TestARunBetweenTasksHasNotEnded(t *testing.T) {
-	f := newFixture(t)
-	f.look(working("a1", task{"t1", "RUNNING", ""}, task{"t2", "PENDING", ""}, task{"t3", "PENDING", ""}))
-	// t1 failed and nothing runs for a moment, but the scheduler still does: it starts t2 next.
-	f.forge.live = true
-	between := working("a1", task{"t1", "FAIL", ""}, task{"t2", "PENDING", ""}, task{"t3", "PENDING", ""})
-	if notes := f.look(between); len(notes) != 0 || f.forge.reads != 1 {
-		t.Fatalf("not an end while the scheduler runs: %d reads, %+v", f.forge.reads, notes)
-	}
-	f.clock.now = t0.Add(Recheck / 2)
-	if notes := f.look(between); len(notes) != 0 || f.forge.reads != 1 {
-		t.Fatalf("asked again only after a while: %d reads", f.forge.reads)
-	}
-	// The scheduler has gone: the run ended.
-	f.forge.live = false
-	f.clock.now = t0.Add(Recheck * 2)
-	notes := f.look(between)
-	if len(notes) != 1 || notes[0].Title != "Remove the legacy XML exporter ended with failures" || notes[0].Meta != "catalog-service · 1 of 3 failed" ||
-		notes[0].Lamp != "red" {
-		t.Fatalf("%+v", notes)
-	}
-	if notes := f.look(between); len(notes) != 0 {
-		t.Fatalf("told once: %+v", notes)
-	}
-	// Stopped by hand: told as stopped.
-	f.look(working("b2", task{"t1", "RUNNING", ""}, task{"t2", "MERGED", ""}))
-	notes = f.look(working("b2", task{"t1", "INTERRUPTED", ""}, task{"t2", "MERGED", ""}))
-	if len(notes) != 1 || notes[0].Title != "Remove the legacy XML exporter stopped" || notes[0].Meta != "catalog-service · 1 of 2 done" ||
-		notes[0].Lamp != "hollow-amber" {
-		t.Fatalf("%+v", notes)
-	}
-}
-
-func TestAnAnsweredQuestionIsNotAnEnd(t *testing.T) {
-	f := newFixture(t)
-	f.look(working("a1", task{"t1", "NEEDS_INPUT", ""}, task{"t2", "MERGED", ""}))
-	// Answered: the task waits for the scheduler the user resumes.
-	if notes := f.look(working("a1", task{"t1", "PENDING", ""}, task{"t2", "MERGED", ""})); len(notes) != 0 {
-		t.Fatalf("%+v", notes)
-	}
-}
-
-func TestVerificationAndTheFinalReview(t *testing.T) {
-	f := newFixture(t)
-	r := working("a1", task{"t1", "MERGED", ""})
-	r.verification = "RUNNING"
-	f.look(r)
-	r.verification = "FAIL"
-	notes := f.look(r)
-	if len(notes) != 2 {
-		t.Fatalf("verification failed, and with it the run finished: %+v", notes)
-	}
-	if notes[0].Kind == RunEnded {
-		notes[0], notes[1] = notes[1], notes[0]
-	}
-	if notes[0].Title != "Verification failed: Remove the legacy XML exporter" || notes[0].Lamp != "red" {
-		t.Fatalf("%+v", notes[0])
-	}
-	r.review = "FAIL"
-	notes = f.look(r)
-	if len(notes) != 1 || notes[0].Title != "Final review failed: Remove the legacy XML exporter" || notes[0].Kind != Review {
-		t.Fatalf("%+v", notes)
-	}
 }
 
 func TestKindsTheUserTurnedOffAreNotTold(t *testing.T) {
@@ -344,11 +188,11 @@ func TestKindsTheUserTurnedOffAreNotTold(t *testing.T) {
 	}
 	f.settings["notifications.task-failed"] = true
 	notes := f.look(working("b2", task{"t1", "FAIL", ""}, task{"t2", "CONFLICT", "Upload in parts"}))
-	if len(notes) != 1 || notes[0].Title != "t2 hit a merge conflict" || notes[0].Meta != "catalog-service · Upload in parts" {
+	if len(notes) != 1 || notes[0].Title != "t2 clashes with work merged before it" || notes[0].Meta != "catalog-service · Upload in parts" {
 		t.Fatalf("%+v", notes)
 	}
 	kinds := f.c.List().Kinds
-	if len(kinds) != len(Kinds) || kinds[0] != (KindState{NeedsYou, true}) || kinds[5] != (KindState{TaskFailed, true}) {
+	if len(kinds) != len(Kinds) || kinds[0] != (KindState{NeedsYou, true}) || kinds[6] != (KindState{TaskFailed, true}) {
 		t.Fatalf("the switches as the user has them: %+v", kinds)
 	}
 }
@@ -400,6 +244,47 @@ func TestTheDataServerStoppingIsToldOncePerStop(t *testing.T) {
 	}
 }
 
+func TestATerminalHasOneNoteThatWaitsUntilItIsSeen(t *testing.T) {
+	f := newFixture(t)
+	f.c.TerminalNote(TerminalNews{ID: "t1", Title: "claude waits for you", Meta: "web", Lamp: "hollow-red", Waits: true})
+	f.c.TerminalNote(TerminalNews{ID: "t2", Title: "npm test is done", Lamp: "off"})
+	f.c.TerminalNote(TerminalNews{ID: "t1", Title: "claude asks you something", Meta: "web", Lamp: "hollow-red", Waits: true})
+	notes := f.c.List().Notes
+	if len(notes) != 2 || notes[0].Title != "claude asks you something" || notes[0].Terminal != "t1" || !notes[0].Waiting ||
+		notes[1].Title != "npm test is done" || notes[1].Waiting {
+		t.Fatalf("%+v", notes)
+	}
+	if fresh := f.lastFresh(); len(fresh) != 1 || fresh[0] != notes[0].ID {
+		t.Fatalf("fresh %v", fresh)
+	}
+	// Seen: what waited has nothing left to say, what happened is read.
+	f.c.TerminalSeen("t1")
+	if got := f.c.List(); got.Unread != 1 || len(got.Notes) != 1 || got.Notes[0].Terminal != "t2" {
+		t.Fatalf("%+v", got)
+	}
+	f.c.TerminalSeen("t2")
+	if got := f.c.List(); got.Unread != 0 || len(got.Notes) != 1 {
+		t.Fatalf("%+v", got)
+	}
+	sent := len(f.sent)
+	f.c.TerminalSeen("t1")
+	f.c.TerminalSeen("t2")
+	if len(f.sent) != sent {
+		t.Fatal("a note seen before changes nothing")
+	}
+	// The terminals end with the app: after a restart nothing of them waits.
+	f.c.TerminalNote(TerminalNews{ID: "t3", Title: "codex waits for you", Waits: true})
+	f.open()
+	if notes := f.c.List().Notes; len(notes) != 1 || notes[0].Terminal != "t2" {
+		t.Fatalf("%+v", notes)
+	}
+	f.settings["notifications.terminal"] = false
+	f.c.TerminalNote(TerminalNews{ID: "t4", Title: "claude waits for you", Waits: true})
+	if notes := f.c.List().Notes; len(notes) != 1 {
+		t.Fatalf("the user turned them off: %+v", notes)
+	}
+}
+
 func TestReadingAndClearing(t *testing.T) {
 	f := newFixture(t)
 	f.look(working("a1", task{"t1", "RUNNING", ""}), working("b2", task{"t1", "RUNNING", ""}))
@@ -411,7 +296,10 @@ func TestReadingAndClearing(t *testing.T) {
 	if got := f.c.MarkRead(nil, true); got.Unread != 0 {
 		t.Fatalf("%+v", got)
 	}
-	if got := f.c.Clear(); len(got.Notes) != 0 {
+	if got := f.c.Clear([]string{notes[1].ID, "gone"}); len(got.Notes) != 1 || got.Notes[0].ID != notes[1].ID {
+		t.Fatalf("what is named stays: %+v", got)
+	}
+	if got := f.c.Clear(nil); len(got.Notes) != 0 {
 		t.Fatalf("%+v", got)
 	}
 	f.open()
@@ -446,6 +334,12 @@ func TestABrokenFileIsMovedAsideAndANewerOneIsLeftAlone(t *testing.T) {
 	if len(f.c.List().Notes) != 0 {
 		t.Fatal("starts empty")
 	}
+	if err := os.Mkdir(f.path, 0o700); err != nil { // nor one that cannot be read
+		t.Fatal(err)
+	}
+	if note := f.open(); !strings.Contains(note, "moved to") {
+		t.Fatalf("%q", note)
+	}
 	newer := `{"version": 9, "notes": [{"id": "n1", "kind": "run-ended", "title": "From later", "lamp": "green", "at": 1, "read": false}]}`
 	if err := os.WriteFile(f.path, []byte(newer), 0o600); err != nil {
 		t.Fatal(err)
@@ -463,6 +357,9 @@ func TestLongWordsAreClipped(t *testing.T) {
 	if got := clip("a  b\n c"); got != "a b c" {
 		t.Fatalf("%q", got)
 	}
+	if got := clip("Add \u202eabc\u202c, \u2066so\u2069"); got != "Add abc, so" {
+		t.Fatalf("%q", got)
+	}
 	long := strings.Repeat("é", maxText+10)
 	if got := clip(long); len([]rune(got)) != maxText || !strings.HasSuffix(got, "…") {
 		t.Fatalf("%q", got)
@@ -471,30 +368,65 @@ func TestLongWordsAreClipped(t *testing.T) {
 
 func TestAnExtensionsNoteIsToldOncePerKeyAlsoAcrossARestart(t *testing.T) {
 	f := newFixture(t)
-	if !f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop") {
+	opens := &Opens{Panel: "detail", Context: json.RawMessage(`{"number":1}`), Project: "/src/shop"}
+	if !f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop", opens) {
 		t.Fatal("not told")
 	}
-	if f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop") {
+	if f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "shop", opens) {
 		t.Fatal("told twice")
 	}
 	notes := f.c.List().Notes
-	if len(notes) != 1 || notes[0].Kind != Extension || notes[0].Extension != "github" || notes[0].Meta != "GitHub · shop" {
+	if len(notes) != 1 || notes[0].Kind != Extension || notes[0].Extension != "github" || notes[0].Meta != "GitHub · shop" || notes[0].Opens != opens {
 		t.Fatalf("notes %+v", notes)
 	}
 	if fresh := f.lastFresh(); len(fresh) != 1 {
 		t.Fatalf("fresh %v", fresh)
 	}
 	f.open()
-	if f.c.ExtensionNote("github", "GitHub", "pr-1", "again", "") {
+	if kept := f.c.List().Notes[0].Opens; kept == nil || kept.Panel != "detail" || kept.Project != "/src/shop" || !strings.Contains(string(kept.Context), `"number"`) {
+		t.Fatalf("where it leads after a restart: %+v", kept)
+	}
+	if f.c.ExtensionNote("github", "GitHub", "pr-1", "again", "", nil) {
 		t.Fatal("told again after a restart")
 	}
-	if !f.c.ExtensionNote("other", "Other", "pr-1", "Same key, another extension", "") {
+	if !f.c.ExtensionNote("other", "Other", "pr-1", "Same key, another extension", "", nil) {
 		t.Fatal("another extension's key was taken as told")
 	}
 	f.settings[SettingPrefix+Extension] = false
-	f.c.ExtensionNote("github", "GitHub", "pr-2", "Off", "")
+	f.c.ExtensionNote("github", "GitHub", "pr-2", "Off", "", nil)
 	if got := len(f.c.List().Notes); got != 2 {
 		t.Fatalf("a note of a kind turned off was listed: %d", got)
+	}
+}
+
+func TestAnExtensionThatTellsOfEveryStepPushesNothingOut(t *testing.T) {
+	f := newFixture(t)
+	f.c.ExtensionNote("github", "GitHub", "pr-1", "Pull request 1 merged", "", nil)
+	loud := 0
+	for i := range 2 * MaxNotes {
+		if !f.c.ExtensionNote("loop", "Loop", strconv.Itoa(i), "Step "+strconv.Itoa(i), "", nil) {
+			t.Fatal("not told")
+		}
+		if len(f.lastFresh()) > 0 {
+			loud++
+		}
+	}
+	notes := f.c.List().Notes
+	if len(notes) != MaxOwn+1 || notes[0].Title != "Step 399" || notes[MaxOwn].Title != "Pull request 1 merged" {
+		t.Fatalf("%d notes, from %q to %q", len(notes), notes[0].Title, notes[len(notes)-1].Title)
+	}
+	if loud != MaxLoud {
+		t.Errorf("%d of them called for attention within a minute, not %d", loud, MaxLoud)
+	}
+	// Another one is heard meanwhile, and this one again once a minute went by.
+	f.c.ExtensionNote("github", "GitHub", "pr-2", "Pull request 2 merged", "", nil)
+	if len(f.lastFresh()) != 1 {
+		t.Error("another extension was kept quiet too")
+	}
+	f.clock.now = f.clock.now.Add(time.Minute)
+	f.c.ExtensionNote("loop", "Loop", "later", "Later", "", nil)
+	if len(f.lastFresh()) != 1 {
+		t.Error("still quiet a minute later")
 	}
 }
 
@@ -505,85 +437,6 @@ func (f *fixture) sentEvents() []Event {
 		out = append(out, e.Events...)
 	}
 	return out
-}
-
-func TestTheBellAndTheRunEventsAgree(t *testing.T) {
-	f := newFixture(t)
-	f.settings["notifications.task-failed"] = true
-	f.forge.live = true // between tasks, so the failing task is not yet an end
-	plan := run{key: "a1", goal: "Paginate the product search", repo: "/src/catalog", approval: "waiting", updated: t0.Add(-time.Minute),
-		tasks: []task{{"t1", "PENDING", ""}, {"t2", "PENDING", ""}, {"t3", "PENDING", ""}}}
-	var notes []Note
-	notes = append(notes, f.look(plan)...)
-	steps := [][]task{
-		{{"t1", "RUNNING", ""}, {"t2", "PENDING", ""}, {"t3", "PENDING", ""}},
-		{{"t1", "NEEDS_INPUT", ""}, {"t2", "RUNNING", ""}, {"t3", "PENDING", ""}},
-		{{"t1", "RUNNING", ""}, {"t2", "FAIL", ""}, {"t3", "EXTERNAL", ""}},
-		{{"t1", "MERGED", ""}, {"t2", "MERGED", ""}, {"t3", "MERGED", ""}},
-	}
-	for i, tasks := range steps {
-		r := run{key: "a1", goal: plan.goal, repo: plan.repo, branch: "main", tasks: tasks}
-		if i == len(steps)-1 {
-			r.verification, r.review = "FAIL", "PASS"
-		}
-		notes = append(notes, f.look(r)...)
-	}
-	// The bell, oldest first, as the stream has it.
-	byName := map[string]string{PlanReady: EventPlanReady, NeedsYou: EventNeedsYou, TaskFailed: EventTaskFailed,
-		Verification: EventVerification, Review: EventReview, RunEnded: EventRunEnded}
-	var bell, stream []string
-	seen := map[string]bool{}
-	for _, n := range notes {
-		seen[byName[n.Kind]+" "+n.Run+" "+n.Task] = true
-	}
-	for k := range seen {
-		bell = append(bell, k)
-	}
-	all := f.sentEvents()
-	var statuses []string
-	for _, e := range all {
-		task, _ := e.Data["task"].(string)
-		if e.Data["run"] != "a1" || e.Data["project"] != "/src/catalog" {
-			t.Fatalf("an event names its run and project: %+v", e)
-		}
-		if e.Name == EventTaskStatus {
-			statuses = append(statuses, task+" "+e.Data["before"].(string)+">"+e.Data["status"].(string))
-			continue
-		}
-		stream = append(stream, e.Name+" "+e.Data["run"].(string)+" "+task)
-	}
-	sortStrings(bell)
-	sortStrings(stream)
-	if strings.Join(bell, "|") != strings.Join(stream, "|") || len(bell) != 7 {
-		t.Fatalf("the bell %v, the stream %v", bell, stream)
-	}
-	if want := "t1 PENDING>RUNNING|t1 RUNNING>NEEDS_INPUT|t2 PENDING>RUNNING|t1 NEEDS_INPUT>RUNNING|t2 RUNNING>FAIL|t3 PENDING>EXTERNAL|" +
-		"t1 RUNNING>MERGED|t2 FAIL>MERGED|t3 EXTERNAL>MERGED"; strings.Join(statuses, "|") != want {
-		t.Fatalf("task.status: %s", strings.Join(statuses, "|"))
-	}
-	for i, e := range all {
-		if e.Seq != int64(i+1) {
-			t.Fatalf("numbered one by one: %+v", all)
-		}
-		switch e.Name {
-		case EventRunEnded:
-			if e.Data["outcome"] != "finished" || e.Data["branch"] != "main" || e.Data["goal"] != "Paginate the product search" {
-				t.Fatalf("%+v", e)
-			}
-		case EventNeedsYou:
-			if which := e.Data["which"]; (e.Data["task"] == "t1" && which != "question") || (e.Data["task"] == "t3" && which != "person") {
-				t.Fatalf("%+v", e)
-			}
-		case EventPlanReady:
-			if e.Data["tasks"] != 3 {
-				t.Fatalf("%+v", e)
-			}
-		case EventReview:
-			if e.Data["verdict"] != "PASS" {
-				t.Fatalf("%+v", e)
-			}
-		}
-	}
 }
 
 func TestRunEventsIgnoreTheSwitchesAndAreKeptAcrossARestart(t *testing.T) {
@@ -641,13 +494,5 @@ func TestOnlyTheNewestRunEventsAreKept(t *testing.T) {
 	f.c.mu.Unlock()
 	if kept != MaxEvents || first != 6 {
 		t.Fatalf("kept %d from %d", kept, first)
-	}
-}
-
-func sortStrings(list []string) {
-	for i := 1; i < len(list); i++ {
-		for j := i; j > 0 && list[j] < list[j-1]; j-- {
-			list[j], list[j-1] = list[j-1], list[j]
-		}
 	}
 }

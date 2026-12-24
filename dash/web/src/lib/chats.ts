@@ -2,23 +2,46 @@
 // plans it (`forge run chat`, through GET/POST /app/chats). Each answer is one read-only model call in the
 // repository, written in the background, so closing the app while the model answers loses nothing. When
 // the talk is done the model drafts the run's goal from it, which plans as any goal (run.plan).
-import { useState } from 'react'
+//
+// An extension's chat is one of these too (lib/extension-chats.ts): its `about` says whose it is, an agent of
+// the extension's answers it, with the extension's tools, and a message carries what it is about and pictures.
+import { useCallback, useMemo, useState } from 'react'
 import { api } from './api'
+import { CallFailure } from './failure'
 import { TranscriptEvent } from './forge'
-import { useFollow, useTopic } from './live'
+import { useFollow, useForgeData, useTopic } from './live'
 import { usePref } from './prefs'
-import { arr, int, literal, nullable, num, obj, optional, str, type Infer } from './shape'
+import { arr, bool, int, literal, nullable, num, obj, optional, str, type Infer, type Shape } from './shape'
 import { useProfiles, useDraft } from './plans'
 
 export const MAX_MESSAGE = 32000 // characters (forge_chat.MAX_TEXT)
+
+// What a message is about, as its chip shows it.
+const ChatItem = obj('chat item', { title: str, text: optional(str), icon: optional(str) })
+export type ChatItem = Infer<typeof ChatItem>
+
+// A step of the model on the way to its answer: a tool of the extension's it called, a file it read, a
+// command it ran, a line it said on the way.
+const ChatStep = obj('chat step', { kind: str, title: str, text: str, tool: optional(str), error: optional(bool), running: optional(bool) })
+export type ChatStep = Infer<typeof ChatStep>
+
+// Whose chat it is: an extension's, by the chat's id in its manifest.
+const ChatAbout = obj('chat about', { extension: optional(str), key: optional(str), chat: optional(str), title: optional(str) })
 
 export const ChatMessage = obj('chat message', {
   n: int,
   role: literal('user', 'assistant'),
   kind: literal('message', 'goal', 'error', 'stopped'),
-  text: str,
+  text: str, // of an error, why no answer came, in a sentence
+  failure: optional(CallFailure), // lib/chat-failure.ts puts it in words
+  wrote: optional(str), // what a stopped answer had written
+  asked: optional(str), // goal: what failed or was stopped was a draft of the goal
   at: num,
   model: optional(str),
+  context: optional(arr(ChatItem)),
+  images: optional(arr(str)), // its pictures, by their names in the chat's folder (pictureUrl)
+  steps: optional(arr(ChatStep)),
+  seconds: optional(num), // how long the answer took
 })
 export type ChatMessage = Infer<typeof ChatMessage>
 
@@ -35,6 +58,7 @@ export const Chat = obj('chat', {
   made: nullable(num),
   updated: nullable(num),
   state: literal(...STATES),
+  about: optional(nullable(ChatAbout)),
   messages: arr(ChatMessage),
   turn: nullable(
     obj('turn', {
@@ -43,6 +67,7 @@ export const Chat = obj('chat', {
       model: nullable(str),
       started: nullable(num),
       events: arr(TranscriptEvent),
+      steps: optional(arr(ChatStep)),
       text: optional(str), // what the model is writing now (forge run chat show)
     }),
   ),
@@ -58,6 +83,7 @@ export const ChatSummary = obj('chat summary', {
   made: nullable(num),
   updated: nullable(num),
   state: literal(...STATES),
+  about: optional(nullable(ChatAbout)),
   count: int,
 })
 export type ChatSummary = Infer<typeof ChatSummary>
@@ -67,15 +93,24 @@ const ChatList = obj('chat list', { chats: arr(ChatSummary) })
 // EVENTS: how much of the model's work on an answer the chat shows while it works.
 export const EVENTS = 40
 
-// useChats is every chat forge keeps, newest first: read again when the app changes one, and every few
-// seconds while one of them is answered.
-export function useChats() {
+// useAllChats is every chat forge keeps, newest first: read again when the app changes one, every few
+// seconds while one of them is answered, and when again is called.
+export function useAllChats() {
+  const data = useForgeData()
   const changed = useTopic<{ at?: number }>('chats')
   const [every, setEvery] = useState<number | null>(null)
   const live = useFollow('/app/chats', ChatList, every, changed?.at ?? 0)
   const want = live.value?.chats.some((c) => c.state !== 'idle') ? 3000 : null
   if (want !== every) setEvery(want)
-  return { value: live.value?.chats, error: live.error, loading: live.loading }
+  const again = useCallback(() => void data.read('/app/chats', ChatList as Shape<unknown>, {}), [data])
+  return { value: live.value?.chats, error: live.error, loading: live.loading, again }
+}
+
+// useChats is Start a run's chats: an extension's are on its own page.
+export function useChats() {
+  const all = useAllChats()
+  const value = useMemo(() => all.value?.filter((c) => !c.about?.extension), [all.value])
+  return { ...all, value }
 }
 
 // useChat is one chat, followed: every second while the model answers (what it reads and runs, as it
@@ -90,12 +125,36 @@ export function useChat(key: string | null) {
   return live
 }
 
+// ChatMore is what a message carries beside its words: what it is about, pictures in base64, and, in an
+// extension's chat, whose agent answers.
+export interface ChatMore {
+  context?: ChatItem[]
+  pictures?: { data: string }[]
+  extension?: { key: string; chat: string }
+}
+
 export const chatApi = {
-  create: (repo: string, model: string, text: string) => api.post<Chat>('/app/chats', { repo, model, ...(text ? { text } : {}) }),
-  say: (key: string, text: string, model?: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/say`, { text, ...(model ? { model } : {}) }),
+  create: (repo: string, model: string, text: string, more: ChatMore = {}) => api.post<Chat>('/app/chats', { repo, model, ...(text ? { text } : {}), ...more }),
+  say: (key: string, text: string, model?: string, more: ChatMore & { repo?: string } = {}) =>
+    api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/say`, { text, ...(model ? { model } : {}), ...more }),
   goal: (key: string, model?: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/goal`, model ? { model } : {}),
+  // What failed or was stopped last, again: the user's message is not said twice.
+  retry: (key: string, model?: string, more: Pick<ChatMore, 'extension'> & { repo?: string } = {}) =>
+    api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/retry`, { ...(model ? { model } : {}), ...more }),
   stop: (key: string) => api.post<Chat>(`/app/chats/${encodeURIComponent(key)}/stop`, {}),
   remove: (key: string) => api.delete<{ removed: boolean }>(`/app/chats/${encodeURIComponent(key)}`),
+}
+
+// Sending is a message on its way to forge: shown at once, before the chat has it.
+export interface Sending {
+  text: string
+  context: ChatItem[]
+  pictures: string[] // addresses
+}
+
+// pictureUrl is where a picture of one of a chat's messages is.
+export function pictureUrl(key: string, name: string): string {
+  return `/app/chats/${encodeURIComponent(key)}/picture?name=${encodeURIComponent(name)}`
 }
 
 // ---- the model to talk with
@@ -117,12 +176,12 @@ export function specWithEffort(spec: string): string {
 const isString = (value: unknown): value is string => typeof value === 'string'
 
 // useChatModels are the models to offer, from forge's profiles: the planners first (a plan is what the
-// talk is for), then each dwarf and reviewer, each once. The chosen one is kept (pref chat.model); with
-// none chosen, the plan's planner, or the profile's.
-export function useChatModels(): { models: string[]; model: string; choose: (spec: string) => void } {
+// talk is for), then each dwarf and reviewer, each once. The chosen one is kept (pref chat.model, or for
+// an extension's chats one of its own); with none chosen, the plan's planner, or the profile's.
+export function useChatModels(extension?: string): { models: string[]; model: string; reading: boolean; choose: (spec: string) => void } {
   const profiles = useProfiles()
   const [draft] = useDraft()
-  const [chosen, choose] = usePref<string>('chat.model', '', isString)
+  const [chosen, choose] = usePref<string>(extension ? `chat.model.${extension}` : 'chat.model', '', isString)
   const seen = new Set<string>()
   const add = (spec: string | undefined) => {
     for (const one of (spec ?? '').split(',')) {
@@ -140,10 +199,28 @@ export function useChatModels(): { models: string[]; model: string; choose: (spe
   }
   const models = [...seen]
   const model = chosen && validSpec(chosen) ? chosen : (models[0] ?? '')
-  return { models, model, choose }
+  return { models, model, reading: !profiles.value && !profiles.error, choose }
 }
 
 // ---- reading a chat
+
+const ended = (message: ChatMessage) => message.kind === 'error' || message.kind === 'stopped'
+
+// saidIn is the talk without the answers at its end that failed or were stopped: what a try again answers.
+export function saidIn(messages: ChatMessage[]): ChatMessage[] {
+  let end = messages.length
+  while (end > 0 && ended(messages[end - 1])) end--
+  return messages.slice(0, end)
+}
+
+// isNewer says whether a chat, as something done with it answered, is ahead of the chat as it was read. Another try
+// starts with a message less than it: the answer that failed is gone.
+export function isNewer(answered: Chat, read: Chat | undefined): boolean {
+  if (!read || answered.messages.length > read.messages.length) return true
+  if (!answered.turn || read.turn) return false
+  const last = read.messages[read.messages.length - 1]
+  return !!last && last.at < (answered.turn.started ?? 0)
+}
 
 // lastGoal is the newest goal the model drafted, if the talk went on no further than it.
 export function lastGoal(chat: Pick<Chat, 'messages'>): ChatMessage | null {

@@ -27,11 +27,13 @@
 #                                  harnesses, and a CLI that does not advertise the flag, run as before
 #   any role: [--service-tier fast]   codex and claude only; any other harness exits 3
 #                                  before it runs. doctor --spec takes the same option.
-#   qa: [--image <file>]...         images for the reviewer (#272: a UI task's captures). codex gets them
-#                                  attached (--image); a codex whose help lacks the flag, and every other
-#                                  harness, reads the files the prompt lists instead
-#   dwarf, qa: [--agent-spec <file>]  the attempt's agent and skills (#238; forge-skillset.py spec writes
-#                                  it): exits 3 before the harness starts when the harness cannot load them
+#   any role: [--image <file>]...   pictures for the model: a UI task's captures for a reviewer (#272), what the
+#                                  user attached to a message (forge run chat). codex gets them attached
+#                                  (--image); a codex whose help lacks the flag, and every other harness,
+#                                  reads the files the prompt lists instead
+#   any role: [--agent-spec <file>]   the attempt's agent, skills (#238; forge-skillset.py spec writes it) and
+#                                  tools servers (forge run chat --setup): exits 3 before the harness starts
+#                                  when the harness cannot have them
 #   forge-dispatch.sh doctor --spec <spec> [--role dwarf|qa|planner|side] [--service-tier fast]
 #                                  A measured slowdown is `forge: note: …` on stderr, never in
 #                                  the resolved block. A plain dispatch does not print it.
@@ -310,7 +312,7 @@ RIPWIRE_QUERY=""
 OUTPUT=full
 REPO="$PWD"; RUN_DIR=""; PROMPT_FILE=""; YOLO=0; DRY=0; REVIEW_BASE=""; PROMPT_VIA_STDIN=0; NATIVE_REVIEW=0; CONTINUE_ID=""; CONTINUE_GIVEN=0; AGY_TIMEOUT="30m"; TIMEOUT_FLAG=""; SERVICE_TIER=""
 LIVE=0; LIVE_PLAN=""; LIVE_TASK=""; LIVE_ATTEMPT=""; STREAM=0
-AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=()
+AGENT_SPEC=""; AGENT_ARGS=(); AGENT_ENV=(); AGENT_READS=0
 IMAGES=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -529,13 +531,22 @@ ATTEMPT=""
 if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
   ATTEMPT="$(python3 "$RUNTIME" begin "$RUN_DIR" "$ROLE")" || exit 3
   rm -f "$RUN_DIR/$ROLE.last" "$RUN_DIR/$ROLE.log" "$RUN_DIR/$ROLE.clock" "$RUN_DIR/$ROLE.resolved" "$RUN_DIR/$ROLE.cmd" "$RUN_DIR/$ROLE.timedout" "$RUN_DIR/$ROLE.settled" "$RUN_DIR/$ROLE.infra" "$RUN_DIR/$ROLE.cutoff" "$RUN_DIR/$ROLE.orphans" "$RUN_DIR/$ROLE.session" "$RUN_DIR/$ROLE.continue" "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked" "$RUN_DIR/$ROLE.skills"
-  trap 'exit 143' TERM
-  trap 'exit 130' INT
+  # Between the start of the harness and the note of its pid the cleanup below has nothing to stop, and the harness
+  # would go on without its dispatch: a signal that comes while it is being started is kept until the pids are in.
+  starting=0 signalled=""
+  on_signal() { # on_signal <exit code>
+    if [ "$starting" = 1 ]; then signalled="$1"; else exit "$1"; fi
+  }
+  trap 'on_signal 143' TERM
+  trap 'on_signal 130' INT
   # GUARD_ON is 1 only when the harness was started in its own process group (see the
   # launch below), in which case $hpid is also the group id and the whole group is
   # signalled. Every wait here is bounded: this runs on the way out of an interrupted
   # dispatch and must not be the thing that hangs it.
   exit_cleanup() {
+    # A second signal must not cut this short: Ctrl-C twice, or a shadow review's dispatch, which gets one with its
+    # task's group and one from forge-shadow.py.
+    trap '' TERM INT
     [ -z "${tpid:-}" ] || kill -TERM "$tpid" 2>/dev/null
     # Live steering: the feeder ends with its harness; its unsent messages go back to the queue.
     [ "${LIVE:-0}" != 1 ] || [ -z "${FEED_STOP:-}" ] || { : > "$FEED_STOP"; } 2>/dev/null
@@ -556,6 +567,7 @@ if [ "$PREFLIGHT" != 1 ] && [ "$DRY" != 1 ]; then
     [ -z "${cpid:-}" ] || kill "$cpid" 2>/dev/null
     rm -f "$RUN_DIR/$ROLE.harness" "$RUN_DIR/$ROLE.tracked"
     case "${ROLE_TMP:-}" in "$RUN_DIR"/.*-tmp.*) [ ! -d "$ROLE_TMP" ] || rm -rf -- "$ROLE_TMP" ;; esac
+    trap - TERM INT
   }
   # What the EXIT trap's `finish` archives. Pessimistic until an outcome is known, so every
   # path out of a continue request (a signal, a usage error after this point) leaves a record.
@@ -648,6 +660,12 @@ if [ -n "$AGENT_SPEC" ]; then
     --run-dir "$RUN_DIR" --repo "$REPO" --prompt "$PROMPT_FILE" || exit 3
   while IFS= read -r -d '' _agent_item; do AGENT_ARGS+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/argv"
   while IFS= read -r -d '' _agent_item; do AGENT_ENV+=("$_agent_item"); done < "$RUN_DIR/$ROLE.skillset/env"
+  # An agent held to reading (forge_skillset.py, `"commands": "read"`): claude, openclaude and grok take
+  # other flags for it below, and every other harness has what it needs in the lines above.
+  if [ -f "$RUN_DIR/$ROLE.skillset/reads" ]; then
+    { read_only_role && [ "$YOLO" != 1 ]; } || die "an agent that only reads cannot implement or run with --yolo" 3
+    AGENT_READS=1
+  fi
 fi
 cp "$PROMPT_FILE" "$RUN_DIR/$ROLE.delivered"
 case "$HARNESS" in opencode|antigravity) PROMPT="$(cat "$PROMPT_FILE")" ;; esac
@@ -762,6 +780,12 @@ build_cmd() {
       esac
       if [ "$YOLO" = 1 ]; then
         CMD+=(--dangerously-skip-permissions)
+      elif [ "$AGENT_READS" = 1 ]; then
+        # In the default mode, with nobody to ask, the CLI refuses what it would ask for: any command but its
+        # own list of those that read, and a file outside the repository and the run dir. Probed with claude
+        # 2.1.357 and a stand-in API: `touch`, `rm`, `node -e` and a `cat` of a file elsewhere are refused;
+        # `git log`, `grep`, Read and the tools servers' tools answer.
+        CMD+=(--permission-mode default --disallowed-tools "Edit,Write,NotebookEdit")
       else
         # `acceptEdits`, not `auto`. Re-measured against this machine's CLIs:
         # acceptEdits allows both Edit and Bash, whereas `auto` allows Bash but
@@ -835,6 +859,9 @@ build_cmd() {
       else CMD+=(--background-wait-timeout "$LIMIT"); fi
       if [ "$YOLO" = 1 ]; then
         CMD+=(--always-approve)
+      elif [ "$AGENT_READS" = 1 ]; then
+        # Its own list of commands that read, and what the agent's rules allow (forge_skillset.py).
+        CMD+=(--permission-mode dontAsk --deny Edit --deny Write ${AGENT_ARGS[@]+"${AGENT_ARGS[@]}"})
       else
         CMD+=(--permission-mode acceptEdits --allow Bash)
         # A deny rule beats the mode and every allow, so a reviewer keeps its shell for
@@ -929,7 +956,7 @@ preflight_command() {
     else help="$(capability_help "$bin" "${help_args[@]}" 2>/dev/null)" || help=""; fi
     if ! printf '%s\n' "$help" | grep -E -- "(^|[[:space:],|])--image([=[:space:],|]|$)" >/dev/null; then
       IMAGES=(); build_cmd
-      note "$HARNESS does not advertise --image; the reviewer reads the captures from the files its prompt lists"
+      note "$HARNESS does not advertise --image; the $ROLE reads the pictures from the files its prompt lists"
     fi
   fi
   # grok's help hides --background-wait-timeout, which every grok recipe passes. grok checks
@@ -1068,6 +1095,7 @@ role_env() {
   for kv in ${AGENT_ENV[@]+"${AGENT_ENV[@]}"}; do export "$kv"; done   # an agent's harness settings (#238)
 }
 FEED_STOP="$RUN_DIR/$ROLE.feed.stop"; FEED_PID="$RUN_DIR/$ROLE.feed.pid"
+starting=1
 if [ "$LIVE" = 1 ]; then
   # The feeder is the harness's stdin, and the harness becomes its parent through the exec: it stops
   # when the model ends its turn, when the harness is gone, or when FEED_STOP appears. Its own
@@ -1170,6 +1198,8 @@ case "$HARNESS" in claude|openclaude)
   fi ;;
 esac
 
+starting=0
+[ -z "$signalled" ] || exit "$signalled"
 wait "$hpid"; rc=$?
 # Its last sample is in before `finish` copies the clock into the attempt. A stop file, not a TERM:
 # a signal could reach a sampler still starting up and kill it before its first sample (#84). When

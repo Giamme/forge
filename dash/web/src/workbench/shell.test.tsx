@@ -4,7 +4,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppStatus } from '@/lib/api'
-import { fakeSocket, Providers, stubFetch } from '@/test/fakes'
+import { fakeSocket, FakeWebSocket, Providers, stubFetch } from '@/test/fakes'
+import { runSummary, whole } from '@/test/runs'
 import { mountWorkbench, type Mounted } from '@/test/workbench'
 import { AppMenu } from './AppMenu'
 import { AreaBar } from './AreaBar'
@@ -23,8 +24,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderShell(values: Record<string, unknown> = {}, status?: AppStatus, hash = '') {
-  stubFetch({ '/app/prefs': values, '/api/projects': { projects: [] } })
+function renderShell(values: Record<string, unknown> = {}, status?: AppStatus, hash = '', projects: unknown[] = []) {
+  stubFetch({ '/app/prefs': values, '/api/projects': { projects } })
   mounted = mountWorkbench(values, [], hash)
   const m = mounted
   render(
@@ -55,6 +56,15 @@ describe('the area bar', () => {
     expect(tile('Runs')).not.toHaveAttribute('aria-current')
   })
 
+  it('says on Terminals how many of them wait for you', () => {
+    renderShell()
+    const ws = FakeWebSocket.last()
+    act(() => ws.open())
+    const terminal = (id: string, over: object) => ({ id, title: 'claude', command: ['claude'], dir: '/src', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0, ...over })
+    act(() => ws.deliver({ type: 'event', topic: 'terminals', data: { sessions: [terminal('a', { turn: 'asks' }), terminal('b', { turn: 'you', unseen: true }), terminal('c', { turn: 'work' })], max: 16, read_only: false } }))
+    expect(tile('Terminals, 2 waiting')).toBeInTheDocument()
+  })
+
   it('goes to an area on a click, and follows one gone to by key', async () => {
     const m = renderShell()
     await userEvent.click(tile('Library'))
@@ -64,9 +74,29 @@ describe('the area bar', () => {
     expect(tile('Runs')).toHaveAttribute('aria-current', 'page')
   })
 
+  it('scrolls to the open area in a low window, where New run, the notifications and Settings stay', async () => {
+    const seen: (string | null)[] = []
+    // In Chrome it answers with a promise, which is no way to leave an effect.
+    Element.prototype.scrollIntoView = async function (this: Element) {
+      if (bar().contains(this)) seen.push(this.getAttribute('aria-label'))
+    } as unknown as Element['scrollIntoView']
+    try {
+      const m = renderShell()
+      act(() => m.store.run({ kind: 'area', index: 4 }))
+      expect(seen.at(-1)).toBe('Library')
+      await userEvent.click(tile('Runs'))
+      expect(seen.at(-1)).toBe('Runs')
+      const scrolls = tile('Library').closest('.overflow-y-auto')!
+      expect(scrolls).toContainElement(tile('Workspaces'))
+      for (const name of ['New run', 'Settings']) expect(scrolls).not.toContainElement(tile(name))
+      expect(scrolls).not.toContainElement(within(bar()).getByRole('button', { name: 'Notifications' }))
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
   it('marks the open area with a filled tile and a ring, never a coloured edge', () => {
-    expect(BAR_TILE).toMatch(/data-current:bg-/)
-    expect(BAR_TILE).toMatch(/data-current:shadow-\[inset_0_0_0_1px/)
+    expect(BAR_TILE).toMatch(/data-current:tile-raised/)
     expect(BAR_TILE).not.toMatch(/inset_[1-9]px_0_0|border-l/)
   })
 
@@ -87,6 +117,16 @@ describe('the area bar', () => {
     expect(tile('Projects')).toHaveFocus()
     await userEvent.keyboard('{ArrowUp}{ArrowUp}')
     expect(tile('Home, 2 waiting')).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}{ArrowUp}') // past New run, round to the last
+    expect(tile('Settings')).toHaveFocus()
+  })
+
+  it('is one stop of the Tab key, at the open area', async () => {
+    const m = renderShell({}, undefined, '#/library/models')
+    const stops = () => [...within(bar()).getAllByRole('link'), ...within(bar()).getAllByRole('button')].filter((key) => key.tabIndex === 0)
+    expect(stops()).toEqual([tile('Library')])
+    act(() => m.store.goArea('runs'))
+    await waitFor(() => expect(stops()).toEqual([tile('Runs')]))
   })
 
   it('names each area and its key in a tooltip', async () => {
@@ -101,11 +141,133 @@ describe('the sidebar', () => {
     const m = renderShell()
     act(() => m.store.go('#/library/skills'))
     const side = screen.getByRole('complementary', { name: 'Library sidebar' })
-    const skills = within(side).getByRole('region', { name: 'Skills' })
+    const skills = within(side).getByRole('group', { name: 'Skills' })
     expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Installed')
     await userEvent.click(within(skills).getByRole('link', { name: 'Marketplace' }))
     expect(window.location.hash).toBe('#/library/skills/marketplace')
     expect(within(skills).getByRole('link', { current: 'page' })).toHaveTextContent('Marketplace')
+  })
+
+  it('is gone through like a tree: one stop, Left to the head of a group and to fold it, Right to open it', async () => {
+    renderShell({}, undefined, '#/library/skills/marketplace')
+    const side = screen.getByRole('complementary', { name: 'Library sidebar' })
+    const skills = within(side).getByRole('group', { name: 'Skills' })
+    const installed = () => within(skills).queryByRole('link', { name: 'Installed' })
+    within(side).getByRole('searchbox', { name: 'Filter library' }).focus()
+    await userEvent.tab()
+    expect(within(skills).getByRole('link', { name: 'Marketplace' })).toHaveFocus()
+    await userEvent.keyboard('{ArrowUp}')
+    expect(installed()).toHaveFocus()
+    await userEvent.keyboard('{ArrowLeft}')
+    const head = within(skills).getByRole('button', { name: 'Skills' })
+    expect(head).toHaveFocus()
+    await userEvent.keyboard('{ArrowRight}') // open already
+    expect(head).toHaveAttribute('aria-expanded', 'true')
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(head).toHaveAttribute('aria-expanded', 'false')
+    expect(installed()).toBeNull()
+    await userEvent.keyboard('{ArrowRight}{ArrowDown}')
+    expect(installed()).toHaveFocus()
+    await userEvent.tab()
+    expect(within(side).getByRole('separator', { name: 'Sidebar width' })).toHaveFocus()
+  })
+
+  it('shows the row of what is open in a folded group too, and folds each list for itself', async () => {
+    const m = renderShell({ 'sidebar.folds': { 'library/skills': true, 'settings.more': true } }, undefined, '#/library/skills/marketplace')
+    const rows = (group: string) => within(screen.getByRole('group', { name: group })).queryAllByRole('link').map((row) => row.textContent?.trim())
+    expect(screen.getByRole('button', { name: 'Skills' })).toHaveAttribute('aria-expanded', 'false')
+    expect(rows('Skills')).toEqual(['Marketplace'])
+    act(() => m.store.go('#/library/models'))
+    expect(rows('Skills')).toEqual([])
+    act(() => m.store.go('#/settings/storage'))
+    expect(rows('forge and storage')).toEqual(['Storage'])
+    await userEvent.click(screen.getByRole('button', { name: 'forge and storage' }))
+    expect(rows('forge and storage')).toEqual(['forge configuration', 'Harness defaults', 'Storage'])
+  })
+
+  it('looks into the folded groups too, and a head folds what was found there for these words only', async () => {
+    renderShell({ 'sidebar.folds': { 'library/skills': true, 'library/harnesses': true } }, undefined, '#/library/models')
+    const side = screen.getByRole('complementary', { name: 'Library sidebar' })
+    const filter = within(side).getByRole('searchbox', { name: 'Filter library' })
+    const found = () => within(side).queryAllByRole('link', { name: 'Marketplace' }).length
+    expect(found()).toBe(0)
+    await userEvent.type(filter, 'market')
+    expect(found()).toBe(2)
+    await userEvent.click(within(side).getByRole('button', { name: 'Skills' }))
+    expect(found()).toBe(1)
+    await userEvent.type(filter, 'p')
+    expect(found()).toBe(2)
+    await userEvent.clear(filter)
+    expect(found()).toBe(0)
+  })
+
+  it('brings what was opened elsewhere into sight, and stays where one has scrolled it since', () => {
+    const came = vi.fn()
+    Element.prototype.scrollIntoView = function (this: Element) {
+      came(this.textContent?.trim())
+    }
+    try {
+      const m = renderShell({}, undefined, '#/library/models')
+      came.mockClear()
+      act(() => m.store.go('#/library/harnesses/history'))
+      expect(came).toHaveBeenLastCalledWith('History')
+      const list = screen.getByRole('navigation', { name: 'Library: items' }).parentElement!
+      list.scrollTop = 40
+      fireEvent.scroll(list)
+      came.mockClear()
+      act(() => m.store.go('#/home'))
+      act(() => m.store.go('#/library/harnesses/history'))
+      expect(came).not.toHaveBeenCalledWith('History')
+      expect(screen.getByRole('navigation', { name: 'Library: items' }).parentElement!.scrollTop).toBe(40)
+      act(() => m.store.go('#/library/agents'))
+      expect(came).toHaveBeenLastCalledWith('Agents')
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it('lists the newest runs that have ended, and the one that is open, however old it is', () => {
+    const ended = Array.from({ length: 40 }, (_, i) => runSummary({ key: `run${i}`, run_id: `run${i}`, goal: `Goal ${i}`, updated: 1000 - i, counts: { MERGED: 2 } }))
+    const m = renderShell({}, undefined, '#/runs/run3/tasks')
+    act(() => FakeWebSocket.last().open())
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: ended }) }))
+    const recent = () => within(screen.getByRole('group', { name: 'Recent' })).getAllByRole('link')
+    expect(recent()).toHaveLength(30)
+    act(() => m.store.go('#/runs/run37/tasks'))
+    expect(recent()).toHaveLength(31)
+    expect(recent().at(-1)).toHaveAttribute('aria-current', 'page')
+    expect(recent().at(-1)).toHaveTextContent('Goal 37')
+  })
+
+  it('says once that a run waits, though its lamp and its last word both tell it', () => {
+    renderShell({}, undefined, '#/runs/all/table')
+    act(() => FakeWebSocket.last().open())
+    const waits = runSummary({ key: 'ask', run_id: 'ask', goal: 'Split the billing module', counts: { MERGED: 1, NEEDS_INPUT: 1 } })
+    const failed = runSummary({ key: 'bad', run_id: 'bad', goal: 'Rename the flags', counts: { MERGED: 2 }, verification_status: 'FAIL' })
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [waits, failed] }) }))
+    const side = within(screen.getByRole('complementary', { name: 'Runs sidebar' }))
+    expect(side.getByRole('link', { name: 'Needs you Split the billing module Needs input' })).toBeInTheDocument()
+    expect(side.getByRole('link', { name: 'Failed Rename the flags Checks fail' })).toBeInTheDocument()
+    act(() => FakeWebSocket.last().deliver({ type: 'event', topic: 'runs', data: whole({ runs: [{ ...waits, approval: 'waiting', counts: { PENDING: 2 } }] }) }))
+    expect(side.getByRole('link', { name: 'Split the billing module Plan waiting' })).toBeInTheDocument()
+  })
+
+  it('has all projects over each of them, and says a lamp and a number in words too', async () => {
+    const project = (id: string, name: string, over: object) => ({ id, name, root: `/work/${name}`, exists: true, runs: 2, live: 0, last: 100, ...over })
+    renderShell({}, undefined, '#/projects/1a2b3c4d/findings', [project('1a2b3c4d', 'payments', { live: 1, open_findings: 3 }), project('deadbeef', 'old-site', { exists: false })])
+    const side = screen.getByRole('complementary', { name: 'Projects sidebar' })
+    const all = await within(side).findByRole('link', { name: 'All projects 2' })
+    expect(all).not.toHaveAttribute('aria-current')
+    expect(within(side).getByRole('link', { name: '1 run at work payments 3 open findings' })).toHaveAttribute('aria-current', 'page')
+    expect(within(side).getByRole('link', { name: 'Folder gone old-site' })).toHaveAttribute('href', '#/projects/deadbeef/findings')
+    await userEvent.click(all)
+    expect(window.location.hash).toBe('#/projects/all')
+    expect(all).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('navigation', { name: 'Where you are' })).toHaveTextContent(/Projects.*All projects/)
+    // A page of one panel has no row of tabs, until a panel joins it.
+    expect(screen.queryByRole('tablist', { name: 'Tabs of this page' })).toBeNull()
+    act(() => mounted!.store.openPanel('worktrees'))
+    expect(screen.getByRole('tablist', { name: 'Tabs of this page' })).toBeInTheDocument()
   })
 
   it('is not on Home, and hides on its button and comes back on the header’s', async () => {
@@ -143,6 +305,11 @@ describe('the sidebar', () => {
     fireEvent.pointerDown(edge, { clientX: 400 })
     fireEvent.pointerUp(edge, { clientX: 400 })
     expect(widths()).toEqual([{ runs: 220, settings: 314 }, { runs: 220, settings: 420 }, { runs: 220, settings: 404 }])
+    // Its usual width at a double click; no press on it takes the keys from where one types.
+    expect(fireEvent.mouseDown(edge)).toBe(false)
+    fireEvent.doubleClick(edge)
+    expect(widths().at(-1)).toEqual({ runs: 220, settings: 264 })
+    expect(side).toHaveStyle({ width: '264px' })
   })
 })
 
@@ -158,6 +325,20 @@ describe('the page header', () => {
     expect(within(tabs).getByRole('tab', { name: 'Cloud' })).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('gives the keys on from a tab to the one that comes to the front, and takes them from nobody else', () => {
+    const m = renderShell({}, undefined, '#/runs/all')
+    const tab = (name: string) => screen.getByRole('tab', { name })
+    const page = m.store.pageKey()
+    act(() => tab('Table').focus())
+    act(() => m.store.go('#/runs/all/cloud'))
+    expect(tab('Cloud')).toHaveFocus()
+    expect(m.store.pageKey()).not.toBe(page) // so a palette that goes there does not give the keys back to where it opened
+    act(() => tile('Library').focus())
+    act(() => m.store.go('#/runs/all/table'))
+    expect(tab('Table')).toHaveAttribute('aria-selected', 'true')
+    expect(tile('Library')).toHaveFocus()
+  })
+
   it('shows New run as three steps in place of tabs, and Describe as the form or the chat', async () => {
     const m = renderShell()
     act(() => m.store.go('#/new/describe'))
@@ -166,9 +347,9 @@ describe('the page header', () => {
     expect(within(steps).getAllByRole('button').map((b) => b.textContent)).toEqual(['1Describe', '2Plan', '3Approve'])
     expect(within(steps).getByRole('button', { name: /Describe/ }).closest('li')).toHaveAttribute('aria-current', 'step')
     expect(within(steps).getByRole('button', { name: /Plan/ })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(window.location.hash).toBe('#/new/chat')
-    expect(screen.getByRole('button', { name: 'Talk it through' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Talk it over' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('shows a panel added to New run as a tab after the steps, and a step is a click away again', async () => {
@@ -188,7 +369,7 @@ describe('the page header', () => {
     expect(describe().closest('li')).toHaveAttribute('aria-current', 'step')
     await userEvent.click(within(added).getByRole('tab', { name: 'Skills' }))
     expect(m.store.shows('skills')).toBe(true)
-    await userEvent.click(screen.getByRole('button', { name: 'Talk it through' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Talk it over' }))
     expect(m.store.shows('chat')).toBe(true)
     expect(within(added).getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'false')
   })
@@ -216,6 +397,24 @@ describe('the page header', () => {
     expect(document.querySelector('[data-slot=page-customized]')).toBeNull()
   })
 
+  it('has Undo in its menu, and Redo while there is something to do again', async () => {
+    const m = renderShell()
+    act(() => m.store.go('#/runs/all'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    act(() => m.store.addFromHeader('worktrees'))
+    const menu = async (item: RegExp) => {
+      await userEvent.click(screen.getByRole('button', { name: 'More for this page' }))
+      return screen.findByRole('menuitem', { name: item })
+    }
+    const undo = await menu(/^Undo: Added Worktrees/)
+    expect(undo).toHaveTextContent(/Ctrl Z$/)
+    expect(screen.queryByRole('menuitem', { name: /^Redo/ })).toBeNull()
+    await userEvent.click(undo)
+    expect(m.store.hasPanel('worktrees')).toBe(false)
+    await userEvent.click(await menu(/^Redo: Added Worktrees/))
+    expect(m.store.hasPanel('worktrees')).toBe(true)
+  })
+
   it('shows and hides the detail pane and the drawer', async () => {
     const m = renderShell()
     act(() => m.store.go('#/runs/all'))
@@ -223,6 +422,19 @@ describe('the page header', () => {
     const was = detail.getAttribute('aria-pressed')
     await userEvent.click(detail)
     expect(detail).toHaveAttribute('aria-pressed', was === 'true' ? 'false' : 'true')
+  })
+})
+
+describe('names that are still being read', () => {
+  it('are left out of the way to a run, and the extensions’ tabs have the names they were kept with', async () => {
+    const m = renderShell({}, undefined, '#/runs/k1')
+    const way = () => within(screen.getByRole('navigation', { name: 'Where you are' }))
+    expect(way().queryByText('k1')).toBeNull()
+    expect(document.title).toBe('Runs · Forge')
+    act(() => void m.api.addPanel({ id: 'ext.ci.runs', component: 'extension', title: 'CI runs', position: { referenceGroup: m.store.tabsGroup! } }))
+    const row = within(screen.getByRole('tablist', { name: 'Tabs of this page' }))
+    expect(row.getByRole('tab', { name: 'CI runs' })).toBeInTheDocument()
+    expect(row.getAllByRole('tab').at(-1)).toHaveTextContent('CI runs')
   })
 })
 
@@ -282,11 +494,11 @@ describe('the status bar', () => {
   it('says the connection, the data server, the runs at work, read-only, the address and forge', () => {
     renderShell({}, status)
     const bar = document.querySelector('[data-slot=status-bar]')!
-    expect(bar).toHaveTextContent('live')
-    expect(bar).toHaveTextContent('forge data down, retry in 4s')
+    expect(bar).toHaveTextContent('Live')
+    expect(bar).toHaveTextContent('forge data down, retry in 4 s')
     expect(bar).toHaveTextContent('1 run working')
     expect(bar).toHaveTextContent('Read only')
-    expect(within(bar as HTMLElement).getByRole('button', { name: '#/home' })).toHaveAttribute('title', 'Copy this address')
+    expect(within(bar as HTMLElement).getByRole('button', { name: '#/home' })).toHaveAttribute('title', 'Copy this address: #/home')
     expect(bar).toHaveTextContent('forge 0.24')
   })
 })

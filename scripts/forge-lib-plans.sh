@@ -33,6 +33,22 @@ plans_dir_empty() { # plans_dir_empty <dir>: true when it holds nothing at all
 
 plans_run_id() { basename "$1" | sed 's/^forge-//'; }
 
+# A run is named after its plan's folder, and its branches and worktrees after the run.
+plans_name_ok() { # plans_name_ok <run id>
+  [ -n "$1" ] && git check-ref-format "refs/heads/forge/$1-integration" >/dev/null 2>&1 &&
+    git check-ref-format "refs/heads/forge/$1/x" >/dev/null 2>&1
+}
+
+# Refuses (exit 3) a plan folder whose name git cannot use, before the planner is paid for: `run` would
+# only find it out once the plan is approved. A plan that has its run id already keeps it.
+plans_name_check() { # plans_name_check <plan dir>
+  local rid
+  [ ! -s "$1/run_id" ] || return 0
+  rid="$(plans_run_id "$1")"
+  plans_name_ok "$rid" ||
+    die "'$rid' (from '$1') cannot be part of a branch name, and a run's branches carry its plan folder's name; use a folder name of plain letters, digits, '-' and '_'" 3
+}
+
 plans_short() { printf '%s' "${1:0:7}"; }
 
 # What `run` would call this plan's worktree root: beside the repository, never in TMPDIR.
@@ -44,8 +60,7 @@ plans_wt_root_for() { # plans_wt_root_for <repo path as written in a plan> <run 
 plans_target_checks() { # plans_target_checks <repo> <new-plan> <run id> <wt root>
   local repo="$1" new="$2" rid="$3" wtr="$4"
   [ -n "$rid" ] || die "'$new' has no usable name: its run id is the directory name minus a leading 'forge-'" 3
-  git check-ref-format "refs/heads/forge/$rid-integration" >/dev/null 2>&1 &&
-    git check-ref-format "refs/heads/forge/$rid/x" >/dev/null 2>&1 ||
+  plans_name_ok "$rid" ||
     die "'$rid' (from '$new') cannot be part of a branch name; use a plan directory name of plain letters, digits, '-' and '_'" 3
   if [ -e "$new" ] || [ -L "$new" ]; then
     [ -d "$new" ] || die "'$new' exists and is not a directory" 3
@@ -124,7 +139,7 @@ $PLANS_U_JOURNAL"
 plans_make_integration() { # plans_make_integration <repo> <branch> <commit> <wt>
   git -C "$1" branch "$2" "$3" >/dev/null 2>&1 || return 1
   PLANS_U_BR="$2"
-  git -C "$1" worktree add "$4" "$2" >/dev/null 2>&1 || return 1
+  forge_worktree_add "$1" "$4" "$2" >/dev/null 2>&1 || return 1
   PLANS_U_WT="$4"
 }
 
@@ -151,10 +166,12 @@ plans_repo_root() { # plans_repo_root <checkout> <plan dir>
 
 # The pid of a plan's live scheduler (scheduler.live names it), else nothing.
 plans_live_pid() { # plans_live_pid <plan dir>
-  local pid
   [ -f "$1/scheduler.live" ] || return 0
-  pid="$(python3 -I -c 'import json, sys; print(int(json.load(open(sys.argv[1]))["pid"]))' "$1/scheduler.live" 2>/dev/null)" || return 0
-  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && printf '%s\n' "$pid"
+  python3 -I -c 'import json, sys
+sys.path.insert(0, sys.argv[1])
+import forge_proc
+live = json.load(open(sys.argv[2]))
+if forge_proc.still_running(live["pid"], live.get("id")): print(live["pid"])' "$SKILL_DIR/scripts" "$1/scheduler.live" 2>/dev/null
   return 0
 }
 
@@ -310,6 +327,26 @@ plans_chain_store() { # plans_chain_store <plan> <repo> <run id>
   printf '%s\n' "$CHAIN_BASE" > "$plan/integration.base" || die "could not write $plan/integration.base" 3
 }
 
+# `auto` on a chained plan: its planner reads the code the plan starts from, which the user's checkout does not have
+# before the plan it follows was taken in. That is a checkout of CHAIN_BASE in the plan's own directory, there while
+# the planner works. Prints its path.
+plans_chain_tree() { # plans_chain_tree <plan> <repo>
+  local tree="$1/planner.tree" err
+  plans_chain_tree_drop "$1" "$2"
+  err="$(forge_worktree_add "$2" "$tree" --detach "$CHAIN_BASE" 2>&1 >/dev/null)" \
+    || die "could not check out $(plans_short "$CHAIN_BASE") for the planner to read: $(printf '%s' "$err" | tail -1)" 3
+  populate_submodules "$2" "$tree" "$1" planner >&2
+  rm -f "$1/submodules.txt"
+  printf '%s\n' "$tree"
+}
+
+plans_chain_tree_drop() { # plans_chain_tree_drop <plan> <repo>
+  [ -e "$1/planner.tree" ] || return 0
+  git -C "$2" worktree remove --force "$1/planner.tree" >/dev/null 2>&1 \
+    || { rm -rf "$1/planner.tree"; git -C "$2" worktree prune >/dev/null 2>&1; }
+  return 0
+}
+
 # The table's line for a chained plan. Nothing without `after`.
 plans_chain_line() { # plans_chain_line <plan>
   [ -s "$1/after" ] || return 0
@@ -449,7 +486,9 @@ plans_groups_restore() {
 # An IMPLEMENTED task (#140) is a group member whose own pipeline is done; only its group's review
 # judges it, so neither retry nor accept can act on it. Exit 3.
 plans_implemented_refuse() { # plans_implemented_refuse <plan> <id>
-  local gid; gid="$(forge_groups_id_of "$1" "$2")"
+  local gid="" review=""
+  IFS=$'\t' read -r gid review _ < <(forge_groups_py of "$1" "$2" 2>/dev/null) || true
+  [ "$review" = group ] || die "$2 is implemented and not reviewed yet: 'forge-parallel.sh run $1' reviews it" 3
   die "$2 is implemented and waits for group ${gid:-?}'s review" 3
 }
 
@@ -486,6 +525,21 @@ plans_reviewer_text() { # plans_reviewer_text <tdir> <status>
     tr -d '\r' < "$tdir/retry_findings.md" | grep -v '^FORGE_VERDICT:'
   fi
   return 0
+}
+
+# A try that ended without any change was failed with nothing for a reviewer to read (`noretry`, an empty
+# changes.diff). A person who says that the code has this work already, from another task or from before the run,
+# takes the task as done: an empty commit stands for it, so it merges and its dependents start as after any other.
+plans_unchanged() { # plans_unchanged <tdir>: 0 when the task's last try left no change at all
+  [ -e "$1/noretry" ] && [ -e "$1/changes.diff" ] && [ ! -s "$1/changes.diff" ]
+}
+
+plans_commit_unchanged() { # plans_commit_unchanged <tdir> <worktree> <message>: the state a review would have saved
+  { git -C "$2" add -A -- . ':(exclude).forge' \
+      && forge_git -C "$2" -c user.name=forge -c user.email=forge@local commit --allow-empty -q -m "$3"; } >"$1/commit.out" 2>&1 || return 1
+  rm -f "$1/commit.out"
+  : > "$1/committed.diff"
+  git -C "$2" rev-parse HEAD > "$1/reviewed.commit" && forge_fingerprint "$2" > "$1/source.fingerprint"
 }
 
 do_accept() {
@@ -525,15 +579,23 @@ do_accept() {
     *) plans_why_not "$PLAN" "$id" "$st" ;;
   esac
 
-  # The reviewed work must be exactly what is on disk: same commit on the branch, same
-  # tree, index and HEAD in the worktree as when QA finished.
-  [ -s "$tdir/reviewed.commit" ] && [ -s "$tdir/source.fingerprint" ] \
-    || die "task '$id' has no saved review state (it never reached a reviewed commit); use 'forge-parallel.sh retry $PLAN $id'" 3
-  [ -e "$wt/.git" ] || die "task '$id': its worktree $wt is gone, so the reviewed work cannot be verified; use 'forge-parallel.sh retry $PLAN $id'" 3
-  [ "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$br" 2>/dev/null)" = "$(cat "$tdir/reviewed.commit")" ] \
-    || die "task '$id': branch $br is no longer at the commit that was reviewed — the work changed since review. Use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
-  [ "$(forge_fingerprint "$wt" 2>/dev/null)" = "$(cat "$tdir/source.fingerprint")" ] \
-    || die "task '$id': the worktree $wt changed since it was reviewed (edited, staged or committed). Accepting would sign off on code no reviewer saw; use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
+  local unchanged=0
+  if plans_unchanged "$tdir"; then
+    unchanged=1
+    [ -e "$wt/.git" ] || die "task '$id': its worktree $wt is gone; use 'forge-parallel.sh retry $PLAN $id'" 3
+    [ "$(forge_tree "$wt" 2>/dev/null)" = "$(git -C "$wt" rev-parse --verify --quiet "$(cat "$tdir/base_ref" 2>/dev/null)^{tree}")" ] \
+      || die "task '$id' changed nothing on its last try, and the worktree $wt changed since. Accepting would sign off on code no reviewer saw; use 'forge-parallel.sh retry $PLAN $id' for a review" 3
+  else
+    # The reviewed work must be exactly what is on disk: same commit on the branch, same
+    # tree, index and HEAD in the worktree as when QA finished.
+    [ -s "$tdir/reviewed.commit" ] && [ -s "$tdir/source.fingerprint" ] \
+      || die "task '$id' has no saved review state (it never reached a reviewed commit); use 'forge-parallel.sh retry $PLAN $id'" 3
+    [ -e "$wt/.git" ] || die "task '$id': its worktree $wt is gone, so the reviewed work cannot be verified; use 'forge-parallel.sh retry $PLAN $id'" 3
+    [ "$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$br" 2>/dev/null)" = "$(cat "$tdir/reviewed.commit")" ] \
+      || die "task '$id': branch $br is no longer at the commit that was reviewed — the work changed since review. Use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
+    [ "$(forge_fingerprint "$wt" 2>/dev/null)" = "$(cat "$tdir/source.fingerprint")" ] \
+      || die "task '$id': the worktree $wt changed since it was reviewed (edited, staged or committed). Accepting would sign off on code no reviewer saw; use 'forge-parallel.sh retry $PLAN $id' for a fresh review" 3
+  fi
 
   # Checked here, not left to merge_task: it records INVALIDATED/BLOCKED on a task it
   # refuses, and a refused accept must leave the task exactly as it was.
@@ -553,6 +615,10 @@ do_accept() {
   local who="${USER:-${LOGNAME:-unknown}}" when body n sha attempt
   when="$(date '+%Y-%m-%dT%H:%M:%S%z')"
   attempt="$(cat "$tdir/attempt" 2>/dev/null || echo 0)"
+  if [ "$unchanged" = 1 ]; then
+    plans_commit_unchanged "$tdir" "$wt" "forge($id) attempt $attempt: $(field "$T" "$id" title) (nothing to change)" \
+      || die "task '$id': git did not make its empty commit — see $tdir/commit.out" 3
+  fi
   sha="$(cat "$tdir/reviewed.commit")"
   body="$(plans_reviewer_text "$tdir" "$st")"
   n="$(printf '%s\n' "$body" | grep -c '^- ')"
@@ -561,26 +627,28 @@ do_accept() {
     IFS="$(printf '\t')" read -r gthr gdec _ _ _ _ greason < "$tdir/qa.gate" || true
   fi
   rm -f "$kibak"; [ -f "$ki" ] && cp -p "$ki" "$kibak"
-  {
-    if [ -s "$ki" ]; then cat "$ki"; echo; fi
-    if [ "${gdec:-}" = fail ] && [ "${greason:-}" = tests ]; then
-      echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but reported failing tests)"
-    elif [ "${gdec:-}" = fail ]; then
-      echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but listed findings at or above $gthr)"
-    else
-      echo "## Accepted by a human despite the reviewer's $st verdict"
-    fi
-    echo
-    echo "Reason: $reason"
-    echo "Accepted by $who on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
-    echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
-    echo
-    [ -z "$body" ] || printf '%s\n' "$body"
-    if [ "$n" = 0 ]; then
+  if [ "$unchanged" = 0 ]; then   # no change, no findings to keep with it
+    {
+      if [ -s "$ki" ]; then cat "$ki"; echo; fi
+      if [ "${gdec:-}" = fail ] && [ "${greason:-}" = tests ]; then
+        echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but reported failing tests)"
+      elif [ "${gdec:-}" = fail ]; then
+        echo "## Accepted by a human despite forge's FAIL (the reviewer said PASS, but listed findings at or above $gthr)"
+      else
+        echo "## Accepted by a human despite the reviewer's $st verdict"
+      fi
       echo
-      echo "- [$st] the reviewer left no itemised findings; read tasks/$id/qa.last"
-    fi
-  } > "$tmp" && mv "$tmp" "$ki" || { rm -f "$tmp"; die "could not write $ki" 3; }
+      echo "Reason: $reason"
+      echo "Accepted by $who on $when (task $id, attempt $attempt, reviewed commit ${sha:0:12})."
+      echo "The reviewer's reply follows, copied from tasks/$id/qa.last. None of it was fixed."
+      echo
+      [ -z "$body" ] || printf '%s\n' "$body"
+      if [ "$n" = 0 ]; then
+        echo
+        echo "- [$st] the reviewer left no itemised findings; read tasks/$id/qa.last"
+      fi
+    } > "$tmp" && mv "$tmp" "$ki" || { rm -f "$tmp"; die "could not write $ki" 3; }
+  fi
   {
     echo "task=$id"
     echo "status=$st"
@@ -591,6 +659,7 @@ do_accept() {
     echo "attempt=$attempt"
     echo "reviewed_commit=$sha"
     [ "${gdec:-}" != fail ] || echo "gate=fail"
+    [ "$unchanged" = 0 ] || echo "change=none"
     # Through forge control on a live run: who asked (ui or cli), as control.log has it (#138).
     [ -z "${FORGE_ACCEPT_ACTOR:-}" ] || echo "actor=$FORGE_ACCEPT_ACTOR"
   } > "$tdir/accepted.by"
@@ -607,8 +676,12 @@ do_accept() {
   rm -f "$kibak" "$tdir/decision.md" "$tdir/decision.from"
   record_attempt "$PLAN" "$id"
   write_results "$PLAN"
-  echo "$id accepted by a human and merged"
-  echo "known issues recorded in $ki"
+  if [ "$unchanged" = 1 ]; then
+    echo "$id had nothing to change: taken as done by a human, and merged"
+  else
+    echo "$id accepted by a human and merged"
+    echo "known issues recorded in $ki"
+  fi
   # A live run starts the tasks that waited on it by itself.
   if [ -z "${FORGE_ACCEPT_LIVE:-}" ]; then
     local rem
@@ -914,7 +987,7 @@ Retry or accept them (or split them off into their own plan) first." 3
   local mlog="$NEW/.merge.log" files merged_names="${S_NAME[0]}"
   i=1
   while [ "$i" -lt "$n" ]; do
-    if ! git -C "$NEWINT" -c user.name=forge -c user.email=forge@local \
+    if ! forge_git -C "$NEWINT" -c user.name=forge -c user.email=forge@local \
          merge --no-ff -m "forge: combine ${S_NAME[$i]}" "${S_TIP[$i]}" > "$mlog" 2>&1; then
       files="$(git -C "$NEWINT" diff --name-only --diff-filter=U 2>/dev/null | tr '\n' ' ')"
       git -C "$NEWINT" merge --abort >/dev/null 2>&1

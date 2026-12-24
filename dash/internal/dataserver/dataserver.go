@@ -56,11 +56,15 @@ type Config struct {
 	// check asks every HealthEvery, so this only fires when the app died without stopping it.
 	IdleExit    int
 	HealthEvery time.Duration
+	HealthWait  time.Duration // how long one health check may take
 	BuildEvery  time.Duration // how often to compare forge-ui's code on disk with the running build
 	StartWait   time.Duration // how long a start may take before it counts as failed
 	MinBackoff  time.Duration // the first wait before a restart; it doubles up to MaxBackoff
 	MaxBackoff  time.Duration
-	FailLimit   int // health checks that may fail in a row before the server is restarted
+	// FailLimit is how many health checks may fail in a row before the server is restarted. A server that ended is
+	// seen at once, so this is for one that hangs, and must not take a busy computer for that: it is silent for
+	// HealthWait times FailLimit first.
+	FailLimit int
 }
 
 func (c *Config) defaults() {
@@ -69,6 +73,9 @@ func (c *Config) defaults() {
 	}
 	if c.HealthEvery == 0 {
 		c.HealthEvery = 2 * time.Second
+	}
+	if c.HealthWait == 0 {
+		c.HealthWait = 5 * time.Second
 	}
 	if c.BuildEvery == 0 {
 		c.BuildEvery = 10 * time.Second
@@ -83,7 +90,7 @@ func (c *Config) defaults() {
 		c.MaxBackoff = 30 * time.Second
 	}
 	if c.FailLimit == 0 {
-		c.FailLimit = 3
+		c.FailLimit = 4
 	}
 }
 
@@ -287,7 +294,7 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 		return nil, err
 	}
 	proc.Group(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return nil, fmt.Errorf("cannot start the data server: %w", err)
 	}
 	c := &child{cmd: cmd, done: make(chan struct{}), stderr: newTail(20)}
@@ -313,7 +320,7 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	}()
 	go func() {
 		readers.Wait() // Wait closes the pipes: read everything first
-		c.err = cmd.Wait()
+		c.err = proc.Wait(cmd)
 		close(c.done)
 	}()
 	select {
@@ -338,6 +345,9 @@ func (s *Supervisor) start(ctx context.Context) (*child, error) {
 	return c, nil
 }
 
+// endsWithin is how long a data server that no longer answers gets to end by itself.
+const endsWithin = 2 * time.Second
+
 // watch returns why the child must go: it exited, stopped answering, or (updated) runs old code.
 func (s *Supervisor) watch(ctx context.Context, c *child) (reason string, updated bool) {
 	healthTick := time.NewTicker(s.cfg.HealthEvery)
@@ -357,10 +367,19 @@ func (s *Supervisor) watch(ctx context.Context, c *child) (reason string, update
 			_, err := s.health(c.port)
 			if err != nil {
 				failed++
-				if failed >= s.cfg.FailLimit {
+				if failed < s.cfg.FailLimit {
+					continue
+				}
+				// One that is ending stops answering before its end is seen. How it ended, and what it said last, tell
+				// more than that it is silent.
+				select {
+				case <-c.done:
+					return c.exitReason(), false
+				case <-ctx.Done():
+					return "", false
+				case <-time.After(endsWithin):
 					return "the data server stopped answering: " + err.Error(), false
 				}
-				continue
 			}
 			failed = 0
 		case <-buildTick.C:
@@ -373,13 +392,11 @@ func (s *Supervisor) watch(ctx context.Context, c *child) (reason string, update
 	}
 }
 
-var client = &http.Client{
-	Timeout:   2 * time.Second,
-	Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true},
-}
+var direct = &http.Transport{Proxy: nil, DisableKeepAlives: true}
 
 func (s *Supervisor) health(port int) (Health, error) {
 	var health Health
+	client := &http.Client{Timeout: s.cfg.HealthWait, Transport: direct}
 	response, err := client.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/api/health")
 	if err != nil {
 		return health, err

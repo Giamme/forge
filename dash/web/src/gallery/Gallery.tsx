@@ -6,7 +6,7 @@ import { CommandLine } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { LAMP_STATES, LAMP_WORDS } from '@/components/forge/states'
 import { ModelPlate, Plate } from '@/components/forge/plate'
-import { Glass, Readout, ReadoutValue } from '@/components/forge/readout'
+import { Clock, Stat, Stats } from '@/components/forge/readout'
 import { Severity } from '@/components/forge/severity'
 import { Strip } from '@/components/forge/strip'
 import { ICON_NAMES } from '@/components/icon-paths'
@@ -23,7 +23,7 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Empty, EmptyContent, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyContent, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Item, ItemActions, ItemGroup, ItemMedia, ItemTitle, ItemDescription } from '@/components/ui/item'
@@ -81,26 +81,14 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
         </Row>
       </Section>
 
-      <Section title="Readout and glass">
+      <Section title="Clock and numbers">
         <Row>
-          <Readout>
-            <ReadoutValue value={6} unit="tasks" />
-            <ReadoutValue value={3} unit="waves" />
-            <ReadoutValue value={0} unit="dispatched" />
-          </Readout>
-          <Readout>
-            <ReadoutValue value={5}>
-              <Lamp state="green" decorative />
-            </ReadoutValue>
-            <ReadoutValue value={2}>
-              <Lamp state="amber" decorative />
-            </ReadoutValue>
-            <ReadoutValue value={1}>
-              <Lamp state="off" decorative />
-            </ReadoutValue>
-            <ReadoutValue value="54m45s" unit="wall" />
-          </Readout>
-          <Glass>1h31m</Glass>
+          <Clock>1h31m</Clock>
+          <Stats>
+            <Stat label="tasks" value={8} />
+            <Stat label="findings" value={0} />
+            <Stat label="wall" value="54m45s" />
+          </Stats>
         </Row>
       </Section>
 
@@ -140,6 +128,27 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
             <Icon name="plus" size={14} />
           </Button>
           <Button variant="link">Marketplace</Button>
+        </Row>
+        <Row>
+          <span className="mono-meta text-muted-foreground">on, and off for now</span>
+          <Button variant="outline" size="sm" aria-pressed="true">
+            Play
+          </Button>
+          <Button variant="outline" size="sm" aria-pressed="false">
+            Play
+          </Button>
+          <Button variant="outline" size="sm" disabled>
+            Play
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Find, on" aria-pressed="true">
+            <Icon name="search" size={14} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Find" aria-pressed="false">
+            <Icon name="search" size={14} />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label="Find, off for now" disabled>
+            <Icon name="search" size={14} />
+          </Button>
         </Row>
         <Row>
           <span className="flex items-center gap-2 rounded-small bg-glass px-2 py-1.5">
@@ -347,6 +356,7 @@ function Parts({ theme }: { theme: 'dark' | 'light' }) {
       <Section title="Empty">
         <div className="rounded-panel border border-rule bg-module">
           <Empty>
+            <EmptyIcon name="pulse" />
             <EmptyTitle>No runs yet</EmptyTitle>
             <EmptyDescription>Start one here, or with /forge in any agent CLI.</EmptyDescription>
             <EmptyContent>

@@ -135,19 +135,30 @@ describe('CloudView', () => {
     expect(given.onReady).toHaveBeenLastCalledWith(cloud)
   })
 
+  it('tells the cloud how a run stands as every list does', async () => {
+    render(<CloudView {...props()} />)
+    await onScreen(800)
+    const standing = (over: Parameters<typeof runSummary>[0]) => callbacks.cloud!.standing!(runSummary({ task_count: 2, ...over }))
+    expect(standing({ counts: { MERGED: 1, RUNNING: 1 } })).toEqual(['RUNNING', 'running'])
+    expect(standing({ counts: { MERGED: 1, NEEDS_DECISION: 1 } })).toEqual(['NEEDS_INPUT', 'needs you'])
+    expect(standing({ counts: { MERGED: 2 } })).toEqual(['MERGED', 'finished'])
+    expect(standing({ counts: { MERGED: 2 }, verification_status: 'FAIL' })).toEqual(['FAIL', 'failed'])
+    expect(standing({ counts: { MERGED: 1, INTERRUPTED: 1 } })).toEqual(['INTERRUPTED', 'stopped'])
+  })
+
   it('sends each later change to the cloud itself', async () => {
     const view = render(<CloudView {...props()} />)
     await onScreen(800)
     await act(async () => resolve(stage))
     const more = [...runs, runSummary({ key: 'k3' })]
-    view.rerender(<CloudView {...props({ runs: more, layout: 'timeline', shape: 'orbs', sel: 'k3', focus: 'p1', inset: { l: 0, r: 300, t: 0, b: 0 } })} />)
+    view.rerender(<CloudView {...props({ runs: more, layout: 'timeline', shape: 'orbs', sel: 'k3', focus: 'p1', inset: [{ l: 0, r: 300, t: 0, b: 0 }] })} />)
     expect(stage.showCloud).toHaveBeenCalledTimes(1)
     expect(cloud.update).toHaveBeenCalledWith(more)
     expect(cloud.setLayout).toHaveBeenCalledWith('timeline')
     expect(cloud.setShape).toHaveBeenCalledWith('orbs')
     expect(cloud.select).toHaveBeenLastCalledWith('k3')
     expect(cloud.focusProject).toHaveBeenCalledWith('p1')
-    expect(cloud.setInsets).toHaveBeenLastCalledWith({ l: 0, r: 300, t: 0, b: 0 })
+    expect(cloud.setInsets).toHaveBeenLastCalledWith([{ l: 0, r: 300, t: 0, b: 0 }])
   })
 
   it("passes on the cloud's picks, opens, moves and keys, and releases the stage when it goes", async () => {

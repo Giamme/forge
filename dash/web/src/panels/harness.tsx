@@ -4,17 +4,18 @@
 // harness once, then forge doctor), what uses it now, Update (it waits while anything uses it) and Skip.
 // Not installed: its channels on this system, the lines each runs, and Install. A harness the app
 // cannot update or install itself shows the line to run in a terminal, and why.
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
 import { Banner } from '@/components/banner'
 import { Lamp } from '@/components/forge/lamp'
+import { PathWords } from '@/components/forge/path-words'
 import { KeyValue } from '@/components/key-value'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useAsk } from '@/lib/ask'
 import {
   newestOf,
-  shortPath,
   skillNeedsLink,
   SKILL_WORDS,
   skipKey,
@@ -27,14 +28,17 @@ import {
   type Found,
   type Newest,
   type Report,
+  type SkillState,
   type Use,
 } from '@/lib/harnesses'
 import { usePrefsStore } from '@/lib/prefs'
-import { ago, useNow } from '@/lib/time'
+import { shortPath } from '@/lib/short-path'
+import { agoSaid, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import type { PanelProps } from '@/workbench/panels'
-import { harnessLamp, installAsk, linkAsk, updateAsk, usePicked, usesText } from './harness-logic'
+import { harnessLamp, installAsk, linkAsk, updateAsk, useInstall, usePicked, usesText } from './harness-logic'
 import { ManualNote, Source, Steps, WillRun } from './harness-parts'
+import { OpenSession } from './open-session'
 
 export default function HarnessPanel(_props: PanelProps) {
   const report = useHarnesses()
@@ -47,7 +51,8 @@ export default function HarnessPanel(_props: PanelProps) {
   return (
     <div ref={box} data-slot="harness" className="flex h-full min-h-0 flex-col overflow-auto" aria-busy={!report || undefined}>
       {!report ? null : !found ? (
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="term" />
           <EmptyTitle>No harness picked</EmptyTitle>
           <EmptyDescription>Pick one in Harnesses or the Marketplace to see its versions and updates here.</EmptyDescription>
         </Empty>
@@ -77,7 +82,7 @@ function Keys({ children }: { children: React.ReactNode }) {
 // newestText says what the channel offers, and when it was asked.
 function newestText(newest: Newest | undefined, now: number): string {
   if (!newest) return 'not checked yet'
-  const when = newest.checked ? `, checked ${ago(now - newest.checked)}` : ''
+  const when = newest.checked ? `, checked ${agoSaid(now - newest.checked)}` : ''
   switch (newest.state) {
     case 'ready':
       return `${newest.version} is out${when}`
@@ -91,16 +96,22 @@ function newestText(newest: Newest | undefined, now: number): string {
   return newest.detail || 'the channel says nothing the app can read'
 }
 
+// skillMore is what to say after the word for forge's skill in a harness: what was found, or where the link is.
+function skillMore(skill: SkillState): string {
+  if (skill.text && (!skill.state || skill.text !== SKILL_WORDS[skill.state])) return skill.text
+  return skill.state === 'linked' ? shortPath(skill.path) : ''
+}
+
 function InstalledView({ found, report, entry, uses }: { found: Found; report: Report; entry?: CatalogueEntry; uses: Use[] }) {
   const ask = useAsk()
   const prefs = usePrefsStore()
   const skipped = useSkipped()
   const now = useNow(30_000)
+  const more = skillMore(found.skill)
   const newest = newestOf(report, found.id, skipped[found.id])
   const update: Action | null | undefined = report.update[found.id]
   const ready = newest?.state === 'ready'
   const lamp = harnessLamp(found)
-  const readOnly = report.read_only
   const canUpdate = !!update?.lines?.length && !update.manual && newest?.state !== 'current'
   const label = ready ? 'Update ready' : newest?.state === 'current' ? 'Up to date' : lamp.word === 'found' ? 'Installed' : lamp.word
   const models = found.models ?? []
@@ -111,13 +122,9 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           label={label[0].toUpperCase() + label.slice(1)}
           tone={ready ? 'warn' : undefined}
           title={`${found.id} ${ready && newest?.version ? newest.version : (found.version ?? '')}`.trim()}
-          meta={ready ? `installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'installed another way' : `installed with ${found.channel.name}`}
+          meta={ready ? `Installed ${found.version} · ${found.channel.name}` : found.channel.id === 'other' ? 'Installed another way' : `Installed with ${found.channel.name}`}
         />
-        {found.broken && !found.version && (
-          <p role="alert" className="m-0 text-body text-alert-ink">
-            {found.broken}
-          </p>
-        )}
+        <Problem text={!found.version && found.broken} />
         {found.state === 'off-path' && (
           <Banner tone="warn" lamp={<Lamp state="hollow-amber" decorative />} title="Not on PATH.">
             forge does not find it at {shortPath(found.path)}: add its folder to PATH, then Scan.
@@ -155,13 +162,13 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
             </KeyValue>
           )}
           <KeyValue name="Found at">
-            <span className="mono-meta [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
-              {shortPath(found.path)}
+            <span className="mono-code [overflow-wrap:anywhere] text-ink" title={found.real && found.real !== found.path ? `links to ${found.real}` : undefined}>
+              <PathWords text={shortPath(found.path)} />
             </span>
           </KeyValue>
           <KeyValue name="Installed">
             <span className="text-body">
-              {found.channel.name}
+              {found.channel.id === 'other' ? 'Another way' : found.channel.name}
               {found.channel.package ? ` · ${found.channel.package}` : ''}
               {found.channel.moved_to ? ` (now ${found.channel.moved_to})` : ''}
             </span>
@@ -169,7 +176,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           <KeyValue name="forge skill">
             <span className="text-body" title={found.skill.path}>
               {found.skill.state ? SKILL_WORDS[found.skill.state] : 'unknown'}
-              {found.skill.text ? <span className="text-ink-2">: {found.skill.text}</span> : null}
+              {more ? <span className="text-ink-2">: {more}</span> : null}
             </span>
           </KeyValue>
           <KeyValue name="Models">
@@ -186,7 +193,7 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
       </div>
       <Keys>
         {canUpdate && (
-          <Button disabled={readOnly} title={readOnly ? 'Read-only: the app changes nothing' : undefined} onClick={() => ask(updateAsk(found, newest, uses))}>
+          <Button onClick={() => ask(updateAsk(found, newest, uses))}>
             {uses.length ? 'Update when idle' : 'Update'}
           </Button>
         )}
@@ -196,9 +203,14 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
           </Button>
         )}
         {skillNeedsLink(found.skill) && report.link && (
-          <Button variant={canUpdate ? 'outline' : 'default'} disabled={readOnly} onClick={() => ask(linkAsk())}>
+          <Button variant={canUpdate ? 'outline' : 'default'} onClick={() => ask(linkAsk())}>
             Link forge
           </Button>
+        )}
+        {found.state !== 'off-path' && (
+          <OpenSession harness={found.id} variant="outline" disabled={report.read_only}>
+            Open a session
+          </OpenSession>
         )}
       </Keys>
     </>
@@ -208,10 +220,8 @@ function InstalledView({ found, report, entry, uses }: { found: Found; report: R
 function InstallView({ found, report, entry }: { found: Found; report: Report; entry?: CatalogueEntry }) {
   const ask = useAsk()
   const installs = report.install[found.id] ?? []
-  const first = installs.find((action) => !action.manual) ?? installs[0]
-  const [channel, setChannel] = useState(first?.channel ?? '')
-  const action = installs.find((a) => a.channel === channel) ?? first
-  const readOnly = report.read_only
+  const [installOf, choose] = useInstall(report)
+  const action = installOf(found.id)
   const models = found.models ?? []
   const binary = entry?.binary ?? found.binary
   return (
@@ -226,7 +236,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
           <p className="m-0 text-body text-ink">
             {entry.pitch.text} <span className="text-ink-2">By </span>
             <Source href={entry.maker.source}>{entry.maker.text}</Source>
-            <span className="text-ink-2"> · </span>
+            <span className="text-ink-2">{'\u00a0· '}</span>
             <Source href={entry.licence.source}>{entry.licence.text}</Source>
           </p>
         )}
@@ -237,7 +247,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
             {installs.length > 1 && (
               <div className="flex flex-col gap-1">
                 <span className="label-small text-muted-foreground">Install with</span>
-                <ToggleGroup size="sm" aria-label="Install with" value={[action?.channel ?? '']} onValueChange={(value) => value[0] && setChannel(value[0])}>
+                <ToggleGroup size="sm" aria-label="Install with" value={[action?.channel ?? '']} onValueChange={(value) => value[0] && choose(found.id, value[0])}>
                   {installs.map((a) => (
                     <ToggleGroupItem key={a.channel} value={a.channel ?? ''}>
                       {a.name}
@@ -264,7 +274,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
           </>
         )}
         {(action?.source || entry) && (
-          <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-body">
+          <p className="m-0 flex flex-wrap gap-x-4 gap-y-2 text-body">
             {action?.source && <Source href={action.source}>Where this command comes from</Source>}
             {entry && <Source href={entry.docs.url}>{entry.docs.title}</Source>}
           </p>
@@ -272,9 +282,7 @@ function InstallView({ found, report, entry }: { found: Found; report: Report; e
       </div>
       <Keys>
         {action && !action.manual && (
-          <Button disabled={readOnly} title={readOnly ? 'Read-only: the app changes nothing' : undefined} onClick={() => ask(installAsk(found.id, action))}>
-            Install
-          </Button>
+          <Button onClick={() => ask(installAsk(found.id, action))}>Install</Button>
         )}
       </Keys>
     </>

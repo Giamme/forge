@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { draftNow } from '@/lib/plans'
+import { toast } from '@/components/ui/toast'
+import { ForgeData } from '@/lib/forgedata'
+import { draftNow, writeGoal } from '@/lib/plans'
 import { PrefsStore } from '@/lib/prefs'
+import type { Socket } from '@/lib/socket'
+import { runDetail } from '@/test/runs'
 import { frameMethods, type FrameEnv } from './extension-methods'
 import { Selection } from './selection'
 
@@ -22,12 +26,13 @@ function env(projectRoot: string, prefs = new PrefsStore()) {
   return { value, openPanel, prefs }
 }
 
-const call = { signal: new AbortController().signal, emit: () => {}, keep: () => {} } as never
+// The person is at the extension: their last click or key was in a page of it.
+const call = { signal: new AbortController().signal, emit: () => {}, keep: () => {}, here: async () => true } as never
 
 describe('ui.start_run', () => {
   it('writes the goal in, in the frame’s project, and opens Start a run for the user to send', async () => {
     const { value, openPanel, prefs } = env('/work/shop')
-    expect(await frameMethods(value)['ui.start_run']({ goal: 'Checkout fails on Safari (#7)' }, call)).toEqual({})
+    expect(await frameMethods(value)['ui.start_run']({ goal: 'Checkout fails on Safari (#7)' }, call)).toEqual({ opened: 'start-run' })
     expect(draftNow(prefs)).toMatchObject({ goal: 'Checkout fails on Safari (#7)', repo: '/work/shop' })
     expect(openPanel).toHaveBeenCalledWith('start-run')
   })
@@ -40,13 +45,86 @@ describe('ui.start_run', () => {
   })
 })
 
+describe('a page that the person is not at', () => {
+  const away = { signal: new AbortController().signal, emit: () => {}, keep: () => {}, here: async () => false } as never
+
+  it('only offers a goal, and what they were writing comes back with Undo', async () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const press = () => (told.mock.calls.at(-1)![0] as { actionProps: { onClick: () => void } }).actionProps.onClick()
+    const { value, openPanel, prefs } = env('/work/shop')
+    writeGoal(prefs, 'Make the checkout faster', '/work/api')
+    expect(await frameMethods(value)['ui.start_run']({ goal: 'Mend the login' }, away)).toEqual({ offered: 'start-run' })
+    expect(told.mock.calls[0][0]).toMatchObject({ title: 'A goal for a new run is ready', actionProps: { children: 'Show' } })
+    expect(draftNow(prefs)).toMatchObject({ goal: 'Make the checkout faster', repo: '/work/api' })
+    expect(openPanel).not.toHaveBeenCalled()
+    press()
+    expect(openPanel).toHaveBeenCalledWith('start-run')
+    expect(draftNow(prefs)).toMatchObject({ goal: 'Mend the login', repo: '/work/shop' })
+    expect(told.mock.calls.at(-1)![0]).toMatchObject({ actionProps: { children: 'Undo' } })
+    press()
+    expect(draftNow(prefs)).toMatchObject({ goal: 'Make the checkout faster', repo: '/work/api' })
+  })
+
+  it('picks no run for them', async () => {
+    const pickRun = vi.fn()
+    const methods = frameMethods({ ...env('/work/shop').value, store: { selection: { pickRun, get: () => ({ run: null, task: null }) } } as never })
+    await expect(methods['selection.pick']({ run: 'k1' }, away)).rejects.toMatchObject({ kind: 'unavailable' })
+    expect(pickRun).not.toHaveBeenCalled()
+  })
+})
+
+describe('ui.toast', () => {
+  it('shows an error of any length, cut, and refuses only what is no text', () => {
+    const told = vi.spyOn(toast, 'add').mockReturnValue('t1')
+    const say = (params: Record<string, unknown>) => frameMethods({ ...env('/work/shop').value, id: `long-${told.mock.calls.length}` })['ui.toast'](params, call)
+    const long = `${'a/long/path '.repeat(30)}could not be written`
+    say({ title: long, description: `why: ${long}${long}` })
+    const { title, description } = told.mock.calls[0][0] as { title: string; description: string }
+    expect([title.length <= 200, title.startsWith('a/long/path a/long/path'), title.endsWith('…'), description.length <= 420]).toEqual([true, true, true, true])
+    // No half of a letter that takes two stays at the end.
+    say({ title: `${'a'.repeat(198)}\u{1f600}\u{1f600}` })
+    expect((told.mock.calls[1][0] as { title: string }).title).toBe(`${'a'.repeat(198)}…`)
+    for (const title of [7, '', undefined]) expect(() => say({ title })).toThrow('title is a text of 200 characters at most')
+    told.mockRestore()
+  })
+})
+
+describe('runs.get and runs.follow', () => {
+  it('give what forge says now, not what the page had of the run the last time', async () => {
+    const handlers = new Map<string, (data: unknown) => void>()
+    const socket = {
+      subscribe: (topic: string, handler: (data: unknown) => void) => {
+        handlers.set(topic, handler)
+        return () => handlers.delete(topic)
+      },
+    } as unknown as Socket
+    const data = new ForgeData(socket, { linger: 0 })
+    const methods = frameMethods({ ...env('/work/shop').value, data })
+    const say = (seq: number, goal: string) => handlers.get('run:k1')!({ seq, at: seq, full: runDetail({ goal }) })
+    const goalOf = async (answer: unknown) => ((await answer) as { goal: string }).goal
+
+    const first = goalOf(methods['runs.get']({ run: 'k1' }, call))
+    say(1, 'Before')
+    expect(await first).toBe('Before')
+    await vi.waitFor(() => expect(handlers.size).toBe(0)) // nobody watches the run any more
+
+    const events: unknown[] = []
+    const again = goalOf(methods['runs.get']({ run: 'k1' }, call))
+    methods['runs.follow']({ run: 'k1' }, { signal: new AbortController().signal, emit: (_: string, event: { detail: { goal: string } }) => events.push(event.detail.goal), keep: () => {} } as never)
+    expect(events).toEqual([])
+    say(1, 'After')
+    expect(await again).toBe('After')
+    expect(events).toEqual(['After'])
+  })
+})
+
 describe('runs.control', () => {
   it('asks in the confirm dialog with the app’s own command, naming the extension', async () => {
     const { value } = env('/work/shop')
     const asked: Parameters<NonNullable<FrameEnv['ask']>>[0][] = []
     const withAsk: FrameEnv = { ...value, extension: () => ({ name: 'GitHub' }) as never, ask: (a) => void asked.push(a) }
     const answer = frameMethods(withAsk)['runs.control']({ kind: 'control.answer', run: 'r1', task: 't1', text: 'The value date.', extension: 'user:evil' }, call)
-    expect(asked).toHaveLength(1)
+    await vi.waitFor(() => expect(asked).toHaveLength(1))
     expect(asked[0].title).toBe('Answer a task’s question?')
     expect(asked[0].text).toContain('GitHub asks to answer a task’s question')
     // The key is the frame's own, whatever the call said.
@@ -55,31 +133,31 @@ describe('runs.control', () => {
     await expect(answer).rejects.toMatchObject({ kind: 'cancelled' })
   })
 
-  it('is not asked from a background page', () => {
+  it('is not asked from a background page', async () => {
     const { value } = env('/work/shop')
-    expect(() => frameMethods({ ...value, extension: () => ({ name: 'GitHub' }) as never })['runs.control']({ kind: 'control.answer' }, call)).toThrow(/background page/)
+    await expect(frameMethods({ ...value, extension: () => ({ name: 'GitHub' }) as never })['runs.control']({ kind: 'control.answer' }, call)).rejects.toThrow(/background page/)
   })
 })
 
 describe('selection.pick', () => {
-  it('takes only a run key, never a path or an address (Z32)', () => {
+  it('takes only a run key, never a path or an address (Z32)', async () => {
     const pickRun = vi.fn()
     const { value } = env('/work/shop')
     const methods = frameMethods({ ...value, store: { selection: { pickRun, pickTask: vi.fn(), get: () => ({ run: null, task: null }) } } as never })
     for (const run of ['../k1', 'k1/../../app', 'k1?task=x', '#/settings', '', 7]) {
-      expect(() => methods['selection.pick']({ run }, call), String(run)).toThrow(/run's key/)
+      await expect(methods['selection.pick']({ run }, call), String(run)).rejects.toThrow(/run's key/)
     }
     expect(pickRun).not.toHaveBeenCalled()
   })
 
-  it('picks a run and its task as one change, so a run’s page goes to it once', () => {
+  it('picks a run and its task as one change, so a run’s page goes to it once', async () => {
     const selection = new Selection()
     const changes: unknown[] = []
     selection.subscribe(() => changes.push(selection.get()))
     const { value } = env('/work/shop')
     const methods = frameMethods({ ...value, store: { selection } as never })
-    methods['selection.pick']({ run: 'k1', task: 't2' }, call)
-    methods['selection.pick']({ run: 'k2' }, call)
+    await methods['selection.pick']({ run: 'k1', task: 't2' }, call)
+    await methods['selection.pick']({ run: 'k2' }, call)
     expect(changes).toEqual([
       { run: 'k1', task: 't2' },
       { run: 'k2', task: null },

@@ -59,6 +59,7 @@ import forge_flock as fcntl  # noqa: E402
 import forge_infra  # noqa: E402
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_split  # noqa: E402
 
 
 def dataset_event(name: str, plan: Path, task: str, values: dict) -> None:
@@ -385,14 +386,29 @@ def _read_small(plan: object, name: str) -> str | None:
         return None
 
 
-def stop_mode(plan: object) -> str | None:
-    """`forge control stop` wrote `graceful` or `now`; anything else is no stop."""
-    text = _read_small(plan, 'stop')
-    return text if text in ('graceful', 'now') else None
+def _asked(plan: object, above: object, name: str) -> list:
+    """(plan, text) for each of these plans that holds the control file `name`. `above` are the plans whose task these
+    subtasks are (#153): what holds or stops a run holds or stops the parts of its tasks. A file up there counts while
+    a scheduler works there, which removes it as it ends: one that was killed left it behind."""
+    found = [(plan, _read_small(plan, name))]
+    for other in above:
+        text = _read_small(other, name)
+        if text is not None:
+            live = _json_object(Path(other) / 'scheduler.live') or {}
+            if forge_proc.still_running(live.get('pid'), live.get('id')):
+                found.append((other, text))
+    return [(asked, text) for asked, text in found if text is not None]
 
 
-def drained(plan: object) -> bool:
-    return _read_small(plan, 'drain') is not None
+def stop_mode(plan: object, above: object = ()) -> str | None:
+    """`forge control stop` wrote `graceful` or `now`, for this plan or one above it; anything else is no stop."""
+    modes = [text for _, text in _asked(plan, above, 'stop')]
+    return next((mode for mode in ('now', 'graceful') if mode in modes), None)
+
+
+def drained(plan: object, above: object = ()) -> object | None:
+    """The plan `forge control drain` holds: this one, or one above it. None when nothing is held."""
+    return next((held for held, _ in _asked(plan, above, 'drain')), None)
 
 
 def live_capacity(plan: object, default: int) -> int:
@@ -585,6 +601,17 @@ def waiting_line(plan: object, name: str, state: str) -> str | None:
     return None
 
 
+def subtask_lines(plan: object, name: str) -> list:
+    """The same lines for the subtasks a task waits for (#153): the run of a sub-plan prints its own into the task's
+    folder, where nobody reads them. A subtask goes by its place in the tree, as `cart/cart-code`."""
+    sub, lines = forge_decompose.sub_dir(plan, name), []
+    for part, _was in forge_decompose.waited_for(plan, name):
+        state = forge_decompose.status_of(sub, part)
+        found = subtask_lines(sub, part) if state == 'BLOCKED' else [waiting_line(sub, part, state)]
+        lines += [re.sub(r'^(forge: [a-z ]+: )', lambda head: head.group(1) + name + '/', line) for line in found if line]
+    return lines
+
+
 def read_request(plan: object, name: str) -> dict | None:
     try:
         fd = forge_posix.open_nofollow(
@@ -669,7 +696,8 @@ def live_start(plan: object, names: object, retry_failed: int, infra_retries: in
         refuse_requests(plan, 'left by an earlier run')
         _write_atomic(plan, str(retry_failed), 'retry_budget')
         _write_atomic(plan, str(infra_retries), 'infra_budget')
-        _write_atomic(plan, json.dumps({'pid': os.getpid(), 'started': time.time()}), 'scheduler.live')
+        _write_atomic(plan, json.dumps(dict(pid=os.getpid(), started=time.time(),
+                                            id=forge_proc.process_identity(os.getpid()))), 'scheduler.live')
 
 
 def live_stop(plan: object, names: object) -> None:
@@ -811,6 +839,11 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         tree_root = plan
     tree_slots = forge_decompose.Slots(tree_root)
     slot_of = {}       # task -> the slot it holds
+    # The plans whose task these subtasks are, the nearest first: a drain or a stop of one is this plan's too.
+    try:
+        above = [other for other, _ in forge_decompose.ancestors(plan)]
+    except Exception:
+        above = []
 
     def split_open(name: str) -> bool:
         try:
@@ -824,6 +857,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         if (plan / 'tasks' / name / 'retry.prepared').exists():
             retried.add(name)
             human.add(name)
+    split_seen = {}    # a task that waited for its subtasks -> what had moved among them when it was last put back
+    split_held = [float('-inf')]  # a command is at work in such a sub-plan: until when that is taken as read
     drain_told = False # the drained message was printed for this drain
     sweep_asked = False  # this invocation already asked for the finding sweep
     sweep_checked = {}   # the answer of this invocation's one `plan --check`
@@ -1061,6 +1096,15 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         print('forge: ' + name + ': re-dispatching with the changed prompt (no attempt spent)',
               file=sys.stderr, flush=True)
         return True
+
+    def review_alone(name: str) -> None:
+        """An IMPLEMENTED task outside every review=group group: its group reviews each task alone now (`forge group
+        set --review task`), or groups.tsv was edited and planned again without it. Its work is in and nobody has
+        judged it, so its next entry is a review only. Not a retry: no attempt is spent and nothing is counted."""
+        result = subprocess.run([forge_proc.bash_executable(), script, '_prepare_retry', str(plan), name, '--review'])
+        if result.returncode:
+            print('forge: ' + name + ' stays IMPLEMENTED: its own review could not be prepared',
+                  file=sys.stderr, flush=True)
 
     def at_cap(name: str) -> bool:
         """The task has spent its attempt cap (#69): `forge-route.py attempt-cap` prints "<used> <cap>"."""
@@ -1636,7 +1680,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         (a fix task of an earlier round may have stopped), the last round's queued fix tasks are
         merged or stopped, and `plan --check` finds a finding no round tried. At most one round
         per invocation."""
-        if (not sweep or sweep_asked or interrupted or graceful or paused or drained(plan)
+        if (not sweep or sweep_asked or interrupted or graceful or paused or drained(plan, above)
                 or not all(status(name) == 'MERGED' for name in tasks if not is_fix(name))):
             return False
         rounds = sweep_rounds()
@@ -1678,14 +1722,21 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 _warn('sweep task ' + name + ' was not queued: ' + str(reason))
         return queued
 
+    def ending(name: str) -> bool:
+        """It has written how it ended, and its process is not gone yet: who reads the status can be that quick."""
+        return name in active and status(name) not in ('RUNNING', 'PENDING')
+
     def handle_requests() -> None:
-        """Apply or refuse each queued request; the outcome is logged under the control lock."""
+        """Apply or refuse each queued request; the outcome is logged under the control lock. One about a task that is
+        ending waits for the next pass."""
         for name in list_requests(plan):
             request = read_request(plan, name)
             if request is None:
                 outcome, reason = 'refused', 'not a valid request'
             elif interrupted or graceful:
                 outcome, reason = 'refused', 'run is stopping'
+            elif ending(request['task']):
+                continue
             elif request['verb'] == 'retry':
                 outcome, reason = apply_retry(request)
             elif request['verb'] == 'accept':
@@ -1733,14 +1784,28 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
     def group_set(gid: str, state: str) -> None:
         _write_atomic(plan, state + '\n', 'groups', gid, 'status')
 
+    def unread(gid: str) -> bool:
+        """The group stopped before a reviewer was asked: its members conflict, or their diff is over the limit. A new
+        run looks again, since its members, the limit or the integration branch may have changed. That takes git
+        alone: a group that is still stuck ends the same way, with nothing dispatched."""
+        state = gstate(gid)
+        return state == 'CONFLICT' or (state == 'NEEDS_DECISION' and gread(gid, 'decision.md').startswith('reasons: oversized'))
+
+    def gmembers(gid: str) -> list:
+        """The members the group's review is about. A group merges whole: only one that was accepted is merged by itself
+        before that, and the review goes on with the others."""
+        return [name for name in rgroups[gid].members
+                if status(name) != 'MERGED' or not (plan / 'tasks' / name / 'accepted.by').exists()]
+
     def group_ready(gid: str) -> bool:
-        """Every member is IMPLEMENTED, nothing runs or merged it, and its status does not stop it: a group
+        """Every member left is IMPLEMENTED, nothing runs or merged it, and its status does not stop it: a group
         waiting for a person (NEEDS_DECISION, CONFLICT, ERROR) is left, an INFRA or TIMEOUT one is reviewed by the
         next run, a PASS one is merged. A FAIL whose members came back is the next round; one not yet settled
         waits for its settle."""
         if GROUP_KEY + gid in active or gmerged(gid):
             return False
-        if not all(status(m) == 'IMPLEMENTED' for m in rgroups[gid].members):
+        members = gmembers(gid)
+        if not members or any(status(m) != 'IMPLEMENTED' for m in members):
             return False
         if gid in group_again:
             return True
@@ -1761,14 +1826,14 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         active[GROUP_KEY + gid] = process, log
         _track_job(GROUP_KEY + gid, process.pid)
         group_again.discard(gid)
-        print('forge: reviewing group ' + gid + ' (' + ', '.join(rgroups[gid].members) + ')',
+        print('forge: reviewing group ' + gid + ' (' + ', '.join(gmembers(gid)) + ')',
               file=sys.stderr, flush=True)
 
     def start_ready_groups() -> None:
         """Start the review of every ready group a free slot allows, on the same terms as a task: nothing
         new while stopping, draining or paused for infrastructure. A group takes one slot, and has no file
         overlap with a task: it touches only its own candidate worktree."""
-        if not rgroups or interrupted or graceful or paused or drained(plan):
+        if not rgroups or interrupted or graceful or paused or drained(plan, above):
             return
         cap = live_capacity(plan, capacity)
         for gid in rgroups:
@@ -1901,6 +1966,50 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if not reaped:
                 return
 
+    def split_asked() -> bool:
+        """Whether `forge run split` is at work on a task of this plan or of one below it: the run goes on with the
+        subtasks, so it does not end before they are there."""
+        try:
+            asked = forge_split.read(tree_root)
+            if not asked or asked['state'] != 'working':
+                return False
+            link = forge_decompose.parent_link(plan)
+            return link is None or asked['task'].startswith(forge_decompose.node_path(*link) + '/')
+        except Exception:
+            return False
+
+    def splits_went_on() -> bool:
+        """Put back each task that waits for its subtasks once one of them moved in the sub-plan: a person answered it,
+        tried it again or accepted it there (#153), and the run need not end and start again for it. True as well while
+        a command is at work in such a sub-plan, or a planner is asked to split a task: the run does not end on what is
+        about to go on."""
+        if interrupted or graceful:
+            return False
+        if time.monotonic() < split_held[0]:
+            return True
+        found = False
+        if split_asked():
+            split_held[0] = time.monotonic() + SWEEP_EVERY
+            found = True
+        for name in tasks:
+            if name in pending or name in active or status(name) != 'BLOCKED':
+                continue
+            try:
+                moved = forge_decompose.went_on(plan, name)
+            except Exception:
+                continue
+            if moved is None:
+                # Looked at again only at the next sweep: telling a live process from a dead one is dear on some systems.
+                split_held[0] = time.monotonic() + SWEEP_EVERY
+                found = True
+            elif moved and moved != split_seen.get(name):
+                split_seen[name] = moved
+                pending.insert(0, name)
+                found = True
+                print('forge: ' + name + ' goes on: ' + ', '.join(name + '/' + part for part, _ in moved)
+                      + ' went on in its sub-plan', file=sys.stderr, flush=True)
+        return found
+
     def waits_on_person() -> set:
         """The pending tasks that wait, through their deps, on an external step that is EXTERNAL now (#227)."""
         held_by = {name for name in external if status(name) == forge_external.STATUS}
@@ -1926,6 +2035,9 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
         line = waiting_line(plan, name, state)
         if line:
             print(line, file=sys.stderr, flush=True)
+        if state == 'BLOCKED':
+            for line in subtask_lines(plan, name):
+                print(line, file=sys.stderr, flush=True)
 
     summary_seen = {}      # task -> what the scheduler last saw of it (status, attempt trail, verdict, retries)
     summary_due = set()    # tasks that changed and wait for a summarize
@@ -2072,6 +2184,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             if state == 'INFRA' and not interrupted and not resume(name):
                 pending.remove(name)
                 continue
+            if state == 'IMPLEMENTED' and name not in group_of and not interrupted:
+                review_alone(name)
             if status(name) not in ('PENDING', 'BLOCKED', 'INFRA'):
                 pending.remove(name)   # an IMPLEMENTED member is not implemented again: its group is reviewed
             if name in external and status(name) == forge_external.STATUS:
@@ -2088,7 +2202,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             elif state == 'FAIL' and not gsettled(gid) and not interrupted:
                 subprocess.run([forge_proc.bash_executable(), script, '_group_settle', str(plan), gid])
                 requeue_members(gid)
-            elif state in ('INTERRUPTED', 'INFRA', 'TIMEOUT'):
+            elif state in ('INTERRUPTED', 'INFRA', 'TIMEOUT') or unread(gid):
                 group_again.add(gid)
             elif state == 'INVALIDATED' and gread(gid, 'invalidated.reason') not in ('integration-moved', 'integration-dirty'):
                 group_again.add(gid)
@@ -2096,13 +2210,13 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if not rereview(gid):
                     group_line(gid)
         swept = time.monotonic()
-        while pending or active or waiting_scopes() or sweep_due() or ready_groups():
+        while pending or active or waiting_scopes() or sweep_due() or ready_groups() or splits_went_on():
             # Reap before honouring the stop. A signal during the sleep, and a task
             # that exits while another merge is still running, have already written
             # a result; breaking first used to skip them and mark them INTERRUPTED.
             ended = set()
             # `stop --now` is SIGTERM by another route; a graceful stop lets the running finish.
-            mode = stop_mode(plan)
+            mode = stop_mode(plan, above)
             if mode == 'now':
                 interrupted = True
             graceful = graceful or mode == 'graceful'
@@ -2110,8 +2224,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
             summaries_on_change()
             if interrupted:
                 break
-            draining = drained(plan)
-            drain_told = drain_told and draining
+            draining = drained(plan, above)
+            drain_told = drain_told and bool(draining)
             if time.monotonic() - swept >= SWEEP_EVERY:
                 # A human can raise a budget after a task already ended FAIL while others
                 # still run. The initial pass's predicate, for tasks nothing else will look
@@ -2123,6 +2237,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                     if not interrupted and not graceful and status(name) in AUTO_RETRY \
                             and retryable(name) and refused.get(name) != budget(name):
                         requeue(name)
+                splits_went_on()
             if paused and not active and infra_seen and not graceful and infra_cycles < infra_budget():
                 # Everything running has drained. Wait out the outage once for all the
                 # tasks it stopped, then dispatch them again.
@@ -2137,7 +2252,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 write_paused(resume_at)
                 while time.time() < resume_at and not interrupted:
                     # A stop of either kind ends the wait: nothing is active, so it ends the run.
-                    mode = stop_mode(plan)
+                    mode = stop_mode(plan, above)
                     if mode:
                         interrupted = interrupted or mode == 'now'
                         graceful = graceful or mode == 'graceful'
@@ -2167,9 +2282,10 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if name in active and split_open(name):
                     give_slot(name)
             cap = live_capacity(plan, capacity)
-            draining = drained(plan)   # again: the infrastructure wait above can last minutes
+            draining = drained(plan, above)   # again: the infrastructure wait above can last minutes
             brief_waiting.clear()
             start_ready_groups()
+            crowded = False    # every slot of the tree is taken, and one comes free: whoever has it is at work
             for name in pending[:]:
                 if paused or len(active) >= cap or interrupted or graceful or draining:
                     break
@@ -2205,6 +2321,7 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 # slot, they do. None means every slot of the tree is taken, here or in another plan of it.
                 slot = False if split_open(name) else tree_slots.take(live_capacity(tree_root, capacity))
                 if slot is None:
+                    crowded = True
                     break
                 root = plan / 'tasks' / name
                 try:
@@ -2240,8 +2357,8 @@ def schedule(script: str, plan: str, capacity: int, retry_failed: int = 0,
                 if not drain_told:
                     drain_told = True
                     print('forge: drained — ' + str(len(pending)) + ' task(s) waiting; forge control resume '
-                          + str(plan) + ' continues', file=sys.stderr, flush=True)
-            elif not active and not waiting_scopes() and not brief_waiting:
+                          + str(draining) + ' continues', file=sys.stderr, flush=True)
+            elif not active and not crowded and not waiting_scopes() and not brief_waiting and not splits_went_on():
                 if paused or held or any(live_pause(pause) for pause in pauses.values()):
                     # Infrastructure stop: leave everything not yet run PENDING. Marking it
                     # BLOCKED would turn "the provider was down" into a recorded failure.
@@ -2378,7 +2495,8 @@ def main() -> None:
                 sys.exit(3)
             os.set_inheritable(lock.fileno(), True)
             # Who holds it, for the next command the lock refuses. exec keeps this pid.
-            _write_atomic(plan, json.dumps(dict(pid=os.getpid(), command=command, at=time.time())) + '\n', HOLDER)
+            _write_atomic(plan, json.dumps(dict(pid=os.getpid(), command=command, at=time.time(),
+                                                id=forge_proc.process_identity(os.getpid()))) + '\n', HOLDER)
             env = dict(os.environ, FORGE_PLAN_LOCK=plan)
             forge_proc.exec_or_exit(forge_proc.bash_cmd(script, command, plan, *args), env=env, inherit_fds=True)
         parser = argparse.ArgumentParser(prog='forge-schedule.py')

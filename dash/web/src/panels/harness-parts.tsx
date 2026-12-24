@@ -1,17 +1,19 @@
 // Components the Harnesses panels share: a harness's lamp, the lines a key would run, a line to copy and
 // run by hand, short numbered steps, and a claim's source. What is not a component is in harness-logic.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { CommandWords } from '@/components/command-line'
 import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import type { Found, Manual } from '@/lib/harnesses'
 import { followOutside } from '@/lib/outside'
+import { useCopied } from '@/lib/use-copied'
 import { cn } from '@/lib/utils'
 import { harnessLamp } from './harness-logic'
-import { copyText } from '@/lib/clipboard'
 
+// HarnessLamp says how a harness is. Of one that is not installed the words beside its name say so already.
 export function HarnessLamp({ found }: { found: Found }) {
   const lamp = harnessLamp(found)
-  return <Lamp state={lamp.state} label={lamp.word} />
+  return <Lamp state={lamp.state} label={lamp.word} decorative={found.state === 'missing'} />
 }
 
 // WillRun shows the lines a key runs, one per step, on glass, as the confirm dialog will.
@@ -25,7 +27,9 @@ export function WillRun({ lines, label = 'Will run' }: { lines: string[]; label?
             <span aria-hidden="true" className="text-glass-dim">
               $
             </span>
-            <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">{line}</code>
+            <code className="min-w-0 flex-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
+              <CommandWords text={line} />
+            </code>
           </li>
         ))}
       </ol>
@@ -41,7 +45,7 @@ export function ManualNote({ manual }: { manual: Manual }) {
       {manual.copy && (
         <div className="flex items-start gap-2">
           <code data-glass="" className="min-w-0 flex-1 rounded-md px-3 py-2 font-mono text-[12px] [overflow-wrap:anywhere] whitespace-pre-wrap">
-            {manual.copy}
+            <CommandWords text={manual.copy} />
           </code>
           <CopyButton text={manual.copy} />
         </div>
@@ -51,21 +55,9 @@ export function ManualNote({ manual }: { manual: Manual }) {
 }
 
 export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
-  const [copied, setCopied] = useState(false)
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(timer.current), [])
-  const copy = async () => {
-    try {
-      await copyText(text)
-    } catch {
-      return // no clipboard here: the line stays selectable
-    }
-    setCopied(true)
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setCopied(false), 1600)
-  }
+  const { copied, copy } = useCopied()
   return (
-    <Button variant="outline" size="sm" onClick={copy}>
+    <Button variant="outline" size="sm" onClick={() => copy(text)}>
       {copied ? 'Copied' : label}
     </Button>
   )

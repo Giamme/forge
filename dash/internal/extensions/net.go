@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -35,8 +34,8 @@ import (
 // manifest lists for it, and takes it out of what comes back: it never reaches a frame.
 
 const (
-	// MaxFetchBody is the most an answer's body may hold: an answer fits one bridge message (1 MB).
-	MaxFetchBody = 1<<20 - 64<<10
+	// MaxFetchBody is the most an answer's body may hold, as much as an action may print.
+	MaxFetchBody = MaxActOutput
 	// MaxFetchSend is the most a request's body may hold.
 	MaxFetchSend = 512 << 10
 	// FetchTimeout is how long a request may take, answer included.
@@ -78,15 +77,17 @@ type Fetch struct {
 
 var fetchMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
 
-// forbiddenHeaders are headers a frame may not set: the transport's own, and those that would carry
-// the user's identity in a way the manifest does not declare.
+// forbiddenHeaders are headers a frame may not set: the transport's own, those that would carry the
+// user's identity in a way the manifest does not declare, and those that have some servers take a request
+// for another method or path than the app checked.
 var forbiddenHeaders = set("host", "content-length", "transfer-encoding", "connection", "keep-alive", "upgrade",
-	"te", "trailer", "cookie", "cookie2", "expect", "forwarded", "x-forwarded-for", "x-forwarded-host", "via")
+	"te", "trailer", "cookie", "cookie2", "expect", "forwarded", "via",
+	"x-http-method", "x-http-method-override", "x-method-override", "x-original-method", "x-original-url", "x-rewrite-url")
 
 // ForbiddenHeader says whether a frame, or a secret, may not set the header name.
 func ForbiddenHeader(name string) bool {
 	name = strings.ToLower(name)
-	return forbiddenHeaders[name] || strings.HasPrefix(name, "proxy-") || strings.HasPrefix(name, "sec-")
+	return forbiddenHeaders[name] || slices.ContainsFunc([]string{"proxy-", "sec-", "x-forwarded-"}, func(start string) bool { return strings.HasPrefix(name, start) })
 }
 
 // netConfig is how the broker reaches the network; the tests change it.
@@ -148,32 +149,22 @@ func (m *Manager) PrepareFetch(e Extension, raw json.RawMessage) (Fetch, *CallEr
 		return Fetch{}, err
 	}
 	f.URL = u
-	if len(p.Headers) > 32 {
-		return Fetch{}, callError(KindInvalid, "32 headers at most")
-	}
-	var secret Secret
+	filled := map[string]string{}
 	if p.Secret != "" {
 		s, ok := e.Manifest.Secrets[p.Secret]
 		if !ok {
 			return Fetch{}, NoSecret(p.Secret)
 		}
+		if s.Local != "" {
+			return Fetch{}, callError(KindPermission, "the secret %s goes only to the local program %s", p.Secret, s.Local).at(pointer("/secrets", p.Secret), "leave it out: the app sends it with each call to that program")
+		}
 		if !slices.Contains(s.Hosts, u.Hostname()) {
 			return Fetch{}, callError(KindPermission, "the secret %s goes only to %s", p.Secret, strings.Join(s.Hosts, ", ")).at(pointer("/secrets", p.Secret)+"/hosts", "send it to one of its hosts, or list this host in its hosts")
 		}
-		secret = s
+		filled[strings.ToLower(s.Header)] = p.Secret
 	}
-	for name, value := range p.Headers {
-		switch {
-		case !headerName(name):
-			return Fetch{}, callError(KindInvalid, "%q is not a header name", clipText(name, 64))
-		case ForbiddenHeader(name):
-			return Fetch{}, callError(KindPermission, "the app sets the header %s itself, or never", name).at("", "leave the header out")
-		case secret.Header != "" && strings.EqualFold(name, secret.Header):
-			return Fetch{}, callError(KindInvalid, "the secret %s fills the header %s", p.Secret, secret.Header).at("", "leave that header out: the app fills it with the secret")
-		case len(value) > 8<<10 || strings.ContainsAny(value, "\r\n\x00"):
-			return Fetch{}, callError(KindInvalid, "the header %s holds one line of 8 KB at most", name)
-		}
-		f.Headers.Set(name, value)
+	if f.Headers, err = headersOf(p.Headers, filled); err != nil {
+		return Fetch{}, err
 	}
 	if p.Body != nil {
 		if !f.Changes {
@@ -185,6 +176,30 @@ func (m *Manager) PrepareFetch(e Extension, raw json.RawMessage) (Fetch, *CallEr
 		f.Body = []byte(*p.Body)
 	}
 	return f, nil
+}
+
+// headersOf checks the headers a call brings. filled are those a secret fills, in small letters, with the
+// secret's name.
+func headersOf(given, filled map[string]string) (http.Header, *CallError) {
+	if len(given) > 32 {
+		return nil, callError(KindInvalid, "32 headers at most")
+	}
+	headers := http.Header{}
+	for name, value := range given {
+		secret := filled[strings.ToLower(name)]
+		switch {
+		case !headerName(name):
+			return nil, callError(KindInvalid, "%q is not a header name", clipText(name, 64))
+		case ForbiddenHeader(name):
+			return nil, callError(KindPermission, "the app sets the header %s itself, or never", name).at("", "leave the header out")
+		case secret != "":
+			return nil, callError(KindInvalid, "the secret %s fills the header %s", secret, name).at("", "leave that header out: the app fills it with the secret")
+		case len(value) > 8<<10 || strings.ContainsAny(value, "\r\n\x00"):
+			return nil, callError(KindInvalid, "the header %s holds one line of 8 KB at most", name)
+		}
+		headers.Set(name, value)
+	}
+	return headers, nil
 }
 
 func headerName(name string) bool {
@@ -271,46 +286,8 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 		}
 		value = v
 	}
-	n := m.net
-	proxies := sync.Map{}
-	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	transport := &http.Transport{
-		Proxy: func(r *http.Request) (*url.URL, error) {
-			u, err := n.proxy(r)
-			if u != nil {
-				// Through a proxy the proxy connects; the broker still looks at where the host leads.
-				port := u.Port()
-				if port == "" {
-					port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
-				}
-				proxies.Store(net.JoinHostPort(u.Hostname(), port), true)
-				if _, err := n.check(r.Context(), r.URL.Hostname()); err != nil {
-					return nil, err
-				}
-			}
-			return u, err
-		},
-		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			if _, through := proxies.Load(address); through {
-				return dialer.DialContext(ctx, network, address)
-			}
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return nil, err
-			}
-			addrs, err := n.check(ctx, host)
-			if err != nil {
-				return nil, err
-			}
-			// The connection goes to the address checked, not to a second lookup's answer.
-			return dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].String(), n.port))
-		},
-		TLSClientConfig:        &tls.Config{RootCAs: n.roots, MinVersion: tls.VersionTLS12},
-		TLSHandshakeTimeout:    10 * time.Second,
-		ResponseHeaderTimeout:  FetchTimeout,
-		MaxResponseHeaderBytes: 64 << 10,
-		ForceAttemptHTTP2:      true,
-	}
+	transport := m.net.transport()
+	transport.ResponseHeaderTimeout = FetchTimeout
 	defer transport.CloseIdleConnections()
 	client := &http.Client{
 		Transport: transport,
@@ -367,7 +344,7 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 		return FetchResult{}, callError(KindUnavailable, "the answer broke off: %v", err)
 	}
 	if len(data) > MaxFetchBody {
-		return FetchResult{}, callError(KindTooLarge, "the answer is over %d KB: ask for less, such as a smaller page", MaxFetchBody>>10)
+		return FetchResult{}, callError(KindTooLarge, "the answer is over %d MB: ask for less, such as a smaller page", MaxFetchBody>>20)
 	}
 	out := FetchResult{Status: resp.StatusCode, URL: resp.Request.URL.String(), Headers: map[string]string{}}
 	for name, values := range resp.Header {
@@ -387,6 +364,56 @@ func (m *Manager) send(ctx context.Context, e Extension, f Fetch) (FetchResult, 
 		}
 	}
 	return out, nil
+}
+
+// lookThrough is the most time a host's lookup may take when a proxy would connect to it.
+const lookThrough = 2 * time.Second
+
+// transport reaches public addresses only: it resolves each host itself, refuses one that leads to a
+// local address, and connects to the address it checked, not to a second lookup's answer. Through a
+// proxy the proxy connects; the broker still looks at where the host leads. In many a company only the
+// proxy can look up a host outside: one that this computer does not know is then the proxy's to find, and
+// what it finds has to prove with its certificate that it is that host.
+func (n netConfig) transport() *http.Transport {
+	proxies := sync.Map{}
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	return &http.Transport{
+		Proxy: func(r *http.Request) (*url.URL, error) {
+			u, err := n.proxy(r)
+			if u != nil {
+				port := u.Port()
+				if port == "" {
+					port = map[string]string{"http": "80", "https": "443", "socks5": "1080", "socks5h": "1080"}[u.Scheme]
+				}
+				proxies.Store(net.JoinHostPort(u.Hostname(), port), true)
+				ctx, done := context.WithTimeout(r.Context(), lookThrough)
+				defer done()
+				var unknown *net.DNSError
+				if _, err := n.check(ctx, r.URL.Hostname()); err != nil && !errors.As(err, &unknown) {
+					return nil, err
+				}
+			}
+			return u, err
+		},
+		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+			if _, through := proxies.Load(address); through {
+				return dialer.DialContext(ctx, network, address)
+			}
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			addrs, err := n.check(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			return dialer.DialContext(ctx, network, net.JoinHostPort(addrs[0].String(), n.port))
+		},
+		TLSClientConfig:        &tls.Config{RootCAs: n.roots, MinVersion: tls.VersionTLS12},
+		TLSHandshakeTimeout:    10 * time.Second,
+		MaxResponseHeaderBytes: 64 << 10,
+		ForceAttemptHTTP2:      true,
+	}
 }
 
 // refusal is a request the address rules stop: a host that leads to a local address, or a redirect
@@ -451,16 +478,15 @@ func (m *Manager) unslot(key string) {
 
 func (m *Manager) secretsFile(e Extension) string { return filepath.Join(m.dataDir(e), SecretsFile) }
 
-func (m *Manager) readSecrets(e Extension) map[string]string {
-	data, err := os.ReadFile(m.secretsFile(e))
-	if err != nil {
-		return map[string]string{}
+// readSecrets are the secrets the user set for the extension. A file that is not valid holds none, and is
+// not kept beside the next as the others are: what is in it is secret.
+func (m *Manager) readSecrets(e Extension) (map[string]string, error) {
+	data, err := dataFile(m.secretsFile(e)).Read()
+	values := map[string]string{}
+	if err != nil || data == nil || json.Unmarshal(data, &values) != nil || values == nil {
+		return map[string]string{}, err
 	}
-	var values map[string]string
-	if json.Unmarshal(data, &values) != nil || values == nil {
-		return map[string]string{}
-	}
-	return values
+	return values, nil
 }
 
 // SecretValue is a secret the user set, for the broker alone.
@@ -470,8 +496,8 @@ func (m *Manager) SecretValue(e Extension, name string) (string, bool) {
 	}
 	m.secretMu.Lock()
 	defer m.secretMu.Unlock()
-	value, ok := m.readSecrets(e)[name]
-	return value, ok && value != ""
+	values, _ := m.readSecrets(e)
+	return values[name], values[name] != ""
 }
 
 // SecretsSet are the names of the extension's secrets the user set.
@@ -482,7 +508,8 @@ func (m *Manager) SecretsSet(e Extension) []string {
 	m.secretMu.Lock()
 	defer m.secretMu.Unlock()
 	var out []string
-	for name, value := range m.readSecrets(e) {
+	values, _ := m.readSecrets(e)
+	for name, value := range values {
 		if _, declared := e.Manifest.Secrets[name]; declared && value != "" {
 			out = append(out, name)
 		}
@@ -512,17 +539,22 @@ func (m *Manager) SetSecret(key, project, name, value string) (Extension, error)
 		return e, fmt.Errorf("%w: a secret is one line of %d KB at most", ErrSecret, MaxSecret>>10)
 	}
 	m.secretMu.Lock()
-	values := m.readSecrets(e)
-	if value == "" {
-		delete(values, name)
-	} else {
-		values[name] = value
+	values, err := m.readSecrets(e)
+	if err == nil {
+		if value == "" {
+			delete(values, name)
+		} else {
+			values[name] = value
+		}
+		data, _ := json.MarshalIndent(values, "", "  ")
+		err = dataFile(m.secretsFile(e)).Replace(append(data, '\n'))
 	}
-	data, _ := json.MarshalIndent(values, "", "  ")
-	err := writeFile(m.secretsFile(e), append(data, '\n'))
 	m.secretMu.Unlock()
 	if err != nil {
 		return e, err
+	}
+	if program := e.Manifest.Secrets[name].Local; program != "" {
+		m.local.askAgain(e.Key, program)
 	}
 	m.mu.Lock()
 	e, _ = m.find(key, project)

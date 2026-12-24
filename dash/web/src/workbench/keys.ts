@@ -1,10 +1,11 @@
 // The workbench's keyboard commands, in one table: the handler matches them, and tooltips and menus
 // show them. Keys are matched by their position (KeyboardEvent.code), so they are the same on every
-// keyboard layout and Option on a Mac does not change them. Alt+Shift is the app's own modifier. The
+// keyboard layout and Option on a Mac does not change them; those that every program has on a letter or a
+// sign (undo, zoom) by what they type. Alt+Shift is the app's own modifier. The
 // areas are on Ctrl 1 to 7, the user's first two views on Ctrl 8 and 9, the sidebar on Ctrl B and the
 // drawer on Ctrl J (Ayoub, 2026-12-21); a browser tab keeps Ctrl+1..8 for itself, so each also has an
-// Alt Shift chord, which the tooltips show there. Back and Forward are the browser's own (Alt Left and
-// Right, Cmd [ and ] on a Mac, the mouse's side buttons): the history handles them in one place (history.ts).
+// Alt Shift chord, which the tooltips show there. Back and Forward are on the browser's own keys (Alt Left and
+// Right, Cmd [ and ] on a Mac), as are the mouse's side buttons: the history handles them in one place (history.ts).
 import { inDesktop } from '@/lib/desktop'
 
 export interface Chord {
@@ -13,6 +14,7 @@ export interface Chord {
   shift?: boolean
   ctrl?: boolean // Ctrl, or Cmd on a Mac
   key?: string // matched by the character it types instead (KeyboardEvent.key): "?" is not on one key everywhere
+  letter?: string // matched by the letter it types, whatever its place: Z is another key on a German keyboard
 }
 
 export type Direction = 'left' | 'right' | 'up' | 'down'
@@ -31,10 +33,17 @@ export type Command =
   | { kind: 'close' }
   | { kind: 'next-tab' }
   | { kind: 'previous-tab' }
+  | { kind: 'terminal' }
+  | { kind: 'waiting' }
+  | { kind: 'split'; to: 'right' | 'below' }
+  | { kind: 'undo' }
+  | { kind: 'redo' }
   | { kind: 'new-run' }
   | { kind: 'palette' }
   | { kind: 'keys' }
   | { kind: 'zoom'; by: -1 | 0 | 1 }
+  | { kind: 'settings' }
+  | { kind: 'close-front' }
 
 const ARROWS: [string, Direction][] = [
   ['ArrowLeft', 'left'],
@@ -77,21 +86,80 @@ export const KEYMAP: [Chord, Command][] = [
   [{ code: 'KeyW', alt: true, shift: true }, { kind: 'close' }],
   [{ code: 'PageDown', alt: true, shift: true }, { kind: 'next-tab' }],
   [{ code: 'PageUp', alt: true, shift: true }, { kind: 'previous-tab' }],
+  [{ code: 'KeyT', alt: true, shift: true }, { kind: 'terminal' }],
+  [{ code: 'KeyD', alt: true, shift: true }, { kind: 'split', to: 'right' }],
+  [{ code: 'KeyE', alt: true, shift: true }, { kind: 'split', to: 'below' }],
+  [{ code: 'KeyZ', letter: 'z', ctrl: true }, { kind: 'undo' }],
+  [{ code: 'KeyZ', alt: true, shift: true }, { kind: 'undo' }],
+  [{ code: 'KeyZ', letter: 'z', ctrl: true, shift: true }, { kind: 'redo' }],
+  [{ code: 'KeyY', alt: true, shift: true }, { kind: 'redo' }],
   [{ code: 'KeyN', alt: true, shift: true }, { kind: 'new-run' }],
+  [{ code: 'KeyA', alt: true, shift: true }, { kind: 'waiting' }],
   [{ code: 'KeyK', ctrl: true }, { kind: 'palette' }],
+  [{ code: 'KeyK', alt: true, shift: true }, { kind: 'palette' }],
   [{ code: 'Slash', key: '?' }, { kind: 'keys' }],
   [{ code: 'Equal', ctrl: true }, { kind: 'zoom', by: 1 }],
   [{ code: 'Minus', ctrl: true }, { kind: 'zoom', by: -1 }],
   [{ code: 'Digit0', ctrl: true }, { kind: 'zoom', by: 0 }],
 ]
 
-// ALIASES are second chords for a command, which match takes and the keys sheet does not show: Ctrl + is
-// Ctrl Shift = on many keyboards, and the number pad has its own keys.
+// SETTINGS opens the settings, as in many programs. In a browser on a Mac the key is the browser's.
+const SETTINGS: Chord = { code: 'Comma', letter: ',', ctrl: true }
+
+// macKeys are more keys on a Mac, in the app's own window: a browser keeps Cmd T and the like for itself. They are where
+// every program of a Mac has them, and stand in the window's menu bar too (dash/window/menu.json). A terminal has those of
+// other terminals, and what waits is gone to from a field too, where Option writes.
+export const macKeys = (desktop: boolean): [Chord, Command][] =>
+  desktop
+    ? [
+        [{ code: 'KeyN', ctrl: true }, { kind: 'new-run' }],
+        [{ code: 'KeyT', ctrl: true }, { kind: 'terminal' }],
+        [{ code: 'KeyD', ctrl: true }, { kind: 'split', to: 'right' }],
+        [{ code: 'KeyD', ctrl: true, shift: true }, { kind: 'split', to: 'below' }],
+        [{ code: 'KeyW', ctrl: true }, { kind: 'close-front' }],
+        [{ code: 'KeyA', ctrl: true, shift: true }, { kind: 'waiting' }],
+        [SETTINGS, { kind: 'settings' }],
+      ]
+    : []
+
+const MAC_KEYS = macKeys(inDesktop())
+const OTHER_KEYS: [Chord, Command][] = [[SETTINGS, { kind: 'settings' }]]
+
+// keysOf are the keys of one kind of computer that the table of all does not have.
+const keysOf = (mac: boolean) => (mac ? MAC_KEYS : OTHER_KEYS)
+
+// commandsHere are the commands that have a key on this computer, in the order of the tables.
+export const commandsHere = (mac = isMac()): Command[] => [...KEYMAP, ...keysOf(mac)].map(([, command]) => command)
+
+// HISTORY are Back and Forward where every browser has them; on a Mac, Alt and an arrow go by words. A browser's tab goes
+// back by itself, but not from an extension's page, whose keys come here, and the app's own window does on Windows only.
+const HISTORY: Record<'mac' | 'other', [Chord, Command][]> = {
+  mac: [
+    [{ code: 'BracketLeft', ctrl: true }, { kind: 'back' }],
+    [{ code: 'BracketRight', ctrl: true }, { kind: 'forward' }],
+  ],
+  other: [
+    [{ code: 'ArrowLeft', alt: true }, { kind: 'back' }],
+    [{ code: 'ArrowRight', alt: true }, { kind: 'forward' }],
+  ],
+}
+
+// chordsFor are the keys of a command, the one tooltips show first.
+export function chordsFor(command: Command, mac = isMac()): Chord[] {
+  return [...keysOf(mac), ...KEYMAP].filter(([, c]) => sameCommand(c, command)).map(([chord]) => chord)
+}
+
+// ALIASES are more chords for a command, which match takes and the keys sheet does not show: Ctrl + is
+// Ctrl Shift = on many keyboards, "+" and "-" have keys of their own on others, the number pad has its keys, and
+// Windows redoes with Ctrl Y.
 const ALIASES: [Chord, Command][] = [
   [{ code: 'Equal', ctrl: true, shift: true }, { kind: 'zoom', by: 1 }],
+  [{ code: 'Equal', letter: '+', ctrl: true }, { kind: 'zoom', by: 1 }],
+  [{ code: 'Minus', letter: '-', ctrl: true }, { kind: 'zoom', by: -1 }],
   [{ code: 'NumpadAdd', ctrl: true }, { kind: 'zoom', by: 1 }],
   [{ code: 'NumpadSubtract', ctrl: true }, { kind: 'zoom', by: -1 }],
   [{ code: 'Numpad0', ctrl: true }, { kind: 'zoom', by: 0 }],
+  [{ code: 'KeyY', letter: 'y', ctrl: true }, { kind: 'redo' }],
 ]
 
 const DIRECTION_WORDS: Record<Direction, string> = { left: 'to the left', right: 'to the right', up: 'above', down: 'below' }
@@ -125,6 +193,16 @@ export function words(command: Command): string {
       return 'Next tab'
     case 'previous-tab':
       return 'Previous tab'
+    case 'terminal':
+      return 'Open a new terminal'
+    case 'waiting':
+      return 'Go to what waits for you, one after the other'
+    case 'split':
+      return command.to === 'right' ? 'Split the terminal to the right' : 'Split the terminal down'
+    case 'undo':
+      return 'Undo the last change to the page'
+    case 'redo':
+      return 'Redo what was undone'
     case 'new-run':
       return 'Start a new run'
     case 'palette':
@@ -133,23 +211,51 @@ export function words(command: Command): string {
       return 'Show the keyboard keys'
     case 'zoom':
       return command.by > 0 ? 'Make the interface bigger' : command.by < 0 ? 'Make the interface smaller' : 'Interface back to its default size'
+    case 'settings':
+      return 'Open the settings'
+    case 'close-front':
+      return 'Close the terminal in front, then the drawer, or else the window'
   }
 }
 
+// IN_TERMINAL is the group that has the keys a terminal takes for itself too (KeysSheet.tsx).
+export const IN_TERMINAL = 'In a terminal'
+
 // KEY_GROUPS is the keyboard map in the order the keys sheet and Settings show it.
 export const KEY_GROUPS: { title: string; kinds: Command['kind'][] }[] = [
-  { title: 'The app', kinds: ['palette', 'new-run', 'keys', 'zoom'] },
+  { title: 'The app', kinds: ['palette', 'new-run', 'terminal', 'waiting', 'settings', 'close-front', 'undo', 'redo', 'keys', 'zoom'] },
   { title: 'Areas and views', kinds: ['area', 'view'] },
   { title: 'Regions', kinds: ['region'] },
   { title: 'The active panel', kinds: ['focus', 'move', 'maximize', 'float', 'popout', 'close', 'next-tab', 'previous-tab'] },
+  { title: IN_TERMINAL, kinds: ['split'] },
 ]
+
+// aboutPanel says whether a command acts on the panel in use, so that it does the same from a window of the panel's own.
+// What any other brings shows in the app's window.
+export function aboutPanel({ kind }: Command): boolean {
+  return ['undo', 'redo', 'zoom', 'split'].includes(kind) || KEY_GROUPS.some((group) => group.title === 'The active panel' && group.kinds.includes(kind))
+}
+
+// toNoPanel says whether a command leaves the panels as they are: it opens something over the page that takes the keys, or
+// sizes the whole app. Then no panel shows the ring that says where the next key goes (App.tsx).
+export function toNoPanel({ kind }: Command): boolean {
+  return kind === 'palette' || kind === 'keys' || kind === 'zoom'
+}
 
 // IN_PALETTE are the palette's own keys, for the keys sheet.
 export const IN_PALETTE: [string, string][] = [
   ['↑ ↓', 'Move through the results'],
   ['Enter', 'Open the result'],
-  ['Ctrl Enter', 'Open it beside: a panel next to the active one, a run or task without leaving the layout'],
+  ['Ctrl Enter', 'Open it beside what the page shows, or do what the foot of the list says'],
   ['Esc', 'Close the palette'],
+]
+
+// IN_LIST are the keys of what is one stop of Tab (lib/one-stop.ts) and of the tables, for the keys sheet.
+export const IN_LIST: [string, string][] = [
+  ['↑ ↓', 'Go from row to row'],
+  ['Home End', 'Go to the first or the last'],
+  ['← →', 'Fold or open a group; in the heads of a table, go from column to column'],
+  ['Enter', 'Open what is picked'],
 ]
 
 export function sameCommand(a: Command, b: Command): boolean {
@@ -157,7 +263,7 @@ export function sameCommand(a: Command, b: Command): boolean {
 }
 
 export function chordFor(command: Command): Chord | undefined {
-  return KEYMAP.find(([, c]) => sameCommand(c, command))?.[0]
+  return chordsFor(command)[0]
 }
 
 export type Platform = 'mac' | 'windows' | 'other'
@@ -174,11 +280,12 @@ function isMac(): boolean {
 }
 
 // isGlobal: the commands the app keeps while a terminal has the keys: those on the app's own modifier
-// (Alt Shift). Every other key goes to the terminal, Ctrl K, Ctrl B, Ctrl J and Ctrl digits too: shells
-// and programs use them.
-export function isGlobal(command: Command, chord?: Chord): boolean {
-  if (chord && !(chord.alt && chord.shift)) return false
-  return command.kind !== 'palette' && command.kind !== 'keys' && command.kind !== 'zoom'
+// (Alt Shift), and on a Mac those on Cmd, which no program in a terminal gets. Every other key goes to the
+// terminal, Ctrl K, Ctrl B, Ctrl J and Ctrl digits too: shells and programs use them. Cmd + and − there are the
+// terminal's own (panels/terminal-parts.ts).
+function isGlobal(command: Command, chord: Chord, event: KeyboardEvent, mac: boolean): boolean {
+  if (chord.alt && chord.shift) return true
+  return mac && !!chord.ctrl && event.metaKey && !event.ctrlKey && command.kind !== 'zoom'
 }
 
 const KEY_NAMES: Record<string, string> = {
@@ -190,14 +297,29 @@ const KEY_NAMES: Record<string, string> = {
   PageUp: 'PgUp',
   Equal: '+',
   Minus: '−',
+  Comma: ',',
 }
+
+// SIGNS are the keys that are held with another as a Mac writes them, in its order: its menu bar shows the same keys.
+const SIGNS = [
+  ['Alt', '⌥'],
+  ['Shift', '⇧'],
+  ['Ctrl', '⌘'],
+]
 
 // describe writes a chord the way the tooltip shows it: "Alt Shift M", or "⌥⇧M" on a Mac.
 export function describe(chord: Chord, mac = isMac()): string {
   if (chord.key) return chord.key
   const key = KEY_NAMES[chord.code] ?? chord.code.replace(/^Key|^Digit/, '')
-  if (mac) return `${chord.ctrl ? '⌘' : ''}${chord.alt ? '⌥' : ''}${chord.shift ? '⇧' : ''}${key}`
-  return [chord.ctrl && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join(' ')
+  return written([chord.ctrl && 'Ctrl', chord.alt && 'Alt', chord.shift && 'Shift', key].filter(Boolean).join(' '), mac)
+}
+
+// written is a chord as an extension's page writes it, "Ctrl Shift G", in the way of describe: "⇧⌘G" on a Mac. A sentence that
+// names chords is written the same way.
+export function written(keys: string, mac = isMac()): string {
+  if (!mac) return keys
+  const signs = (held: string) => SIGNS.flatMap(([name, sign]) => (held.includes(name) ? sign : [])).join('')
+  return keys.replace(/\b(?:(?:Ctrl|Alt|Shift) )+/g, signs).replace(/\b(Delete|Del|Backspace)$/, '⌫')
 }
 
 // available says whether command works where the page is: a panel opens in a window of its own only
@@ -217,22 +339,64 @@ export function shortcut(command: Command): string | undefined {
   return chord && describe(chord)
 }
 
-// match is the command a key press means, if any. Typing in a field is never a command, except the
-// palette's Ctrl K; in a terminal (an element inside [data-terminal]) the global commands are, and
+// freeInField: the commands the app keeps while one writes in a field: those whose keys write nothing there
+// and move nothing in its text. "?" is a character. On a Mac so are the Option keys, whose arrows go by
+// words, and Control has the line's own editing keys: there it is the Cmd ones.
+function freeInField(chord: Chord, event: KeyboardEvent, mac: boolean): boolean {
+  if (chord.key) return false
+  return mac ? !chord.alt && event.metaKey : true
+}
+
+// Undo and redo on the keys that every program has them on belong to what one is in: a field has its own, and so
+// may the page of an extension, whether it had something to undo or not. Alt Shift Z and Y are the app's anywhere.
+const editsHere = ({ letter }: Chord, { kind }: Command, target: HTMLElement) =>
+  !!letter && (kind === 'undo' || kind === 'redo') && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'IFRAME'].includes(target.tagName))
+
+// So are bold, italics and underline where words can be that.
+const FORMATS = ['KeyB', 'KeyI', 'KeyU']
+const formatsHere = (chord: Chord, target: HTMLElement) =>
+  target.isContentEditable && target.contentEditable !== 'plaintext-only' && !!chord.ctrl && !chord.alt && FORMATS.includes(chord.code)
+
+// typed says whether a key press types a letter or a sign: by its place where the keyboard writes another alphabet.
+function typed(event: KeyboardEvent, chord: Chord): boolean {
+  return /^[!-~]$/.test(event.key) ? event.key.toLowerCase() === chord.letter : event.code === chord.code
+}
+
+// match is the command a key press means, if any. In a field, what writes or edits is never a command; the
+// palette's keys always are. In a terminal (an element inside [data-terminal]) the global commands are, and
 // nothing else.
-export function match(event: KeyboardEvent): Command | undefined {
+export function match(event: KeyboardEvent, mac = isMac()): Command | undefined {
   const ctrl = event.ctrlKey || event.metaKey
-  const found = [...KEYMAP, ...ALIASES].find(([chord]) =>
+  const cmd = mac && event.metaKey && !event.ctrlKey
+  const found = [...(cmd ? [...MAC_KEYS, ...HISTORY.mac] : mac ? [] : [...OTHER_KEYS, ...HISTORY.other]), ...KEYMAP, ...ALIASES].find(([chord]) =>
     chord.key
       ? event.key === chord.key && !ctrl && !event.altKey
-      : chord.code === event.code && !!chord.ctrl === ctrl && !!chord.alt === event.altKey && !!chord.shift === event.shiftKey,
+      : (chord.letter ? typed(event, chord) : chord.code === event.code) &&
+        !!chord.ctrl === ctrl &&
+        !!chord.alt === event.altKey &&
+        // A sign may want Shift, on some keyboards: "+" is a sign with it or without.
+        (!!chord.shift === event.shiftKey || chord.letter === '+'),
   )
   if (!found) return undefined
   const target = event.target as HTMLElement | null
-  if (typeof target?.closest === 'function' && target.closest('[data-terminal]')) return isGlobal(found[1], found[0]) ? found[1] : undefined
-  const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
-  if (typing && found[1].kind !== 'palette') return undefined
-  return found[1]
+  const [chord, command] = found
+  if (typeof target?.closest === 'function' && target.closest('[data-terminal]')) return isGlobal(command, chord, event, mac) ? command : undefined
+  if (command.kind === 'palette' || !target) return command
+  if (editsHere(chord, command, target) || formatsHere(chord, target)) return undefined
+  const field = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
+  return !field || freeInField(chord, event, mac) ? command : undefined
+}
+
+// goesOn says whether a command goes on while its key is held down: one that goes a step at a time. The others open,
+// close or switch something, once for each press.
+export function goesOn({ kind }: Command): boolean {
+  return ['zoom', 'undo', 'redo', 'focus', 'move', 'next-tab', 'previous-tab'].includes(kind)
+}
+
+// frameChords are the chords the app has a use for while an extension's page has the keyboard. The page hands on these and
+// leaves every other to the browser, which reloads and finds with them and, on a Mac, quits.
+export function frameChords(mac = isMac()): Chord[] {
+  return [...keysOf(mac), ...HISTORY[mac ? 'mac' : 'other'], ...KEYMAP, ...ALIASES].map(([chord]) => chord).filter((chord) => !chord.key)
 }
 
 // takenByApp says whether a chord is one of the app's own (or a second chord of one): an extension's

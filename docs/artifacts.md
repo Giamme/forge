@@ -87,6 +87,8 @@ A decomposed run adds:
   tasks/<id>/sweep.outcome.json        what the fix task's review said of each, written when it merged; forge issues reads it
   tasks/<id>/sweep.ahead.json          run --sweep-ahead: the open findings this task was handed
   sweep_ahead                          run --sweep-ahead is on for this plan
+  tasks/<id>/setup.out, setup.commit   what the worktree setup (`.forge/setup`) printed, and the commit it last succeeded at; the integration checkout's are in tasks/_integration/
+  tasks/<id>/setup.unfinished          only until the setup has ended, however it ended: a run that was stopped meanwhile does it once more when it goes on
   tasks/<id>/guard.txt                 what forge observed about the implementer (self-commit, orphans, promises)
   tasks/<id>/infra.txt, resume, noretry  infrastructure stop record (<role>.infra plus stage=); QA-only resume marker; no-progress marker
   tasks/<id>/<role>.harness            only while a guarded dispatch runs: its harness's pid and start time, for forge-guard.py stop
@@ -128,7 +130,7 @@ A decomposed run adds:
   retry_budget, infra_budget           only while a scheduler runs: its live budgets (a number each)
   after                                absolute path of the plan this one follows (`plan --after`)
   integration.base                     commit the integration branch started from
-  verification.{status,exit,log,command,fingerprint}   the combined verification; status PASS, FAIL, STALE (a merge moved accepted.integration past verification.commit), UNVERIFIED or INTERRUPTED (a signal stopped it)
+  verification.{status,exit,log,command,fingerprint}   the combined verification, absent until a task has merged; status PASS, FAIL, STALE (a merge moved accepted.integration past verification.commit), UNVERIFIED or INTERRUPTED (a signal stopped it)
   verification.{flaky,retry.log}       only when a failing command passed on rerun (lanes: flaky alone, per lane)
   verification.commit                  the integration commit that was verified
   verification.runs.tsv                one row per run of the verify command or of a lane (below)
@@ -166,7 +168,7 @@ with worktrees and branches at:
 
 ```
 <repo>/../.forge-worktrees/<run-id>/<task-id>    worktree
-<repo>/../.forge-worktrees/<run-id>/_group-<gid> group-review candidate; kept for the merge
+<repo>/../.forge-worktrees/<run-id>/_group-<gid> group-review candidate; there until the group has merged and the run ends
 forge/<run-id>/<task-id>                         task branch
 forge/<run-id>-integration                       integration branch
 <repo>/../.forge-worktrees/<run-id>--<task-id>/<subtask-id>   a subtask's worktree (its run id is <run-id>--<task-id>)

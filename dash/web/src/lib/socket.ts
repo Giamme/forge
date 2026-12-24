@@ -14,13 +14,18 @@ interface Message {
 // Waits between reconnects, in milliseconds; the last one repeats.
 const DELAYS = [250, 500, 1000, 2000, 5000]
 
+// How many characters of JSON a page can say to the others at once: the app reads messages of up to 1 MB
+// (internal/server/hub.go), and a character takes three bytes at most.
+export const MOST_SAID = 300_000
+
 // How long a topic nobody reads stays subscribed: a component that re-subscribes at once (a re-render,
 // a panel moving to another dock) finds the last event still there, and the server is not asked again.
 const LINGER = 1000
 
 export class Socket {
   state: SocketState = 'closed'
-  hello: unknown = null
+  hello: unknown = null // the app's first word on this connection: its version and build
+  came: unknown = null // the same on the page's first connection: the app that the page came from
 
   private readonly url: string
   private readonly open: (url: string) => WebSocket
@@ -96,6 +101,16 @@ export class Socket {
     return this.last.get(topic)
   }
 
+  // say hands data to the app's other pages that are subscribed to topic (lib/windows.ts); none is kept for pages
+  // to come. It answers false when it cannot go out: nothing is connected, or it is too much.
+  say(topic: string, data: unknown): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false
+    const message = JSON.stringify({ type: 'say', topic, data })
+    if (message.length > MOST_SAID + topic.length + 100) return false
+    this.ws.send(message)
+    return true
+  }
+
   // resubscribe asks the server for topic's last event again, as a page that just subscribed gets it:
   // a stream topic's reader that missed a change starts again from the snapshot.
   resubscribe(topic: string) {
@@ -148,12 +163,15 @@ export class Socket {
       }
       if (message.type === 'hello') {
         this.hello = message.data ?? null
+        this.came ??= this.hello
         this.notify()
       } else if (message.type === 'event' && message.topic) {
         const handlers = this.topics.get(message.topic)
         if (!handlers) return
         this.last.set(message.topic, message.data)
         for (const handler of [...handlers]) handler(message.data)
+      } else if (message.type === 'said' && message.topic) {
+        for (const handler of [...(this.topics.get(message.topic) ?? [])]) handler(message.data)
       }
     }
     ws.onclose = () => {

@@ -1,9 +1,11 @@
 // FolderPicker: browse this machine's folders to a repository instead of typing its path. The app lists
 // one folder at a time (GET /app/folders); a folder with .git in it is marked as a repository. Arrow keys
 // move, Enter or a double click opens a folder, Backspace goes up; "Use" picks the folder picked in the
-// list, or the one open when none is.
+// list, or the one open when none is. Where any folder will do (a session's), "any" says what for, and a
+// folder that is no repository is as good as one that is.
 import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { Icon } from '@/components/icons'
+import { Problem } from '@/components/problem'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -14,11 +16,13 @@ export function FolderPicker({
   open,
   onOpenChange,
   current,
+  any,
   onPick,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   current: string
+  any?: { title: string; about: string }
   onPick: (path: string) => void
 }) {
   return (
@@ -26,6 +30,7 @@ export function FolderPicker({
       <DialogContent className="h-[min(560px,100%)] w-[min(680px,100%)]">
         <Browser
           start={startAt(current)}
+          any={any}
           onPick={(path) => {
             onPick(path)
             onOpenChange(false)
@@ -37,7 +42,17 @@ export function FolderPicker({
   )
 }
 
-function Browser({ start, onPick, onCancel }: { start: { path: string; selected: string | null }; onPick: (path: string) => void; onCancel: () => void }) {
+function Browser({
+  start,
+  any,
+  onPick,
+  onCancel,
+}: {
+  start: { path: string; selected: string | null }
+  any?: { title: string; about: string }
+  onPick: (path: string) => void
+  onCancel: () => void
+}) {
   const [path, setPath] = useState(start.path)
   const [hidden, setHidden] = useState(false)
   const [selected, setSelected] = useState<string | null>(start.selected)
@@ -108,8 +123,8 @@ function Browser({ start, onPick, onCancel }: { start: { path: string; selected:
   return (
     <>
       <div className="flex flex-col gap-2 border-b border-rule px-4 pt-3.5 pb-3">
-        <DialogTitle>Pick the repository's folder</DialogTitle>
-        <DialogDescription>Folders marked repository hold a .git folder: forge works in one of those.</DialogDescription>
+        <DialogTitle>{any?.title ?? "Pick the repository's folder"}</DialogTitle>
+        <DialogDescription>{any?.about ?? 'Folders marked repository hold a .git folder: forge works in one of those.'}</DialogDescription>
         <form
           className="flex items-center gap-1.5"
           onSubmit={(event) => {
@@ -177,7 +192,7 @@ function Browser({ start, onPick, onCancel }: { start: { path: string; selected:
             onDoubleClick={() => go(folder.path)}
             className={cn(
               'flex cursor-default items-center gap-2 px-4 py-1 text-[13px] text-ink',
-              folder.path === selected ? 'bg-key-hover' : 'hover:bg-ink/[0.03]',
+              folder.path === selected ? 'tile-on' : 'hover:bg-ink/[0.03]',
             )}
           >
             <Icon name={folder.repo ? 'branch' : 'folder'} size={13} className={folder.repo ? 'text-route' : 'text-muted-foreground'} />
@@ -188,25 +203,21 @@ function Browser({ start, onPick, onCancel }: { start: { path: string; selected:
         {listing && !folders.length && <p className="m-0 px-4 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
         {listing?.more && <p className="m-0 px-4 py-2 text-[12px] text-muted-foreground">More folders than the app lists: type the path above.</p>}
       </div>
-      {error && (
-        <p role="alert" className="m-0 border-t border-rule px-4 py-2 text-[12px] text-alert-ink">
-          {error}
-        </p>
-      )}
+      <Problem small text={error} className="border-t border-rule px-4 py-2" />
       <DialogFooter>
+        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
+          Use this folder
+        </Button>
+        <Button size="sm" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <span className={cn('min-w-0 flex-1 truncate px-1.5 text-[12px]', chosenRepo || any ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
+          {chosen ? (chosenRepo || any ? chosen : `${chosen}: no .git here`) : ''}
+        </span>
         <label className="flex items-center gap-1.5 text-[12px] text-ink-2">
           <input type="checkbox" checked={hidden} onChange={(event) => setHidden(event.target.checked)} />
           Hidden folders
         </label>
-        <span className={cn('min-w-0 flex-1 truncate text-right text-[12px]', chosenRepo ? 'text-ink-2' : 'text-muted-foreground')} title={chosen}>
-          {chosen ? (chosenRepo ? chosen : `${chosen}: no .git here`) : ''}
-        </span>
-        <Button size="sm" variant="ghost" onClick={onCancel}>
-          Cancel
-        </Button>
-        <Button size="sm" disabled={!chosen} onClick={() => onPick(chosen)}>
-          Use this folder
-        </Button>
       </DialogFooter>
     </>
   )

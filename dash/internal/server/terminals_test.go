@@ -168,6 +168,16 @@ func TestATerminalOpensOverTheAPIAndStreams(t *testing.T) {
 	// The page reloads: a new stream replays the output; one that says where it stopped does not.
 	drawn := page.offset
 	_ = page.conn.Close(websocket.StatusNormalClosure, "")
+	// The server lets go of a page a moment after its socket closed, and until then that page answers.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		f.json(t, "GET", "/app/terminals", nil, http.StatusOK, &list)
+		if list.Sessions[0].Attached == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the page that left still shows it: %+v", list.Sessions[0])
+		}
+	}
 	again := f.stream(t, info.ID, "")
 	again.until("the replay", func() bool { return strings.Contains(again.out.String(), printed) })
 	resumed := f.stream(t, info.ID, "?from="+strconv.FormatInt(drawn, 10))
@@ -295,6 +305,62 @@ func TestTheReadOnlySettingStopsTheInputOfAnOpenTerminal(t *testing.T) {
 	})
 	if strings.Contains(s.out.String(), printed) || notices > 0 {
 		t.Fatalf("the input typed while read-only reached the program, or was told twice (%d): %q", notices, s.out.String())
+	}
+}
+
+// A page opened long after a program started is told what the program had set in its terminal, though the
+// output that set it is gone; and one that shows the terminal to the person says so.
+func TestAPageIsToldWhatTheProgramHadSet(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a program of Windows' console sets its modes through ConPTY")
+	}
+	told := make(chan string, 8)
+	seen := make(chan string, 8)
+	manager := term.NewManager(term.Options{Scrollback: 32 << 10, Env: append(os.Environ(), "PS1=$ ", "ENV="), Grace: 500 * time.Millisecond,
+		OnNews: func(news term.News) { told <- string(news.Kind) + " " + news.Text }, OnSeen: func(id string) { seen <- id }})
+	t.Cleanup(manager.CloseAll)
+	f := newFixture(t, nil, func(opts *Options) { opts.Terminals = manager })
+	var info term.Info
+	f.json(t, "POST", "/app/terminals", map[string]any{"command": []string{"/bin/sh", "-c",
+		`read go; printf '\033[?1004h'; seq 1 20000; echo over; read go; printf '\033]9;Come and see\007'; read go`}}, http.StatusCreated, &info)
+	first := f.stream(t, info.ID, "")
+	if first.hello.State != "" {
+		t.Fatalf("a page that has it all is told %q", first.hello.State)
+	}
+	first.input("\n") // it prints only now: on a slow computer its start was gone before the page came
+	first.until("the end", func() bool { return strings.Contains(first.out.String(), "over") })
+	late := f.stream(t, info.ID, "?from=0")
+	if *late.hello.Offset == 0 || late.hello.State != "\x1b[?1004h" {
+		t.Fatalf("a page that starts at %d is told %q", *late.hello.Offset, late.hello.State)
+	}
+	first.input("\n")
+	if got := <-told; got != "says Come and see" {
+		t.Fatalf("told %q", got)
+	}
+	shown := false
+	late.send(streamMessage{Type: "visibility", Hidden: &shown, Looked: true})
+	if got := <-seen; got != info.ID {
+		t.Fatalf("seen %q", got)
+	}
+}
+
+func TestATerminalIsNamedOverTheAPI(t *testing.T) {
+	f, manager := terminalFixture(t, false)
+	command, _, _ := testShell("x")
+	info, err := manager.Open(term.OpenRequest{Command: command})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var named term.Info
+	f.json(t, "POST", "/app/terminals/"+info.ID+"/name", map[string]string{"name": "Login work"}, http.StatusOK, &named)
+	if named.Name != "Login work" || named.Title != info.Title {
+		t.Fatalf("named %+v", named)
+	}
+	f.json(t, "POST", "/app/terminals/"+info.ID+"/name", map[string]string{"name": "two\nlines"}, http.StatusBadRequest, nil)
+	f.json(t, "POST", "/app/terminals/nope/name", map[string]string{"name": "x"}, http.StatusNotFound, nil)
+	headers := map[string]string{TokenHeader: token, "Content-Type": "application/json"}
+	if got := f.do(t, "POST", "/app/terminals/"+info.ID+"/name", headers, `Login`).StatusCode; got != http.StatusBadRequest {
+		t.Errorf("a body that is not JSON: %d", got)
 	}
 }
 

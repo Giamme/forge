@@ -20,6 +20,9 @@ import (
 func fakeWindow(mode string) int {
 	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	saw := map[string]any{"args": os.Args[1:], "stdin": strings.TrimRight(line, "\n")}
+	for _, name := range []string{"PROGRAM", "VERSION", "FORGE", "PORT", "READONLY"} {
+		saw[name] = os.Getenv("FORGE_DASH_" + name)
+	}
 	if data, err := json.Marshal(saw); err == nil {
 		_ = os.WriteFile(os.Getenv("FORGE_DASH_FAKE_WINDOW_SAW"), data, 0o600)
 	}
@@ -116,6 +119,29 @@ func TestOpenShowsTheAppInItsOwnWindow(t *testing.T) {
 	}
 	if info, err := os.Stat(filepath.Join(try.state, browser.WindowLog)); err != nil || info.Mode().Perm()&0o077 != 0 && runtime.GOOS != "windows" {
 		t.Errorf("the window's log: %v %v", info, err)
+	}
+}
+
+// The window hears how this launch starts the app: it brings the app back with it when it has stopped.
+func TestTheWindowHearsHowTheAppIsStarted(t *testing.T) {
+	for _, c := range []struct {
+		o    Options
+		want map[string]string
+	}{
+		{Options{Self: "/opt/forge/dash/bin/forge-dash", Version: "0.24"},
+			map[string]string{"PROGRAM": "/opt/forge/dash/bin/forge-dash", "VERSION": "0.24", "FORGE": "", "PORT": "", "READONLY": ""}},
+		{Options{Self: "/f/forge-dash", Version: "dev", Forge: "/f", Port: 9123, ReadOnly: true},
+			map[string]string{"PROGRAM": "/f/forge-dash", "VERSION": "dev", "FORGE": "/f", "PORT": "9123", "READONLY": "1"}},
+	} {
+		t.Setenv("FORGE_DASH_FORGE", "")
+		t.Setenv("FORGE_DASH_PORT", "")
+		t.Setenv("FORGE_DASH_READONLY", "")
+		try := tryWindow(t, "ready", c.o)
+		for name, want := range c.want {
+			if try.saw[name] != want {
+				t.Errorf("FORGE_DASH_%s: %v, want %q", name, try.saw[name], want)
+			}
+		}
 	}
 }
 

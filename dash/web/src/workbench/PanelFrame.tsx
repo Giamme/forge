@@ -1,10 +1,11 @@
-// What stands around every panel's body: its code loading the first time it opens, an error that
-// stops one panel and not the page, the place it was scrolled to, and, for the panels that show the
+// What stands around every panel's body (panel-body.tsx): its code loading the first time it opens, an error
+// that stops one panel and not the page, the place it was scrolled to, and, for the panels that show the
 // selected run, the run itself.
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ComponentType, type ErrorInfo, type ReactNode } from 'react'
 import type { DockviewPanelApi } from 'dockview-react'
+import { Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyTitle } from '@/components/ui/empty'
+import { Empty, EmptyDescription, EmptyIcon, EmptyTitle } from '@/components/ui/empty'
 import { useRun } from '@/lib/live'
 import { useCommands, useSelection } from './context'
 import { keepScroll, type ScrollKeeper } from './kept-scroll'
@@ -14,15 +15,23 @@ import { instanceOf } from './registry'
 
 export function PanelFrame({ def, Body, api, params }: { def: PanelDef; Body: ComponentType<PanelProps>; api?: DockviewPanelApi; params?: Record<string, unknown> }) {
   useLeastHeight(def, api)
+  // What is said in the panel's place calls it what its tab does: on a run's page Map, not Run map.
+  const named = { ...def, title: useCommands().nameOf(api?.id ?? def.id) }
   // An instance (Z19) is told its own key and parameters.
   const key = def.instances && api ? instanceOf(api.id)?.key : undefined
   const instance = key && api ? { id: api.id, key, params: params ?? {} } : undefined
   return (
-    <PanelBoundary def={def}>
+    <PanelBoundary def={named}>
       <KeptScroll panel={api?.id ?? def.id}>
-        <Suspense fallback={<div data-slot="panel-loading" className="h-full" aria-busy="true" />}>
+        <Suspense
+          fallback={
+            <Say data-slot="panel-loading" aria-busy="true">
+              Opening {named.title}.
+            </Say>
+          }
+        >
           {def.needsRun ? (
-            <RunGate def={def}>
+            <RunGate def={named}>
               <Body def={def} instance={instance} api={api} />
             </RunGate>
           ) : (
@@ -79,7 +88,8 @@ function RunGate({ def, children }: { def: PanelDef; children: ReactNode }) {
   if (!picked.run || run.error === 'not found') {
     return (
       <div data-slot="run-gate" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="pulse" />
           <EmptyTitle>{picked.run ? 'This run is gone' : 'No run picked'}</EmptyTitle>
           {picked.run && (
             <EmptyDescription>forge no longer lists the run this panel showed: it was deleted, or its folder moved.</EmptyDescription>
@@ -113,10 +123,11 @@ export class PanelBoundary extends Component<{ def: PanelDef; children: ReactNod
     if (!error) return this.props.children
     return (
       <div data-slot="panel-error" className="h-full overflow-auto">
-        <Empty>
+        <Empty className="min-h-full">
+          <EmptyIcon name="kit:alert" />
           <EmptyTitle>{this.props.def.title} stopped</EmptyTitle>
           <EmptyDescription>
-            Something in it went wrong: <span className="mono-meta break-all">{error.message}</span>
+            Something in it went wrong: <span className="mono-code wrap-anywhere">{error.message}</span>
           </EmptyDescription>
           <Button variant="outline" size="sm" onClick={() => this.setState({ error: null })}>
             Try again

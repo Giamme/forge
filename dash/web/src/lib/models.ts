@@ -2,10 +2,13 @@
 // (GET /api/models, and /api/models/reviewers for how the work a reviewer passed held up), and so is the
 // counting: forge-ui's modelstats.js, loaded as it is (like the stage), so a rate here is forge-ui's to
 // the last bit and one change to the counting reaches both pages.
+import { useMemo } from 'react'
+import { working } from './forge'
 import { useForgeUI } from './forge-ui'
-import { useRead } from './live'
+import { useRead, useRuns } from './live'
 import { usePref } from './prefs'
-import { arr, bool, nullable, num, obj, optional, unknown, type Infer } from './shape'
+import { arr, bool, nullable, num, obj, optional, unknown, type Infer, type Shape } from './shape'
+import { useNow } from './time'
 
 export const ModelFacts = obj('the model facts', {
   generated: optional(nullable(num)),
@@ -125,13 +128,14 @@ export function useModelStats(): { stats: ModelStats | null; failure: string | n
   return { stats: module, failure }
 }
 
-export function useModelFacts() {
-  return useRead('/api/models', ModelFacts)
+// How the models did, and what became of what reviewers found: read again when a run is added, starts or ends.
+function useOfRuns<T>(path: string, shape: Shape<T>) {
+  const runs = useRuns().value?.runs
+  return useRead(path, shape, runs && `${runs.length} ${runs.filter(working).length}`)
 }
 
-export function useReviewerOutcomes() {
-  return useRead('/api/models/reviewers', ReviewerOutcomes)
-}
+export const useModelFacts = () => useOfRuns('/api/models', ModelFacts)
+export const useReviewerOutcomes = () => useOfRuns('/api/models/reviewers', ReviewerOutcomes)
 
 // The filters the board offers: project, difficulty, period and exploratory picks. Kept in the settings,
 // shared by the Models, Reviewers and Model panels.
@@ -171,6 +175,23 @@ export function usePickedModel() {
 
 export function filterOf(saved: SavedFilter, stats: ModelStats): ModelFilter {
   return stats.normFilter({ ...saved, kind: '', minN: stats.DEFAULT_MIN_N })
+}
+
+// useModelBoard counts what each model did with the filters of the Models panel: one count for every panel of
+// the Models page. board is null until both the facts and forge-ui's counting are there.
+export function useModelBoard() {
+  const { stats, failure } = useModelStats()
+  const [facts] = useModelFacts()
+  const runs = useRuns()
+  const [saved, setSaved] = useModelFilter()
+  const now = useNow(3_600_000) / 1000
+  const runList = runs.value?.runs
+  const board = useMemo(() => {
+    if (!stats || !facts.value) return null
+    const filter = filterOf(saved, stats)
+    return { stats, facts: facts.value, filter, now, choices: stats.options(facts.value, runList), lead: stats.leaderboard(facts.value, filter, now, runList) }
+  }, [stats, facts.value, saved, now, runList])
+  return { board, facts, failure, saved, setSaved }
 }
 
 interface Attempt {

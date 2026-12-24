@@ -4,7 +4,6 @@ package proc
 
 import (
 	"os/exec"
-	"strconv"
 	"syscall"
 
 	"golang.org/x/sys/windows"
@@ -81,15 +80,20 @@ func Terminate(pid int) error {
 	return windows.TerminateProcess(handle, 1)
 }
 
-func terminateTree(pid int) {
-	killTree(pid)
-}
+// Kill ends pid at once.
+func Kill(pid int) error { return Terminate(pid) }
 
-func killTree(pid int) {
-	// taskkill /T ends the children too; it ships with every Windows. No console window for it.
-	kill := exec.Command("taskkill", "/T", "/F", "/PID", strconv.Itoa(pid))
-	kill.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
-	if kill.Run() != nil {
-		_ = Terminate(pid)
+// Program is the path of the program that pid runs, "" when it cannot be told.
+func Program(pid int) string {
+	handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
+	if err != nil {
+		return ""
 	}
+	defer windows.CloseHandle(handle)
+	name := make([]uint16, 32<<10)
+	size := uint32(len(name))
+	if err := windows.QueryFullProcessImageName(handle, 0, &name[0], &size); err != nil {
+		return ""
+	}
+	return windows.UTF16ToString(name[:size])
 }

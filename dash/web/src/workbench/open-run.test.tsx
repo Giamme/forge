@@ -82,6 +82,25 @@ describe('a run picked on a run’s page', () => {
   })
 })
 
+describe('the plan of a task that was split', () => {
+  it('shows on the page of its run, at the tab shown and with the same part picked, in its own place in the history', async () => {
+    const m = mount('#/home')
+    m.store.go('#/runs/parts/changes?task=cart-code')
+    m.store.openWhole('k1', 'cart')
+    expect(hash()).toBe('#/runs/k1/changes?task=cart%2Fcart-code')
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'cart/cart-code' })
+    await back(m, '#/home')
+    // With none picked it is the task.
+    m.store.go('#/runs/parts')
+    m.store.openWhole('k1', 'cart')
+    expect(m.store.selection.get()).toEqual({ run: 'k1', task: 'cart' })
+    // The user went elsewhere in the meantime.
+    m.store.go('#/home')
+    m.store.openWhole('k1', 'cart')
+    expect(hash()).toBe('#/home')
+  })
+})
+
 describe('what is picked on a page', () => {
   const front = (m: Mounted) => m.api.activePanel?.id
 
@@ -105,7 +124,7 @@ describe('what is picked on a page', () => {
   })
 
   it('shows the arrangement of the run’s project, when each has its own, at the same tab', () => {
-    mounted = mountWorkbench({ 'layouts.perProject': true }, [], '#/runs/k1/map')
+    mounted = mountWorkbench({ 'layouts.per-project': true }, [], '#/runs/k1/map')
     const m = mounted
     m.store.setRuns([{ key: 'k1', repo: 'shop' }, { key: 'k2', repo: 'site' }])
     m.api.getPanel('inspector')!.api.setActive()
@@ -152,7 +171,7 @@ describe('an agent at work, followed', () => {
     expect(m.store.shows('session')).toBe(true)
     const id = await m.store.newWorkspace('Watch', { template: 'run' })
     m.store.openSession('k2', 't3')
-    expect(hash()).toBe(`#/workspaces/${id}?run=k2`)
+    expect(hash()).toBe(`#/workspaces/${id}?run=k2&task=t3`)
     expect(m.store.selection.get()).toEqual({ run: 'k2', task: 't3' })
   })
 })

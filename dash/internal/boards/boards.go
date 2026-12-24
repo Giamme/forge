@@ -1,8 +1,9 @@
-// Package boards is the design board's format (X21 of the extensions plan): a folder in the
-// repository that holds a board's frames as HTML files, board.json that places them, comments.json
-// with the notes pinned on them, and tokens.css that every frame links. An AI works on it with the
-// file tools it already has, git keeps its history, and the design board extension shows it. Here are
-// the format's schemas, its check, a starter board, and the picture of a frame (`forge dash board`).
+// Package boards is the format of a design board: a folder in the repository that holds a board's
+// pages and components as HTML files, board.json that places the pages as frames, comments.json with
+// the notes pinned on them, and the stylesheets that they share, tokens.css and components.css. The
+// Design extension draws on it, an AI works on it with Design's tools or with the file tools it
+// already has, and git keeps its history. Here are the format's schemas, its check, a starter board,
+// and the picture of a frame (`forge dash board`).
 package boards
 
 import (
@@ -16,6 +17,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 const (
@@ -28,11 +30,12 @@ const (
 	// MaxFile is the most a board's file may weigh: as the app's files.read reads.
 	MaxFile = 2 << 20
 	// ShotsDir is where shot puts a frame's picture when not told: a dot folder of the board, which
-	// the board's own .gitignore leaves out and the app never lists.
+	// git leaves out and the app never lists.
 	ShotsDir = ".shots"
-	// DefaultFolder is where boards live in a project, the folder the design board extension
-	// declares.
+	// DefaultFolder is where boards live in a project, the folder that Design declares.
 	DefaultFolder = "design/boards"
+	// maxName is the most characters of a board's name, as its schema says.
+	maxName = 80
 )
 
 //go:embed board.schema.json
@@ -72,15 +75,23 @@ type Comments struct {
 
 // Comment is a note pinned on a spot of a frame.
 type Comment struct {
-	ID     string  `json:"id"`
-	Frame  string  `json:"frame"`
-	X      float64 `json:"x"`
-	Y      float64 `json:"y"`
-	Text   string  `json:"text"`
-	By     string  `json:"by,omitempty"`
-	At     string  `json:"at,omitempty"`
-	Done   bool    `json:"done,omitempty"`
-	Answer string  `json:"answer,omitempty"`
+	ID      string  `json:"id"`
+	Frame   string  `json:"frame"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Text    string  `json:"text"`
+	By      string  `json:"by,omitempty"`
+	At      string  `json:"at,omitempty"`
+	Done    bool    `json:"done,omitempty"`
+	Answer  string  `json:"answer,omitempty"`
+	Replies []Reply `json:"replies,omitempty"`
+}
+
+// Reply is what somebody said about a note after it was pinned.
+type Reply struct {
+	By   string `json:"by"`
+	Text string `json:"text"`
+	At   string `json:"at,omitempty"`
 }
 
 // Frame finds a frame by its id.
@@ -171,13 +182,13 @@ func Slug(name string) string {
 }
 
 // New writes a starter board named name in a new folder of in: board.json with one frame, the
-// frame, tokens.css, an empty comments.json and a .gitignore for the pictures. It returns the folder
-// and the files written.
+// frame's page, tokens.css, components.css and an empty comments.json. It returns the folder and the
+// files written.
 func New(in, name string) (string, []string, error) {
 	name = strings.TrimSpace(name)
 	slug := Slug(name)
-	if slug == "" || len(name) > 60 {
-		return "", nil, fmt.Errorf("a board's name needs a letter or a digit, and 60 characters at most")
+	if slug == "" || utf8.RuneCountInString(name) > maxName {
+		return "", nil, fmt.Errorf("a board's name needs a letter or a digit, and %d characters at most", maxName)
 	}
 	abs, err := filepath.Abs(filepath.Join(in, slug))
 	if err != nil {

@@ -4,17 +4,23 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/Giamme/forge/dash/internal/chats"
+	"github.com/Giamme/forge/dash/internal/extensions"
 )
 
 // The planning chat (internal/chats) over HTTP:
 //
 //	GET    /app/chats                 every chat forge keeps, newest first, without their messages
 //	GET    /app/chats/{key}?events=N  one chat, with the last N events of the answer on its way
-//	POST   /app/chats                 {repo, model, text?}: a new chat, and its first message
-//	POST   /app/chats/{key}/say       {text, model?}: the user's message; the model answers in the background
+//	GET    /app/chats/{key}/picture?name=N  a picture of one of its messages
+//	POST   /app/chats                 {repo, model, text?, …}: a new chat, and its first message
+//	POST   /app/chats/{key}/say       {text, model?, …}: the user's message; the model answers in the background
 //	POST   /app/chats/{key}/goal      {model?}: the model drafts the run's goal from the talk
+//	POST   /app/chats/{key}/retry     {model?, …}: what failed or was stopped last, again
 //	POST   /app/chats/{key}/stop      stops the answer on its way
 //	DELETE /app/chats/{key}           removes the chat
 //
@@ -22,13 +28,96 @@ import (
 // confirm dialog, and the page shows its forge command under the composer. Read-only mode refuses it
 // all the same (a model call costs), as it refuses making and removing a chat; stopping one is allowed.
 // Changes go out on the "chats" topic.
+//
+// A message may say what it is about (context: [{title, text, icon}]) and carry pictures (pictures:
+// [{data}], in base64). An extension's chat sends extension: {key, chat} with each message: the app looks
+// the chat up in the manifest the user accepted, and hands forge that chat's agent, its skills and the
+// tools it lists, as a server the harness starts (forge dash mcp). The page never names any of those.
 
-const maxChatBody = chats.MaxText*4 + 8<<10
+const maxChatBody = chats.MaxText*4 + chats.MaxContext*8 + chats.MaxPictures*(chats.MaxPicture*4/3+1<<10) + 64<<10
+
+// extensionAnswer is how long an extension's agent may work on one answer: it does the work itself,
+// a tool at a time, where the planning chat only talks.
+const extensionAnswer = time.Hour
+
+// toolServer is the name of the tools server an extension's chat gets.
+const toolServer = "forge"
 
 type chatBody struct {
-	Repo  string `json:"repo"`
-	Model string `json:"model"`
-	Text  string `json:"text"`
+	Repo      string          `json:"repo"`
+	Model     string          `json:"model"`
+	Text      string          `json:"text"`
+	Context   []chats.Item    `json:"context"`
+	Pictures  []chats.Picture `json:"pictures"`
+	Extension *struct {
+		Key  string `json:"key"`
+		Chat string `json:"chat"`
+	} `json:"extension"`
+}
+
+// message is what the page sent, with who answers it when the chat is an extension's.
+func (s *Server) message(body chatBody) (chats.Message, error) {
+	m := chats.Message{Text: body.Text, Model: body.Model, Context: body.Context, Pictures: body.Pictures}
+	if body.Extension == nil {
+		return m, nil
+	}
+	if s.opts.Extensions == nil || s.opts.Program == "" {
+		return m, &chats.Invalid{Detail: "this app has no extension's chat"}
+	}
+	agent, err := s.opts.Extensions.ChatAgent(body.Extension.Key, body.Repo, body.Extension.Chat)
+	if err != nil {
+		return m, &chats.Invalid{Detail: err.Error()}
+	}
+	m.Setup, m.Timeout = s.chatSetup(agent, body.Repo), extensionAnswer
+	return m, nil
+}
+
+// chatSetup is an extension's chat as forge takes it.
+func (s *Server) chatSetup(c extensions.ChatAgent, project string) *chats.Setup {
+	setup := &chats.Setup{
+		Brief: c.Brief(project),
+		Agent: &chats.Agent{Name: c.Agent.Title, Instructions: c.Instructions, Mode: "isolated", Fallback: "additive"},
+		// The extension's author wrote what this agent is told, and nobody is asked before a command of its runs.
+		Commands: chats.CommandsRead,
+		About:    map[string]any{"extension": c.Extension.ID, "key": c.Extension.Key, "chat": c.Chat.ID, "title": c.Chat.Title},
+	}
+	for _, skill := range c.Skills {
+		setup.Agent.Skills = append(setup.Agent.Skills, chats.Skill{Path: skill.Path, Name: skill.Name})
+	}
+	if len(c.Tools) == 0 {
+		return setup
+	}
+	server := chats.Server{Name: toolServer, Env: s.opts.ProgramEnv}
+	names := make([]string, len(c.Tools))
+	for i, t := range c.Tools {
+		names[i] = t.Tool
+		server.Tools = append(server.Tools, chats.ServerTool{Name: t.Name, Title: t.Title, Description: t.Description, Input: t.Input})
+	}
+	of := []string{"--project", project, "--by", c.Agent.Title}
+	server.Command = append([]string{s.opts.Program, "mcp", "--extension", c.Extension.ID, "--tools", strings.Join(names, ",")}, of...)
+	server.Call = append([]string{s.opts.Program, "ext", "call", "{tool}", "--fields", "-"}, of...)
+	setup.Servers = []chats.Server{server}
+	return setup
+}
+
+// chatPicture serves a picture the user sent, for the message that carries it.
+func (s *Server) chatPicture(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	if !planKey(key) {
+		chatError(w, chats.ErrUnknown)
+		return
+	}
+	file, err := s.opts.Chats.Picture(r.Context(), key, r.URL.Query().Get("name"))
+	if err != nil {
+		chatError(w, err)
+		return
+	}
+	types := map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}
+	w.Header().Set("Content-Type", types[filepath.Ext(file)])
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=86400, immutable")
+	http.ServeFile(w, r, file)
 }
 
 func (s *Server) listChats(w http.ResponseWriter, r *http.Request) {
@@ -67,22 +156,29 @@ func (s *Server) chatAction(verb string) http.HandlerFunc {
 			return
 		}
 		var body chatBody
-		if verb == "new" || verb == "say" || verb == "goal" {
+		if verb == "new" || verb == "say" || verb == "goal" || verb == "retry" {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxChatBody)).Decode(&body); err != nil {
 				chatError(w, &chats.Invalid{Detail: "the request must be a JSON object"})
 				return
 			}
 		}
 		ctx := r.Context()
+		message, err := s.message(body)
+		if err != nil {
+			chatError(w, err)
+			return
+		}
 		var out json.RawMessage
-		var err error
 		switch verb {
 		case "new":
-			out, err = s.opts.Chats.New(ctx, body.Repo, body.Model, body.Text)
+			message.Model = ""
+			out, err = s.opts.Chats.New(ctx, body.Repo, body.Model, message)
 		case "say":
-			out, err = s.opts.Chats.Say(ctx, key, body.Text, body.Model)
+			out, err = s.opts.Chats.Say(ctx, key, message)
 		case "goal":
 			out, err = s.opts.Chats.Goal(ctx, key, body.Model)
+		case "retry":
+			out, err = s.opts.Chats.Retry(ctx, key, message)
 		case "stop":
 			out, err = s.opts.Chats.Stop(ctx, key)
 		case "rm":

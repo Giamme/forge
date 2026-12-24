@@ -1,17 +1,25 @@
-// Controls, a tab of the run page (Z12): the run's controls (its scheduler, its values, the models of
-// the tasks not started) beside its finish line (how it ended, and what to do with it now).
-import ControlsPanel from './controls'
-import FinishLinePanel from './finish-line'
+// Controls, a tab of the run page (Z12): what a person can still change on the run (its controls), then the run itself:
+// its retro, the notes for whoever goes on with it, where it lives, a copy to share, and its end. One column, the
+// things one reaches for first at its top.
+import { Reading } from '@/components/say'
+import { finished, useControls } from '@/lib/controls'
+import { usePickToDraw } from '@/workbench/context'
+import { RunControls } from './controls'
+import { ControlsGate } from './controls-parts'
+import { RunRecord } from './finish-line'
+import { SettingsColumn } from './setting-parts'
 
 export default function RunControlsPanel() {
+  const [picked] = usePickToDraw()
+  const data = useControls(picked.run)
+  const run = data.run.value
+  if (!run) return <Reading what="the run" error={data.run.error} />
   return (
-    <div data-slot="run-controls" className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-      <section aria-label="Controls" className="min-h-0 min-w-0">
-        <ControlsPanel />
-      </section>
-      <section aria-label="Finish line" className="min-h-0 min-w-0 border-l border-rule">
-        <FinishLinePanel />
-      </section>
-    </div>
+    <SettingsColumn key={run.key} slot="run-controls">
+      {run.kind === 'plan' && (
+        <ControlsGate data={data}>{(controls) => (finished(controls) ? null : <RunControls controls={controls} run={run} again={data.again} />)}</ControlsGate>
+      )}
+      <RunRecord run={run} />
+    </SettingsColumn>
   )
 }

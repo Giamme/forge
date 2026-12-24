@@ -3,7 +3,8 @@
 // (lib/shape.ts). Only the fields a panel reads are named: forge's answers carry many more, and the
 // contract test (forge.contract.test.ts) runs these shapes against forge-ui's demo runs, so a field
 // forge renames or retypes fails a test before it blanks a panel.
-import { arr, bool, int, type Infer, literal, nullable, num, obj, optional, rec, str, unknown } from './shape'
+import { CallFailure } from './failure'
+import { arr, bool, int, type Infer, lazy, literal, nullable, num, obj, type ObjectOf, optional, rec, type Shape, str, unknown } from './shape'
 
 const severity = literal('P0', 'P1', 'P2', 'P3')
 
@@ -39,12 +40,31 @@ const TaskStatusEntry = obj('task status', {
   accepted: bool,
 })
 
+// The parts of the tasks that were split, through every level: an id is the part's path in the run (cart/cart-code), and
+// a part comes after the one it is in.
 const Decomposition = obj('decomposition', {
   limits: obj('limits', { depth: int, children: int, nodes: int, frozen: bool }),
   split: int,
   subtasks: int,
-  statuses: arr(obj('subtask status', { id: str, status: str })),
+  statuses: arr(obj('subtask status', { id: str, status: str, title: optional(str) })),
 })
+
+// The last time a planner was asked to split a task of the run (forge run split; lib/splits.ts puts it in words).
+const RunSplit = obj('split', {
+  task: str, // its path in the run
+  planner: nullable(str),
+  at: num,
+  // working, or what came of it: the parts; the task stays one; the planner gave none that forge can use; the task went
+  // on meanwhile, or the run said no. Else it was cut off.
+  state: literal('working', 'split', 'whole', 'failed', 'refused', 'stopped'),
+  waits: nullable(str), // the forge command that its parts wait for
+  ended: nullable(num),
+  parts: nullable(int),
+  text: nullable(str), // why, in a sentence
+  words: nullable(str), // the last words of forge itself
+  failure: nullable(CallFailure),
+})
+export type RunSplit = Infer<typeof RunSplit>
 
 // The fields every run answer has, the list's and the run's own.
 const runFields = {
@@ -68,8 +88,20 @@ const runFields = {
   removed: optional(nullable(obj('removed', { name: str, since: str, note: str }))),
   parent: optional(obj('parent', { key: str, task: str, run_id: nullable(str), path: str })),
   decomposition: optional(Decomposition),
-  approval: optional(literal('waiting')), // a plan nothing ran yet, at its approval table
+  approval: optional(literal('waiting', 'failed')), // a plan nothing ran yet: at its approval table, or its planning failed
+  // The forge command that works on the run now (run, review, verify, integrate…), also while every task of it waits.
+  at_work: optional(obj('at work', { command: str, at: nullable(num) })),
+  split: optional(RunSplit),
+  worked: optional(nullable(num)), // seconds, of the commands on it that have ended
+  landed: optional(obj('landed', { branch: nullable(str), at: nullable(num) })), // forge took all of its work into this branch
+  // The run whose work it goes on from, and those that go on from its own (`forge run plan --after`).
+  after: optional(nullable(obj('the run before', { key: str, run_id: nullable(str), path: str }))), // run_id is null once it is gone
+  followed_by: optional(arr(obj('a run after', { key: str, run_id: nullable(str) }))),
 }
+
+// PlanStage is a part of a goal that is larger than one plan, planned once the part before it is done.
+export const PlanStage = obj('stage', { title: str, goal: str })
+export type PlanStage = Infer<typeof PlanStage>
 
 export const RunSummary = obj('RunSummary', {
   ...runFields,
@@ -109,12 +141,14 @@ export const Execution = obj('Execution', {
   tokens: nullable(obj('tokens', { input: nullable(int), cached: nullable(int), output: nullable(int) })),
   verdict: nullable(str),
   findings: nullable(FindingsSummary),
+  purpose: optional(literal('merge')), // it puts a task's finished work together with what merged before it
 })
 export type Execution = Infer<typeof Execution>
 
 // Where a running task is: its agent's phase and the command it is in (the Now column).
 const TaskNow = obj('now', {
   role: nullable(str),
+  purpose: optional(literal('merge')),
   execution: nullable(str),
   attempt: nullable(int),
   phase: nullable(str),
@@ -151,6 +185,18 @@ const TaskWaiting = obj('waiting', {
   harness: optional(nullable(str)),
 })
 export type TaskWaiting = Infer<typeof TaskWaiting>
+
+// Why the provider stopped a task (status INFRA); reset_at is when a limit lifts.
+const TaskInfra = obj('infra stop', {
+  cause: nullable(str), // usage_limit, rate_limit, auth, network… (lib/status INFRA_CAUSES)
+  harness: nullable(str),
+  model: nullable(str),
+  reset_at: nullable(num),
+  detail: nullable(str),
+  needs_you: bool, // no time will lift it: forge waits for a person
+  hint: nullable(str), // what to do then
+})
+export type TaskInfra = Infer<typeof TaskInfra>
 
 const TrailEntry = obj('trail entry', {
   attempt: int,
@@ -205,7 +251,24 @@ export type DecompositionNode = Infer<typeof DecompositionNode>
 // way to the running one (mode live, #252).
 const SteerMessage = obj('steer message', { actor: nullable(str), at: nullable(num), chars: int, text: optional(nullable(str)) })
 
-export const Task = obj('Task', {
+// What holds tasks of a live run back until a provider answers again.
+const Pause = obj('pause', {
+  scope: nullable(str), // all, model:…, harness:…
+  class: nullable(str), // usage_limit, rate_limit, network… (lib/status INFRA_CAUSES)
+  harness: nullable(str),
+  model: nullable(str),
+  until: nullable(num), // when it tries again
+  exhausted: nullable(bool), // it does not try again by itself
+  reset_at: nullable(num),
+  needs_you: bool,
+  hint: nullable(str),
+})
+export type Pause = Infer<typeof Pause>
+
+// What the scheduler of a plan does.
+const Scheduler = obj('scheduler', { live: bool, drained: bool, stopping: nullable(str), max_parallel: nullable(int), pauses: arr(Pause) })
+
+const taskFields = {
   id: str,
   title: str,
   header: obj('header', {
@@ -235,24 +298,50 @@ export const Task = obj('Task', {
   waiting: nullable(TaskWaiting),
   summary: nullable(TaskSummary),
   attempts_total: int,
+  attempts: optional(arr(obj('ended try', { attempt: int, status: str, infra: nullable(str) }))), // how each try ended, the oldest first
   attempt_cap: nullable(int),
   needs_input: nullable(str),
-  decision: nullable(obj('decision', { reasons: arr(str), text: nullable(str) })),
+  decision: nullable(
+    obj('decision', {
+      reasons: arr(str), // converging, split, plan, cap
+      text: nullable(str),
+      // plan: the files its last review wants changed that it does not have, and the task that has them.
+      outside: optional(arr(obj('outside file', { path: str, owner: nullable(str), owner_status: nullable(str) }))),
+    }),
+  ),
+  infra: optional(nullable(TaskInfra)),
+  // What only the run's folder tells of why it stopped: the files in conflict, a last try that changed nothing at all
+  // (empty) or nothing new (same) and what its model said of it, the last words of one that broke.
+  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
+  unchanged: optional(bool), // accepted, with nothing to change
+  // A planner is asked now to split it (status SPLITTING), by you or by a run that splits its tasks by itself.
+  splitting: optional(obj('the planner that splits it', { planner: nullable(str), at: nullable(num), waits: nullable(str) })),
   steer_waiting: optional(arr(SteerMessage)),
   steer_sending: optional(arr(SteerMessage)),
   steer_live: optional(nullable(int)), // the attempt whose implementer takes messages now (claude, openclaude)
   group: optional(nullable(str)),
-  decomposition: optional(
-    obj('task decomposition', {
-      decision: str,
-      reason: nullable(str),
-      by: str,
-      sub: nullable(obj('sub-plan', { key: str, run_id: nullable(str), path: str })),
-      nodes: arr(DecompositionNode),
-    }),
-  ),
+}
+
+// What was decided about splitting a task into parts and, for one that was, the plan they are in (sub).
+const splitFields = {
+  decision: str,
+  reason: nullable(str),
+  by: str,
+  sub: nullable(obj('sub-plan', { key: str, run_id: nullable(str), path: str })),
+  nodes: arr(DecompositionNode),
+  scheduler: optional(nullable(Scheduler)), // of the parts
+}
+interface Split extends ObjectOf<typeof splitFields> {
+  tasks?: Task[] // the parts as tasks of their own plan, which is not how the app names them: lib/parts.ts reads them. Absent from an older forge
+}
+
+export interface Task extends ObjectOf<typeof taskFields> {
+  decomposition?: Split
+}
+export const Task: Shape<Task> = obj('Task', {
+  ...taskFields,
+  decomposition: optional(obj('task decomposition', { ...splitFields, tasks: optional(lazy('a list of Task', (): Shape<Task[]> => arr(Task))) })),
 })
-export type Task = Infer<typeof Task>
 
 export const FinalReviewSummary = obj('FinalReviewSummary', {
   name: str,
@@ -354,9 +443,55 @@ const Verification = obj('verification', {
 })
 export type Verification = Infer<typeof Verification>
 
+// The newest command started on its own for a run (forge run start, verify, review, integrate, or a resume): how it
+// ended, and its last words when it failed.
+const Launch = obj('launch', { command: str, at: num, ended: nullable(num), exit: nullable(int), said: nullable(str) })
+export type Launch = Infer<typeof Launch>
+
+// Each time forge took, or tried to take, the run's work into the user's branch, newest first.
+const Integration = obj('integration', {
+  base: nullable(str),
+  accepted: nullable(str), // the commit that holds all the run accepted so far
+  integrations: arr(
+    obj('integrate', {
+      name: str,
+      at: num,
+      ended: nullable(num),
+      state: nullable(str), // trying, conflict, refused, checks, review, moved, merged; null from an older forge
+      branch: nullable(str),
+      commit: nullable(str),
+      conflicts: arr(str),
+      said: optional(nullable(str)), // of one that git refused: git's reason
+    }),
+  ),
+})
+
+// PlanGroup is some of a plan's tasks that belong together: their name, and what they make. review is `group` when one
+// review covers them all: status is that review's, and decision what it asks a person.
+export const PlanGroup = obj('PlanGroup', {
+  id: str,
+  title: nullable(str),
+  goal: nullable(str),
+  members: nullable(arr(str)),
+  review: nullable(str),
+  // Of a group with one review for all its tasks:
+  status: optional(nullable(str)),
+  merged: optional(bool),
+  implicated: optional(nullable(arr(str))), // the tasks its last review found something in
+  decision: optional(nullable(str)),
+  asks: optional(nullable(arr(Finding))), // while it waits for a decision: what no task of it owns
+  said: optional(nullable(str)), // of a review that could not run: the last thing said before it stopped
+})
+export type PlanGroup = Infer<typeof PlanGroup>
+
 export const RunDetail = obj('RunDetail', {
   ...runFields,
   request: nullable(str),
+  groups: optional(arr(PlanGroup)), // absent when the plan has none
+  // Of a goal in stages: those still to come, and which one this is (null: the first). Absent for a plan that is all of it.
+  later: optional(obj('the stages of its goal', { stages: arr(PlanStage), stage: nullable(int) })),
+  launch: optional(nullable(Launch)),
+  integration: optional(nullable(Integration)),
   retro: optional(nullable(Retro)),
   handoff: optional(nullable(Handoff)),
   settings: obj('settings', {
@@ -367,6 +502,7 @@ export const RunDetail = obj('RunDetail', {
     escalate_after: optional(nullable(int)),
     verify_retries: optional(nullable(int)),
     final_qa: nullable(str),
+    planner: optional(nullable(str)), // who splits a task when nobody names another; absent from an older forge
     profile: nullable(obj('profile', { name: str, level: str, overridden: arr(str) })),
   }),
   verification: nullable(Verification),
@@ -375,14 +511,24 @@ export const RunDetail = obj('RunDetail', {
   timeline: obj('timeline', { started: nullable(num), ended: nullable(num), runs: arr(Execution), verifications: arr(Execution) }),
   final_review: nullable(FinalReviewSummary),
   final_reviews: arr(FinalReviewSummary),
-  scheduler: nullable(
-    obj('scheduler', { live: bool, drained: bool, stopping: nullable(str), max_parallel: nullable(int), pauses: arr(unknown) }),
-  ),
+  scheduler: nullable(Scheduler),
   deferrals: arr(str),
   warnings: arr(str),
   truncated: arr(str),
 })
 export type RunDetail = Infer<typeof RunDetail>
+
+// RunLanding: where `forge integrate` would take the run's work now, asked of git when a page shows it.
+export const RunLanding = obj('RunLanding', {
+  run: str,
+  gone: bool, // the repository is not there
+  branch: nullable(str), // the one checked out in it; null: none is
+  has: nullable(bool), // whether it holds the run's work already, however it got there
+  dirty: nullable(obj('changes not committed', { total: int, paths: arr(str) })), // forge takes nothing in over these
+  change: nullable(obj('what the run changed', { files: int, added: int, removed: int })),
+  hooks: optional(nullable(arr(str))), // the commit hooks it has, which forge's own commits leave out; absent from an older forge
+})
+export type RunLanding = Infer<typeof RunLanding>
 
 const Review = obj('review', {
   kind: str,
@@ -502,6 +648,8 @@ const ControlChange = obj('control change', {
   previous: optional(unknown),
   outcome: optional(nullable(str)), // the scheduler's answer to a queued request: applied or refused
   reason: optional(unknown),
+  request: optional(nullable(str)), // which request it asks or answers
+  sha256: optional(unknown), // of a message for a dwarf, or a list of them: which ones it is about
 })
 export type ControlChange = Infer<typeof ControlChange>
 
@@ -589,14 +737,32 @@ export type SkillNames = Infer<typeof SkillNames>
 
 // ---- the status vocabulary
 
-// working: a run is at work while a task or its verification runs.
-export function working(run: Pick<RunSummary, 'counts' | 'verification_status'>): boolean {
-  return (run.counts.RUNNING ?? 0) > 0 || run.verification_status === 'RUNNING'
+// working: a run is at work while a task of it runs, or a forge command works on it: one whose tasks all wait out a
+// provider's limit, one at its last checks, one under its final review.
+export function working(run: Pick<RunSummary, 'counts' | 'verification_status' | 'at_work'>): boolean {
+  return (run.counts.RUNNING ?? 0) > 0 || run.verification_status === 'RUNNING' || !!run.at_work
 }
 
-// waitingOnYou: the tasks of a run that wait for a person.
-export function waitingOnYou(run: Pick<RunSummary, 'counts'>): number {
-  return (run.counts.NEEDS_INPUT ?? 0) + (run.counts.NEEDS_DECISION ?? 0) + (run.counts.EXTERNAL ?? 0)
+// cutOff: a step was ended from outside before it was done: its run was stopped, or its machine went. A program that is
+// interrupted ends with 130, one that is terminated with 143.
+export function cutOff(step: Pick<Execution, 'state' | 'exit_code' | 'timed_out' | 'infra_class'>): boolean {
+  return step.state === 'orphaned' || (!step.timed_out && !step.infra_class && (step.exit_code === 130 || step.exit_code === 143))
+}
+
+// finalVerdict is what the published final review said of a run: the list's answer has its verdict, a run's own the review.
+export function finalVerdict(run: { final_review?: RunSummary['final_review'] | RunDetail['final_review'] }): string | null {
+  const review = run.final_review
+  if (!review) return null
+  return typeof review === 'string' ? review : review.published ? review.verdict : null
+}
+
+// beyondGoal is what a run's request says beyond its goal, which often is the request's first line, or its heading.
+export function beyondGoal(run: Pick<RunDetail, 'goal' | 'request'>): string {
+  const goal = run.goal?.trim() ?? ''
+  const request = run.request?.trim() ?? ''
+  const [first, ...rest] = request.split('\n')
+  if (goal && first.replace(/^#{1,6}\s+/, '').trim() === goal) return rest.join('\n').trim()
+  return request.startsWith(goal) ? request.slice(goal.length).trim() : request
 }
 
 // APPROVAL_DAYS: a plan that waits for approval needs you for a week; one left longer was put aside,
@@ -614,6 +780,11 @@ export function waitsForApproval(run: Pick<RunSummary, 'approval' | 'updated' | 
 // repoOf is the repository a run belongs to, the key runs are grouped by.
 export function repoOf(run: Pick<RunSummary, 'repo_root' | 'repo'>): string | null {
   return run.repo_root ?? run.repo ?? null
+}
+
+// filesText is where a task may write, in words: "." is what forge gives a goal it takes for one task.
+export function filesText(files: readonly string[]): string | null {
+  return files.length === 1 && files[0] === '.' ? 'anywhere in the repository' : null
 }
 
 // repoName is the last part of a repository path.

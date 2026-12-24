@@ -61,7 +61,9 @@ func This(goos string) Machine {
 		Query: func(name string, args ...string) (string, error) {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			out, err := exec.CommandContext(ctx, name, args...).Output()
+			cmd := exec.CommandContext(ctx, name, args...)
+			cmd.WaitDelay = time.Second // a program that it started may keep the output open, and never end
+			out, err := cmd.Output()
 			return string(out), err
 		},
 		Start: start,
@@ -211,10 +213,18 @@ func (m Machine) snapDir(snap string) string {
 	return filepath.Join(m.Home, "snap", snap, "common", "forge-dash")
 }
 
+// openPage goes on to the app by itself. It has the ground of the app's page (the desk of the Forge theme), so that a
+// dark window does not start white, and shows its link only when the browser has not gone on.
 var openPage = template.Must(template.New("open").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url={{.}}">
-<title>forge dashboard</title></head>
-<body><p><a href="{{.}}">Open the forge dashboard</a></p></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="dark light"><meta http-equiv="refresh" content="0;url={{.}}">
+<title>Forge</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#090c0b;color:#b6bcb8;font:14px/1.6 Inter,system-ui,sans-serif}
+@media(prefers-color-scheme:light){body{background:#ebeeeb;color:#414844}}
+a{color:inherit;animation:late 1.5s}
+@keyframes late{from,to{visibility:hidden}}
+</style></head>
+<body><p><a href="{{.}}">Open Forge</a></p></body></html>
 `))
 
 // writePage writes the page that sends a browser on to link into dir, readable by this user only, and

@@ -1,389 +1,316 @@
+// The list of extensions under Manage, and the two ways to get more: from the index and a new one.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { syncContributions } from '@/lib/extension-contributions'
-import type { Extension, ExtensionList } from '@/lib/extensions'
-import { renderPanel, type PanelHarness } from '@/test/panel'
-import { ExtensionPrompts } from '@/components/extension-prompts'
-import ExtensionsPanel from './extensions'
+import { toast } from '@/components/ui/toast'
+import { extension, MANIFEST, showManage } from '@/test/extensions'
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
-const manifest = {
-  forge_dash_extension: 1,
-  id: 'github',
-  name: 'GitHub',
-  permissions: { runs: 'read' as const, programs: ['gh'] },
-  actions: { view: { title: 'View a pull request', run: ['gh', 'pr', 'view', '{number}'] } },
-  settings: {
-    state: { type: 'choice' as const, title: 'Show', options: ['open', 'closed'], default: 'open' },
-    limit: { type: 'number' as const, title: 'How many', default: 30, min: 1, max: 100 },
-    drafts: { type: 'switch' as const, title: 'Drafts', default: false },
-  },
-}
+const GITHUB = extension()
+const CI = extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on', about: 'The workflows of the picked project.', manifest: { ...MANIFEST, panels: [{ id: 'runs', title: 'Runs', page: 'r.html', role: 'main' as const, scope: 'project' as const }] } })
+const DRAFT = extension({
+  key: 'dev:/w/draft',
+  id: 'draft',
+  name: 'Draft',
+  source: 'dev',
+  state: 'problems',
+  problems: [{ file: 'forge-extension.json', field: '/name', problem: 'it is missing', fix: 'add a name' }],
+})
 
-function extension(over: Partial<Extension> = {}): Extension {
-  return {
-    key: 'user:github',
-    id: 'github',
-    name: 'GitHub',
-    version: '0.1.0',
-    source: 'user',
-    trust: 'folder',
-    dir: '/home/me/.config/forge/dash/extensions/github',
-    state: 'consent',
-    hash: 'sha256:x',
-    digest: 'abc',
-    asks: { permissions: manifest.permissions, actions: manifest.actions },
-    programs: { gh: '/usr/bin/gh' },
-    manifest,
-    problems: [],
-    ...over,
-  }
-}
-
-async function show(list: Extension[], status?: { read_only: boolean }): Promise<PanelHarness> {
-  const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/allow': {}, 'POST /app/extensions/settings': {} } })
-  if (status) h.event('status', status)
-  h.event('extensions', { dir: '/home/me/.config/forge/dash/extensions', extensions: list } satisfies ExtensionList)
-  return h
-}
-
-function posted(h: PanelHarness, path: string): unknown[] {
-  return h.fetch.mock.calls.filter(([p, init]) => p === path && init?.method === 'POST').map(([, init]) => JSON.parse(String(init!.body)))
-}
-
-describe('the Extensions panel', () => {
-  it('lists each by where it comes from, and opens on the one that waits for an OK', async () => {
-    await show([
-      extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on' }),
-      extension(),
-      extension({ key: 'dev:/w/draft', id: 'draft', name: 'Draft', source: 'dev', state: 'problems', problems: [{ file: 'forge-extension.json', field: '/name', problem: 'it is missing', fix: 'add a name' }] }),
-    ])
+describe('the list of extensions', () => {
+  it('lists each by where it comes from, with what it is for, what it adds and its state', async () => {
+    const h = await showManage([CI, GITHUB, DRAFT])
+    expect(screen.getByText('One waits for your OK: nothing of it runs until you have read what it asks for.')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Extensions' })
     expect(within(nav).getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Being written', 'Yours'])
-    expect(within(nav).getByRole('button', { name: /GitHub/ })).toHaveAttribute('aria-current', 'true')
-    expect(within(nav).getByRole('button', { name: /Draft/ })).toHaveTextContent('has problems')
+    const row = (name: string) => within(screen.getByRole('navigation', { name: 'Extensions' })).getByRole('link', { name }).closest('li')!
+    expect(row('CI')).toHaveTextContent('The workflows of the picked project.')
+    expect(row('CI')).toHaveTextContent('1 tab on project pages')
+    expect(within(row('CI')).getByText('On')).toBeInTheDocument()
+    expect(row('Draft')).toHaveTextContent('Has problems')
 
-    // The card: each permission, the program's full path, each action's command line.
-    const card = screen.getByRole('region', { name: 'GitHub asks to' })
-    expect(card).toHaveTextContent('See forge’s runs, their tasks and the picked project')
-    expect(within(card).getByText('/usr/bin/gh')).toBeInTheDocument()
-    expect(within(card).getByText('/usr/bin/gh pr view {number}')).toBeInTheDocument()
-
-    fireEvent.click(within(nav).getByRole('button', { name: /Draft/ }))
-    expect(screen.getByText(/It has problems, so it cannot run/)).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Problems' })).toHaveTextContent('/name it is missing')
+    // A row goes to the extension's page; so does the key that says what to do there.
+    fireEvent.click(within(row('Draft')).getByRole('button', { name: 'See what is wrong: Draft' }))
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'draft'])
+    act(() => void h.store.go('#/extensions/manage'))
+    fireEvent.click(within(row('GitHub')).getByRole('button', { name: 'Read what it asks: GitHub' }))
+    expect(screen.getByRole('region', { name: 'GitHub asks to' })).toBeInTheDocument()
+    act(() => void h.store.go('#/extensions/manage'))
+    fireEvent.click(within(row('CI')).getByRole('link', { name: 'CI' }))
+    expect(screen.getByRole('heading', { name: 'CI' })).toBeInTheDocument()
   })
 
-  it('shows one extension on its own page, and where each of its pieces shows, with a switch for each', async () => {
-    const on = extension({
-      state: 'on',
-      manifest: {
-        ...manifest,
-        panels: [
-          { id: 'prs', title: 'Pull requests', page: 'prs.html', home: 'center' as const },
-          { id: 'pr', title: 'Pull request', page: 'pr.html', home: 'right' as const },
-        ],
-        commands: [{ id: 'show', title: 'Show the pull requests', open: 'prs', keys: 'Ctrl Alt P' }],
-        layouts: ['review.json'],
-      },
-    })
-    const h = await show([on, extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on' })])
-    act(() => h.store.go('#/extensions/manage/github'))
-    expect(screen.queryByRole('navigation', { name: 'Extensions' })).toBeNull()
-    expect(screen.getByRole('heading', { name: 'GitHub' })).toBeInTheDocument()
-    const where = screen.getByRole('region', { name: /Where it shows/ })
-    expect(where).toHaveTextContent('4 pieces in 4 places')
-    const rows = within(where).getAllByRole('row').slice(1).map((r) => [...r.querySelectorAll('td')].slice(0, 3).map((c) => c.textContent))
-    expect(rows).toEqual([
-      ['Its own page', 'Tab: Pull requests', 'page'],
-      ['The detail pane', 'Panel: Pull request', 'detail'],
-      ['The palette', 'Command: Show the pull requests (Ctrl Alt P)', 'command'],
-      ['Workspaces', 'Workspace: review.json', 'workspace'],
-    ])
-    const pr = within(where).getByRole('checkbox', { name: 'Show Panel: Pull request' })
-    expect(pr).toBeChecked()
-    fireEvent.click(pr)
-    await waitFor(() => expect(h.saved.get('extensions.hidden')).toEqual({ github: ['panel:pr'] }))
-    expect(within(where).getByRole('checkbox', { name: 'Show Panel: Pull request' })).not.toBeChecked()
-    fireEvent.click(within(where).getByRole('checkbox', { name: 'Show Panel: Pull request' }))
-    await waitFor(() => expect(h.saved.get('extensions.hidden')).toEqual({}))
-  })
-
-  it('says so when the address names no extension, and opens Get more from the address', async () => {
-    const h = await show([extension()])
-    act(() => h.store.go('#/extensions/manage/nope'))
-    expect(screen.getByText(/No extension is named/)).toHaveTextContent('No extension is named nope here.')
-    act(() => h.store.go('#/extensions/manage?get=index'))
-    expect(await screen.findByRole('region', { name: /index/i })).toBeInTheDocument()
-  })
-
-  it('allows one with the digest of the card the user read', async () => {
-    const h = await show([extension()])
-    fireEvent.click(screen.getByRole('button', { name: 'Allow and turn on' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/allow')).toEqual([{ key: 'user:github', project: '', digest: 'abc' }]))
-  })
-
-  it('shows what an extension asks for that is new since it was allowed', async () => {
-    await show([
-      extension({
-        state: 'changed',
-        allowed: { permissions: { runs: 'read' } },
-        asks: { permissions: { runs: 'read', programs: ['gh'] }, actions: manifest.actions },
-      }),
-    ])
-    const card = screen.getByRole('region', { name: 'GitHub now asks for something else' })
-    expect(within(card).getAllByText('new')).toHaveLength(2)
-    expect(within(card).getByRole('button', { name: 'Allow the change' })).toBeEnabled()
-  })
-
-  it('turns one off, and keeps its settings', async () => {
-    const h = await show([extension({ state: 'on', settings: { state: 'open', limit: 30, drafts: false } })])
-    fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/disable')).toEqual([{ key: 'user:github', project: '' }]))
-
-    const form = screen.getByRole('form', { name: 'Settings' })
-    fireEvent.change(within(form).getByLabelText('Show'), { target: { value: 'closed' } })
-    fireEvent.change(within(form).getByLabelText('How many'), { target: { value: '12' } })
-    fireEvent.click(within(form).getByLabelText('Drafts'))
-    fireEvent.click(within(form).getByRole('button', { name: 'Save settings' }))
-    await waitFor(() =>
-      expect(posted(h, '/app/extensions/settings')).toEqual([{ key: 'user:github', project: '', values: { state: 'closed', limit: 12, drafts: true } }]),
-    )
-    expect(await within(form).findByRole('status')).toHaveTextContent('Saved')
-  })
-
-  it('removes one only after asking, and names its folder', async () => {
-    const h = await show([extension({ state: 'off' })])
-    fireEvent.click(screen.getByRole('button', { name: 'Remove…' }))
-    const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('/home/me/.config/forge/dash/extensions/github')
-    expect(posted(h, '/app/extensions/remove')).toEqual([])
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/remove')).toEqual([{ key: 'user:github' }]))
-  })
-
-  it('names the repository and commit it came from, and puts in a newer one only when asked', async () => {
-    const from = 'a'.repeat(40)
-    const to = 'b'.repeat(40)
-    const origin = { repo: 'acme/board', url: 'https://github.com/acme/board.git', ref: 'main', commit: from, at: '2026-12-20T12:00:00Z' }
-    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/update': { id: 'github', repo: 'acme/board', ref: 'main', from, to, updated: false } } })
-    h.event('extensions', { dir: '/x', extensions: [extension({ state: 'on', origin })] } satisfies ExtensionList)
-    expect(await screen.findByText('acme/board')).toBeInTheDocument()
-    expect(screen.getByText('aaaaaaa')).toHaveAttribute('title', from)
-    fireEvent.click(screen.getByRole('button', { name: 'Look for an update' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/update')).toEqual([{ key: 'user:github', check: true }]))
-    fireEvent.click(await screen.findByRole('button', { name: 'Update to bbbbbbb' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/update')).toEqual([{ key: 'user:github', check: true }, { key: 'user:github', check: false }]))
-    expect(await screen.findByText('Updated to bbbbbbb.')).toBeInTheDocument()
-  })
-
-  it('lists the index with what each asks for, and installs one to show its own card', async () => {
-    const commit = 'c'.repeat(40)
-    const index = {
-      url: 'https://raw.githubusercontent.com/Giamme/forge-skills/main/extensions.json',
-      at: '2026-12-20T12:00:00Z',
-      extensions: [
-        { id: 'tagger', name: 'Tagger', about: 'Tags a commit.', repo: 'Giamme/forge', path: 'examples/tagger', commit, license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] },
-        { id: 'github', name: 'GitHub', repo: 'acme/github', path: '.', commit, installed: 'user:github', current: true },
-      ],
-    }
-    const h = await renderPanel(<ExtensionsPanel />, {
-      routes: { 'GET /app/extensions/index': index, 'POST /app/extensions/install': extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' }) },
-    })
-    h.event('extensions', { dir: '/x', extensions: [extension({ state: 'on' })] } satisfies ExtensionList)
-    fireEvent.click(await screen.findByRole('button', { name: 'From the index…' }))
-    const asks = await screen.findByRole('list', { name: 'What Tagger asks for' })
-    expect(asks).toHaveTextContent('git')
-    expect(asks).toHaveTextContent('Asks you first, with its exact command, before: tag')
-    expect(screen.getByText(/Giamme\/forge\/examples\/tagger at ccccccc · MIT/)).toBeInTheDocument()
-    expect(screen.getByText('installed')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Install…' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/install')).toEqual([{ id: 'tagger' }]))
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'From the index' })).not.toBeInTheDocument())
-  })
-
-  it('offers no Remove for one it did not install, and lists the calls it refused', async () => {
-    await show([
-      extension({
-        source: 'built-in',
-        trust: 'built-in',
-        state: 'on',
-        runtime: [{ file: 'forge-extension.json', field: '/permissions/notify', problem: 'ui.notify needs the notify permission', method: 'ui.notify', count: 3, at: Date.now() }],
-      }),
-    ])
-    expect(screen.queryByRole('button', { name: 'Remove…' })).toBeNull()
-    expect(screen.getByRole('region', { name: 'Problems' })).toHaveTextContent('ui.notify ui.notify needs the notify permission · 3 times, last now')
-  })
-
-  it('lists a key it may not take among its problems, and it runs without it', async () => {
-    const on = extension({
-      state: 'on',
-      frame: '/ext/github/KEY/',
-      manifest: { ...manifest, panels: [{ id: 'prs', title: 'Pull requests', page: 'prs.html' }], commands: [{ id: 'prs', title: 'Show pull requests', open: 'prs', keys: 'Alt+Shift+N' }] },
-    })
-    syncContributions([on])
-    await show([on])
-    const problems = screen.getByRole('region', { name: 'Problems' })
-    expect(problems).toHaveTextContent('keys Alt+Shift+N Show pull requests: Alt Shift N is the app’s own')
-    syncContributions([])
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Problems' })).toBeNull())
-  })
-
-  it('keeps its secrets in the app’s own box, and shows only whether each is set', async () => {
-    const secrets = { token: { title: 'API token', header: 'Authorization', hosts: ['api.github.com'] } }
-    const e = extension({ state: 'on', manifest: { ...manifest, secrets }, secrets_set: [] })
-    const h = await renderPanel(
-      <>
-        <ExtensionsPanel />
-        <ExtensionPrompts />
-      </>,
-      { routes: { 'POST /app/extensions/secret': { key: 'user:github', secrets_set: ['token'] } } },
-    )
-    h.event('extensions', { dir: '/x', extensions: [e] } satisfies ExtensionList)
-    const section = await screen.findByRole('region', { name: 'Secrets' })
-    expect(section).toHaveTextContent('API token')
-    expect(section).toHaveTextContent('not set · sent in Authorization to api.github.com')
-    fireEvent.click(within(section).getByRole('button', { name: 'Type in…' }))
-    fireEvent.change(await screen.findByLabelText('API token'), { target: { value: 'ghp_abc' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Keep it' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/secret')).toEqual([{ key: 'user:github', project: '', name: 'token', value: 'ghp_abc' }]))
-    h.event('extensions', { dir: '/x', extensions: [{ ...e, secrets_set: ['token'] }] } satisfies ExtensionList)
-    expect(await within(section).findByText(/kept · sent in/)).toBeInTheDocument()
-    fireEvent.click(within(section).getByRole('button', { name: 'Forget' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/secret')[1]).toEqual({ key: 'user:github', project: '', name: 'token', value: '' }))
-  })
-
-  it('lists its triggers, lets only the user run a change without asking in the project, and says what they did', async () => {
-    const triggers = [
-      { index: 0, event: 'run.ended', when: { outcome: 'finished' }, title: 'Note the branch', act: 'view', line: 'gh pr view {number}', changes: false },
-      { index: 1, event: 'run.ended', when: { outcome: 'finished' }, title: 'Open a pull request', act: 'create', line: 'gh pr create --head {branch}', changes: true },
-    ]
-    const fired = [
-      { at: Date.now() - 60_000, event: 'run.ended', seq: 12, trigger: 1, title: 'Open a pull request', outcome: 'offered' as const, line: 'gh pr create --head fix/login' },
-      { at: Date.now() - 120_000, event: 'run.ended', seq: 9, trigger: 0, title: 'Note the branch', outcome: 'missed' as const, detail: 'the event was 12m0s old' },
-    ]
-    const e = extension({ state: 'on', triggers, fired })
-    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/trigger': {} } })
-    h.event('extensions', { dir: '/x', extensions: [e] } satisfies ExtensionList)
-    let section = await screen.findByRole('region', { name: 'Triggers' })
-    expect(section).toHaveTextContent('Note the branch on run.ended, outcome finished')
-    expect(section).toHaveTextContent('gh pr view {number}reads: runs at once')
-    const box = within(section).getByRole('checkbox', { name: 'Run without asking in this project' })
-    expect(box).toBeDisabled() // no project picked: the switch is for one project
-    const lately = within(section).getByRole('list', { name: 'What its triggers did lately' })
-    expect(lately).toHaveTextContent('Open a pull requestoffered in the bellrun.ended #12')
-    expect(lately).toHaveTextContent('the event was 12m0s old')
-
-    h.event('extensions', { dir: '/x', project: '/home/me/shop', extensions: [e] } satisfies ExtensionList)
-    section = await screen.findByRole('region', { name: 'Triggers' })
-    fireEvent.click(within(section).getByRole('checkbox', { name: 'Run without asking in this project' }))
-    await waitFor(() => expect(posted(h, '/app/extensions/trigger')).toEqual([{ key: 'user:github', project: '/home/me/shop', index: 1, on: true }]))
+  it('turns one on and off from its row, and says why it could not', async () => {
+    const off = extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger', state: 'off' })
+    const h = await showManage([CI, off], { routes: { 'POST /app/extensions/enable': { status: 409, body: { error: { code: 'changed', message: 'Tagger asks for more now' } } } } })
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off CI' }))
+    await waitFor(() => expect(h.posted('/app/extensions/disable')).toEqual([{ key: 'user:ci', project: '' }]))
+    expect(h.store.address().path).toEqual(['extensions', 'manage']) // the row's key is not the row's link
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on Tagger' }))
+    await waitFor(() => expect(h.posted('/app/extensions/enable')).toEqual([{ key: 'user:tagger', project: '' }]))
   })
 
   it('changes nothing in read-only mode', async () => {
-    await show([extension(), extension({ key: 'user:ci', id: 'ci', name: 'CI', state: 'on' })], { read_only: true })
-    expect(screen.getByRole('button', { name: 'Allow and turn on' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: /CI/ }))
-    expect(screen.getByRole('button', { name: 'Turn off' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Remove…' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+    await showManage([CI, GITHUB], { status: { read_only: true } })
+    expect(screen.getByRole('button', { name: 'Turn off CI' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Read what it asks: GitHub' })).toBeEnabled()
   })
 
-  it('starts a new extension with a harness, the description typed in for the user to send', async () => {
-    const draft = extension({ key: 'dev:/drafts/ci-board', id: 'ci-board', name: 'CI board', source: 'dev', draft: true, dir: '/drafts/ci-board' })
-    const h = await renderPanel(<ExtensionsPanel />, {
+  it('says how to get one when there is none', async () => {
+    const h = await showManage([])
+    expect(screen.getByText('No extensions yet')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy: forge dash ext new NAME' })).toBeInTheDocument()
+    fireEvent.click(within(screen.getByRole('region', { name: 'Get more' })).getByRole('link', { name: /^New extension/ }))
+    expect(h.store.address().query.get).toBe('new')
+    expect(screen.getByRole('form', { name: 'New extension' })).toBeInTheDocument()
+  })
+})
+
+describe('from the index', () => {
+  const commit = 'c'.repeat(40)
+  const TAGGER = { id: 'tagger', name: 'Tagger', about: 'Tags a commit.', repo: 'Giamme/forge', path: 'examples/tagger', commit, license: 'MIT', permissions: { runs: 'read', programs: ['git'] }, changes: ['tag'] }
+  const index = (extensions: unknown[]) => ({ url: 'https://raw.githubusercontent.com/Giamme/forge-skills/main/extensions.json', at: '2026-12-20T12:00:00Z', extensions })
+  const at = '#/extensions/manage?get=index'
+
+  it('lists the index with what each asks for, and installs one to show its own card', async () => {
+    const h = await showManage([extension({ state: 'on' })], {
+      at,
+      routes: {
+        'GET /app/extensions/index': index([TAGGER, { id: 'github', name: 'GitHub', repo: 'acme/github', path: '.', commit, installed: 'user:github', current: true }]),
+        'POST /app/extensions/install': extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' }),
+      },
+    })
+    const asks = await screen.findByRole('list', { name: 'What Tagger asks for' })
+    expect(asks).toHaveTextContent('git')
+    expect(asks).toHaveTextContent('Run git, with no command but those on its card')
+    expect(asks).toHaveTextContent('Ask you first, with its exact command, before: tag')
+    expect(screen.getByText('Nothing: it shows its panels and nothing else')).toBeInTheDocument() // the other one
+    expect(screen.getByText(/Giamme\/forge\/examples\/tagger at ccccccc · MIT/)).toBeInTheDocument()
+    expect(screen.getByText('Installed')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Find in the index')).toBeNull() // two need no field to find one
+    fireEvent.click(screen.getByRole('button', { name: 'Install…' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ id: 'tagger' }]))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tagger']))
+    h.list([extension({ state: 'on' }), extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' })])
+    expect(screen.getByRole('region', { name: 'Tagger asks to' })).toBeInTheDocument()
+  })
+
+  it('says how an installed one stands to it, and goes to its page', async () => {
+    const own = (id: string) => extension({ key: `user:${id}`, id, name: id, state: 'on' })
+    const listed = (id: string, more: object) => ({ ...TAGGER, id, name: id, installed: `user:${id}`, ...more })
+    const h = await showManage([own('same'), own('older'), own('mine')], {
+      at,
+      routes: { 'GET /app/extensions/index': index([listed('same', { current: true }), listed('older', {}), listed('mine', { elsewhere: true })]) },
+    })
+    expect(await screen.findByText('Installed')).toBeInTheDocument()
+    expect(screen.getByText('Installed, and the index has an update')).toBeInTheDocument()
+    expect(screen.getByText('Installed from elsewhere')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to older' }))
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'older'])
+  })
+
+  it('says in the row of one why it could not be installed', async () => {
+    await showManage([], {
+      at,
+      routes: {
+        'GET /app/extensions/index': index([TAGGER, { ...TAGGER, id: 'other', name: 'Other' }]),
+        'POST /app/extensions/install': () => new Response(JSON.stringify({ error: 'the commit is not there' }), { status: 502 }),
+      },
+    })
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Install…' }))[1])
+    const why = await screen.findByRole('alert')
+    expect(why).toHaveTextContent('The commit is not there.')
+    expect(why.closest('li')).toHaveTextContent('Other')
+  })
+
+  it('shows what a model weighs and its license before the install, the programs it talks to and its tools, and the examples last', async () => {
+    const IMAGINE = {
+      ...{ id: 'imagine', name: 'Imagine', about: 'Draws.', repo: 'Giamme/forge', path: 'dash/extensions/imagine', commit, license: 'MIT', permissions: { runs: 'read' }, capabilities: ['own-files'], tools: 14 },
+      models: [{ id: 'bonsai', title: 'Bonsai Image 4B', license: 'Apache-2.0', size: 3_867_865_900, hosts: ['huggingface.co'], home: 'https://huggingface.co/bonsai', needs: ['gpu'], memory: 3900 }],
+      local: [{ id: 'comfyui', title: 'ComfyUI', about: 'Draws with the models you have there.', port: 8188, optional: true }],
+    }
+    await showManage([], { at, routes: { 'GET /app/extensions/index': index([{ ...TAGGER, tags: ['git', 'example'] }, IMAGINE]) } })
+    const asks = await screen.findByRole('list', { name: 'What Imagine asks for' })
+    expect(asks).toHaveTextContent('Keep up to 2 GB of files of its own on this computer')
+    const entry = asks.closest<HTMLElement>('dl')!.closest('li')!
+    expect(entry).toHaveTextContent('Bonsai Image 4B, 3.9 GB')
+    expect(entry).toHaveTextContent('Apache-2.0 · needs a graphics card the browser can use (WebGPU) · takes about 3.9 GB of memory while it works · from huggingface.co')
+    expect(within(entry).getByRole('link', { name: 'About the model' })).toHaveAttribute('href', 'https://huggingface.co/bonsai')
+    expect(entry).toHaveTextContent('ComfyUI on this computer, while you run it. It works without it, too')
+    expect(entry).toHaveTextContent('Gets 14 tools')
+    const examples = screen.getByRole('region', { name: 'Examples to learn from' })
+    expect(within(examples).getByText('Tagger')).toBeInTheDocument()
+    expect(entry.compareDocumentPosition(examples)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('says in a notice that one is installed, or why not, to somebody who is on another page by then', async () => {
+    const add = vi.spyOn(toast, 'add').mockReturnValue('')
+    let end = (_answer: unknown) => {}
+    const h = await showManage([], {
+      at,
+      routes: { 'GET /app/extensions/index': index([TAGGER]), 'POST /app/extensions/install': () => new Promise((resolve) => (end = resolve)) },
+    })
+    const install = async (answer: unknown) => {
+      act(() => void h.store.go(at))
+      fireEvent.click(await screen.findByRole('button', { name: 'Install…' }))
+      act(() => void h.store.go('#/runs/all'))
+      await act(async () => end(answer))
+      expect(h.store.address().path).toEqual(['runs', 'all'])
+    }
+    await install(new Response(JSON.stringify({ error: 'the commit is not there' }), { status: 502 }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger was not installed', description: 'The commit is not there.' }))
+    await install(extension({ key: 'user:tagger', id: 'tagger', name: 'Tagger' }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Tagger is installed: read what it asks for' }))
+    act(() => add.mock.lastCall![0].actionProps!.onClick!(undefined as never))
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'tagger'])
+    act(() => h.store.back())
+    await waitFor(() => expect(h.store.address().path).toEqual(['runs', 'all'])) // the page they were on is kept
+  })
+
+  it('finds one by name or by what it does once there are many, and closes to the list', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ ...TAGGER, id: `n${i}`, name: `Number ${i}`, about: i === 4 ? 'Draws graphs.' : 'Counts.' }))
+    const h = await showManage([], { at, routes: { 'GET /app/extensions/index': index(many) } })
+    fireEvent.change(await screen.findByLabelText('Find in the index'), { target: { value: 'graph' } })
+    expect(screen.getAllByRole('button', { name: 'Install…' })).toHaveLength(1)
+    expect(screen.getByText('Number 4')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Find in the index'), { target: { value: 'nothing like it' } })
+    expect(screen.getByText('Nothing in the index has those words.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(h.store.address()).toEqual({ path: ['extensions', 'manage'], query: {} })
+    expect(screen.getByText('No extensions yet')).toBeInTheDocument()
+  })
+})
+
+describe('from a repository', () => {
+  const at = '#/extensions/manage?get=from'
+  const TIDES = extension({ key: 'user:tides', id: 'tides', name: 'Tides' })
+  const refuse = (status: number, body: object) => new Response(JSON.stringify(body), { status })
+  const field = () => screen.getByLabelText('Repository or folder')
+
+  it('gets the one named, and goes to its card', async () => {
+    const h = await showManage([], { at, routes: { 'POST /app/extensions/install': TIDES } })
+    expect(screen.getByRole('button', { name: 'Get it' })).toBeDisabled()
+    fireEvent.change(field(), { target: { value: ' acme/tides@v2 ' } })
+    fireEvent.submit(screen.getByRole('form', { name: 'From a repository' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ from: 'acme/tides@v2' }]))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+    h.list([TIDES])
+    expect(screen.getByRole('region', { name: 'Tides asks to' })).toBeInTheDocument()
+    act(() => void h.store.go(at))
+    expect(field()).toHaveValue('') // it is there: the next one is another
+  })
+
+  it('asks which one, where the repository has several', async () => {
+    const found = [
+      { path: 'extensions/tides', id: 'tides', name: 'Tides' },
+      { path: 'extensions/moon', id: 'moon' },
+    ]
+    const h = await showManage([], {
+      at,
+      routes: { 'POST /app/extensions/install': (body: { path?: string }) => (body.path ? TIDES : refuse(422, { error: 'the extension was not installed', detail: 'acme/many has no extension at its root; it has 2', found })) },
+    })
+    fireEvent.change(field(), { target: { value: 'acme/many' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    const which = await screen.findByRole('region', { name: 'Which one' })
+    expect(within(which).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Tidesextensions/tidesGet it', 'moonextensions/moonGet it'])
+    fireEvent.click(within(which).getByRole('button', { name: 'Get Tides' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install')).toEqual([{ from: 'acme/many' }, { from: 'acme/many', path: 'extensions/tides' }]))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+  })
+
+  it('puts it in the place of one installed only when told to, and says why it could not get one', async () => {
+    const h = await showManage([TIDES], {
+      at,
+      routes: {
+        'POST /app/extensions/install': (body: { from: string; replace?: boolean }) =>
+          body.from === 'acme/gone' ? refuse(502, { error: 'the extension was not installed', detail: 'there is no public repository acme/gone' }) : body.replace ? TIDES : refuse(409, { error: 'the extension was not installed', detail: 'installed already' }),
+      },
+    })
+    fireEvent.change(field(), { target: { value: 'acme/gone' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is no public repository acme/gone')
+    fireEvent.change(field(), { target: { value: '/work/tides' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Get it' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Put this one in its place' }))
+    await waitFor(() => expect(h.posted('/app/extensions/install').at(-1)).toEqual({ from: '/work/tides', replace: true }))
+    await waitFor(() => expect(h.store.address().path).toEqual(['extensions', 'manage', 'tides']))
+  })
+})
+
+describe('a new extension', () => {
+  const at = '#/extensions/manage?get=new'
+  const draft = extension({ key: 'dev:/drafts/ci-board', id: 'ci-board', name: 'CI board', source: 'dev', draft: true, dir: '/drafts/ci-board' })
+  const form = () => within(screen.getByRole('form', { name: 'New extension' }))
+  const describeIt = (name: string, what: string) => {
+    fireEvent.change(form().getByLabelText('Name'), { target: { value: name } })
+    fireEvent.change(form().getByLabelText('What it does'), { target: { value: what } })
+  }
+
+  it('starts with a harness, the description typed in for the user to send, and goes to the page of the draft', async () => {
+    const h = await showManage([], {
+      at,
       routes: { 'POST /app/extensions/new': draft, 'POST /app/harnesses/claude/sessions': { id: 't9', title: 'claude · ci-board', dir: '/drafts/ci-board', harness: 'claude', running: true } },
     })
-    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
     const beside = vi.spyOn(h.store, 'openPanelBeside').mockImplementation(() => {})
-    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
     // The form asks for the harnesses once it is open.
     h.event('harnesses', { harnesses: [{ id: 'claude', binary: 'claude', state: 'ready', channel: 'npm', skill: 'linked', models: null }] })
-    const form = screen.getByRole('form', { name: 'New extension' })
-    const start = within(form).getByRole('button', { name: 'Start with claude' })
+    const start = form().getByRole('button', { name: 'Start with claude' })
     expect(start).toBeDisabled()
-    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'CI board' } })
-    fireEvent.change(within(form).getByLabelText('What it does'), { target: { value: 'Shows the workflows\nand their runs.' } })
+    describeIt('CI board', 'Shows the workflows\nand their runs.')
     fireEvent.click(start)
-    await waitFor(() => expect(posted(h, '/app/harnesses/claude/sessions')).toHaveLength(1))
-    expect(posted(h, '/app/extensions/new')).toEqual([{ name: 'CI board' }])
-    const [session] = posted(h, '/app/harnesses/claude/sessions') as { dir: string; typed: string }[]
+    await waitFor(() => expect(h.posted('/app/harnesses/claude/sessions')).toHaveLength(1))
+    expect(h.posted('/app/extensions/new')).toEqual([{ name: 'CI board', template: 'panel' }])
+    const [session] = h.posted('/app/harnesses/claude/sessions') as { dir: string; typed: string }[]
     expect(session.dir).toBe('/drafts/ci-board')
     expect(session.typed).toContain('Shows the workflows and their runs.')
     expect(session.typed).toContain('/drafts/ci-board/.forge-skill/SKILL.md')
     expect(session.typed).not.toMatch(/\n/)
     await waitFor(() => expect(beside).toHaveBeenCalledWith('terminals'))
-    expect(screen.queryByRole('form', { name: 'New extension' })).toBeNull()
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'ci-board'])
   })
 
-  it('keeps a new extension half described while another page shows, until it is started or cancelled', async () => {
-    const h = await renderPanel(<ExtensionsPanel />)
-    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
-    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
-    const form = () => within(screen.getByRole('form', { name: 'New extension' }))
-    fireEvent.change(form().getByLabelText('Name'), { target: { value: 'CI board' } })
-    fireEvent.change(form().getByLabelText('What it does'), { target: { value: 'Shows the work' } })
+  it('starts an app from its own starter, and says so to the AI that builds it', async () => {
+    const board = extension({ key: 'dev:/drafts/whiteboard', id: 'whiteboard', name: 'Whiteboard', source: 'dev', draft: true, dir: '/drafts/whiteboard' })
+    const h = await showManage([], { at, routes: { 'POST /app/extensions/new': board } })
+    h.event('harnesses', { harnesses: [] })
+    expect(form().getByRole('radio', { name: /^A panel/ })).toBeChecked()
+    fireEvent.click(form().getByRole('radio', { name: /^An app/ }))
+    expect(form().getByLabelText('What it does')).toHaveAttribute('placeholder', expect.stringContaining('whiteboard'))
+    describeIt('Whiteboard', 'Sticky notes.')
+    fireEvent.click(form().getByRole('button', { name: 'Make the folder and copy the prompt' }))
+    const prompt = (await form().findByRole('textbox', { name: /prompt/ })) as HTMLTextAreaElement
+    expect(h.posted('/app/extensions/new')).toEqual([{ name: 'Whiteboard', template: 'app' }])
+    expect(prompt.value).toContain("forge's starter of an app")
+  })
+
+  it('stays half described while another page shows, until it is started or cancelled', async () => {
+    const h = await showManage([], { at })
+    describeIt('CI board', 'Shows the work')
     h.comeBack()
-    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
+    h.list([])
     expect(form().getByLabelText('Name')).toHaveValue('CI board')
     expect(form().getByLabelText('What it does')).toHaveValue('Shows the work')
     fireEvent.click(form().getByRole('button', { name: 'Cancel' }))
-    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
+    expect(h.store.address()).toEqual({ path: ['extensions', 'manage'], query: {} })
+    act(() => void h.store.go(at))
     expect(form().getByLabelText('Name')).toHaveValue('')
   })
 
-  it('makes the folder and gives the prompt for an AI elsewhere', async () => {
-    const draft = extension({ key: 'dev:/drafts/ci-board', id: 'ci-board', name: 'CI board', source: 'dev', draft: true, dir: '/drafts/ci-board' })
-    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/extensions/new': draft } })
-    h.event('extensions', { dir: '/x', extensions: [] } satisfies ExtensionList)
-    fireEvent.click(screen.getByRole('button', { name: 'New extension…' }))
+  it('makes the folder and gives the prompt for an AI elsewhere, then goes to its page', async () => {
+    const h = await showManage([], { at, routes: { 'POST /app/extensions/new': draft } })
     h.event('harnesses', { harnesses: [] })
-    const form = screen.getByRole('form', { name: 'New extension' })
-    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'CI board' } })
-    fireEvent.change(within(form).getByLabelText('What it does'), { target: { value: 'Shows the workflows.' } })
-    fireEvent.click(within(form).getByRole('button', { name: 'Make the folder and copy the prompt' }))
-    const prompt = (await within(form).findByRole('textbox', { name: /prompt/ })) as HTMLTextAreaElement
+    describeIt('CI board', 'Shows the workflows.')
+    fireEvent.click(form().getByRole('button', { name: 'Make the folder and copy the prompt' }))
+    const prompt = (await form().findByRole('textbox', { name: /prompt/ })) as HTMLTextAreaElement
     expect(prompt.value).toContain('/drafts/ci-board')
     expect(prompt.value).toContain('Shows the workflows.')
-    expect(within(form).queryByRole('button', { name: 'Make the folder and copy the prompt' })).toBeNull()
-  })
-
-  it('types a draft’s problems into the session building it, unsent', async () => {
-    const h = await renderPanel(<ExtensionsPanel />, { routes: { 'POST /app/terminals/t9/type': { typed: true } } })
-    h.event('extensions', {
-      dir: '/x',
-      extensions: [
-        extension({
-          key: 'dev:/drafts/ci-board',
-          name: 'CI board',
-          source: 'dev',
-          draft: true,
-          dir: '/drafts/ci-board',
-          state: 'problems',
-          problems: [{ file: 'forge-extension.json', field: '/panels/0/page', problem: 'missing.html is not in the folder', fix: 'write the page' }],
-        }),
-      ],
-    } satisfies ExtensionList)
-    h.event('terminals', { sessions: [{ id: 't9', title: 'claude · ci-board', dir: '/drafts/ci-board', harness: 'claude', running: true, command: [], opener: 'you', cols: 80, rows: 24, pid: 1, started: '', attached: 1 }], max: 16, read_only: false })
-    vi.spyOn(h.store, 'openPanelBeside').mockImplementation(() => {})
-    expect(screen.getByText(/Being built in/)).toHaveTextContent('claude · ci-board')
-    fireEvent.click(screen.getByRole('button', { name: 'Send to the AI' }))
-    await waitFor(() => expect(posted(h, '/app/terminals/t9/type')).toHaveLength(1))
-    const [{ text }] = posted(h, '/app/terminals/t9/type') as { text: string }[]
-    expect(text).toContain('forge-extension.json /panels/0/page: missing.html is not in the folder. Fix: write the page')
-    expect(text).not.toMatch(/\n/)
-    expect(await screen.findByRole('status')).toHaveTextContent('press Enter there to send them')
-    // A draft can be removed: its folder goes.
-    expect(screen.getByRole('button', { name: 'Remove…' })).toBeEnabled()
-  })
-
-  it('says how to make one when there is none', async () => {
-    await show([])
-    expect(screen.getByText('No extensions yet')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copy: forge dash ext new NAME' })).toBeInTheDocument()
+    expect(form().queryByRole('button', { name: 'Make the folder and copy the prompt' })).toBeNull()
+    fireEvent.click(form().getByRole('button', { name: 'Go to its page' }))
+    expect(h.store.address().path).toEqual(['extensions', 'manage', 'ci-board'])
   })
 })

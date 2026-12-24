@@ -152,6 +152,9 @@ func (m *Manager) PrepareAct(key, project string, raw json.RawMessage) (Act, *Ca
 		if strings.ContainsRune(filled, 0) {
 			return Act{}, callError(KindInvalid, "argument %d of %s holds a NUL character", j+1, p.Name)
 		}
+		if namesFile(program, a.Run[j], arg, filled) {
+			return Act{}, callError(KindInvalid, "argument %d of %s begins with @, so %s would send the file of that name", j+1, p.Name, program).at(pointer("/actions", p.Name)+"/run", "send text with -f, which is taken as it is, or make the field's pattern refuse a leading @")
+		}
 		args = append(args, filled)
 	}
 	act := Act{
@@ -226,7 +229,7 @@ func contains(list []string, s string) bool {
 // and their settings are, the locale, and what the system needs to start a program. Never anything of
 // the app's own (its token, its port, forge's settings).
 var actionEnvNames = map[string]bool{
-	"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "LANG": true, "LANGUAGE": true, "TZ": true,
+	"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "LANG": true, "TZ": true,
 	"TMPDIR": true, "TEMP": true, "TMP": true,
 	"XDG_CONFIG_HOME": true, "XDG_DATA_HOME": true, "XDG_STATE_HOME": true, "XDG_CACHE_HOME": true,
 	"XDG_RUNTIME_DIR": true, "XDG_CONFIG_DIRS": true, "XDG_DATA_DIRS": true,
@@ -237,7 +240,9 @@ var actionEnvNames = map[string]bool{
 }
 
 // ActionEnv is an action's environment, from the app's: the names above, the LC_ ones, and the switches
-// that keep the programs from asking anything or colouring their output.
+// that keep the programs from asking anything or colouring their output. They speak English, whatever the
+// computer's language is: an extension reads what they say, and knows it from trying them in English. (LC_ALL=C would
+// do that too, and lose every letter that is not ASCII.)
 func ActionEnv(environ []string) []string {
 	var out []string
 	for _, kv := range environ {
@@ -253,19 +258,31 @@ func ActionEnv(environ []string) []string {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "NO_COLOR=1", "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
+	return append(out, "LANGUAGE=en", "NO_COLOR=1", "GH_PROMPT_DISABLED=1", "GIT_TERMINAL_PROMPT=0")
 }
 
-// read runs a read at once: MaxReads of the extension at a time, until its time runs out or the call
-// is cancelled.
+// read runs a read at once: MaxReads of the extension at a time, until its time runs out, the call is
+// cancelled or the app stops.
 func (m *Manager) read(ctx context.Context, act Act) (ActResult, *CallError) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	m.mu.Lock()
+	if m.ended.Err() != nil {
+		m.mu.Unlock()
+		return ActResult{}, callError(KindUnavailable, "the app is stopping")
+	}
 	if m.reading[act.Key] >= MaxReads {
 		m.mu.Unlock()
 		return ActResult{}, callError(KindBusy, "%d actions of an extension run at once at most: wait for one to end", MaxReads)
 	}
 	m.reading[act.Key]++
+	m.reads.Add(1)
 	m.mu.Unlock()
+	defer m.reads.Done()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(m.ended, cancel)()
 	defer func() {
 		m.mu.Lock()
 		if m.reading[act.Key]--; m.reading[act.Key] <= 0 {
@@ -278,9 +295,6 @@ func (m *Manager) read(ctx context.Context, act Act) (ActResult, *CallError) {
 
 // runAct runs an act and gives back what it printed.
 func runAct(ctx context.Context, act Act) (ActResult, *CallError) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
 	dir := act.Dir
 	if dir == "" {
 		empty, err := os.MkdirTemp("", "forge-dash-act-")
@@ -302,13 +316,13 @@ func runAct(ctx context.Context, act Act) (ActResult, *CallError) {
 	cmd.WaitDelay = stopGrace
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return ActResult{}, callError(KindUnavailable, "%s did not start: %v", filepath.Base(act.Shown[0]), err)
 	}
 	done := make(chan struct{})
 	waited := make(chan error, 1)
 	go func() {
-		waited <- cmd.Wait()
+		waited <- proc.Wait(cmd)
 		close(done)
 	}()
 	timer := time.NewTimer(act.Timeout)

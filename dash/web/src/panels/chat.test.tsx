@@ -1,10 +1,11 @@
 // The planning chat: Start a run's talk with a model before forge plans (Chat, Chats), and the Markdown its
 // answers are drawn with. A message is a read-only model call (POST /app/chats/<key>/say); planning the
 // drafted goal goes through the confirm dialog like any plan.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from '@/components/forge/markdown'
+import { clearDesk } from '@/lib/chat-desk'
 import type { Chat } from '@/lib/chats'
 import type { CommandState } from '@/lib/commands'
 import { FakeWebSocket } from '@/test/fakes'
@@ -13,7 +14,14 @@ import ChatPanel from './chat'
 import { Composer } from './chat-parts'
 import ChatsPanel from './chats'
 
+// What is drawn as Markdown is counted: a long talk is not drawn anew for a letter typed below it.
+vi.mock('@/components/forge/markdown', async (original) => {
+  const { Markdown } = await original<typeof import('@/components/forge/markdown')>()
+  return { Markdown: vi.fn(Markdown) }
+})
+
 afterEach(() => {
+  clearDesk('talk\nc1') // a desk outlives the panel that shows it
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   FakeWebSocket.all = []
@@ -84,6 +92,22 @@ describe('Chat', () => {
     expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveValue('')
   })
 
+  it('says that you look at the chat while its window is in front, so that no notice tells of its answer', async () => {
+    const looks = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const { h } = await panel(<ChatPanel />)
+    // What the page is subscribed to, as the app has it: internal/chats Looked.
+    const looked = () => (h.ws.sent as { type: string; topics?: string[] }[]).filter((m) => m.topics?.includes('chat:c1')).at(-1)?.type
+    await waitFor(() => expect(looked()).toBe('subscribe'))
+    looks.mockReturnValue(false) // another window
+    fireEvent(window, new Event('blur'))
+    await waitFor(() => expect(looked()).toBe('unsubscribe'))
+    looks.mockReturnValue(true)
+    fireEvent(window, new Event('focus'))
+    await waitFor(() => expect(looked()).toBe('subscribe'))
+    act(() => h.store.openChat(null)) // another chat
+    await waitFor(() => expect(looked()).toBe('unsubscribe'))
+  })
+
   it('keeps a reply you are writing while another page shows', async () => {
     const { h } = await panel(<ChatPanel />)
     await userEvent.type(await screen.findByRole('textbox', { name: 'Your message' }), 'Cursor, ple')
@@ -92,13 +116,32 @@ describe('Chat', () => {
   })
 
   it('shows what the model reads while it answers, and stops it', async () => {
-    const turn = { n: 2, kind: 'reply' as const, model: 'opus:high', started: NOW - 12, events: [{ kind: 'command', command: 'rg -n cursor api/' }, { kind: 'tool', tool: 'Read', input: 'api/search.py' }] }
+    const steps = [
+      { kind: 'command', title: 'Ran', text: 'rg -n cursor api/' },
+      { kind: 'read', title: 'Read', text: 'api/search.py', running: true },
+    ]
+    const turn = { n: 2, kind: 'reply' as const, model: 'opus:high', started: NOW - 12, events: [], steps }
     const { posts } = await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
     expect(await screen.findByText('Thinking')).toBeInTheDocument()
     expect(screen.getByText('rg -n cursor api/')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()
     await userEvent.click(screen.getByRole('button', { name: 'Stop the answer' }))
+    // Its key gives way to Send, so the keys go to the next message.
+    expect(screen.getByRole('textbox', { name: 'Your message' })).toHaveFocus()
     await waitFor(() => expect(posts).toEqual([{ path: 'stop', body: {} }]))
+  })
+
+  it('draws what was said once, while you write below it and while the next answer grows', async () => {
+    let text = 'One'
+    const answering = () => chat({ state: 'replying', turn: { n: 3, kind: 'reply', model: 'opus:high', started: NOW - 3, events: [], steps: [], text } })
+    const { h } = await panel(<ChatPanel />, { routes: { [`GET ${PATH}`]: answering } })
+    await screen.findByText('One')
+    const drawn = vi.mocked(Markdown).mockClear()
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'By page')
+    text = 'One page'
+    h.send('chats', { at: 2, key: 'c1' })
+    await screen.findByText('One page')
+    expect(new Set(drawn.mock.calls.map(([{ text }]) => text))).toEqual(new Set(['One', 'One page']))
   })
 
   it('shows the answer as the model writes it', async () => {
@@ -107,7 +150,11 @@ describe('Chat', () => {
       kind: 'reply' as const,
       model: 'opus:high',
       started: NOW - 3,
-      events: [{ kind: 'tool', tool: 'Read', input: 'api/search.py' }, { kind: 'message', text: 'Use a **cursor**' }],
+      events: [],
+      steps: [
+        { kind: 'read', title: 'Read', text: 'api/search.py' },
+        { kind: 'say', title: '', text: 'It counts the pages.' },
+      ],
       text: 'Use a **cursor**',
     }
     await panel(<ChatPanel />, { routes: { [PATH]: chat({ state: 'replying', turn }) } })
@@ -116,14 +163,14 @@ describe('Chat', () => {
     expect(writing).toHaveTextContent('Use a cursor')
     expect(writing).toHaveAttribute('aria-hidden', 'true')
     expect(writing.querySelector('strong')).toHaveTextContent('cursor')
-    // The text is not repeated in the lines of what the model did.
-    expect(within(screen.getByRole('status')).queryByText(/Use a/)).not.toBeInTheDocument()
-    expect(within(screen.getByRole('status')).getByText('Read api/search.py')).toBeInTheDocument()
+    // What it said before stays in the lines of what it did.
+    const did = within(screen.getByRole('list', { name: 'What it does' })).getAllByRole('listitem')
+    expect(did.map((line) => line.textContent)).toEqual(['Readapi/search.py', 'It counts the pages.'])
   })
 
   it('drafts the goal with the model picked for the next message', async () => {
     const { posts } = await panel(<ChatPanel />)
-    await userEvent.click(await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Model\s*opus\s*high/ }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
     await userEvent.click(screen.getByRole('button', { name: 'Draft the goal' }))
     await waitFor(() => expect(posts).toEqual([{ path: 'goal', body: { model: 'sol:medium' } }]))
@@ -144,13 +191,84 @@ describe('Chat', () => {
     await waitFor(() => expect(h.store.selection.getPlan()).toBe('p1'))
   })
 
-  it('an answer that failed says why, and read-only mode sends nothing', async () => {
-    const failed = chat({ messages: [...chat().messages, { n: 3, role: 'assistant', kind: 'error', text: 'No answer: the model could not be reached (forge-dispatch exit 8).', at: NOW }] })
-    const { h } = await panel(<ChatPanel />, { routes: { [PATH]: failed } })
-    expect(await screen.findByText(/the model could not be reached/)).toBeInTheDocument()
+  // What failed, or was stopped, after the user's last message.
+  const ended = (message: Partial<Chat['messages'][number]>) =>
+    chat({ messages: [chat().messages[0], { n: 2, role: 'assistant', kind: 'error', text: 'Claude stopped with an error.', at: NOW - 30, model: 'opus:high', ...message }] })
+
+  it('an answer that failed says why, and Try again asks the same with the model picked by then', async () => {
+    const failed = ended({ failure: { code: 4, harness: 'claude', words: 'The connection was closed', log: 'Error: the connection was closed\nforge: claude exited 1' } })
+    let answer = (_: Chat) => {}
+    const bodies: unknown[] = []
+    const { h } = await panel(<ChatPanel />, {
+      routes: {
+        [PATH]: failed,
+        'POST /app/chats/c1/retry': (body: unknown) => {
+          bodies.push(body)
+          return new Promise<Chat>((done) => (answer = done))
+        },
+      },
+    })
+    const said = (await screen.findByText('Claude stopped with an error.')).closest('[data-slot="chat-failed"]') as HTMLElement
+    expect(said).toHaveTextContent('The connection was closed')
+    // The end of the log is there for who asks.
+    expect(said).not.toHaveTextContent('claude exited 1')
+    fireEvent.click(within(said).getByText('What it said'))
+    expect(await within(said).findByRole('group', { name: 'The end of its log' })).toHaveTextContent('forge: claude exited 1')
+
+    await userEvent.click(screen.getByRole('button', { name: /^Model\s*opus\s*high/ }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Another model' }), 'sol{Enter}')
+    await userEvent.click(within(said).getByRole('button', { name: 'Try again' }))
+    // At once, though forge takes a moment: the failure is gone, the message is not said twice, the model thinks.
+    expect(screen.queryByText('Claude stopped with an error.')).toBeNull()
+    expect(screen.getByText('Thinking')).toBeInTheDocument()
+    expect(within(screen.getByRole('log')).getAllByText('Paginate the search')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Stop the answer' })).toBeDisabled()
+    expect(bodies).toEqual([{ model: 'sol:medium' }])
+    // The chat as the try answered it stands until it is read again.
+    answer(chat({ state: 'replying', model: 'sol:medium', messages: failed.messages.slice(0, 1), turn: { n: 2, kind: 'reply', model: 'sol:medium', started: NOW, events: [] } }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Stop the answer' })).toBeEnabled())
+    expect(screen.queryByText('Claude stopped with an error.')).toBeNull()
     h.event('status', { read_only: true })
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Your message' })).toBeDisabled())
+  })
+
+  it('a try that forge refuses leaves the failure where it was, with why', async () => {
+    const refused = () => new Response(JSON.stringify({ error: 'refused', detail: 'the repository /src/shop is not there any more' }), { status: 409 })
+    await panel(<ChatPanel />, { routes: { [PATH]: ended({}), 'POST /app/chats/c1/retry': refused } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('It could not be tried again: the repository /src/shop is not there any more')
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
+  })
+
+  it('a usage limit says when it lifts and that another model can answer; read-only mode has no Try again', async () => {
+    const { h } = await panel(<ChatPanel />, { routes: { [PATH]: ended({ text: "Claude's usage limit is reached.", failure: { code: 8, cause: 'usage_limit', harness: 'claude', reset_at: NOW + 7230 } }) } })
+    const said = (await screen.findByText("Claude's usage limit is reached.")).closest('[data-slot="chat-failed"]') as HTMLElement
+    // In the evening it lifts on the next day, and the day is said too: "Dec 24 00:04".
+    expect(said).toHaveTextContent(/It lifts at (\w{3} \d{1,2} )?\d\d:\d\d, in 2h00m\. Another model can answer meanwhile: pick it below\./)
+    h.event('status', { read_only: true })
+    await waitFor(() => expect(within(said).queryByRole('button', { name: 'Try again' })).toBeNull())
     expect(screen.getByRole('button', { name: 'Draft the goal' })).toBeDisabled()
+  })
+
+  it('an answer you stopped keeps what it had written, and only the newest has a Try again', async () => {
+    const talk = ended({ kind: 'stopped', text: 'Stopped before it answered.' })
+    talk.messages.push(
+      { n: 3, role: 'user', kind: 'message', text: 'Go on', at: NOW - 20 },
+      { n: 4, role: 'assistant', kind: 'stopped', text: 'Stopped before it answered.', wrote: 'Use a **cursor**, bec', at: NOW - 10 },
+    )
+    await panel(<ChatPanel />, { routes: { [PATH]: talk } })
+    expect((await screen.findByText('cursor')).tagName).toBe('STRONG')
+    expect(screen.getByText('You stopped it here.')).toBeInTheDocument()
+    expect(screen.getByText('You stopped it before it answered.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
+    expect(within(screen.getByText('You stopped it here.').parentElement!).getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+
+  it('reads a failure an older forge wrote, with its log below the sentence', async () => {
+    const text = 'No answer: the model failed (forge-dispatch exit 4).\n\n```\nError: closed\nforge: claude exited 1\n```'
+    await panel(<ChatPanel />, { routes: { [PATH]: ended({ text }) } })
+    expect(await screen.findByText('No answer: the model failed.')).toBeInTheDocument()
+    expect(screen.getByText('What it said')).toBeInTheDocument()
   })
 
   it('with no chat picked, a new one starts from the composer', async () => {
@@ -166,7 +284,7 @@ describe('Chat', () => {
       },
     })
     expect(await screen.findByText('What should the next run do?')).toBeInTheDocument()
-    await screen.findByRole('button', { name: /^Model\s*opus\s*at\s*high/ })
+    await screen.findByRole('button', { name: /^Model\s*opus\s*high/ })
     await userEvent.type(screen.getByRole('textbox', { name: 'Your message' }), 'Add rate limits{Enter}')
     await waitFor(() => expect(h.store.selection.getChat()).toBe('c2'))
     expect(made).toEqual([{ repo: '/src/shop', model: 'opus:high', text: 'Add rate limits' }])

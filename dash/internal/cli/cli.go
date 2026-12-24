@@ -42,13 +42,15 @@ commands:
                      offers it
   theme dir          print the themes folder
   ext new NAME       write a starter extension in a new folder NAME's id (--in DIR: inside DIR): a
-                     manifest, a panel that lists the runs, one action that reads
+                     manifest, a panel with the runs and the last commits, two actions that read;
+                     --template app: an app of its own, with a page, a document in the project, an AI
+                     beside it and tools for it
   ext check PATH…    check extensions as the app does: problems (exit 5), and warnings from their
                      pages' code (a method whose permission is not asked for, a permission not used);
-                     --live: also load its panels in the running app and report what they met (exit 4
+                     --live: also load its pages in the running app and report what they met (exit 4
                      when it could not)
-  ext dev PATH       load the folder in the running app and reload its panels on every save, until
-                     Ctrl C (it still needs its card in the app once)
+  ext dev PATH       load the folder in the running app, reload its panels on every save and print what
+                     goes wrong there, until Ctrl C (it still needs its card in the app once)
   ext add PATH       check an extension and copy it into the extensions folder (--replace: over one
                      with the same id); the app shows its card, and it runs once that is accepted
   ext add owner/repo[@ref]
@@ -62,6 +64,8 @@ commands:
   ext list           the extensions, their state and key (--project DIR: with that project's own)
   ext enable ID      turn an allowed extension on again; ext disable ID turns it off (ID or key)
   ext rm ID          delete an extension of the extensions folder, and its consent
+  ext models         the models that the extensions that are on bring, and what of each is here; you
+                     get and delete them in the app
   ext tools          the tools the extensions that are on offer AIs in this project (--project DIR)
   ext call TOOL [FIELD=VALUE…]
                      call a tool through the running app (a VALUE of - is read from the standard
@@ -69,20 +73,21 @@ commands:
                      waits until you confirm its exact line in the app (exit 4 when you decline or it
                      is refused, 1 when its program fails)
   ext dir            print the extensions folder
-  ext schema         print the manifest's schema, the bridge's methods and the kit's elements as one
-                     JSON text
+  ext schema         print the manifest's schema, the places a piece may show, the bridge's methods and
+                     the kit's elements and icons as one JSON text (--types: the kit's types instead,
+                     for an extension written in TypeScript)
   board new NAME     write a starter design board in a new folder of design/boards (--in DIR: of DIR):
-                     board.json, one frame, tokens.css, comments.json
-  board check PATH…  check design boards as the app shows them: problems (exit 5), such as a frame
-                     that loads something from the network or links to no frame, and warnings
+                     board.json, one frame, tokens.css, components.css, comments.json
+  board check PATH…  check design boards as Design shows them: problems (exit 5), such as a page that
+                     loads something from the network or links to no frame, and warnings
   board shot PATH FRAME
                      draw a frame of the board to a PNG at its size, with no network, using the
                      browser the app's window uses (--out FILE, else the board's .shots/FRAME.png;
                      --scale N: pixels per CSS pixel, 1 by default); exit 4 when there is no browser
   board schema       print the schemas of board.json and comments.json as one JSON text
   mcp                serve the extensions' tools to a harness session over MCP, on the standard input
-                     and output (--project DIR, else the folder it starts in): claude mcp add
-                     forge-dash -- forge dash mcp
+                     and output (--project DIR, else the folder it starts in; --extension ID and
+                     --tools A,B offer only those): claude mcp add forge-dash -- forge dash mcp
 
 options of open:
   --tab         open it in a tab of the default browser, not in a window of its own (also
@@ -91,10 +96,13 @@ options of open:
   --no-browser  print the link without opening a browser (also FORGE_DASH_BROWSER=off)
   --port N      the preferred port (default FORGE_DASH_PORT or 8766; a taken one falls back to a free one)
   --read-only   an app that shows everything and changes nothing (also FORGE_DASH_READONLY=1)
+  --no-extensions
+                a window without anything that extensions add, at Extensions, Manage: to turn off one that
+                breaks the app (they stay as they are, and other windows keep theirs)
   --force       when the running app must be replaced (another mode, build or forge) and has
-                terminals open, end them without asking
+                terminals open, or does not answer, end it without asking
 options of stop:
-  --force       end the app's open terminals without asking
+  --force       end the app without asking when it has terminals open or does not answer
 options of status:
   --json        print the answer as JSON
 options of theme check:
@@ -106,8 +114,8 @@ options of board:
 
 Exit codes: 0 done, 1 not running (status, ext dev), 2 usage, 3 DIR is not a run, 4 the app's state or start
 failed, or an ext or board command could not be done, 5 a theme file or an extension has problems (theme check,
-theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open and was left running (open, stop:
-answer no, or no terminal to ask on; --force ends them).
+theme add, ext check, ext add, ext enable, board check), 6 the app has terminals open, or does not answer, and was left
+running (open, stop: answer no, or no terminal to ask on; --force ends it).
 `
 
 // serveUsage is serve's own help: the launcher runs it, people run open.
@@ -274,7 +282,7 @@ func forgeHint() string {
 }
 
 func open(args []string, stdout, stderr io.Writer) int {
-	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true, "force": true})
+	flags, positional, err := options(args, map[string]bool{"port": true}, map[string]bool{"no-browser": true, "tab": true, "read-only": true, "no-extensions": true, "force": true})
 	if err != nil {
 		return usageError(stderr, "%v", err)
 	}
@@ -290,6 +298,7 @@ func open(args []string, stdout, stderr io.Writer) int {
 		return usageError(stderr, "%v", err)
 	}
 	o.ReadOnly = flags["read-only"] == "true" || envOn("FORGE_DASH_READONLY")
+	o.NoExt = flags["no-extensions"] == "true"
 	o.Force = flags["force"] == "true"
 	o.Ask = asker(os.Stdin, stderr)
 	o.Browser = launcher.BrowserWanted(flags["no-browser"] == "true")
@@ -341,7 +350,7 @@ func stop(args []string, stdout, stderr io.Writer) int {
 // asker puts a yes/no question on stderr and reads the answer from in, when in is a terminal; nil when
 // it is not (a script, a pipe): nobody is there to answer, and the launcher says what to run instead.
 func asker(in *os.File, stderr io.Writer) func(string) bool {
-	if info, err := in.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+	if !isTerminal(in) {
 		return nil
 	}
 	return func(question string) bool {

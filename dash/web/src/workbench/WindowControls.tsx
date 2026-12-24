@@ -1,8 +1,9 @@
-// The window's buttons at the header's end, in the app's desktop window where the system draws none:
-// Linux and Windows (macOS keeps its own, inset in the header). The header is the window's title bar
-// (lib/desktop.ts); the buttons sit at its top right whatever it wraps to, and the header leaves them
-// their room (index.css).
-import type { ReactNode } from 'react'
+// The window's buttons at its top right, in the app's desktop window where the system draws none: Linux and Windows
+// (macOS keeps its own, inset at the top left). They are the window's and not the page's, so they stand once, beside the
+// app, and above whatever lies over it: a question, the palette, the word that the app stopped. The page's top row is the
+// window's title bar (lib/desktop.ts) and leaves them their room (index.css).
+import type { ComponentType, ReactElement, ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Tip } from '@/components/tooltip-button'
 import { useDesktop, windowCommand, type WindowCommand } from '@/lib/desktop'
 import { useCloseWindow } from '@/lib/quit'
@@ -22,22 +23,25 @@ const GLYPHS: Record<'minimise' | 'maximise' | 'restore' | 'close', ReactNode> =
 }
 
 export function WindowControls() {
+  const close = useCloseWindow()
+  return <Controls close={close} Named={Tip} />
+}
+
+// PlainWindowControls are the same buttons for a page without the app around it (AppStopped.tsx): no tooltip, and
+// Close closes at once.
+export function PlainWindowControls() {
+  return <Controls close={() => windowCommand('close')} Named={Unnamed} />
+}
+
+type Named = ComponentType<{ label: string; children: ReactElement<Record<string, unknown>> }>
+const Unnamed: Named = ({ children }) => children
+
+function Controls({ close, Named }: { close: () => void; Named: Named }) {
   const desktop = useDesktop()
   if (!desktop || desktop.os === 'darwin') return null
   const restore = desktop.maximised || desktop.fullscreen
-  return (
-    <div role="group" aria-label="Window" data-slot="window-controls" className="absolute top-0 right-0 flex h-header">
-      <Control command="minimise" label="Minimise" glyph="minimise" />
-      <Control command="maximise" label={restore ? 'Restore' : 'Maximise'} glyph={restore ? 'restore' : 'maximise'} />
-      <Control command="close" label="Close" glyph="close" />
-    </div>
-  )
-}
-
-function Control({ command, label, glyph }: { command: WindowCommand; label: string; glyph: keyof typeof GLYPHS }) {
-  const close = useCloseWindow()
-  return (
-    <Tip label={label}>
+  const control = (command: WindowCommand, label: string, glyph: keyof typeof GLYPHS) => (
+    <Named label={label}>
       <button
         type="button"
         aria-label={label}
@@ -52,6 +56,21 @@ function Control({ command, label, glyph }: { command: WindowCommand; label: str
           {GLYPHS[glyph]}
         </svg>
       </button>
-    </Tip>
+    </Named>
+  )
+  return createPortal(
+    // A press on them leaves the keyboard where it is, as on any window's own buttons.
+    <div
+      role="group"
+      aria-label="Window"
+      data-slot="window-controls"
+      onMouseDown={(event) => event.preventDefault()}
+      className="fixed top-0 right-0 z-[1001] flex h-header"
+    >
+      {control('minimise', 'Minimise', 'minimise')}
+      {control('maximise', restore ? 'Restore' : 'Maximise', restore ? 'restore' : 'maximise')}
+      {control('close', 'Close', 'close')}
+    </div>,
+    document.body,
   )
 }

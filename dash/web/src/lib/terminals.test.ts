@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_FRAME, TerminalStream, terminalStreamURL, type StreamSink, type StreamState } from './terminals'
+import { busyWith, MAX_FRAME, terminalLamp, TerminalStream, terminalStreamURL, turnSeconds, type StreamSink, type StreamState, type TerminalInfo } from './terminals'
 
 // A socket the test drives: what the page sent (text as parsed JSON, bytes as arrays), and the app's
 // side: hello, output, the other messages, a drop.
@@ -22,7 +22,7 @@ class Wire {
     this.closed = true
     this.readyState = 3
   }
-  hello(offset = 0, more: { answered?: number; answer?: boolean } = { answer: true }) {
+  hello(offset = 0, more: { answered?: number; answer?: boolean; state?: string } = { answer: true }) {
     this.readyState = 1
     this.message({ type: 'hello', session: 't1', offset, ...more })
   }
@@ -65,7 +65,7 @@ function sink(drawAtOnce = true) {
       if (drawAtOnce) done()
       else held.push(done)
     },
-    reset: () => events.push('reset'),
+    reset: (state) => events.push(state ? `reset ${state}` : 'reset'),
     exited: (code) => events.push(`exit ${code}`),
     closed: () => events.push('closed'),
     notice: (text) => events.push(`notice ${text}`),
@@ -172,7 +172,19 @@ describe('a terminal stream', () => {
     expect(wire.bytes() === 'echo hi\rls\r').toBe(true)
   })
 
-  it('says its size and whether it shows, once each, and again to a new socket', () => {
+  it('keeps the order of what is typed as it opens', () => {
+    const terminal = stream()
+    terminal.start()
+    const wire = Wire.last()
+    terminal.input('a')
+    wire.readyState = 1 // open, and not greeted yet
+    terminal.input('b')
+    wire.hello(0)
+    terminal.input('c')
+    expect(wire.bytes()).toBe('abc')
+  })
+
+  it('says its size and how the page shows it, once each, and again to a new socket', () => {
     const terminal = stream()
     terminal.start()
     terminal.resize(100, 30) // before hello: kept for it
@@ -180,12 +192,15 @@ describe('a terminal stream', () => {
     first.hello(0)
     terminal.resize(100, 30)
     terminal.resize(120, 40)
-    terminal.setHidden(true)
-    terminal.setHidden(true)
+    terminal.see({ hidden: false, looked: true, held: true })
+    terminal.see({ hidden: false, looked: true, held: true })
+    terminal.see({ hidden: false, looked: true, held: false })
     expect(first.json()).toEqual([
       { type: 'resize', cols: 100, rows: 30 },
       { type: 'resize', cols: 120, rows: 40 },
-      { type: 'visibility', hidden: true },
+      { type: 'visibility', hidden: false, looked: true, held: true },
+      { type: 'resize', cols: 120, rows: 40 }, // another window may have given it another size
+      { type: 'visibility', hidden: false, looked: true, held: false },
     ])
     first.drop()
     vi.advanceTimersByTime(100)
@@ -193,7 +208,24 @@ describe('a terminal stream', () => {
     second.hello(0)
     expect(second.json()).toEqual([
       { type: 'resize', cols: 120, rows: 40 },
-      { type: 'visibility', hidden: true },
+      { type: 'visibility', hidden: false, looked: true, held: false },
+    ])
+  })
+
+  it('says nothing of its size where the page does not show it, for another window may', () => {
+    const terminal = stream()
+    terminal.start()
+    terminal.see({ hidden: true, looked: false, held: false })
+    terminal.resize(187, 1) // a drawer that is closed, or a tab of the browser behind another
+    const wire = Wire.last()
+    wire.hello(0)
+    terminal.resize(114, 1)
+    expect(wire.json()).toEqual([{ type: 'visibility', hidden: true, looked: false, held: false }])
+    terminal.resize(114, 12)
+    terminal.see({ hidden: false, looked: true, held: false })
+    expect(wire.json().slice(1)).toEqual([
+      { type: 'visibility', hidden: false, looked: true, held: false },
+      { type: 'resize', cols: 114, rows: 12 },
     ])
   })
 
@@ -230,8 +262,8 @@ describe('a terminal stream', () => {
     Wire.last().drop()
     vi.advanceTimersByTime(100)
     const wire = Wire.last()
-    wire.hello(4096) // the ring moved on while the page was away
-    expect(s.events).toEqual(['reset'])
+    wire.hello(4096, { answer: true, state: '\x1b[?1049h' }) // the ring moved on while the page was away
+    expect(s.events).toEqual(['reset \x1b[?1049h']) // and what the program had set before is told
     wire.output('ab')
     expect(wire.json()).toEqual([{ type: 'ack', offset: 4098 }])
   })
@@ -243,9 +275,9 @@ describe('a terminal stream', () => {
     const wire = Wire.last()
     wire.hello(0)
     wire.output('lost')
-    wire.message({ type: 'reset', offset: 100 })
+    wire.message({ type: 'reset', offset: 100, state: '\x1b[?2004h' })
     wire.output('xy')
-    expect(s.events).toEqual(['reset'])
+    expect(s.events).toEqual(['reset \x1b[?2004h'])
     expect(wire.json()).toEqual([
       { type: 'ack', offset: 4 },
       { type: 'ack', offset: 102 },
@@ -336,5 +368,36 @@ describe('a terminal stream', () => {
     second.output('d')
     s.held[1]()
     expect(second.json()).toEqual([{ type: 'ack', offset: 4 }])
+  })
+})
+
+const session = (over: Partial<TerminalInfo> = {}): TerminalInfo => ({ id: 't', title: 'zsh', command: ['zsh'], dir: '/w', opener: 'you', cols: 80, rows: 24, pid: 1, started: '', running: true, attached: 0, ...over })
+
+describe('what a terminal is at', () => {
+  it('is said by its lamp: at work, waiting for the person, or neither', () => {
+    expect(terminalLamp(session())).toEqual({ state: 'off', word: 'open' })
+    expect(terminalLamp(session({ turn: 'work' }))).toEqual({ state: 'amber', word: 'at work' })
+    expect(terminalLamp(session({ turn: 'asks' }))).toEqual({ state: 'hollow-red', word: 'asks you something' })
+    // One that finished lights up until the person was in it.
+    expect(terminalLamp(session({ turn: 'you', unseen: true }))).toEqual({ state: 'hollow-red', word: 'waits for you' })
+    expect(terminalLamp(session({ turn: 'you' }))).toEqual({ state: 'off', word: 'waits for you' })
+    expect(terminalLamp(session({ running: false, exit_code: 0, turn: 'work' }))).toEqual({ state: 'green', word: 'ended' })
+    expect(terminalLamp(session({ running: false, exit_code: 3 }))).toEqual({ state: 'red', word: 'ended with exit 3' })
+  })
+
+  it('has been so for some time, while it runs', () => {
+    const since = '2026-12-23T03:00:00Z'
+    const now = Date.parse('2026-12-23T03:01:30Z')
+    expect(turnSeconds(session({ turn: 'work', turn_since: since }), now)).toBe(90)
+    expect(turnSeconds(session({ turn: 'work', turn_since: '2026-12-23T03:02:00Z' }), now)).toBe(0) // this machine's clock is behind
+    expect(turnSeconds(session({ turn_since: since }), now)).toBeNull()
+    expect(turnSeconds(session({ turn: 'work', turn_since: since, running: false }), now)).toBeNull()
+  })
+
+  it('is stopped by ending it: a harness, or what its shell runs, and nothing at a prompt', () => {
+    expect(busyWith(session())).toBeNull()
+    expect(busyWith(session({ runs: 'npm run dev' }))).toBe('npm run dev')
+    expect(busyWith(session({ harness: 'claude' }))).toBe('claude')
+    expect(busyWith(session({ harness: 'claude', running: false }))).toBeNull()
   })
 })

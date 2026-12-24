@@ -9,7 +9,7 @@ on it: how it is built, how it works, and its tests. It was milestone U (#294 to
 
 ## Build and run
 
-Needs Go 1.21 or later (it fetches the one `go.mod` names) and Node 22 or later. `forge dash build`
+Needs Go 1.21 or later (it fetches the ones the two `go.mod` name) and Node 22 or later. `forge dash build`
 (`scripts/forge-dash-build.py`) offers both when they are missing, into `<data home>/forge/toolchains`,
 and on Linux the window's GTK 4 and WebKitGTK 6.0, then builds what `make` builds.
 
@@ -17,7 +17,7 @@ and on Linux the window's GTK 4 and WebKitGTK 6.0, then builds what `make` build
 forge dash build             # what the build needs (asks first), then the same build as make -C dash
 make -C dash                 # the page (web/dist), bin/forge-dash, stamped with forge's version, and bin/forge-dash-window
 forge dash open              # start it, or reuse the running one, and open it in a window of its own
-forge dash status            # exit 0 when it runs, 1 when not; --json for the details
+forge dash status            # exit 0 when it runs (also when it does not answer), 1 when not; --json for the details
 forge dash stop              # stop it and everything it started; exit 0 when nothing ran
 ```
 
@@ -63,7 +63,7 @@ get it and exits 127.
   token on a command line. A snap browser (Ubuntu) reads no hidden folder of the home folder, so its
   page and profile go in `~/snap/<name>/common/forge-dash`. In the window, a link to another site
   goes to `POST /app/open-url`, which opens it in the default browser, where the user is signed in.
-- **Local only.** The server listens on `127.0.0.1`. The link carries a per-launch token that becomes
+- **Local only.** The server listens on `127.0.0.1` and `[::1]`. The link carries a per-launch token that becomes
   a cookie; every request needs it, writes must be JSON from the same origin, and the page loads
   nothing from another host (a Content-Security-Policy says so, and `npm run build` checks it). The
   data server takes no write and answers only the app, with a token of its own. See
@@ -75,7 +75,25 @@ get it and exits 127.
   workbench's place and gives the commands that fix it; while the data server is down, a banner over
   the workbench says why and when it tries again.
 - **Live updates** come on one websocket, `/app/ws`, on topics: `status`, `prefs`, `terminals`, the
-  run list and each run a page shows.
+  run list and each run a page shows. The rest a page reads once for each version it is about (`useRead` in
+  `web/src/lib/live.tsx`). What forge keeps in files that other programs change too (its settings, profiles, agents and
+  skills) is read with `useFresh` (`lib/fresh.ts`) instead: again when its page opens, when the person comes back to the
+  window or from a terminal, and after each change the app made. What runs add to as well (a project's findings and
+  memory, the counts of the list) has `progressOf` of its runs as its version (`lib/projects.ts`): a word that changes when
+  a task goes on or a review is in, so an answer is read again then and not at every heartbeat.
+- **What gets lost is asked for again** (`web/src/lib/again.ts`). A browser drops the requests that wait for a
+  connection when the computer's network changes, those to this computer too, and tells nobody when it is over.
+  A read, a setting and a panel's code are asked for again; an extension's page says what of it did not come
+  (`internal/server/watch.js`) and is loaded again (`web/src/workbench/whole-page.ts`). A command is never sent twice.
+- **An extension's page that crashed or is stuck** tells nobody either, so the app asks each page twice a minute whether
+  it is there (`web/src/workbench/pulse.ts`), and `watch.js` answers. One that is silent for two minutes, or under the
+  pointer, says so in its place, with a key that loads it again; a background page comes back by itself, three times in
+  an hour. The pages that come from one address share a process, so they stop and come back together.
+- **Each extension has a process of its own** where the browser gives one to every site, as Chrome does: its pages come
+  from `http://x-<id>-<mark>.localhost:<port>`, a name that leads to the app like its own address
+  (`internal/server/names.go`), so one that crashes or never ends its work leaves the others as they are. The page
+  first asks at `http://forge.localhost:<port>/ext/~names` whether such a name leads here (`web/src/lib/frame-names.ts`):
+  not in every browser, nor through every tunnel. Then the pages come from the app's own address.
 - **Terminals live in the app** (`internal/term`): a shell or program on a PTY (ConPTY on Windows)
   keeps its newest 2 MB of output, so a page that reloads finds it running and sees what it missed.
   Each has a websocket of its own that never sends far ahead of what the page has drawn: fast output
@@ -84,41 +102,78 @@ get it and exits 127.
   that leaves it with `setsid` is its own). Read-only mode opens none. A program's questions to its
   terminal (its colours, the cursor's place) get one answer: from the page typed in last, and never
   again from a page that redraws old output after a reload.
-- **The Terminals panel** (xterm.js) has a tab per terminal and up to four on screen, side by side
-  or in a grid. A tab's × ends the terminal; a pane's − only takes it off the screen. Keys go to the
-  terminal, except the app's Alt+Shift keys; copy, paste and find are Cmd C, Cmd V and Cmd F on a
-  Mac, Ctrl Shift C, V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click
-  opens a link. Settings has the text size and how many lines each terminal keeps.
-- **Settings** (theme, layouts, terminals) are kept in `<config home>/forge/dash/prefs.json` and reach
-  every open window.
+- **On the page a terminal** (xterm.js) is a tile of a view (`web/src/workbench/tiles.ts`), split, tabbed
+  and floated as any panel, or a tab of the drawer's small panel. Closing a tile leaves its terminal
+  running; ending one is a command of its own, and asks first while it runs. Keys go to the terminal,
+  except the app's Alt+Shift keys; copy, paste and find are Cmd C, Cmd V and Cmd F on a Mac, Ctrl Shift C,
+  V and F elsewhere (Ctrl C copies when text is selected). Ctrl or Cmd and a click opens a link. Settings
+  has the text size and how many lines each terminal keeps. What the terminals of a window print is drawn in
+  turns (`web/src/lib/terminal-turns.ts`): a frame draws as much as it has time for, the terminal with the keys
+  first, so eight programs that print at once do not hold up the window.
+- **Settings** (theme, pages, terminals) are kept in `<config home>/forge/dash/prefs.json`, saved
+  workspaces in `layouts.json` beside it. Both reach every open window. A new setting is a row of
+  `web/src/panels/setting-parts.tsx` on its page and a name in `web/src/lib/settings.ts`, which the
+  sidebar's filter and the setting's address go by.
 
 ## The workbench
 
-The header holds the layout bank (Home, Run, Terminals, Harnesses), the command field, New run, the
-dock toggles, the layouts menu and the settings. The rail shows any panel in the current layout,
-where it is or where it was when it closed; it never closes one. Panels sit in the centre grid or in the left, right and bottom docks; drag a tab to move it,
-split a group or float it. Each layout keeps its own arrangement.
+What a person sees and which key does what is in [docs/dashboard.md](../docs/dashboard.md). Here is what
+one needs to change it, in `web/src/workbench`.
 
-Every docking action has a key. Alt+Shift is the app's own modifier, so the browser keeps Ctrl+1..8,
-Ctrl+W, Ctrl+T and Ctrl+N. On a Mac, Ctrl is Cmd and Alt is Option.
+- **Every view has an address** (`address.ts`), and going to one is the only way the app moves: the bar,
+  the sidebar, the palette, a notice and `forge dash open` all do that (`store.ts`, `history.ts`). Going
+  somewhere never adds, moves or closes a panel.
+- **A page** (`pages.ts`) is a pattern of addresses, a sidebar, a set of tabs and the panels it starts
+  with. **A panel** (`panels.ts`) says what it is, its role, and the role says where it goes: a tab of the
+  page, the detail pane on the right or the drawer at the bottom. A new panel is one file in
+  `web/src/panels` and one entry in `panels.ts`.
+- **The arrangement** of a page is dockview's, one for each page and not for each run. A person moves panels
+  freely; each change is kept, marks the page Customized and can be undone and done again (`undo-steps.ts`
+  words it), and Reset brings the page's own back. What one saves under a name is a workspace.
+- **Keys** are in one table, `keys.ts`, which the tooltips, the keys sheet and Settings read too. Alt Shift
+  is the app's own modifier, since a browser tab keeps Ctrl 1 to 8, W, T and N. On a Mac Ctrl is Cmd and
+  Alt is Option. A terminal keeps every Ctrl key, a field every key that writes in it.
+- **Who has the keys** is part of every change. What a key opens has them, what closes gives them back, both
+  there and then (`lib/dialog-keys.ts`; Base UI waits for a drawn frame, and what one types meanwhile is lost).
+  An element that goes away or moves in the page loses them without a word: `panel-focus.ts` and
+  `lib/keys-home.ts` see to that. A dialog that the palette opens has no `autoFocus`. A terminal is there a
+  moment after its key: what one types until then waits for it (`type-ahead.ts`).
+- **What waits for the person** (`lib/waiting.ts`) is read from the runs and the terminals; a note gives it only
+  its words. So it is gone once it is done, and there with its kind switched off too. The bell lists it, and
+  `go-to-need.ts` leads to it.
+- **What ends late** (an install, a new terminal, a plan) takes a person who has gone elsewhere nowhere: it
+  asks `fromHere` (`from-here.ts`) and shows a notice with a key that goes there.
+- **Extensions** add panels, pieces of rows and headers, keys and tools: `registry.ts`, `Pieces.tsx`,
+  `ExtensionFrame.tsx`. [docs/extensions.md](../docs/extensions.md) has what they may do.
 
-| Keys | Action |
-|---|---|
-| Alt Shift 1..9 | switch to a layout |
-| Ctrl Alt 1..9, 0 | show a rail panel |
-| Alt Shift L / J / R | show or hide the left, bottom or right dock |
-| Alt Shift ← → ↑ ↓ | focus the next panel that way |
-| Ctrl Alt Shift ← → ↑ ↓ | move the active panel that way |
-| Alt Shift M | maximise or restore the active panel (centre panels) |
-| Alt Shift F | float the active panel, or dock it back |
-| Alt Shift O | open the active panel in its own window |
-| Alt Shift W | close the active panel |
-| Alt Shift PgDn / PgUp | next or previous tab |
-| Alt Shift N | start a run |
-| Ctrl K | the command palette (#309) |
+dockview's own keyboard docking, compass and layout history are paid features; the app does not use them.
 
-dockview's own keyboard docking, compass and layout history are paid features; the app does not use
-them. A dock holds one group of tabs (split it in the centre instead).
+## The look
+
+One ground, and sheets on it. To change a page and keep that:
+
+- **Every value is a token** (`web/src/theme/tokens.json`), because a theme may change it: never a colour, a
+  face or a shadow by hand. `npm run tokens` writes the CSS from it, and `scripts/themes.py` the built-in themes.
+- **Two faces.** Inter is for words and for numbers, which stand in columns of equal width. JetBrains Mono is
+  for code alone: a path, a branch, an id, a command (`mono-code`). Both come with the app, cut to what it
+  needs by `scripts/fonts.py`, so it looks the same on every system. D-DIN Condensed names the models.
+- **Space before lines.** Sheets stand apart on the ground, and a part starts with its title. A line is for the
+  rows of one list, and for a head that something scrolls under.
+- **What is on is a tile with a ring of one pixel**: `tile-on` on a sheet, `tile-raised` on the ground and in the
+  groove of a bank, `tab-shown` for the tabs of a page. Never a coloured edge. In a row of choices the tile
+  glides to the next one (`components/ui/glide.tsx`).
+- **Colour says a state**, with its word beside it. **Light says that something runs**: the halo of its lamp
+  (`lamp-live`), what passes along its stage (`bar-live`). Nothing else moves by itself. Glass is for what a machine
+  says: a terminal, a session, a command before it runs.
+- **The keyboard's ring is on every element by itself** (`index.css`). A list that would cut it off draws it inside
+  (`-outline-offset-2`); `outline-none` never stands alone.
+- **One primary key in a region**. The others are plain, or ghosts.
+- **Motion has three times**: `motion-fast` under the hand, `motion-base` for what opens (`opens`, from where it was
+  asked for), `motion-slow` for what crosses the page. Where less motion is asked for they are none, in an
+  extension's page too.
+
+An extension's page gets all of it from the kit (`internal/extensions/kit/forge-kit.css`), whose tokens are the same
+file's. `~kit/gallery.js` shows its parts, as `#/gallery` shows the app's.
 
 ## Development
 
@@ -140,8 +195,15 @@ page's type check, lint, tests and licence check, then `go vet` and `go test`.
 | The desktop window, opened by `forge dash open`, its title bar and buttons tried by its smoke run, a screenshot kept | `make -C dash && dash/window/smoke.sh OUT` (Linux: under a display) | after the end-to-end pass, on each system |
 | `forge dash` with the built binary: open, reuse, status, stop, where the token goes | `make -C dash && cd tests && python3 -m unittest test_dash` | Page and binary, Linux |
 | End to end: the binary, forge-ui's demo runs and a real Chrome. It opens a run, a confirm dialog and a terminal, then shows every panel in both themes: a panel that fails to draw, a page error, a critical or serious axe finding, a focus stop with no ring, or an animation that keeps going with less motion fails it | `make -C dash && cd dash/web && npm run e2e` | Linux in both themes; macOS and Windows in one |
+| WebKit, the engine of the app's own window on macOS and Linux (the passes above and below drive Chrome): every page, each built-in extension and a terminal. A panel with nothing in it, a tab or a key of the header that no pointer finds, or an extension's page that does not fill its panel fails it | `make -C dash && cd dash/web && npm run e2e:webkit` (Linux: under a display) | Linux, and macOS through Safari |
 | forge-ui, the data server | `cd ui && python3 -m unittest discover -s tests` | `test.yml` |
 | Dependencies | `cd dash && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...`, and `npm audit --omit=dev` in `dash/web` | Dependencies, Linux |
+
+The app's own window is WebKit on macOS and Linux, and some faults show only there. On Linux, `WebKitWebDriver`
+(package `webkitgtk-webdriver`, before Ubuntu 26.04 `webkit2gtk-driver`) opens the app's link in GTK's MiniBrowser,
+for scripts, pictures and keys; `xdotool` does the drags, in small steps. Three things that WebKit does otherwise:
+`mix-blend-mode` over a terminal's text covers it; under the interface size's zoom `scrollLeft` is a whole number, so
+what reads it and writes it back creeps; a drop counts only where the pointer moved once more after it came in.
 
 The end-to-end pass needs Google Chrome (or `FORGE_DASH_E2E_CHROME=/path/to/chrome`) and Python 3; it
 keeps its HOME, XDG folders and runs in one temporary folder, and keeps that folder, with a screenshot,
@@ -157,11 +219,18 @@ VoiceOver and one with NVDA, are in [ACCESSIBILITY.md](ACCESSIBILITY.md).
 | `internal/browser` | starting the desktop window, the Chrome window (a Chromium-family browser's `--app`), a tab, and outside links |
 | `internal/server` | the HTTP server, its checks, the page and the websocket hub |
 | `internal/forgefind`, `internal/dataserver` | finding forge and Python, supervising forge-ui's JSON server |
-| `internal/prefs` | the settings file |
+| `internal/live`, `internal/notify` | what changed in the runs, sent to every page; the notifications |
+| `internal/command`, `internal/plans`, `internal/chats` | every change, as a forge command the user saw first; New run's plans and its chats |
+| `internal/harness` | the harnesses on this machine: which, which version, their updates |
+| `internal/extensions` | finding extensions, checking them, what the user allowed them |
+| `internal/prefs`, `internal/layouts`, `internal/themes` | the settings file, the saved workspaces, the theme files |
+| `internal/userfile` | reading and replacing the small files kept for the user: links, edits by hand, files that cannot be read |
 | `internal/term` | the terminals: sessions on a PTY or ConPTY, their scrollback, streams and clean-up |
 | `web/src/theme` | `tokens.json` (the component library's tokens) and the CSS it gives (`npm run tokens`) |
 | `web/src/components/forge`, `components/ui` | Forge's own parts, and shadcn's restyled with the tokens |
-| `web/src/workbench` | the header, the rail, the docks and their keys |
+| `web/src/workbench` | the shell: the bar, the sidebar, the page header, the pages and their panels, the keys |
+| `web/src/panels` | what each panel shows, loaded the first time it opens |
+| `web/src/lib` | what the panels read and share: forge's answers and their shapes, the live feed, the settings |
 
 ### shadcn and ReUI
 

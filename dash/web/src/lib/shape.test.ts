@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { controlsAnswer, executionDetail, runDetail, runSummary, task, taskChecks, taskDetail } from '@/test/runs'
-import { Controls, ExecutionDetail, FindingsSummary, RunDetail, RunList, RunSummary, Task, TaskChecks, TaskDetail, repoName, repoOf, waitingOnYou, working } from './forge'
-import { arr, int, literal, nullable, num, obj, optional, problemsOf, rec, str, union } from './shape'
+import { Controls, ExecutionDetail, FindingsSummary, RunDetail, RunList, RunSummary, Task, TaskChecks, TaskDetail, repoName, repoOf, working } from './forge'
+import { arr, bool, int, literal, nullable, num, obj, optional, OTHER, problemsOf, rec, str, union, unknown, type Infer, type Shape } from './shape'
 
 describe('shapes', () => {
   const Point = obj('Point', { x: num, y: num, label: nullable(str), tags: optional(arr(str)) })
@@ -34,6 +34,39 @@ describe('shapes', () => {
     expect(problemsOf(union(str, int), true)).toEqual(['the answer: expected a string or an integer, got boolean'])
   })
 
+  it('mend an answer that does not fit: a stand-in for a field, no row for what is no row', () => {
+    const List = obj('List', { points: arr(Point), by: rec(Point), state: literal('up', 'down'), on: bool, n: int, any: unknown, one: union(str, Point) })
+    const good = { x: 1, y: 2, label: null, extra: true }
+    const mended = List.mend({ points: [good, null, { x: 'a', label: 3, tags: 5 }, 'x'], by: { a: good, b: 7 }, state: 'sideways', n: 1.5, one: 4, more: 1 }) as Infer<typeof List>
+    expect(mended).toEqual({
+      points: [good, { x: 0, y: 0, label: '3', tags: undefined }],
+      by: { a: good },
+      state: 'sideways', // a new word of forge's: the panel shows it
+      on: false,
+      n: 1.5, // a number all the same
+      any: null,
+      one: '4',
+      more: 1,
+    })
+    expect(mended.points[0]).toBe(good)
+    expect(List.mend([])).toBe(OTHER)
+    expect(List.empty()).toEqual({ points: [], by: {}, state: 'up', on: false, n: 0, any: null, one: '' })
+  })
+
+  it('mend nothing of an answer that fits: it stays the same object', () => {
+    const list = { points: [{ x: 1, y: 2, label: null }], by: { a: { x: 1, y: 2, label: 'b', tags: ['c'] } } }
+    expect(obj('List', { points: arr(Point), by: rec(Point) }).mend(list)).toBe(list)
+  })
+
+  it('make every answer of forge readable, whatever it is', () => {
+    for (const shape of [RunList, RunDetail, TaskDetail, TaskChecks, ExecutionDetail, Controls]) {
+      for (const value of [{}, null, [], 'x']) {
+        const mended = shape.mend(value)
+        expect(problemsOf(shape as Shape<unknown>, mended === OTHER ? shape.empty() : mended)).toEqual([])
+      }
+    }
+  })
+
   it('stop listing after fifty problems', () => {
     expect(problemsOf(arr(str), Array.from({ length: 80 }, () => 0))).toHaveLength(50)
   })
@@ -48,11 +81,10 @@ describe('shapes', () => {
 })
 
 describe('run helpers', () => {
-  it('say whether a run works, how many tasks wait on you, and its repository', () => {
+  it('say whether a run works, and its repository', () => {
     expect(working({ counts: { RUNNING: 1 }, verification_status: null })).toBe(true)
     expect(working({ counts: { MERGED: 3 }, verification_status: 'RUNNING' })).toBe(true)
     expect(working({ counts: { MERGED: 3 }, verification_status: 'PASS' })).toBe(false)
-    expect(waitingOnYou({ counts: { NEEDS_INPUT: 1, NEEDS_DECISION: 2, RUNNING: 1 } })).toBe(3)
     expect(repoOf({ repo_root: '/src/app', repo: '/src/app-wt' })).toBe('/src/app')
     expect(repoOf({ repo: '/src/app' })).toBe('/src/app')
     expect(repoName('/home/me/dev/payments-api/')).toBe('payments-api')

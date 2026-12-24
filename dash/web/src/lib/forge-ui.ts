@@ -6,6 +6,7 @@
 // a module object; either way the app takes it from there, so the app words and counts what forge-ui
 // does, from one copy of the code.
 import { useSyncExternalStore } from 'react'
+import { loadCode, notLoaded } from './again'
 
 declare global {
   interface Window {
@@ -83,6 +84,8 @@ export interface Loaded<T> {
 }
 
 const NOTHING: Loaded<never> = { module: null, failure: null }
+// Tried again and again, the code still did not come (lib/again.ts): an app updated since has it under another name.
+const GONE = 'the app was updated while this page was open, or it is not running'
 const MODULES = Object.keys(LOAD) as ForgeUIModule[]
 
 // each is one value per module.
@@ -99,12 +102,12 @@ const listeners = each(() => new Set<() => void>())
 function load(name: ForgeUIModule) {
   loading[name] ??= (async () => {
     try {
-      const module = await LOAD[name]()
+      const module = await loadCode(LOAD[name])
       if (!module) throw new Error(`${name} has no exports`)
       loaded[name] = { module, failure: null }
     } catch (error) {
       delete loading[name] // tried again the next time a panel asks
-      loaded[name] = { module: null, failure: error instanceof Error ? error.message : String(error) }
+      loaded[name] = { module: null, failure: notLoaded(error) ? GONE : error instanceof Error ? error.message : String(error) }
     }
     for (const listener of listeners[name]) listener()
   })()

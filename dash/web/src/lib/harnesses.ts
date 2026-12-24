@@ -4,6 +4,7 @@
 // forge) is a command the confirm dialog shows first (lib/commands.ts).
 import { useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from 'react'
 import { api } from './api'
+import { useLookAgain } from './fresh'
 import { useTopic } from './live'
 import { useOnScreen } from './onscreen'
 import { usePrefsStore } from './prefs'
@@ -222,6 +223,15 @@ export function scanHarnesses(): Promise<unknown> {
   return api.post('/app/harnesses/scan', {})
 }
 
+// useScanAgain looks at this machine again once the person comes to what shows the harnesses, or back to it from a
+// terminal, where they may have installed one; not when the last look is newer than young, in ms.
+export function useScanAgain(report: Report | undefined, young: number) {
+  useLookAgain(() => {
+    if (!report || report.scanning || Date.now() - report.at < young) return
+    scanHarnesses().catch(() => {}) // the page has a key that scans, and says why it could not
+  }, report !== undefined)
+}
+
 export function checkHarnesses(): Promise<unknown> {
   return api.post('/app/harnesses/check', {})
 }
@@ -297,24 +307,24 @@ export function useHarnessUsage(ref: RefObject<Element | null>, every = USAGE_EV
   const version = sessionsVersion(sessions?.sessions)
   useEffect(() => {
     if (!seen) return
-    let current = true
+    const over = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = () =>
-      api.get<{ uses: Use[]; detail?: string }>('/app/harnesses/usage').then(
+      api.get<{ uses: Use[]; detail?: string }>('/app/harnesses/usage', over.signal).then(
         (answer) => {
-          if (!current) return
+          if (over.signal.aborted) return
           setState({ uses: answer.uses ?? [], detail: answer.detail })
           timer = setTimeout(read, every)
         },
         (error: unknown) => {
-          if (!current) return
+          if (over.signal.aborted) return
           setState((old) => ({ uses: old.uses, detail: error instanceof Error ? error.message : String(error) }))
           timer = setTimeout(read, every)
         },
       )
     void read()
     return () => {
-      current = false
+      over.abort()
       clearTimeout(timer)
     }
   }, [seen, every, version])
@@ -378,13 +388,4 @@ export const SKILL_WORDS: Record<SkillWord, string> = {
 // skillNeedsLink: forge install would link forge into this harness.
 export function skillNeedsLink(skill: SkillState): boolean {
   return skill.state === 'not-linked' || skill.state === 'no-folder' || skill.state === 'stale' || skill.state === 'other-forge'
-}
-
-// shortPath writes a path under the home folder with ~, and long folders of nvm with …, as the board.
-export function shortPath(path: string | undefined, home?: string): string {
-  if (!path) return ''
-  let shown = path
-  if (home && (shown === home || shown.startsWith(home + '/'))) shown = '~' + shown.slice(home.length)
-  else shown = shown.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~')
-  return shown.replace(/\/\.nvm\/versions\/node\//, '/.nvm/…/')
 }

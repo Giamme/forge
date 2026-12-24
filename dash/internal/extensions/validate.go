@@ -114,14 +114,107 @@ func (n *node) prepare() error {
 }
 
 // decode reads JSON with numbers kept as json.Number, so 1 and 1.0 and 1e0 compare as numbers.
+// byteOrderMark is what some editors, and PowerShell, put in front of a UTF-8 text: no part of the JSON after it.
+var byteOrderMark = []byte("\xef\xbb\xbf")
+
 func decode(raw []byte) any {
-	d := json.NewDecoder(bytes.NewReader(raw))
+	d := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(raw, byteOrderMark)))
 	d.UseNumber()
 	var v any
 	if d.Decode(&v) != nil {
 		return nil
 	}
 	return v
+}
+
+// notJSON says why data is not JSON, with its line: the mistakes a hand makes most in words that say what to do.
+func notJSON(file string, data []byte) Problem {
+	data = bytes.TrimPrefix(data, byteOrderMark)
+	p := Problem{File: file, Problem: "it is not JSON"}
+	if len(bytes.TrimSpace(data)) == 0 {
+		p.Problem = "it is empty"
+		return p
+	}
+	if bytes.HasPrefix(data, []byte{0xff, 0xfe}) || bytes.HasPrefix(data, []byte{0xfe, 0xff}) {
+		p.Problem, p.Fix = "it is written in UTF-16", "save it as UTF-8"
+		return p
+	}
+	var probe any
+	err := json.Unmarshal(data, &probe)
+	var syntax *json.SyntaxError
+	if !errors.As(err, &syntax) {
+		if err != nil {
+			p.Problem = "it is not JSON: " + err.Error()
+		}
+		return p
+	}
+	at := min(int(syntax.Offset), len(data)) // the byte it stumbled over is the one before
+	p.Line = 1 + bytes.Count(data[:at], []byte("\n"))
+	p.Problem = "it is not JSON: " + syntax.Error()
+	if at == 0 {
+		return p
+	}
+	before := bytes.TrimRight(data[:at-1], " \t\r\n")
+	switch c := data[at-1]; {
+	case (c == '}' || c == ']') && bytes.HasSuffix(before, []byte(",")):
+		p.Problem = fmt.Sprintf("it is not JSON: a comma stands before the closing %c", c)
+		p.Line, p.Fix = 1+bytes.Count(before, []byte("\n")), "take that comma out"
+	case c == '/' || c == '#':
+		p.Problem, p.Fix = "it is not JSON: it has a comment, and JSON takes none", "take the comment out"
+	case c == '\'' || c == '`':
+		p.Problem, p.Fix = fmt.Sprintf("it is not JSON: %c stands where a text begins", c), `write every text and name between " and "`
+	case c == '"' && len(before) > 0 && bytes.ContainsAny(before[len(before)-1:], `"}]0123456789el`): // after a text, a list, a number, true, false or null
+		p.Problem = "it is not JSON: a comma is missing"
+		p.Line, p.Fix = 1+bytes.Count(before, []byte("\n")), "put a comma at the end of the line"
+	}
+	return p
+}
+
+// twice says which names stand more than once in one object of data: JSON takes the last of them without a word, so
+// what the app takes would not be what one reads.
+func twice(file string, data []byte) []Problem {
+	type level struct {
+		path  string
+		names map[string]bool // of an object; nil in a list
+		next  int             // the place in a list
+	}
+	var problems []Problem
+	var open []level
+	d := json.NewDecoder(bytes.NewReader(bytes.TrimPrefix(data, byteOrderMark)))
+	name, named := "", false // the name read, whose value comes next
+	for {
+		token, err := d.Token()
+		if err != nil {
+			return problems
+		}
+		if text, ok := token.(string); ok && !named && len(open) > 0 && open[len(open)-1].names != nil {
+			in := open[len(open)-1]
+			if in.names[text] {
+				problems = append(problems, Problem{File: file, Field: pointer(in.path, text), Problem: "it stands there more than once, and only the last would count", Fix: "join them into one"})
+			}
+			in.names[text], name, named = true, text, true
+			continue
+		}
+		path := ""
+		if len(open) > 0 {
+			in := &open[len(open)-1]
+			if path = pointer(in.path, name); in.names == nil {
+				path = pointer(in.path, in.next)
+			}
+			if token != json.Delim('}') && token != json.Delim(']') {
+				in.next++
+			}
+		}
+		named = false
+		switch token {
+		case json.Delim('{'):
+			open = append(open, level{path: path, names: map[string]bool{}})
+		case json.Delim('['):
+			open = append(open, level{path: path})
+		case json.Delim('}'), json.Delim(']'):
+			open = open[:len(open)-1]
+		}
+	}
 }
 
 // pointer extends a JSON pointer (RFC 6901) by one step.
@@ -376,6 +469,8 @@ func patternFix(pattern string) string {
 		return "write a host name only, in lower case, such as api.example.com: no scheme, port or path"
 	case `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`:
 		return "write the program's bare name, such as gh: no path"
+	case `^/[^\s?#]*$`:
+		return "write the path alone, such as /api/version: it starts with '/', and has no host, '?' or '#'"
 	}
 	return ""
 }
@@ -438,19 +533,9 @@ func NewValidator(schema []byte, file, printing string) (*Validator, error) {
 func (v *Validator) Validate(data []byte) (any, []Problem) {
 	value := decode(data)
 	if value == nil {
-		var probe any
-		err := json.Unmarshal(data, &probe)
-		p := Problem{File: v.file, Problem: "it is not JSON"}
-		var syntax *json.SyntaxError
-		if errors.As(err, &syntax) {
-			p.Line = 1 + bytes.Count(data[:min(int(syntax.Offset), len(data))], []byte("\n"))
-			p.Problem = "it is not JSON: " + syntax.Error()
-		} else if err != nil {
-			p.Problem = "it is not JSON: " + err.Error()
-		}
-		return nil, []Problem{p}
+		return nil, []Problem{notJSON(v.file, data)}
 	}
-	var problems []Problem
+	problems := twice(v.file, data)
 	v.root.validate(value, "", &problems)
 	for i := range problems {
 		problems[i].File = v.file

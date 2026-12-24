@@ -540,7 +540,11 @@ class ClockTests(DispatchBase):
             start_new_session=True)
         self.addCleanup(lambda: proc.poll() is None and os.killpg(proc.pid, signal.SIGKILL))
         self.assertTrue(wait_until(lambda: (self.run_dir / 'dwarf.clock').exists()))
-        shutil.rmtree(self.run_dir)
+        # Gone in one step: the dispatch still writes its first files, and one that comes while the folder is
+        # emptied would keep it there.
+        gone = self.run_dir.with_name('removed')
+        self.run_dir.rename(gone)
+        shutil.rmtree(gone)
         try:
             proc.wait(timeout=30)
         except subprocess.TimeoutExpired:
@@ -1085,7 +1089,7 @@ class FastTierTests(DispatchBase):
             '-o', str(self.run_dir / 'dwarf.last'), '-c', 'model_reasoning_effort=medium', '--approve-for-me', '-',
         ]
         claude = [
-            'claude', '-p', '--model', 'claude-opus-5-5', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
+            'claude', '-p', '--model', 'claude-opus-5-6', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
             '--verbose', '--effort', 'medium', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
         ]
         cases = (
@@ -1241,7 +1245,7 @@ class SideRoleTests(DispatchBase):
             *read_only_tail(self.run_dir, 'side'), '-',
         ]
         claude = [
-            'claude', '-p', '--model', 'claude-opus-5-5', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
+            'claude', '-p', '--model', 'claude-opus-5-6', '--add-dir', str(self.run_dir), '--output-format', 'stream-json',
             '--verbose', '--effort', 'low', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash',
             '--disallowed-tools', 'Edit,Write,NotebookEdit',
         ]

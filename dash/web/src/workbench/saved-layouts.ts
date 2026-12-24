@@ -5,7 +5,7 @@
 import type { SerializedDockview } from 'dockview-react'
 import { api } from '@/lib/api'
 import { arr, bool, int, obj, problemsOf, str, unknown, type Infer } from '@/lib/shape'
-import { withoutLaunches } from './layout-launches'
+import { forElsewhere } from './layout-elsewhere'
 import { registry, rendererOf } from './registry'
 
 // PANELS_VERSION is the version of the panel names (panels.ts): raise it, and add the renames to
@@ -178,6 +178,7 @@ export function migrate(
       state.id = placeholder
       state.contentComponent = 'gone'
       state.title = typeof state.title === 'string' && state.title ? state.title : name
+      own(state, 'gone')
       state.params = { was: name }
       panels[placeholder] = state
       continue
@@ -188,7 +189,7 @@ export function migrate(
     }
     state.id = name
     if (state.contentComponent) state.contentComponent = registry.component(name)
-    if (rendererOf(registry.component(name)) === 'always') state.renderer = 'always'
+    own(state, registry.component(name))
     // A panel takes its kind's title as it is now; an instance keeps its own (a terminal's name).
     const def = registry.get(name)
     if (def && !(def.instances && typeof state.title === 'string')) state.title = def.title
@@ -221,7 +222,17 @@ export function migrate(
   visit(arrangement.floatingGroups)
   visit(arrangement.popoutGroups)
   visit(arrangement.edgeGroups)
+  // dockview folds a dock to a strip when its last panel leaves it, for a window of its own too, and the panel comes home
+  // to the strip. The app shows docks and hides them, and folds none.
+  for (const dock of Object.values(arrangement.edgeGroups ?? {})) if (dock) delete dock.collapsed
   return { arrangement, skipped }
+}
+
+// own gives a panel what is the app's to say, not the arrangement's: how its body is kept, and what draws its tab. With
+// a name dockview cannot read there, the panel stays empty, or the window hangs.
+function own(state: SerializedDockview['panels'][string], component: string) {
+  state.renderer = rendererOf(component)
+  delete state.tabComponent
 }
 
 // goneId is the id of the gone panel that holds the place of a panel named name.
@@ -241,7 +252,7 @@ export interface LayoutFile {
 
 // exportText is a layout as a file: its name, the version of the panel names, the arrangement.
 export function exportText(name: string, arrangement: SerializedDockview): string {
-  return JSON.stringify({ forge_dash_layout: FILE_FORMAT, name, panels: PANELS_VERSION, arrangement: withoutLaunches(structuredClone(arrangement)) }, null, 2) + '\n'
+  return JSON.stringify({ forge_dash_layout: FILE_FORMAT, name, panels: PANELS_VERSION, arrangement: forElsewhere(structuredClone(arrangement)) }, null, 2) + '\n'
 }
 
 // fileName is the name a layout is exported under.
@@ -266,7 +277,7 @@ export function readLayoutFile(text: string): LayoutFile | string {
   const panels = typeof value.panels === 'number' && Number.isInteger(value.panels) && value.panels >= 1 ? value.panels : 1
   const migrated = migrate(value.arrangement, panels)
   if (!migrated) return 'This file holds no arrangement of panels.'
-  withoutLaunches(migrated.arrangement)
+  forElsewhere(migrated.arrangement)
   const name = cleanName(typeof value.name === 'string' ? value.name : '') || 'Imported layout'
   return { name, ...migrated }
 }

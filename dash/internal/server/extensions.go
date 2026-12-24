@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -8,6 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/coder/websocket"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
 )
@@ -27,8 +31,11 @@ import (
 //	                                    puts it in; one asking for more is off until its card is accepted
 //	GET  /app/extensions/index[?refresh=1] the index of known extensions (Giamme/forge-skills), each marked
 //	                                    when installed; kept an hour, and kept to answer when it cannot be read
-//	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins; it
-//	                                    is off until the user accepts its card, as any other
+//	POST /app/extensions/install        {id}: installs the index's extension id at the commit it pins, or
+//	                                    {from, path, replace}: what the user named, a repository (path: the
+//	                                    extension's folder in it) or a folder of this computer. It is off until
+//	                                    the user accepts its card, as any other. 422 with {found} names the
+//	                                    extensions a repository has when it is not where it was looked for
 //	POST /app/extensions/settings       {key, project, values}: the user's settings for an allowed
 //	                                    extension, each fitting its setting in the manifest
 //	POST /app/extensions/secret         {key, project, name, value}: keeps a secret the user typed in the
@@ -42,6 +49,10 @@ import (
 //	                                    made (the page knows whose frame): {page: true} when the page
 //	                                    carries it out, {result} when the broker did, or {error: {kind,
 //	                                    message}} with 200, as the bridge's own error
+//	GET  /app/extensions/call           the same on a websocket of its own, for a call that can take long (a
+//	                                    program, a host): a browser keeps six connections to a server for all
+//	                                    its windows together, and calls would leave none for the app's own
+//	                                    requests until they are answered
 //	POST /app/extensions/report         {key, method, kind, problem}: a call the page refused (busy,
 //	                                    too_large), kept with the broker's refusals
 //
@@ -53,23 +64,31 @@ func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	list := s.opts.Extensions.List(project)
-	writeJSON(w, http.StatusOK, map[string]any{"dir": list.Dir, "project": list.Project, "extensions": list.Extensions, "read_only": s.readOnly()})
+	writeJSON(w, http.StatusOK, map[string]any{"dir": list.Dir, "project": list.Project, "extensions": list.Extensions, "names": list.Names, "read_only": s.readOnly()})
 }
 
 // extensionProject checks a project's root as the page sends it: absolute, clean, and a folder.
 func extensionProject(w http.ResponseWriter, project string) (string, bool) {
-	if project == "" {
-		return "", true
-	}
-	if !filepath.IsAbs(project) || filepath.Clean(project) != project {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": "the project is its root folder's absolute path"})
-		return "", false
-	}
-	if info, err := os.Stat(project); err != nil || !info.IsDir() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": project + " is not a folder"})
+	if problem := projectProblem(project); problem != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": problem})
 		return "", false
 	}
 	return project, true
+}
+
+// projectProblem is what is wrong with a project's root as a call gives it, "" when nothing is, or no
+// project is named.
+func projectProblem(project string) string {
+	if project == "" {
+		return ""
+	}
+	if !filepath.IsAbs(project) || filepath.Clean(project) != project {
+		return "the project is its root folder's absolute path"
+	}
+	if info, err := os.Stat(project); err != nil || !info.IsDir() {
+		return project + " is not a folder"
+	}
+	return ""
 }
 
 func (s *Server) changeExtension(verb string) http.HandlerFunc {
@@ -105,7 +124,7 @@ func (s *Server) changeExtension(verb string) http.HandlerFunc {
 			switch {
 			case errors.Is(err, extensions.ErrNotFound):
 				status = http.StatusNotFound
-			case errors.Is(err, extensions.ErrProblems), errors.Is(err, extensions.ErrStale), errors.Is(err, extensions.ErrNoConsent):
+			case errors.Is(err, extensions.ErrProblems), errors.Is(err, extensions.ErrStale), errors.Is(err, extensions.ErrNoConsent), errors.Is(err, extensions.ErrReplaced):
 				status = http.StatusConflict
 			}
 			writeJSON(w, status, map[string]any{"error": "the extension was not changed", "detail": err.Error(), "extension": e})
@@ -249,29 +268,69 @@ func (s *Server) refuseReadOnly(w http.ResponseWriter) bool {
 const maxCall = 1<<20 + 64<<10
 
 func (s *Server) callExtension(w http.ResponseWriter, r *http.Request) {
-	var call extensions.Call
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
+	sent, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCall))
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindTooLarge, Message: "a message is 1 MB at most"}})
+		writeJSON(w, http.StatusOK, callTooLarge)
 		return
 	}
-	if json.Unmarshal(body, &call) != nil || call.Key == "" || call.Method == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, method, params}"})
+	status, answer := s.brokerAnswer(r.Context(), sent)
+	writeJSON(w, status, answer)
+}
+
+var callTooLarge = map[string]any{"error": extensions.CallError{Kind: extensions.KindTooLarge, Message: "a message is 1 MB at most"}}
+
+// callExtensionLong is callExtension for a call that can take long, on a websocket of its own. The page
+// sends the call, hears {status, body}, what the request would have answered, and closes it to end the
+// call before.
+func (s *Server) callExtensionLong(w http.ResponseWriter, r *http.Request) {
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+	if err != nil {
+		return // Accept has answered the request
+	}
+	defer func() { _ = conn.CloseNow() }()
+	conn.SetReadLimit(maxCall + 1)
+	// Not the request's context: a hijacked connection outlives it. The call ends with its websocket.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	first, late := context.WithTimeout(ctx, 30*time.Second)
+	kind, sent, err := conn.Read(first)
+	late()
+	if err != nil || kind != websocket.MessageText {
 		return
 	}
-	project, ok := extensionProject(w, call.Project)
-	if !ok {
-		return
+	// The page says nothing more: from here on, its end of the line closing ends the call.
+	ctx = conn.CloseRead(ctx)
+	status, answer := http.StatusOK, any(callTooLarge)
+	if len(sent) <= maxCall {
+		status, answer = s.brokerAnswer(ctx, sent)
 	}
-	call.Project = project
-	call.Ctx = r.Context()
+	data, err := json.Marshal(map[string]any{"status": status, "body": answer})
+	if err == nil && s.send(ctx, conn, websocket.MessageText, data) {
+		_ = conn.Close(websocket.StatusNormalClosure, "")
+	}
+}
+
+// brokerAnswer is what the page hears of a call it sent: the broker's answer, or why there is none.
+func (s *Server) brokerAnswer(ctx context.Context, sent []byte) (status int, answer any) {
+	var call extensions.Call
+	if json.Unmarshal(sent, &call) != nil || call.Key == "" || call.Method == "" {
+		return http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {key, project, method, params}"}
+	}
+	// A project whose folder went is news for the page, as any other refusal: a mark on the runs of a
+	// project that was moved, say.
+	if info, err := os.Stat(call.Project); call.Project != "" && filepath.IsAbs(call.Project) && (err != nil || !info.IsDir()) {
+		return http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project}}
+	}
+	if problem := projectProblem(call.Project); problem != "" {
+		return http.StatusBadRequest, map[string]string{"error": "bad project", "detail": problem}
+	}
+	call.Ctx = ctx
 	call.ReadOnly = s.readOnly()
-	answer, cerr := s.opts.Extensions.Call(call)
+	result, cerr := s.opts.Extensions.Call(call)
 	if cerr != nil {
-		writeJSON(w, http.StatusOK, map[string]any{"error": cerr})
-		return
+		return http.StatusOK, map[string]any{"error": cerr}
 	}
-	writeJSON(w, http.StatusOK, answer)
+	return http.StatusOK, result
 }
 
 func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {
@@ -287,9 +346,9 @@ func (s *Server) reportExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch sent.Kind {
-	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission, extensions.KindScript:
+	case extensions.KindBusy, extensions.KindTooLarge, extensions.KindInvalid, extensions.KindPermission, extensions.KindScript, extensions.KindStopped:
 	default:
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid, permission or script"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "kind is busy, too_large, invalid, permission, script or stopped"})
 		return
 	}
 	if !s.opts.Extensions.Report(sent.Key, sent.Method, sent.Kind, sent.Problem) {
@@ -335,6 +394,10 @@ func (s *Server) extensionSecret(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"key": e.Key, "secrets_set": e.SecretsSet})
 }
 
+// ActsTopic carries the end of each action of an extension that changed something (command.ActEnd): the
+// app's pages hand it to that extension's frames.
+const ActsTopic = "extension-acts"
+
 // ProbeTopic carries probes: {last, key, seconds}. Each open page loads every panel of the extension
 // with key in hidden frames for that long, so their script errors and refusals reach its Problems list
 // (forge dash ext check --live).
@@ -368,23 +431,24 @@ func (s *Server) probeExtension(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]int{"pages": pages, "seconds": ProbeSeconds})
 }
 
-// newExtension starts an extension in the app (New extension): {name}. It writes the starter and the
-// forge-extension skill into a new folder among the drafts, loads it, and answers the extension, which
-// still needs its card.
+// newExtension starts an extension in the app (New extension): {name, template}, template one of
+// extensions.Templates, a panel when left out. It writes the starter and the forge-extension skill into a
+// new folder among the drafts, loads it, and answers the extension, which still needs its card.
 func (s *Server) newExtension(w http.ResponseWriter, r *http.Request) {
 	if s.readOnly() {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "read-only", "detail": "the app is read-only: it starts no extension"})
 		return
 	}
 	var sent struct {
-		Name string `json:"name"`
+		Name     string `json:"name"`
+		Template string `json:"template"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
 	if err != nil || json.Unmarshal(body, &sent) != nil || strings.TrimSpace(sent.Name) == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {name}"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {name, template}"})
 		return
 	}
-	e, err := s.opts.Extensions.NewDraft(sent.Name)
+	e, err := s.opts.Extensions.NewDraft(sent.Name, sent.Template)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "not started", "detail": err.Error()})
 		return
@@ -416,7 +480,7 @@ func (s *Server) updateExtension(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, extensions.ErrHasProblems):
 			status = http.StatusUnprocessableEntity
 		}
-		writeJSON(w, status, map[string]any{"error": "the extension was not updated", "detail": err.Error(), "problems": problems})
+		writeJSON(w, status, map[string]any{"error": "the extension was not updated", "detail": extensions.Why(err, problems), "problems": problems})
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -436,16 +500,27 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sent struct {
-		ID string `json:"id"`
+		ID      string `json:"id"`
+		From    string `json:"from"`
+		Path    string `json:"path"`
+		Replace bool   `json:"replace"`
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))
-	if err != nil || json.Unmarshal(body, &sent) != nil || sent.ID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id}"})
+	if err != nil || json.Unmarshal(body, &sent) != nil || (sent.ID == "") == (sent.From == "") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {id}, or {from, path, replace}"})
 		return
 	}
-	e, problems, err := s.opts.Extensions.InstallFromIndex(r.Context(), sent.ID)
+	var e extensions.Extension
+	var problems []extensions.Problem
+	if sent.ID != "" {
+		e, problems, err = s.opts.Extensions.InstallFromIndex(r.Context(), sent.ID)
+	} else {
+		e, problems, err = s.opts.Extensions.InstallFrom(r.Context(), sent.From, sent.Path, sent.Replace)
+	}
 	if err != nil {
+		answer := map[string]any{"error": "the extension was not installed", "detail": extensions.Why(err, problems), "problems": problems}
 		status := http.StatusBadGateway
+		var elsewhere *extensions.ElsewhereError
 		switch {
 		case errors.Is(err, extensions.ErrNotInIndex):
 			status = http.StatusNotFound
@@ -453,8 +528,12 @@ func (s *Server) installExtension(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusConflict
 		case errors.Is(err, extensions.ErrHasProblems):
 			status = http.StatusUnprocessableEntity
+		case errors.As(err, &elsewhere):
+			status, answer["found"] = http.StatusUnprocessableEntity, elsewhere.Found
+		case errors.Is(err, extensions.ErrNoPlace):
+			status = http.StatusBadRequest
 		}
-		writeJSON(w, status, map[string]any{"error": "the extension was not installed", "detail": err.Error(), "problems": problems})
+		writeJSON(w, status, answer)
 		return
 	}
 	writeJSON(w, http.StatusOK, e)

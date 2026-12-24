@@ -11,7 +11,6 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -22,6 +21,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -84,9 +84,13 @@ type Options struct {
 	// Plans serves /app/plans (plans.go): New run's plans. The app publishes their changes on the "plans"
 	// topic.
 	Plans *plans.Manager
-	// Chats serves /app/chats (chats.go): the planning chat of Start a run; changes go out on the
-	// "chats" topic.
+	// Chats serves /app/chats (chats.go): the planning chat of Start a run, and the extensions' chats;
+	// changes go out on the "chats" topic.
 	Chats *chats.Manager
+	// Program is this program's path and ProgramEnv the environment it needs to find the app again: the
+	// tools server an extension's chat hands its harness is Program's `mcp`.
+	Program    string
+	ProgramEnv map[string]string
 	// Layouts serves /app/layouts (layouts.go): the user's own layouts of the workbench; changes go out
 	// on the "layouts" topic.
 	Layouts *layouts.Store
@@ -109,6 +113,9 @@ type Options struct {
 	// Extensions serves /app/extensions (extensions.go): the extensions found, their state and consent.
 	// The list goes out on the "extensions" topic.
 	Extensions *extensions.Manager
+	// Names is the word of ListenNames, which the list of extensions carries too: "" when their pages have no names of
+	// their own (names.go).
+	Names string
 }
 
 // readOnly says whether the app changes nothing now: the launch flag, or the setting.
@@ -118,11 +125,12 @@ func (s *Server) readOnly() bool {
 
 // Server routes and guards every request.
 type Server struct {
-	opts   Options
-	mux    *http.ServeMux
-	static http.Handler
-	probes atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
-	tools  toolAsks     // tools' changes waiting for the user (tools.go)
+	opts     Options
+	mux      *http.ServeMux
+	static   http.Handler
+	probes   atomic.Int64 // probes of extensions' panels sent (ProbeTopic)
+	tools    toolAsks     // tools' changes waiting for the user (tools.go)
+	prefsOut sync.Mutex   // held while the settings are read and sent, so the last event is how they are
 }
 
 // New builds the server's handler tree.
@@ -131,6 +139,12 @@ func New(opts Options) *Server {
 		opts.Logger = log.Default()
 	}
 	s := &Server{opts: opts, mux: http.NewServeMux()}
+	s.tools.tell = func(asks []ToolAsk) {
+		if opts.Hub != nil {
+			opts.Hub.Publish(ToolAskTopic, map[string]any{"asks": asks})
+		}
+	}
+	s.tools.tell([]ToolAsk{}) // a page that was here before the app started anew hears that no AI waits any more
 	if opts.Dev != nil {
 		s.static = devProxy(opts.Dev, opts.Logger)
 	} else {
@@ -145,6 +159,7 @@ func New(opts Options) *Server {
 	}
 	if opts.Downloads != nil {
 		s.mux.HandleFunc("POST /app/save-file", s.saveFile)
+		s.mux.HandleFunc("POST /app/save-bytes", s.saveBytes)
 	}
 	if opts.Clipboard != nil {
 		s.mux.HandleFunc("POST /app/clipboard", s.copyText)
@@ -168,9 +183,20 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/extensions/probe", s.probeExtension)
 		s.mux.HandleFunc("POST /app/extensions/new", s.newExtension)
 		s.mux.HandleFunc("POST /app/extensions/call", s.callExtension)
+		s.mux.HandleFunc("GET /app/extensions/call", s.callExtensionLong)
 		s.mux.HandleFunc("GET /app/extensions/tools", s.listTools)
 		s.mux.HandleFunc("POST /app/extensions/tool", s.callTool)
 		s.mux.HandleFunc("POST /app/extensions/tool/answer", s.answerTool)
+		s.mux.HandleFunc("POST /app/extensions/tool/result", s.resultTool)
+		s.mux.HandleFunc("GET /app/extensions/activity", s.toolActivity)
+		s.mux.HandleFunc("POST /app/extensions/file", s.putExtensionFile)
+		s.mux.HandleFunc("GET /app/extensions/models", s.listModels)
+		s.mux.HandleFunc("POST /app/extensions/models", s.changeModel)
+		s.mux.HandleFunc("GET /app/extensions/own-files", s.listOwnFiles)
+		s.mux.HandleFunc("POST /app/extensions/own-files", s.removeOwnFiles)
+		s.mux.HandleFunc("GET /app/extensions/local", s.listLocal)
+		s.mux.HandleFunc("POST /app/extensions/local", s.changeLocal)
+		s.mux.HandleFunc("GET /app/extensions/local/call", s.callLocal)
 		s.mux.HandleFunc("POST /app/extensions/report", s.reportExtension)
 		if opts.Hub != nil {
 			// The probes' snapshot from the start: a page takes the first event it gets as where it
@@ -194,6 +220,7 @@ func New(opts Options) *Server {
 		s.mux.HandleFunc("POST /app/terminals", s.openTerminal)
 		s.mux.HandleFunc("DELETE /app/terminals/{id}", s.closeTerminal)
 		s.mux.HandleFunc("POST /app/terminals/{id}/type", s.typeTerminal)
+		s.mux.HandleFunc("POST /app/terminals/{id}/name", s.nameTerminal)
 		s.mux.HandleFunc("GET /app/terminals/{id}/stream", s.streamTerminal)
 	}
 	if opts.Commands != nil {
@@ -245,9 +272,11 @@ func New(opts Options) *Server {
 	if opts.Chats != nil {
 		s.mux.HandleFunc("GET /app/chats", s.listChats)
 		s.mux.HandleFunc("GET /app/chats/{key}", s.showChat)
+		s.mux.HandleFunc("GET /app/chats/{key}/picture", s.chatPicture)
 		s.mux.HandleFunc("POST /app/chats", s.chatAction("new"))
 		s.mux.HandleFunc("POST /app/chats/{key}/say", s.chatAction("say"))
 		s.mux.HandleFunc("POST /app/chats/{key}/goal", s.chatAction("goal"))
+		s.mux.HandleFunc("POST /app/chats/{key}/retry", s.chatAction("retry"))
 		s.mux.HandleFunc("POST /app/chats/{key}/stop", s.chatAction("stop"))
 		s.mux.HandleFunc("DELETE /app/chats/{key}", s.chatAction("rm"))
 	}
@@ -282,20 +311,37 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.headers(recorder, r)
 	switch {
 	case s.isExtensionRoute(r):
-		// An extension's frame: the key in the address, not the token (ext.go).
-		if hostAllowed(r.Host) {
-			s.serveExtension(recorder, r)
+		// An extension's frame: the key in the address, not the token (ext.go), and maybe a name of its own (names.go).
+		if host, ok := s.frameHost(r.Host); ok {
+			s.serveExtension(recorder, r, host)
 		} else {
 			refuse(recorder, r, http.StatusForbidden, "This address is not the dashboard app's.")
 		}
 	case s.checks(recorder, r):
 		s.mux.ServeHTTP(recorder, r)
+		takeRest(w, r)
 	}
 	if s.opts.LogRequests {
 		// The path only: the query can hold the token, and the cookie is never logged.
 		s.opts.Logger.Printf("%s %s %d %s", r.Method, r.URL.Path, recorder.status, time.Since(start).Round(time.Millisecond))
 	}
 }
+
+// takeRest reads what a handler left of a request that was too large for it, before the answer goes out. A sender that is
+// cut off while it still writes hears of a broken connection, on Windows above all, and not what was wrong.
+func takeRest(w http.ResponseWriter, r *http.Request) {
+	if r.Body == nil || r.Body == http.NoBody || isWebsocket(r) {
+		return
+	}
+	// The next request on the connection gets a time of its own from the server.
+	_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(restWait))
+	_, _ = io.CopyN(io.Discard, r.Body, restMost)
+}
+
+const (
+	restMost = 64 << 20
+	restWait = 5 * time.Second
+)
 
 // checks runs every guard in order and answers the request itself when one refuses it:
 //
@@ -305,7 +351,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 //  3. The token: the cookie, or the X-Forge-Dash-Token header.
 //  4. Origin, when sent, must be this server's own; Sec-Fetch-Site, when sent, must be same-origin
 //     (or none), except for a plain navigation to a page.
-//  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send.
+//  5. Anything but GET and HEAD must be application/json, which no form and no simple request can send;
+//     the routes that take a file's bytes take application/octet-stream, which none can send either.
 func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	if !hostAllowed(r.Host) {
 		refuse(w, r, http.StatusForbidden, "This address is not the dashboard app's.")
@@ -326,8 +373,12 @@ func (s *Server) checks(w http.ResponseWriter, r *http.Request) bool {
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		kind, _, _ := strings.Cut(r.Header.Get("Content-Type"), ";")
-		if !strings.EqualFold(strings.TrimSpace(kind), "application/json") {
-			refuse(w, r, http.StatusUnsupportedMediaType, "The content type must be application/json.")
+		want := "application/json"
+		if r.URL.Path == "/app/extensions/file" || r.URL.Path == "/app/save-bytes" {
+			want = "application/octet-stream"
+		}
+		if !strings.EqualFold(strings.TrimSpace(kind), want) {
+			refuse(w, r, http.StatusUnsupportedMediaType, "The content type must be "+want+".")
 			return false
 		}
 	}
@@ -431,8 +482,13 @@ func (s *Server) csp(r *http.Request) string {
 	if s.opts.Dev != nil {
 		scripts = "'self' 'unsafe-inline'"
 	}
+	connect, frames := "'self' ws://"+host, "'self'"
+	if s.opts.Names != "" {
+		connect += " http://" + namesHost + ".localhost" + portOf(host)
+		frames += " http://*.localhost" + portOf(host)
+	}
 	return "default-src 'self'; script-src " + scripts + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
-		"font-src 'self'; connect-src 'self' ws://" + host + "; frame-ancestors 'none'; base-uri 'none'; " +
+		"font-src 'self'; connect-src " + connect + "; frame-src " + frames + "; frame-ancestors 'none'; base-uri 'none'; " +
 		"object-src 'none'; form-action 'self'"
 }
 
@@ -454,15 +510,17 @@ func (s *Server) setPref(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		status := http.StatusBadRequest
 		if !errors.Is(err, prefs.ErrKey) && !errors.Is(err, prefs.ErrTooLarge) && !errors.Is(err, prefs.ErrNotJSON) {
-			status = http.StatusInternalServerError
+			status = http.StatusInternalServerError // the file cannot be read or written: the page shows why
 		}
-		writeJSON(w, status, map[string]string{"error": "the setting was not saved", "detail": err.Error()})
+		writeJSON(w, status, map[string]string{"error": "the setting was not saved", "detail": sentence(err)})
 		return
 	}
+	s.prefsOut.Lock()
 	all := s.opts.Prefs.All()
 	if s.opts.Hub != nil {
 		s.opts.Hub.Publish("prefs", all)
 	}
+	s.prefsOut.Unlock()
 	if s.opts.OnPref != nil {
 		s.opts.OnPref(key)
 	}
@@ -558,7 +616,7 @@ var dataTransport = &http.Transport{Proxy: nil, MaxIdleConns: 16, IdleConnTimeou
 
 // Listen binds the preferred port on 127.0.0.1, or a free one when it is taken.
 func Listen(preferred int) (net.Listener, error) {
-	if preferred > 0 && !portTaken(preferred) {
+	if preferred > 0 && !portTaken(Host, preferred) {
 		listener, err := net.Listen("tcp", net.JoinHostPort(Host, strconv.Itoa(preferred)))
 		if err == nil {
 			return listener, nil
@@ -572,8 +630,8 @@ func Listen(preferred int) (net.Listener, error) {
 
 // portTaken: a bind can succeed on macOS while another process listens on 0.0.0.0 or [::] at the same
 // port, and requests then reach whichever wins. A probe connection finds those listeners.
-func portTaken(port int) bool {
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(Host, strconv.Itoa(port)), time.Second)
+func portTaken(host string, port int) bool {
+	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), time.Second)
 	if err != nil {
 		var netErr net.Error
 		return errors.As(err, &netErr) && netErr.Timeout()
@@ -602,16 +660,11 @@ func refuse(w http.ResponseWriter, r *http.Request, status int, message string) 
 		!strings.HasPrefix(r.URL.Path, "/api/")) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		fmt.Fprintf(w, refusedPage, htmlEscape(message))
+		_, _ = io.WriteString(w, plainPage("Forge", htmlEscape(message)))
 		return
 	}
 	writeJSON(w, status, map[string]string{"error": strings.ToLower(http.StatusText(status)), "detail": message})
 }
-
-const refusedPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>forge dashboard</title>
-<style>body{margin:0;background:#0d110f;color:#bac3bd;font:15px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
-main{max-width:30rem;padding:2rem}h1{color:#f1f3ef;font-size:18px;margin:0 0 .5rem}code{font-family:ui-monospace,monospace;color:#ece8d9}</style>
-</head><body><main><h1>forge dashboard</h1><p>%s</p></main></body></html>`
 
 func htmlEscape(text string) string {
 	replacer := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")

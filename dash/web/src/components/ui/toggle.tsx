@@ -5,12 +5,16 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const toggleVariants = cva(
-  'inline-flex shrink-0 cursor-pointer items-center justify-center gap-[7px] whitespace-nowrap rounded-small border-0 bg-transparent text-ink-2 select-none hover:text-ink-strong data-pressed:bg-key data-pressed:text-ink-strong data-pressed:shadow-[inset_0_0_0_1px_var(--fd-rule-2)] disabled:cursor-not-allowed disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0',
+  'relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-[7px] whitespace-nowrap rounded-small border-0 bg-transparent text-ink-2 transition-[color,background-color,box-shadow] select-none hover:text-ink-strong data-pressed:text-ink-strong disabled:cursor-default disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: '',
-        outline: 'border border-rule-2 bg-module-2',
+        default: 'data-pressed:tile-on',
+        outline: 'border border-rule-2 data-pressed:tile-on',
+        // One of a bank: the bank's own tile stands under the one that is on (glide.tsx).
+        bank: '',
+        // Its icon says that it is on.
+        plain: 'text-muted-foreground hover:bg-key-hover data-pressed:text-ink-2 data-pressed:hover:text-ink-strong',
       },
       size: {
         default: 'h-[26px] px-[9px] label-key',

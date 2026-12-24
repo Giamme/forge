@@ -3,9 +3,10 @@ import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { Kbd } from '@/components/ui/kbd'
 import { Lamp } from './lamp'
+import { Brand, Mark } from './mark'
 import { ModelPlate, Plate } from './plate'
-import { Glass, Readout, ReadoutValue } from './readout'
-import { Severity } from './severity'
+import { Clock, Stat, Stats } from './readout'
+import { Severity, SeverityCounts } from './severity'
 import { LAMP_STATES, LAMP_WORDS, stripLabel } from './states'
 import { Strip } from './strip'
 
@@ -46,9 +47,23 @@ describe('Lamp', () => {
       </>,
     )
     const lamps = container.querySelectorAll('[data-slot=lamp]')
-    expect(lamps[0]).toHaveClass('animate-pulse-lamp')
-    expect(lamps[1]).not.toHaveClass('animate-pulse-lamp')
-    expect(lamps[2]).not.toHaveClass('animate-pulse-lamp')
+    expect(lamps[0]).toHaveClass('lamp-live')
+    expect(lamps[1]).not.toHaveClass('lamp-live')
+    expect(lamps[2]).not.toHaveClass('lamp-live')
+  })
+
+  it('opens a ring once when the thing it stands for ends or asks while one looks on', () => {
+    const ring = () => document.querySelector('[data-slot=lamp-news]')
+    const { rerender } = render(<Lamp of="cart" state="off" />)
+    rerender(<Lamp of="cart" state="amber" />)
+    expect(ring()).toBeNull() // what begins has its halo
+    rerender(<Lamp of="cart" state="green" />)
+    expect(ring()).toBeInTheDocument()
+    // The place on the page comes to show another task: how that one ended is no news.
+    rerender(<Lamp of="tests" state="red" />)
+    expect(ring()).toBeNull()
+    rerender(<Lamp of="tests" state="hollow-red" />)
+    expect(ring()).toBeInTheDocument()
   })
 })
 
@@ -60,10 +75,25 @@ describe('Strip', () => {
     expect(container).toHaveTextContent('2/5')
   })
 
+  it('counts a task that a person accepted, or that had nothing to change, among those done', () => {
+    const { container } = render(<Strip tasks={['green', 'hollow-green', 'off']} />)
+    expect(container).toHaveTextContent('2/3')
+  })
+
   it('says a plan that has not started, and an empty one', () => {
     expect(stripLabel(['off', 'off', 'off'])).toBe('3 planned')
     expect(stripLabel([])).toBe('no tasks')
     expect(stripLabel(['red', 'hollow-amber', 'hollow-green'])).toBe('1 failed, 1 interrupted, 1 accepted')
+  })
+
+  it('stays as wide with a long count: the blocks give it their place', () => {
+    const width = (done: number, all: number) => {
+      const { container } = render(<Strip tasks={Array.from({ length: all }, (_, i) => (i < done ? 'green' : 'amber'))} room={92} />)
+      const blocks = [...container.querySelectorAll<HTMLElement>('i[data-state]')].map((block) => Number.parseFloat(block.style.width))
+      return blocks.reduce((sum, one) => sum + one, 0) + 2 * (blocks.length - 1) + 7.5 * `${done}/${all}`.length
+    }
+    expect(width(7, 7)).toBeLessThanOrEqual(92 + 7.5 * 3)
+    for (const [done, all] of [[10, 12], [80, 100], [280, 300], [1200, 1300]]) expect(width(done, all), `${done}/${all}`).toBeLessThanOrEqual(92 + 7.5 * 3 + 1)
   })
 
   it('can leave out the count', () => {
@@ -72,18 +102,37 @@ describe('Strip', () => {
   })
 })
 
-describe('Readout and Glass', () => {
-  it('shows a value and its unit on the glass', () => {
-    const { container } = render(
-      <Readout>
-        <ReadoutValue value="42" unit="runs" />
-        <Glass>7</Glass>
-      </Readout>,
+describe('Mark and Brand', () => {
+  it('is lit while runs are at work, and says nothing by itself', () => {
+    const { container, rerender } = render(<Mark lit />)
+    const mark = container.querySelector('[data-slot=mark]')!
+    expect(mark).toHaveAttribute('data-lit')
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    rerender(<Mark />)
+    expect(mark).not.toHaveAttribute('data-lit')
+  })
+
+  it("has the app's name beside it on a page without the bar", () => {
+    render(<Brand />)
+    expect(screen.getByText('Forge')).toBeInTheDocument()
+  })
+})
+
+describe('Clock and Stats', () => {
+  it('shows how long something has been at work', () => {
+    render(<Clock>1h31m</Clock>)
+    expect(screen.getByText('1h31m')).toHaveClass('mono-readout')
+  })
+
+  it('gives each number its label', () => {
+    render(
+      <Stats>
+        <Stat label="tasks" value={8} />
+        <Stat label="findings" value={0} title="Of the last review" />
+      </Stats>,
     )
-    const readout = container.querySelector('[data-slot=readout]')!
-    expect(readout).toHaveAttribute('data-glass')
-    expect(readout).toHaveTextContent('42runs7')
-    expect(container.querySelector('[data-slot=glass]')).toHaveAttribute('data-glass')
+    expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['tasks', 'findings'])
+    expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['8', '0'])
   })
 })
 
@@ -99,10 +148,9 @@ describe('Plate and ModelPlate', () => {
     expect(screen.getByText('Forge')).toHaveClass('label-brand')
   })
 
-  it('reads a model and its effort as words', () => {
+  it('reads a model and its effort as it shows them', () => {
     const { container } = render(<ModelPlate model="opus" effort="high" />)
-    expect(container.firstChild).toHaveTextContent('opus at high')
-    expect(container.querySelector('.sr-only')).toHaveTextContent('at')
+    expect(container.firstChild).toHaveTextContent('opus high')
   })
 
   it('needs no effort', () => {
@@ -124,6 +172,16 @@ describe('Severity', () => {
     expect([...chips].map((chip) => chip.textContent)).toEqual(['severity P0', 'severity P1', 'severity P2', 'severity P3'])
     expect(chips[0]).toHaveClass('text-sev-p0')
     expect(chips[3]).toHaveClass('text-sev-p3')
+  })
+
+  it('has a sign for a finding whose reviewer gave no severity', () => {
+    render(<Severity p={null} />)
+    expect(screen.getByTitle('Its reviewer gave no severity')).toHaveTextContent('no severity givenP?')
+  })
+
+  it('counts them side by side, with a number where there is more than one', () => {
+    const { container } = render(<SeverityCounts counts={[[0, 1], [2, 14], [null, 2]]} />)
+    expect(container).toHaveTextContent(/^severity P0severity P214no severity givenP\?2$/)
   })
 })
 

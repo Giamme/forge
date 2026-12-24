@@ -1,5 +1,6 @@
 // What the Skills panels share: what an install's dry run would write, and what an install, an update or
 // a removal did, each from the JSON forge printed, worded by forge-ui's skillsview.js.
+import { PathWords } from '@/components/forge/path-words'
 import type { CommandState } from '@/lib/commands'
 import { outputJSON } from '@/lib/commands'
 import type { OutcomeLine, SkillsView } from '@/lib/skills'
@@ -11,7 +12,7 @@ function Lines({ lines, empty }: { lines: OutcomeLine[]; empty: string }) {
     <ul className="m-0 flex list-none flex-col gap-1 p-0">
       {lines.map((line, i) => (
         <li key={`${line.folder}:${i}`} className={cn('flex flex-col', line.ok ? 'text-ink' : 'text-warn-ink')}>
-          {line.folder && <span className="font-mono text-[12px] break-all">{line.folder}</span>}
+          {line.folder && <span className="font-mono text-[12px] wrap-anywhere"><PathWords text={line.folder} /></span>}
           <span className="mono-meta">{line.text}</span>
         </li>
       ))}

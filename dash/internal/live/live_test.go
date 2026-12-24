@@ -257,6 +257,66 @@ func TestAnIdleRunIsReadAgainOnlyWhenTheListSaysItChanged(t *testing.T) {
 	}
 }
 
+func TestAForgeCommandAtWorkIsFollowedAndItsSuddenEndIsSeen(t *testing.T) {
+	run := func(counts, work string) string {
+		return `{"key":"k1","updated":100,"counts":{` + counts + `}` + work + `}`
+	}
+	list := func(counts, work string) string { return `{"runs":[` + run(counts, work) + `]}` }
+	reviewed, paused := `,"at_work":{"command":"review","at":90}`, `,"at_work":{"command":"run","at":90}`
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1, "run:k1": 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": list(`"MERGED":2`, reviewed), "/api/runs/k1": run(`"MERGED":2`, reviewed)}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	if wait := p.Tick(ctx); wait != 2*time.Second {
+		t.Fatalf("a run under review is read every %v", wait)
+	}
+	// It waits out a usage limit: nothing changes for hours.
+	data.answers["/api/runs"], data.answers["/api/runs/k1"] = list(`"INFRA":1`, paused), run(`"INFRA":1`, paused)
+	*clock = clock.Add(2 * time.Second)
+	if wait := p.Tick(ctx); wait != 5*time.Second {
+		t.Fatalf("a run that waits out a pause is read every %v", wait)
+	}
+	before := strings.Count(strings.Join(data.requests, " "), "/api/runs/k1")
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if n := strings.Count(strings.Join(data.requests, " "), "/api/runs/k1"); n != before {
+		t.Fatalf("an unchanged run was read again: %v", data.requests)
+	}
+	// Its process was killed: no file changed, and nothing works on it any more.
+	data.answers["/api/runs"] = list(`"INFRA":1`, "")
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if data.requests[len(data.requests)-1] != "/api/runs/k1" {
+		t.Fatalf("a run whose process was killed was not read again: %v", data.requests)
+	}
+}
+
+func TestAfterACommandEverythingIsReadAtOnceAndOften(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	if wait := p.Tick(ctx); wait != 5*time.Second {
+		t.Fatal(wait)
+	}
+	*clock = clock.Add(time.Second)
+	p.Again()
+	if wait := p.Tick(ctx); wait != quick || len(data.requests) != 2 {
+		t.Fatalf("after a command: the next read in %v, %d requests", wait, len(data.requests))
+	}
+	*clock = clock.Add(brisk)
+	if wait := p.Tick(ctx); wait != 2*time.Second {
+		t.Fatalf("%v after a command: the next read in %v", brisk, wait)
+	}
+	for i := 0; i < 8; i++ {
+		*clock = clock.Add(2 * time.Second)
+		p.Tick(ctx)
+	}
+	if wait := p.Tick(ctx); wait <= 2*time.Second {
+		t.Fatalf("20 seconds later it still reads every %v", wait)
+	}
+}
+
 func TestHiddenPagesSlowItDownAndAGoneRunIsSaid(t *testing.T) {
 	hub := &fakeHub{subs: map[string]int{"run:gone": 1}, hidden: true}
 	data := &fakeData{answers: map[string]string{}}
@@ -292,6 +352,87 @@ func TestFailuresBackOffAndNamesAreChecked(t *testing.T) {
 	p.Tick(context.Background())
 	if len(data.requests) != 2 {
 		t.Fatal("not read again after the backoff")
+	}
+}
+
+func TestADataServerThatComesBackIsReadAtOnce(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}, err: ErrDown}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	for i := 0; i < 5; i++ { // down for minutes: the wait after a failure is a minute by now
+		p.Tick(ctx)
+		*clock = clock.Add(time.Minute)
+	}
+	p.Tick(ctx)
+	*clock = clock.Add(time.Second)
+	data.err = nil
+	asked := len(data.requests)
+	p.Wake() // a page that subscribes meanwhile changes nothing
+	p.Tick(ctx)
+	if len(data.requests) != asked {
+		t.Fatal("no wait after a failure")
+	}
+	p.Back()
+	if p.Tick(ctx); len(data.requests) != asked+1 || string(hub.last(t).change.Full) != idleList {
+		t.Fatalf("%d requests, published %v", len(data.requests)-asked, hub.published)
+	}
+}
+
+func TestAWindowShownAgainDoesNotWaitOutTheIntervalOfAHiddenOne(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}, hidden: true}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	if wait := p.Tick(ctx); wait != 15*time.Second {
+		t.Fatalf("hidden: wait %v", wait)
+	}
+	*clock = clock.Add(6 * time.Second)
+	if p.Tick(ctx); len(data.requests) != 1 {
+		t.Fatal("read again while hidden")
+	}
+	hub.hidden = false
+	if p.Tick(ctx); len(data.requests) != 2 {
+		t.Fatal("a window shown again waits")
+	}
+}
+
+func TestASlowDataServerGetsARest(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": workingList}}
+	p, clock := newPoller(hub, data)
+	p.Fetch = func(ctx context.Context, path string) ([]byte, error) {
+		*clock = clock.Add(4 * time.Second)
+		return data.fetch(ctx, path)
+	}
+	if wait := p.Tick(context.Background()); wait != 12*time.Second {
+		t.Fatalf("after a read of 4 s: wait %v", wait)
+	}
+}
+
+func TestTheSameAnswerIsNotDecodedAgain(t *testing.T) {
+	hub := &fakeHub{subs: map[string]int{RunsTopic: 1}}
+	data := &fakeData{answers: map[string]string{"/api/runs": idleList}}
+	p, clock := newPoller(hub, data)
+	ctx := context.Background()
+	p.Tick(ctx)
+	decoded := p.topics[RunsTopic].value.(map[string]any)
+	decoded["mark"] = true // gone from it if it were decoded again
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if beat := hub.last(t); beat.change.Seq != 1 || beat.change.Ops != nil || beat.change.At != clock.UnixMilli() || string(beat.retained.Full) != idleList {
+		t.Fatalf("%+v", beat)
+	}
+	if p.topics[RunsTopic].value.(map[string]any)["mark"] != true {
+		t.Fatal("decoded again")
+	}
+	// The same list in other bytes: decoded, and nothing to tell but when it was read.
+	data.answers["/api/runs"] = strings.Replace(idleList, `{"runs"`, `{ "runs"`, 1)
+	delete(decoded, "mark")
+	*clock = clock.Add(5 * time.Second)
+	p.Tick(ctx)
+	if beat := hub.last(t); beat.change.Seq != 1 || beat.change.Ops != nil {
+		t.Fatalf("%+v", beat.change)
 	}
 }
 

@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -163,6 +164,35 @@ func TestTheExtensionsRoutesKeepConsentAndReadOnly(t *testing.T) {
 	if status := post("/app/extensions/update", `{"key": "user:hello", "check": true}`); status != 409 {
 		t.Fatalf("update one copied from a folder: %d", status)
 	}
+	// What the user named to install: neither a repository nor a folder, one that is there already, and a folder.
+	more := filepath.Join(t.TempDir(), "more")
+	_ = os.MkdirAll(more, 0o755)
+	_ = os.WriteFile(filepath.Join(more, extensions.ManifestName), []byte(`{"forge_dash_extension": 1, "id": "more", "name": "More"}`), 0o644)
+	from := func(what map[string]any) string {
+		body, _ := json.Marshal(what)
+		return string(body)
+	}
+	for _, c := range []struct {
+		body string
+		want int
+	}{
+		{`{}`, 400}, {`{"id": "x", "from": "a/b"}`, 400}, {`{"from": "just words"}`, 400},
+		{from(map[string]any{"from": filepath.Join(more, "gone")}), 502},
+		{from(map[string]any{"from": more}), 200}, {from(map[string]any{"from": more}), 409}, {from(map[string]any{"from": more, "replace": true}), 200},
+	} {
+		if status := post("/app/extensions/install", c.body); status != c.want {
+			t.Errorf("install %s: %d, want %d", c.body, status, c.want)
+		}
+	}
+	if e, ok := manager.Find("user:more", ""); !ok || e.State != extensions.StateConsent {
+		t.Errorf("installed from a folder: %v %+v", ok, e)
+	}
+	_ = os.WriteFile(filepath.Join(more, extensions.ManifestName), []byte(`{"forge_dash_extension": 1, "id": "more"}`), 0o644)
+	refused := f.do(t, "POST", "/app/extensions/install", headers, from(map[string]any{"from": more, "replace": true}))
+	said, _ := io.ReadAll(refused.Body)
+	if refused.StatusCode != 422 || !strings.Contains(string(said), "it has a problem, so it cannot run: forge-extension.json /name: it is missing") {
+		t.Errorf("one with a problem: %d %s", refused.StatusCode, said)
+	}
 	if status := post("/app/extensions/dev", string(devBody)); status != 200 {
 		t.Fatalf("dev: %d", status)
 	}
@@ -227,6 +257,12 @@ func TestTheBrokerAnswersThroughThePage(t *testing.T) {
 	if status != 200 || answer["page"] != true {
 		t.Fatalf("ui.toast: %d %v", status, answer)
 	}
+	// A project whose folder went is a refusal the page can read, not a bad request.
+	gone := filepath.Join(project, "gone")
+	status, answer = call(`{"key": "user:hello", "project": ` + quoted(gone) + `, "method": "store.get", "params": {"key": "a", "scope": "project"}}`)
+	if refused, _ := answer["error"].(map[string]any); status != 200 || refused["kind"] != "unavailable" || !strings.Contains(fmt.Sprint(refused["message"]), gone) {
+		t.Fatalf("a project that is gone: %d %v", status, answer)
+	}
 	if status, _ := call(`{"key": "user:hello"}`); status != 400 {
 		t.Fatalf("no method: %d", status)
 	}
@@ -267,6 +303,15 @@ func TestNewExtensionStartsADraft(t *testing.T) {
 	data, _ := io.ReadAll(response.Body)
 	if response.StatusCode != 200 || json.Unmarshal(data, &e) != nil || e.Key != "dev:"+filepath.Join(extensions.DraftsDir(prefsPath), "ci-board") || e.State != extensions.StateConsent {
 		t.Fatalf("new: %d %s", response.StatusCode, data)
+	}
+	if response := f.do(t, "POST", "/app/extensions/new", headers, `{"name": "Notes", "template": "app"}`); response.StatusCode != 200 {
+		t.Fatalf("an app: %d", response.StatusCode)
+	}
+	if e, ok := manager.Find("dev:"+filepath.Join(extensions.DraftsDir(prefsPath), "notes"), ""); !ok || e.Manifest == nil || e.Manifest.App == nil {
+		t.Fatalf("the app's draft: %+v", e)
+	}
+	if got := f.do(t, "POST", "/app/extensions/new", headers, `{"name": "Game", "template": "game"}`).StatusCode; got != 400 {
+		t.Fatalf("a starter there is none of: %d", got)
 	}
 	if got := f.do(t, "POST", "/app/extensions/new", headers, `{"name": ""}`).StatusCode; got != 400 {
 		t.Fatalf("no name: %d", got)

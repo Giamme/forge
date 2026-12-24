@@ -1,45 +1,42 @@
-// Change log (E11, board 12 right): the selected run's last changes, read from its control.log, newest
-// first, each with who made it: `ui` for the app and forge-ui, the name a terminal gave for one made
-// with `forge control`, `scheduler` for its answers to a queued request. A change made in a terminal
-// shows at the run's next update.
-import { logLine, useControls } from '@/lib/controls'
+// Change log (E11, board 12 right): what people changed on the selected run, read from its control.log, the newest first,
+// each with who made it: you for the app and forge-ui, the name a terminal gave for one made with `forge control`. What
+// forge says back to a request is part of the request's line. A change made in a terminal shows at the run's next update.
+import { Say } from '@/components/say'
+import { ScrollBox } from '@/components/scroll-pre'
+import { changesOf, useControls } from '@/lib/controls'
 import { clock, useNow } from '@/lib/time'
-import { useSelection } from '@/workbench/context'
-import { ControlsGate, Note } from './controls-parts'
+import { usePickToDraw } from '@/workbench/context'
+import { ControlsGate } from './controls-parts'
 
 export default function ChangeLogPanel() {
-  const [picked] = useSelection()
+  const [picked] = usePickToDraw()
   const data = useControls(picked.run)
   const now = useNow(60_000)
   return (
-    <div data-slot="change-log" className="flex h-full min-h-0 flex-col overflow-auto">
+    <ScrollBox label="Changes to this run" data-slot="change-log" className="flex h-full min-h-0 flex-col overflow-auto">
       <ControlsGate data={data}>
-        {(controls) =>
-          controls.log.length === 0 ? (
-            <Note>No change yet. Changes made here, in forge-ui or with forge control show here, with who made them.</Note>
-          ) : (
-            <ol aria-label="Changes, newest first" className="m-0 list-none py-1.5 pl-0">
-              {controls.log.map((entry, index) => {
-                const line = logLine(entry)
-                return (
-                  <li key={`${entry.at ?? 0}:${index}`} className="flex gap-2 px-3 py-1.5 font-mono text-[12px] leading-[18px]">
-                    <span className="min-w-[38px] flex-none whitespace-nowrap text-muted-foreground" title={entry.at ? new Date(entry.at * 1000).toLocaleString() : undefined}>
-                      {clock(entry.at, now)}
-                    </span>
-                    <span className="w-[66px] flex-none truncate text-muted-foreground" title={line.who}>
-                      {line.who}
-                    </span>
-                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-ink">
-                      {line.what}
-                      {line.change && <span className="text-muted-foreground"> · {line.change}</span>}
-                    </span>
-                  </li>
-                )
-              })}
+        {(controls) => {
+          const lines = changesOf(controls.log)
+          if (!lines.length) return <Say>Nothing was changed on this run yet. What you or a terminal change shows here.</Say>
+          return (
+            <ol aria-label="Changes, newest first" className="m-0 list-none px-3 py-1.5">
+              {lines.map((line, index) => (
+                <li key={`${line.at ?? 0}:${index}`} className="border-b border-rule py-2 last:border-b-0">
+                  <p className="m-0 [overflow-wrap:anywhere] text-body text-ink">
+                    {line.task && <span className="mono-value text-ink-strong">{line.task} </span>}
+                    {line.what}
+                    {line.change && <span className="text-ink-2"> {line.change}</span>}
+                  </p>
+                  {line.refused && <p className="m-0 [overflow-wrap:anywhere] text-body text-alert-ink">forge refused: {line.refused}</p>}
+                  <p className="m-0 mono-meta text-muted-foreground" title={line.at ? new Date(line.at * 1000).toLocaleString() : undefined}>
+                    {line.who}, {clock(line.at, now)}
+                  </p>
+                </li>
+              ))}
             </ol>
           )
-        }
+        }}
       </ControlsGate>
-    </div>
+    </ScrollBox>
   )
 }

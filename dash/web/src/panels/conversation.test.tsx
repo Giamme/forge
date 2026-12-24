@@ -112,16 +112,26 @@ const rows = () => within(events()).getAllByRole('listitem', { hidden: true })
 const visible = () => rows().filter((row) => !row.hidden)
 
 describe('Conversation', () => {
-  it('offers the run\'s tasks to pick, in place, and shows the one picked', async () => {
-    await panel(null)
-    const list = await screen.findByRole('list', { name: 'Tasks to pick' })
-    await userEvent.click(within(list).getByText('tests'))
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+  it('reads the task at work while none is picked, and goes to another by its Task field', async () => {
+    const h = await panel(null)
+    expect(await screen.findByRole('heading', { name: 'tests: Try 2, at work' })).toBeInTheDocument()
+    const field = screen.getByRole('combobox', { name: 'Task' })
+    expect(field).toHaveValue('tests')
+    await userEvent.selectOptions(field, 'token-model')
+    expect(await screen.findByRole('heading', { name: /^token-model: / })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBe('token-model')
+  })
+
+  it("picks the task with a step of it chosen, so the step stays", async () => {
+    const h = await panel(null)
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Step' }), 'tests-qa-1')
+    expect(await screen.findByRole('heading', { name: 'tests: Review of try 1, asks for changes' })).toBeInTheDocument()
+    expect(h.store.selection.get().task).toBe('tests')
   })
 
   it("shows each thing the step at work said and did, its thinking folded, its edits' files", async () => {
     const h = await panel('tests')
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'tests: Try 2, at work' })).toBeInTheDocument()
     await shows('The expired-token case asserted 200. Changing it to 401.')
     expect(rows().map((row) => row.dataset.kind)).toEqual(['prompt', 'reasoning', 'message', 'edit', 'command', 'steer', 'command', 'tool', 'message', 'result'])
     expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Task', 'Thinking', 'Said', 'Edit', 'Ran', 'You', 'Ran', 'Tool', 'Said', 'Answer'])
@@ -140,11 +150,11 @@ describe('Conversation', () => {
     // A failed command shows its exit, its time and its output; times run from the first event.
     const failed = rows()[4]
     expect(within(failed).getByRole('img', { name: 'failed' })).toBeInTheDocument()
-    expect(within(failed).getByText('exit 1')).toBeInTheDocument()
+    expect(within(failed).getByText('Exit 1')).toBeInTheDocument()
     expect(within(failed).getByText('+0:20')).toBeInTheDocument()
     expect(within(failed).getByText(/assert 403 == 401/)).toBeInTheDocument()
     // The final answer repeats the last message: that message is marked, the answer only counts tokens.
-    expect(within(rows()[8]).getByText('final answer')).toBeInTheDocument()
+    expect(within(rows()[8]).getByText('Final answer')).toBeInTheDocument()
     expect(within(rows()[9]).queryByText('Understood, asserting 403.')).toBeNull()
     // An edit names its files as the diff does, with what it changed, and opens the diff there.
     const edit = rows()[3]
@@ -157,6 +167,23 @@ describe('Conversation', () => {
     expect(openPanel).toHaveBeenCalledWith('diff')
   })
 
+  it('shows a thought of one line as it is, and says once that a command runs', async () => {
+    const events: TranscriptEvent[] = [
+      { kind: 'reasoning', text: 'The test never checks a revoked token.\n' },
+      { kind: 'command', command: 'git status', output: 'clean', exit: 0 },
+      { kind: 'command', command: 'pytest -q', running: true },
+    ]
+    await panel('tests', { routes: { '/api/runs/k1/executions/tests-dwarf-2/transcript': transcript({ events }) } })
+    await shows('pytest -q')
+    expect(rows().map((row) => row.firstElementChild?.textContent)).toEqual(['Thinking', 'Ran', 'Runs'])
+    expect(rows()[0].querySelector('details')).toBeNull()
+    expect(rows()[0]).toHaveTextContent('The test never checks a revoked token.')
+    expect(within(rows()[1]).getByRole('img', { name: 'passed' })).toBeInTheDocument()
+    expect(rows()[1]).not.toHaveTextContent(/exit/i)
+    expect(within(rows()[2]).getByRole('img', { name: 'running' })).toBeInTheDocument()
+    expect(rows()[2]).not.toHaveTextContent('running')
+  })
+
   it('folds a long output, and opens a failed one', async () => {
     await panel('tests')
     await shows('pytest tests/auth -v')
@@ -166,7 +193,7 @@ describe('Conversation', () => {
     await userEvent.click(within(long).getByText('Output · 30 lines'))
     expect(long.querySelector('details')!.open).toBe(true)
     // A tool call that failed keeps its output in view.
-    expect(within(rows()[7]).getByText('failed')).toBeInTheDocument()
+    expect(within(rows()[7]).getByText('Failed')).toBeInTheDocument()
     expect(within(rows()[7]).getByText('tests/conftest.py')).toBeInTheDocument()
   })
 
@@ -234,7 +261,7 @@ describe('Conversation', () => {
     const h = await panel('tests')
     await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Step' }), 'tests-qa-1')
     expect(await shows('The expired-token test asserts 200, not 401.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'tests · reviewer' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'tests: Review of try 1, asks for changes' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Follow' })).toBeNull()
     expect(h.store.selection.getConvo()).toMatchObject({ run: 'k1', task: 'tests', execution: 'tests-qa-1', event: null })
     // Picking another task forgets the step picked: that task's step at work shows.
@@ -285,9 +312,9 @@ describe('Conversation', () => {
     await waitFor(() => expect(document.activeElement).toBe(rows()[2]))
     expect(rows()[2].querySelector('details')!.open).toBe(true)
     await waitFor(() => expect(h.store.selection.getConvo()).toMatchObject({ execution: 'tests-qa-1', event: null }))
-    // A step's Conversation link in the inspector opens that step.
-    await userEvent.click(screen.getByRole('button', { name: "Conversation of attempt 2's dwarf" }))
-    expect(await screen.findByRole('heading', { name: 'tests · dwarf' })).toBeInTheDocument()
+    // A step in the Inspector opens its conversation.
+    await userEvent.click(within(screen.getByRole('list', { name: 'Steps of try 2' })).getByRole('button', { name: /^Dwarf/ }))
+    expect(await screen.findByRole('heading', { name: 'tests: Try 2, at work' })).toBeInTheDocument()
   })
 
   it('says when nothing is logged yet, and when no dwarf has started', async () => {

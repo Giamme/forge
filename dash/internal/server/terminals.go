@@ -20,19 +20,21 @@ import (
 //	POST   /app/terminals              {"command":[...],"dir":"...","title":"...","cols":80,"rows":24} → 201, the session
 //	DELETE /app/terminals/{id}         ends the session and every process it started
 //	POST   /app/terminals/{id}/type    {"text":"..."}: typed in, not sent (one line)
+//	POST   /app/terminals/{id}/name    {"name":"..."}: the person's own name for it; "" takes it back
 //	GET    /app/terminals/{id}/stream  a websocket to one session; ?from=<offset> picks up where a page stopped
 //
 // The stream carries the terminal's bytes as they are, in binary messages, and JSON text messages
 // for the rest:
 //
 //	server → page  {"type":"hello","session":{...},"offset":N,  first: the output that follows starts at N;
-//	                "answered":A,"answer":true}                a page that asked for another offset clears its screen.
-//	                                                           Other pages drew the output before A and answered the
+//	                "answered":A,"answer":true,                a page that asked for another offset clears its screen
+//	                "state":"..."}                             and draws state: the modes and the look the program had
+//	                                                           set before N. Other pages drew the output before A and answered the
 //	                                                           program's queries in it; answer says whether this page
 //	                                                           answers the queries after A (one page does)
 //	server → page  binary                                     output, in order, each message after the one before
-//	server → page  {"type":"reset","offset":N}                the page fell behind what the session keeps: clear the
-//	                                                           screen; the output from N follows
+//	server → page  {"type":"reset","offset":N,"state":"..."}  the page fell behind what the session keeps: clear the
+//	                                                           screen and draw state; the output from N follows
 //	server → page  {"type":"exit","code":C}                   the program ended, after the output before
 //	server → page  {"type":"answer","on":true}                from the output before on, this page answers the
 //	                                                           program's queries, or (false) another page does
@@ -41,7 +43,9 @@ import (
 //	page → server  binary                                     input, at most term.MaxFrame bytes a message
 //	page → server  {"type":"ack","offset":N}                  the page has drawn the output before N
 //	page → server  {"type":"resize","cols":C,"rows":R}
-//	page → server  {"type":"visibility","hidden":true}        the page does not show the session now
+//	page → server  {"type":"visibility","hidden":true}        the page does not show the session now; "looked":true:
+//	                                                           it does, in the window in front; "held":true: and the
+//	                                                           session has the keys
 //
 // The server sends at most term.Window bytes beyond the page's last ack: a page that draws slowly
 // is never flooded, and while it shows the session the program waits for it.
@@ -54,11 +58,15 @@ type TerminalList struct {
 	Sessions []term.Info `json:"sessions"`
 	Max      int         `json:"max"`
 	ReadOnly bool        `json:"read_only"`
+	Blind    bool        `json:"blind,omitempty"` // no session says what its shell runs (term.Manager.Blind)
 }
 
 // Terminals describes the manager's sessions.
-func Terminals(manager *term.Manager) TerminalList {
-	return TerminalList{Sessions: manager.List(), Max: manager.Max(), ReadOnly: manager.ReadOnly()}
+func Terminals(manager *term.Manager) TerminalList { return TerminalsOf(manager, manager.List()) }
+
+// TerminalsOf describes sessions, a list that the manager handed out.
+func TerminalsOf(manager *term.Manager, sessions []term.Info) TerminalList {
+	return TerminalList{Sessions: sessions, Max: manager.Max(), ReadOnly: manager.ReadOnly(), Blind: manager.Blind()}
 }
 
 func (s *Server) listTerminals(w http.ResponseWriter, r *http.Request) {
@@ -128,6 +136,9 @@ type streamMessage struct {
 	Cols    int        `json:"cols,omitempty"`
 	Rows    int        `json:"rows,omitempty"`
 	Hidden  *bool      `json:"hidden,omitempty"`
+	Looked  bool       `json:"looked,omitempty"`
+	Held    bool       `json:"held,omitempty"`
+	State   string     `json:"state,omitempty"` // hello and reset
 	// hello: how far other pages had drawn (and answered) the output, and whether this page answers
 	Answered *int64 `json:"answered,omitempty"`
 	Answer   *bool  `json:"answer,omitempty"`
@@ -157,11 +168,11 @@ func (s *Server) streamTerminal(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	attachment, offset := session.Attach(from, hidden)
+	attachment, offset, state := session.Attach(from, hidden)
 	defer attachment.Detach()
 	info := session.Info()
 	answered, answering := attachment.Answered(), attachment.Answering()
-	hello := streamMessage{Type: "hello", Session: &info, Offset: &offset, Answered: &answered, Answer: &answering}
+	hello := streamMessage{Type: "hello", Session: &info, Offset: &offset, Answered: &answered, Answer: &answering, State: state}
 	if !s.sendJSON(ctx, conn, hello) {
 		_ = conn.CloseNow()
 		return
@@ -182,7 +193,7 @@ func (s *Server) streamTerminal(w http.ResponseWriter, r *http.Request) {
 			sent = s.send(ctx, conn, websocket.MessageBinary, event.Data)
 		case term.Reset:
 			offset := event.Offset
-			sent = s.sendJSON(ctx, conn, streamMessage{Type: "reset", Offset: &offset})
+			sent = s.sendJSON(ctx, conn, streamMessage{Type: "reset", Offset: &offset, State: event.State})
 		case term.Exit:
 			code := event.Code
 			sent = s.sendJSON(ctx, conn, streamMessage{Type: "exit", Code: &code})
@@ -240,7 +251,7 @@ func (s *Server) readStream(ctx context.Context, cancel context.CancelFunc, conn
 			_ = session.Resize(message.Cols, message.Rows)
 		case "visibility":
 			if message.Hidden != nil {
-				attachment.SetHidden(*message.Hidden)
+				attachment.See(term.Sight{Hidden: *message.Hidden, Looked: message.Looked, Held: message.Held})
 			}
 		}
 	}
@@ -285,6 +296,26 @@ func (s *Server) sendJSON(ctx context.Context, conn *websocket.Conn, message str
 		return false
 	}
 	return s.send(ctx, conn, websocket.MessageText, data)
+}
+
+// nameTerminal gives a terminal the person's own name: {name}, one line; none takes it back.
+func (s *Server) nameTerminal(w http.ResponseWriter, r *http.Request) {
+	var sent struct {
+		Name string `json:"name"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+	if err != nil || json.Unmarshal(body, &sent) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": "send {name}"})
+		return
+	}
+	switch info, err := s.opts.Terminals.Rename(r.PathValue("id"), sent.Name); {
+	case err == nil:
+		writeJSON(w, http.StatusOK, info)
+	case errors.Is(err, term.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found", "detail": err.Error()})
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request", "detail": err.Error()})
+	}
 }
 
 // typeTerminal types a line into a terminal and sends nothing: {text}, one line (term.TypedLine). The

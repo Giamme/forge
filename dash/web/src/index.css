@@ -16,11 +16,26 @@
   }
 }
 
+/* The ring of the keyboard. After a press it stays away also where a browser would draw it (lib/pressed.ts), but for a
+   field to write in, which shows where the words go. */
+@custom-variant focus-visible {
+  &:focus-visible:where(:root:not([data-pressed]) *, input, textarea) {
+    @slot;
+  }
+}
+
 @layer base {
   html,
   body,
   #root {
     height: 100%;
+  }
+
+  /* The page is the size of its window. A Mac would pull all of it along, like a sheet on springs, under two fingers that
+     scroll past an end, and Chrome would go back to the page before at the end of a wide table. */
+  html,
+  body {
+    overscroll-behavior: none;
   }
 
   /* The page is one stacking context, so menus, tooltips and toasts (portalled next to it) sit above
@@ -33,7 +48,7 @@
     margin: 0;
     background: var(--fd-desk);
     color: var(--fd-ink-2);
-    font: 13px/1.45 var(--fd-font-sans);
+    font: 13px/calc(1.45 - var(--fd-line-less)) var(--fd-font-sans);
     -webkit-font-smoothing: antialiased;
   }
 
@@ -43,14 +58,121 @@
     border-color: var(--fd-rule);
   }
 
+  /* The bars a mouse brings, where the system does not lay them over the page: thin, with no ground of their own, and
+     quiet until the pointer is over what they scroll. Glass, which is dark in both themes, has its own two shades. */
+  :root {
+    --bar: var(--fd-rule);
+    --bar-over: color-mix(in oklab, var(--fd-ink-2) 45%, transparent);
+  }
+  [data-glass] {
+    --bar: var(--fd-glass-off);
+    --bar-over: color-mix(in oklab, var(--fd-glass-dim) 70%, transparent);
+  }
+  :root,
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    scrollbar-color: var(--bar) transparent;
+  }
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto):hover {
+    scrollbar-color: var(--bar-over) transparent;
+  }
+  * {
+    scrollbar-width: thin;
+  }
+
+  /* What scrolls holds what is placed in it. The words that only a screen reader says are placed: they would stick
+     out of a box that scrolls, and make the one around it scroll too. */
+  :where(.overflow-auto, .overflow-x-auto, .overflow-y-auto) {
+    position: relative;
+  }
+
+  /* A paragraph does not leave a word alone on its last line. What a model is writing stays as it comes:
+     its last lines would move with every word. */
+  p,
+  li,
+  dd {
+    text-wrap-style: pretty;
+  }
+  [data-slot='chat-writing'] :is(p, li, dd) {
+    text-wrap-style: auto;
+  }
+
+  /* What has the keys. A browser draws an outline in whole pixels of the screen and rounds down: at an interface size
+     under 100% two would come out as one. */
+  :root {
+    --ring-line: max(2px, calc(2.1px / var(--fd-zoom, 0.9))) solid var(--fd-route);
+  }
   :focus-visible {
-    outline: 2px solid var(--fd-route);
+    outline: var(--ring-line);
     outline-offset: 2px;
+  }
+  :root[data-pressed] :focus-visible:not(input, textarea) {
+    outline: none;
+  }
+  /* The ring of a table lies over the box it is seen through. One of its own went under the headings, which stay on top, and
+     out of sight where the table is wider or longer than its box. */
+  [data-slot='data-grid']:has(table:focus-visible) {
+    table {
+      outline: none;
+    }
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 3px;
+      z-index: 20;
+      border-radius: var(--fd-radius-small);
+      outline: var(--ring-line);
+      pointer-events: none;
+    }
+  }
+  :root[data-pressed] [data-slot='data-grid']::after {
+    outline: none;
+  }
+  /* Bare words that open something, such as a link in a line, have round corners then too. */
+  :where(a, button, summary):focus-visible {
+    border-radius: var(--fd-radius-small);
   }
 
   ::selection {
     background: var(--fd-route);
     color: var(--fd-route-ink);
+  }
+
+  /* A number is typed, or stepped with the arrow keys. WebKit always drew two small arrows over the end of its field, and
+     Chrome did as the pointer came. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  /* What folds away has the app's own chevron before its words, pointing down while it is open: the
+     browser's triangle is a shape of its own on each system. */
+  summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary::before {
+    content: '';
+    display: inline-block;
+    flex: none;
+    box-sizing: border-box;
+    width: 6px;
+    height: 6px;
+    margin: 0 8px 0 2px;
+    vertical-align: 1px;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(-45deg);
+    transition: transform 100ms;
+  }
+  details[open] > summary::before {
+    transform: translateY(-1px) rotate(45deg);
   }
 
   /* Glass (readouts and terminals) is dark in both themes, and lamps on it take the glass colours. */
@@ -69,7 +191,7 @@
     ::after {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      transition-duration: 0s !important;
     }
   }
 
@@ -81,7 +203,9 @@
   [data-slot='tooltip-content'],
   [data-slot='dialog-content'],
   [data-slot='alert-dialog-content'],
-  [data-slot='toast-viewport'] {
+  [data-slot='app-gone-box'],
+  [data-slot='toast-viewport'],
+  [data-slot='window-controls'] {
     zoom: var(--fd-zoom, 0.9);
   }
 
@@ -91,26 +215,62 @@
   [data-motion='less'] ::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 
-/* The app's desktop window (lib/desktop.ts): the header is the window's title bar. Its words are not
-   text to select, it leaves room for the window's buttons at its top right (WindowControls) or, on
-   macOS, for the system's own at its top left (out of the way in full screen), and on an edge of the
-   window the cursor says the window resizes from there, whatever is under it. */
+/* The app's desktop window (lib/desktop.ts) has no title bar: the page's top row is it ([data-window-drag]). Its words are
+   not text to select, it leaves room for the window's buttons, and on an edge of the window the cursor says that the window
+   resizes from there, whatever is under it.
+   --window-keys is the room at the top right for the buttons that the app draws on Linux and Windows (WindowControls).
+   --corner is the room at the top left for the three that a Mac draws itself, over whatever the page has there: up to 72
+   points across and 27 down on macOS 26, and to 66 across on the systems before it (--lights and --lights-foot, with some
+   air). In full screen it takes them away. They lie over the top of the bar, which begins under them (--corner-height), and
+   over the start of the row beside it: that of the sidebar, or of the page where no sidebar stands beside it.
+   Both kinds stand above whatever lies over the page, so a dialog stays clear of them: --window-top is how far down they
+   reach, and --sheet-edge how far a dialog stays from the top and the foot of the window. */
+:root {
+  --window-keys: 0px;
+  --corner: 0px;
+  --corner-height: 0px;
+  --window-top: 0px;
+  --sheet-edge: max(24px, var(--window-top) + 8px);
+}
+
 :root[data-desktop] [data-window-drag] {
   user-select: none;
   -webkit-user-select: none;
 }
 
-:root[data-desktop='linux'] [data-window-drag],
-:root[data-desktop='windows'] [data-window-drag] {
-  padding-right: calc(46px * 3 + 10px);
+/* While another window is in front, the title bar is quieter, as that of any window of the system. */
+:root[data-window-behind] [data-slot='page-header'] h1,
+:root[data-window-behind] [data-window-control]:not(:hover) {
+  color: var(--fd-muted);
 }
 
-:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-window-drag] {
-  padding-left: 84px;
+:root[data-desktop='linux'],
+:root[data-desktop='windows'] {
+  --window-keys: calc(46px * 3 + 10px);
+  --window-top: calc(var(--fd-size-header) * var(--fd-zoom, 0.9));
+}
+
+:root[data-desktop='darwin']:not([data-window-fullscreen]) {
+  --lights: 80px;
+  --lights-foot: 30px;
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9));
+  --corner-height: calc(var(--lights-foot) / var(--fd-zoom, 0.9));
+  --window-top: var(--lights-foot);
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] ~ * {
+  --corner: 0px;
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'] + *,
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'] ~ * {
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 48px);
+}
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-slot='area-bar'][data-labels] + *,
+:root[data-desktop='darwin']:not([data-window-fullscreen]) [data-narrow] > [data-slot='area-bar'][data-labels] ~ * {
+  --corner: calc(var(--lights) / var(--fd-zoom, 0.9) - 64px);
 }
 
 :root[data-window-edge='n'],
@@ -141,17 +301,398 @@
   cursor: nwse-resize !important;
 }
 
-/* A running lamp breathes; only a lamp that is running moves on the page. */
-@keyframes fd-pulse {
-  0%,
-  100% {
-    opacity: 1;
+/* Less motion as numbers too, for what reads the times itself: an extension's page gets them with the theme
+   (lib/bridge-theme.ts), and so stands still as the app does. */
+:root[data-motion='less'] {
+  --fd-motion-fast: 0ms;
+  --fd-motion-base: 0ms;
+  --fd-motion-slow: 0ms;
+}
+
+/* Words that say something is being read show only when that takes a moment: most answers come sooner, and words
+   that come and go at once are a flicker. Three blocks before them light in turn for as long as it takes. */
+:is(p, [data-slot='tiles-empty'])[aria-busy='true'] {
+  animation: fd-late 120ms linear 250ms backwards;
+}
+p[aria-busy='true']::before {
+  content: '';
+  display: inline-block;
+  width: 18px;
+  height: 4px;
+  margin-right: 8px;
+  vertical-align: 0.16em;
+  background:
+    linear-gradient(currentColor 0 0) 0 0 / 4px 4px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in oklab, currentColor 32%, transparent) 0 4px, transparent 4px 7px);
+  animation: fd-read 1050ms steps(1) infinite;
+}
+
+@keyframes fd-read {
+  33.3% {
+    background-position:
+      7px 0,
+      0 0;
   }
-  50% {
-    opacity: 0.45;
+  66.6% {
+    background-position:
+      14px 0,
+      0 0;
   }
 }
 
-@utility animate-pulse-lamp {
-  animation: fd-pulse 1.6s ease-in-out infinite;
+@keyframes fd-late {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The page of an extension in a browser that does not hand the interface size on to a frame (workbench/frame-size.ts): the
+   frame stands outside the zoom, as large as the page's own pixels make it, and is drawn in the interface size. One with a
+   size of its own, which nobody sees, only stands outside. */
+@utility frame-scaled {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+  /* A frame ends on a whole pixel of its own, short of the panel's edge: a light line showed there under a darker page. */
+  width: calc(100% / var(--fd-zoom, 0.9) + 1px);
+  height: calc(100% / var(--fd-zoom, 0.9) + 1px);
+  transform: scale(var(--fd-zoom, 0.9));
+  transform-origin: 0 0;
+}
+@utility frame-unzoomed {
+  zoom: calc(1 / var(--fd-zoom, 0.9));
+}
+
+/* A column without a scroll bar fades out at the end where it goes on. A browser that has no timeline of a scroll cuts it
+   there. */
+@property --fade-head {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-foot {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes fd-goes-on {
+  from {
+    --fade-head: 0px;
+    --fade-foot: 28px;
+  }
+  20% {
+    --fade-head: 28px;
+  }
+  80% {
+    --fade-foot: 28px;
+  }
+  to {
+    --fade-head: 28px;
+    --fade-foot: 0px;
+  }
+}
+@utility fades-on {
+  @supports (animation-timeline: scroll()) {
+    mask-image: linear-gradient(transparent, black var(--fade-head), black calc(100% - var(--fade-foot)), transparent);
+    animation: fd-goes-on linear both;
+    animation-timeline: scroll(self);
+  }
+}
+
+/* What has its place after something still on its way waits out of sight until that is there, a second at most: shown at
+   once, it would jump a moment later. */
+@utility stands-by {
+  animation: fd-stand-by 1s;
+}
+
+@keyframes fd-stand-by {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+
+/* The tabs under the strip of a run or a project that is still being read, when nothing says how high it will be
+   (StripToCome.tsx). */
+@layer components {
+  [data-to-come] ~ [data-slot='page-tabs-row'] {
+    animation: fd-stand-by 1s;
+  }
+}
+
+/* What the search in a terminal finds: each match has a light on it. The element lies over the text, so the light is thin
+   enough to read through. (A blend that spares the text is not for here: in WebKit, which draws the app's own window on a
+   Mac and on Linux, it covers the letters.) The one shown is also selected, in the colours a search gives the
+   selection (panels/terminal-parts.ts, readTheme). */
+.xterm-find-result-decoration {
+  background: color-mix(in srgb, var(--fd-term-yellow) 32%, transparent);
+}
+
+/* A terminal's scroll bar is drawn by xterm: as slim and round as the others here, and as wide to the pointer as it was. */
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
+  background: transparent !important;
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider::after {
+  content: '';
+  position: absolute;
+  inset: 1px 3px 1px 5px;
+  border-radius: 3px;
+  background: var(--fd-rule-2);
+}
+.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active)::after {
+  background: var(--fd-ink-2);
+}
+
+/* Light stands where work goes on. The lamp of what is running has a halo. It beats, growing and fading, in what a page
+   is about: its head and its own panels. In the sidebar, a dock, a tab or a key, which mostly say the same thing again, it
+   stands still, so that a page has one beat and not ten; and everywhere where less motion is asked for. A light passes
+   along the bar of the stage at work, and rests. Nothing else on a page that is there moves by itself, but for what
+   just changed, which says so once (lib/changes.ts).
+   A run goes on for hours, and at each step of these the screen is put together anew: so they change only transform and
+   opacity, in as few steps as look smooth, and not at all between two beats. */
+@keyframes fd-halo {
+  0% {
+    opacity: 0.6;
+    transform: scale(0.54);
+    animation-timing-function: steps(4);
+  }
+  7% {
+    opacity: 0.36;
+    transform: scale(0.88);
+    animation-timing-function: steps(5);
+  }
+  17.5% {
+    opacity: 0.14;
+    transform: scale(1.2);
+    animation-timing-function: steps(7);
+  }
+  35% {
+    opacity: 0.03;
+    transform: scale(1.35);
+    animation-timing-function: steps(8);
+  }
+  70%,
+  100% {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+@utility lamp-live {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: -43%;
+    border-radius: inherit;
+    background: currentColor;
+    opacity: 0.22;
+    animation: fd-halo 2.2s infinite;
+  }
+  :is([data-slot='sidebar'], .dv-edge-group, .dv-tab, button, [role='tab']) &::after {
+    animation: none;
+  }
+}
+
+/* The lamp of what ended, failed or asks for somebody while one looks on opens a ring, once. Where a halo stands still, for
+   the page says the same thing elsewhere, there is none. */
+@keyframes fd-news {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@utility lamp-news {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+  animation: fd-news 0.7s var(--fd-ease-out);
+  :is([data-slot='sidebar'], .dv-edge-group, .dv-tab, button, [role='tab']) & {
+    animation: none;
+  }
+}
+
+@keyframes fd-pass {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(400%);
+  }
+}
+
+@keyframes fd-pass-and-rest {
+  from {
+    transform: translateX(-100%);
+  }
+  45%,
+  to {
+    transform: translateX(400%);
+  }
+}
+
+@utility bar-live {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 25%;
+    background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
+    opacity: 0.7;
+    animation: fd-pass-and-rest 4.4s var(--fd-ease-in-out) infinite;
+  }
+}
+
+/* The end of a run's way: one light passes along its stages, from the first bar to the last. */
+@utility bar-arrives {
+  &::after {
+    content: '';
+    display: block;
+    width: 45%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, var(--fd-glass-ink), transparent);
+    animation: fd-pass 0.55s calc(var(--nth, 0) * 0.11s) var(--fd-ease-in-out) both;
+  }
+}
+
+/* A gauge without a value says only that something is under way, for as long as a person waits for it: its light does not
+   rest. */
+@utility bar-busy {
+  @apply bar-live;
+  &::after {
+    animation: fd-pass 2.6s var(--fd-ease-in-out) infinite;
+  }
+}
+
+/* What opens comes from where it was asked for: a menu, a card or a tip a few pixels from its key, a dialog from a
+   little further back. It closes faster than it opens, since nobody waits for it any more. */
+@utility opens {
+  transition-property: opacity, scale, translate;
+  transition-duration: var(--fd-motion-base);
+  transition-timing-function: var(--fd-ease-out);
+  &[data-starting-style] {
+    opacity: 0;
+    scale: 0.97;
+  }
+  &[data-ending-style] {
+    opacity: 0;
+    scale: 0.985;
+    transition-duration: var(--fd-motion-fast);
+  }
+  &[data-starting-style][data-side='bottom'] {
+    translate: 0 -4px;
+  }
+  &[data-starting-style][data-side='top'] {
+    translate: 0 4px;
+  }
+  &[data-starting-style][data-side='right'] {
+    translate: -4px 0;
+  }
+  &[data-starting-style][data-side='left'] {
+    translate: 4px 0;
+  }
+}
+
+/* The words of a menu stand in one column: where one entry has an icon or a tick in front, the others keep its place free.
+   An entry that draws its tick by hand has its place already (data-slot=menu-tick). */
+@utility one-column {
+  &:has([data-slot='dropdown-menu-item'] > :is(svg, [data-slot='menu-tick']), [data-slot='dropdown-menu-checkbox-item'], [data-slot='dropdown-menu-radio-item']) {
+    [data-slot='dropdown-menu-item']:not(:has(> :is(svg, [data-slot='menu-tick'], [data-slot='lamp']))),
+    [data-slot='dropdown-menu-sub-trigger']:not(:has(> svg ~ svg, > [data-slot='menu-tick'])) {
+      padding-left: 30px;
+    }
+  }
+}
+
+/* High contrast (a setting of Windows) draws no fill, no ring and no shadow of a page's own. What is on has an outline
+   there, and what has the keys a wider one around it (the base layer's, which wins as an important rule). */
+@utility on-in-contrast {
+  @media (forced-colors: active) {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
+}
+@layer base {
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 3px solid Highlight !important;
+      outline-offset: 1px !important;
+    }
+  }
+}
+
+/* What is on has one look everywhere: a filled tile with a 1px ring. On a sheet the tile is a shade off it; on the
+   app's ground, and in the groove of a bank, it stands up. The line and the shadow go through Tailwind's own variables,
+   so that the ring of the keyboard (ring-2) still shows on a tile that is on. */
+@utility tile-on {
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+  --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
+}
+
+@utility tile-raised {
+  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+  --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tile-line);
+  --tw-shadow: var(--fd-shadow-key);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
+}
+
+/* A card in a grid of them, which is picked or opened as a whole: a run as a block, a skill or a harness of a
+   marketplace, a workspace. It is an edge on the sheet and nothing more, since a grid of filled boxes hides what is in
+   them. The pointer gives it a shade, and the one picked has the edge of what has the focus. */
+@utility card-key {
+  @apply rounded-panel border border-rule transition-[background-color,border-color,opacity] hover:bg-key-hover;
+  &:is([aria-selected='true'], [data-picked]) {
+    border-color: var(--fd-route);
+    background-color: var(--fd-module-2);
+    @apply on-in-contrast;
+  }
+}
+
+/* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.
+   WebKit draws the mark over those too, and leaves it there when nothing is marked any more. */
+@utility bullet-apart {
+  &::selection {
+    background: transparent;
+  }
+}
+
+/* The heading of a group in a list. Room above it sets the group apart, and a line under it holds it to its rows: a grey
+   strip would say more than the rows do. It has the sheet's colour, for one that stays in view while its rows go by. */
+@utility group-head {
+  padding: 14px 12px 5px;
+  border-bottom: 1px solid var(--fd-rule);
+  background-color: var(--fd-module);
+}
+
+/* The page's tab that shows: the same tile, or what the theme chose instead (emphasis: Shown tab). */
+@utility tab-shown {
+  background: var(--fd-tab-active-fill);
+  --tw-inset-ring-shadow: inset 0 0 0 1px var(--fd-tab-active-line), inset 0 calc(-1 * var(--fd-tab-mark)) 0 var(--fd-route);
+  box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  @apply on-in-contrast;
+}
+
+/* In high contrast too, what speaks by its colour alone keeps it: the lamps, the bars and columns of states, a gauge, a
+   lever, a theme's picture. The row the keys are on in a menu has the outline of what is on. */
+@media (forced-colors: active) {
+  :is([data-slot='lamp'], [class^='bg-lamp-'], [class*=' bg-lamp-'], [data-slot='progress'], [data-slot='slider'], [data-slot='switch'], [data-slot='theme-preview']) {
+    forced-color-adjust: none;
+  }
+  [data-highlighted] {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
 }

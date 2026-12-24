@@ -139,6 +139,10 @@ type Options struct {
 	Library Library
 	// Extensions prepares the extensions' actions that change something (extension.go); nil: none runs.
 	Extensions Extensions
+	// Acted, when set, is told the end of each such action that ran.
+	Acted func(ActEnd)
+	// Ended, when set, is called as each command that ran ends, whatever its end: forge's data may have changed.
+	Ended func()
 }
 
 // Segment is output from one stream, in order with the others.
@@ -229,7 +233,8 @@ type command struct {
 	// and whether its key is the red one.
 	tool      string // the extension's tool an AI called that asked for it
 	extension string
-	trigger   string // the run event whose trigger asked for it
+	trigger   string  // the run event whose trigger asked for it
+	act       *ActEnd // what its pages hear once it ended
 	dir       string
 	env       []string
 	danger    bool
@@ -270,6 +275,7 @@ type step struct {
 	line  string
 	env   []string
 	check bool // its exit code is reported and fails nothing (forge doctor exits 1 when a harness is missing)
+	mute  bool // it reads no input: the command's own was for the step before it
 }
 
 // New returns a Runner.
@@ -355,26 +361,57 @@ func (r *Runner) Prepare(ctx context.Context, body []byte) (State, error) {
 		return State{}, err
 	}
 	timeout := spec.timeout
+	if req.GoOn {
+		timeout = goOnTimeout
+	}
 	if r.opts.Timeouts > 0 {
 		timeout = r.opts.Timeouts
 	}
-	argv := append(append([]string{}, r.opts.Program...), built.args...)
-	shown := append([]string{r.opts.Shown}, built.args...)
 	c := &command{
-		kind: req.Kind, run: run, task: req.Task, argv: argv, timeout: timeout,
-		line: Line(shown), input: built.input, lock: run.Dir, state: Prepared, dryRun: built.dryRun,
-		extension: asker,
+		kind: req.Kind, run: run, task: req.Task, timeout: timeout, input: built.input, lock: run.Dir,
+		state: Prepared, dryRun: built.dryRun, extension: asker,
 	}
-	if built.input != "" {
-		c.stdin = []byte(built.input)
-		c.copy = "printf '%s' " + Quote(built.input) + " | " + c.line
-	} else {
-		c.copy = c.line
+	steps := append([][]string{built.args}, built.then...)
+	reads := 0
+	if req.StopChecks {
+		steps = append([][]string{stopChecks(run.Dir)}, steps...)
+		reads = 1
 	}
+	if req.GoOn {
+		steps = append(steps, goOn(run.Dir, req.TakeOver))
+	}
+	r.carry(c, steps, reads)
 	if built.gate != "" {
 		c.gate = run.Dir + "\x00" + built.gate
 	}
 	return r.keep(c)
+}
+
+const eachReads = -1
+
+// carry sets what a command runs: forge with each of these argument lists, one after the other. The step that reads
+// gets its input, or each of them does.
+func (r *Runner) carry(c *command, steps [][]string, reads int) {
+	lines, copies := make([]string, len(steps)), make([]string, len(steps))
+	c.steps = make([]step, len(steps))
+	for i, args := range steps {
+		lines[i] = Line(append([]string{r.opts.Shown}, args...))
+		copies[i] = lines[i]
+		mute := reads != eachReads && i != reads
+		if c.input != "" && !mute {
+			copies[i] = "printf '%s' " + Quote(c.input) + " | " + lines[i]
+		}
+		c.steps[i] = step{argv: append(append([]string{}, r.opts.Program...), args...), line: lines[i], mute: mute}
+	}
+	c.argv = c.steps[0].argv
+	if len(steps) == 1 {
+		c.steps = nil // one command: no steps to show
+	}
+	c.line = strings.Join(lines, "\n")
+	c.copy = strings.Join(copies, " && ")
+	if c.input != "" {
+		c.stdin = []byte(c.input)
+	}
 }
 
 // keep holds a prepared command for Start, and sends its state.
@@ -406,6 +443,28 @@ func (r *Runner) Get(id string) (State, bool) {
 		return State{}, false
 	}
 	return c.snapshot(r.readOnly()), true
+}
+
+// AtWork are the lines of the commands that are confirmed and not over, the oldest first: what ends with the app (Close).
+// Of a command of several steps it is the line of the one that runs.
+func (r *Runner) AtWork() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var working []*command
+	for _, c := range r.commands {
+		if c.state == Running || c.state == Waiting {
+			working = append(working, c)
+		}
+	}
+	slices.SortFunc(working, func(a, b *command) int { return a.prepared.Compare(b.prepared) })
+	lines := make([]string, len(working))
+	for i, c := range working {
+		lines[i] = c.line
+		if c.step < len(c.steps) {
+			lines[i] = c.steps[c.step].line
+		}
+	}
+	return lines
 }
 
 // Start runs a prepared command, once. It returns as soon as the process started; its topic follows it.
@@ -532,7 +591,7 @@ func (r *Runner) launch(c *command) error {
 		}
 	}
 	cmd.Env = env
-	if c.stdin != nil {
+	if c.stdin != nil && (c.steps == nil || !c.steps[c.step].mute) {
 		cmd.Stdin = bytes.NewReader(c.stdin)
 	}
 	cmd.Stdout = &stream{r: r, c: c, name: "out"}
@@ -541,12 +600,12 @@ func (r *Runner) launch(c *command) error {
 	cmd.WaitDelay = 2 * time.Second
 	proc.Group(cmd)
 	proc.MSYSQuoting(cmd)
-	if err := cmd.Start(); err != nil {
+	if err := proc.Start(cmd); err != nil {
 		return fmt.Errorf("cannot run %s: %w", programName(argv[0]), err)
 	}
 	done, waited := make(chan struct{}), make(chan error, 1)
 	go func() {
-		waited <- cmd.Wait()
+		waited <- proc.Wait(cmd)
 		close(done)
 	}()
 	r.mu.Lock()
@@ -731,14 +790,14 @@ func programName(path string) string {
 	return strings.TrimSuffix(strings.TrimSuffix(name, ".exe"), ".cmd")
 }
 
-// finish records a command's end: its state, the dry run it stands for, the log and the topics.
+// finish records a command's end: the dry run it stands for, the log, its state and the topics. What an end brings
+// with it is there before that end can be seen, for who asks for the command too.
 func (r *Runner) finish(c *command, exit *int, state, detail string) {
 	r.mu.Lock()
 	c.exit = exit
 	c.detail = detail
 	c.ended = r.opts.Now()
 	c.cmd = nil
-	c.state = state
 	c.waits = nil
 	if c.locked {
 		delete(r.busy, c.lock)
@@ -748,25 +807,21 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		c.cleanup()
 		c.cleanup = nil
 	}
-	if c.gate != "" && c.dryRun && c.state == Done {
+	if c.gate != "" && c.dryRun && state == Done {
 		r.dryRuns[c.gate] = c.ended
 	}
-	if c.gate != "" && !c.dryRun && c.state != Error {
+	if c.gate != "" && !c.dryRun && state != Error {
 		delete(r.dryRuns, c.gate) // the next delete of this run is shown its own dry run
 	}
 	snapshot := c.snapshot(r.readOnly())
 	r.mu.Unlock()
 
-	if r.opts.Plans != nil && strings.HasPrefix(c.kind, "run.") {
-		// Before the end goes out: the page learns from it which plan a run.plan made.
-		if key := r.opts.Plans.Ended(c.kind, c.plan, snapshot); key != c.plan {
-			r.mu.Lock()
-			c.plan = key
-			snapshot = c.snapshot(r.readOnly())
-			r.mu.Unlock()
-		}
+	snapshot.State = state
+	plan := c.plan
+	if r.opts.Plans != nil && (strings.HasPrefix(c.kind, "run.") || c.kind == "triage.apply") {
+		// The page learns from the end which plan a run.plan or an approved proposal made.
+		plan = r.opts.Plans.Ended(c.kind, c.plan, snapshot)
 	}
-	r.opts.Publish(Topic(c.id), snapshot)
 	if r.opts.Log != nil {
 		started := c.started
 		if started.IsZero() {
@@ -774,14 +829,31 @@ func (r *Runner) finish(c *command, exit *int, state, detail string) {
 		}
 		run := c.run.Key
 		if run == "" {
-			run = c.plan // the plan a run.plan made: it becomes a run with this key
+			run = plan // the plan a run.plan made: it becomes a run with this key
 		}
 		r.opts.Log.Add(Entry{
 			At: started.UnixMilli(), ID: c.id, Kind: c.kind, Run: run, Task: c.task, Line: c.line,
-			State: c.state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(), Extension: c.extension,
+			State: state, Exit: exit, Millis: c.ended.Sub(started).Milliseconds(), Extension: c.extension,
 			Trigger: c.trigger,
 			Tool:    c.tool,
 		})
+	}
+	r.mu.Lock()
+	c.plan, c.state = plan, state
+	snapshot = c.snapshot(r.readOnly())
+	r.mu.Unlock()
+	if r.opts.Ended != nil {
+		r.opts.Ended()
+	}
+	if c.act != nil && r.opts.Acted != nil && state != Error {
+		// Before the end goes out, too: the page that asked hears of its change before it has its answer, and
+		// can tell it from somebody else's.
+		end := *c.act
+		end.Code = exit
+		r.opts.Acted(end)
+	}
+	r.opts.Publish(Topic(c.id), snapshot)
+	if r.opts.Log != nil {
 		r.opts.Publish(RecentTopic, r.opts.Log.Recent())
 	}
 	if c.harness != "" && r.opts.Harnesses != nil {

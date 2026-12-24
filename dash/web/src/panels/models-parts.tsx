@@ -2,15 +2,26 @@
 // a model's name as its plate, and the line that says the numbers are what happened, not a ranking.
 import { useState, type ReactNode } from 'react'
 import { ModelPlate } from '@/components/forge/plate'
-import { Lamp } from '@/components/forge/lamp'
 import { Button } from '@/components/ui/button'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { DIFFICULTY_WORD, PERIODS, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
+import { DIFFICULTY_WORD, PERIODS, pct, type Difficulty, type Interval, type ModelChoices, type SavedFilter } from '@/lib/models'
 import { cn } from '@/lib/utils'
-import { Bar, Choices, Say } from './library-parts'
+import { Bar, Choices, Foot } from './library-parts'
 
-// Rate is a share and its 95% Wilson interval on a 0 to 100% track: the band is the interval, the tick
-// the share seen. Too few outcomes to rank: it says so, with the count.
+// Track is a share and its 95% Wilson interval on a 0 to 100% line: the band is the interval, the tick the
+// share seen.
+export function Track({ rate, className }: { rate: Interval; className?: string }) {
+  const [lo, p, hi] = [rate.lo, rate.p, rate.hi].map((x) => Math.round((x ?? 0) * 100))
+  return (
+    <span role="img" aria-label={`${p} percent, 95 percent interval ${lo} to ${hi}`} className={cn('relative h-2 min-w-[60px] flex-1 rounded-[2px] bg-rule', className)}>
+      <span className="absolute inset-y-0 rounded-[2px] bg-muted-foreground/70" style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%` }} />
+      <span className="absolute -inset-y-0.5 w-0.5 bg-route" style={{ left: `calc(${p}% - 1px)` }} />
+    </span>
+  )
+}
+
+// Rate is a share with its track and its interval in numbers. Too few outcomes to rank: it says so, with
+// the count.
 export function Rate({ rate, few }: { rate: Interval & { k: number; n: number }; few?: boolean }) {
   if (!rate.n || rate.p === null) return <span className="mono-meta text-muted-foreground">No outcome yet</span>
   const lo = Math.round((rate.lo ?? 0) * 100)
@@ -25,15 +36,8 @@ export function Rate({ rate, few }: { rate: Interval & { k: number; n: number };
   }
   return (
     <span className="flex items-center gap-2" title={`${rate.k} of ${rate.n} passed (${p}%); 95% interval ${lo}% to ${hi}%`}>
-      <span className="w-9 flex-none mono-value text-ink-strong">{p}%</span>
-      <span
-        role="img"
-        aria-label={`${p} percent, 95 percent interval ${lo} to ${hi}`}
-        className="relative h-2 w-[110px] flex-none rounded-[2px] bg-rule"
-      >
-        <span className="absolute inset-y-0 rounded-[2px] bg-muted-foreground/70" style={{ left: `${lo}%`, width: `${Math.max(1, hi - lo)}%` }} />
-        <span className="absolute -inset-y-0.5 w-0.5 bg-route" style={{ left: `calc(${p}% - 1px)` }} />
-      </span>
+      <span className="w-9 flex-none text-[13px] tabular-nums text-ink-strong">{p}%</span>
+      <Track rate={rate} className="max-w-[260px]" />
       <span className="mono-meta whitespace-nowrap text-muted-foreground">
         {lo} to {hi}
       </span>
@@ -41,17 +45,39 @@ export function Rate({ rate, few }: { rate: Interval & { k: number; n: number };
   )
 }
 
-// Split is the PASS and FAIL verdicts of a reviewer as one bar, PASS first.
+// Share is a rate in a narrow cell: the share, with what it was counted from. Too few outcomes for a share
+// show their count alone.
+export function Share({ rate, few, what }: { rate: Interval & { k: number; n: number }; few?: boolean; what: string }) {
+  if (!rate.n || rate.p === null) return <span className="mono-meta text-muted-foreground">—</span>
+  const count = `${rate.k}/${rate.n}`
+  if (few)
+    return (
+      <span className="mono-meta text-muted-foreground" title={`${rate.k} of ${rate.n} ${what}: too few for a share`}>
+        {count}
+      </span>
+    )
+  return (
+    <span className="inline-flex items-baseline justify-end gap-1.5" title={`${rate.k} of ${rate.n} ${what}; 95% interval ${pct(rate.lo)} to ${pct(rate.hi)}`}>
+      <span className="text-[13px] tabular-nums text-ink">{pct(rate.p)}</span>
+      <span data-slot="share-count" className="mono-meta text-muted-foreground">
+        {count}
+      </span>
+    </span>
+  )
+}
+
+// Split is the PASS and FAIL verdicts of a reviewer as one bar, PASS first. The bar takes the same share of its
+// cell in every row, however long the words beside it are, so the bars of a column can be compared.
 export function Split({ pass, fail, other }: { pass: number; fail: number; other: number }) {
   const total = pass + fail + other
   if (!total) return <span className="mono-meta text-muted-foreground">No verdicts</span>
   return (
     <span className="flex min-w-0 items-center gap-2 overflow-hidden" title={`${pass} pass · ${fail} fail${other ? ` · ${other} other` : ''}`}>
-      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-[60px] flex-none overflow-hidden rounded-[2px] bg-rule">
+      <span role="img" aria-label={`${pass} pass, ${fail} fail`} className="flex h-2 w-1/5 max-w-[160px] min-w-[40px] flex-none overflow-hidden rounded-[2px] bg-rule">
         <span className="bg-plate" style={{ width: `${(100 * pass) / total}%` }} />
       </span>
-      <span className="mono-value text-ink">{pass}</span>
-      <span className="truncate mono-meta whitespace-nowrap text-muted-foreground">
+      <span className="flex-none text-[13px] tabular-nums text-ink">{pass}</span>
+      <span className="min-w-0 truncate mono-meta whitespace-nowrap text-muted-foreground">
         pass · {fail} fail{other ? ` · ${other} other` : ''}
       </span>
     </span>
@@ -70,7 +96,7 @@ export function Alias({ alias, efforts }: { alias: string; efforts?: string[] })
 
 export function Num({ children, title, muted }: { children: ReactNode; title?: string; muted?: boolean }) {
   return (
-    <span title={title} className={cn('mono-value', muted ? 'text-muted-foreground' : 'text-ink')}>
+    <span title={title} className={cn('text-[13px] tabular-nums', muted ? 'text-muted-foreground' : 'text-ink')}>
       {children}
     </span>
   )
@@ -82,11 +108,13 @@ export function Filters({
   choices,
   onChange,
   counted,
+  children,
 }: {
   value: SavedFilter
   choices: ModelChoices
   onChange: (value: SavedFilter) => void
   counted: ReactNode
+  children?: ReactNode // the table's own keys, at the end
 }) {
   const projects = choices.projects
   const known = value.project === '' || projects.some((p) => p.repo === value.project)
@@ -101,7 +129,7 @@ export function Filters({
       <label className="flex items-center gap-1.5">
         <span className="label-small text-muted-foreground">Project</span>
         <NativeSelect size="sm" value={value.project} onChange={(e) => onChange({ ...value, project: e.target.value })}>
-          <NativeSelectOption value="">all projects</NativeSelectOption>
+          <NativeSelectOption value="">All projects</NativeSelectOption>
           {projects.map((p) => (
             <NativeSelectOption key={p.repo} value={p.repo}>
               {p.name}
@@ -132,8 +160,10 @@ export function Filters({
         />
         Exploratory picks only <span className="mono-meta text-muted-foreground">{choices.explored}</span>
       </label>
-      <span className="flex-1" />
-      <span className="mono-meta text-muted-foreground">{counted}</span>
+      <span className="ml-auto flex min-w-0 items-center gap-2">
+        <span className="mono-meta text-muted-foreground">{counted}</span>
+        {children}
+      </span>
     </Bar>
   )
 }
@@ -143,9 +173,8 @@ export function Filters({
 export function Observational({ caveats }: { caveats: string[] }) {
   const [open, setOpen] = useState(false)
   return (
-    <div className="flex flex-none flex-col gap-1 border-t border-rule px-3 py-1.5">
-      <span className="flex items-center gap-2 text-body text-ink-2">
-        <Lamp state="amber" decorative />
+    <Foot className="flex-col items-start">
+      <span className="flex items-center gap-2">
         Not a fair race: forge picks models on purpose.
         {caveats.length > 0 && (
           <Button variant="link" size="sm" aria-expanded={open} onClick={() => setOpen(!open)} className="text-muted-foreground">
@@ -155,18 +184,9 @@ export function Observational({ caveats }: { caveats: string[] }) {
       </span>
       {open &&
         caveats.map((caveat) => (
-          <span key={caveat} className="mono-meta text-muted-foreground">
-            {caveat}
-          </span>
+          <span key={caveat}>{caveat}</span>
         ))}
-    </div>
+    </Foot>
   )
-}
-
-// Loading says what the Models panels wait for, or why they cannot count.
-export function Loading({ failure, error, busy }: { failure: string | null; error?: string | null; busy: boolean }) {
-  if (failure) return <Say alert>{`forge-ui's model counting did not load: ${failure}.`}</Say>
-  if (error) return <Say alert>{`forge could not read the model facts: ${error}.`}</Say>
-  return <Say busy={busy}>Counting what each model did.</Say>
 }
 

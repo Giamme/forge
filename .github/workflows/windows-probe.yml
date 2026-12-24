@@ -1,0 +1,23 @@
+# Throwaway, never merged: what Windows does with the numbers of processes, and what forge's guard makes of them.
+name: Windows probe
+on:
+  push:
+    branches: [ci/macos-probe-core-tests]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Process numbers (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+      - run: python3 probe/numbers.py stranger
+      - run: bash probe/chain.sh
+      - run: python3 probe/numbers.py again

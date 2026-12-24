@@ -1,7 +1,7 @@
 // Tab through an extension's frame where it shows (X28): the frame comes right after its group's tab and
 // buttons, though dockview draws it from the end of the page.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FOCUS_ENTER, leaveFrame, listenForTab, tabbables, tabInto, type DockLike } from './frame-tab'
+import { FOCUS_ENTER, leaveFrame, leaveInline, listenForTab, tabInto, type DockLike } from './frame-tab'
 
 // jsdom lays nothing out: every element counts as shown unless it is display: none.
 beforeEach(() => {
@@ -36,16 +36,6 @@ function page() {
   return { q, frame, dock }
 }
 
-describe('tabbables', () => {
-  it('lists the stops in the page order, leaving out what is disabled, hidden or taken out', () => {
-    document.body.innerHTML = `
-      <button id="a">a</button><button disabled>b</button><div tabindex="-1">c</div>
-      <div aria-hidden="true"><button>d</button></div><button style="display: none">e</button>
-      <a href="#x" id="f">f</a><span>g</span><input type="hidden"><input id="h">`
-    expect(tabbables(document).map((el) => el.id)).toEqual(['a', 'f', 'h'])
-  })
-})
-
 describe('tabInto', () => {
   it('goes into the frame after its group\'s last button, and into its end from what follows the group', () => {
     const { q, frame, dock } = page()
@@ -75,6 +65,35 @@ describe('tabInto', () => {
     // Another panel in front: the row is not this frame's.
     q('[data-slot="page-tabs-row"]').dataset.front = 'other'
     expect(tabInto(dock, document, more, false)).toBeNull()
+  })
+
+  it.each([
+    ['an extension\'s page, which shows no tabs', ''],
+    ['a page with a row of its own', '<div data-slot="page-tabs-row"><button>Undo</button></div>'],
+  ])('seats the frame after the page header on %s', (_, row) => {
+    document.body.innerHTML = `
+      <nav><button>Home</button></nav>
+      <div data-slot="page-header"><button>Back</button><button>Search</button>${row}</div>
+      <div id="g1"><div class="dv-tab" tabindex="0" style="display: none">Design</div></div>
+      <footer><button>Status</button></footer>
+      <div class="dv-render-overlay"><div id="c1"><iframe data-slot="extension-frame" title="Design"></iframe></div></div>`
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    const frame = q('iframe') as HTMLIFrameElement
+    const dock: DockLike = {
+      groups: [{ element: q('#g1'), activePanel: { id: 'design', api: { renderer: 'always' }, view: { content: { element: q('#c1') } } } }],
+    }
+    const last = [...q('[data-slot="page-header"]').querySelectorAll('button')].at(-1)!
+    const status = q('footer button')
+    expect(tabInto(dock, document, last, false)).toEqual({ frame, from: 'start' })
+    expect(tabInto(dock, document, status, true)).toEqual({ frame, from: 'end' })
+    expect(leaveFrame(dock, frame, true)).toBe(true)
+    expect(document.activeElement).toBe(last)
+    expect(leaveFrame(dock, frame, false)).toBe(true)
+    expect(document.activeElement).toBe(status)
+    // Nothing follows: on from the start of the page, never held in the frame.
+    status.remove()
+    expect(leaveFrame(dock, frame, false)).toBe(true)
+    expect(document.activeElement?.textContent).toBe('Home')
   })
 
   it('leaves every other Tab alone', () => {
@@ -147,5 +166,25 @@ describe('listenForTab', () => {
     const after = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
     maximise.dispatchEvent(after)
     expect(after.defaultPrevented).toBe(false)
+  })
+})
+
+describe('leaveInline', () => {
+  it('goes on from a frame that is in the page where it shows: to the stop after it, or back to the one before', () => {
+    document.body.innerHTML = `
+      <button id="fold">Deploys</button>
+      <iframe id="section" data-slot="piece-frame" title="Deploys, Harbor"></iframe>
+      <button disabled>Off</button><button id="next">Open</button>`
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    const frame = q('#section') as HTMLIFrameElement
+    expect(leaveInline(frame, false)).toBe(true)
+    expect(document.activeElement).toBe(q('#next'))
+    expect(leaveInline(frame, true)).toBe(true)
+    expect(document.activeElement).toBe(q('#fold'))
+    // Nothing follows it: the browser's own Tab goes on.
+    q('#next').remove()
+    expect(leaveInline(frame, false)).toBe(false)
+    frame.hidden = true
+    expect(leaveInline(frame, true)).toBe(false)
   })
 })

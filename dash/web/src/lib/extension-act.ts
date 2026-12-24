@@ -4,6 +4,7 @@
 import type { AskFunction } from './ask'
 import type { CommandRequest, CommandState } from './commands'
 import { CONTROLS } from './extension-card'
+import { afterWords } from './extension-events'
 import type { ManifestAction } from './extensions'
 
 export interface ActAsk {
@@ -14,6 +15,8 @@ export interface ActAsk {
   project: string // the picked project's root, or ''
   fields: Record<string, unknown>
   trigger?: string // the run event whose trigger offers it ("run.ended #12"), for the log
+  unasked?: boolean // a frame asks, whatever the person does just then
+  pressed?: boolean // they pressed something in the extension's page just before
   onEnd: (state: CommandState | undefined) => void
 }
 
@@ -21,18 +24,19 @@ export function askAction(ask: AskFunction, a: ActAsk) {
   ask({
     title: `${a.action.title}?`,
     text: a.trigger
-      ? `${a.extension} offers to run this after ${a.trigger}${a.project ? ' in its project' : ''}. Nothing runs until you confirm.`
+      ? `${a.extension} offers to run this ${afterWords(a.trigger)}${a.project ? ' in its project' : ''}. Nothing runs until you confirm.`
       : `${a.extension} asks to run this${a.project ? ' in the picked project' : ''}. Nothing runs until you confirm.`,
     action: 'Run',
+    unasked: a.unasked,
+    pressed: a.pressed,
     destructive: !!a.action.destructive,
     request: { kind: 'extension.act', extension: a.key, project: a.project, action: a.name, fields: a.fields, ...(a.trigger ? { trigger: a.trigger } : {}) },
     onEnd: a.onEnd,
   })
 }
 
-// ToolAskMessage is an AI's call of an extension's tool that changes something (X26): the server sends it
-// to the page that runs the background pages, which asks the user, and answers the call with the
-// command the user confirmed ('' when they did not).
+// ToolAskMessage is an AI's call of an extension's tool that changes something (X26). The server sends those that
+// are open to every page, and the first one where the user answers counts.
 export interface ToolAskMessage {
   id: string
   key: string // the extension's key
@@ -47,7 +51,7 @@ export interface ToolAskMessage {
   line: string
 }
 
-// toolAskOf reads a message of the tool-ask topic; null when it is not one.
+// toolAskOf reads one question of the tool-asks topic; null when it is not one.
 export function toolAskOf(message: unknown): ToolAskMessage | null {
   const m = message as Partial<ToolAskMessage> | null
   if (!m || typeof m !== 'object') return null
@@ -57,15 +61,21 @@ export function toolAskOf(message: unknown): ToolAskMessage | null {
   return m as ToolAskMessage
 }
 
-// askTool asks the user for an AI's tool call, with the same dialog and line as the extension's own act.
-export function askTool(ask: AskFunction, m: ToolAskMessage, answer: (command: string) => void) {
+// askTool asks the user for an AI's tool call, with the same dialog and line as the extension's own act. answer
+// says what they chose, the command they confirmed or '' for no, and starts that command.
+export function askTool(ask: AskFunction, m: ToolAskMessage, until: AbortSignal, answer: (command: string) => Promise<unknown>) {
   ask({
+    unasked: true,
+    until,
     title: `${m.action_title}?`,
     text: `Your AI asks to run this through ${m.extension}'s tool ${m.tool}${m.project ? ', in its project' : ''}, and waits for your answer. Nothing runs until you confirm.`,
     action: 'Run',
     destructive: !!m.destructive,
     request: { kind: 'extension.act', extension: m.key, project: m.project, action: m.action, fields: m.fields, tool: m.tool },
-    onEnd: (state) => answer(state?.id ?? ''),
+    run: answer,
+    onEnd: (state) => {
+      if (!state) answer('').catch(() => {}) // nobody waits for it any more
+    },
   })
 }
 
@@ -74,6 +84,7 @@ export interface ControlAsk {
   extension: string // its name
   kind: string // the control's command kind, which the broker found on the extension's list
   params: Record<string, unknown> // the call's: {kind, run, ...the command's fields}
+  pressed?: boolean // the person pressed something in the extension's page just before
   onEnd: (state: CommandState | undefined) => void
 }
 
@@ -86,6 +97,8 @@ export function askControl(ask: AskFunction, a: ControlAsk) {
     title: `${words.charAt(0).toUpperCase()}${words.slice(1)}?`,
     text: `${a.extension} asks to ${words}. Nothing runs until you confirm.`,
     action: 'Run',
+    unasked: true,
+    pressed: a.pressed,
     destructive: a.kind === 'control.stop',
     request: { ...a.params, kind: a.kind, extension: a.key } as unknown as CommandRequest,
     onEnd: a.onEnd,

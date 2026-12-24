@@ -2,10 +2,11 @@
 // what the component tests of the workbench drive.
 import { createDockview, type DockviewApi } from 'dockview-react'
 import { vi } from 'vitest'
-import { PrefsStore } from '@/lib/prefs'
+import type { PrefsStore } from '@/lib/prefs'
 import { History } from '@/workbench/history'
 import { LayoutsStore, type SavedLayout } from '@/workbench/saved-layouts'
 import { WorkbenchStore } from '@/workbench/store'
+import { testPrefs } from './prefs'
 
 export interface Mounted {
   api: DockviewApi
@@ -38,11 +39,7 @@ export function memoryLayouts(initial: SavedLayout[] = []): { store: LayoutsStor
 // begins with a history of its own.
 export function mountWorkbench(values: Record<string, unknown> = {}, layouts: SavedLayout[] = [], hash = ''): Mounted {
   window.history.replaceState(null, '', `/${hash}`)
-  const saved = new Map<string, unknown>()
-  const prefs = new PrefsStore(async (key, value) => {
-    if (value === undefined) saved.delete(key)
-    else saved.set(key, value)
-  })
+  const { prefs, saved } = testPrefs()
   prefs.replace(values)
   const element = document.createElement('div')
   document.body.append(element)

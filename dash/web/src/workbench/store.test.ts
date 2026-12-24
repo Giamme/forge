@@ -2,9 +2,12 @@
 // roles, one arrangement per page, the regions, and the placement contract's ten rules, one test each.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { toast } from '@/components/ui/toast'
+import { watchDesktop } from '@/lib/desktop'
+import type { TerminalInfo } from '@/lib/terminals'
 import { mountWorkbench, where, type Mounted } from '@/test/workbench'
 import { format, parse } from './address'
 import { crumbs, PAGES, resolve } from './pages'
+import { onCloseInside } from './panel-close'
 import { registry } from './registry'
 import type { SavedLayout } from './saved-layouts'
 import { working } from './store'
@@ -95,9 +98,13 @@ describe('addresses (Z1)', () => {
     const m = mount()
     m.store.go('#/library/skills/nothing-here')
     expect(hash()).toBe('#/library/skills')
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address' }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing Skills instead.' }))
     m.store.go('#/nowhere')
     expect(hash()).toBe('#/home')
+    // The run is there, but not that page of it.
+    m.store.go('#/runs/k9/no-such-page')
+    expect(hash()).toBe('#/runs/k9')
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'There is nothing at that address', description: 'Showing the run instead.' }))
   })
 
   it('says a run that is gone is gone, and shows the runs', () => {
@@ -106,7 +113,7 @@ describe('addresses (Z1)', () => {
     m.store.go('#/runs/k9/tasks')
     m.store.runGone('k9') // its own read said so
     expect(hash()).toBe('#/runs/all')
-    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That run is gone' }))
+    expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'That run is gone', description: 'Showing All runs instead.' }))
     expect(m.store.selection.get().run).toBeNull()
   })
 
@@ -131,6 +138,13 @@ describe('addresses (Z1)', () => {
     expect(m.store.page()?.id).toBe('library/skills')
     m.store.forward()
     await vi.waitFor(() => expect(m.store.page()?.id).toBe('settings'))
+  })
+
+  it('shows an address that moved under its new one', () => {
+    const m = mount()
+    m.store.go('#/settings/harness-updates') // it stood among the app's own settings
+    expect(hash()).toBe('#/settings/harnesses')
+    expect(m.api.activePanel?.id).toBe('harness-settings')
   })
 
   it('goes to an area where the user last was in it, and to its root from inside it', () => {
@@ -162,6 +176,12 @@ describe('the breadcrumb', () => {
     // An extension's name leads to its first panel.
     expect(linksOf('#/extensions/github/issues')).toEqual(['#/extensions', '#/extensions/github/prs'])
   })
+
+  it('says a name once, where a page and its tab have the same one', () => {
+    const names = (a: string) => crumbs(resolve(parse(a)!)!, null).map((crumb) => crumb.label)
+    expect(names('#/library/models/registry')).toEqual(['Library', 'Models'])
+    expect(names('#/library/models/profiles')).toEqual(['Library', 'Models', 'Profiles'])
+  })
 })
 
 describe('pages and regions (Z2, Z3)', () => {
@@ -178,11 +198,23 @@ describe('pages and regions (Z2, Z3)', () => {
     const m = mount()
     for (const page of PAGES) {
       if (page.id === 'extensions/panel') continue
-      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : `#/${page.id}`
+      const a = page.id === 'runs/run' ? '#/runs/k1' : page.id === 'projects/project' ? '#/projects/shop' : page.id === 'extensions/extension' ? '#/extensions/manage/github' : `#/${page.id}`
       m.store.go(a)
       expect(m.store.page()?.id, a).toBe(page.id)
       for (const panel of m.api.panels) expect(registry.get(panel.id), `${a}: ${panel.id}`).toBeDefined()
     }
+  })
+
+  it('opens an extension on its Overview, whichever tab the one before it was on', () => {
+    const m = mount()
+    m.store.go('#/extensions/manage/github/problems')
+    expect(m.store.frontTab()?.panel).toBe('extension-problems')
+    m.store.go('#/extensions/manage/ci') // it may wait for an OK, and its card is on the first tab
+    expect(m.store.frontTab()?.panel).toBe('extension-overview')
+    // A run opens on the tab the last one was on: there a person compares two of them.
+    m.store.go('#/runs/k1/changes')
+    m.store.go('#/runs/k2')
+    expect(m.store.frontTab()?.panel).toBe('run-changes')
   })
 
   it('shows and hides a region without marking the page Customized', () => {
@@ -197,6 +229,78 @@ describe('pages and regions (Z2, Z3)', () => {
     expect(m.store.isChanged()).toBe(false)
     m.store.toggleRegion('detail')
     expect(m.store.regionShown('detail')).toBe(true)
+  })
+
+  it('has no panel in use that is in a region closed, so that no key moves or closes one out of sight', async () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const inUse = () => m.api.activePanel?.id
+    for (const region of ['drawer', 'detail'] as const) {
+      const id = region === 'drawer' ? 'session' : 'inspector'
+      m.api.getPanel(id)!.api.setActive()
+      expect(inUse()).toBe(id)
+      m.store.toggleRegion(region)
+      expect(m.store.regionShown(region)).toBe(false)
+      expect(inUse()).toBe('tasks')
+    }
+    const groups = m.api.groups.filter((group) => group.api.location.type === 'grid').length
+    m.store.run({ kind: 'move', direction: 'down' })
+    expect(m.api.groups.filter((group) => group.api.location.type === 'grid')).toHaveLength(groups + 1)
+    expect(inUse()).toBe('tasks')
+  })
+
+  it('goes on with the page once the last panel of a region is closed by its key', () => {
+    const m = mount()
+    m.store.go('#/runs/k1/tasks')
+    const drawer = m.api.getPanel('session')!
+    drawer.api.setActive()
+    for (let left = drawer.group.panels.length; left; left--) m.store.run({ kind: 'close' })
+    expect(m.store.regionShown('drawer')).toBe(false)
+    expect(m.api.activePanel?.id).toBe('tasks')
+  })
+
+  it('opens the settings by a key, and closes by another the terminal in front, or else the window', () => {
+    const sent: string[] = []
+    const closed = () => sent.filter((message) => message === 'wails:event:emit:forge:window:close').length
+    window._wails = { invoke: (message) => sent.push(message), environment: { OS: 'darwin' } }
+    const leave = watchDesktop()
+    try {
+      const m = mount()
+      m.store.run({ kind: 'settings' })
+      expect(hash()).toMatch(/^#\/settings/)
+      m.store.go('#/terminals')
+      m.store.openTile({ id: 't1', title: 'zsh', command: ['zsh'], dir: '/src/shop', running: true } as TerminalInfo)
+      expect(m.api.activePanel?.id).toBe('terminal:t1')
+      m.store.run({ kind: 'close-front' })
+      expect(m.api.getPanel('terminal:t1')).toBeUndefined()
+      expect(closed()).toBe(0)
+      m.store.run({ kind: 'close-front' })
+      expect(closed()).toBe(1)
+
+      m.store.go('#/runs/k1/tasks')
+      const panels = m.api.panels.length
+      m.store.run({ kind: 'close-front' }) // a panel of the app's own page stays: its key is Close the panel
+      expect(m.api.panels).toHaveLength(panels)
+      expect(closed()).toBe(2)
+
+      // In the drawer it closes what the panel has to close, then the drawer: all of it stays, and the page as it was.
+      const inside = vi.fn(() => inside.mock.calls.length < 2)
+      const no = onCloseInside('session', inside)
+      m.api.getPanel('session')!.api.setActive()
+      m.store.run({ kind: 'close-front' })
+      expect(m.store.regionShown('drawer')).toBe(true)
+      m.store.run({ kind: 'close-front' })
+      no()
+      expect(inside).toHaveBeenCalledTimes(2)
+      expect(m.store.regionShown('drawer')).toBe(false)
+      expect(m.api.panels).toHaveLength(panels)
+      expect(m.store.customized()).toBe(false)
+      expect(m.api.activePanel?.id).toBe('tasks')
+      expect(closed()).toBe(2)
+    } finally {
+      leave()
+      delete window._wails
+    }
   })
 
   it('leaves the sidebar as it is for the other pages on a page that has none', () => {
@@ -320,7 +424,7 @@ describe('the placement contract', () => {
 
   it('rule 7, Every view has an address: an address shows the same view every time', async () => {
     const m = mount()
-    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/workspaces']
+    const addresses = ['#/home', '#/runs/all', '#/runs/all/cloud', '#/runs/k1/tasks', '#/runs/k1/changes', '#/runs/k3/map', '#/library/models', '#/library/skills', '#/library/agents', '#/library/harnesses', '#/terminals', '#/settings', '#/settings/forge', '#/new/describe', '#/new/chat', '#/projects/shop', '#/extensions/manage', '#/extensions/manage/github', '#/extensions/manage/ci/problems', '#/workspaces']
     const seen = new Map<string, string>()
     let seed = 7
     const next = () => (seed = (seed * 1103515245 + 12345) % 2147483648)
@@ -384,6 +488,24 @@ describe('the placement contract', () => {
     expect(m.store.hasPanel('ext.github.detail')).toBe(true)
   })
 
+  it('keeps what the page of an extension says once another page is on, with the one that it was on', () => {
+    registry.setExtension('github', [{ panel: 'prs', title: 'Pull requests', role: 'main', icon: 'branch', closable: true, needsRun: false, summary: 'A panel.' }])
+    const m = mount({}, [], '#/extensions/github/prs')
+    const draft = () => m.api.getPanel('ext.github.prs')!.params?.state
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red' })
+    m.store.go('#/home')
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat')
+    m.store.keepState('ext:github', 'ext.github.gone', 'of a panel that is not there')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat')
+    // Now the page that is on says what is kept, and one that was left before it does not.
+    m.api.getPanel('ext.github.prs')!.api.updateParameters({ state: 'a red boat at dawn' })
+    m.store.keepState('ext:github', 'ext.github.prs', 'a red boat on')
+    m.store.go('#/home')
+    m.store.go('#/extensions/github/prs')
+    expect(draft()).toBe('a red boat at dawn')
+  })
+
   it('updates never move things: a kept page comes back as the user left it', async () => {
     let m = mount()
     m.store.go('#/runs/k1/tasks')
@@ -432,6 +554,24 @@ describe('a page an update gives new panels', () => {
     expect(front(m, 'right')).toBe('task-controls')
     expect(m.store.isChanged()).toBe(false)
     expect(m.store.canUndo()).toBe(false)
+  })
+
+  it('has a new one in front of one that stood alone: nobody picked that', async () => {
+    const m = mount()
+    m.store.go('#/projects/shop/findings')
+    m.store.openPanel('triage')
+    m.store.saveNow()
+    const text = JSON.stringify(m.saved.get('page.projects.project'))
+    m.unmount()
+    mounted = undefined
+    // The page as an app without the Task panel kept it: Triage alone in the detail pane, and so in front.
+    const kept = JSON.parse(text, (key, value) => (key === 'views' ? (value as string[]).filter((id) => id !== 'project-detail') : value)) as { panels: Record<string, object>; forge_default?: string }
+    delete kept.panels['project-detail']
+    const again = mount({ 'page.projects.project': { ...kept, forge_default: kept.forge_default?.replace(' project-detail', '') } })
+    again.store.go('#/projects/shop/findings')
+    expect(again.api.getPanel('project-detail')?.api.location.type).toBe('edge')
+    expect(front(again, 'right')).toBe('project-detail')
+    expect(again.store.isChanged()).toBe(false)
   })
 
   it('has them when an earlier build, which did not say what it was made from, kept it', async () => {

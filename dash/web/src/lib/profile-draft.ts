@@ -144,42 +144,129 @@ export function specOf(choice: Choice, effort: string): string {
   return `${choice.alias}:${effort || DEFAULT_EFFORT}:${choice.harness}`
 }
 
-// usableHere says whether a spec's model runs here: its alias is one the scan found usable (on the
-// harness it names, if it names one).
+// harnessOf is the harness forge runs a spec on: the one it names, else the first its alias has. forge does not look for
+// another when that one is missing. undefined for a name forge does not know.
+export function harnessOf(spec: string, scan: ModelScan): string | undefined {
+  const [alias, , harness] = spec.split(':')
+  return harness || scan.models.find((m) => m.alias === alias)?.runs_on[0]?.harness
+}
+
+// usableHere says whether a spec's model runs here: the harness forge runs it on is on this machine.
 export function usableHere(spec: string, scan: ModelScan | null | undefined): boolean {
   if (!scan) return true
+  const harness = harnessOf(spec, scan)
+  if (!harness) return false
+  const run = scan.models.find((m) => m.alias === spec.split(':')[0])?.runs_on.find((r) => r.harness === harness)
+  return run ? run.here : !!scan.harnesses[harness]?.path
+}
+
+// hereOf is a spec that runs here: itself when it does, else the same model on the first harness here that has it. null
+// when none has.
+export function hereOf(spec: string, scan: ModelScan | null | undefined): string | null {
+  if (!scan || usableHere(spec, scan)) return spec
+  const [alias, effort] = spec.split(':')
+  const run = scan.models.find((m) => m.alias === alias)?.runs_on.find((r) => r.here)
+  return run ? `${alias}:${effort || DEFAULT_EFFORT}:${run.harness}` : null
+}
+
+// whyNot says why a spec does not run here, or nothing when it does.
+export function whyNot(spec: string, scan: ModelScan | null | undefined): string | undefined {
+  if (!scan || usableHere(spec, scan)) return undefined
+  const alias = spec.split(':')[0]
+  const harness = harnessOf(spec, scan)
+  if (!harness) return `forge does not know ${alias}, and the profile names no harness for it`
+  const other = hereOf(spec, scan)?.split(':')[2]
+  return `forge runs ${alias} on ${harness}, which is not on this machine${other ? `. ${other} has it too: pick it there` : ''}`
+}
+
+// startEffort is the effort a model is picked at.
+export function startEffort(choice: Choice): string {
+  return choice.efforts.includes(DEFAULT_EFFORT) ? DEFAULT_EFFORT : (choice.efforts[choice.efforts.length - 1] ?? '')
+}
+
+// effortsOf are the efforts the model of a spec takes here, none when it does not run here.
+export function effortsOf(spec: string, choices: Choice[]): string[] {
   const [alias, , harness] = spec.split(':')
-  if (scan.catalog) {
-    const rows = scan.catalog.filter((r) => (r.alias ?? r.model) === alias || r.model === alias)
-    if (rows.length) return rows.some((r) => r.here && (!harness || r.harness === harness))
-  }
-  const model = scan.models.find((m) => m.alias === alias)
-  if (model) return model.runs_on.some((r) => r.here && (!harness || r.harness === harness))
-  return !!harness && !!scan.harnesses[harness]?.path
+  return choices.find((c) => c.alias === alias && (!harness || c.harness === harness))?.efforts ?? []
+}
+
+// withEffort is a spec at another effort.
+export function withEffort(spec: string, effort: string): string {
+  const [alias, , harness] = spec.split(':')
+  return [alias, effort, harness].filter(Boolean).join(':')
 }
 
 export type Pool = Record<(typeof TIERS)[number], string[]>
 
+// A profile as it is written on the page. The numbers and the level are as typed, '' for forge's own.
 export interface Draft {
   name: string
   from: string // the profile it started from, '' for none
   dwarf: Pool
   qa: Pool
   planner: string
+  final: string // who reviews the whole run at its end
+  blocks: string // the least severe finding that holds work back, P0 to P3
+  stronger: string // failed tries on one model before the next is stronger; 0 never
+  retries: string // how often a run takes a failed task up again by itself
 }
 
 const emptyPool = (): Pool => ({ low: [], medium: [], high: [] })
 
-function poolOf(routing: Record<string, string[]> | undefined): Pool {
+// poolOf is a role's models by difficulty. The models a profile names for any difficulty stand where it names none.
+export function poolOf(routing: Record<string, string[]> | undefined): Pool {
   const pool = emptyPool()
-  for (const tier of TIERS) pool[tier] = [...(routing?.[tier] ?? [])]
+  for (const tier of TIERS) pool[tier] = [...(routing?.[tier]?.length ? routing[tier] : (routing?.any ?? []))]
   return pool
 }
 
-// draftFrom starts a draft from a profile's routing, or empty.
-export function draftFrom(profile: Profile | null, name = ''): Draft {
+const asTyped = (value: unknown): string => (typeof value === 'number' || typeof value === 'string' ? String(value) : '')
+
+// draftFrom starts a draft from a profile, or empty. With a scan, a model whose harness is missing is taken on one that is
+// here: so a new profile that starts from one of forge's runs on this machine wherever it can.
+export function draftFrom(profile: Profile | null, name = '', scan?: ModelScan | null): Draft {
+  const here = (spec: string) => hereOf(spec, scan) ?? spec
+  const pool = (named: Record<string, string[]> | undefined): Pool => {
+    const { low, medium, high } = poolOf(named)
+    return { low: low.map(here), medium: medium.map(here), high: high.map(here) }
+  }
   const routing = profile?.body?.routing
-  return { name, from: profile?.name ?? '', dwarf: poolOf(routing?.dwarf), qa: poolOf(routing?.qa), planner: routing?.planner ?? '' }
+  const policy = profile?.body?.policy
+  return {
+    name,
+    from: profile?.name ?? '',
+    dwarf: pool(routing?.dwarf),
+    qa: pool(routing?.qa),
+    planner: here(routing?.planner ?? ''),
+    final: here(routing?.final_reviewer ?? ''),
+    blocks: asTyped(policy?.qa_threshold),
+    stronger: asTyped(routing?.escalate_after),
+    retries: asTyped(policy?.retry_failed),
+  }
+}
+
+// effortNear is an effort the model takes: the wanted one, else the next weaker, as forge clamps it.
+function effortNear({ efforts }: Choice, wanted: (typeof TIERS)[number]): string {
+  for (let at = TIERS.indexOf(wanted); at >= 0; at--) if (efforts.includes(TIERS[at])) return TIERS[at]
+  return efforts[0] ?? ''
+}
+
+// oneModel is a draft in which one model does everything: harder work, and checking and planning it, at a higher effort.
+export function oneModel(draft: Draft, choice: Choice): Draft {
+  const at = (effort: (typeof TIERS)[number]) => [specOf(choice, effortNear(choice, effort))]
+  return {
+    ...draft,
+    dwarf: { low: at('medium'), medium: at('medium'), high: at('high') },
+    qa: { low: at('medium'), medium: at('high'), high: at('high') },
+    planner: at('high')[0],
+    final: '',
+  }
+}
+
+// copyName is a free name for a copy: balanced-2, or mine-3 for one of mine-2.
+export function copyName(name: string, taken: string[]): string {
+  const stem = name.replace(/-\d+$/, '')
+  for (let n = 2; ; n++) if (!taken.includes(`${stem}-${n}`)) return `${stem}-${n}`
 }
 
 export const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
@@ -193,20 +280,28 @@ export function problemOf(draft: Draft, taken: string[]): string | null {
   return null
 }
 
-// bodyOf is the body forge saves: the profile it started from (its policies, gates and budget kept),
-// with the routing the draft set.
+// bodyOf is the body forge saves: the profile it started from (its gates, its budget and the policies the page does not
+// show kept), with what the draft says.
 export function bodyOf(draft: Draft, base: Profile | null): Record<string, unknown> {
   const body: Record<string, unknown> = JSON.parse(JSON.stringify(base?.body ?? {}))
   delete body.source
-  const routing: Routing & Record<string, unknown> = { ...((body.routing as Routing | undefined) ?? {}) }
-  for (const role of ['dwarf', 'qa'] as const) {
-    const kept = Object.fromEntries(Object.entries(routing[role] ?? {}).filter(([tier]) => !(TIERS as readonly string[]).includes(tier)))
-    const pool = { ...kept, ...Object.fromEntries(TIERS.filter((t) => draft[role][t].length).map((t) => [t, draft[role][t]])) }
-    if (Object.keys(pool).length) routing[role] = pool
-    else delete routing[role]
+  const routing: Record<string, unknown> = { ...((body.routing as Routing | undefined) ?? {}) }
+  const policy: Record<string, unknown> = { ...((body.policy as Record<string, unknown> | undefined) ?? {}) }
+  const put = (into: Record<string, unknown>, key: string, value: unknown) => {
+    if (value === '' || value === undefined) delete into[key]
+    else into[key] = value
   }
-  if (draft.planner) routing.planner = draft.planner
-  else delete routing.planner
+  for (const role of ['dwarf', 'qa'] as const) {
+    const pool = Object.fromEntries(TIERS.filter((t) => draft[role][t].length).map((t) => [t, draft[role][t]]))
+    put(routing, role, Object.keys(pool).length ? pool : undefined)
+  }
+  put(routing, 'planner', draft.planner)
+  put(routing, 'final_reviewer', draft.final)
+  put(routing, 'escalate_after', draft.stronger && Number(draft.stronger))
+  put(policy, 'qa_threshold', draft.blocks)
+  put(policy, 'retry_failed', draft.retries && Number(draft.retries))
   body.routing = routing
+  if (Object.keys(policy).length) body.policy = policy
+  else delete body.policy
   return body
 }

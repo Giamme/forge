@@ -39,9 +39,6 @@ name = 'a.txt' if 'TASK_a' in p else ('b.txt' if 'TASK_b' in p else ('c.txt' if 
 # A shadow review (forge-shadow.py) is a review the run never reads; it gets its own role so
 # it never shifts the primary reviewer's call numbers or counts.
 role = ('shadow' if os.environ.get('FORGE_SHADOW') == '1' else 'qa') if qa else 'dwarf'
-with open(os.environ['CALLS'], 'a') as f: f.write(role+'\\n')
-if os.environ.get('EVENTS'):
- with open(os.environ['EVENTS'], 'a') as f: f.write(name+' '+role+' '+str(time.time())+'\\n')
 # SCENARIO is a JSON file keyed '<task>.<role>.<call number>' (task = file stem, so a.txt -> a);
 # '*' matches any task or any call. Per-key counters live in their own files because
 # decomposed tasks dispatch concurrently and must never share one. Two tasks can still
@@ -53,14 +50,22 @@ if os.environ.get('SCENARIO'):
  sp = pathlib.Path(os.environ['SCENARIO']); task = name.rsplit('.', 1)[0]
  cp = pathlib.Path(str(sp) + '.' + task + '.' + role)
  with open(str(cp) + '.lock', 'a') as lock:
-  fcntl.flock(lock, fcntl.LOCK_EX); n = int(cp.read_text() if cp.exists() else '0') + 1; cp.write_text(str(n))
+  fcntl.flock(lock, fcntl.LOCK_EX); n = int(cp.read_text() if cp.exists() else '0') + 1
+  pathlib.Path(str(cp) + '.new').write_text(str(n)); os.replace(str(cp) + '.new', str(cp))
  table = json.loads(sp.read_text()) if sp.exists() else {}
  for k in (task+'.'+role+'.'+str(n), task+'.'+role+'.*', '*.'+role+'.'+str(n), '*.'+role+'.*'):
   if k in table: sc = table[k]; break
+# Noted only once it is counted: a test that kills this as soon as it sees the call must not leave half a count,
+# which the next call would break on.
+with open(os.environ['CALLS'], 'a') as f: f.write(role+'\\n')
+if os.environ.get('EVENTS'):
+ with open(os.environ['EVENTS'], 'a') as f: f.write(name+' '+role+' '+str(time.time())+'\\n')
 if os.environ.get('TMPS'):
  with open(os.environ['TMPS'], 'a') as f: f.write(role+' '+os.environ.get('TMPDIR', '')+' '+str(os.path.isdir(os.environ.get('TMPDIR', '')))+'\\n')
 if os.environ.get('CWDS'):
  with open(os.environ['CWDS'], 'a') as f: f.write(os.getcwd()+'\\n')
+if os.environ.get('SEES'):
+ with open(os.environ['SEES'], 'a') as f: f.write(role+' '+' '.join(sorted(n for n in os.listdir('.') if n != '.git'))+'\\n')
 # 'detached': a tool command in a session of its own, holding a child, as a test runner's web server
 # does (#129). Started before any sleep, so a timeout finds it running.
 if sc.get('detached'):

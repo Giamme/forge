@@ -1,14 +1,21 @@
 """The Projects screen (#126): grouping by repository, every finding of every review with its status and repeats,
 the dataset for runs that are gone, the memories merged from each checkout, and the /api/projects routes."""
+from contextlib import redirect_stderr
+import io
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from forge_ui import projects as P, reader
+from forge_ui import control, projects as P, reader
+from forge_ui.server import _Server
 import run_fixture as F
 
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='t', GIT_AUTHOR_EMAIL='t@t', GIT_COMMITTER_NAME='t',
@@ -62,6 +69,161 @@ class GroupingTests(unittest.TestCase):
         self.assertEqual([c['path'] for c in detail['checkouts']], [str(root), str(tmp / 'gone-worktree'), str(tmp / 'side')])
         self.assertEqual([c['exists'] for c in detail['checkouts']], [True, False, True])
 
+    @unittest.skipIf(os.name == 'nt', 'Windows takes the space off such a name')
+    def test_a_folder_whose_name_ends_with_a_space_is_there(self):
+        tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        root = tmp / 'My app '
+        root.mkdir()
+        git(root, 'init', '-q', '-b', 'main')
+        plan = plan_dir(tmp / 'runs', 'one', root)
+        catalog = reader.Catalog(plans=[plan], registry=False)
+        found = P.Screen().listing(catalog)['projects']
+        self.assertEqual([(p['root'], p['name'], p['exists']) for p in found], [(str(root), 'My app ', True)])
+        self.assertEqual(reader.summarize(plan)['repo'], str(root))
+        self.assertEqual(control._repo_of(str(plan)), str(root))
+
+    def test_a_checkout_says_the_branch_it_is_on_now_and_one_that_is_gone_that_of_its_runs(self):
+        tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, tmp, True)
+        root = tmp / 'app'
+        root.mkdir()
+        git(root, 'init', '-q', '-b', 'main')
+        (root / 'f').write_text('1\n'); git(root, 'add', 'f'); git(root, 'commit', '-qm', 'base')
+        git(root, 'worktree', 'add', '-q', '-b', 'side', str(tmp / 'side'))
+        plans = []
+        for name, worktree in (('one', root), ('two', tmp / 'side'), ('three', tmp / 'gone')):
+            plans.append(plan_dir(tmp / 'runs', name, worktree))
+            F.write(plans[-1] / 'repo.identity', dict(root=str(root), worktree=str(worktree), branch='then'))
+        catalog = reader.Catalog(plans=plans, registry=False)
+        screen = P.Screen()
+        pid = P.project_id(str(root))
+
+        def branches():
+            return {os.path.basename(c['path']): c['branch'] for c in screen.detail(catalog, pid)['checkouts']}
+
+        self.assertEqual(branches(), {'app': 'main', 'side': 'side', 'gone': 'then'})
+        git(root, 'checkout', '-q', '-b', 'fix/refunds')
+        self.assertEqual(branches()['app'], 'fix/refunds')
+        self.assertEqual([s['branch'] for s in screen.memories(catalog, pid, lambda path: {'memory': []}, dict)['sources']],
+                         ['fix/refunds', 'side'])
+        git(root, 'checkout', '-q', '--detach')
+        self.assertIsNone(branches()['app'])
+        # Refs kept in git's other format: HEAD does not name the branch, so the run's word stays.
+        (root / '.git' / 'HEAD').write_text('ref: refs/heads/.invalid\n')
+        self.assertEqual(branches()['app'], 'then')
+        self.assertEqual([r['repo_branch'] for r in screen.detail(catalog, pid)['runs']], ['then'] * 3)
+
+
+class MemoryLinesTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root, True)
+        (self.root / '.forge').mkdir()
+        self.memory = self.root / '.forge' / 'memory.md'
+
+    def test_the_learnings_of_a_project_are_counted(self):
+        self.assertIsNone(P._memory_lines(str(self.root)))
+        self.memory.write_text('# Memory\n\n## Review findings\n- 2x: one\n- two\n  - under it\n\ntext\n')
+        self.assertEqual(P._memory_lines(str(self.root)), 2)
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'no pipes here')
+    def test_a_link_to_what_is_no_file_is_not_read(self):
+        # A cloned repository can bring a link to /dev/zero under this name; a pipe stands in for it.
+        os.mkfifo(str(self.root / 'device'))
+        os.symlink(str(self.root / 'device'), str(self.memory))
+        found = []
+        reading = threading.Thread(target=lambda: found.append(P._memory_lines(str(self.root))), daemon=True)
+        reading.start()
+        reading.join(20)
+        self.assertEqual(found, [None], 'it waits for the other end of the pipe')
+
+
+class CountingTests(unittest.TestCase):
+    """The list does not wait for the findings of every run there ever was."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.runs = Path(os.path.realpath(tmp.name))
+        F.make_plan(self.runs / 'rich')
+        plain = plan_dir(self.runs, 'plain', '/example/plain')
+        self.catalog = reader.Catalog(plans=[*self.runs.glob('rich/*'), plain], registry=False)
+        self.screen = P.Screen()
+
+    def settled(self):
+        """The list once its thread has read every run."""
+        for _ in range(500):
+            if not self.screen.counting:
+                break
+            time.sleep(0.01)
+        return self.screen.listing(self.catalog, patience=-1)
+
+    def test_the_list_answers_before_the_findings_are_counted_and_has_them_after(self):
+        whole = P.Screen().listing(self.catalog)
+        self.assertNotIn('counting', whole)
+        self.assertGreater(max(p['open_findings'] for p in whole['projects']), 0)
+        first = self.screen.listing(self.catalog, patience=-1)
+        self.assertIs(first['counting'], True)
+        self.assertEqual([p['open_findings'] for p in first['projects']], [None, None])
+        self.assertEqual([p['id'] for p in first['projects']], [p['id'] for p in whole['projects']])
+        self.assertEqual(self.settled(), whole)
+
+    def test_a_run_that_changed_keeps_its_count_until_it_is_read_again(self):
+        whole = self.screen.listing(self.catalog)
+        plan = next(iter(self.runs.glob('rich/*')))
+        os.utime(plan / 'tasks.tsv')
+        again = self.screen.listing(self.catalog, patience=-1)
+        self.assertIs(again['counting'], True)
+        self.assertEqual({p['id']: p['open_findings'] for p in again['projects']},
+                         {p['id']: p['open_findings'] for p in whole['projects']})
+        self.assertNotIn('counting', self.settled())
+
+    def test_one_run_that_cannot_be_read_does_not_leave_the_others_uncounted(self):
+        real, said = P.run_occurrences, io.StringIO()
+
+        def odd(run, *rest):
+            if run['path'].endswith('plain'):
+                raise ValueError('odd')
+            return real(run, *rest)
+        with patch.object(P, 'run_occurrences', odd), redirect_stderr(said):
+            self.screen.listing(self.catalog, patience=-1)
+            self.assertNotIn('counting', self.settled())
+        self.assertIn('cannot read the findings of', said.getvalue())
+
+    def test_the_count_waits_while_a_page_waits_for_something_else(self):
+        server = SimpleNamespace(busy=1)
+        server.give_way = lambda waiting: _Server.give_way(server, waiting, 30)
+        screen = P.Screen(server)
+        self.assertIs(screen.listing(self.catalog, patience=-1)['counting'], True)
+        counting = screen.counting
+        counting.join(0.3)
+        self.assertTrue(counting.is_alive())
+        self.assertEqual(screen.runs, {})
+        server.busy = 0
+        counting.join(30)
+        self.assertFalse(counting.is_alive())
+        self.assertEqual(len(screen.runs), 2)
+        # A list that waits for the count is no reason for the count to wait.
+        screen, server.busy = P.Screen(server), 1
+        self.assertNotIn('counting', screen.listing(self.catalog, patience=20))
+        self.assertEqual(screen.waiting, 0)
+        # Nor is one that comes to wait for it while it gives way already.
+        step = threading.Thread(target=screen._give_way, daemon=True)
+        step.start()
+        step.join(0.2)
+        self.assertTrue(step.is_alive())
+        screen.waiting = 1
+        step.join(20)
+        self.assertFalse(step.is_alive())
+
+    def test_a_run_that_is_gone_is_forgotten(self):
+        self.screen.listing(self.catalog)
+        self.assertEqual(len(self.screen.runs), 2)
+        shutil.rmtree(self.runs / 'plain')
+        self.screen.listing(self.catalog)
+        self.assertEqual(len(self.screen.runs), 1)
+
 
 class FindingsCase(unittest.TestCase):
     """The rich plan fixture, plus a task whose two rounds report the same finding."""
@@ -88,6 +250,10 @@ class FindingsCase(unittest.TestCase):
 
     def findings(self, history=None, issues=None):
         return P.Screen().findings(self.catalog, self.pid, lambda: history, lambda path: issues)
+
+    def entry(self, file, text, task, plan_dir=None, **extra):
+        return dict(dict(file=file, text=text, task=task, plan_dir=str(plan_dir or self.plan), origin='tolerated',
+                         filed=None, dismissed={'at': 't', 'reason': 'by design'}), **extra)
 
     def by_summary(self, rows):
         return {r['summary'].split(' — ', 1)[-1][:30]: r for r in rows}
@@ -120,10 +286,6 @@ class FindingsTests(FindingsCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual((rows[0]['count'], [o['attempt'] for o in rows[0]['occurrences']]), (2, [1, 2]))
         self.assertEqual(rows[0]['attempt'], 2)                                      # the newest leads
-
-    def entry(self, file, text, task, plan_dir=None, **extra):
-        return dict(dict(file=file, text=text, task=task, plan_dir=str(plan_dir or self.plan), origin='tolerated',
-                         filed=None, dismissed={'at': 't', 'reason': 'by design'}), **extra)
 
     def test_dismissed_and_filed_come_from_forge_issues(self):
         listing = dict(findings=[self.entry('ui/page.html', 'the empty-state text is not localised.', 'page')])
@@ -167,6 +329,38 @@ class FindingsTests(FindingsCase):
         self.assertTrue(any('forge issues could not be read' in n for n in notes))
         notes = self.findings(history=dict(enabled=False, runs=[], findings=[], learnings=[], ledger=[]))['notes']
         self.assertTrue(any('FORGE_DATASET=off' in n for n in notes))
+
+
+class SecondReadTests(FindingsCase):
+    """A project's findings are read again each time one of its runs moves on, and it can have tens of thousands."""
+
+    def test_only_what_is_new_is_worked_out_again(self):
+        entries = [self.entry(row['location'].rsplit(':', 1)[0], row['summary'].split(' — ', 1)[-1], row['task'])
+                   for row in self.findings()['rows'] if row['location']]
+        self.assertGreater(len(entries), 3)
+        listing, screen = dict(repo='acme/app', findings=entries), P.Screen()
+        read = lambda: screen.findings(self.catalog, self.pid, lambda: None, lambda path: listing)
+        first = read()
+        with patch.object(P, 'parsed_finding', wraps=P.parsed_finding) as parsed, \
+                patch.object(P, '_real', wraps=P._real) as real:
+            second = read()
+        self.assertEqual(second['rows'], first['rows'])
+        self.assertIn('dismissed', {row['status'] for row in second['rows']})
+        self.assertEqual(parsed.call_count, 0, 'the first line of a finding is parsed once')
+        # one run, named by the project and by every entry: its folder is looked up for the one and for the other
+        self.assertEqual(real.call_count, 2)
+
+    def test_a_solo_runs_finding_has_the_first_entry_of_its_run(self):
+        text = '- [P2][CONFIRMED] a.py:1 — a bug.'
+        entry = lambda run, task: dict(file='a.py', text='a bug.', task=task, plan_dir=run, origin=task)
+        index = P.issue_index(dict(findings=[entry('/runs/other', 'other'), entry('/runs/solo-1', 'solo-1'),
+                                             entry('/runs/solo-1', 'again')]))
+        found = lambda task, run='/runs/solo-1': P.issue_for(
+            index, dict(fp=P.fingerprint(text), source='run', task=task), os.path.realpath(run))
+        self.assertEqual(found('solo')['origin'], 'solo-1')
+        self.assertEqual(found('again')['origin'], 'again')
+        self.assertIsNone(found('elsewhere'), 'only a solo run has findings without its task')
+        self.assertIsNone(found('solo', '/runs/none'))
 
 
 class MemoriesTests(unittest.TestCase):

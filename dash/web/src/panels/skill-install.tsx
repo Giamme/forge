@@ -1,26 +1,34 @@
-// Install (H3, #342, board 16 right): the marketplace skill picked, to install for the harnesses ticked.
+// Skill (H3, #342, board 16 right), the pane beside the skills: the installed one picked in the list
+// (skill-detail.tsx) while that shows, else the marketplace skill picked, to install for the harnesses ticked.
 // The install runs `forge skills install --dry-run` first: the dialog shows every folder it would write
 // and what holds each now, and the install itself runs only after that, on a second confirm. A folder
 // that holds a skill installed by hand, a link or a changed copy is left as it is unless "Replace" is
 // ticked. Files are copied and checked against the index; nothing a skill ships is run.
-import { useState } from 'react'
 import { CommandLine } from '@/components/command-line'
+import { Reading, Say } from '@/components/say'
 import { Button } from '@/components/ui/button'
 import { useAsk } from '@/lib/ask'
-import { defaultHarnesses, useCatalogue, useMarket, usePickedSkill, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
-import { Say } from './library-parts'
-import { InstallSummary, RemoveSummary, UpdateSummary } from './skills-parts'
+import { defaultHarnesses, useCatalogue, useInstallChoice, useMarket, usePickedSkill, useSkillsVersion, useSkillsView, type MarketEntry, type SkillsView } from '@/lib/skills'
+import { useWorkbench } from '@/workbench/context'
+import { installAsk, updateAsk } from './skill-asks'
+import { InstalledSkill } from './skill-detail'
+import { RemoveSummary } from './skills-parts'
 
-export default function SkillInstallPanel() {
+export default function SkillPanel() {
+  const front = useWorkbench().frontTab()?.panel
+  const [offered] = usePickedSkill()
+  return front === 'skills' || (front !== 'skill-market' && !offered) ? <InstalledSkill /> : <MarketSkill />
+}
+
+function MarketSkill() {
   const { view, failure } = useSkillsView()
-  const [version, setVersion] = useState(0)
+  const [version, changed] = useSkillsVersion()
   const [market] = useMarket(version)
   const [catalogue] = useCatalogue(version)
   const [name, setName] = usePickedSkill()
 
-  if (failure) return <Say alert>{`forge-ui's skills helpers did not load: ${failure}.`}</Say>
-  if (!name) return <Say>Pick a skill in the Skill marketplace: how it would install shows here.</Say>
-  if (!view || !market.value) return <Say busy={market.loading}>Reading the marketplace index.</Say>
+  if (!name) return <Say>Pick a skill in the marketplace: what it holds and how it would install show here.</Say>
+  if (!view || !market.value) return <Reading what="the marketplace" error={market.error} failure={failure} />
   const entry = market.value.skills.find((e) => e.name === name)
   if (!entry) return <Say>{`The marketplace lists no skill named ${name} now.`}</Say>
   return (
@@ -31,7 +39,7 @@ export default function SkillInstallPanel() {
       home={market.value.home ?? catalogue.value?.home ?? null}
       start={defaultHarnesses(entry, catalogue.value ?? null, view.HARNESSES)}
       installedHere={catalogue.value?.installed ?? {}}
-      onDone={() => setVersion((n) => n + 1)}
+      onDone={changed}
       onCancel={() => setName('')}
     />
   )
@@ -55,30 +63,19 @@ function Install({
   onCancel: () => void
 }) {
   const ask = useAsk()
-  const [harnesses, setHarnesses] = useState<string[]>(start)
-  const [force, setForce] = useState(false)
+  const [choiceOf, choose] = useInstallChoice()
+  const { harnesses: ticked, force } = choiceOf(entry.name)
+  const harnesses = ticked ?? start // which harnesses are here can be known later than the skill is
   const state = view.marketState(entry)
   const listed = entry.harnesses?.length ? entry.harnesses : view.HARNESSES
   const chosen = view.HARNESSES.filter((h) => harnesses.includes(h))
   const line = ['forge skills install', entry.name, ...chosen.map((h) => `--harness ${h}`), ...(force ? ['--force'] : [])].join(' ')
   const copies = (entry.installed ?? []).filter((c): c is { folder: string; version?: string; commit?: string; readers?: string[] } => typeof (c as { folder?: unknown })?.folder === 'string')
 
-  const install = () =>
-    ask({
-      title: `Install ${entry.name}${entry.version ? ` ${entry.version}` : ''} for ${chosen.join(', ')}?`,
-      text: `Its files are only copied and checked against the index: nothing it ships is run.${force ? ' Folders installed by hand or changed are replaced.' : ''}`,
-      action: 'Install',
-      dryRun: true,
-      destructive: force,
-      request: { kind: 'skills.install', name: entry.name, harnesses: chosen, force },
-      summary: (s) => <InstallSummary state={s} view={view} home={home} force={force} />,
-      onDone,
-    })
-
   return (
     <div data-slot="skill-install" className="flex h-full min-h-0 flex-col overflow-auto">
       <div className="flex flex-col gap-1 px-3 pt-3 pb-2.5">
-        <span className="font-mono text-[18px] font-semibold text-ink-strong">{entry.name}</span>
+        <h2 className="m-0 font-mono text-[18px] font-semibold wrap-anywhere text-ink-strong">{entry.name}</h2>
         <span className="mono-meta text-muted-foreground">
           {[entry.repo, entry.version ?? entry.commit?.slice(0, 12), entry.license].filter(Boolean).join(' · ')}
         </span>
@@ -92,7 +89,7 @@ function Install({
         <section className="border-t border-rule px-3 py-2.5">
           <h3 className="m-0 mb-1 label-small text-muted-foreground">Installed here</h3>
           {copies.map((c) => (
-            <div key={c.folder} className="mono-meta text-ink">
+            <div key={c.folder} className="mono-code text-ink">
               {view.short(c.folder, home)}: {c.version ?? c.commit?.slice(0, 12)}
               {c.readers?.length ? ` for ${c.readers.join(', ')}` : ''}
             </div>
@@ -106,7 +103,7 @@ function Install({
             <input
               type="checkbox"
               checked={harnesses.includes(h)}
-              onChange={(e) => setHarnesses(e.target.checked ? [...harnesses, h] : harnesses.filter((x) => x !== h))}
+              onChange={(e) => choose(entry.name, { harnesses: e.target.checked ? [...harnesses, h] : harnesses.filter((x) => x !== h) })}
               className="accent-[var(--fd-route)]"
             />
             {h}
@@ -117,10 +114,10 @@ function Install({
         ))}
       </fieldset>
       <label className="flex items-start gap-2 border-t border-rule px-3 py-2.5 text-body text-ink">
-        <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} className="mt-0.5 accent-[var(--fd-route)]" />
+        <input type="checkbox" checked={force} onChange={(e) => choose(entry.name, { force: e.target.checked })} className="mt-0.5 accent-[var(--fd-route)]" />
         <span>
           Replace folders installed by hand too
-          <span className="block mono-meta text-muted-foreground">what is in them now is lost; the dry run names them</span>
+          <span className="block mono-meta text-muted-foreground">What is in them now is lost. The dry run names them.</span>
         </span>
       </label>
       <section className="border-t border-rule px-3 py-2.5">
@@ -128,25 +125,13 @@ function Install({
         <CommandLine command={line} />
       </section>
       <span className="flex-1" />
-      <div className="flex flex-wrap gap-1.5 border-t border-rule px-3 py-2.5">
-        <Button size="sm" disabled={!entry.commit || !chosen.length} onClick={install}>
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-rule px-3 py-2.5">
+        {!chosen.length && <span className="basis-full text-body text-muted-foreground">Tick a harness to install it for.</span>}
+        <Button size="sm" disabled={!entry.commit || !chosen.length} onClick={() => ask(installAsk(entry, chosen, force, { view, home, onDone }))}>
           {state.state === 'none' ? 'Install' : 'Install for these'}
         </Button>
         {state.state === 'outdated' && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              ask({
-                title: `Update ${entry.name} to ${entry.version ?? 'the new version'}?`,
-                text: 'A copy changed since it was installed is left as it is.',
-                action: 'Update',
-                request: { kind: 'skills.update', names: [entry.name] },
-                summary: (s) => <UpdateSummary state={s} view={view} home={home} />,
-                onDone,
-              })
-            }
-          >
+          <Button size="sm" variant="outline" onClick={() => ask(updateAsk(entry, { view, home, onDone }))}>
             Update
           </Button>
         )}
@@ -169,7 +154,7 @@ function Install({
             Remove
           </Button>
         )}
-        <Button size="sm" variant="ghost" onClick={onCancel}>
+        <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
       </div>

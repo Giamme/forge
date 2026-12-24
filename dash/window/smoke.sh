@@ -2,9 +2,10 @@
 # The CI's try of the app's own window (dash.yml), on Linux, macOS and Windows: builds the window beside
 # dash/bin/forge-dash, opens the app through `forge dash open` with the window's smoke run on
 # (FORGE_DASH_WINDOW_SMOKE: it checks the page's title bar, maximises, restores and minimises through
-# the page's buttons, writes what it found and closes), takes a screenshot while it is up, and fails
-# unless every check passed. Everything it makes goes in OUT: the report, the window's log, the
-# screenshot, and the app's state.
+# the page's buttons, on macOS also its name, its menu bar and its place in the Dock, writes what it
+# found and closes), takes a screenshot while it is up, and fails unless every check passed. On macOS
+# it does so once more from the Dock, with nothing of the app running. Everything it makes goes in
+# OUT: the reports, the window's log, the screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
 set -u
@@ -17,21 +18,30 @@ exe=''
 tags='purego production'
 ldflags='-s -w'
 if [ "$os" = windows ]; then exe=.exe; tags=production; ldflags='-s -w -H windowsgui'; fi
+if [ "$os" = darwin ]; then ldflags='-s -w -macsdk=26.6.0'; fi # MAC_SDK in dash/Makefile says why
 
 (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags "$tags" -ldflags "$ldflags" -o "$root/dash/bin/forge-dash-window$exe" .) || exit 1
 
 export XDG_STATE_HOME=$out/state XDG_CONFIG_HOME=$out/config XDG_DATA_HOME=$out/data XDG_CACHE_HOME=$out/cache
 export FORGE_DASH_FORGE=$root FORGE_DASH_WINDOW_SMOKE=$out/smoke.json
+# the workbench, which the menu bar is for, and not the steps of a first launch
+mkdir -p "$XDG_CONFIG_HOME/forge/dash" && echo '{"setup.done":true}' > "$XDG_CONFIG_HOME/forge/dash/prefs.json"
 # no Chrome to fall back to: a window that does not open fails here rather than open Chrome
 export FORGE_DASH_CHROME=$out/no-chrome FORGE_DASH_BROWSER=
 app=$root/dash/bin/forge-dash$exe
 log=$XDG_STATE_HOME/forge/dash/window.log
 
+# until_well COMMAND…: waits for a minute at most until it does well
+until_well() {
+  for _ in $(seq 120); do
+    "$@" && return
+    sleep 0.5
+  done
+  return 1
+}
+
 "$app" open 2>&1 | sed 's/token=[A-Za-z0-9_-]*/token=…/'
-for _ in $(seq 120); do
-  [ -s "$out/smoke.json" ] && break
-  sleep 0.5
-done
+until_well [ -s "$out/smoke.json" ]
 sleep 1 # the window comes back to the front for its last seconds
 case "$os" in
   linux) import -window root "$out/window.png" ;;
@@ -42,15 +52,44 @@ case "$os" in
 esac || echo "no screenshot"
 "$app" stop >/dev/null 2>&1
 
+reports=("$out/smoke.json")
+if [ "$os" = darwin ]; then
+  # The bundle that the window went on from has its icon in the Dock, and starts the app by itself.
+  bundle=$XDG_STATE_HOME/forge/dash/Forge.app
+  ended() { ! pgrep -qf "$bundle/Contents/MacOS/"; }
+  until_well ended
+  open --env "FORGE_DASH_WINDOW_SMOKE=$out/dock.json" "$bundle"
+  until_well [ -s "$out/dock.json" ]
+  "$app" stop >/dev/null 2>&1
+  reports+=("$out/dock.json")
+fi
+
+# check REPORT: prints what a smoke run found, and does well when that is all it should be
+check() {
+  echo "--- the smoke run's report, $(basename "$1")"
+  cat "$1" 2>/dev/null || { echo "none: the window did not open"; return 1; }
+  echo
+  node -e '
+const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
+const checks = ["page", "popovers", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
+const failed = checks.filter((c) => r[c] !== true)
+if (!/^#[0-9a-f]{6}$/.test(r.ground)) failed.push("ground")
+if (r.os === "darwin") {
+  const mac = r.mac || {}
+  // The page leaves its first 80 by 30 pixels to the buttons of a Mac (--corner), and what stands beside them wants some air.
+  // They reach 72 across and 27 down on macOS 26, and 66 across on the systems before it.
+  if (!(mac.corner && mac.corner.right > 20 && mac.corner.right <= 72 && mac.corner.bottom <= 28)) failed.push("corner " + JSON.stringify(mac.corner))
+  if (mac.name !== "Forge") failed.push("name " + JSON.stringify(mac.name))
+  if (String(mac.menus) !== "Forge,File,Edit,View,Go,Window,Help") failed.push("menus " + JSON.stringify(mac.menus))
+  failed.push(...["picked", "closed", "back"].filter((c) => mac[c] !== true))
+}
+if (r.error || failed.length) { console.error("failed:", failed.join(", "), r.error || ""); process.exit(1) }
+console.log("the window opened, its title bar works and it has the colour of the page:", checks.join(", "), r.ground)
+' "$1"
+}
+
 echo "--- the window's log"
 cat "$log" 2>/dev/null
-echo "--- the smoke run's report"
-cat "$out/smoke.json" 2>/dev/null || { echo "none: the window did not open"; exit 1; }
-echo
-node -e '
-const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
-const checks = ["page", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
-const failed = checks.filter((c) => r[c] !== true)
-if (r.error || failed.length) { console.error("failed:", failed.join(", "), r.error || ""); process.exit(1) }
-console.log("the window opened and its title bar works:", checks.join(", "))
-' "$out/smoke.json"
+failed=0
+for report in "${reports[@]}"; do check "$report" || failed=1; done
+exit $failed

@@ -235,27 +235,41 @@ func TestEachRequestBuildsItsForgeCommand(t *testing.T) {
 		{`{"kind":"control.pin","run":"p1","task":"t1","spec":"sol:high:codex"}`,
 			`forge control pin '/work/runs/plan one' t1 sol:high:codex --actor ui`},
 		{`{"kind":"control.unpin","run":"p1","task":"t1"}`, `forge control unpin '/work/runs/plan one' t1 --actor ui`},
-		{`{"kind":"control.retry","run":"p1","task":"t1"}`, `forge control retry '/work/runs/plan one' t1 --actor ui`},
+		{`{"kind":"control.retry","run":"p1","task":"t1"}`, `forge control retry '/work/runs/plan one' t1 --wait --actor ui`},
 		{`{"kind":"control.retry","run":"p1","task":"t1","dwarf":"opus:high"}`,
-			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --wait --actor ui`},
+		{`{"kind":"control.retry","run":"p1","task":"t1","dwarf":"opus:high","text":"round once"}`,
+			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --steer-file - --wait --actor ui`},
 		{`{"kind":"control.answer","run":"p1","task":"t1","text":"  the value date  "}`,
-			`forge control retry '/work/runs/plan one' t1 --answer-file - --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`},
 		{`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=3","reason":"the fix is\nclose"}`,
-			`forge control retry '/work/runs/plan one' t1 --decide retry=3 '--reason=the fix is close' --approved --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --decide retry=3 '--reason=the fix is close' --approved --wait --actor ui`},
+		{`{"kind":"control.decide","run":"p1","task":"t1","files":["docs/cart.md","src/tax.py"],"reason":"the review needs them"}`,
+			`forge control retry '/work/runs/plan one' t1 --decide files+=docs/cart.md,src/tax.py '--reason=the review needs them' --approved --wait --actor ui`},
 		{`{"kind":"control.decide","run":"p1","task":"t1","dwarf":"opus:high","reason":"stronger"}`,
-			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --reason=stronger --approved --actor ui`},
+			`forge control retry '/work/runs/plan one' t1 --dwarf opus:high --reason=stronger --approved --wait --actor ui`},
 		{`{"kind":"control.accept","run":"p1","task":"t1","reason":"it's fine"}`,
-			`forge control accept '/work/runs/plan one' t1 '--reason=it'\''s fine' --approved --actor ui`},
+			`forge control accept '/work/runs/plan one' t1 '--reason=it'\''s fine' --approved --wait --actor ui`},
+		{`{"kind":"control.accept","run":"p1","tasks":["t1","t2"],"reason":"it is there already"}`,
+			"forge control accept '/work/runs/plan one' t1 '--reason=it is there already' --approved --wait --actor ui\n" +
+				`forge control accept '/work/runs/plan one' t2 '--reason=it is there already' --approved --wait --actor ui`},
 		{`{"kind":"control.steer","run":"p1","task":"t1","text":"use the v2 client","now":true}`,
 			`forge control steer '/work/runs/plan one' t1 --file - --now --actor ui`},
 		{`{"kind":"control.done","run":"p1","task":"deploy","evidence":"https://ci.example/run/7  deployed"}`,
 			`forge control done '/work/runs/plan one' deploy '--evidence=https://ci.example/run/7 deployed' --actor ui`},
+		{`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart","api.v2"]}`,
+			`forge group retry '/work/runs/plan one' w1 --tasks cart,api.v2`},
+		{`{"kind":"group.retry","run":"p1","group":"w1"}`, `forge group retry '/work/runs/plan one' w1`},
+		{`{"kind":"group.alone","run":"p1","group":"w1"}`, `forge group set '/work/runs/plan one' w1 --review task`},
 		{`{"kind":"runs.rm","run":"solo1","dry_run":true,"worktrees":true,"branches":true,"archive":false}`,
 			`forge runs rm /work/runs/solo --dry-run --no-archive --worktrees --branches`},
 		{`{"kind":"handoff.note","run":"solo1","text":"back after\tlunch"}`,
 			`forge handoff note /work/runs/solo 'back after lunch' --actor ui`},
 		{`{"kind":"profile.use","name":"lite"}`, `forge config profile use lite`},
+		{`{"kind":"profile.use","none":true}`, `forge config profile use --none`},
 		{`{"kind":"profile.create","name":"mine","body":{"routing":{"planner":"opus:high"}}}`, `forge config profile create mine --file -`},
+		{`{"kind":"profile.edit","name":"mine","body":{"routing":{"planner":"opus:high"}}}`, `forge config profile edit mine --file -`},
+		{`{"kind":"profile.rm","name":"mine"}`, `forge config profile rm mine`},
 	}
 	for _, c := range cases {
 		state := h.prepare(c.request)
@@ -288,29 +302,48 @@ func TestARequestOfTheWrongShapeIsRefused(t *testing.T) {
 		`{"kind":"control.explode"}`:            "kind must be one of",
 		`{"kind":"control.drain"}`:              "run is required",
 		`{"kind":"control.drain","run":"../x"}`: "not a run's key",
-		`{"kind":"control.drain","run":"p1","now":true}`:                                    `unknown field "now"`,
-		`{"kind":"control.set","run":"p1","key":"timeout"}`:                                 "value must not be empty",
-		`{"kind":"control.set","run":"p1","key":"timeout","value":"-1"}`:                    "value is not an acceptable value",
-		`{"kind":"control.set","run":"p1","key":"timeout","value":"1\n2"}`:                  "value is not an acceptable value",
-		`{"kind":"control.set","run":"p1","key":"timeout","value":7}`:                       "value has the wrong type",
-		`{"kind":"control.set","run":"p1","key":"x","value":"1","task":"-t"}`:               "not a task's id",
-		`{"kind":"control.pin","run":"p1","task":"t1"}`:                                     "spec must not be empty",
-		`{"kind":"control.models","run":"p1","tier":"low"}`:                                 "needs dwarf, qa or both",
-		`{"kind":"control.agent","run":"p1","task":"t1","agent":"a","role":"boss"}`:         "role must be dwarf or qa",
-		`{"kind":"control.skills","run":"p1","task":"t1"}`:                                  "needs force, block, drop or clear",
-		`{"kind":"control.skills","run":"p1","task":"t1","force":["a b"]}`:                  "not a skill name",
-		`{"kind":"control.answer","run":"p1","task":"t1","text":"   "}`:                     "1 to 8000 characters",
-		`{"kind":"control.decide","run":"p1","task":"t1","reason":"x"}`:                     "needs a choice or a dwarf",
-		`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=21","reason":"x"}`: "retry=N (1 to 20)",
-		`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=2"}`:               "reason must not be empty",
-		`{"kind":"control.accept","run":"solo1","task":"solo","reason":"x"}`:                "works on a plan",
-		`{"kind":"control.drain","run":"gone"}`:                                             "does not list",
-		`{"kind":"handoff.note","run":"p1","text":"-- later"}`:                              "cannot start with -",
-		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                 "evidence must not be empty",
-		`{"kind":"profile.use","name":"--none"}`:                                            "not a profile's name",
-		`{"kind":"profile.use","name":"lite","run":"p1"}`:                                   `unknown field "run"`,
-		`{"kind":"profile.create","name":"mine","body":["a"]}`:                              "body must be a JSON object",
-		`{"kind":"profile.create","name":"-x","body":{}}`:                                   "not a profile's name",
+		`{"kind":"control.drain","run":"p1","now":true}`:                                                 `unknown field "now"`,
+		`{"kind":"control.set","run":"p1","key":"timeout"}`:                                              "value must not be empty",
+		`{"kind":"control.set","run":"p1","key":"timeout","value":"-1"}`:                                 "value is not an acceptable value",
+		`{"kind":"control.set","run":"p1","key":"timeout","value":"1\n2"}`:                               "value is not an acceptable value",
+		`{"kind":"control.set","run":"p1","key":"timeout","value":7}`:                                    "value has the wrong type",
+		`{"kind":"control.set","run":"p1","key":"x","value":"1","task":"-t"}`:                            "not a task's id",
+		`{"kind":"control.pin","run":"p1","task":"t1"}`:                                                  "spec must not be empty",
+		`{"kind":"control.models","run":"p1","tier":"low"}`:                                              "needs dwarf, qa or both",
+		`{"kind":"control.agent","run":"p1","task":"t1","agent":"a","role":"boss"}`:                      "role must be dwarf or qa",
+		`{"kind":"control.skills","run":"p1","task":"t1"}`:                                               "needs force, block, drop or clear",
+		`{"kind":"control.skills","run":"p1","task":"t1","force":["a b"]}`:                               "not a skill name",
+		`{"kind":"control.answer","run":"p1","task":"t1","text":"   "}`:                                  "1 to 8000 characters",
+		`{"kind":"control.decide","run":"p1","task":"t1","reason":"x"}`:                                  "needs a choice, files or a dwarf",
+		`{"kind":"control.decide","run":"p1","task":"t1","files":["../x"],"reason":"x"}`:                 "paths inside the repository",
+		`{"kind":"control.decide","run":"p1","task":"t1","files":["/etc/x"],"reason":"x"}`:               "paths inside the repository",
+		`{"kind":"control.decide","run":"p1","task":"t1","files":["a","a"],"reason":"x"}`:                "each once",
+		`{"kind":"control.decide","run":"p1","task":"t1","files":["a"],"choice":"retry=1","reason":"x"}`: "one of a choice, files or another dwarf",
+		`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=21","reason":"x"}`:              "retry=N (1 to 20)",
+		`{"kind":"control.decide","run":"p1","task":"t1","choice":"retry=2"}`:                            "reason must not be empty",
+		`{"kind":"control.accept","run":"solo1","task":"solo","reason":"x"}`:                             "works on a plan",
+		`{"kind":"control.accept","run":"p1","reason":"x"}`:                                              "task is required",
+		`{"kind":"control.accept","run":"p1","task":"t1","tasks":["t2"],"reason":"x"}`:                   "task or tasks, not both",
+		`{"kind":"control.accept","run":"p1","tasks":["t1","t1"],"reason":"x"}`:                          "tasks must hold task ids, each once",
+		`{"kind":"control.accept","run":"p1","tasks":["t1","-t"],"reason":"x"}`:                          "tasks must hold task ids, each once",
+		`{"kind":"control.accept","run":"p1","tasks":["t1"]}`:                                            "reason must not be empty",
+		`{"kind":"control.drain","run":"gone"}`:                                                          "does not list",
+		`{"kind":"handoff.note","run":"p1","text":"-- later"}`:                                           "cannot start with -",
+		`{"kind":"control.done","run":"p1","task":"deploy","evidence":" "}`:                              "evidence must not be empty",
+		`{"kind":"group.retry","run":"p1","group":"../w1"}`:                                              "one of the plan's groups",
+		`{"kind":"group.alone","run":"p1","group":"--title"}`:                                            "one of the plan's groups",
+		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a","a"]}`:                               "tasks must hold task ids, each once",
+		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a,b"]}`:                                 "tasks must hold task ids, each once",
+		`{"kind":"group.retry","run":"p1","group":"w1","tasks":["a"],"retry":["a"]}`:                     "retry goes with go_on",
+		`{"kind":"profile.use","name":"--none"}`:                                                         "not a profile's name",
+		`{"kind":"profile.use"}`:                                                                         "not a profile's name",
+		`{"kind":"profile.use","name":"lite","none":true}`:                                               "a name or none, not both",
+		`{"kind":"profile.use","name":"lite","run":"p1"}`:                                                `unknown field "run"`,
+		`{"kind":"profile.edit","name":"mine"}`:                                                          "body must be a JSON object",
+		`{"kind":"profile.rm","name":"--repo"}`:                                                          "not a profile's name",
+		`{"kind":"profile.rm","name":"mine","body":{}}`:                                                  `unknown field "body"`,
+		`{"kind":"profile.create","name":"mine","body":["a"]}`:                                           "body must be a JSON object",
+		`{"kind":"profile.create","name":"-x","body":{}}`:                                                "not a profile's name",
 	}
 	for request, want := range cases {
 		_, err := h.runner.Prepare(context.Background(), []byte(request))
@@ -352,6 +385,28 @@ func TestEveryArgumentReachesForgeWhole(t *testing.T) {
 	}
 }
 
+func TestTheLogHasACommandBeforeItsEndIsSeen(t *testing.T) {
+	var logged []int
+	h := newHarness(t, "echo", func(o *Options) {
+		publish := o.Publish
+		o.Publish = func(topic string, data any) {
+			if state, ok := data.(State); ok && state.State == Done {
+				logged = append(logged, len(o.Log.Recent()))
+			}
+			publish(topic, data)
+		}
+	})
+	id := h.prepare(`{"kind":"control.drain","run":"p1"}`).ID
+	if _, err := h.runner.Start(id); err != nil {
+		t.Fatal(err)
+	}
+	h.finished(id)
+	h.runner.Close() // once it has told everybody
+	if len(logged) != 1 || logged[0] != 1 {
+		t.Errorf("as its end was told, the log had %v commands", logged)
+	}
+}
+
 func TestAnAnswerIsWrittenToForgesInput(t *testing.T) {
 	h := newHarness(t, "echo")
 	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"The value date.\nNot the booking date; see 'docs'."}`)
@@ -364,6 +419,153 @@ func TestAnAnswerIsWrittenToForgesInput(t *testing.T) {
 	}
 	if !slices.Contains(args, "--answer-file") || slices.Contains(args, stdin) {
 		t.Errorf("the answer goes on stdin, not in the arguments: %q", args)
+	}
+}
+
+func TestAnAnswerGoesOnWithARunThatStopped(t *testing.T) {
+	var ended atomic.Int32
+	h := newHarness(t, "echo", func(o *Options) { o.Ended = func() { ended.Add(1) } })
+	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","go_on":true,"take_over":true}`)
+	want := []string{
+		`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`,
+		`forge handoff resume '/work/runs/plan one' --harness forge-dash --take-over`,
+	}
+	if !slices.Equal(state.Steps, want) || state.Line != strings.Join(want, "\n") {
+		t.Fatalf("steps %q, line %q", state.Steps, state.Line)
+	}
+	if state.Copy != "printf '%s' cents | "+want[0]+" && "+want[1] {
+		t.Errorf("the copy is %q", state.Copy)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	last := h.finished(state.ID)
+	h.logged(state.ID) // the end is told just before it is logged
+	if last.State != Done || last.Step != 1 || ended.Load() != 1 {
+		t.Fatalf("%s at step %d, %d ends told", last.State, last.Step, ended.Load())
+	}
+	var read []string // what each of the two read
+	for _, segment := range last.Output {
+		if segment.Stream == "out" {
+			_, stdin := fakeSaw(t, State{Output: []Segment{segment}})
+			read = append(read, stdin)
+		}
+	}
+	if !slices.Equal(read, []string{"cents", ""}) {
+		t.Errorf("the two commands read %q", read)
+	}
+	_, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"control.retry","run":"p1","task":"t1","take_over":true}`))
+	if err == nil || !strings.Contains(err.Error(), "take_over goes with go_on") {
+		t.Errorf("take_over alone: %v", err)
+	}
+}
+
+func TestARunAtItsChecksStopsThemBeforeItTakesAnAnswer(t *testing.T) {
+	h := newHarness(t, "echo")
+	state := h.prepare(`{"kind":"control.answer","run":"p1","task":"t1","text":"cents","stop_checks":true,"go_on":true}`)
+	want := []string{
+		`forge control stop '/work/runs/plan one' --now --actor ui`,
+		`forge control retry '/work/runs/plan one' t1 --answer-file - --wait --actor ui`,
+		`forge handoff resume '/work/runs/plan one' --harness forge-dash`,
+	}
+	if !slices.Equal(state.Steps, want) {
+		t.Fatalf("steps %q", state.Steps)
+	}
+	if state.Copy != want[0]+" && printf '%s' cents | "+want[1]+" && "+want[2] {
+		t.Errorf("the copy is %q", state.Copy)
+	}
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for _, segment := range h.finished(state.ID).Output {
+		if segment.Stream == "out" {
+			_, stdin := fakeSaw(t, State{Output: []Segment{segment}})
+			read = append(read, stdin)
+		}
+	}
+	if !slices.Equal(read, []string{"", "cents", ""}) {
+		t.Errorf("the three commands read %q", read)
+	}
+}
+
+func TestTheDecisionOfAGroupTriesItsTasksAgainThenGoesOn(t *testing.T) {
+	h := newHarness(t, "echo")
+	state := h.prepare(`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart"],"retry":["cart","prices"],"go_on":true}`)
+	want := []string{
+		`forge group retry '/work/runs/plan one' w1 --tasks cart`,
+		`forge control retry '/work/runs/plan one' cart --wait --actor ui`,
+		`forge control retry '/work/runs/plan one' prices --wait --actor ui`,
+		`forge handoff resume '/work/runs/plan one' --harness forge-dash`,
+	}
+	if !slices.Equal(state.Steps, want) {
+		t.Errorf("steps %q\n want %q", state.Steps, want)
+	}
+}
+
+func TestAPartOfASplitTaskIsReachedInItsOwnPlan(t *testing.T) {
+	h := newHarness(t, "echo")
+	sub := func(path ...string) string {
+		return Quote(filepath.Join(append([]string{"/work/runs/plan one"}, path...)...))
+	}
+	cart, deep := sub("tasks", "cart", "sub"), sub("tasks", "cart", "sub", "tasks", "code", "sub")
+	const goesOn = `forge handoff resume '/work/runs/plan one' --harness forge-dash`
+	cases := []struct {
+		request string
+		steps   []string
+	}{
+		{`{"kind":"control.answer","run":"p1","task":"cart/code","text":"cents","go_on":true}`,
+			[]string{"forge control retry " + cart + " code --answer-file - --wait --actor ui", goesOn}},
+		{`{"kind":"control.retry","run":"p1","task":"cart/code/tax","stop_checks":true,"go_on":true}`,
+			[]string{`forge control stop '/work/runs/plan one' --now --actor ui`,
+				"forge control retry " + deep + " tax --wait --actor ui", goesOn}},
+		{`{"kind":"control.accept","run":"p1","tasks":["cart/code","prices"],"reason":"fine"}`,
+			[]string{"forge control accept " + cart + " code --reason=fine --approved --wait --actor ui",
+				`forge control accept '/work/runs/plan one' prices --reason=fine --approved --wait --actor ui`}},
+		{`{"kind":"group.retry","run":"p1","group":"w1","retry":["cart/code","prices"],"go_on":true}`,
+			[]string{`forge group retry '/work/runs/plan one' w1`, "forge control retry " + cart + " code --wait --actor ui",
+				`forge control retry '/work/runs/plan one' prices --wait --actor ui`, goesOn}},
+		{`{"kind":"control.steer","run":"p1","task":"cart/code","text":"use the v2 client"}`,
+			[]string{"forge control steer " + cart + " code --file - --actor ui"}},
+		{`{"kind":"control.set","run":"p1","key":"qa-threshold","value":"P1","task":"cart/code"}`,
+			[]string{"forge control set " + cart + " qa-threshold P1 --task code --actor ui"}},
+		{`{"kind":"control.decide","run":"p1","task":"cart/code","choice":"retry=1","reason":"close"}`,
+			[]string{"forge control retry " + cart + " code --decide retry=1 --reason=close --approved --wait --actor ui"}},
+		{`{"kind":"control.pin","run":"p1","task":"cart/code","spec":"opus:high"}`,
+			[]string{"forge control pin " + cart + " code opus:high --actor ui"}},
+		{`{"kind":"control.unpin","run":"p1","task":"cart/code"}`, []string{"forge control unpin " + cart + " code --actor ui"}},
+		{`{"kind":"control.agent","run":"p1","task":"cart/code","agent":"backend"}`,
+			[]string{"forge control agent " + cart + " code backend --actor ui"}},
+		{`{"kind":"control.skills","run":"p1","task":"cart/code","force":["tdd"]}`,
+			[]string{"forge control skills " + cart + " code +tdd --actor ui"}},
+		{`{"kind":"control.done","run":"p1","task":"cart/deploy","evidence":"deployed"}`,
+			[]string{"forge control done " + cart + " deploy --evidence=deployed --actor ui"}},
+	}
+	for _, c := range cases {
+		if got, want := h.prepare(c.request).Line, strings.Join(c.steps, "\n"); got != want {
+			t.Errorf("%s\n got  %s\n want %s", c.request, got, want)
+		}
+	}
+	for _, task := range []string{"cart/", "/cart", "cart//code", "cart/..", "cart/../../other", `cart\\code`, "cart/-x", strings.Repeat("a/", 9) + "a"} {
+		request := `{"kind":"control.retry","run":"p1","task":"` + task + `"}`
+		if _, err := h.runner.Prepare(context.Background(), []byte(request)); err == nil || !strings.Contains(err.Error(), "task is not a task's id") {
+			t.Errorf("%s: %v", request, err)
+		}
+	}
+	_, err := h.runner.Prepare(context.Background(), []byte(`{"kind":"group.retry","run":"p1","group":"w1","tasks":["cart/code"]}`))
+	if err == nil || !strings.Contains(err.Error(), "tasks must hold task ids") {
+		t.Errorf("a part is no member of the run's group: %v", err)
+	}
+}
+
+func TestAChangeThatFailsDoesNotGoOn(t *testing.T) {
+	h := newHarness(t, "fail")
+	state := h.prepare(`{"kind":"control.retry","run":"p1","task":"t1","go_on":true}`)
+	if _, err := h.runner.Start(state.ID); err != nil {
+		t.Fatal(err)
+	}
+	if last := h.finished(state.ID); last.State != Failed || last.Step != 0 || last.Exit == nil || *last.Exit != 3 {
+		t.Fatalf("%+v", last)
 	}
 }
 
@@ -436,7 +638,11 @@ func TestOneCommandChangesARunAtATime(t *testing.T) {
 	h := newHarness(t, "sleep", func(o *Options) { o.Timeouts = 30 * time.Second })
 	first := h.prepare(`{"kind":"control.drain","run":"p1"}`)
 	second := h.prepare(`{"kind":"control.resume","run":"p1"}`)
+	h.advance(time.Second)
 	other := h.prepare(`{"kind":"runs.rm","run":"solo1","dry_run":true}`)
+	if at := h.runner.AtWork(); len(at) != 0 {
+		t.Errorf("nothing is confirmed, and at work are %q", at)
+	}
 	if _, err := h.runner.Start(first.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -446,9 +652,15 @@ func TestOneCommandChangesARunAtATime(t *testing.T) {
 	if _, err := h.runner.Start(other.ID); err != nil {
 		t.Errorf("another run is not held up: %v", err)
 	}
+	if at := h.runner.AtWork(); !slices.Equal(at, []string{first.Line, other.Line}) {
+		t.Errorf("at work are %q", at)
+	}
 	h.runner.Close() // stops both, as a timeout would
 	if state, _ := h.runner.Get(first.ID); state.State != Stopped {
 		t.Errorf("a command the app stopped: %s", state.State)
+	}
+	if at := h.runner.AtWork(); len(at) != 0 {
+		t.Errorf("after the end, at work are %q", at)
 	}
 }
 
@@ -613,6 +825,36 @@ func TestTheLogKeepsItsNewestEntries(t *testing.T) {
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0o077 != 0 && !isWindows() {
 		t.Errorf("the log is private to the user: %v %v", info, err)
+	}
+}
+
+func TestTheLogGoesOnAfterAStretchOfZeros(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "commands.jsonl")
+	entry := func(id string) Entry {
+		return Entry{ID: id, Kind: "control.drain", Line: "forge control drain /x", State: Done}
+	}
+	OpenLog(path).Add(entry("before"))
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(make([]byte, 3<<20)); err != nil { // a power cut
+		t.Fatal(err)
+	}
+	file.Close()
+
+	log := OpenLog(path)
+	log.Add(entry("after")) // the file is over what it may grow to: it is written anew
+	log.Add(entry("last"))
+	var got []string
+	for _, e := range OpenLog(path).Recent() {
+		got = append(got, e.ID)
+	}
+	if strings.Join(got, " ") != "last after before" {
+		t.Errorf("read back: %q", got)
+	}
+	if info, err := os.Stat(path); err != nil || info.Size() > 1000 {
+		t.Errorf("the zeros are still in it: %v %v", info.Size(), err)
 	}
 }
 

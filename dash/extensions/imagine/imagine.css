@@ -1,0 +1,1065 @@
+/* Imagine's own look: pictures, and as little around them as can be. The panes, keys and fields are the kit's. */
+
+/* ---- the frame */
+#middle {
+  overflow: hidden;
+}
+.place {
+  position: absolute;
+  inset: 0 var(--over-right) 0 var(--over-left);
+  outline: none;
+}
+#all {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  overflow: auto;
+  padding: 40px 32px 64px;
+  scrollbar-gutter: stable;
+}
+#app:not([data-place="made"]) #ask,
+#app[data-one] #all,
+#app:not([data-one]) :is(#one, #right),
+#app:not([data-one]) > fd-handle[for="right"],
+#app:not([data-one]) > main > fd-pane-key[for="right"],
+#app[data-alone] > :not(main),
+#app[data-alone] > main > * {
+  display: none;
+}
+/* The keys of the two panes stand in the corners. */
+#app:not([data-place="made"]) #all {
+  padding: 0 44px 64px;
+}
+h2,
+h3 {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 600 15px / 1.4 var(--fd-font-sans);
+}
+h3 {
+  font-size: 13px;
+}
+.fd-caption {
+  margin: 0;
+  color: var(--fd-muted);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.wrong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--fd-alert-ink);
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.link {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--fd-rule-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* ---- the pane at the left */
+#left {
+  padding: 8px 0;
+}
+.shelf {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+}
+.shelf.fd-scroll {
+  flex: 1;
+}
+.shelf > .fd-caption {
+  padding: 4px 8px;
+}
+#left > .fd-pane-head {
+  margin-top: 16px;
+  padding: 0 10px 0 16px;
+}
+.entry {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 13px / normal var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.entry > b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.entry > b[data-path] {
+  display: flex;
+  font: 12px / 1.4 var(--fd-font-mono);
+}
+.entry > b[data-path] > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry > b[data-path] > i {
+  flex: 0 9999 auto;
+  color: var(--fd-muted);
+  font-style: normal;
+}
+.entry > fd-icon,
+.entry > small {
+  color: var(--fd-muted);
+}
+.entry > small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.entry:hover {
+  background: var(--fd-module-2);
+}
+.entry[aria-current="page"] {
+  border-color: var(--fd-tile-line);
+  background: var(--fd-module-2);
+  color: var(--fd-ink-strong);
+}
+
+/* ---- what should be on the picture */
+#ask {
+  flex: none;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.say {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--fd-rule-2);
+  border-radius: var(--fd-radius-panel);
+  background: var(--fd-field);
+  transition: border-color var(--fd-motion-fast);
+}
+.say:has(textarea:focus) {
+  border-color: var(--fd-route);
+}
+/* The field is as high as its words: a line behind it, which nobody sees, holds the same ones. */
+.grows {
+  display: grid;
+  max-height: 34vh;
+  overflow: auto;
+}
+.grows > textarea,
+.grows::after {
+  grid-area: 1 / 1;
+  min-height: 52px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fd-ink-strong);
+  font: 16px / 1.6 var(--fd-font-sans);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.grows::after {
+  visibility: hidden;
+  content: attr(data-words);
+}
+.grows > textarea {
+  overflow: hidden;
+  outline: none;
+  caret-color: var(--fd-lamp-amber);
+  resize: none;
+}
+.grows > textarea::placeholder {
+  color: var(--fd-muted);
+  opacity: 1;
+}
+.say > .keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.keys > .end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.end > .fd-key {
+  margin-left: 4px;
+}
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 9px 0 7px;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 13px / normal var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.pill:hover {
+  background: var(--fd-key-hover);
+  color: var(--fd-ink-strong);
+}
+.pill[aria-expanded="true"] {
+  border-color: var(--fd-tile-line);
+  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+}
+.pill > :is(img, .blank) {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  font-size: 11px;
+}
+.outline {
+  display: block;
+  flex: none;
+}
+.outline > rect {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.getting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.getting > p {
+  flex: 1 1 260px;
+  margin: 0;
+  color: var(--fd-ink-2);
+  font: 13px / 1.5 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.getting > fd-progress {
+  flex: 1 1 100%;
+}
+
+/* ---- the wall */
+#wall {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 24px;
+}
+.bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+}
+#wall > .bar {
+  margin-bottom: -12px;
+}
+#app:not([data-place="made"]) #wall > .bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 44px;
+  margin-bottom: -16px;
+  background: var(--fd-module);
+}
+.bar > h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar > small {
+  flex: none;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.bar > .fd-spacer {
+  flex: 1;
+}
+.bar > fd-select {
+  width: 116px;
+}
+.bar > fd-search {
+  flex: 0 1 200px;
+  min-width: 100px;
+}
+.walls {
+  position: relative;
+}
+.wall {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  outline: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.days > h3 {
+  color: var(--fd-ink-2);
+}
+.row {
+  display: flex;
+  gap: 8px;
+}
+.wall .row {
+  content-visibility: auto;
+}
+.cell {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  cursor: pointer;
+}
+.picture,
+.tile {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module-2);
+}
+.picture > img,
+.tile > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cell[data-at] > .picture::after,
+.cell[aria-selected="true"] > .picture::after {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--fd-route);
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--fd-desk);
+  content: "";
+}
+.wall:not(:focus-visible) > .days .cell:not([aria-selected="true"]) > .picture::after {
+  content: none;
+}
+.picture > fd-icon {
+  position: absolute;
+  top: 8px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--fd-panel-head);
+  color: var(--fd-ink-strong);
+}
+.picture > .star {
+  right: 8px;
+}
+.picture > .tick {
+  left: 8px;
+  background: var(--fd-route);
+  color: var(--fd-desk);
+}
+.cell > :is(.name, .fact) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cell > .name {
+  margin-top: 5px;
+  color: var(--fd-ink);
+  font: 12px / 16px var(--fd-font-sans);
+}
+.cell > .fact {
+  color: var(--fd-muted);
+  font: 12px / 16px var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.over {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: var(--fd-radius-small);
+  pointer-events: none;
+}
+.over[hidden] {
+  display: none;
+}
+.over > .fd-tools {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px;
+  border-radius: var(--fd-radius-key);
+  box-shadow: none;
+  pointer-events: auto;
+}
+.over > p {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: -webkit-box;
+  margin: 0;
+  padding: 6px 9px 7px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--fd-panel-head) 92%, transparent);
+  color: var(--fd-ink);
+  font: 12px / 1.45 var(--fd-font-sans);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ---- what is being drawn */
+.order {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.order > .bar > h2 {
+  font-size: 13px;
+}
+.order > .bar > h2 + small {
+  flex: 0 1 auto;
+}
+.tile > img[data-becomes] {
+  /* It is a small picture of what it becomes: made large, it is out of focus until it is done. */
+  filter: blur(3px);
+  scale: 1.03;
+}
+.tile > fd-progress {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  left: 12px;
+}
+.tile[data-now]:not(:has(img))::before {
+  position: absolute;
+  inset: 0;
+  background: var(--fd-key);
+  animation: breathe 2.4s var(--fd-ease-in-out) infinite alternate;
+  content: "";
+}
+@keyframes breathe {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- words to try */
+.first {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  margin: 8px auto 0;
+}
+.samples {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px 12px;
+}
+.sample {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 12px / 1.5 var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.sample > img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--fd-radius-small);
+  object-fit: cover;
+}
+.sample:hover {
+  color: var(--fd-ink-strong);
+}
+
+/* ---- one picture */
+#one {
+  display: flex;
+  flex-direction: column;
+}
+#one > .bar {
+  height: 45px;
+  padding: 0 44px;
+  border-bottom: 1px solid var(--fd-rule);
+  background: var(--fd-module);
+}
+#one .zoom {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+.view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.paper {
+  position: relative;
+  background: var(--fd-module-2);
+}
+.paper > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.view[data-dots] img {
+  image-rendering: pixelated;
+}
+.line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: ew-resize;
+  touch-action: none;
+}
+/* It is as wide on the screen at every size of the picture. */
+.line::before {
+  position: absolute;
+  inset: 0 calc(-1px / var(--zoom, 1));
+  background: var(--fd-ink-strong);
+  outline: calc(1px / var(--zoom, 1)) solid var(--fd-desk);
+  content: "";
+}
+.line::after {
+  position: absolute;
+  inset: 0 calc(-12px / var(--zoom, 1));
+  content: "";
+}
+.line > i {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px;
+  border: 1px solid var(--fd-tile-line);
+  border-radius: 50%;
+  background: var(--fd-panel-head);
+  scale: calc(1 / var(--zoom, 1));
+}
+.line > i::before {
+  position: absolute;
+  inset: 9px 7px;
+  border: solid var(--fd-ink);
+  border-width: 0 1.5px;
+  content: "";
+}
+.line:focus-visible {
+  outline: none;
+}
+.line:focus-visible > i {
+  outline: 2.5px solid var(--fd-route);
+  outline-offset: 2px;
+}
+.crop {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: calc(2px / var(--zoom, 1)) solid var(--fd-route);
+  box-shadow: 0 0 0 99999px color-mix(in srgb, var(--fd-desk) 72%, transparent);
+  cursor: move;
+  touch-action: none;
+}
+.paper:has(> .crop) {
+  overflow: clip;
+}
+.strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: safe center;
+  overflow: hidden;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--fd-rule);
+}
+.strip[hidden],
+.hold[hidden] {
+  display: none;
+}
+.strip > .fd-tools {
+  gap: 6px;
+}
+.brother {
+  width: 52px;
+  height: 40px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-small);
+  background: var(--fd-module-2);
+  opacity: 0.6;
+  cursor: pointer;
+}
+.brother > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.brother:hover,
+.brother[aria-pressed="true"] {
+  opacity: 1;
+}
+.brother[aria-pressed="true"] {
+  border-color: var(--fd-ink-strong);
+}
+.hold {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  display: flex;
+  gap: 1px;
+  margin: 0;
+  color: var(--fd-ink);
+  font: 12px / normal var(--fd-font-sans);
+  pointer-events: none;
+  translate: -50% 0;
+}
+#one:has(> .strip:not([hidden])) > .hold {
+  bottom: 76px;
+}
+.hold > span {
+  padding: 6px 10px;
+  background: var(--fd-panel-head);
+}
+.hold > :first-child {
+  border-radius: var(--fd-radius-small) 0 0 var(--fd-radius-small);
+}
+.hold > :last-child {
+  border-radius: 0 var(--fd-radius-small) var(--fd-radius-small) 0;
+}
+
+/* ---- what is known of it */
+#right .fd-section {
+  padding: 0 16px 16px;
+}
+#right .fd-pane-head {
+  height: 45px;
+  padding: 0 10px 0 16px;
+}
+.fd-section.words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 14px !important;
+  border-top: 1px solid var(--fd-rule);
+}
+.said {
+  margin: 0;
+  color: var(--fd-ink-strong);
+  font: 13px / 1.55 var(--fd-font-sans);
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+dl {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 6px 12px;
+  width: 100%;
+  margin: 0;
+  font: 12px / 1.5 var(--fd-font-sans);
+}
+.fd-section:not(.words) > dl {
+  padding-top: 14px;
+}
+dt {
+  color: var(--fd-muted);
+}
+dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--fd-ink);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+}
+dd.path {
+  font-family: var(--fd-font-mono);
+  overflow-wrap: anywhere;
+}
+.keep {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.props {
+  display: grid;
+  grid-template-columns: 60px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+.sum {
+  margin: 0;
+  color: var(--fd-muted);
+  font: 12px / 1.5 var(--fd-font-sans);
+  font-variant-numeric: tabular-nums;
+  transition: opacity var(--fd-motion-fast);
+}
+.sum > b {
+  color: var(--fd-ink-strong);
+  font-weight: 600;
+}
+.sum[data-old] {
+  opacity: 0.55;
+}
+#right .fd-section > :is(.props, .sum) {
+  margin-bottom: 10px;
+}
+.kept {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.kept > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+.kept .link {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kept b {
+  font-weight: 400;
+}
+
+/* ---- what opens */
+.pop {
+  max-width: calc(100vw - 12px);
+  max-height: calc(100vh - 24px);
+  padding: 16px;
+  overflow: auto;
+}
+.pop > :is(form, h3) {
+  margin: 0 0 12px;
+}
+.pop > form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+}
+.pop .row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pop .row.end {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.pop .foot {
+  margin-top: 12px;
+}
+.looks-pop {
+  width: 500px;
+}
+.looks {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+  margin: -6px;
+}
+.look {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 5px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-key);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 12px / 1.3 var(--fd-font-sans);
+  cursor: pointer;
+}
+.look > :is(img, .blank) {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: var(--fd-radius-small);
+}
+.look > span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.blank {
+  display: grid;
+  place-items: center;
+  background: var(--fd-module-2);
+  color: var(--fd-muted);
+  font: 600 18px / normal var(--fd-font-sans);
+}
+.look:hover,
+.shape:hover,
+.choice:hover {
+  background: var(--fd-module);
+}
+.look[aria-checked="true"],
+.shape[aria-checked="true"],
+.choice[aria-checked="true"] {
+  border-color: var(--fd-tile-line);
+  background: var(--fd-key);
+  color: var(--fd-ink-strong);
+}
+.looks-pop textarea {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+.shapes-pop {
+  width: 332px;
+}
+.shapes,
+.by-pop > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -8px;
+}
+.shape,
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--fd-radius-small);
+  background: none;
+  color: var(--fd-ink-2);
+  font: 13px / 1.4 var(--fd-font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+.shape > b,
+.choice b {
+  color: var(--fd-ink-strong);
+  font-weight: 500;
+}
+.shape > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shape > small {
+  color: var(--fd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.exact {
+  display: grid;
+  grid-template-columns: 84px 84px;
+  gap: 6px;
+}
+.shapes-pop .foot > span:first-child {
+  color: var(--fd-ink-2);
+}
+.by-pop {
+  width: 384px;
+}
+.by-pop > div {
+  gap: 4px;
+}
+.choice {
+  align-items: flex-start;
+  padding: 7px 8px;
+}
+.choice > fd-lamp {
+  margin: 5px 4px 0;
+}
+.choice > fd-icon {
+  margin-top: 1px;
+  color: var(--fd-muted);
+}
+.choice small {
+  display: block;
+  color: var(--fd-muted);
+  font-size: 12px;
+}
+.by-pop > div > :is(.getting, .fd-caption, .way) {
+  margin: 0 8px 8px 34px;
+}
+.way > span {
+  color: var(--fd-ink-2);
+}
+.way > fd-select {
+  width: 220px;
+}
+.several-pop {
+  width: 344px;
+}
+.several-pop > :is(.props, .parts, .sum) {
+  margin-bottom: 12px;
+}
+.parts {
+  max-height: 184px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.parts > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  color: var(--fd-ink-2);
+  font: 12px / 1.4 var(--fd-font-sans);
+}
+.parts img {
+  flex: none;
+  width: 32px;
+  height: 24px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+.parts b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.parts small {
+  color: var(--fd-ink-strong);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.parts small[data-old] {
+  color: var(--fd-muted);
+}
+.to {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fd-muted);
+  font: 12px / 1.4 var(--fd-font-sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  #all {
+    padding: 48px 16px;
+  }
+  #app:not([data-place="made"]) #all {
+    padding: 0 16px 48px;
+  }
+  #app:not([data-place="made"]) #wall > .bar {
+    padding-left: 28px;
+  }
+  .looks {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .samples {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  #one > .bar > small,
+  #one .zoom {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile::before {
+    animation: none !important;
+  }
+}
+@media (forced-colors: active) {
+  .entry[aria-current="page"],
+  .look[aria-checked="true"],
+  .shape[aria-checked="true"],
+  .choice[aria-checked="true"],
+  .cell[aria-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
