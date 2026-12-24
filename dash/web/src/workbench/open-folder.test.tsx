@@ -77,7 +77,7 @@ describe('a folder that is opened', () => {
   it('is a project from then on, and its page comes', async () => {
     const { store, sent } = await open('#/home')
     expect(screen.queryByRole('dialog')).toBeNull()
-    act(() => store.setOpeningFolder(true))
+    act(() => store.run({ kind: 'open-folder' })) // its key, or the menu bar of a Mac
     const dialog = await screen.findByRole('dialog', { name: 'Open a folder' })
     // The home folder holds everything: it is none, and what is in it is, with a repository or not.
     await within(dialog).findByRole('option', { name: /notes/ })

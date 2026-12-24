@@ -229,6 +229,7 @@ describe('a terminal on a Mac', () => {
     expect(macKeys(true).map(([chord, command]) => [describeChord(chord, true), command])).toEqual([
       ['⌘N', { kind: 'new-run' }],
       ['⌘T', { kind: 'terminal' }],
+      ['⌘O', { kind: 'open-folder' }],
       ['⌘D', { kind: 'split', to: 'right' }],
       ['⇧⌘D', { kind: 'split', to: 'below' }],
       ['⌘W', { kind: 'close-front' }],
@@ -247,7 +248,7 @@ describe('the keys that the app’s own window shows', () => {
     for (const [name, value] of Object.entries(webview)) vi.stubGlobal(name, value)
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
     const { shortcut: shown } = await import('./keys')
-    return [{ kind: 'area', index: 1 }, { kind: 'region', region: 'drawer' }, { kind: 'new-run' }, { kind: 'terminal' }].map((command) => shown(command as Command))
+    return [{ kind: 'area', index: 1 }, { kind: 'region', region: 'drawer' }, { kind: 'new-run' }, { kind: 'terminal' }, { kind: 'open-folder' }].map((command) => shown(command as Command))
   }
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -256,12 +257,12 @@ describe('the keys that the app’s own window shows', () => {
 
   it('are the short ones, which a browser keeps for itself', async () => {
     const webkit = { messageHandlers: { external: {} } }
-    expect(await inWindow({ webkit }, 'MacIntel')).toEqual(['⌘2', '⌘J', '⌘N', '⌘T'])
-    expect(await inWindow({ webkit }, 'Linux x86_64')).toEqual(['Ctrl 2', 'Ctrl J', 'Alt Shift N', 'Alt Shift T'])
+    expect(await inWindow({ webkit }, 'MacIntel')).toEqual(['⌘2', '⌘J', '⌘N', '⌘T', '⌘O'])
+    expect(await inWindow({ webkit }, 'Linux x86_64')).toEqual(['Ctrl 2', 'Ctrl J', 'Alt Shift N', 'Alt Shift T', 'Ctrl O'])
     vi.unstubAllGlobals()
-    expect(await inWindow({ chrome: { webview: {} } }, 'Win32')).toEqual(['Ctrl 2', 'Ctrl J', 'Alt Shift N', 'Alt Shift T'])
+    expect(await inWindow({ chrome: { webview: {} } }, 'Win32')).toEqual(['Ctrl 2', 'Ctrl J', 'Alt Shift N', 'Alt Shift T', 'Ctrl O'])
     vi.unstubAllGlobals()
-    expect(await inWindow({ webkit: {}, chrome: {} }, 'MacIntel')).toEqual(['⌥⇧2', '⌥⇧J', '⌥⇧N', '⌥⇧T']) // Safari, Chrome
+    expect(await inWindow({ webkit: {}, chrome: {} }, 'MacIntel')).toEqual(['⌥⇧2', '⌥⇧J', '⌥⇧N', '⌥⇧T', undefined]) // Safari, Chrome
   })
 })
 

@@ -3349,6 +3349,8 @@ export class WorkbenchStore {
         return this.toggleRegion(command.region)
       case 'new-run':
         return this.openPlan(null)
+      case 'open-folder':
+        return this.setOpeningFolder(true)
       case 'back':
         return this.back()
       case 'forward':

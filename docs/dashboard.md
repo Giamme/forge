@@ -329,6 +329,7 @@ Option that of Alt, and a terminal leaves the Cmd ones to the app.
 | Alt Shift A | go to what waits for you, one after the other (on a Mac also Cmd Shift A, in the app's own window) |
 | Alt Shift T | open a terminal (on a Mac also Cmd T, in the app's own window) |
 | Alt Shift D / E | split the terminal in use to the right, or down (on a Mac also Cmd D / Cmd Shift D there) |
+| Ctrl O (Cmd O on a Mac) | open a folder as a project, in the app's own window: a browser opens a file with it |
 
 The **command palette** (Ctrl K, or **Search or go to** in the page header) opens with a short list: where
 you were last, the commands that fit where you are, and your terminals. Type, and it finds the rest by any

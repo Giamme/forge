@@ -13,11 +13,13 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { projectsToPick, usePickedProject, usePickedRow, useProjects } from '@/lib/projects'
 import { useWorkbench } from './context'
 import { CrumbMark } from './CrumbMark'
+import { shortcut } from './keys'
 
 export function ProjectKey() {
   const project = usePickedRow()
@@ -47,6 +49,7 @@ export function ProjectItems() {
   const [list] = useProjects()
   const projects = list.value?.projects ?? []
   const [picked, pick] = usePickedProject(projects)
+  const keys = shortcut({ kind: 'open-folder' })
   return (
     <>
       <DropdownMenuGroup>
@@ -63,6 +66,7 @@ export function ProjectItems() {
       <DropdownMenuItem onClick={() => store.setOpeningFolder(true)}>
         <Icon name="folder" size={14} />
         Open a folder…
+        {keys && <DropdownMenuShortcut>{keys}</DropdownMenuShortcut>}
       </DropdownMenuItem>
       <DropdownMenuItem onClick={() => store.go('#/projects/all')}>
         <Icon name="list" size={14} />
