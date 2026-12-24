@@ -3,10 +3,10 @@
 // there. The board's pane shows it, and an AI asks for it.
 import { isTorn } from '../doc/board.js'
 import { componentsOf, nameIn } from '../doc/components.js'
-import { componentOf, shownOn } from '../doc/home.js'
+import { componentOf, copyIn, shownOn } from '../doc/home.js'
 import { labelled, labelOf, linksOf, nameOf, within } from '../doc/edit.js'
 import { gather, linesIn } from '../doc/faces.js'
-import { isSqueezed, makeRoom, outermost, roomFor, waySaid, widthOf } from '../doc/fitting.js'
+import { isSqueezed, outermost, roomFor, waySaid, widthOf } from '../doc/fitting.js'
 import { calledProp, calledValue } from '../doc/guise.js'
 import { attr, find, inside, isText, parse, texts, value, walk } from '../doc/markup.js'
 import { sheetOf } from '../doc/sizes.js'
@@ -16,6 +16,7 @@ import { rawColors, tokensOf } from '../doc/tokens.js'
 import { lostOn, wear } from '../doc/variants.js'
 import { covered } from './cover.js'
 import { missing } from './fonts.js'
+import { give } from './giving.js'
 import { colour, decorates, isShown, once, says, solid, still, strips } from './shows.js'
 
 const TARGET = 24 // px a thing to press is at least, each way (WCAG 2.2, 2.5.8)
@@ -129,7 +130,7 @@ const CHECKS = {
     return found
   },
 
-  size({ view, live, frame, nodes }) {
+  size({ board, view, live, frame, nodes }) {
     const found = []
     const done = []
     for (const node of nodes) {
@@ -142,19 +143,19 @@ const CHECKS = {
       if (far <= 1 || box.x >= frame.width || box.x + box.width <= 0 || isCut(view, node)) continue
       done.push(node)
       const [way] = right > left ? roomFor(view, [node.key]) : []
-      found.push({ key: node.key, title: 'Sticks out', text: `It goes ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(live, way) }) })
+      found.push({ key: node.key, title: 'Sticks out', text: `It goes ${Math.round(far)} px past the ${right > left ? 'right' : 'left'} edge of a page ${frame.width} px wide.`, grave: true, ...(way && { same: way.how === 'fill' ? 'wide' : `row ${way.key}`, mend: giving(board, live, way) }) })
     }
     return found
   },
 
   // A row with too little room squeezes what is in it.
-  tight({ view, live, nodes }) {
+  tight({ board, view, live, nodes }) {
     return nodes.flatMap((node) => {
       if (node.svg || !isSqueezed(view, node.key) || !isShown(view, node.key)) return []
       const { width } = view.box(node.key)
       const [way] = roomFor(view, [node.key])
       const where = { wrap: 'On more lines', columns: `In ${way.n} columns` }[way.how] ?? 'One under another'
-      return [{ key: node.key, title: 'Squeezed', text: `It says that it is ${Math.round(widthOf(view, node.key))} px wide, and its row has ${Math.round(width)} left for it. ${where} there is room.`, grave: width < 48, same: `row ${way.key}`, mend: giving(live, way) }]
+      return [{ key: node.key, title: 'Squeezed', text: `It says that it is ${Math.round(widthOf(view, node.key))} px wide, and its row has ${Math.round(width)} left for it. ${where} there is room.`, grave: width < 48, same: `row ${way.key}`, mend: giving(board, live, way) }]
     })
   },
 
@@ -285,7 +286,12 @@ const CHECKS = {
   },
 }
 
-const giving = (view, way) => ({ title: waySaid(way), work: (draft, keys) => outermost(view, roomFor(view, keys)).forEach((one) => makeRoom(draft, view, one)) })
+// giving is how a row gives way: for the width of its frame alone, and what stands in a copy in its component (giving.js).
+const giving = (board, view, way) => {
+  const copy = view.reach && !view.reach.wide ? copyIn(view.page.node(way.key)) : null
+  const isTheirs = copy && componentOf(board, value(copy, 'data-component'))
+  return { title: `${waySaid(way)}${isTheirs ? ', in the component' : ''}`, work: (draft, keys) => give(draft, board, view, outermost(view, roomFor(view, keys))) }
+}
 
 function isCut(view, node) {
   for (let up = node.parent; up?.type === 'element' && up.tag !== 'html' && up.tag !== 'body'; up = up.parent) {

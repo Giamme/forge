@@ -14,6 +14,8 @@ const ended = (text) => (text.endsWith('\n') ? text : `${text}\n`)
 // on where they are, or has gone somewhere else before the files were there. Then it says so. With some, those that the
 // app does not take stay out, and it says which.
 export async function add(studio, files, { folder = studio.folder, title = null, open = false, stay = false, some = false } = {}) {
+  // To open a new one is to go there: what was made before it, and is there only now, takes nobody away again.
+  if (open) studio.went++
   const { went } = studio
   const { paths, left: out } = await studio.act((at) => studio.acts.create(at, folder, files.map((file) => ({ ...file, text: ended(file.text) })), YOU, title, { some }))
   const left = went !== studio.went

@@ -1,5 +1,6 @@
 // The form of a new drawing with nothing on it: what it begins with, what follows the folder, and the file it makes.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { add } from '../../../internal/extensions/builtin/svg/view/files.js'
 import { askFresh, likeIn, pageOf } from '../../../internal/extensions/builtin/svg/view/fresh.js'
 import { fakeBridge } from './fake-bridge.js'
 import { studioOn } from './svg-studio.js'
@@ -59,6 +60,29 @@ describe('a new drawing', () => {
     expect(studio.doc.path).toBe('src/icons/arrow-left.svg')
     expect(text('src/icons/arrow-left.svg')).toBe(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" ${LINES}>\n</svg>\n`)
     expect(document.activeElement).toBe(studio.canvas.el)
+  })
+
+  it('is opened, although one that was made before it is brought into view only then', async () => {
+    // The list of a project is read again after each, which takes a while on a slow disk.
+    const reads = []
+    const reload = studio.reload.bind(studio)
+    studio.say = vi.fn()
+    studio.reload = () => new Promise((go) => reads.push(go)).then(reload)
+    studio.place = 'make'
+    const before = add(studio, [{ name: 'badge', text: icon('<path d="M2 2h4"/>') }], { folder: 'src/icons' })
+    await vi.waitFor(() => expect(reads).toHaveLength(1))
+    askFresh(studio)
+    type(dialog().querySelector('input'), 'evening')
+    send()
+    await vi.waitFor(() => expect(reads).toHaveLength(2))
+    reads[0]()
+    await before
+    reads[1]()
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(studio.doc?.path).toBe('src/icons/evening.svg')
+    expect(document.activeElement).toBe(studio.canvas.el)
+    // Of the one before it the person hears all the same.
+    expect(studio.say.mock.calls).toEqual([['badge added', 'In src/icons.']])
   })
 
   it('goes along with its folder until a size was chosen', () => {

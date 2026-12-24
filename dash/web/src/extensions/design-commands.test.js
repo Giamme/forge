@@ -5,8 +5,15 @@ import { target } from '../../../internal/extensions/builtin/design/view/adding.
 import { copy, paste } from '../../../internal/extensions/builtin/design/view/clipboard.js'
 import { align, atSize, COMMANDS, command, fitHeight, hide, hug, nudge, order, press, tidy, TOOLS } from '../../../internal/extensions/builtin/design/view/commands.js'
 import { Canvas, roomBeside, roomOver } from '../../../internal/extensions/builtin/design/view/canvas.js'
+import { showAll } from '../../../internal/extensions/builtin/design/view/framing.js'
 import { soon } from '../../../internal/extensions/builtin/design/view/soon.js'
 import { studioOf } from './drawn-frame.js'
+
+// How large a page is, and what has too little room on it, shows only where it is drawn: a test says what gave way.
+vi.mock('../../../internal/extensions/builtin/design/view/framing.js', async (load) => {
+  const framing = await load()
+  return { ...framing, showAll: vi.fn(framing.showAll) }
+})
 
 const HOME = [
   `<main id="main"><p id="a">A</p><p id="b">B</p><p id="c">C</p><i id="x" style="position: absolute; left: 10px; top: 10px">X</i><i id="y" style="position: absolute; left: 60px; top: 30px">Y</i><i id="z" style="position: absolute; left: 200px; top: 90px">Z</i></main>`,
@@ -216,6 +223,17 @@ describe('frames', () => {
     run('delete')
     expect(on.board.frames).toHaveLength(2)
     expect(on.board.text('frames/home.html')).toBeTruthy()
+  })
+  it('for a phone say which components gave way too, as that holds on every page that has one', () => {
+    const toast = vi.spyOn(on.studio.bridge.ui, 'toast')
+    const phone = () => atSize(on.studio, on.board.frame('home'), { title: 'Phone', width: 390, height: 844 })
+    phone()
+    expect(toast).not.toHaveBeenCalled()
+    vi.mocked(showAll).mockReturnValueOnce(['site-header']).mockReturnValueOnce(['site-header', 'card', 'tag'])
+    phone()
+    expect(toast).toHaveBeenLastCalledWith({ title: 'The component site-header gives way too', description: 'It holds for this width alone, on every page that has it.' })
+    phone()
+    expect(toast).toHaveBeenLastCalledWith({ title: 'The components site-header, card and tag give way too', description: 'It holds for this width alone, on every page that has them.' })
   })
 })
 

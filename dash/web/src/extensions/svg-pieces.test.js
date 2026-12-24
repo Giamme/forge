@@ -89,6 +89,15 @@ describe('on a run', () => {
 })
 
 describe('on a project', () => {
+  it('says where each is, and to who cannot see them the folder where two have one name', async () => {
+    await begin('project.sections', { files: { 'brand/leaf.svg': line('#c33'), 'design/boards/tea/assets/leaf.svg': line('#3c3'), 'icons/cup.svg': line('#33c') }, width: 900 })
+    expect($$('.shot').map((one) => [words(one), one.title, one.getAttribute('aria-label')]).sort()).toEqual([
+      ['cup', 'icons/cup.svg', 'Open cup in SVG Studio'],
+      ['leaf', 'brand/leaf.svg', 'Open leaf of brand in SVG Studio'],
+      ['leaf', 'design/boards/tea/assets/leaf.svg', 'Open leaf of design/boards/tea/assets in SVG Studio'],
+    ])
+  })
+
   it('shows those that changed last, in whole rows', async () => {
     const files = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`icons/${String(i).padStart(2, '0')}.svg`, line('#c33')]))
     await begin('project.sections', { files, width: 270 })

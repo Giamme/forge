@@ -186,11 +186,12 @@ export class FrameView {
   }
 
   // draw shows a page of a board: file is its path, env its {width, height, scheme, guise}, guise the variant that a
-  // component's page is seen as (doc/variants.js). port is the window that it is seen in.
+  // component's page is seen as (doc/variants.js). port is the window that it is seen in, {width, height}: that of its frame
+  // where env says none.
   draw(board, file, env) {
     const page = board.page(file)
     const { width, height, scheme = 'light', guise = null } = env
-    const port = windowOf(board, file, env)
+    const { port = windowOf(board, file, env) } = env
     const sizes = `${width} ${height} ${port.width} ${port.height}`
     if (this.sizes !== sizes || this.scheme !== scheme || this.sized !== this.rem) {
       Object.assign(this, { width, height, port, scheme, sizes, sized: this.rem })

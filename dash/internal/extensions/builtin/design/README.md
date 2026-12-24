@@ -77,11 +77,14 @@ gap, its room and what stands in the middle or at the end, so that nothing moves
 box that holds it (`loose` in `doc/box.js`). `doc/fitting.js` is the way back on a narrow frame: `roomFor` says what has no
 room and how it can give way (closer together, on in the next line, in fewer columns, one under another, as wide as there is
 room), `narrowed` what else the wide page shows to be too much for it (edges, large type, a box that is too low), and
-`makeRoom` writes that for this width alone. The check offers one of them; a frame made for a phone has all of them done, one
-after another, on a page drawn aside (`giveWay` in `view/framing.js`, for an AI in `ai/desk.js`). What a frame's own size
-follows is in `doc/framing.js`: a page that showed all of itself goes on doing so, and the frame of a component is as large as
-the component, whose size its edges set (`view/framing.js`). It starts so, too: as wide as its first copy, or as `aloneIn`
-says where it takes any width. That frame is only a look at the component: Delete puts it away, its name is the component's.
+`makeRoom` writes that for this width alone. `give` in `view/giving.js` stands before it: things that are alike
+(`doc/alike.js`) give way alike, in one rule for all of them, and what stands in a copy does so in its component, whose rules
+go to `components.css` (`takes` in `doc/within.js`), but for where the copy itself stands, which its page says. The check
+offers one of them; a frame made for a phone has all of them done, one after another, on a page drawn aside (`giveWay` in
+`view/framing.js`, for an AI in `ai/desk.js`). What a frame's own size follows is in `doc/framing.js`: a page that showed all
+of itself goes on doing so, and the frame of a component is as large as the component, whose size its edges set
+(`view/framing.js`). It starts so, too: as wide as its first copy, or as `aloneIn` says where it takes any width. That frame
+is only a look at the component: Delete puts it away, its name is the component's.
 
 The check (`view/check.js`) goes over a page as it is drawn, one frame at a time while nobody does anything, and measures each
 element once (`still` in `view/shows.js`). What is in the way of words is in `view/cover.js`: it asks which things are over the

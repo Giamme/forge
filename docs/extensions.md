@@ -1034,7 +1034,8 @@ a layer on any frame, and Shift I something to put in: Enter takes the first.
   goes the way the thing lies, and the one across stays where it is.
 - **Other sizes**: a press adds the same page as a phone, a tablet or a desktop shows it. What has no room there gives way at
   once, at that width alone: a row goes one under another, links stand closer or go on in the next line, a grid has fewer
-  columns, what says a width takes the room there is, wide edges get narrow, and on a phone large type gets smaller. The
+  columns, what says a width takes the room there is, wide edges get narrow, and on a phone large type gets smaller. Things
+  that are alike do so alike, and a component does so in the component, for every page that has it: it says so then. The
   first frame of a page is for every size, and a change on another one holds up to its width alone, "Up to 768 px", unless
   you choose **Every size** in the pane. **Only here** lists what is said for that width, and a press takes it back. Words,
   and what is new, are on all of them. What you make too wide there later, the check names, and a press puts it right.
