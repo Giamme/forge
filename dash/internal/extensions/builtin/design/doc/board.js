@@ -6,6 +6,7 @@ import * as css from './css.js'
 import * as json from './json.js'
 import { Page } from './markup.js'
 import { apply } from '../~kit/css.js'
+import { latin } from '../~kit/names.js'
 import { Changes, merge, patch } from '../~kit/patch.js'
 import { noted } from '../~kit/steps.js'
 import { difference, ended, fresh, isLeft, noteOf, restOf, stepsIn, stepsKey, without, withNew, withoutStep, withStep } from './steps.js'
@@ -23,16 +24,7 @@ const PAUSE = 50 // ms between two looks at whether a hand has let go
 
 export const at = (name, path = '') => ({ folder: FOLDER, path: path ? `${name}/${path}` : name })
 
-// Letters that are no plain ones with an accent, as they are written where there are only plain ones.
-const LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', þ: 'th', ł: 'l', ı: 'i' }
-// latin writes a text without its accents.
-export const latin = (text) =>
-  String(text)
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[ßæœøđðþłı]/gi, (letter) => LETTERS[letter] ?? LETTERS[letter.toLowerCase()].toUpperCase())
-
-// slug is a file or folder name for what a person calls something.
+// slug is a name for what a person calls something, in plain letters only: files, classes and ids are called so.
 export const slug = (text, most = 48) =>
   latin(text)
     .toLowerCase()

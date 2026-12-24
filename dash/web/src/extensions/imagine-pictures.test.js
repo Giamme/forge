@@ -26,6 +26,7 @@ describe('a name', () => {
     expect(fileName('Una vecchia bicicletta rossa. Luce del pomeriggio')).toBe('vecchia-bicicletta-rossa')
     expect(fileName('Ein Fahrrad in Zürich')).toBe('ein-fahrrad-zurich')
     expect(fileName('湖の上の月')).toBe('湖の上の月')
+    expect(fileName('ガラスの瓶、赤いテーブル。朝')).toBe('ガラスの瓶')
     expect(fileName('of the')).toBe('of-the')
     expect(fileName('!!')).toBe('picture')
     expect(fileName('x'.repeat(90))).toHaveLength(40)

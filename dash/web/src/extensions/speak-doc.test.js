@@ -302,7 +302,8 @@ describe('what a project has to say', () => {
 
   it('names files as files are named', () => {
     expect(fileName('  Ünder the hood: part 2 ')).toBe('under-the-hood-part-2')
-    expect(fileName('你好')).toBe('script')
+    expect(fileName('你好')).toBe('你好')
+    expect(fileName('?!')).toBe('script')
     expect(free('a.ogg', (path) => ['a.ogg', 'a-2.ogg'].includes(path))).toBe('a-3.ogg')
     expect(free('a.b/c', () => false)).toBe('a.b/c')
   })

@@ -898,7 +898,7 @@ stands: the kit holds it back while it still asks for what the app has at hand (
 while it draws, 400 ms at the most, so nobody sees it built up. A program, the network or a model takes longer: say in
 the page what it waits for.
 
-Beside it are nineteen modules, for a page that needs them:
+Beside it are twenty modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -908,6 +908,7 @@ Beside it are nineteen modules, for a page that needs them:
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
 | `~kit/run-files.js` | [what a run changed](#what-a-run-changed): the files that are others, as they were and as they are |
+| `~kit/names.js` | what somebody calls a thing, as a file is called, in any script |
 | `~kit/tabs.js` | [a document in a tab of its own](#several-documents-at-once): opening one, what its page needs, and which page the person came to last |
 | `~kit/show.js` | [what an AI shows a user](#what-an-ai-shows-a-user): in a page that they look at, or by a key of the app |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
@@ -953,7 +954,12 @@ its value and what the field is about, so that words typed for one thing are nev
 html`<input .value=${typing(note.title, note.id)} @change=${({ target }) => rename(note, target.value)}>`
 ```
 
-Enter keeps the words, Escape takes them back, and leaving the field keeps them too.
+Enter keeps the words, Escape takes them back, and leaving the field keeps them too. An Enter or an Escape that somebody
+composes a word with, as in Japanese, Chinese or Korean, is for that word: with the kit no listener of your page hears
+of it.
+
+Name the language of your page's words where it writes a date or a number, as in `new Intl.DateTimeFormat('en-GB', …)`.
+Without one the browser's own is taken, which may be another.
 
 A page has the keyboard as soon as somebody opens it with a click, from Ctrl K or from the bell, so your keys
 work with no click in it first. `opened` and `command.run` reach the page once it has it: put the focus on a
@@ -1787,6 +1793,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). nowNamed(path, find): the name by which find(name) finds something, once a file has another or its folder has; names(path): all that the steps tell of. |
 | `~kit/run-files.js` | The files that a run changed, or one task of it, at their commits: changesOf(forge, {run, task}, as) answers {goal, list: [{path, was, how, from, to}]}, how being changed, new, moved or gone, and as(files) makes the extension's own things of them, as sameThings does, to which door.wav that became door.ogg is one that changed; bothOf(list, async (commit, path) => …, came) gives each what it was and what it is, before and after; read(forge, action, fields, {base64}) runs a read and answers what it printed, or null. For pictures and sounds, nameAt(one, 'before' or 'after') is what git calls it, weigh(forge, names) a Map of how many bytes each has, and blobAt(forge, action, name, {type, weights}) the file itself, a Blob. The manifest declares the actions commit and changed, one that reads a file, and weights for weigh: the guide has them under What a run changed. |
+| `~kit/names.js` | fileName(text, most): what somebody calls a thing, as a file is called: Arrow (left) is arrow-left, Łódź is lodz, and other scripts keep their letters. '' when it has no letter and no number. latin(text): the Latin letters of a text without their accents. |
 | `~kit/tabs.js` | A document in a tab of its own: openTab(forge, {panel, title(name)}, name, look, more) opens one, which finds look in hello.context.look, and more beside it. new Tab(forge, hello.document, {panel, title, all, find, open, names, why, look, draw}) is what a page needs that is open for one: show(more) opens it, page(reads, more) is what stands there while there is nothing to see, with other keys in more, is(name), other(name) opens another in a tab of its own, home(context) goes to the page without a document, own(step) goes by which steps are about it. cameLast(forge, hello, (last) => …): whether this is the page that the person came to last, which answers when an AI asks what is open. |
 | `~kit/show.js` | What an AI's tool shows a person, in a page that they look at: const shown = showing(forge) on the background page, then await shown(call, what) says whether a page brought it before them; if none did, ui.open leaves them a key. shows(forge, hello, {has(what), takes(what), show(what)}) on every other page: has says that it is open there and takes that the page would open it, both no while the person is at work in it. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |

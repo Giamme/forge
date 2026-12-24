@@ -52,14 +52,14 @@ export function selectorOf(drawing, node) {
 export function rename(draft, key, words) {
   const { drawing } = draft
   const node = drawing.get(key)
-  const next = words.trim().replace(/\s+/g, '-').replace(/[^\p{L}\p{N}_.:-]/gu, '')
+  const next = words.trim().replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}_.:-]/gu, '')
   const had = attr(node, 'id') ?? ''
   if (next === had) return null
   if (next && !/^[\p{L}_]/u.test(next)) throw new Error('A name begins with a letter')
   if (next && drawing.byId(next)) throw new Error(`Another one is called ${next}`)
   const name = had.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const refers = new RegExp(`(url\\(\\s*["']?#)${name}(?=["'\\s)])`, 'g')
-  const rules = new RegExp(`#${name}(?![\\w-])`, 'g')
+  const rules = new RegExp(`#${name}(?![\\p{L}\\p{M}\\p{N}_-])`, 'gu')
   draft.do((change) => {
     change.set(node, 'id', next || null)
     if (!had || !next) return
