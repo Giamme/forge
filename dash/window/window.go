@@ -43,6 +43,7 @@ type desktop struct {
 	behind     bool         // another window is in front
 	notStarted string       // why the app did not start again
 	notesMay   string       // what the person lets the window notify (notes.go)
+	pressed    []byte       // the command for a note that was pressed before the page was there (notes.go)
 
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
 	asking   atomic.Bool   // the page is asked whether it may (mayQuit)
@@ -87,7 +88,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	plainMenus()
 	goByName()
-	d.notes, d.key = systemNotes(d.notePressed), rand.Text()
+	d.notes, d.key = systemNotes(d), rand.Text()
 	d.app = application.New(application.Options{
 		Name:        title,
 		Description: "forge's dashboard app",
@@ -241,6 +242,9 @@ func (d *desktop) setBehind(behind bool) {
 	d.behind = behind
 	d.mu.Unlock()
 	d.track()
+	if !behind {
+		d.lookAtNotes()
+	}
 }
 
 func (d *desktop) isClosed() bool {
@@ -291,9 +295,7 @@ func (d *desktop) pageReady() {
 	d.told = nil
 	d.mu.Unlock()
 	d.track()
-	if d.notes != nil {
-		go func() { d.sayNotes(d.notes.may()) }()
-	}
+	d.lookAtNotes()
 	d.ready.Do(func() {
 		fmt.Fprintf(d.stderr, "forge-dash-window: the app is up at %s\n", origin(d.current()))
 		// From now on a second open comes here instead of opening a second window.
@@ -332,13 +334,17 @@ func (d *desktop) track() {
 		d.size.Width, d.size.Height = now.width, now.height
 	}
 	tell := !now.minimised && (d.told == nil || *d.told != state)
+	var pressed []byte
 	if tell {
-		d.told = &state
+		d.told, pressed, d.pressed = &state, d.pressed, nil
 	}
 	d.mu.Unlock()
 	if tell {
-		d.tell(stateScript(state))
+		d.tell(stateScript(state, origin(d.current())))
 		d.showMenu()
+	}
+	if pressed != nil {
+		d.command(pressed)
 	}
 }
 
@@ -351,10 +357,11 @@ func (d *desktop) lookAtWindow() view {
 }
 
 // hear takes the words of the page, each in a goroutine of its own: the colour of its ground, as it loads and each time its
-// theme changes, what the menu bar of a Mac and the icon show of it, and what becomes of the program. An extension's frame has the bridge
-// too. Of the colour it may speak; on the rest only the page is heard, where the system says who speaks: on a Mac, the one
-// that has the menu bar and asks before it ends. Elsewhere the most a frame can do with them is close the window, as with
-// eventClose, or put a wrong number on its button in the taskbar.
+// theme changes, what the menu bar of a Mac and the icon show of it, what the system is to notify, and what becomes of the
+// program. An extension's frame has the bridge too. Of the colour it may speak; on the rest only the page is heard, where the
+// system says who speaks: on a Mac, the one that has the menu bar and asks before it ends. Elsewhere the most a frame can do
+// with them is close the window, as with eventClose, or put a wrong number on its button in the taskbar: for a notification it
+// lacks the key (readNotes).
 func (d *desktop) hear(message string, from *application.OriginInfo) {
 	if g, ok := readGround(message); ok {
 		d.setGround(g)

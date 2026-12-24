@@ -1,85 +1,125 @@
 #!/bin/bash
-# Whether macOS lets the app's window notify in Forge's name, now that the program in its own bundle names the bundle in its signature.
+# The notifications of the app's window on a Mac: allowed, shown, pressed, taken back, one that starts the app, and what an update does.
 set -u
 here=$PWD/probe
 out=$RUNNER_TEMP/probe
 mkdir -p "$out"
-sw_vers | tail -2; csrutil status
+sw_vers | tail -2
 # GitHub's Macs have the notification centre switched off, which draws the notifications and asks for the permission.
 launchctl load -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist
-sleep 1; launchctl list | grep -i "notif\|usernoted"
 clang -framework ApplicationServices -Wno-everything -o "$out/press" "$here/press.c" || exit 1
-build() { (cd dash/window && GOARCH=$1 CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o "$out/window-$1" .); }
-build arm64 & build amd64 & wait
-echo "--- what makes room for a signature"; otool -L /usr/bin/codesign_allocate | sed -n 2p
+clang -fobjc-arc -framework Foundation -framework UserNotifications -Wno-everything -o "$out/ask" "$here/ask.m" || exit 1
+arch=$(uname -m | sed s/x86_64/amd64/)
+(cd dash/window && GOARCH=$arch CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o "$out/window" .) || exit 1
+cat > "$out/forge-dash" <<'APP'
+#!/bin/sh
+[ "$1" = --version ] && echo "forge-dash $(cat "$(dirname "$0")/version")" && exit
+echo "forge dash: http://127.0.0.1:8821/?token=x"
+APP
+chmod +x "$out/forge-dash"; echo 0.25 > "$out/version"
 log=$out/heard.log; : > "$log"
 node "$here/serve.mjs" 8821 "$log" "$out/todo" & server=$!
 sleep 0.5
 shot() { screencapture -x "$out/$1.png"; base64 -i "$out/$1.png" | tr -d '\n' | fold -w 4000 | sed "s/^/P:mac-$1:/"; echo; echo "P:mac-$1:end"; }
-centre() {
-  osascript 2>&1 <<'SCRIPT' | cut -c1-400 | head -${1:-40}
-tell application "System Events"
-  if not (exists process "NotificationCenter") then return "no notification centre"
-  tell process "NotificationCenter"
-    set told to "windows: " & (count of windows) & linefeed
+# act WHAT WORDS: does WHAT with the notification that has WORDS in it
+act() {
+  osascript - "$1" "$2" 2>&1 <<'SCRIPT' | tr '\n' ' ' | cut -c1-600
+on run {what, words}
+  set seen to ""
+  tell application "System Events" to tell process "NotificationCenter"
     repeat with one in windows
       repeat with part in (get entire contents of one)
         try
-          set told to told & (role of part) & " | " & (subrole of part) & " | " & (name of part) & " | " & (description of part) & " | " & (item 1 of (get position of part)) & " " & (item 2 of (get position of part)) & " " & (item 1 of (get size of part)) & " " & (item 2 of (get size of part)) & " | "
-          repeat with act in actions of part
-            set told to told & (name of act) & "/" & (description of act) & ", "
-          end repeat
+          if (subrole of part) starts with "AXNotificationCenter" then
+            set told to ""
+            repeat with inner in (get entire contents of part)
+              try
+                if (role of inner) is "AXStaticText" then set told to told & (name of inner) & " / " & (value of inner) & "; "
+              end try
+            end repeat
+            set seen to seen & "[" & (subrole of part) & ": " & told & "] "
+            if told contains words then
+              repeat with one_act in actions of part
+                if (description of one_act) is what then
+                  perform one_act
+                  return "did: " & what & " on " & told
+                end if
+              end repeat
+            end if
+          end if
         end try
-        set told to told & linefeed
       end repeat
     end repeat
-    return told
   end tell
-end tell
+  return "not there: " & words & ". Seen: " & seen
+end run
 SCRIPT
+  echo
 }
-do_() { printf '%s' "$1" > "$out/todo"; }
-notice() { centre 60 | grep -m1 "AXNotificationCenter" | awk -F' [|] ' '{print $5}'; }
-open_() { # ARCH STATE: opens the window from a terminal, as `forge dash open` does
-  echo "http://127.0.0.1:8821/?token=x" | FORGE_DASH_PROGRAM="$out/none" "$out/window-$1" --state "$out/$2" 2> "$out/$2.err" &
-  for _ in $(seq 40); do grep -q loaded "$log" && break; sleep 0.5; done
-  sleep 2
+front() { osascript -e 'tell application "System Events" to name of first process whose frontmost is true' 2>&1; }
+away() { osascript -e 'tell application "Finder" to activate'; sleep 1; echo "in front: $(front)"; }
+do_() { printf '%s' "$1" > "$out/todo"; sleep "${2:-2}"; }
+news() { tail -n +$((${seen:-0} + 1)) "$log" | cut -c1-260; seen=$(wc -l < "$log"); }
+open_() { # opens the window from a terminal, as `forge dash open` does
+  : > "$log"; seen=0
+  echo "http://127.0.0.1:8821/?token=x" | FORGE_DASH_PROGRAM="$out/forge-dash" FORGE_DASH_VERSION=$(cat "$out/version") "$out/window" --state "$out/state" 2>> "$out/err" &
+  up
 }
+up() { for _ in $(seq 60); do grep -q loaded "$log" && break; sleep 0.5; done; sleep 2; }
+quit() { pkill -f "$out/state/Forge.app/Contents/MacOS/Forge"; sleep 1; }
 
-if [ "$(uname -m)" = arm64 ] && arch -x86_64 /usr/bin/true 2>/dev/null; then
-echo "=== an Intel program, through Rosetta"
-open_ amd64 intel
-tail -2 "$log" | cut -c1-200; cat "$out/intel.err"
-codesign -dv "$out/intel/Forge.app" 2>&1 | grep -v Executable; codesign --verify --strict --verbose=2 "$out/intel/Forge.app"
-pkill -f "$out/intel/Forge.app/Contents/MacOS/Forge"; sleep 1; : > "$log"
-fi
-
-echo "=== this Mac's own"
-open_ "$(uname -m | sed s/x86_64/amd64/)" state
-pid=$(pgrep -f "$out/state/Forge.app/Contents/MacOS/Forge" | head -1)
-echo "the window's program: $(ps -o command= -p "$pid" | cut -c1-160)"
-codesign -dvv "$out/state/Forge.app" 2>&1 | grep -v Executable; codesign --verify --strict --verbose=2 "$out/state/Forge.app"
-cat "$log"; cat "$out/state.err"
-do_ "say({ ask: true })"; sleep 3
+echo "=== asked and allowed"
+open_; news
+do_ "say({ ask: true })" 3
 shot 1-ask
-echo "--- the centre"; centre
-read -r x y w h <<< "$(notice)"
-echo "the question stands at ${x:-nowhere} ${y:-} ${w:-} ${h:-}"
-if [ -n "${x:-}" ]; then
-  "$out/press" move $((x + w / 2)) $((y + h / 2)); sleep 1; shot 2-over
-  echo "--- under the pointer"; centre
-  "$out/press" click $((x + w - 45)) $((y + h - 18)); sleep 1; shot 3-options
-  echo "--- pressed"; centre
-fi
-tail -3 "$log"
-do_ "show('a', 'Planning needs an answer', 'payments · the first of three questions')"; sleep 3
-shot 4-note
-echo "--- the centre"; centre
-tail -4 "$log"; echo '--- err'; cat "$out/state.err"
-kill "$pid"; sleep 1; : > "$log"
-echo "=== the same bundle, signed by codesign, with its resources sealed"
-cp -R "$out/state" "$out/sealed"
-codesign --force --sign - "$out/sealed/Forge.app" && codesign -dv "$out/sealed/Forge.app" 2>&1 | grep -v Executable; codesign --verify --strict --verbose=2 "$out/sealed/Forge.app"
-cat "$out/sealed/Forge.app/Contents/_CodeSignature/CodeResources"
+act Allow Forge; sleep 2; news
+
+echo "=== shown while another app is in front, and pressed"
+away
+do_ "show('a', 'Planning needs an answer', 'payments · the first of three questions')"
+shot 2-note
+act press "Planning needs"; sleep 2; echo "in front: $(front)"; news
+shot 3-pressed
+
+echo "=== taken back"
+away
+do_ "show('b', 'The checks failed', 'payments · 2 of 40')"
+act nothing "The checks"
+do_ "say({ gone: ['b'] })"
+act nothing "The checks"; shot 4-taken-back
+
+echo "=== one that starts the app"
+do_ "show('c', 'A plan is ready', 'payments · for your approval')"
+quit; echo "the window's program: $(pgrep -f "$out/state/Forge.app" | wc -l | tr -d ' ') of them"
+sleep 7
+act press "A plan is ready"
+"$out/press" click 980 12; sleep 2; shot 5-centre
+: > "$log"; seen=0
+act press "A plan is ready"; up; sleep 2; news; echo "in front: $(front)"
+shot 6-started
+tail -5 "$out/state/window.log"
+
+echo "=== an update"
+quit; echo 0.26 > "$out/version"; open_; news
+codesign -dvv "$out/state/Forge.app" 2>&1 | grep -i "cdhash\|identifier"
+plutil -p ~/Library/Preferences/com.apple.ncprefs.plist 2>&1 | grep -B3 -A14 giamme | cut -c1-200
+do_ "say({ settings: true })" 7; shot 7-settings
+osascript -e 'tell application "System Settings" to quit' 2>/dev/null
+echo "--- what the window said"; head -c 1500 "$out/err"
+
+echo "=== the signature's own word of what an update may be"
+for kind in plain named; do
+  app=$out/$kind/Probe.app; id=io.github.giamme.probe.$kind
+  mkdir -p "$app/Contents/MacOS"; cp "$out/ask" "$app/Contents/MacOS/Probe"
+  sign() {
+    printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleExecutable</key><string>Probe</string><key>CFBundleName</key><string>Probe %s</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>%s</string></dict></plist>' "$id" "$kind" "$1" > "$app/Contents/Info.plist"
+    if [ $kind = named ]; then codesign --force --sign - -r="designated => identifier \"$id\"" "$app"; else codesign --force --sign - "$app"; fi 2>&1 | grep -v replacing
+    codesign -d -r- "$app" 2>&1 | tail -1
+  }
+  sign 1
+  "$app/Contents/MacOS/Probe" ask & asked=$!
+  sleep 3; act Allow "Probe $kind"; wait $asked
+  sign 2; "$app/Contents/MacOS/Probe"
+done
 kill $server
 exit 0

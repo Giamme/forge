@@ -7,7 +7,7 @@ import { useMemo } from 'react'
 import type { LampState } from '@/components/forge/states'
 import { LAMP_STATES } from '@/components/forge/states'
 import { api } from './api'
-import { desktop } from './desktop'
+import { desktop, tellNotes } from './desktop'
 import { useTopic } from './live'
 import { arr, bool, int, obj, optional, problemsOf, rec, str, unknown, type Infer } from './shape'
 
@@ -122,25 +122,30 @@ export function since(at: number, now: number): string {
   return `${Math.floor(seconds / 86400)}d`
 }
 
-// What the browser lets the page do with system notifications.
+// What the browser lets the page do with system notifications, or the system the app's window.
 export type SystemPermission = 'unsupported' | NotificationPermission
 
-// systemSupported: the page can show system notifications here. The desktop window's webview shows
-// them on Windows only: WebKit on Linux is refused them by the window, and macOS's has none.
-function systemSupported(): boolean {
-  const os = desktop()?.os
-  return typeof Notification === 'function' && os !== 'linux' && os !== 'darwin'
+// windowNotifies: the app's window shows them itself. The webview has none for its page on macOS and on Linux; on
+// Windows it has.
+export function windowNotifies(): boolean {
+  const own = desktop()
+  return own !== null && own.os !== 'windows'
 }
 
 export function systemPermission(): SystemPermission {
-  return systemSupported() ? Notification.permission : 'unsupported'
+  if (windowNotifies()) return desktop()?.notes ?? 'unsupported'
+  return typeof Notification === 'function' ? Notification.permission : 'unsupported'
 }
 
 // askForSystem asks the browser, from the user's own click: the browser asks the user once, and
-// answers from then on what they said.
+// answers from then on what they said. In the app's window the system asks, and the window says it when they answered.
 export async function askForSystem(): Promise<SystemPermission> {
-  if (!systemSupported()) return 'unsupported'
-  if (Notification.permission !== 'default') return Notification.permission
+  const now = systemPermission()
+  if (now !== 'default') return now
+  if (windowNotifies()) {
+    tellNotes({ ask: true })
+    return now
+  }
   try {
     return await Notification.requestPermission()
   } catch {
