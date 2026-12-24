@@ -25,7 +25,7 @@ import axe from 'axe-core'
 import { chromium } from 'playwright-core'
 import { appLog } from './app-log.mjs'
 import { architecture, architectureAgain } from './architecture.mjs'
-import { pageOf, until } from './asks.mjs'
+import { pageOf, projectAt, until, worksIn } from './asks.mjs'
 import { ci } from './ci.mjs'
 import { design, designAgain } from './design.mjs'
 import { designHands } from './design-hands.mjs'
@@ -118,11 +118,9 @@ writeFileSync(join(dash, 'prefs.json'), JSON.stringify({ 'harnesses.checks': 'of
 // first on PATH, which answers from an invented repository.
 const projectDir = join(box, 'shop')
 mkdirSync(projectDir, { recursive: true })
-writeFileSync(join(runDirs[0], 'repo'), `${projectDir}\n`)
 // Two of its runs with their branches (#371), each with a pull request.
-writeFileSync(join(runDirs[0], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'fix/login' }))
-writeFileSync(join(runDirs[1], 'repo'), `${projectDir}\n`)
-writeFileSync(join(runDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'feat/checkout' }))
+worksIn(runDirs[0], projectDir, 'fix/login')
+worksIn(runDirs[1], projectDir, 'feat/checkout')
 const ghDir = join(box, 'bin')
 const ghPath = join(ghDir, windows ? 'gh.exe' : 'gh')
 const builtGh = spawnSync('go', ['build', '-o', ghPath, './web/e2e/fakegh'], { cwd: join(root, 'dash'), encoding: 'utf8', timeout: 300_000 })
@@ -567,7 +565,7 @@ try {
   else step('a POST asks first in the app’s dialog, and is not sent when cancelled')
 
   // ---- GitHub, the built-in extension: an app of its own over the stand-in gh (github.mjs).
-  const shop = ((await app('GET', '/api/projects')).body?.projects ?? []).find((p) => p.root === projectDir)
+  const shop = await projectAt(app, projectDir)
   if (!shop) fail(`the shop project is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body)}`)
   else await app('PUT', '/app/prefs/projects.picked', shop.id)
   // Playwright places a click in a frame by the frame's own CSS pixels, which the interface size (a CSS
@@ -1249,11 +1247,8 @@ try {
   const moreDirs = more.stdout.split(/\r?\n/).filter(Boolean)
   // The second of them runs in the shop project too, for the triggers below. It and the one that is there began on
   // branches that are on GitHub without a pull request.
-  writeFileSync(join(runDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'docs/online' }))
-  if (moreDirs[1]) {
-    writeFileSync(join(moreDirs[1], 'repo'), `${projectDir}\n`)
-    writeFileSync(join(moreDirs[1], 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'fix/empty-search' }))
-  }
+  worksIn(runDirs[1], projectDir, 'docs/online')
+  if (moreDirs[1]) worksIn(moreDirs[1], projectDir, 'fix/empty-search')
   writeFileSync(join(dirs.config, 'forge', 'runs', 'e2e.txt'), `# the extensions pass's demo runs\n${[...runDirs, ...moreDirs].join('\n')}\n`)
   const counted = () => app('GET', '/app/notifications').then((r) => (r.body?.notes ?? []).filter((n) => n.kind === 'extension' && n.extension === 'starter'))
   let told = []

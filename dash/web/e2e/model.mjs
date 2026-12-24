@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
-import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
 import { drawn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -199,7 +199,7 @@ export async function model(given, only = Object.keys(PARTS)) {
   if (!stand) return
   for (const name of only) await PARTS[name](stand)
   await app('POST', '/app/extensions/disable', { key: stand.key })
-  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const before = await projectAt(app, projectDir)
   if (before) await app('PUT', '/app/prefs/projects.picked', before.id)
   await app('PUT', '/app/prefs/app.ui-scale', 90)
 }
@@ -237,10 +237,9 @@ async function begin(given) {
   git('add', '-A')
   git('commit', '-q', '-m', 'forge: merge models')
   git('checkout', '-q', 'main')
-  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  writeFileSync(join(runDir, 'repo.identity'), json({ root: dir, branch: 'main' }))
+  worksIn(runDir, dir, 'main')
   writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir), 20)
+  const project = await until(() => projectAt(app, dir), 20)
   if (!project) return fail(`the project of the models is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
   // The project is newer than the app's list of them: its own page has the app read the list again.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)

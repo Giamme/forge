@@ -5,6 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { projectAt } from './asks.mjs'
 import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
@@ -618,7 +619,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
   // ---- The app's own pages show the board where it has to do with them: the project's page, and the page of a
   // run whose goal names it.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
-  const project = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const project = await projectAt(app, projectDir)
   await goTo(`#/projects/${encodeURIComponent(project?.id)}/runs`)
   const boards = page.getByRole('region', { name: 'Design boards' })
   await boards.scrollIntoViewIfNeeded({ timeout: 10_000 }).catch(() => {})

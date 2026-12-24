@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { pageOf, shown, until } from './asks.mjs'
+import { asGit, pageOf, projectAt, shown, until } from './asks.mjs'
 import { pressOn, still } from './hands.mjs'
 
 const DESIGN = 'built-in:design'
@@ -17,8 +17,8 @@ export async function openFolder({ page, app, step, fail, shots, bin, env, home,
   if (made.status !== 0) return fail(`board new in a folder of its own: ${made.status} ${made.stdout} ${made.stderr}`)
   const project = (name) => page.locator('[data-slot=page-header]').getByRole('button', { name: `Project: ${name}`, exact: true })
   const notice = page.locator('[data-slot=toast]')
-  const root = folder.replaceAll('\\', '/') // as git writes it on Windows too, and so forge
-  const listed = async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === root)
+  const root = asGit(folder)
+  const listed = () => projectAt(app, folder)
 
   await app('PUT', '/app/prefs/projects.picked', shop)
   await app('POST', '/app/extensions/enable', { key: DESIGN })

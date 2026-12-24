@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { comesTo, pressOn, runFacts, tabThrough } from './hands.mjs'
 
 const KEY = 'built-in:github'
@@ -27,8 +27,7 @@ export async function github({ page, app, step, fail, shots, bin, env, projectDi
   const lone = runDirs.at(-1)
   const own = ['repo', 'repo.identity'].map((name) => [join(lone, name), existsSync(join(lone, name)) ? readFileSync(join(lone, name), 'utf8') : null])
   const work = `forge/${readFileSync(join(lone, 'run_id'), 'utf8').trim()}-integration`
-  writeFileSync(join(lone, 'repo'), `${projectDir}\n`)
-  writeFileSync(join(lone, 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'main' }))
+  worksIn(lone, projectDir, 'main')
   mkdirSync(join(projectDir, 'src'), { recursive: true })
   writeFileSync(join(projectDir, 'src', 'boost.ts'), 'export const boost = (days: number) => 1\n')
   git('init', '-q', '-b', 'main')

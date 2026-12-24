@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { asker, caller, pageOf, serious, shown, toldInContrast, until } from './asks.mjs'
+import { asker, caller, pageOf, serious, shown, toldInContrast, until, worksIn } from './asks.mjs'
 import { keep } from './fakegh/keep.mjs'
 import { pressOn, runFacts, tabThrough } from './hands.mjs'
 
@@ -30,8 +30,7 @@ export async function ci({ page, app, step, fail, shots, bin, env, projectDir, r
   rmSync(world, { force: true, maxRetries: 5, retryDelay: 200 })
   const third = runDirs.at(-1)
   const own = ['repo', 'repo.identity'].map((name) => [join(third, name), existsSync(join(third, name)) ? readFileSync(join(third, name), 'utf8') : null])
-  writeFileSync(join(third, 'repo'), `${projectDir}\n`)
-  writeFileSync(join(third, 'repo.identity'), JSON.stringify({ root: projectDir, branch: 'feat/search' }))
+  worksIn(third, projectDir, 'feat/search')
   for (const args of [['init', '-q', '-b', 'main'], ['commit', '-q', '--allow-empty', '-m', 'The shop'], ['switch', '-q', '-c', 'feat/search']]) {
     const { status, stderr } = spawnSync('git', ['-C', projectDir, '-c', 'user.name=Mira Kask', '-c', 'user.email=mira@example.com', ...args], { env, encoding: 'utf8', timeout: 30_000 })
     if (status !== 0) throw new Error(`git ${args.join(' ')}: ${stderr}`)

@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { caller, openIn, pageOf, serious, shown, until } from './asks.mjs'
+import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
 import { drawn, pace, pasteOn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -150,10 +150,9 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   git('branch', `forge/${id}/${task}`)
   writeFileSync(join(runDir, 'tasks', task, 'changes.diff'), `${git('diff', '--no-renames', 'main', 'HEAD', '--', 'src/icons/heart.svg', 'src/icons/truck.svg')}\n`)
   git('checkout', '-q', 'main')
-  writeFileSync(join(runDir, 'repo'), `${dir}\n`)
-  writeFileSync(join(runDir, 'repo.identity'), json({ root: dir, branch: 'main' }))
+  worksIn(runDir, dir, 'main')
   writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
-  const project = await until(async () => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === dir))
+  const project = await until(() => projectAt(app, dir))
   if (!project) return fail(`the project of the drawings is not listed: ${JSON.stringify((await app('GET', '/api/projects')).body?.projects?.map((one) => one.root))}`)
   // The project is newer than the app's list of them: its own page has the app read the list again.
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
@@ -631,7 +630,7 @@ export async function svg({ page, app, step, fail, shots, bin, env, projectDir, 
   page.off('request', listen)
   if (out.length) fail(`SVG Studio reached the network: ${out.join(', ')}`)
   await app('POST', '/app/extensions/disable', { key: entry.key })
-  const before = ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === projectDir)
+  const before = await projectAt(app, projectDir)
   await app('PUT', '/app/prefs/projects.picked', before.id)
 }
 
