@@ -81,6 +81,31 @@ it('shows no list for a moment before one opens', async () => {
   expect(boards.el.textContent).toContain('Coffee')
 })
 
+it('has the keyboard for who comes back from it to all boards, and takes it from no other page', async () => {
+  const boards = new Boards(studio, document.body.appendChild(document.createElement('div')), { open: () => {} })
+  const has = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const at = () => document.activeElement.getAttribute('aria-label')
+  await studio.list()
+  boards.draw()
+  expect(at()).toBe(null)
+  const visits = async (name) => {
+    await studio.open(name)
+    boards.draw()
+    studio.close()
+    boards.draw()
+    const back = at()
+    document.activeElement.blur()
+    return back
+  }
+  expect(await visits('tea')).toBe('Open Tea')
+  boards.draw() // and only once
+  expect(at()).toBe(null)
+  has.mockReturnValue(false) // the person writes in the app's chat, and an AI goes to all boards
+  expect(await visits('coffee')).toBe(null)
+  has.mockRestore()
+  boards.el.remove()
+})
+
 it('leaves the list to the project that is picked', async () => {
   const names = () => studio.boards.map((board) => board.name).sort()
   await late(
