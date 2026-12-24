@@ -18,6 +18,7 @@ exe=''
 tags='purego production'
 ldflags='-s -w'
 if [ "$os" = windows ]; then exe=.exe; tags=production; ldflags='-s -w -H windowsgui'; fi
+if [ "$os" = darwin ]; then ldflags='-s -w -macsdk=26.6.0'; fi # MAC_SDK in dash/Makefile says why
 
 (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags "$tags" -ldflags "$ldflags" -o "$root/dash/bin/forge-dash-window$exe" .) || exit 1
 
@@ -70,12 +71,13 @@ check() {
   echo
   node -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))
-const checks = ["page", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
+const checks = ["page", "popovers", "maximise", "restore"].concat(r.os === "darwin" ? [] : ["minimise"])
 const failed = checks.filter((c) => r[c] !== true)
 if (!/^#[0-9a-f]{6}$/.test(r.ground)) failed.push("ground")
 if (r.os === "darwin") {
   const mac = r.mac || {}
   // The page leaves its first 80 by 30 pixels to the buttons of a Mac (--corner), and what stands beside them wants some air.
+  // They reach 72 across and 27 down on macOS 26, and 66 across on the systems before it.
   if (!(mac.corner && mac.corner.right > 20 && mac.corner.right <= 72 && mac.corner.bottom <= 28)) failed.push("corner " + JSON.stringify(mac.corner))
   if (mac.name !== "Forge") failed.push("name " + JSON.stringify(mac.name))
   if (String(mac.menus) !== "Forge,File,Edit,View,Go,Window,Help") failed.push("menus " + JSON.stringify(mac.menus))

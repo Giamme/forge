@@ -17,6 +17,7 @@ const (
 	eventClose    = "forge:window:close"    // what a press on the window's own close button does (mayClose)
 	eventHome     = "forge:window:home"     // a page that is not the app's asks for the app back
 	eventPageOK   = "forge:window:smoke:page-ok"
+	eventPageBare = "forge:window:smoke:page-bare" // the system keeps from the page what an extension's needs
 	eventPageBad  = "forge:window:smoke:page-bad"
 )
 
@@ -86,7 +87,9 @@ func commandScript(command []byte) string {
 }
 
 // pageCheckScript asks the page, for the smoke run, whether it found the window: its header is the
-// window's title bar and, where the system draws none, carries the window's buttons.
+// window's title bar and, where the system draws none, carries the window's buttons. And whether a popover can open, as an
+// extension's pickers and tips are: a Mac keeps them from a program that says it was made for an old system (MAC_SDK in
+// dash/Makefile).
 func pageCheckScript(goos string) string {
 	controls := ` && document.querySelector('[data-window-control="close"]')`
 	if goos == "darwin" {
@@ -94,7 +97,8 @@ func pageCheckScript(goos string) string {
 	}
 	return `(function () {
   var found = !!(window.__forgeWindowState && document.querySelector("[data-window-drag]")` + controls + `);
-  window._wails.invoke("wails:event:emit:" + (found ? "` + eventPageOK + `" : "` + eventPageBad + `"));
+  var whole = typeof HTMLElement.prototype.showPopover === "function";
+  window._wails.invoke("wails:event:emit:" + (!found ? "` + eventPageBad + `" : whole ? "` + eventPageOK + `" : "` + eventPageBare + `"));
 })();`
 }
 
