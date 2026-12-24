@@ -1073,7 +1073,6 @@ input[type="date"] {
   padding: 10px 12px;
   border: 0;
   background: transparent;
-  field-sizing: content;
   resize: vertical;
 }
 .write[data-small] textarea {

@@ -1229,7 +1229,6 @@ textarea:is(.source, .note) {
 }
 textarea.note {
   max-height: 240px;
-  field-sizing: content;
 }
 textarea.source {
   font: 11px / 1.5 var(--fd-font-mono);

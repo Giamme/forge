@@ -55,7 +55,6 @@ textarea.plain {
   display: block;
   width: calc(100% + 12px);
   padding: 3px 5px;
-  field-sizing: content;
   min-height: 25px;
   max-height: 220px;
   color: var(--fd-ink-2);

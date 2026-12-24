@@ -69,8 +69,8 @@ export class Notes {
     const act = (title, work) => () => studio.attempt(() => studio.act(title, work))
     const said = ({ by, at, text }) => html`<div class="said"><small><b>${who(by)}</b> ${at ? ago(at) : ''}</small><p>${text}</p></div>`
     const field = html`<textarea
-        class="note"
-        rows="2"
+        class="note fd-words"
+        rows="1"
         maxlength="2000"
         aria-label=${this.fresh ? 'What should change here' : 'Your reply'}
         placeholder=${this.fresh ? 'What should change here?' : 'Reply'}
