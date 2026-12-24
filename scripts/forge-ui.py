@@ -211,7 +211,7 @@ def _spawn(state, port, registry, idle, read_only=False, cli_env=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith('FORGE_')}
     # The forge configuration goes to the server's CLIs only, through a file: never into its own environment.
     write_state(state, cli_env or {}, CLI_ENV_FILE)
-    command = [sys.executable, '-I', str(Path(__file__).resolve()), '_serve', '--cli-env', str(state / CLI_ENV_FILE),
+    command = [sys.executable, '-X', 'utf8', '-I', str(Path(__file__).resolve()), '_serve', '--cli-env', str(state / CLI_ENV_FILE),
                '--port', str(port), '--quiet', '--registry-dir', registry, '--idle-exit', str(idle)]
     if read_only:  # the server's environment has no FORGE_* variables, so the mode goes as a flag
         command.append('--read-only')
@@ -261,7 +261,7 @@ def launch_browser(url):
     The helper's output goes to /dev/null: a browser command that blocks must not keep the
     pipes of whoever captures our output open after we return.
     """
-    command = [sys.executable, '-I', str(Path(__file__).resolve()), '_browse', url]
+    command = [sys.executable, '-X', 'utf8', '-I', str(Path(__file__).resolve()), '_browse', url]
     try:
         proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL, close_fds=True,

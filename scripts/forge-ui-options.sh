@@ -37,7 +37,7 @@ forge_ui_launch() {
 # run's output or exit code. -I keeps a PYTHON* variable or a stray module in the current
 # directory from changing what runs. FORGE_RUN_REGISTRY=off turns it off.
 forge_ui_register() {
-  python3 -I "$SKILL_DIR/scripts/forge_registry.py" register "$1" </dev/null >/dev/null 2>&1 || true
+  python3 -X utf8 -I "$SKILL_DIR/scripts/forge_registry.py" register "$1" </dev/null >/dev/null 2>&1 || true
   return 0
 }
 
@@ -47,7 +47,7 @@ forge_ui_register() {
 # or fails the run; callers skip it in a --dry-run. FORGE_STORAGE_COMPACT=off and
 # FORGE_STORAGE_WARN_GB=off turn either part off.
 forge_storage_check() {
-  python3 -I "$SKILL_DIR/scripts/forge-runs-compact.py" --start-check --repo "$2" --exclude "$1" </dev/null >/dev/null || true
+  python3 -X utf8 -I "$SKILL_DIR/scripts/forge-runs-compact.py" --start-check --repo "$2" --exclude "$1" </dev/null >/dev/null || true
   return 0
 }
 
@@ -71,7 +71,7 @@ forge_repo_identity() {
   tmp="$dir/repo.identity.$$.tmp"
   # The values go in as arguments, never into the code. The redirect and mv sit in the group,
   # so a refused write is silent too.
-  { python3 -I -c 'import json, sys; r, w, b = sys.argv[1:4]; print(json.dumps({"root": r, "worktree": w or None, "branch": b or None}, separators=(",", ":")))' "$root" "$worktree" "$branch" > "$tmp" \
+  { python3 -X utf8 -I -c 'import json, sys; r, w, b = sys.argv[1:4]; print(json.dumps({"root": r, "worktree": w or None, "branch": b or None}, separators=(",", ":")))' "$root" "$worktree" "$branch" > "$tmp" \
       && mv "$tmp" "$dir/repo.identity"; } 2>/dev/null || rm -f "$tmp" 2>/dev/null
   return 0
 }

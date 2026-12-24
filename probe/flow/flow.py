@@ -8,16 +8,17 @@ ROOT = Path(os.environ.get('FLOW_FORGE') or HERE.parents[1])
 WIN = os.name == 'nt'
 sys.path.insert(0, str(ROOT / 'scripts'))
 import forge_proc
-L = Path(tempfile.mkdtemp(prefix='flow')).resolve()
+L = Path(tempfile.mkdtemp(prefix=os.environ.get('FLOW_NAME', 'flow'))).resolve()  # a person's folder may have letters and spaces
 PY, BASH = sys.executable, forge_proc.bash_executable()
 for one in ('home', 'config', 'state', 'data', 'cache', 'bin', 'agents', 'src', 'local', 'roaming'):
     (L / one).mkdir()
 for name in ('claude', 'codex'):
     shutil.copy(HERE / 'agent.py', L / 'agents' / name)
-    (L / 'bin' / name).write_bytes(f'#!/bin/sh\nexec "{Path(PY).as_posix()}" -X utf8 -I "{(L / "agents" / name).as_posix()}" "$@"\n'.encode())
+    # as npm writes them: by where they lie, not by a path with a person's name in it
+    (L / 'bin' / name).write_bytes(f'#!/bin/sh\nexec "{Path(PY).as_posix()}" -X utf8 -I "$(dirname "$0")/../agents/{name}" "$@"\n'.encode())
     (L / 'bin' / name).chmod(0o755)
     if WIN:
-        (L / 'bin' / (name + '.cmd')).write_bytes(f'@"{PY}" -X utf8 -I "{L / "agents" / name}" %*\r\n'.encode())
+        (L / 'bin' / (name + '.cmd')).write_bytes(f'@"{PY}" -X utf8 -I "%~dp0..\\agents\\{name}" %*\r\n'.encode())
 (L / 'speed').write_text(os.environ.get('FLOW_SPEED', '0.25'))
 (L / 'home' / '.gitconfig').write_text('[user]\n\tname = Ada\n\temail = ada@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n')
 ENV = dict(os.environ, HOME=str(L / 'home'), USERPROFILE=str(L / 'home'), LOCALAPPDATA=str(L / 'local'), APPDATA=str(L / 'roaming'),

@@ -21,6 +21,10 @@ O_NONBLOCK = getattr(os, 'O_NONBLOCK', 0)
 O_CLOEXEC = getattr(os, 'O_CLOEXEC', 0)
 O_DIRECTORY = getattr(os, 'O_DIRECTORY', 0)
 
+if not hasattr(os, 'fchmod'):
+    # Windows has it only since Python 3.13. Its files have no such modes, so nothing is lost without it.
+    os.fchmod = lambda fd, mode: None
+
 _REPARSE_ATTR = getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400)
 
 SUPPORTS_DIR_FD = (

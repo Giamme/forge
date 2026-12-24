@@ -163,7 +163,7 @@ do_group() (
   {
     for id in "${ids[@]}"; do printf '%s=%s\n' "$id" "$(cat "$PLAN/tasks/$id/reviewed.commit")"; done | LC_ALL=C sort
     printf 'tree=%s\n' "$(git -C "$cand" rev-parse "$commit^{tree}")"
-  } | python3 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' > "$G/fingerprint"
+  } | python3 -X utf8 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' > "$G/fingerprint"
 
   # 4. The size bound. A group over it is not reviewed, cut down or sent elsewhere: a person decides.
   git -C "$cand" diff --binary --irreversible-delete "$base" "$commit" -- . ':(exclude).forge' > "$G/combined.diff" 2>/dev/null \
@@ -172,7 +172,7 @@ do_group() (
   diff_bytes="$(wc -c < "$G/combined.diff" | tr -d ' ')"
   limit="$(group_size_limit "$PLAN")"
   if [ "$diff_bytes" -gt $(( limit * 1024 )) ]; then
-    python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" oversized --size "$diff_bytes" --limit "$limit" \
+    python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" oversized --size "$diff_bytes" --limit "$limit" \
         > "$G/decision.md.tmp" && mv -f "$G/decision.md.tmp" "$G/decision.md" \
       || { note "group $gid: could not write decision.md"; group_end "$G" "$round" ERROR "$qa"; return 0; }
     note "group $gid: the combined diff is $diff_bytes bytes, over the $limit KB limit — stopped for your decision, see $G/decision.md"
@@ -198,7 +198,7 @@ do_group() (
 
   # 6. The prompt.
   thr="$(qa_threshold_for "$PLAN" "")"
-  if ! python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" prompt "$PLAN" "$gid" --threshold "$thr" > "$G/qa.input.tmp" \
+  if ! python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" prompt "$PLAN" "$gid" --threshold "$thr" > "$G/qa.input.tmp" \
      || ! mv -f "$G/qa.input.tmp" "$G/qa.input"; then
     rm -f "$G/qa.input.tmp"
     note "group $gid: could not build the review prompt"
@@ -270,13 +270,13 @@ do_group() (
         "$(cat "$PLAN/tasks/$id/reviewed.commit")" -- . ':(exclude).forge' | awk -v t="$id" '{ print t "\t" $0 }'
   done > "$G/members.paths"
   if [ -f "$G/qa.last" ]; then
-    if python3 -I "$SKILL_DIR/scripts/forge_groups/attribute.py" --qa-last "$G/qa.last" --members "$G/members.paths" \
+    if python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/attribute.py" --qa-last "$G/qa.last" --members "$G/members.paths" \
          --threshold "$thr" > "$G/attribution.json.tmp" 2> "$G/attribution.err" \
-       && python3 -I -c 'import json, sys; d = json.load(sys.stdin); d["round"] = int(sys.argv[1]); print(json.dumps(d, indent=2, ensure_ascii=False))' \
+       && python3 -X utf8 -I -c 'import json, sys; d = json.load(sys.stdin); d["round"] = int(sys.argv[1]); print(json.dumps(d, indent=2, ensure_ascii=False))' \
          "$round" < "$G/attribution.json.tmp" > "$G/attribution.json.new" \
        && mv -f "$G/attribution.json.new" "$G/attribution.json"; then
       rm -f "$G/attribution.json.tmp" "$G/attribution.err"
-      facts="$(python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json")" || facts=""
+      facts="$(python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json")" || facts=""
       IFS=$'\t' read -r implicated ambiguous findings _ <<< "$facts"
       : "${implicated:=-}" "${ambiguous:=-}" "${findings:=0}"
     else
@@ -286,7 +286,7 @@ do_group() (
     fi
   fi
   if [ "$final" = FAIL ] && [ "$ambiguous" != - ]; then
-    if python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" ambiguous --attribution "$G/attribution.json" \
+    if python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" ambiguous --attribution "$G/attribution.json" \
          > "$G/decision.md.tmp" && mv -f "$G/decision.md.tmp" "$G/decision.md"; then
       final=NEEDS_DECISION
       note "group $gid: a blocking finding names no member task — stopped for your decision, see $G/decision.md"
@@ -313,7 +313,7 @@ do_group() (
 # group's order, so every one of them is a block of the group's qa.last. A finding that names other members
 # too is preceded by `Also involves: <the others>` on a line of its own, which no finding block starts at.
 group_member_report() { # group_member_report <group dir> <id> <members comma list> <verdict> [assigned ns [named ids]]
-  python3 -I - "$SKILL_DIR/scripts/forge_groups" "$@" <<'PY'
+  python3 -X utf8 -I - "$SKILL_DIR/scripts/forge_groups" "$@" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -452,9 +452,9 @@ do_group_settle() (
   fi
   local facts implicated ambiguous named_ids=()
   if [ -n "$named" ]; then
-    facts="$(python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
+    facts="$(python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
     IFS=$'\t' read -r implicated ambiguous _ <<< "$facts"
-    if [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("round"))' "$G/attribution.json" 2>/dev/null)" != "$round" ] \
+    if [ "$(python3 -X utf8 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("round"))' "$G/attribution.json" 2>/dev/null)" != "$round" ] \
        || [ -z "${ambiguous:-}" ] || [ "$ambiguous" = - ]; then
       die "group $gid has no blocking finding that names no member in round $round: nothing for --tasks to assign" 2
     fi
@@ -470,7 +470,7 @@ do_group_settle() (
       want=("${union[@]}")
     fi
   else
-    facts="$(python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
+    facts="$(python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
     IFS=$'\t' read -r implicated ambiguous _ <<< "$facts"
     if [ -z "${implicated:-}" ] || [ "$implicated" = - ]; then
       note "group $gid: FAIL, but no member is implicated — nothing to send back"
@@ -540,7 +540,7 @@ group_recompute_fingerprint() { # group_recompute_fingerprint <plan> <gid> <roun
   {
     awk -F'\t' -v r="$3" '$1 == r { print $2 "=" $3 }' "$G/members.tsv" 2>/dev/null | LC_ALL=C sort
     printf 'tree=%s\n' "$(git -C "$4" rev-parse --verify --quiet "$commit^{tree}" 2>/dev/null)"
-  } | python3 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+  } | python3 -X utf8 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
 }
 
 merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not

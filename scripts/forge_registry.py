@@ -162,14 +162,14 @@ def register_run_dir(repo: Path, run_dir: Path) -> None:
             for _ in range(REGISTER_TRIES):
                 existing = []
                 if registry.is_file():
-                    existing = [x.strip() for x in registry.read_text(errors='replace').splitlines()]
+                    existing = [x.strip() for x in registry.read_text(encoding='utf-8', errors='replace').splitlines()]
                 if line in existing:
                     return
                 header = [] if existing else ['# forge run dirs for ' + str(Path(repo).resolve())]
                 # O_NONBLOCK: a FIFO with no reader fails at once (ENXIO) instead of blocking the
                 # open, and anything that is not a regular file is left alone.
                 fd = os.open(registry, os.O_WRONLY | os.O_APPEND | os.O_CREAT | forge_posix.O_NONBLOCK, 0o644)
-                with os.fdopen(fd, 'a') as handle:
+                with os.fdopen(fd, 'a', encoding='utf-8') as handle:
                     written = os.fstat(fd)
                     if not stat.S_ISREG(written.st_mode):
                         return
