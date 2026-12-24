@@ -51,8 +51,10 @@ export default function RunFiltersPanel() {
   return (
     <div data-slot="run-filters" className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-auto">
-        <fieldset className="m-0 flex flex-col gap-1 border-0 border-b border-rule p-3">
-          <legend className="float-left mb-1 p-0 label-small text-muted-foreground">State</legend>
+        <div role="group" aria-labelledby={`${base}-states`} className="flex flex-col gap-1 border-b border-rule p-3">
+          <span id={`${base}-states`} className="mb-1 label-small text-muted-foreground">
+            State
+          </span>
           {STATE_ORDER.map((state) => {
             const id = `${base}-state-${state}`
             const on = !filter.hiddenStates.includes(state)
@@ -73,9 +75,11 @@ export default function RunFiltersPanel() {
               </div>
             )
           })}
-        </fieldset>
-        <fieldset className="m-0 flex flex-col gap-1 border-0 border-b border-rule p-3">
-          <legend className="float-left mb-1 p-0 label-small text-muted-foreground">Repository</legend>
+        </div>
+        <div role="group" aria-labelledby={`${base}-repos`} className="flex flex-col gap-1 border-b border-rule p-3">
+          <span id={`${base}-repos`} className="mb-1 label-small text-muted-foreground">
+            Repository
+          </span>
           {counts.repos.length === 0 && <span className="mono-meta text-muted-foreground">No runs yet.</span>}
           {counts.repos.map(([repo, count], index) => {
             const id = `${base}-repo-${index}`
@@ -96,7 +100,7 @@ export default function RunFiltersPanel() {
               </div>
             )
           })}
-        </fieldset>
+        </div>
         <div className="flex flex-col gap-3 p-3">
           <Choice<Age>
             label="Started"
