@@ -39,7 +39,7 @@ beforeEach(() => {
     heard.push(this.getAttribute('src'))
   })
   vi.spyOn(prototype, 'duration', 'get').mockImplementation(function () {
-    return seconds[this.getAttribute('src').split('/').at(-1)] ?? 2
+    return this.hasAttribute('src') ? (seconds[this.getAttribute('src').split('/').at(-1)] ?? 2) : NaN
   })
   vi.spyOn(prototype, 'src', 'set').mockImplementation(function (address) {
     this.setAttribute('src', address)
