@@ -273,6 +273,15 @@ describe('Needs you', () => {
     expect(stopped('f1')).not.toBeNull()
   })
 
+  it('takes a plan off the list too, and leaves it to its page', async () => {
+    const { h } = await panel()
+    h.send('runs', { runs: [runSummary({ key: 'p1', goal: 'Rotate the key', approval: 'waiting', counts: { PENDING: 1 }, task_count: 1, task_statuses: [], updated: hour() })] })
+    const row = screen.getByText('Plan ready: Rotate the key').closest('li')!
+    await userEvent.click(within(row).getByRole('button', { name: 'Not now' }))
+    expect(screen.getByText('Nothing waits for you')).toBeInTheDocument()
+    expect(Object.keys(h.saved.get('needs.aside') as object)).toEqual(['p1'])
+  })
+
   it('has the three newest that stopped, and says how many more there are', async () => {
     const { h } = await panel()
     h.send('runs', { runs: [] })

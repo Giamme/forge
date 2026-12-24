@@ -9,7 +9,7 @@ import { useRun } from '@/lib/live'
 import { nextOf, type Next } from '@/lib/next'
 import { findTask } from '@/lib/parts'
 import { useSettled } from '@/lib/settled'
-import { ago, duration, useNow } from '@/lib/time'
+import { agoSaid, duration, useNow } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { ActKeys } from './run-acts'
 import { TaskAsk } from './task-asks'
@@ -96,7 +96,7 @@ export function NextWords({ next, now, small, className }: { next: Next; now: nu
         <p className="m-0 text-panel text-ink-strong">
           {next.text}
           {next.since ? <Since>{duration(now - next.since)}</Since> : null}
-          {next.tried ? <Since>tried {now - next.tried < 5 ? 'just now' : ago((now - next.tried) * 1000)}</Since> : null}
+          {next.tried ? <Since>tried {agoSaid((now - next.tried) * 1000)}</Since> : null}
         </p>
         {small}
         {next.why && <p className="m-0 max-w-[84ch] text-body text-ink-2">{next.why}</p>}
