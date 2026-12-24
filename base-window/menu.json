@@ -1,0 +1,100 @@
+[
+  {
+    "title": "Forge",
+    "items": [
+      { "title": "About Forge", "role": "about" },
+      {},
+      { "title": "Settings…", "keys": "Cmd+,", "command": { "kind": "settings" }, "opens": true },
+      {},
+      { "title": "Services", "role": "services" },
+      {},
+      { "title": "Hide Forge", "keys": "Cmd+H", "role": "hide" },
+      { "title": "Hide Others", "keys": "Cmd+Alt+H", "role": "hide-others" },
+      { "title": "Show All", "role": "show-all" },
+      {},
+      { "title": "Quit Forge", "keys": "Cmd+Q", "role": "quit" }
+    ]
+  },
+  {
+    "title": "File",
+    "items": [
+      { "title": "New Run", "keys": "Cmd+N", "command": { "kind": "new-run" }, "opens": true },
+      { "title": "New Terminal", "keys": "Cmd+T", "command": { "kind": "terminal" }, "opens": true },
+      {},
+      { "title": "Split Terminal Right", "keys": "Cmd+D", "command": { "kind": "split", "to": "right" }, "needs": "split" },
+      { "title": "Split Terminal Down", "keys": "Cmd+Shift+D", "command": { "kind": "split", "to": "below" }, "needs": "split" },
+      {},
+      { "title": "Close", "keys": "Cmd+W", "command": { "kind": "close-front" }, "box": true },
+      { "title": "Close Window", "keys": "Cmd+Shift+W", "role": "close-window" }
+    ]
+  },
+  {
+    "title": "Edit",
+    "items": [
+      { "title": "Undo", "keys": "Cmd+Z", "role": "undo" },
+      { "title": "Redo", "keys": "Cmd+Shift+Z", "role": "redo" },
+      {},
+      { "title": "Cut", "keys": "Cmd+X", "role": "cut" },
+      { "title": "Copy", "keys": "Cmd+C", "role": "copy" },
+      { "title": "Paste", "keys": "Cmd+V", "role": "paste" },
+      { "title": "Delete", "role": "delete" },
+      { "title": "Select All", "keys": "Cmd+A", "role": "select-all" },
+      {},
+      { "title": "Find…", "keys": "Cmd+F", "command": { "kind": "find" } },
+      { "title": "Find Next", "keys": "Cmd+G", "command": { "kind": "find-next" }, "needs": "found" },
+      { "title": "Find Previous", "keys": "Cmd+Shift+G", "command": { "kind": "find-previous" }, "needs": "found" }
+    ]
+  },
+  {
+    "title": "View",
+    "items": [
+      { "title": "Show Sidebar", "shown": "Hide Sidebar", "keys": "Cmd+B", "command": { "kind": "region", "region": "sidebar" }, "needs": "sidebar" },
+      { "title": "Show Drawer", "shown": "Hide Drawer", "keys": "Cmd+J", "command": { "kind": "region", "region": "drawer" }, "needs": "drawer" },
+      { "title": "Show Detail Pane", "shown": "Hide Detail Pane", "command": { "kind": "region", "region": "detail" }, "needs": "detail" },
+      {},
+      { "title": "Actual Size", "keys": "Cmd+0", "command": { "kind": "zoom", "by": 0 } },
+      { "title": "Zoom In", "keys": "Cmd+plus", "command": { "kind": "zoom", "by": 1 } },
+      { "title": "Zoom Out", "keys": "Cmd+-", "command": { "kind": "zoom", "by": -1 } },
+      {},
+      { "title": "Enter Full Screen", "shown": "Exit Full Screen", "keys": "Ctrl+Cmd+F", "role": "full-screen" }
+    ]
+  },
+  {
+    "title": "Go",
+    "items": [
+      { "title": "Search…", "keys": "Cmd+K", "command": { "kind": "palette" }, "opens": true },
+      {},
+      { "title": "Back", "keys": "Cmd+[", "command": { "kind": "back" }, "needs": "back" },
+      { "title": "Forward", "keys": "Cmd+]", "command": { "kind": "forward" }, "needs": "forward" },
+      {},
+      { "title": "Home", "keys": "Cmd+1", "command": { "kind": "area", "index": 0 }, "opens": true },
+      { "title": "Runs", "keys": "Cmd+2", "command": { "kind": "area", "index": 1 }, "opens": true },
+      { "title": "Projects", "keys": "Cmd+3", "command": { "kind": "area", "index": 2 }, "opens": true },
+      { "title": "Terminals", "keys": "Cmd+4", "command": { "kind": "area", "index": 3 }, "opens": true },
+      { "title": "Library", "keys": "Cmd+5", "command": { "kind": "area", "index": 4 }, "opens": true },
+      { "title": "Extensions", "keys": "Cmd+6", "command": { "kind": "area", "index": 5 }, "opens": true },
+      { "title": "Workspaces", "keys": "Cmd+7", "command": { "kind": "area", "index": 6 }, "opens": true },
+      {},
+      { "title": "What Waits for You", "keys": "Cmd+Shift+A", "command": { "kind": "waiting" }, "needs": "waiting", "opens": true }
+    ]
+  },
+  {
+    "title": "Window",
+    "role": "window",
+    "items": [
+      { "title": "Minimize", "keys": "Cmd+M", "role": "minimize" },
+      { "title": "Zoom", "role": "zoom" },
+      {},
+      { "title": "Bring All to Front", "role": "front" }
+    ]
+  },
+  {
+    "title": "Help",
+    "items": [
+      { "title": "Keyboard Shortcuts", "command": { "kind": "keys" }, "opens": true },
+      {},
+      { "title": "Forge on the Web", "open": "https://giamme.github.io/forge/" },
+      { "title": "Report a Problem…", "open": "https://github.com/Giamme/forge/issues/new" }
+    ]
+  }
+]
