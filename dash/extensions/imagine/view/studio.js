@@ -6,7 +6,9 @@ import { Library, OWN } from '../library/library.js'
 import { titleOf } from '../library/names.js'
 import { Looks, told } from '../looks/looks.js'
 import { bare, HEAVY, Project } from '../pictures/project.js'
+import { Changed } from '../pictures/run.js'
 import { SHAPES, shapeById } from '../pictures/shapes.js'
+import { changeItem, CHANGE } from './changed.js'
 import { Model } from './model.js'
 import { many } from './words.js'
 
@@ -32,6 +34,7 @@ export class Studio {
     this.library = new Library(bridge)
     this.looks = new Looks(bridge)
     this.files = null // the project's pictures (pictures/project.js)
+    this.changed = null // those that a run of the project changed, once somebody came for them (pictures/run.js)
     this.loaded = false
     this.orders = [] // what is being drawn, and what waits, as the page that runs unseen says it
     this.word = 0 // how often that page said so
@@ -41,7 +44,7 @@ export class Studio {
     this.background = new Background(bridge, { told: (data) => this.heard(data), opened: () => this.anew() }) // engine/door.js
     this.draft = { words: '', look: null, shape: SHAPES[0].id, width: SHAPES[0].width, height: SHAPES[0].height, count: 1, engine: null, seed: null }
     this.went = 0 // how often the page has gone somewhere: what comes late leaves a person where they went since
-    this.place = 'made' // or starred, kept, files
+    this.place = 'made' // or starred, kept, files, run
     this.folder = null // in files: only this folder
     this.heavy = false // in files: only what is heavy
     this.sort = 'new'
@@ -90,8 +93,10 @@ export class Studio {
   async start(project) {
     this.project = project
     this.files = null
+    this.changed?.close()
+    this.changed = null
     if (this.one && !this.isMade(this.one)) this.one = null
-    if (this.place === 'files') Object.assign(this, { place: 'made', folder: null, heavy: false })
+    if (this.place === 'files' || this.place === 'run') Object.assign(this, { place: 'made', folder: null, heavy: false })
     this.picked.clear()
     this.draw()
     // What is still on its way when another project is picked goes to this one.
@@ -114,11 +119,42 @@ export class Studio {
     this.draw()
   }
 
+  // came shows what a run changed, or one task of it, and of that the picture that somebody came for. Where it changed no
+  // such picture, the project's own shows.
+  async came({ run, task = '', file = null }) {
+    const { project } = this
+    if (this.changed?.run !== run || this.changed.task !== task) {
+      this.changed?.close()
+      this.changed = new Changed(this.bridge.for(project), { run, task }, { came: () => this.draw() })
+    }
+    const { changed } = this
+    this.go('run')
+    const { went } = this
+    await this.bridge.runs.follow({ run })
+    await changed.load()
+    if (changed !== this.changed) return
+    this.draw()
+    if (went !== this.went || !file) return
+    const one = changed.find(file)
+    this.open(one ? CHANGE + one.path : file)
+  }
+
+  // follows takes in what that run has done since.
+  async follows() {
+    await this.changed?.load()
+    if (this.one && !this.item(this.one)) this.one = null
+    this.draw()
+  }
+
   isMade = (key) => !/[/.]/.test(key)
 
-  // item is a picture by its key, whether Imagine made it or the project has it.
+  // item is a picture by its key, whether Imagine made it, the project has it or a run changed it.
   item(key) {
     if (!key) return null
+    if (key.startsWith(CHANGE)) {
+      const one = this.changed?.list?.find(({ path }) => CHANGE + path === key)
+      return one ? changeItem(this.changed, one, key === this.one) : null
+    }
     if (this.isMade(key)) {
       const found = this.library.find(key)
       return found?.ref === key ? madeItem(found) : null
@@ -131,6 +167,7 @@ export class Studio {
   get called() {
     const { place, folder, heavy, project } = this
     if (place === 'files') return heavy ? 'Heavy' : (folder === '' ? 'The project’s own folder' : (folder ?? 'All pictures'))
+    if (place === 'run') return titleOf(this.changed.goal || 'What a run changed', 60)
     return { made: 'Made here', starred: 'Starred', kept: `Kept in ${project?.name}` }[place]
   }
 
@@ -143,6 +180,7 @@ export class Studio {
       const some = (files?.files ?? []).filter((one) => (folder === null || one.folder === folder) && (!heavy || one.size >= HEAVY) && fits(one.path))
       return some.toSorted(SORTS[this.sort]).map(fileItem)
     }
+    if (place === 'run') return (this.changed.list ?? []).filter(({ path }) => fits(path)).map((one) => changeItem(this.changed, one))
     const busy = new Set(this.orders.map(({ id }) => id))
     return library.pictures
       .filter(({ drawing, picture }) => !busy.has(drawing.id) && (place !== 'starred' || picture.star) && (place !== 'kept' || picture.kept?.some((one) => one.project === this.project?.id)) && fits(`${drawing.sent} ${drawing.id}`))
@@ -174,9 +212,9 @@ export class Studio {
   open(key) {
     if (!this.item(key)) return
     this.went++
-    const made = this.isMade(key)
-    if (made && this.place === 'files') Object.assign(this, { place: 'made', folder: null, heavy: false, find: '' })
-    if (!made && this.place !== 'files') Object.assign(this, { place: 'files', folder: null, heavy: false, find: '' })
+    const place = key.startsWith(CHANGE) ? 'run' : this.isMade(key) ? 'made' : 'files'
+    const here = place === 'made' ? !['files', 'run'].includes(this.place) : this.place === place
+    if (!here) Object.assign(this, { place, folder: null, heavy: false, find: '' })
     Object.assign(this, { one: key, at: key })
     this.picked.clear()
     this.draw()
@@ -324,7 +362,7 @@ export class Studio {
   remove = (asked) =>
     this.turn(async () => {
       this.must()
-      const items = asked.filter(({ key }) => this.item(key)) // some may have gone with the press before
+      const items = asked.filter(({ key, change }) => !change && this.item(key)) // some may have gone with the press before
       if (!items.length) return
       const keys = new Set(items.map(({ key }) => key))
       const next = this.one ? this.after(keys) : null

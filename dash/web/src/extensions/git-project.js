@@ -34,17 +34,19 @@ export function gitProject() {
       git('commit', '-q', '-m', 'a change')
       return git('rev-parse', 'HEAD')
     },
-    // actOf runs the actions of an extension as the app's broker does: each field in its place, and what git says as it is.
+    // actOf runs the actions of an extension as the app's broker does: each field in its place or piped in, and what git
+    // says as it is, or in base64 for who asks for that. extension is one of forge's by its id, or a manifest.
     actOf(extension) {
-      const { actions } = JSON.parse(readFileSync(HOMES.map((home) => join(home, extension, 'forge-extension.json')).find(existsSync), 'utf8'))
-      return async (name, fields = {}) => {
-        const { run, fields: declared } = actions[name]
-        for (const [field, value] of Object.entries(fields)) if (!new RegExp(declared[field].pattern, 'u').test(value)) throw Object.assign(new Error(`${field}: ${value}`), { kind: 'invalid' })
+      const { actions } = typeof extension === 'string' ? JSON.parse(readFileSync(HOMES.map((home) => join(home, extension, 'forge-extension.json')).find(existsSync), 'utf8')) : extension
+      return async (name, fields = {}, { base64 = false } = {}) => {
+        const { run, fields: declared, stdin } = actions[name]
+        for (const [field, value] of Object.entries(fields)) if (!new RegExp(declared[field].pattern ?? '', 'u').test(value)) throw Object.assign(new Error(`${field}: ${value}`), { kind: 'invalid' })
         const line = run.map((word) => word.replace(/\{(\w+)\}/g, (_, field) => fields[field]))
-        const key = line.join('\0')
-        if (!said.has(key)) said.set(key, spawnSync(line[0], line.slice(1), { cwd: root, env, encoding: 'utf8' }))
+        const input = stdin && fields[stdin]
+        const key = [...line, input].join('\0')
+        if (!said.has(key)) said.set(key, spawnSync(line[0], line.slice(1), { cwd: root, env, input }))
         const { stdout, stderr, status } = said.get(key)
-        return { stdout, stderr, code: status, truncated: false }
+        return { ...(base64 ? { stdout: '', data: stdout.toString('base64') } : { stdout: stdout.toString() }), stderr: stderr.toString(), code: status, truncated: false }
       }
     },
     remove: () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }),

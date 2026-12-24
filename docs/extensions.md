@@ -402,6 +402,58 @@ none. The rows are drawn without waiting; the app asks again after 30 seconds, o
 A piece never replaces, hides or moves a control of the app's. Two keys of an extension show in a place
 and the rest are under More. Each piece has a switch in **Where it shows**, and **Hide** in its own menu.
 
+### What a run changed
+
+A run works on a branch that is not checked out, so the project's folder does not have yet what the run made. Git
+does, and `~kit/run-files.js` asks it, by three actions of your manifest that only read. `commit` and `changed` are
+called so; the third reads one of your files, and is called as you like:
+
+```json
+"permissions": { "runs": "read", "programs": ["git"] },
+"actions": {
+  "commit": { "title": "Find the commit of a run's branch", "cwd": "project",
+    "run": ["git", "rev-parse", "--verify", "--quiet", "--end-of-options", "{ref}^0"],
+    "fields": { "ref": { "pattern": "^[A-Za-z0-9][A-Za-z0-9._/@+=,-]{0,250}$" } } },
+  "changed": { "title": "List the recipes that are others between two commits", "cwd": "project",
+    "run": ["git", "diff", "--name-status", "-z", "-M", "{from}", "{to}", "--", "recipes"],
+    "fields": { "from": { "pattern": "^[0-9a-f]{7,64}$" }, "to": { "pattern": "^[0-9a-f]{7,64}$" } } },
+  "recipe": { "title": "Read a recipe as a commit holds it", "cwd": "project",
+    "run": ["git", "cat-file", "blob", "{at}"],
+    "fields": { "at": { "pattern": "^[0-9a-f]{7,64}:recipes/[^\\x00-\\x1f]{1,900}$" } } }
+}
+```
+
+```js
+import { bothOf, changesOf, read } from './~kit/run-files.js'
+
+const { goal, list } = await changesOf(forge, { run }) // the files: { path, was, how }, and the two commits, from and to
+await bothOf(list, (commit, path) => read(forge, 'recipe', { at: `${commit}:${path}` }))
+for (const { path, how, before, after } of list) show(path, how, before, after) // changed, new, moved or gone
+```
+
+`{ run, task }` counts in what one task of the run has on its own branch. A run that was merged has no branch any
+more: then it is the commit that was accepted.
+
+Pictures and sounds come as bytes, and one more action says what each weighs before any is read:
+
+```json
+"actions": {
+  "weights": { "title": "Weigh recipes as commits hold them", "cwd": "project", "stdin": "names",
+    "run": ["git", "cat-file", "--batch-check=%(objectsize)"],
+    "fields": { "names": { "pattern": "^[0-9a-f]{7,64}:[^\\x00-\\x09\\x0b-\\x1f]+$" } } }
+}
+```
+
+```js
+const names = list.map((one) => nameAt(one, 'after')).filter(Boolean) // or 'before'; null where there is none
+const weights = await weigh(forge, names)                             // a Map: name -> bytes
+const file = await blobAt(forge, 'recipe', names[0], { type: 'image/png', weights })
+```
+
+Where there is nothing to have, the error of `blobAt` says why: git does not know it, it is over 16 MB, or Git LFS
+keeps it outside of the repository. With `sameThings` as its third argument `changesOf` takes `door.wav` that went while
+`door.ogg` came as one sound that changed, and not as two.
+
 ## Models on your computer
 
 An extension can bring a model that runs here: no server, no account, nothing sent anywhere.
@@ -623,6 +675,9 @@ fields:
 - An action that reads runs at once (4 at a time, 30 seconds, 4 MB of output). One with
   `changes: true` goes through the confirm dialog with its exact line. `check` knows which verbs of
   `git`, `gh` and `glab` change something, and refuses an action that uses one without saying so.
+- What a program prints is a text. For a picture, or any other bytes, ask for base64:
+  `const { data } = await forge.act('picture', { at }, { base64: true })`. That is for an action that reads, and gives
+  up to 16 MB.
 - After each change the extension's pages hear `action.ended {action, fields, project, code}`, whoever asked for
   it: a page, a key in forge's own panels, an AI, a trigger. That is the moment to read anew what they show.
 - The environment is your `PATH`, `HOME`, the XDG folders and the locale, plus `LANGUAGE=en`, `NO_COLOR=1`,
@@ -837,7 +892,7 @@ stands: the kit holds it back while it still asks for what the app has at hand (
 while it draws, 400 ms at the most, so nobody sees it built up. A program, the network or a model takes longer: say in
 the page what it waits for.
 
-Beside it are eighteen modules, for a page that needs them:
+Beside it are nineteen modules, for a page that needs them:
 
 | Module | What it gives |
 |---|---|
@@ -846,6 +901,7 @@ Beside it are eighteen modules, for a page that needs them:
 | `~kit/css.js` | a stylesheet with the place of everything in it, to change it as a person would |
 | `~kit/markdown.js` | a text in Markdown as elements, which is what `fd-markdown` shows, and the boxes of its task lists |
 | `~kit/steps.js` | undo and redo over a project's files, one list for a page and the AI's tools, with who did each step |
+| `~kit/run-files.js` | [what a run changed](#what-a-run-changed): the files that are others, as they were and as they are |
 | `~kit/tabs.js` | [a document in a tab of its own](#several-documents-at-once): opening one, what its page needs, and which page the person came to last |
 | `~kit/show.js` | [what an AI shows a user](#what-an-ai-shows-a-user): in a page that they look at, or by a key of the app |
 | `~kit/desk.js` | a project as the AI's live tools work on it: one call after the other, with what was read kept at hand, and paths as an AI says them |
@@ -1573,7 +1629,7 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 | `store.remove` | none | the app's server | Removes a stored value: {key, scope} |
 | `store.keys` | none | the app's server | The stored keys: {scope, prefix} |
 | `settings.get` | none | the app's server | The extension's settings, as the user set them or by default |
-| `act` | programs | the app's server | Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true |
+| `act` | programs | the app's server | Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true. Output that is no text, a picture for one, comes with base64: true: data then holds it in base64, 16 MB of it at most, and stdout is empty. In the kit that is act(name, fields, { base64: true }), for a read only |
 | `net.fetch` | hosts | the app's server | A request to a listed host, over https: {url, method, headers, body, secret}. GET and HEAD answer at once; any other method asks the user in the app’s dialog first. A secret fills its header and never comes back. Answers {status, url, headers, body, base64}, a body of 4 MB at most: text, or base64 with base64: true |
 | `secrets.status` | secrets | the app's server | Which of its secrets the user typed in: answers {set: [names]} |
 | `local.status` | local | the page | Whether a program of the manifest's local runs on this computer: {program}. Answers {program, title, port, state, said, problem}: state is running, missing, locked (it wants a key) or off (the user switched it off), said what its probe has under its name, such as a version. local.changed tells of each change after, looked for every few seconds while the page shows |
@@ -1673,7 +1729,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `fd-empty` | What a panel shows when it has nothing to show, and what to do about it. | `description`: what to do next; `heading`: the one line |  |  |
 | `fd-log` | A log that follows its end and keeps its last 2,000 lines. |  | `append(...texts)`: add text, split into lines; `clear()`: empty it |  |
 | `fd-diff` | A unified diff, with added, removed, hunk and file lines marked. |  | `text`: the diff |  |
-| `fd-markdown` | Markdown as safe text: headings, lists in lists, tasks, tables, quotes, alerts, code with a copy key, notes, pictures and links, which open in the user's browser through the app. Never HTML of its own, no matter who wrote the text. | `comment`: present for a comment as on GitHub: a new line is a new line, and the tags people write there (details, img, table, kbd ...) are drawn; without it a tag is text; `tasks`: present when the boxes of a task list can be ticked | `link`: (address) => an address that is not whole, made whole, or null; `picture`: (address) => where a picture of another host is loaded from, such as a blob: address of what forge.net.fetch answered, or a promise of it; null shows a link; `reference`: ({kind, login, number, repo, sha, address}) => {href, title, text, ref} for what @ada (person), #12 (issue), a commit's number or a bare address stands for, or null for plain words; `text`: the markdown; set the rest first | `picture`: detail {address, src, alt}: a picture was pressed; `reference`: detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it; `task`: detail {line, on, text}: a box was pressed, and the text with it changed; the box changes when the page sets text |
+| `fd-markdown` | Markdown as safe text: headings, lists in lists, tasks, tables, quotes, alerts, code with a copy key, notes, pictures and links, which open in the user's browser through the app. Never HTML of its own, no matter who wrote the text. | `comment`: present for a comment as on GitHub: a new line is a new line, and the tags people write there (details, img, table, kbd ...) are drawn; without it a tag is text; `tasks`: present when the boxes of a task list can be ticked | `link`: (address) => an address that is not whole, made whole, or null; `picture`: (address) => where a picture of another host is loaded from, such as a blob: address of what forge.net.fetch answered, or a promise of it; null shows a link; `reference`: ({kind, login, number, repo, sha, address}) => {href, title, text, ref} for what @ada (person), #12 (issue), a commit's number or a bare address stands for, or null for plain words; `text`: the markdown; set the rest first | `picture`: detail {address, src, alt}: a picture was pressed; `reference`: detail: what was pressed, as reference named it, with its href; preventDefault() keeps the browser from opening it. The middle button, Ctrl and ⌘ open it there without asking; `task`: detail {line, on, text}: a box was pressed, and the text with it changed; the box changes when the page sets text |
 | `fd-icon` | An icon of the kit (icons.js, about 400 of them) in the text colour. The manifest names icons from the same set. | `name`: the icon, such as layers, pencil, git-branch; `size`: its size in pixels (default 16) |  |  |
 | `fd-number` | A number field as design tools have it: type a number or a sum (24*2), step with the arrows (Shift for 10, Alt for a tenth), or drag its label. | `clearable`: present when it may be empty (the value is then null); `digits`: decimals kept; `disabled`: present when it cannot be changed; `icon`: an icon in place of the label; `label`: the letter or word before it, which drags; `max`: the most; `min`: the least; `placeholder`: shown when there is no value, such as Mixed; `step`: one step (default 1); `tip`: its accessible name and tooltip; `unit`: the unit shown after it; `units`: other units a value may be typed in, such as % rem: the value is then a text with its unit, 50%; `value`: the number; `words`: words it also takes, such as auto | `disabled`: true or false; `value`: the number, one of the words, a text with another unit, or null | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
 | `fd-slider` | A slider. | `disabled`: present when it cannot be changed; `label`: its accessible name; `max`: the most (100); `min`: the least (0); `step`: one step (1); `value`: the value | `disabled`: true or false; `value`: the value | `change`: detail {value}: once, when it is done; `input`: detail {value}: while it moves |
@@ -1723,6 +1779,7 @@ What a page writes once it imports `~kit/forge-kit.js`. An attribute stands in t
 | `~kit/css.js` | parse(text): a stylesheet as rules and declarations that know their place in it; setDecl, dropDecl, addRule, dropBlock: a change as the few characters it replaces, which apply(text, edits) does; inline(text) for a style attribute; weight(selector). |
 | `~kit/patch.js` | diff(before, after): what a change did to a text, small enough to keep; patch(text, hunks, back): does it again, or takes it back, on a text that has changed since in other places; merge(base, mine, theirs, {wins}): two changes of one text in one, undefined where both changed the same place, and null is a file that is not there; Changes: those that a file does not have yet, which go on with what others write in it: add({from, now}), onto(was, mine, there), written(change), undone(). |
 | `~kit/steps.js` | Steps: what was done to a project's files, kept in the extension's store, for undo and redo that a page and the AI's tools share: Steps.open(forge, {folder}), run({title, by, join}, async (work) => work.write(path, text, from) \| create \| remove \| move), undo(touches(path)), redo(…). A path may be a folder. For files in two places, {at: (path) => ({folder, path})} says which one is where. With from, the text that was read, a write keeps what others wrote meanwhile. create and move answer the path; as a function, (taken) => path, it is asked for another name while a file has that one, also one that came after your last look at the project. An undo takes back what the step did, not what others wrote since. Owed: what the file of an open document did not get, as on a full disk, which is tried again until the file has it: new Owed(doc, again, tell), is(error or null). nowNamed(path, find): the name by which find(name) finds something, once a file has another or its folder has; names(path): all that the steps tell of. |
+| `~kit/run-files.js` | The files that a run changed, or one task of it, at their commits: changesOf(forge, {run, task}, as) answers {goal, list: [{path, was, how, from, to}]}, how being changed, new, moved or gone, and as(files) makes the extension's own things of them, as sameThings does, to which door.wav that became door.ogg is one that changed; bothOf(list, async (commit, path) => …, came) gives each what it was and what it is, before and after; read(forge, action, fields, {base64}) runs a read and answers what it printed, or null. For pictures and sounds, nameAt(one, 'before' or 'after') is what git calls it, weigh(forge, names) a Map of how many bytes each has, and blobAt(forge, action, name, {type, weights}) the file itself, a Blob. The manifest declares the actions commit and changed, one that reads a file, and weights for weigh: the guide has them under What a run changed. |
 | `~kit/tabs.js` | A document in a tab of its own: openTab(forge, {panel, title(name)}, name, look, more) opens one, which finds look in hello.context.look, and more beside it. new Tab(forge, hello.document, {panel, title, all, find, open, names, why, look, draw}) is what a page needs that is open for one: show(more) opens it, page(reads, more) is what stands there while there is nothing to see, with other keys in more, is(name), other(name) opens another in a tab of its own, home(context) goes to the page without a document, own(step) goes by which steps are about it. cameLast(forge, hello, (last) => …): whether this is the page that the person came to last, which answers when an AI asks what is open. |
 | `~kit/show.js` | What an AI's tool shows a person, in a page that they look at: const shown = showing(forge) on the background page, then await shown(call, what) says whether a page brought it before them; if none did, ui.open leaves them a key. shows(forge, hello, {has(what), takes(what), show(what)}) on every other page: has says that it is open there and takes that the page would open it, both no while the person is at work in it. |
 | `~kit/background.js` | Background: what a page asks of the extension's background page, which runs in one window of the app only and may start later than the page: new Background(forge, {told, opened}) and await background.ask(what, data), on every other page; answers(forge, {what: async (data) => answer}) on the background page, which gives tell(data) for every page to hear. |

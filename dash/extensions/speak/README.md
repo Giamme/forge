@@ -48,6 +48,9 @@ line. With captions, `.vtt` or `.srt`, that say who speaks. It goes where the pr
 **Listen to a document.** The first page lists the project's `.md` and `.txt` files, the newest first. Speak leaves out
 code, tables and addresses, and reads the rest. What you want to keep and change becomes a script with one key.
 
+**Hear what a run changed.** The page of a run shows the sounds that it changed, and what each weighs now. A press lets
+one be heard as it is, and **Before** as it was. A project's page has its sounds, too, with how long each is.
+
 **Let Forge tell you.** Under **Announcements** you choose what is said while you look elsewhere: that a run has ended,
 that one has a question for you, what your AI has to tell. All of it is off at first, and it never talks over something
 you listen to.

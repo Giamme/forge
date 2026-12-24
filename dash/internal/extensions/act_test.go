@@ -2,6 +2,7 @@ package extensions
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -40,6 +41,9 @@ func fakeTool(args []string) int {
 		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"args": args[1:], "stdin": string(input), "dir": dir, "env": os.Environ()})
 		fmt.Fprint(os.Stderr, "said it")
 		return 0
+	case "bytes": // a program that prints no text
+		_, _ = os.Stdout.Write([]byte{0xff, 0xfe, 0, 1})
+		return 0
 	case "exit":
 		fmt.Print("bye")
 		var code int
@@ -50,7 +54,7 @@ func fakeTool(args []string) int {
 		return 0
 	case "flood":
 		line := strings.Repeat("x", 1023) + "\n"
-		for range 6 << 10 { // 6 MB
+		for range 18 << 10 { // 18 MB
 			if _, err := os.Stdout.WriteString(line); err != nil {
 				return 1
 			}
@@ -106,6 +110,7 @@ const acting = `{"forge_dash_extension": 1, "id": "acting", "name": "Acting",
     "slow": {"title": "Slow", "run": ["forge-test-tool", "sleep"], "timeout": 1},
     "flood": {"title": "Flood", "run": ["forge-test-tool", "flood"]},
     "fail": {"title": "Fail", "run": ["forge-test-tool", "exit", "3"]},
+    "picture": {"title": "Picture", "run": ["forge-test-tool", "bytes"]},
     "change": {"title": "Change", "run": ["forge-test-tool", "echo", "{word}"], "changes": true, "destructive": true, "cwd": "project",
       "fields": {"word": {}}}
   }}`
@@ -182,6 +187,27 @@ func TestAReadRunsItsDeclaredLineAtOnce(t *testing.T) {
 	// Another exit code is an answer.
 	if got, err := l.act(e.Key, `{"name": "fail"}`); err != nil || got.Code != 3 || got.Stdout != "bye" {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestOutputThatIsNoTextComesInBase64ToWhoAsksForIt(t *testing.T) {
+	toolPath(t)
+	l := newLab(t, nil)
+	e := l.on("acting", acting, "index.html")
+	got, err := l.act(e.Key, `{"name": "picture", "base64": true}`)
+	if err != nil || got.Data == nil || *got.Data != "//4AAQ==" || got.Stdout != "" || got.Code != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if got, err := l.act(e.Key, `{"name": "flood", "base64": true}`); err != nil || !got.Truncated || got.Data == nil || len(*got.Data) != base64.StdEncoding.EncodedLen(MaxActBytes) {
+		t.Fatalf("as much as a photograph has: %v", err)
+	}
+	// Whoever does not ask gets a text, whatever the program printed.
+	if got, err := l.act(e.Key, `{"name": "picture"}`); err != nil || got.Data != nil || got.Stdout != "\uFFFD\x00\x01" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// What a change prints is shown in the app, line by line.
+	if _, err := l.act(e.Key, `{"name": "change", "fields": {"word": "x"}, "base64": true}`); err == nil || err.Kind != KindInvalid || !strings.Contains(err.Message, "as text") {
+		t.Fatalf("a change: %v", err)
 	}
 }
 

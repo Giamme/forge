@@ -259,3 +259,68 @@ it('comes on a page that is never quiet, one frame at a time, however often the 
   studio.close()
   vi.unstubAllGlobals()
 })
+
+// On a page of 2,000 rows a check takes more than a second: whoever pressed something then waited for all of it.
+it('looks at a long page a bit at a time, and from the start once the page is another', async () => {
+  const asked = []
+  vi.stubGlobal('requestIdleCallback', (work) => asked.push(work))
+  vi.stubGlobal('cancelIdleCallback', () => {})
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now++) // every step takes a millisecond
+  const rows = Array.from({ length: 40 }, (_, i) => `<p id="row${i}">Row ${i}</p>`).join('')
+  const { studio, board } = await studioOf({ home: [`${rows}<img src="a.png" />`] })
+  const view = studio.canvas.viewOf('home')
+  studio.canvas.viewOf = () => view
+  const pane = new Pane(studio)
+  studio.draw = () => studio.board && pane.check()
+  const bits = (most = Infinity) => {
+    let n = 0
+    for (; asked.length && n < most; n++) asked.shift()()
+    return n
+  }
+  pane.check()
+  expect(bits(3)).toBe(3)
+  expect(pane.check().left).toBe(1)
+
+  const text = board.text('frames/home.html')
+  await studio.act('Write', (draft) => draft.write('frames/home.html', text.replace('<img src="a.png" />', '<img src="b.png" />')))
+  view.draw(board, 'frames/home.html', { width: 400, height: 800, scheme: 'light' })
+  expect(bits()).toBeGreaterThan(10)
+  const { left, found } = pane.check()
+  expect([left, titles(found)]).toEqual([0, ['Its picture is not there', 'A picture without words']])
+  expect(found[0].text).toContain('b.png')
+  expect(titles(pane.checked.get('home').found)).toEqual(titles(checkFrame(board, board.frame('home'), view)))
+  studio.close()
+  vi.unstubAllGlobals()
+})
+
+it('has the other pages looked at where one makes a check fail, and that one again once it is another', async () => {
+  const asked = []
+  vi.stubGlobal('requestIdleCallback', (work) => asked.push(work))
+  vi.stubGlobal('cancelIdleCallback', () => {})
+  const told = vi.spyOn(globalThis, 'reportError').mockImplementation(() => {})
+  const { studio, board } = await studioOf({ home: ['<p>Home</p>'], cart: ['<img src="a.png" />'] })
+  const views = Object.fromEntries(['home', 'cart'].map((id) => [id, studio.canvas.viewOf(id)]))
+  studio.canvas.viewOf = (id) => views[id]
+  const { style } = views.home
+  const error = new Error('nothing is known of it')
+  views.home.style = () => { throw error }
+  const pane = new Pane(studio)
+  studio.draw = () => studio.board && pane.check()
+  const all = () => {
+    pane.check()
+    while (asked.length) asked.shift()()
+    const { left, found } = pane.check()
+    return [left, titles(found)]
+  }
+  expect(all()).toEqual([0, ['Its picture is not there', 'A picture without words']])
+  expect(told.mock.calls).toEqual([[error]])
+
+  views.home.style = style
+  await studio.act('Write', (draft) => draft.write('frames/home.html', draft.text('frames/home.html').replace('<p>Home</p>', '<img src="b.png" alt="" />')))
+  views.home.draw(board, 'frames/home.html', { width: 400, height: 800, scheme: 'light' })
+  expect(all()).toEqual([0, ['Its picture is not there', 'Its picture is not there', 'A picture without words']])
+  expect(told).toHaveBeenCalledTimes(1)
+  studio.close()
+  vi.unstubAllGlobals()
+})

@@ -193,6 +193,26 @@ describe('the models by keyboard', () => {
     }
   })
 
+  it('goes on at the model that somebody comes back from, and is taken from no other page', async () => {
+    const { studio, wall, at, stops } = await walled(['boat', 'crane', 'lamp'])
+    Object.assign(studio.stage, { begin() {}, end() {} })
+    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    const visits = async (name) => {
+      await studio.open(`models/${name}`)
+      studio.now()
+      const inside = at()
+      studio.go('wall')
+      studio.now()
+      return [inside, at()]
+    }
+    wall.cards()[0].focus()
+    expect(await visits('crane')).toEqual(['BODY', 'crane'])
+    expect(stops()).toEqual(['crane'])
+    has.mockReturnValue(false) // the person writes in the app's chat, and an AI turns the page
+    expect(await visits('lamp')).toEqual(['BODY', 'BODY'])
+    has.mockRestore()
+  })
+
   it('stays where a hand put it, whatever is marked or changes', async () => {
     const { studio, wall, at, cards, act } = await walled(['boat', 'crane', 'lamp'])
     const [first, second, third] = cards()

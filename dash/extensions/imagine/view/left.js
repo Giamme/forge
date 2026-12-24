@@ -1,4 +1,4 @@
-// left.js: the pane at the left: what Imagine made, and the pictures of the project by folder.
+// left.js: the pane at the left: what Imagine made, what a run changed, and the pictures of the project by folder.
 import { html, nothing, render } from '../~kit/html.js'
 
 export class Left {
@@ -34,6 +34,7 @@ export class Left {
     const some = folders.length > this.shows + 2 ? folders.slice(0, this.shows) : folders
     return html`<div class="fd-pane-head"><h2 id="project-title">${studio.project.name}</h2></div>
       <nav class="shelf fd-scroll" aria-labelledby="project-title">
+        ${studio.changed ? this.entry({ place: 'run', icon: 'route', title: 'Changed by a run', count: studio.changed.list?.length }) : nothing}
         ${this.entry({ place: 'files', icon: 'images', title: 'All pictures', count: files.files.length })}
         ${heavy ? this.entry({ place: 'files', heavy: true, icon: 'weight', title: 'Heavy', count: heavy }) : nothing}
         ${some.map(({ path, count }) => this.entry({ place: 'files', folder: path, icon: 'folder', title: path || 'The project’s own folder', count, path: true }))}

@@ -52,6 +52,16 @@ export async function lighten(studio, making, { replace }) {
   return pieces.map(({ path }) => path)
 }
 
+// back gives the project a picture as it was before a run changed it, or took it away.
+export async function back(studio, one) {
+  const { files, changed } = studio
+  const { was } = one
+  const file = await changed.file(`${one.from}:${was}`)
+  await files.write([{ path: was, file, ...(files.find(was) && { old: was }) }], { ...BY, title: `Put ${nameOf(was)} back` })
+  await studio.reload(false)
+  studio.say(`${nameOf(was)} is back as it was`, 'Undo takes that back.')
+}
+
 // renamed offers to have the pages changed that still name the files that went.
 async function renamed(bridge, moved) {
   const [first] = moved
