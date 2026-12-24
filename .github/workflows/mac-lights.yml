@@ -1,5 +1,5 @@
 # A throwaway probe: where the app's own window opens on a Mac, and what becomes of typed text and of files dropped on it.
-name: Mac place and drop probe
+name: Mac drops probe
 on:
   push:
     branches: [ci/mac-lights]
@@ -37,4 +37,4 @@ jobs:
           wait
           ls -la "$RUNNER_TEMP"/window-* dash/bin
       - name: Ask
-        run: bash probe/place.sh
+        run: bash probe/drops.sh

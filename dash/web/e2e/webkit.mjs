@@ -158,6 +158,16 @@ const MISSED = `
     if (box.height < 12 || !there || !(e.contains(there) || there.contains(e))) missed.push('no pointer finds ' + (said(e) || e.outerHTML.slice(0, 80)) + ' (' + [x, y, box.width, box.height].map(Math.round) + ')')
     else found++
   }
+  // The engine cuts what scrolls at a whole dot of the screen. A line that ends right there is gone at some widths of the window.
+  for (const e of document.querySelectorAll('.dv-content-container *')) {
+    const style = getComputedStyle(e)
+    if (style.borderRightWidth === '0px' || /, 0\\)$/.test(style.borderRightColor) || !shows(e)) continue
+    const scrolls = (function up(one) { return one.matches('.dv-content-container') ? null : getComputedStyle(one).overflowX === 'visible' ? up(one.parentElement) : one })(e.parentElement)
+    if (!scrolls) continue
+    const box = scrolls.getBoundingClientRect()
+    const end = box.left + ((scrolls.clientLeft + scrolls.clientWidth) * box.width) / scrolls.offsetWidth
+    if (Math.abs(e.getBoundingClientRect().right - end) < 0.5) missed.push('the line at the right of ' + (said(e) || e.className) + ' ends where what scrolls ends')
+  }
   if (document.documentElement.scrollWidth > innerWidth + 1) missed.push('the page is wider than its window')
   return { missed: [...new Set(missed)], found }`
 // What lies under the buttons of the app's own window. The app draws them on Linux and Windows; a Mac draws its own three,
