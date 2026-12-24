@@ -44,6 +44,8 @@ type smokeReport struct {
 	Popovers bool `json:"popovers"`
 	// Search: the page's own search, which the window has in place of a browser's, found a word in it.
 	Search bool `json:"search"`
+	// Trims: the menu of a field is without what is a browser's (not on Linux, where the webview puts nothing of that in it).
+	Trims *bool `json:"trims,omitempty"`
 	// Ground: the colour of the page's ground, which the page tells the window to open in next time.
 	Ground  string         `json:"ground"`
 	Mac     *macReport     `json:"mac,omitempty"`
@@ -113,6 +115,10 @@ func (d *desktop) smoke() {
 		report.Minimise = &minimised
 		d.win.UnMinimise()
 		waitFor(func() bool { return !d.win.IsMinimised() })
+	}
+	if d.goos != "linux" {
+		trims := d.trims.Load()
+		report.Trims = &trims
 	}
 	report.Mac, report.Taskbar = d.smokeOnMac(), d.inTaskbar()
 }
