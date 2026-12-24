@@ -8,6 +8,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"syscall"
+
+	"github.com/ebitengine/purego"
+	"github.com/ebitengine/purego/objc"
 )
 
 // wentOn says whether the program went on from its bundle a moment ago.
@@ -16,9 +19,29 @@ func wentOn() bool {
 	return os.Getenv(bundledVariable) != ""
 }
 
+// makeKnown puts the bundle on the system's list of programs (Launch Services). The system does so by itself for one that is
+// opened by its icon, and this one is started from a terminal. Who is not on the list may not notify: the system refuses that at
+// once, and the person never hears a question.
+func makeKnown(app string) {
+	services, err := purego.Dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+	if err != nil {
+		return
+	}
+	at, err := purego.Dlsym(services, "LSRegisterURL")
+	if err != nil {
+		return
+	}
+	var register func(url objc.ID, anew bool) int32
+	purego.RegisterFunc(&register, at)
+	register(send(class("NSURL"), "fileURLWithPath:isDirectory:", nsString(app), true), true)
+}
+
 // goOn goes on as the program run, with the same arguments, the same input and the same process, so that whoever waits for the
 // window still does. It answers only when that does not work.
 func goOn(run string) error {
+	if app, ok := bundleOf(run); ok {
+		makeKnown(app)
+	}
 	return syscall.Exec(run, append([]string{run}, os.Args[1:]...), append(os.Environ(), bundledVariable+"=1"))
 }
 

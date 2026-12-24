@@ -25,5 +25,9 @@ func paintGround(g ground) {
 		gtkGround = newSheet()
 		addToStyle(display(), gtkGround, 600) // GTK_STYLE_PROVIDER_PRIORITY_APPLICATION
 	}
-	load(gtkGround, "window."+frameClass+" { background-color: "+g.Colour+"; }"+frameStyle, -1)
+	load(gtkGround, windowStyle(g), -1)
+}
+
+func windowStyle(g ground) string {
+	return "window." + frameClass + " { background-color: " + g.Colour + "; }" + frameStyle
 }
