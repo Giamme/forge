@@ -104,6 +104,8 @@ describe('the run lists', () => {
     expect(runTag(runSummary({ ...planned, approval: 'waiting' }))).toEqual({ text: 'Plan waiting', alert: true })
     expect(runTag(runSummary({ ...planned, approval: 'failed' }))).toEqual({ text: 'No plan', alert: true })
     expect(runTag(runSummary(planned))).toEqual({ text: '0 of 2', alert: false })
+    // Of a single task the lamp says all there is.
+    expect(runTag(runSummary({ kind: 'solo', counts: { FAIL: 1 }, task_count: 1 }))).toBeNull()
     // A run that stopped part done says how far it is, whatever its checks said of that part.
     expect(runTag(runSummary({ counts: { MERGED: 2, FAIL: 1 }, task_count: 3, verification_status: 'PASS' }))).toEqual({ text: '2 of 3', alert: false })
     expect(runTag(runSummary({ counts: { MERGED: 2 }, verification_status: 'FAIL' }))).toEqual({ text: 'Checks fail', alert: true })

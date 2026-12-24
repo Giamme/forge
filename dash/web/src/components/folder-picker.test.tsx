@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { crumbs, folderURL, holds, startAt, type FolderListing } from '@/lib/folders'
 import { FakeWebSocket } from '@/test/fakes'
 import { renderPanel } from '@/test/panel'
+import { runSummary } from '@/test/runs'
 import { RepoChip } from '@/panels/chat-parts'
 
 afterEach(() => {
@@ -61,6 +62,36 @@ describe('Folder picker', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Use this folder' }))
     expect(picked).toEqual(['/home/me/src/shop'])
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('finds one of many repositories by its name or its folder, with the keys alone', async () => {
+    const picked: string[] = []
+    const h = await renderPanel(<RepoChip repo="/src/r3" onPick={(path) => picked.push(path)} />)
+    const runs = (many: number) => ({ runs: Array.from({ length: many }, (_, i) => runSummary({ key: `k${i}`, repo: `/src/r${i}`, repo_root: `/src/r${i}`, updated: 100 - i })) })
+    h.send('runs', runs(8))
+    await userEvent.click(screen.getByRole('button', { name: /Repository/ }))
+    // A few are read at a glance: a key each, and no field to find one.
+    expect(await screen.findByRole('button', { name: 'r7' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Find a repository' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    h.send('runs', runs(30))
+    await userEvent.click(screen.getByRole('button', { name: /Repository/ }))
+    const find = await screen.findByRole('combobox', { name: 'Find a repository' })
+    await waitFor(() => expect(find).toHaveFocus())
+    const list = () => within(screen.getByRole('listbox', { name: 'Repositories' })).getAllByRole('option').map((o) => o.textContent)
+    expect(list()).toHaveLength(30)
+    expect(list()[3]).toBe('r3, picked now')
+    // Enter takes nothing before a word is written or a key moved.
+    await userEvent.keyboard('{Enter}')
+    expect(picked).toEqual([])
+    await userEvent.keyboard('src r2')
+    expect(list()).toEqual(['r2', ...Array.from({ length: 10 }, (_, i) => `r2${i}`)])
+    await userEvent.keyboard('nothing')
+    expect(screen.getByText('No repository here is called that.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Browse folders/ })).toBeInTheDocument()
+    await userEvent.clear(find)
+    await userEvent.keyboard('r2{ArrowDown}{Enter}')
+    expect(picked).toEqual(['/src/r20'])
   })
 
   it('looks at a typed folder before it takes it: the repository it is in, or what is wrong', async () => {

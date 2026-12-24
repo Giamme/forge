@@ -33,14 +33,15 @@ export function takenIn(run: RunSummary): string | null {
 }
 
 // The tag a run's row carries: what it waits for, or how it ended. A row that has the strip with its count beside the tag
-// is counted: "3 of 4" would say again what stands there.
+// is counted: "3 of 4" would say again what stands there, and of a single task the lamp says all there is.
 export function runTag(run: RunSummary, { counted = false }: { counted?: boolean } = {}): { text: string; alert: boolean } | null {
   const waiting = runWaitingWord(run)
   if (waiting) return { text: waiting, alert: true }
   const state = runState(run)
   if (run.approval) return run.approval === 'waiting' ? { text: 'Plan waiting', alert: true } : { text: 'No plan', alert: true }
   if (state === 'running') return null
-  if (!allDone(run)) return counted ? null : { text: `${countTasks(run).done} of ${countTasks(run).total}`, alert: false }
+  const { done, total } = countTasks(run)
+  if (!allDone(run)) return counted || total === 1 ? null : { text: `${done} of ${total}`, alert: false }
   const taken = takenIn(run)
   if (taken) return { text: taken, alert: false }
   if (goesOn(run)) return { text: 'Goes on', alert: false }

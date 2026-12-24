@@ -204,7 +204,7 @@ describe('Controls', () => {
   it('says a solo run has none', async () => {
     const h = await renderPanel(<ControlsPanel />, { values: { selection: { run: 'k1', task: null } } })
     h.send('run:k1', runDetail({ kind: 'solo' }))
-    expect(await screen.findByText(/A solo run has no controls/)).toBeInTheDocument()
+    expect(await screen.findByText(/A run of one task has nothing to set/)).toBeInTheDocument()
     expect(h.fetch.mock.calls.some(([path]) => path === '/api/runs/k1/controls')).toBe(false)
   })
 })
