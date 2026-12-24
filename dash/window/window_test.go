@@ -111,6 +111,9 @@ func TestLoadScriptKnowsTheAppsOrigin(t *testing.T) {
 			t.Errorf("the load script has no %q:\n%s", want, script)
 		}
 	}
+	if !strings.Contains(script, `"linux" === "linux" ? "wails:event:emit:`+eventMove+`" : "wails:drag"`) {
+		t.Errorf("the strip does not move the window:\n%s", script)
+	}
 	if strings.Contains(script, "__APP__") || strings.Contains(script, "__OS__") {
 		t.Errorf("a placeholder is left:\n%s", script)
 	}
@@ -124,6 +127,16 @@ func TestStateScriptTellsThePage(t *testing.T) {
 	got := stateScript(windowState{Maximised: true}, "http://127.0.0.1:8765")
 	if got != `location.origin === "http://127.0.0.1:8765" && window.__forgeWindowState && window.__forgeWindowState({"maximised":true,"fullscreen":false});` {
 		t.Errorf("got %s", got)
+	}
+}
+
+// Where the desktop draws an edge beside the window, the page draws none in it.
+func TestThePageHearsThatTheWindowHasAnEdge(t *testing.T) {
+	w := tryDesktop("linux")
+	w.framed.Store(true)
+	w.track()
+	if got := w.done(); got != tellsPage+`{"maximised":false,"fullscreen":false,"framed":true});` {
+		t.Errorf("told %q", got)
 	}
 }
 
@@ -192,10 +205,10 @@ func TestWriteJSONIsWhole(t *testing.T) {
 	}
 }
 
-// macOS keeps its frame: a frameless macOS window has no close, minimise or zoom buttons, and the page
-// draws its own only on Linux and Windows.
-func TestFramelessOnlyWhereThePageDrawsTheButtons(t *testing.T) {
-	for goos, want := range map[string]bool{"darwin": false, "linux": true, "windows": true} {
+// macOS keeps its frame: a frameless macOS window has no close, minimise or zoom buttons, and the page draws its own only on
+// Linux and Windows. And Linux has one that is an edge and nothing else (drawFrame).
+func TestFramelessOnlyWhereTheSystemDrawsTheEdgeAnyway(t *testing.T) {
+	for goos, want := range map[string]bool{"darwin": false, "linux": false, "windows": true} {
 		if got := frameless(goos); got != want {
 			t.Errorf("frameless(%q) = %v, want %v", goos, got, want)
 		}

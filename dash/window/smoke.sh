@@ -6,7 +6,8 @@
 # place in the Dock, writes what it found and closes), takes a screenshot while it is up, and fails
 # unless every check passed. On macOS it does so once more from the Dock, on Windows as a button that
 # is pinned to the taskbar does, and on Linux by the entry that the window wrote for the desktop, with
-# nothing of the app running. Everything it makes goes in OUT: the reports, the window's log, the
+# nothing of the app running. On Linux it then takes the pointer, as a person does, and drags the window
+# by its header and by its edges. Everything it makes goes in OUT: the reports, the window's log, the
 # screenshot, and the app's state.
 #
 #   dash/window/smoke.sh OUT        (from the checkout's root; Linux: under a display)
@@ -109,8 +110,40 @@ console.log("the window opened, its title bar works and it has the colour of the
 ' "$1"
 }
 
+# by_hand: opens the app as a person has it, and pulls at its window with the pointer. Twice at the header, for the desktop
+# keeps the end of a drag to itself, and the next one has to begin where it is pressed all the same.
+by_hand() {
+  local id wrong=0
+  until_well ended
+  env -u FORGE_DASH_WINDOW_SMOKE "$app" open >/dev/null 2>&1
+  sleep 1
+  id=$(xdotool search --onlyvisible --name '^Forge$' | tail -1)
+  [ -n "$id" ] || { echo "no window"; return 1; }
+  look() { eval "$(xdotool getwindowgeometry --shell "$id")"; } # X, Y, WIDTH and HEIGHT
+  # pull WHAT X Y BY_X BY_Y WANTED: presses at X, Y, goes on by BY_X, BY_Y and lets go; WANTED is how far the window then moved, and grew
+  pull() {
+    local what=$1 x=$2 y=$3 by_x=$4 by_y=$5 wanted=$6 was=("$X" "$Y" "$WIDTH" "$HEIGHT") step got
+    xdotool mousemove "$x" "$y" sleep 0.3 mousedown 1 sleep 0.1
+    for step in 1 2 3 4 5; do xdotool mousemove $((x + by_x * step / 5)) $((y + by_y * step / 5)) sleep 0.05; done
+    # One more small move, for a machine that is slow to take the drag on.
+    xdotool sleep 0.4 mousemove_relative 1 1 mousemove $((x + by_x)) $((y + by_y)) sleep 0.4 mouseup 1 sleep 0.4
+    look
+    got="$((X - was[0])),$((Y - was[1])) $((WIDTH - was[2])),$((HEIGHT - was[3]))"
+    [ "$got" = "$wanted" ] && echo "$what: $got" || { echo "failed: $what: moved and grew by $got, not by $wanted"; wrong=1; }
+  }
+  look
+  pull "dragged by its header" $((X + 300)) $((Y + 20)) 60 40 "60,40 0,0"
+  pull "and again, from another place" $((X + 420)) $((Y + 16)) -90 -70 "-90,-70 0,0"
+  pull "by its right edge" $((X + WIDTH - 2)) $((Y + HEIGHT / 2)) -80 0 "0,0 -80,0"
+  pull "by its lower left corner" $((X + 1)) $((Y + HEIGHT - 2)) -40 -30 "-40,0 40,-30"
+  kill "$(xdotool getwindowpid "$id")"
+  "$app" stop >/dev/null 2>&1
+  return $wrong
+}
+
+failed=0
+if [ "$os" = linux ]; then echo "--- by hand, how far the window moved, and grew"; by_hand || failed=1; fi
 echo "--- the window's log"
 cat "$log" 2>/dev/null
-failed=0
 for report in "${reports[@]}"; do check "$report" || failed=1; done
 exit $failed

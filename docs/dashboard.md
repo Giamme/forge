@@ -150,6 +150,10 @@ it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press
 options of your last `forge dash open`, or brings its window forward. On Windows and Linux a right click on the
 header brings the window's own menu, as on any title bar.
 
+On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
+them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
+two in Settings.
+
 Ctrl F (Cmd F) looks for words on the page. It goes through the panel in use first, then through the others from
 the left, and in a long table or diff through the rows out of sight too. Enter goes to the next place, Shift Enter
 to the one before, Esc ends the search and leaves the words marked. It goes through the page of an extension as

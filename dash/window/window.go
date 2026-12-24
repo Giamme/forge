@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -45,6 +44,7 @@ type desktop struct {
 	notesMay   string       // what the person lets the window notify (notes.go)
 	pressed    []byte       // the command for a note that was pressed before the page was there (notes.go)
 
+	framed   atomic.Bool   // the system draws an edge beside the window that resizes it (drawFrame)
 	leaving  atomic.Bool   // the program ends: nothing is asked any more
 	asking   atomic.Bool   // the page is asked whether it may (mayQuit)
 	starting atomic.Bool   // the app is started again
@@ -114,6 +114,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		// A Mac's program goes on when its window closes (mayClose), and says itself when it is over (finish).
 		Mac:        application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: false},
 		ShouldQuit: d.mayQuit,
+		Services:   d.takeOn(),
 		// What a Linux desktop knows the window by (entry_linux.go): Wayland's app_id, and X11's WM_CLASS. WebKitGTK keeps
 		// the page's storage under the second: ~/.local/share/forge-dash.
 		Linux:             application.LinuxOptions{ApplicationID: bundleID, ProgramName: windowClass},
@@ -144,9 +145,9 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		MinHeight:       minHeight,
 		StartState:      start,
 		InitialPosition: application.WindowCentered,
-		// No title bar: on Linux and Windows no frame at all, the page's header draws the buttons and
-		// its edges resize the window. macOS keeps its frame with a clear title bar over the page, so the
-		// system's buttons and edges stay: Wails hides the buttons of a frameless macOS window.
+		// No title bar: on Windows no frame at all, and on Linux one of the window's own (drawFrame); the page's header draws the
+		// buttons. macOS keeps its frame with a clear title bar over the page, so the system's buttons and edges stay:
+		// Wails hides the buttons of a frameless macOS window.
 		Frameless: frameless(runtime.GOOS),
 		// Wails could drag the window by its top 28 points itself (InvisibleTitleBarHeight). It does not ask what is there,
 		// so a press on a key of the header with a hand that is not quite still took the window along: the page drags it.
@@ -204,9 +205,7 @@ func (d *desktop) wire() {
 			d.win.HandleMessage("wails:runtime:ready")
 			d.introduce()
 			watchFront(d.win, d.setBehind)
-			watchSideButtons(d.win, func(command string) { d.command(json.RawMessage(command)) })
-			showMenu := titleMenu(d.win)
-			d.app.Event.On(eventMenu, func(*application.CustomEvent) { showMenu() })
+			d.takeMouse()
 		})
 		d.win.ExecJS(loadScript(origin(d.current()), d.goos))
 	})
@@ -326,7 +325,7 @@ func (d *desktop) pageReady() {
 // had before it was maximised), and what the page is told.
 func (d *desktop) track() {
 	now := d.look()
-	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, CanStart: d.starter.Program != ""}
+	state := windowState{Maximised: now.maximised, Fullscreen: now.fullscreen, Framed: d.framed.Load(), CanStart: d.starter.Program != ""}
 	d.mu.Lock()
 	state.NotStarted, state.Behind, state.Notes = d.notStarted, d.behind, d.notesMay
 	if state.Notes != "" {
@@ -450,11 +449,11 @@ func (d *desktop) answered() string {
 	}
 }
 
-// frameless says whether the window drops the system's frame. Not on macOS: there Wails hides the
-// close, minimise and zoom buttons of a frameless window, so the window keeps its frame and clears its
-// title bar instead (macTitleBar), which leaves the buttons over the page.
+// frameless says whether Wails drops the system's frame. Not on macOS: there it hides the close, minimise and zoom buttons of
+// a frameless window, so the window keeps its frame and clears its title bar instead (macTitleBar), which leaves the buttons
+// over the page. And not on Linux, where the frame has nothing but an edge (drawFrame).
 func frameless(goos string) bool {
-	return goos != "darwin"
+	return goos == "windows"
 }
 
 // macTitleBar is a title bar with nothing in it but the three buttons. An empty compact toolbar puts them 19 points down, in

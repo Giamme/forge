@@ -30,20 +30,3 @@ jobs:
           cache-dependency-path: dash/window/go.sum
       - name: Ask
         run: bash probe/probe.sh
-  blank:
-    name: Who draws a page on macOS 27 blank-27
-    runs-on: xcode-27
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout: |
-            probe
-            dash/window
-            dash/web/src/theme
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: dash/window/go.mod
-          cache-dependency-path: dash/window/go.sum
-      - name: Ask
-        run: bash probe/blank.sh

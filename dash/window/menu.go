@@ -238,7 +238,7 @@ func (d *desktop) command(c json.RawMessage) {
 	d.tell(commandScript(c))
 }
 
-// What the side buttons of a mouse do, as in a browser (watchSideButtons).
+// What the side buttons of a mouse do, as in a browser (takeMouse).
 const (
 	backCommand    = `{"kind":"back"}`
 	forwardCommand = `{"kind":"forward"}`

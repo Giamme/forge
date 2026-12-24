@@ -4,11 +4,12 @@ set -u
 here=$PWD/probe
 out=$RUNNER_TEMP/probe
 mkdir -p "$out"
+register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 sw_vers | tail -2
 # GitHub's Macs have the notification centre switched off, which draws the notifications and asks for the permission.
 launchctl load -w /System/Library/LaunchAgents/com.apple.notificationcenterui.plist
 clang -framework ApplicationServices -Wno-everything -o "$out/press" "$here/press.c" || exit 1
-clang -fobjc-arc -framework Foundation -framework UserNotifications -Wno-everything -o "$out/ask" "$here/ask.m" || exit 1
+clang -fobjc-arc -framework AppKit -framework UserNotifications -Wno-everything -o "$out/ask" "$here/ask.m" || exit 1
 arch=$(uname -m | sed s/x86_64/amd64/)
 (cd dash/window && GOARCH=$arch CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o "$out/window" .) || exit 1
 cat > "$out/forge-dash" <<'APP'
@@ -109,8 +110,11 @@ open_; news
 do_ "say({ ask: true })" 3
 shot 1-ask
 said=$(act Allow Forge); echo "$said"
+usernoted_ours() { log show --last 25s --info --style compact --predicate 'process == "usernoted" OR process == "usernotificationsd" OR process == "NotificationCenter"' 2>/dev/null | grep -i "giamme" | cut -c1-330 | tail -20; }
+echo "--- the system on it"; usernoted_ours
 case "$said" in not*) others; sleep 2; shot 1b-ask; act Allow Forge ;; esac
 sleep 2; news
+echo "on the system's list: $("$register" -dump | grep -c "io.github.giamme.forge")"
 
 echo "=== shown while another app is in front, and pressed"
 away
@@ -153,19 +157,37 @@ do_ "say({ settings: true })" 7; shot 7-settings
 osascript -e 'tell application "System Settings" to quit' 2>/dev/null
 echo "--- what the window said"; head -c 1500 "$out/err"
 
-echo "=== the signature's own word of what an update may be"
-for kind in plain named; do
+register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+# usernoted: what the program that keeps the notifications has said of WORDS since the last SECONDS
+usernoted() { log show --last "$2" --info --style compact --predicate 'process == "usernoted" OR process == "usernotificationsd" OR process == "NotificationCenter"' 2>/dev/null | grep -i "$1" | cut -c1-330 | tail -"${3:-14}"; }
+# small KIND KNOWN SIGNED: a small app with a name of its own, on the system's list or not, asks; it is updated, and says what it still may
+small() {
+  local kind=$1 known=$2 signed=$3 app id
+  go() { # started from the terminal, or by its icon
+    [ "$known" = opened ] || { "$app/Contents/MacOS/Probe" "$@"; return; }
+    : > "$out/$kind.said"; open -n -W --stdout "$out/$kind.said" "$app" --args "$@"; cat "$out/$kind.said"
+  }
   app=$out/$kind/Probe.app; id=io.github.giamme.probe.$kind
+  echo "--- a small app, $kind"
   mkdir -p "$app/Contents/MacOS"; cp "$out/ask" "$app/Contents/MacOS/Probe"
   sign() {
     printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string><key>CFBundleExecutable</key><string>Probe</string><key>CFBundleName</key><string>Probe %s</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>%s</string></dict></plist>' "$id" "$kind" "$1" > "$app/Contents/Info.plist"
-    if [ $kind = named ]; then codesign --force --sign - -r="designated => identifier \"$id\"" "$app"; else codesign --force --sign - "$app"; fi 2>&1 | grep -v replacing
+    if [ "$signed" = named ]; then codesign --force --sign - -r="designated => identifier \"$id\"" "$app"; else codesign --force --sign - "$app"; fi 2>&1 | grep -v replacing
     codesign -d -r- "$app" 2>&1 | tail -1
+    [ "$known" = known ] && "$register" -f "$app"
   }
   sign 1
-  "$app/Contents/MacOS/Probe" ask & asked=$!
-  sleep 3; act Allow "Probe $kind"; wait $asked
-  sign 2; "$app/Contents/MacOS/Probe"
-done
+  go ask & asked=$!
+  sleep 5; shot "small-$kind"; act Allow "Probe $kind"; wait $asked
+  usernoted "$id" 30s
+  sign 2; echo "after an update:"; go
+  echo "asks again:"; go ask & asked=$!
+  sleep 5; act Allow "Probe $kind"; wait $asked
+}
+echo "=== small apps: is it the system's list of programs, and what may be after an update"
+small unknown not plain
+small opened opened plain
+small plain known plain
+small named known named
 kill $server
 exit 0

@@ -158,8 +158,9 @@ describe('the desktop window', () => {
     expect(sent).toHaveLength(1)
   })
 
-  it('moves the window from the title bar on the first move with the button held, not on a click', () => {
-    open('linux')
+  // On Linux the window takes the press itself, and has words of its own for what becomes of it.
+  it.each([['linux', 'wails:event:emit:forge:window:move'], ['windows', 'wails:drag'], ['darwin', 'wails:drag']])('moves the window from the title bar on the first move with the button held, not on a click: %s', (os, word) => {
+    open(os)
     sent = []
     mouse('mousedown', at('bar'))
     mouse('mouseup', at('bar'))
@@ -167,7 +168,7 @@ describe('the desktop window', () => {
     expect(sent).toEqual([])
     mouse('mousedown', at('bar'), { clientX: 300, clientY: 20 })
     mouse('mousemove', at('bar'), { clientX: 310, clientY: 22, buttons: 1 })
-    expect(sent).toEqual(['wails:drag'])
+    expect(sent).toEqual([word])
     // the click that ends the move is not a click on what is under it
     expect(mouse('click', at('bar')).defaultPrevented).toBe(true)
   })
@@ -187,7 +188,7 @@ describe('the desktop window', () => {
       mouse('mouseup', at(id))
       return sent
     }
-    expect(drag('scrim', 20)).toEqual(['wails:drag'])
+    expect(drag('scrim', 20)).toEqual(['wails:event:emit:forge:window:move'])
     expect(at('answer')).toHaveFocus()
     // Below the title bar, and on the question where it reaches over it.
     expect(drag('scrim', 300)).toEqual([])
@@ -217,27 +218,29 @@ describe('the desktop window', () => {
     expect(sent).toEqual([])
   })
 
-  it('resizes from its edges and corners on Linux and Windows', () => {
+  it.each([['windows', 'wails:resize:se-resize'], ['linux', 'wails:event:emit:forge:window:resize:se']])('resizes from its edges and corners: %s', (os, word) => {
     expect(edgeAt(600, 2, 1200, 800)).toBe('n')
     expect(edgeAt(1198, 400, 1200, 800)).toBe('e')
     expect(edgeAt(1199, 799, 1200, 800)).toBe('se')
     expect(edgeAt(10, 2, 1200, 800)).toBe('nw')
     expect(edgeAt(600, 400, 1200, 800)).toBeNull()
-    open('windows')
+    open(os)
     sent = []
     mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
     expect(document.documentElement.dataset.windowEdge).toBe('se')
     mouse('mousedown', at('main'), { clientX: 1199, clientY: 799 })
     mouse('mousemove', at('main'), { clientX: 1210, clientY: 810, buttons: 1 })
-    expect(sent).toEqual(['wails:resize:se-resize'])
+    expect(sent).toEqual([word])
   })
 
-  it('has no edges when maximised, nor on macOS', () => {
+  it('has no edges when maximised, nor where the desktop draws one beside the window, nor on macOS', () => {
     open('linux')
-    act(() => window.__forgeWindowState?.({ maximised: true, fullscreen: false }))
-    expect(desktop()?.maximised).toBe(true)
-    mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
-    expect(document.documentElement.dataset.windowEdge).toBeUndefined()
+    for (const state of [{ maximised: true }, { framed: true }]) {
+      act(() => window.__forgeWindowState?.(state))
+      expect(desktop()).toMatchObject(state)
+      mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
+      expect(document.documentElement.dataset.windowEdge).toBeUndefined()
+    }
     stop?.()
     open('darwin')
     mouse('mousemove', at('main'), { clientX: 1199, clientY: 799 })
