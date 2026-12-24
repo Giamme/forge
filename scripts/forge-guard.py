@@ -129,6 +129,10 @@ def session(argv: list[str], record: str | None = None, orphans_file: str | None
         # Already a group leader (job control on): pgid == pid already, which is all
         # the reaper needs.
         pass
+    # A job of a script may ignore Ctrl-C and Ctrl-\, and what it starts inherits that: the project's own tests of
+    # them would then fail in a run and nowhere else. No key of the terminal reaches this session anyway.
+    for name in ('SIGINT', 'SIGQUIT'):
+        signal.signal(getattr(signal, name), signal.SIG_DFL)
     try:
         os.execvp(argv[0], argv)
     except FileNotFoundError:

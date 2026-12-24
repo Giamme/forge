@@ -2497,7 +2497,7 @@ def main() -> None:
             # Who holds it, for the next command the lock refuses. exec keeps this pid.
             _write_atomic(plan, json.dumps(dict(pid=os.getpid(), command=command, at=time.time(),
                                                 id=forge_proc.process_identity(os.getpid()))) + '\n', HOLDER)
-            env = dict(os.environ, FORGE_PLAN_LOCK=plan)
+            env = dict(os.environ, FORGE_PLAN_LOCK=plan, FORGE_LOCK_FD=str(lock.fileno()))
             forge_proc.exec_or_exit(forge_proc.bash_cmd(script, command, plan, *args), env=env, inherit_fds=True)
         parser = argparse.ArgumentParser(prog='forge-schedule.py')
         parser.add_argument('script')
