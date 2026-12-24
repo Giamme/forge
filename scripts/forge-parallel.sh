@@ -1856,25 +1856,31 @@ populate_submodules() { # populate_submodules <repo> <wt> <tdir> <id>
 # Non-fatal by design. A setup step that fails leaves a worktree the dwarf can still
 # work in — it just has to install things itself, which is the status quo this exists
 # to improve on. Failing the task instead would turn a slow run into a dead one.
+#
+# One that never came to its end is another matter: the run was stopped meanwhile, or the
+# computer went off. <tdir>/setup.unfinished is there until it did, and a run that goes on
+# later sets the worktree up once more (ensure_worktree, and run for the integration one).
 run_worktree_setup() { # run_worktree_setup <plan> <repo> <wt> <tdir> <id>
-  local PLAN="$1" REPO="$2" wt="$3" tdir="$4" id="$5" cmd before_ignored=""
+  local PLAN="$1" REPO="$2" wt="$3" tdir="$4" id="$5" cmd before="$4/setup.before" rc=0
+  : > "$tdir/setup.unfinished"
   # Every worktree forge makes reaches here once, right after it exists, so the submodules'
   # files are in place before `.forge/setup` runs. The outcome lands in <tdir>/submodules.txt.
   populate_submodules "$REPO" "$wt" "$tdir" "$id"
   cmd="$(worktree_setup_command "$PLAN" "$REPO")"
-  [ -n "$cmd" ] || return 0
-  before_ignored="$(mktemp "${TMPDIR:-/tmp}/forge-setup-ignored.XXXXXX" 2>/dev/null || true)"
-  [ -z "$before_ignored" ] || forge_capture_ignored_before "$wt" "$before_ignored"
-  if (cd "$wt" && eval "$cmd") >"$tdir/setup.out" 2>&1; then
-    note "$id: worktree setup ok"
-    python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$tdir/setup.commit" 2>/dev/null || true
-  else
-    note "$id: worktree setup failed (continuing) — see $tdir/setup.out"
+  if [ -n "$cmd" ]; then
+    # The list of the first time counts: what a setup that was cut short made is the setup's too.
+    [ -e "$before" ] || forge_capture_ignored_before "$wt" "$before"
+    (cd "$wt" && eval "$cmd") >"$tdir/setup.out" 2>&1 || rc=$?
+    if [ "$rc" = 0 ]; then
+      note "$id: worktree setup ok"
+      python3 "$SKILL_DIR/scripts/forge-setup-stale.py" record-commit "$wt" --out "$tdir/setup.commit" 2>/dev/null || true
+    else
+      note "$id: worktree setup failed (continuing) — see $tdir/setup.out"
+    fi
+    case "$rc" in 129|130|137|143) return 0 ;; esac     # ended by a signal: it is not over
+    [ ! -e "$before" ] || forge_record_setup_generated "$wt" "$before"
   fi
-  if [ -n "$before_ignored" ]; then
-    forge_record_setup_generated "$wt" "$before_ignored"
-    rm -f "$before_ignored"
-  fi
+  rm -f "$before" "$tdir/setup.unfinished"
 }
 
 add_task_worktree() { # add_task_worktree <repo> <wt> <br> <base>: on <br> when it exists, else a new <br> at <base>
@@ -1887,7 +1893,11 @@ add_task_worktree() { # add_task_worktree <repo> <wt> <br> <base>: on <br> when 
 
 ensure_worktree() { # ensure_worktree <repo> <wt> <br> <base> <tdir> <plan> <id>
   local REPO="$1" wt="$2" br="$3" base="$4" tdir="$5" PLAN="$6" id="$7"
-  [ ! -e "$wt/.git" ] || return 0
+  if [ -e "$wt/.git" ] && ! forge_worktree_half "$REPO" "$wt"; then
+    [ ! -e "$tdir/setup.unfinished" ] || run_worktree_setup "$PLAN" "$REPO" "$wt" "$tdir" "$id"
+    return 0
+  fi
+  rm -f "$tdir/setup.before"; : > "$tdir/setup.unfinished"
   # A worktree directory deleted by hand leaves its registration behind, and that registration
   # blocks `worktree add` with "already exists": prune, then add again. Only after a failed add:
   # tasks start together, and a prune while another task's add is midway removes that task's
@@ -4125,16 +4135,17 @@ do_run() {
     # this run added. Plans created before this file existed fall back to a merge-base.
     git -C "$REPO" rev-parse "$int_start" > "$PLAN/integration.base"
   fi
-  if [ ! -d "$int_wt" ]; then
+  local int_dir="$PLAN/tasks/_integration"
+  if [ ! -d "$int_wt" ] || forge_worktree_half "$REPO" "$int_wt"; then
+    mkdir -p "$int_dir"; rm -f "$int_dir/setup.before"; : > "$int_dir/setup.unfinished"
     forge_worktree_add "$REPO" "$int_wt" "$int_br" >/dev/null 2>&1 \
       || die "could not create integration worktree" 3
     forge_worktree_event created "$PLAN" "$REPO" "$int_wt" "$int_br" integration
-    # The integration worktree is where a merged result gets validated, so it needs
-    # the same setup the task worktrees get. Without it, the one checkout holding
-    # every task's merged work is the one checkout that cannot build or test it.
-    mkdir -p "$PLAN/tasks/_integration"
-    run_worktree_setup "$PLAN" "$REPO" "$int_wt" "$PLAN/tasks/_integration" _integration
   fi
+  # The integration worktree is where a merged result gets validated, so it needs
+  # the same setup the task worktrees get. Without it, the one checkout holding
+  # every task's merged work is the one checkout that cannot build or test it.
+  [ ! -e "$int_dir/setup.unfinished" ] || run_worktree_setup "$PLAN" "$REPO" "$int_wt" "$int_dir" _integration
 
   if [ -s "$PLAN/accepted.integration" ] && [ "$(git -C "$int_wt" rev-parse HEAD)" != "$(cat "$PLAN/accepted.integration")" ]; then
     die "integration branch changed outside this run. To bring those commits into the run: forge-parallel.sh adopt $PLAN --head --reason \"...\"" 3

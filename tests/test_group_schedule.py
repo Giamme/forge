@@ -7,6 +7,7 @@ review names TASK_a first, so its calls are `a.qa.<n>`; a task outside the group
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import time
@@ -214,7 +215,7 @@ class ReviewTests(ScheduleCase):
 
 class ResumeTests(ScheduleCase):
     def start(self, p, *flags):
-        return subprocess.Popen(['bash', str(SCRIPTS / 'forge-parallel.sh'), 'run', str(p), *map(str, flags)],
+        return subprocess.Popen(['bash', str(SCRIPTS / 'forge-parallel.sh'), 'run', str(p), *map(str, flags)], start_new_session=True,
                                 cwd=self.repo, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
     def wait_for(self, what, limit=60):
@@ -278,6 +279,66 @@ class ResumeTests(ScheduleCase):
         self.assertFalse((p / 'groups' / 'g1' / 'merged').exists(), r.stdout)
         self.assertNotEqual(self.read(p, 'b', 'status'), 'MERGED')
         self.assertEqual([t for t in 'abc' if (p / 'tasks' / t / 'merged').exists()], [])
+
+    def half_made(self, wt, *add):
+        """What a `git worktree add` leaves that was killed in the middle of its checkout: files are missing, there is
+        no index yet, and the worktree is locked, so that `git worktree prune` keeps it."""
+        self.git('worktree', 'add', '-q', str(wt), *add)
+        admin = Path((wt / '.git').read_text().split('gitdir: ', 1)[1].strip())
+        (admin / 'index').rename(admin / 'index.lock')
+        (admin / 'locked').write_text('initializing\n')
+        for path in wt.iterdir():
+            if path.name != '.git':
+                path.unlink()
+
+    def test_a_worktree_that_git_never_finished_is_made_anew(self):
+        # The computer went off while a run made its worktrees. The next one took a half-made worktree for a whole one, and
+        # nothing it did there could be committed, or git had no room for another one in that place.
+        p = self.plan_of([A, B, C])
+        root = self.repo.parent / '.forge-worktrees' / 'plan'
+        self.git('branch', 'forge/plan-integration')
+        (p / 'integration.base').write_bytes(self.git('rev-parse', 'HEAD'))
+        self.half_made(root / '_integration', 'forge/plan-integration')
+        self.half_made(root / 'a', '-b', 'forge/plan/a')
+        self.half_made(root / 'b', '-b', 'forge/plan/b')
+        (root / 'b' / '.git').write_text('')                  # cut short even earlier
+        self.half_made(root / '_group-g1', '--detach')
+        shutil.rmtree(root / '_group-g1')                     # cleared away by hand: git still keeps the place
+        r = self.run_plan(p)
+        self.assertEqual(r.returncode, 0, self.told(p, r))
+        self.assertEqual(self.states(p), dict.fromkeys('abc', 'PASS'), r.stdout)
+        done = self.git('diff', '--name-status', (p / 'integration.base').read_text().strip(), 'forge/plan-integration')
+        self.assertEqual(done.decode().split(), ['A', 'a.txt', 'A', 'b.txt', 'A', 'c.txt'])
+
+    def test_a_setup_that_a_stop_cut_short_is_done_once_more_and_one_that_failed_is_not(self):
+        p = self.plan_of([E], groups=None)
+        log, now, exclude = self.root / 'setups', self.root / 'now', self.repo / '.git' / 'info' / 'exclude'
+        exclude.parent.mkdir(exist_ok=True)
+        exclude.write_text('made/\n')
+        (p / 'setup_cmd').write_text('name="$(basename "$PWD")"; echo "$name begins" >> "%s"; mkdir -p made; : > made/part; '
+                                     'case "$(cat "%s")" in "$name takes long") sleep 60 ;; "$name fails") exit 3 ;; esac; '
+                                     'echo "$name is set up" >> "%s"\n' % (log, now, log))
+        self.scenario({})
+        for name in ('_integration', 'e'):                    # stopped twice: before any task, and before the task's own work
+            now.write_text(name + ' takes long')
+            run = self.start(p)
+            try:
+                self.wait_for(lambda: log.exists() and log.read_text().endswith(name + ' begins\n'))
+            finally:
+                os.killpg(run.pid, signal.SIGTERM)
+                out = run.communicate(timeout=90)[0]
+            self.assertEqual(run.returncode, 130, out)
+            self.assertTrue((p / 'tasks' / name / 'setup.unfinished').exists())
+        now.write_text('e fails')                             # as before this ends in the task doing without it
+        r = self.run_script('forge-parallel.sh', 'retry', p, 'e')
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(log.read_text().splitlines(), ['_integration begins'] * 2 + ['_integration is set up'] + ['e begins'] * 2)
+        for name, left in (('_integration', ['setup.commit', 'setup.out']), ('e', ['setup.out'])):
+            self.assertEqual(sorted(f.name for f in (p / 'tasks' / name).glob('setup.*')), left)
+            # What the first try had made counts as made by the setup too: a reviewer gets it.
+            wt = self.repo.parent / '.forge-worktrees' / 'plan' / name
+            generated = Path((wt / '.git').read_text().split('gitdir: ', 1)[1].strip()) / 'forge-setup-generated'
+            self.assertEqual(generated.read_text(), 'made\n')
 
 
 class StuckTests(ScheduleCase):
