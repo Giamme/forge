@@ -134,7 +134,8 @@ else of its own:
 - It loads only a link of the shape `launcher.Link` makes: `http` on `127.0.0.1`, path `/`, a token.
   Anything else, from its standard input, is refused (`TestReadLinkRefusesAnyOtherAddress`).
 - The page reaches the window only through Wails' bridge: with Wails' own window messages (move,
-  resize), with bare events (`window/page.go`: minimise, maximise, close, "back to the app"), and with a few words that the window reads strictly (`hear` in `window/window.go`): the
+  resize), with bare events (`window/page.go`: minimise, maximise, close, the window's menu, "back to
+  the app"), and with a few words that the window reads strictly (`hear` in `window/window.go`): the
   colour of the page's ground, what the menu bar and the icon show of it, and what becomes of the
   program. The bridge is in the frame of an extension too. On macOS, where the system says who
   speaks, only the page is heard on the menu bar and on Quit; elsewhere the most that a frame can do

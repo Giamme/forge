@@ -263,6 +263,13 @@ describe('the desktop window', () => {
     expect(mouse('contextmenu', at('field')).defaultPrevented).toBe(false)
   })
 
+  it.each([['windows', ['wails:event:emit:forge:window:menu']], ['linux', ['wails:event:emit:forge:window:menu']], ['darwin', []]])('asks for the menu of the window with a right click on the title bar: %s', (os, asked) => {
+    open(os)
+    sent = []
+    for (const id of ['bar', 'tab', 'main']) mouse('contextmenu', at(id), { button: 2 })
+    expect(sent).toEqual(asked)
+  })
+
   it('sends its buttons to the window', () => {
     open('windows')
     sent = []
