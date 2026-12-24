@@ -141,6 +141,24 @@ describe('the pictures that a run changed', () => {
     changed.close()
     expect(changed.find('public/lamp.png')).toBeNull()
   })
+
+  it('are read no further, and leave nothing in the memory, once nobody looks at them', async () => {
+    const [lent, back] = [vi.spyOn(URL, 'createObjectURL'), vi.spyOn(URL, 'revokeObjectURL')]
+    const { bridge, read } = looked()
+    const changed = new Changed(bridge, { run: 'k1', task: 'odd' })
+    await changed.load()
+    const { list } = changed
+    const brings = vi.spyOn(changed, 'bring')
+    const all = changed.look(list)
+    changed.address(list[0], 'after')
+    changed.close()
+    await Promise.all([all, brings.mock.results[0].value])
+    expect([list.at(-1).path, read.includes('public/old.png')]).toEqual(['public/old.png', false])
+    expect(back.mock.calls.flat().toSorted()).toEqual(lent.mock.results.map(({ value }) => value).toSorted())
+    expect(lent).toHaveBeenCalled()
+    lent.mockRestore()
+    back.mockRestore()
+  })
 })
 
 describe('on the page', () => {

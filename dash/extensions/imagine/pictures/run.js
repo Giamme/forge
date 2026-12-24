@@ -104,7 +104,9 @@ export class Changed {
   async bring(name) {
     const { whole } = this
     try {
-      whole.set(name, URL.createObjectURL(await this.file(name)))
+      const file = await this.file(name)
+      if (!whole.has(name)) return // nobody looks at it any more
+      whole.set(name, URL.createObjectURL(file))
       for (const [old, address] of whole) {
         if (whole.size <= WHOLE) break
         whole.delete(old)
@@ -116,8 +118,9 @@ export class Changed {
     }
   }
 
-  // close gives back what the pictures take of the computer's memory.
+  // close gives back what the pictures take of the computer's memory, and has no more of them read.
   close() {
+    this.line = []
     this.list?.forEach(forget)
     for (const address of this.whole.values()) if (address) URL.revokeObjectURL(address)
     this.whole.clear()
