@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -56,6 +57,13 @@ func goOnAsNew(stateDir string, s starter, stderr io.Writer) {
 		err = goOn(run)
 	}
 	fmt.Fprintf(stderr, "forge-dash-window: the window stays as it was before the update: %v\n", err)
+}
+
+// starts says whether the system lets the window's program run: it is asked for its usage, which opens nothing.
+func starts(program string) bool {
+	var ended *exec.ExitError
+	err := exec.Command(program, "--help").Run()
+	return errors.As(err, &ended) && ended.ExitCode() == exitUsage
 }
 
 // ownBundle is the bundle that this program was started from.
