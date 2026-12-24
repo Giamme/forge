@@ -92,7 +92,7 @@ Shot 'menu' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
 Tell 'after Pin'
 [void][W]::SetCursorPos(400, 300); Start-Sleep 1
 Shot 'pinned-open' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
-Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar" -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
+Get-ChildItem "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | ForEach-Object {
   $l = (New-Object -ComObject WScript.Shell).CreateShortcut($_.FullName); "pin: $($_.Name) -> $($l.TargetPath) | $($l.Arguments) | icon $($l.IconLocation)" }
 (Windows).CloseMainWindow() | Out-Null; Start-Sleep 4
 "windows after closing: $((Windows | Measure-Object).Count)"
@@ -106,7 +106,7 @@ if ($b) {
   Tell 'with the window from the pin'
   [void][W]::SetCursorPos(400, 300); Start-Sleep 1
   Shot 'from-pin' ([Math]::Max(0, $m[0] - 260)) $foot 520 320
-  # A second press with Shift asks for another: the window that is there comes forward.
+  # What the pinned button runs, once more, while the window is there.
 }
 [W]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [W]::keybd_event(0x09, 0, 0, [UIntPtr]::Zero); [W]::keybd_event(0x09, 0, 2, [UIntPtr]::Zero); Start-Sleep 2
 Shot 'alttab' 88 200 860 320

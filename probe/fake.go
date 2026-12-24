@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -17,10 +18,11 @@ func main() {
 	link := "http://127.0.0.1:8799/?token=probe"
 	fmt.Println("forge dash: " + link)
 	self, _ := os.Executable()
-	cmd := exec.Command(os.Getenv("PROBE_WINDOW"), "--state", os.Getenv("PROBE_STATE"))
+	state := filepath.Join(filepath.Dir(self), "out", "state")
+	cmd := exec.Command(filepath.Join(filepath.Dir(self), "forge-dash-window.exe"), "--state", state)
 	cmd.Env = append(os.Environ(), "FORGE_DASH_PROGRAM="+self, "FORGE_DASH_VERSION=0.25")
 	in, _ := cmd.StdinPipe()
-	log, _ := os.OpenFile(os.Getenv("PROBE_STATE")+"/window.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	log, _ := os.OpenFile(filepath.Join(state, "window.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
