@@ -961,6 +961,23 @@ describe('the keyboard in a page', () => {
     expect(await tab('first', true, 'Unidentified')).toBe('the app ["ui.key",true]')
   })
 
+  it('is the field’s alone while a word is composed: the Enter that takes it sends nothing', () => {
+    page('<input id="own">')
+    const heard = vi.fn()
+    window.addEventListener('keydown', heard, true)
+    box.addEventListener('keydown', heard)
+    onTestFinished(() => window.removeEventListener('keydown', heard, true))
+    const press = (key: string, more: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...more })
+      el('own').dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect([press('Enter', { isComposing: true }), press('Escape', { isComposing: true }), press('Enter', { keyCode: 229 })]).toEqual([false, false, false])
+    expect(heard).not.toHaveBeenCalled()
+    press('Enter', { keyCode: 13 })
+    expect(heard).toHaveBeenCalledTimes(2)
+  })
+
   it('stops where one writes too, though its tabIndex does not say so', async () => {
     page('<button id="first"></button><div id="script" contenteditable="plaintext-only"></div>')
     Object.defineProperty(el('script'), 'isContentEditable', { value: true }) // jsdom does not know it

@@ -774,6 +774,11 @@ forge.models.device = async () => {
 
 // ---- keys
 
+// A key that somebody composes a word with (Japanese, Chinese, Korean, an accent) is the word's: the Enter that takes it,
+// the Escape that gives it up. The field has it, and nothing of the page hears of it, or it would send or close. Safari
+// says that the word is done before it tells of its key, which has the old number then (webkit.org/b/165004).
+window.addEventListener('keydown', (event) => (event.isComposing || event.keyCode === 229) && event.stopImmediatePropagation(), { capture: true })
+
 // WebKit on Linux, which draws the app's own window there, does not know the name of Tab when Shift is held with it. It
 // has it before anything hears of the key.
 window.addEventListener(
