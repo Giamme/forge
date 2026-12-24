@@ -1036,21 +1036,44 @@ func (m *Manager) watch(e Extension, c Call) (any, *CallError) {
 // look reads what the watched folder holds now, and answers the paths that came, changed or went since the last
 // look. Only one goroutine at a time looks. Once ctx is done it tells nothing.
 func (w *folderWatch) look(ctx context.Context) []string {
-	var now map[string]string
 	if w.kinds != nil {
-		began := time.Now()
-		found := listKinds(ctx, w.root, "", "", w.kinds)
-		if ctx.Err() != nil {
-			return nil
-		}
-		w.next = time.Now().Add(w.rest(time.Since(began)))
-		now = found.states(w.root, w.seen)
-	} else {
-		if w.root == "" {
-			w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
-		}
-		now = snapshot(w.root)
+		return lookTogether(ctx, []*folderWatch{w})[0]
 	}
+	if w.root == "" {
+		w.root, _ = shown(w.change.Project, filepath.FromSlash(w.change.Folder))
+	}
+	return w.saw(snapshot(w.root))
+}
+
+// lookTogether is one look at a project for all of these, which watch it: git is asked once for the kinds of all. It
+// answers for each what look does.
+func lookTogether(ctx context.Context, watches []*folderWatch) [][]string {
+	began, root := time.Now(), watches[0].root
+	var kinds []string
+	for _, w := range watches {
+		kinds = append(kinds, w.kinds...)
+	}
+	slices.Sort(kinds)
+	names, late := kindNames(ctx, root, slices.Compact(kinds))
+	found := make([]kindFound, len(watches))
+	for i, w := range watches {
+		found[i] = entriesOf(root, names, func(name string) bool { return slices.Contains(w.kinds, fileKind(name)) })
+		found[i].late = late
+	}
+	told := make([][]string, len(watches))
+	if ctx.Err() != nil {
+		return told
+	}
+	took := time.Since(began)
+	for i, w := range watches {
+		w.next = time.Now().Add(w.rest(took))
+		told[i] = w.saw(found[i].states(root, w.seen))
+	}
+	return told
+}
+
+// saw keeps what the watched folder holds now, and answers the paths that came, changed or went, 200 at most.
+func (w *folderWatch) saw(now map[string]string) []string {
 	var paths []string
 	for p, v := range now {
 		if w.seen[p] != v {
@@ -1145,8 +1168,8 @@ func snapshot(root string) map[string]string {
 
 // lookAtFolders looks at the watched folders every WatchEvery, while any is watched and its extension
 // is on, until the app stops. A whole project is looked at less often, beside the others, and soon where something is
-// likely to have changed (lookSoon). One that no page listens to rests: what changes there meanwhile is told with the
-// first look after a page listens again.
+// likely to have changed (lookSoon); where several extensions watch it, once for all of them. One that no page listens
+// to rests: what changes there meanwhile is told with the first look after a page listens again.
 func (m *Manager) lookAtFolders() {
 	ticker := time.NewTicker(WatchEvery)
 	defer ticker.Stop()
@@ -1164,20 +1187,31 @@ func (m *Manager) lookAtFolders() {
 		hidden := m.opts.Hidden != nil && m.opts.Hidden()
 		now := time.Now()
 		m.mu.Lock()
-		watches := make([]*folderWatch, 0, len(m.watches))
+		var folders []*folderWatch
+		projects := map[string][]*folderWatch{} // by their root
 		for k, w := range m.watches {
 			if _, on := m.liveLocked(w.change.Key); !on {
 				delete(m.watches, k)
 				continue
 			}
-			if w.looking || now.Before(w.next) || !heard(w.topic) {
+			if w.looking || !heard(w.topic) || hidden && now.Sub(w.last) < WatchHidden {
 				continue
 			}
-			if hidden && now.Sub(w.last) < WatchHidden {
+			if w.kinds != nil {
+				projects[w.root] = append(projects[w.root], w)
+			} else {
+				w.looking = true
+				folders = append(folders, w)
+			}
+		}
+		for root, watches := range projects {
+			if !slices.ContainsFunc(watches, func(w *folderWatch) bool { return !now.Before(w.next) }) {
+				delete(projects, root)
 				continue
 			}
-			w.looking = true
-			watches = append(watches, w)
+			for _, w := range watches {
+				w.looking = true
+			}
 		}
 		if len(m.watches) == 0 {
 			m.watching = false
@@ -1185,26 +1219,30 @@ func (m *Manager) lookAtFolders() {
 			return
 		}
 		m.mu.Unlock()
-		for _, w := range watches {
-			tell := func() {
-				paths := w.look(m.ended)
-				m.mu.Lock()
-				if w.again {
-					w.next = w.last.Add(projectEvery)
-				}
-				w.looking, w.again = false, false
-				m.mu.Unlock()
-				if len(paths) > 0 {
-					change := w.change
-					change.Paths = paths
-					m.opts.FilesChanged(change)
-				}
-			}
-			if w.kinds != nil {
-				m.looks.Go(tell)
-			} else {
-				tell()
-			}
+		for _, watches := range projects {
+			m.looks.Go(func() { m.lookedAt(watches, lookTogether(m.ended, watches)) })
+		}
+		for _, w := range folders {
+			m.lookedAt([]*folderWatch{w}, [][]string{w.look(m.ended)})
+		}
+	}
+}
+
+// lookedAt ends the look at some folders, and tells of each what changed there.
+func (m *Manager) lookedAt(watches []*folderWatch, told [][]string) {
+	m.mu.Lock()
+	for _, w := range watches {
+		if w.again && w.kinds != nil {
+			w.next = w.last.Add(projectEvery)
+		}
+		w.looking, w.again = false, false
+	}
+	m.mu.Unlock()
+	for i, w := range watches {
+		if len(told[i]) > 0 {
+			change := w.change
+			change.Paths = told[i]
+			m.opts.FilesChanged(change)
 		}
 	}
 }
