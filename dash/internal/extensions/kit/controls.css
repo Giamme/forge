@@ -1067,6 +1067,7 @@ fd-tree:focus-visible:has(.fd-row[aria-selected="true"]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  unicode-bidi: plaintext;
 }
 .fd-row > .fd-note {
   flex: 0 1 auto;

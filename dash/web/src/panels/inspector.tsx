@@ -502,7 +502,7 @@ function RunTab({ run, onOpenTask }: { run: RunDetail; onOpenTask: (task: string
   return (
     <div data-slot="inspector-run">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2.5">
-        <h2 className="m-0 text-panel text-ink-strong">{runTitle(run)}</h2>
+        <h2 className="m-0 own-way text-panel text-ink-strong">{runTitle(run)}</h2>
         {more && <p className="m-0 text-body as-written text-ink-2">{more}</p>}
         <RunStats totals={totals} />
         <div>

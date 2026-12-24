@@ -35,7 +35,7 @@ export function RunPeek({ run }: { run: string | null }) {
         <div className="flex flex-col gap-1.5 p-3">
           <div className="flex gap-2">
             <Lamp state={state.lamp} label={state.word} className="mt-[5px]" />
-            <h2 className="m-0 min-w-0 flex-1 text-[15px] leading-5 font-semibold text-balance text-ink-strong">{runTitle(detail)}</h2>
+            <h2 className="m-0 min-w-0 flex-1 own-way text-[15px] leading-5 font-semibold text-balance text-ink-strong">{runTitle(detail)}</h2>
           </div>
           <Strip tasks={stripOf(detail)} room={180} className="pl-[17px]" />
           <div className="pl-[17px] mono-meta text-muted-foreground">

@@ -99,7 +99,7 @@ function Head({ plan, run }: { plan: Plan; run?: RunDetail }) {
     <div className="flex flex-col gap-2.5 border-b border-rule px-3.5 py-3">
       <div className="flex flex-wrap items-start gap-x-5 gap-y-2">
         <div className="flex min-w-0 flex-[1_1_300px] flex-col gap-1">
-          <h2 className="m-0 line-clamp-2 text-[18px] leading-6 font-semibold text-ink-strong">{planTitle(plan)}</h2>
+          <h2 className="m-0 line-clamp-2 own-way text-[18px] leading-6 font-semibold text-ink-strong">{planTitle(plan)}</h2>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mono-meta text-muted-foreground">
             <span className="inline-flex items-center gap-1.5 font-sans text-[12px] text-ink-2">
               <Lamp state={head.lamp} decorative />

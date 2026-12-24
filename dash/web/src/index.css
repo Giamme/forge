@@ -676,11 +676,18 @@ p[aria-busy='true']::before {
   }
 }
 
-/* What a person or a model wrote, with the lines it has. Each of them runs the way its own letters do. */
+/* What a person or a model wrote runs the way its own letters do, and so does a name that is cut where its line ends
+   (`truncate`, beside what Tailwind says of it). as-written keeps the lines it has, each by itself. */
+@utility own-way {
+  unicode-bidi: plaintext;
+}
+@utility truncate {
+  @apply own-way;
+}
 @utility as-written {
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  unicode-bidi: plaintext;
+  @apply own-way;
 }
 
 /* A row of a list whose bullet or number stays as it is when its words are marked, which are in a part of their own.
