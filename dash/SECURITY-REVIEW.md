@@ -137,7 +137,8 @@ else of its own:
   resize), with bare events (`window/page.go`: minimise, maximise, close, the window's menu, a drag
   and a pull at an edge on Linux, "back to the app"), and with a few words that the window reads
   strictly (`hear` in `window/window.go`): the colour of the page's ground, what the menu bar and
-  the icon show of it, what the system is to notify, and what becomes of the program. The bridge is
+  the icon show of it, what the system is to notify, where the files are that were dropped on it,
+  and what becomes of the program. The bridge is
   in the frame of an extension too. On macOS, where the system says who speaks, only the page is
   heard on the menu bar and on Quit; elsewhere the most that a frame can do is close the window,
   which leaves the app and its runs as they are, or put a wrong number on its button in the
@@ -155,6 +156,15 @@ else of its own:
   alone, and no frame in it (`window/notes.go`, `TestOnlyWhoHasTheKeyNotifies`). They are off until
   the person turns them on, carry the titles that the bell has, and stay on this computer. Where a
   Linux desktop reads them as markup, their words are escaped (`TestTheWordsOfANoteAreNoMarkup`).
+- A page hears no more of a dropped file than its name and what is in it, an extension's page too. The
+  app's own page may ask the window where the files of the last drag are, for a terminal they were
+  dropped on, and says the same key as for a notification (`window/files.go`,
+  `TestThePageHearsWhereDroppedFilesAre`). On Windows the page hands the window the files themselves,
+  and the answer goes to the app's page, which takes it only for a question of its own. The terminal
+  writes the paths quoted for its shell, without a line break in them or after them, so that nothing
+  in a file's name runs by itself (`terminal-parts.test.ts`). A file or a link that nothing takes opens
+  nowhere: each page refuses it (`dropped-files.test.tsx`, `kit.test.ts`), and on Linux, where WebKit
+  can miss that, the window opens no file in the app's place.
 - On macOS the program in `Forge.app` has a signature that the window writes (`window/sign.go`), as the
   system notifies in the name of no other. It is ad hoc, like the one that Go's linker writes: it says
   that the program is as it was written, not who wrote it, and gives it no entitlement. The program

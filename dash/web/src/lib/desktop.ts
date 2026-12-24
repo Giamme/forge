@@ -8,9 +8,10 @@
 // with the event wails:runtime-config-ready. The page sends it Wails' own messages (wails:drag,
 // wails:resize:<edge>, wails:drag:doubleclick), the window's events, bare names (forge:window:...), and
 // words: the colour under everything (forge:ground:#rrggbb), what the menu bar of a Mac shows
-// (forge:menu:{...}), what becomes of the program (forge:quit...) and what the system is to notify
-// (forge:notes:<key>:{...}). The window tells the page its state through window.__forgeWindowState, and asks something of
-// it through window.__forgeCommand. The window's side is dash/window/page.go.
+// (forge:menu:{...}), what becomes of the program (forge:quit...), what the system is to notify (forge:notes:<key>:{...})
+// and which files were dropped (forge:files:<key>:...). The window tells the page its state through
+// window.__forgeWindowState, and asks something of it, or answers it, through window.__forgeCommand. The window's side is
+// dash/window/page.go.
 import { useSyncExternalStore } from 'react'
 import { watchTheme } from './bridge-theme'
 import { returnFocus } from './frame-focus'
@@ -29,10 +30,12 @@ export interface WindowState {
 }
 
 // What the window asks of the page: an item of the menu bar, in the words of the page's keys (workbench/window-menu.ts),
-// Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id.
+// Quit (workbench/Quit.tsx), or a notification of the system's that the person pressed (system-notes.ts), by its id. With the
+// kind files it answers the page (droppedPaths).
 export interface WindowAsk {
   kind: string
   id?: string
+  paths?: string[]
 }
 
 // What the page says of the system's notifications: ask the person whether Forge may, show one, take some back, open the
@@ -60,9 +63,9 @@ type Invoke = (message: string) => void
 
 declare global {
   interface Window {
-    _wails?: { invoke?: Invoke; environment?: { OS?: string } }
+    _wails?: { invoke?: Invoke; environment?: { OS?: string }; handlePlatformFileDrop?: (paths: string[], number: number) => void }
     webkit?: { messageHandlers?: { external?: unknown } }
-    chrome?: { webview?: unknown }
+    chrome?: { webview?: { postMessageWithAdditionalObjects?: (message: string, files: File[]) => void } }
     __forgeWindowState?: (state: Partial<WindowState> & { key?: string }) => void
     __forgeCommand?: (ask: WindowAsk) => void
   }
@@ -114,11 +117,38 @@ export function tellWindow(word: WindowWord) {
   invoke?.(`forge:${word}`)
 }
 
-// tellNotes says something of the system's notifications. The window gives the page a key for it, which it gives to no
-// extension: what stands under Forge's name comes from Forge.
-let notesKey = ''
+// pageKey goes with what only the page may say. The window gives it to no extension, whose frame has the bridge too.
+let pageKey = ''
+
+// tellNotes says something of the system's notifications: what stands under Forge's name comes from Forge.
 export function tellNotes(word: NotesWord) {
-  if (notesKey) invoke?.(`forge:notes:${notesKey}:${JSON.stringify(word)}`)
+  if (pageKey) invoke?.(`forge:notes:${pageKey}:${JSON.stringify(word)}`)
+}
+
+// saysPaths says whether anybody here knows where a file is that a person drops on the page. A browser does not tell.
+export function saysPaths(): boolean {
+  return current?.os === 'windows' ? !!window.chrome?.webview?.postMessageWithAdditionalObjects : !!current && pageKey !== ''
+}
+
+// droppedPaths are the places of the files that were just dropped: the page itself hears no more of them than their names. On
+// Windows they go to the window with the question, in words of Wails, which takes one number along and brings it back.
+const ANSWERS = 3000 // ms
+const questions = new Map<number, (paths: string[]) => void>()
+export function droppedPaths(files: File[]): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    const number = crypto.getRandomValues(new Uint32Array(1))[0]! >>> 1
+    const late = window.setTimeout(() => {
+      questions.delete(number)
+      reject(new Error('the window did not answer'))
+    }, ANSWERS)
+    questions.set(number, (paths) => {
+      window.clearTimeout(late)
+      questions.delete(number)
+      resolve(paths)
+    })
+    if (current?.os === 'windows') window.chrome?.webview?.postMessageWithAdditionalObjects?.(`file:drop:${number}:0`, files)
+    else invoke?.(`forge:files:${pageKey}:${number}`)
+  })
 }
 
 const hearers = new Set<(ask: WindowAsk) => void>()
@@ -219,7 +249,7 @@ function attach(os: DesktopOS): () => void {
       notStarted: state.notStarted,
       notes: state.notes,
     }
-    notesKey = state.key ?? ''
+    pageKey = state.key ?? ''
     if (current.fullscreen) root.dataset.windowFullscreen = ''
     else delete root.dataset.windowFullscreen
     if (state.behind) root.dataset.windowBehind = ''
@@ -228,8 +258,11 @@ function attach(os: DesktopOS): () => void {
     notify()
   }
   window.__forgeCommand = (ask) => {
-    for (const hear of [...hearers]) hear(ask)
+    if (ask.kind === 'files') questions.get(Number(ask.id))?.(ask.paths ?? [])
+    else for (const hear of [...hearers]) hear(ask)
   }
+  const bridge = window._wails
+  if (os === 'windows' && bridge) bridge.handlePlatformFileDrop = (paths, number) => questions.get(number)?.(paths)
   menu = ''
   const options = { capture: true }
   window.addEventListener('mousedown', onMouseDown, options)
@@ -252,12 +285,13 @@ function attach(os: DesktopOS): () => void {
     window.clearTimeout(menuSoon)
     delete window.__forgeWindowState
     delete window.__forgeCommand
+    if (bridge) delete bridge.handlePlatformFileDrop
     delete root.dataset.desktop
     delete root.dataset.windowFullscreen
     delete root.dataset.windowBehind
     setEdge(null)
     current = null
-    notesKey = ''
+    pageKey = ''
     notify()
   }
 }

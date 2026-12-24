@@ -28,6 +28,7 @@ export function SearchField({ label, value, onValue, placeholder = 'Filter', sho
         ref={ref}
         size="sm"
         type="search"
+        spellCheck={false}
         aria-label={label}
         aria-keyshortcuts={shortcut}
         placeholder={placeholder}

@@ -23,12 +23,23 @@ func goString(text objc.ID) string {
 	return objc.Send[string](text, objc.RegisterName("UTF8String"))
 }
 
-// plainMenus keeps macOS 26 from drawing a small picture beside the items of a menu that it knows: Close Window has one then and
-// Close, right above it, has none. It holds where the person has said nothing: who set it for the whole Mac has what they set.
-func plainMenus() {
-	no := send(class("NSNumber"), "numberWithBool:", false)
-	send(send(class("NSUserDefaults"), "standardUserDefaults"), "registerDefaults:",
-		send(class("NSDictionary"), "dictionaryWithObject:forKey:", no, nsString("NSMenuEnableActionImages")))
+// unasked are what macOS does to the menus and the fields of every program, and what does no good here.
+var unasked = []string{
+	// macOS 26 draws a small picture beside the items of a menu that it knows: Close Window has one then and Close, right above
+	// it, has none.
+	"NSMenuEnableActionImages",
+	// It makes one long dash of two and curly quotes of straight ones as a person types, which no command takes.
+	"WebAutomaticDashSubstitutionEnabled",
+	"WebAutomaticQuoteSubstitutionEnabled",
+}
+
+// keepPlain has macOS leave that. It holds where the person has said nothing: who set it for the whole Mac, or by the menu of a
+// field, has what they set. WebKit reads it once, as it makes the first page.
+func keepPlain() {
+	no, defaults := send(class("NSNumber"), "numberWithBool:", false), send(class("NSUserDefaults"), "standardUserDefaults")
+	for _, name := range unasked {
+		send(defaults, "registerDefaults:", send(class("NSDictionary"), "dictionaryWithObject:forKey:", no, nsString(name)))
+	}
 }
 
 func nsApp() objc.ID { return send(class("NSApplication"), "sharedApplication") }

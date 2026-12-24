@@ -703,13 +703,12 @@ function Skills({ controls, run, task, at, change }: PartProps) {
           <Labelled label="Skill" htmlFor={field}>
             <Input
               id={field}
+              code
               size="sm"
-              className="w-40 font-mono"
+              className="w-40"
               placeholder="e.g. pdf"
               list={`${field}-names`}
               value={name}
-              autoComplete="off"
-              spellCheck={false}
               aria-invalid={error ? true : undefined}
               onChange={(event) => {
                 setName(event.target.value)

@@ -180,7 +180,7 @@ export function NewExtension({ readOnly, onClose, onStarted }: { readOnly: boole
         {prompt && (
           <Field>
             <FieldLabel htmlFor={`${id}-prompt`}>{form.copied ? 'Copied. The prompt:' : 'This window could not reach the clipboard. Select the prompt and copy it:'}</FieldLabel>
-            <Textarea id={`${id}-prompt`} readOnly value={prompt} rows={6} onFocus={(event) => event.currentTarget.select()} className="font-mono text-[12px]" />
+            <Textarea id={`${id}-prompt`} code readOnly value={prompt} rows={6} onFocus={(event) => event.currentTarget.select()} />
           </Field>
         )}
         <div className="flex items-center gap-2">
