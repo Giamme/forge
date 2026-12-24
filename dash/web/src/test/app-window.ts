@@ -6,7 +6,7 @@ import { watchDesktop, type WindowAsk, type WindowState } from '@/lib/desktop'
 export interface AppWindow {
   // said is what the page said that begins with start, since the last look.
   said(start?: string): string[]
-  // tells the page how the window is. One that shows notifications of the system gives it the key for them, KEY7.
+  // tells the page how the window is, and gives it the key for what no extension may say, KEY7.
   tells(state: Partial<WindowState>): void
   asks(ask: WindowAsk): void
 }
@@ -30,7 +30,7 @@ export function appWindow(os: 'darwin' | 'linux' | 'windows', state: Partial<Win
       return words
     },
     tells(now) {
-      act(() => window.__forgeWindowState?.({ ...now, key: now.notes && 'KEY7' }))
+      act(() => window.__forgeWindowState?.({ ...now, key: 'KEY7' }))
     },
     asks(ask) {
       act(() => window.__forgeCommand?.(ask))

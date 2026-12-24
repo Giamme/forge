@@ -16,14 +16,15 @@ const (
 	maxSide       = 16384
 )
 
-// sizeFile is where the window keeps its size, and the page's ground, in the app's state folder.
+// sizeFile is where the window keeps its size and its place, and the page's ground, in the app's state folder.
 const sizeFile = "window-size.json"
 
-// windowSize is the window's size when it last closed: the size it had before it was maximised, and
+// windowSize is the window's size when it last closed, and where it stood: those it had before it was maximised, and
 // whether it was.
 type windowSize struct {
 	Width     int    `json:"width"`
 	Height    int    `json:"height"`
+	Place     place  `json:"place,omitzero"`
 	Maximised bool   `json:"maximised,omitempty"`
 	Ground    ground `json:"ground,omitzero"` // the page's colour under everything, when it last closed
 }

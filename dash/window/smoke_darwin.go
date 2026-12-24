@@ -68,9 +68,6 @@ func systemKnows() bool {
 	return err == nil && os.SameFile(here, there)
 }
 
-// rect is AppKit's NSRect: a place counted from the bottom left.
-type rect struct{ X, Y, Width, Height float64 }
-
 // systemCorner asks the window for the place of its three buttons.
 func systemCorner(win *application.WebviewWindow) *corner {
 	var c corner
