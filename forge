@@ -60,7 +60,7 @@ usage() {
 # spelling), read from usage so the two never drift apart; prints nothing when none is close
 # or python3 is missing. -I keeps a stray module in the current directory out of it.
 suggest() {
-  usage | python3 -I -c 'import difflib, re, sys
+  usage | python3 -X utf8 -I -c 'import difflib, re, sys
 word = sys.argv[1].lower()
 names = re.findall(r"^  ([a-z]+) ", sys.stdin.read(), re.M)
 prefixed = [name for name in names if len(word) >= 2 and name.startswith(word)]
