@@ -166,6 +166,29 @@ func TestFindPythonFindsAUsableOne(t *testing.T) {
 	}
 }
 
+// On Windows a Python up to 3.14 writes in the system's old alphabet unless it is told otherwise, and the path of one that a
+// person called José installed for themselves came back broken: the app then had no data server.
+func TestFindPythonReadsAnyLetterOfItsPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for Python is a shell script")
+	}
+	stand := filepath.Join(t.TempDir(), "José 日本", "python3")
+	if err := os.MkdirAll(filepath.Dir(stand), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncase \"$*\" in \"-X utf8 \"*) printf '3.12.1\\n%s\\n' \"$0\" ;; *) printf '3.12.1\\nJos\\351' ;; esac\n"
+	if err := os.WriteFile(stand, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saved := LookPath
+	defer func() { LookPath = saved }()
+	LookPath = func(string) (string, error) { return stand, nil }
+	python, err := FindPython("linux")
+	if err != nil || len(python.Command) != 1 || python.Command[0] != stand {
+		t.Fatalf("%q, %v", python.Command, err)
+	}
+}
+
 func TestFindPythonWithoutPython(t *testing.T) {
 	saved := LookPath
 	defer func() { LookPath = saved }()

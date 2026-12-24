@@ -58,6 +58,7 @@ import time
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 import forge_flock  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 HOOK = Path('.forge') / 'screenshots'
@@ -232,7 +233,7 @@ def collect(out: Path, dest: Path, commit: str) -> list:
 def write_index(dest: Path, data: dict) -> None:
     tmp = dest / '.index.json.tmp'
     tmp.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
-    os.replace(tmp, dest / 'index.json')
+    forge_posix.replace(tmp, dest / 'index.json')
 
 
 def clear(dest: Path) -> None:
@@ -313,7 +314,7 @@ def run_hook(plan, repo, hook, task, commit, files, screens, dest, log, phase, e
                    FORGE_SCREENSHOTS_RUN_DIR=str(plan), FORGE_SCREENSHOTS_PHASE=phase, **(extra_env or {}))
         argv = [str(hook), task, str(checkout), str(out), *files]
         if forge_proc.IS_WINDOWS:
-            argv = forge_proc.bash_cmd(*argv)
+            argv = forge_proc.held(forge_proc.bash_cmd(*argv))
         limit = timeout_s()
         with open(log, 'wb') as sink:
             proc = subprocess.Popen(argv, cwd=str(checkout), env=env, stdin=subprocess.DEVNULL, stdout=sink,

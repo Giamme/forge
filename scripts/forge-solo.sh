@@ -187,6 +187,7 @@ pf_args=()
 PF_LINE=""
 pf_out="$(forge_profile_py solo "$RUN" --repo "$REPO" ${pf_args[@]+"${pf_args[@]}"})" || exit $?
 while IFS="$(printf '\t')" read -r pf_key pf_val; do
+  pf_val="${pf_val%$'\r'}"   # Python on Windows ends each line but the last with \r\n
   case "$pf_key" in
     dwarf) DWARF="$pf_val" ;;
     qa) QA="$pf_val" ;;
@@ -247,7 +248,7 @@ ft_dwarf="$(forge_fast_tier "$RUN" dwarf)"
 ft_qa="$(forge_fast_tier "$RUN" qa)"
 
 # The dispatches see a review snapshot, not the repo, so the run dir names it for the dataset.
-[ "$DRY" = 1 ] || printf '%s\n' "$REPO" > "$RUN/repo"
+[ "$DRY" = 1 ] || forge_host_path "$REPO" > "$RUN/repo"
 [ "$DRY" = 1 ] || forge_repo_identity "$REPO" "$RUN"
 # Every real run, --ui or not: forge-ui's view of this repo's runs reads the registry.
 [ "$DRY" = 1 ] || forge_ui_register "$RUN"

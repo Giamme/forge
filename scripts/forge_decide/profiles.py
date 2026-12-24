@@ -38,6 +38,7 @@ import unicodedata
 
 from . import GATES, MODES, load_repo, load_user
 import forge_legacy  # noqa: E402  (scripts/ is on sys.path: this package is imported from it)
+import forge_proc  # noqa: E402
 
 LEVELS = ('user', 'repo', 'builtin')
 TIERS = ('any', 'low', 'medium', 'high')
@@ -180,7 +181,7 @@ def check_spec(spec) -> str | None:
 
 def _check_pairing(spec: str, parts: list) -> str | None:
     try:
-        done = subprocess.run(['bash', str(DISPATCH), 'efforts', '--spec', spec],
+        done = subprocess.run(forge_proc.bash_cmd(DISPATCH, 'efforts', '--spec', spec),
                               capture_output=True, text=True, timeout=60)
     except (OSError, subprocess.SubprocessError) as exc:
         return f'{spec!r} could not be checked: {exc}'
