@@ -1,6 +1,7 @@
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react'
+import type { DragEvent } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { guardDroppedFiles } from './dropped-files'
+import { guardDroppedFiles, takeFiles } from './dropped-files'
 
 beforeAll(() => {
   guardDroppedFiles()
@@ -43,21 +44,26 @@ describe('a file or a link let go of beside what takes it', () => {
     expect(carries('drop', screen.getByText('Runs'), ['text/plain'])).toEqual({ kept: false, effect: 'copy' })
   })
 
-  it('goes to what takes it', () => {
+  // As dockview does for every drag over a panel.
+  const answered = (event: DragEvent) => event.preventDefault()
+
+  it('goes to what takes it, and nowhere else in the same panel', () => {
     const took = vi.fn()
     render(
-      <>
+      <section onDragOverCapture={answered}>
+        <p>Runs</p>
         <div
           data-testid="box"
-          onDragOver={(event) => event.preventDefault()}
+          onDragOver={takeFiles}
           onDrop={(event) => {
-            event.preventDefault()
+            takeFiles(event)
             took()
           }}
         />
         <input type="file" aria-label="Pictures" />
-      </>,
+      </section>,
     )
+    expect(carries('dragOver', screen.getByText('Runs'), ['Files'])).toEqual({ kept: true, effect: 'none' })
     expect(carries('dragOver', screen.getByTestId('box'), ['Files'])).toEqual({ kept: true, effect: 'copy' })
     carries('drop', screen.getByTestId('box'), ['Files'])
     expect(took).toHaveBeenCalledOnce()

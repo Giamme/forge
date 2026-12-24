@@ -2,7 +2,7 @@
 // say (droppedPaths): in a browser nothing is taken, and the pointer shows it.
 import { useRef, useState, type DragEvent } from 'react'
 import { droppedPaths, saysPaths } from './desktop'
-import { bringsFiles } from './dropped-files'
+import { bringsFiles, takeFiles } from './dropped-files'
 
 export interface DroppedPaths {
   over: boolean // files are held over the place now
@@ -24,9 +24,7 @@ export function useDroppedPaths(take: (paths: string[]) => void, failed: () => v
         setOver(true)
       },
       onDragOver(event) {
-        if (!takes(event)) return
-        event.preventDefault()
-        event.dataTransfer.dropEffect = 'copy'
+        if (takes(event)) takeFiles(event)
       },
       onDragLeave(event) {
         if (event.target === entered.current) setOver(false)
@@ -34,7 +32,7 @@ export function useDroppedPaths(take: (paths: string[]) => void, failed: () => v
       onDrop(event) {
         setOver(false)
         if (!takes(event)) return
-        event.preventDefault()
+        takeFiles(event)
         droppedPaths([...event.dataTransfer.files]).then(take, failed)
       },
     },
