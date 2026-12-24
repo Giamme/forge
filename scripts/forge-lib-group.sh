@@ -26,7 +26,8 @@
 #   attribution.json the findings attributed to members, with the round   members.paths  task<TAB>path
 #   qa.round-<n>.last the reply of round n, which the next round's prompt quotes from
 #   rounds.tsv       round, epoch, status, implicated (comma list or -), qa spec
-# The candidate worktree is <wt_root>/_group-<gid>; it stays (a later merge uses candidate.commit).
+# The candidate worktree is <wt_root>/_group-<gid>; it stays until the group has merged (the merge uses
+# candidate.commit), and `run` clears it at its end, with the worktrees of the merged tasks.
 # Written by _group_settle: settled.round (the round it settled), settle.tasks (round<TAB>ids a person named,
 # kept until the round is settled), decision.<round>.md (decision.md once a person answered).
 # Written by _merge_group: merged (the group's), invalidated.reason (integration-moved, integration-dirty,
@@ -93,7 +94,7 @@ do_group() (
   # qa.round-<n>.last stay: the next prompt quotes them.
   rm -f "$G/qa.last" "$G/qa.input" "$G/qa.out" "$G/qa.gate" "$G/known_issues.md" "$G/infra.txt" "$G/decision.md" \
         "$G/conflict.files" "$G/candidate.base" "$G/candidate.commit" "$G/fingerprint" "$G/combined.diff" \
-        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason"
+        "$G/merge.out" "$G/members.paths" "$G/review.base" "$G/review.deps" "$G/invalidated.reason" "$G/setup.before"
   group_set_status "$G" REVIEWING
   REPO="$(cat "$PLAN/repo")"; run_id="$(cat "$PLAN/run_id")"; wt_root="$(cat "$PLAN/wt_root")"
   # --timeout given to run/retry is kept in the plan and wins over the environment, as for a task.
@@ -162,7 +163,7 @@ do_group() (
   {
     for id in "${ids[@]}"; do printf '%s=%s\n' "$id" "$(cat "$PLAN/tasks/$id/reviewed.commit")"; done | LC_ALL=C sort
     printf 'tree=%s\n' "$(git -C "$cand" rev-parse "$commit^{tree}")"
-  } | python3 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' > "$G/fingerprint"
+  } | python3 -X utf8 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())' > "$G/fingerprint"
 
   # 4. The size bound. A group over it is not reviewed, cut down or sent elsewhere: a person decides.
   git -C "$cand" diff --binary --irreversible-delete "$base" "$commit" -- . ':(exclude).forge' > "$G/combined.diff" 2>/dev/null \
@@ -171,7 +172,7 @@ do_group() (
   diff_bytes="$(wc -c < "$G/combined.diff" | tr -d ' ')"
   limit="$(group_size_limit "$PLAN")"
   if [ "$diff_bytes" -gt $(( limit * 1024 )) ]; then
-    python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" oversized --size "$diff_bytes" --limit "$limit" \
+    python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" oversized --size "$diff_bytes" --limit "$limit" \
         > "$G/decision.md.tmp" && mv -f "$G/decision.md.tmp" "$G/decision.md" \
       || { note "group $gid: could not write decision.md"; group_end "$G" "$round" ERROR "$qa"; return 0; }
     note "group $gid: the combined diff is $diff_bytes bytes, over the $limit KB limit — stopped for your decision, see $G/decision.md"
@@ -183,19 +184,21 @@ do_group() (
   for stale in "$G"/review-*; do forge_drop_snapshot "$stale"; done
   trap 'forge_drop_snapshot "$snap"' EXIT
   trap 'exit 143' TERM INT
-  if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap"; then
-    note "group $gid: could not make the review snapshot"
+  if ! forge_review_snapshot "$cand" "$base" "$commit" "$snap" 2>> "$G/merge.out"; then
+    note "group $gid: could not make the reviewer's copy of the files — see $G/merge.out"
     group_end "$G" "$round" ERROR "$qa"; return 0
   fi
   run_worktree_setup "$PLAN" "$REPO" "$cand" "$G" "group-$gid"
   forge_review_deps "$cand" "$snap" "$G/review.deps"
-  cand_fp="$(forge_fingerprint "$cand")" || { group_end "$G" "$round" ERROR "$qa"; return 0; }
+  cand_fp="$(forge_fingerprint "$cand" 2>> "$G/merge.out")" \
+    || { note "group $gid: could not read the files of the candidate — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
   # A commit: an untracked file the reviewer leaves behind merges nothing, so only tracked content counts (#95).
-  snap_fp="$(forge_fingerprint "$snap" --tracked)" || { group_end "$G" "$round" ERROR "$qa"; return 0; }
+  snap_fp="$(forge_fingerprint "$snap" --tracked 2>> "$G/merge.out")" \
+    || { note "group $gid: could not read the files of the reviewer's copy — see $G/merge.out"; group_end "$G" "$round" ERROR "$qa"; return 0; }
 
   # 6. The prompt.
   thr="$(qa_threshold_for "$PLAN" "")"
-  if ! python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" prompt "$PLAN" "$gid" --threshold "$thr" > "$G/qa.input.tmp" \
+  if ! python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" prompt "$PLAN" "$gid" --threshold "$thr" > "$G/qa.input.tmp" \
      || ! mv -f "$G/qa.input.tmp" "$G/qa.input"; then
     rm -f "$G/qa.input.tmp"
     note "group $gid: could not build the review prompt"
@@ -267,13 +270,13 @@ do_group() (
         "$(cat "$PLAN/tasks/$id/reviewed.commit")" -- . ':(exclude).forge' | awk -v t="$id" '{ print t "\t" $0 }'
   done > "$G/members.paths"
   if [ -f "$G/qa.last" ]; then
-    if python3 -I "$SKILL_DIR/scripts/forge_groups/attribute.py" --qa-last "$G/qa.last" --members "$G/members.paths" \
+    if python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/attribute.py" --qa-last "$G/qa.last" --members "$G/members.paths" \
          --threshold "$thr" > "$G/attribution.json.tmp" 2> "$G/attribution.err" \
-       && python3 -I -c 'import json, sys; d = json.load(sys.stdin); d["round"] = int(sys.argv[1]); print(json.dumps(d, indent=2, ensure_ascii=False))' \
+       && python3 -X utf8 -I -c 'import json, sys; d = json.load(sys.stdin); d["round"] = int(sys.argv[1]); print(json.dumps(d, indent=2, ensure_ascii=False))' \
          "$round" < "$G/attribution.json.tmp" > "$G/attribution.json.new" \
        && mv -f "$G/attribution.json.new" "$G/attribution.json"; then
       rm -f "$G/attribution.json.tmp" "$G/attribution.err"
-      facts="$(python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json")" || facts=""
+      facts="$(python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json")" || facts=""
       IFS=$'\t' read -r implicated ambiguous findings _ <<< "$facts"
       : "${implicated:=-}" "${ambiguous:=-}" "${findings:=0}"
     else
@@ -283,7 +286,7 @@ do_group() (
     fi
   fi
   if [ "$final" = FAIL ] && [ "$ambiguous" != - ]; then
-    if python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" ambiguous --attribution "$G/attribution.json" \
+    if python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" decision "$PLAN" "$gid" ambiguous --attribution "$G/attribution.json" \
          > "$G/decision.md.tmp" && mv -f "$G/decision.md.tmp" "$G/decision.md"; then
       final=NEEDS_DECISION
       note "group $gid: a blocking finding names no member task — stopped for your decision, see $G/decision.md"
@@ -310,7 +313,7 @@ do_group() (
 # group's order, so every one of them is a block of the group's qa.last. A finding that names other members
 # too is preceded by `Also involves: <the others>` on a line of its own, which no finding block starts at.
 group_member_report() { # group_member_report <group dir> <id> <members comma list> <verdict> [assigned ns [named ids]]
-  python3 -I - "$SKILL_DIR/scripts/forge_groups" "$@" <<'PY'
+  python3 -X utf8 -I - "$SKILL_DIR/scripts/forge_groups" "$@" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -367,7 +370,7 @@ group_infra_class() { sed -n 's/^class=//p' "$1/infra.txt" 2>/dev/null | head -1
 # Which of this group's rounds a status leaves to a person or to the scheduler: the line a status that
 # settles nothing prints.
 group_status_line() { # group_status_line <gid> <group dir> <status>
-  local gid="$1" G="$2" st="$3"
+  local gid="$1" G="$2" st="$3" said
   case "$st" in
     PASS)          echo "group $gid: PASS — nothing to send back; merge it with _merge_group" ;;
     NEEDS_DECISION)
@@ -380,7 +383,10 @@ group_status_line() { # group_status_line <gid> <group dir> <status>
     CONFLICT)      echo "group $gid: CONFLICT — the work of its members does not merge ($(tr '\n' ' ' 2>/dev/null < "$G/conflict.files" | sed 's/ *$//' || true)); to have each of its tasks reviewed alone: forge group set $PLAN $gid --review task, then run again" ;;
     INFRA)         echo "group $gid: INFRA — infrastructure failure ($(group_infra_class "$G")); no attempt spent, review the group again" ;;
     TIMEOUT)       echo "group $gid: TIMEOUT — the review hit the dispatch timeout; review the group again" ;;
-    ERROR)         echo "group $gid: ERROR — the review could not run, see $G/merge.out and $G/qa.out" ;;
+    ERROR)
+      # do_group's last word. A review that was not started by a run said it to its caller and leaves no group.out.
+      said="$(sed -n "s/^forge: group $gid: //p" "$G/group.out" 2>/dev/null | tail -1)"
+      echo "group $gid: ERROR — the review could not run: ${said:-see $G/merge.out and $G/qa.out}" ;;
     INVALIDATED)   echo "group $gid: INVALIDATED — $(head -1 "$G/invalidated.reason" 2>/dev/null || echo 'the candidate changed during its review'); review the group again" ;;
     WAITING)       echo "group $gid: WAITING — a member is not IMPLEMENTED yet" ;;
     REVIEWING)     echo "group $gid: REVIEWING — a review is running" ;;
@@ -446,9 +452,9 @@ do_group_settle() (
   fi
   local facts implicated ambiguous named_ids=()
   if [ -n "$named" ]; then
-    facts="$(python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
+    facts="$(python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
     IFS=$'\t' read -r implicated ambiguous _ <<< "$facts"
-    if [ "$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("round"))' "$G/attribution.json" 2>/dev/null)" != "$round" ] \
+    if [ "$(python3 -X utf8 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get("round"))' "$G/attribution.json" 2>/dev/null)" != "$round" ] \
        || [ -z "${ambiguous:-}" ] || [ "$ambiguous" = - ]; then
       die "group $gid has no blocking finding that names no member in round $round: nothing for --tasks to assign" 2
     fi
@@ -464,7 +470,7 @@ do_group_settle() (
       want=("${union[@]}")
     fi
   else
-    facts="$(python3 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
+    facts="$(python3 -X utf8 -I "$SKILL_DIR/scripts/forge_groups/review.py" facts "$G/attribution.json" 2>/dev/null)" || facts=""
     IFS=$'\t' read -r implicated ambiguous _ <<< "$facts"
     if [ -z "${implicated:-}" ] || [ "$implicated" = - ]; then
       note "group $gid: FAIL, but no member is implicated — nothing to send back"
@@ -534,7 +540,7 @@ group_recompute_fingerprint() { # group_recompute_fingerprint <plan> <gid> <roun
   {
     awk -F'\t' -v r="$3" '$1 == r { print $2 "=" $3 }' "$G/members.tsv" 2>/dev/null | LC_ALL=C sort
     printf 'tree=%s\n' "$(git -C "$4" rev-parse --verify --quiet "$commit^{tree}" 2>/dev/null)"
-  } | python3 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
+  } | python3 -X utf8 -I -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'
 }
 
 merge_group() { # merge_group <plan> <gid> -> 0 merged, 1 not

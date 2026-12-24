@@ -248,7 +248,8 @@ side.addEventListener('change', () => {
 // ---- which project
 
 async function begin(project, context = null) {
-  if (project?.id !== studio.project?.id || studio.project === undefined) {
+  // Another project, or this one once its folder is there, if it was not when the page began.
+  if (project?.id !== studio.project?.id || studio.project === undefined || (studio.project?.missing && !project.missing)) {
     await studio.start(project ?? null)
     if (project && !project.missing) await forge.files.watch({ folder: '.' })
   }

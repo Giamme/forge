@@ -155,6 +155,18 @@ page shows another. Role and scope are on the consent card. The older `home` sti
 role; `ext check` warns about it. Under Extensions, Manage, an extension's page lists each of its panels,
 commands and workspaces with where it shows, and a switch hides any one of them.
 
+A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
+its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
+menu of the other projects. The page is loaded all the same and hears `project.changed`: draw nothing until
+`forge.project.get()` gives a project, and nothing while it says `missing`. Once the folder is back, the same project
+comes with the same `id` and without `missing`: begin then if you had not, and go on as you were if you had. Meanwhile
+the header has none of your keys, and a notice of an error of yours (`ui.toast` with `lamp: 'red'`) is not shown: it
+would say the same again.
+
+The header of an extension that reads runs, files or folders, or runs a command in the project, names the project after
+the extension's name, with a menu that picks another one. It is one project for the whole app. A document's tab stays
+with the project it was opened in.
+
 ### With your AI
 
 In the Extensions area, **New extension** asks whether it is a panel or an app, for a name and a
@@ -901,6 +913,9 @@ What somebody types belongs where they are. So `focus()` does nothing while your
 that wants the focus back as soon as the page has lost it gets it when the page has the keyboard again. A page that
 takes the keys all the same while nobody sees it is ended by the app, which says so in the panel and among the problems.
 
+A press with the middle button is yours too (`auxclick`), as to move a canvas or to open a document in a tab. On Linux the
+browser pastes with it what was selected last, in whatever program: with the kit it does so in a field alone.
+
 The ring around what has the focus stays away after a click, also after the one that opened your page, and comes
 with the next key. Where you draw one of your own, on a canvas say, begin its rule with
 `:root:not([data-fd-pressed])`: `:root:not([data-fd-pressed]) #canvas:focus-visible { … }`.
@@ -1354,6 +1369,7 @@ Every field of `forge-extension.json`. A field not listed here is a problem, not
 | `panels[].icon` | string |  | `^([a-z0-9-]{1,24}\|[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.svg)$` | A name from the app's icon set, or an SVG file of the extension. |
 | `panels[].id` | string | yes | `^[a-z][a-z0-9-]{0,31}$` |  |
 | `panels[].min_height` | integer |  | from 0; up to 600 |  |
+| `panels[].needs` | one of the values |  | `project` | What it cannot be without: the picked project. While there is none, or its folder is gone, the app says so in the panel's place, with keys that help; the page stays open and hears project.changed. |
 | `panels[].page` | string | yes | `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*\.html$`; at most 200 characters | An HTML file inside the folder. |
 | `panels[].rail` | boolean |  |  | Listed under its extension in the Extensions sidebar. |
 | `panels[].role` | one of the values |  | `main`, `detail`, `stream`, `tool` | What the panel is, which places it: main is a tab of a page, detail opens in the detail pane, stream in the drawer, tool in the detail pane beside the page. |
@@ -1519,12 +1535,12 @@ Where a piece may show, the kinds each place takes, and the context it gives: wh
 
 ### The bridge's methods
 
-`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet.
+`forge.call(method, params)` in the kit, or the kit's helpers. "After a click" means the user's own click or key in the frame just before: a page that was just opened has the keyboard, but nobody has clicked in it yet. What they pick of yours in the app counts too: an entry of your menu, your key in the header, your command, and their yes to a question that you asked after a click.
 
 | Method | Permission | Answered by | What it does |
 |---|---|---|---|
 | `hello` | none | the page | The contract version, the extension and panel, the theme, the granted permissions, the settings and the app's keys; the picked project and run when runs is granted |
-| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them |
+| `runs.list` | runs | the page | Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in |
 | `runs.get` | runs | the page | One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code |
 | `runs.follow` | runs | the page | runs.changed for the list, or for one run with {run}; {on: false} stops it |
 | `project.get` | runs | the page | The picked project: {id, name, root}, with missing: true while its folder is not there; null when none is picked. A page that asks while it is missing has the app look again: project.changed says when the folder is back |

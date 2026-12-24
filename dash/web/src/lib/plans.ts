@@ -12,6 +12,7 @@ import { noPlan } from './no-plan'
 import { findTask, partsOf } from './parts'
 import { usePrefsStore, type PrefsStore } from './prefs'
 import { standingOf } from './profile-words'
+import { sameFolder } from './projects'
 import { useSetup, type Routing, type Setup } from './setup'
 import { arr, bool, int, literal, nullable, num, obj, optional, problemsOf, str, unknown, type Infer } from './shape'
 import { eventLines, type Line } from './transcript'
@@ -424,7 +425,7 @@ export function afterOf(plan: Pick<Plan, 'follows'>): After | null {
 // when it is given and has any.
 export function earlierGoals(runs: readonly RunSummary[], repo: string, most: number): RunSummary[] {
   const all = runs.filter((run) => run.goal?.trim() && run.approval !== 'waiting' && run.task_count > 0).sort((a, b) => (b.updated ?? 0) - (a.updated ?? 0))
-  const here = repo ? all.filter((run) => repoOf(run) === repo) : []
+  const here = repo ? all.filter((run) => sameFolder(repoOf(run), repo)) : []
   const seen = new Set<string>()
   const out: RunSummary[] = []
   for (const run of here.length ? here : all) {

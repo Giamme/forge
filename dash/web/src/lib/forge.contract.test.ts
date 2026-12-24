@@ -3,7 +3,7 @@
 // (lib/forge.ts). A field forge renames or retypes fails here, not in a panel. Skipped without
 // Python or outside a forge checkout.
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentList, Controls, ExecutionDetail, FinalReviewDetail, RunDetail, RunList, type RunSummary, SkillNames, TaskChecks, TaskDetail, Transcript } from './forge'
 import { DiffDetail } from './diff'
 import { FilesAnswer, RunFindings } from './files'
+import { onlyOpened } from './opened-folders'
 import { Findings, Memories, ProjectDetail, ProjectList, Triage } from './projects'
 import { problemsOf, type Shape } from './shape'
 
@@ -86,9 +87,13 @@ beforeAll(async () => {
   for (const dir of [...dirs, ...fixtures]) {
     execFileSync(PYTHON, ['-I', join(ROOT, 'scripts', 'forge_registry.py'), 'register', dir], { env })
   }
+  // A folder that somebody opened as a project, in which no run was.
+  mkdirSync(join(tmp, 'notes'))
+  const folders = join(tmp, 'projects.json')
+  writeFileSync(folders, JSON.stringify({ folders: [{ root: join(tmp, 'notes'), opened: 1_765_800_000 }] }))
   const registry = join(tmp, 'config', 'forge', 'runs')
   server = spawn(PYTHON, ['-I', '-c', BOOTSTRAP, join(ROOT, 'ui'), '--port', '0', '--registry-dir', registry, '--read-only', '--idle-exit', '120'], {
-    env,
+    env: { ...env, FORGE_UI_FOLDERS: folders },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   base = await new Promise<string>((resolve, reject) => {
@@ -206,6 +211,7 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
 
   it("a project's findings, its memories and its triage", async () => {
     const { projects } = await fits('/api/projects', ProjectList)
+    expect(projects.filter(onlyOpened).map(({ name, git, last, opened }) => ({ name, git, last, opened }))).toEqual([{ name: 'notes', git: false, last: null, opened: 1_765_800_000 }])
     const seen = { findings: 0, checkouts: 0 }
     for (const project of projects) {
       const at = `/api/projects/${project.id}`
@@ -215,6 +221,6 @@ describe.skipIf(!PYTHON)("forge-ui's answers fit the app's shapes", () => {
       if (project.exists) await fits(`${at}/triage`, Triage)
     }
     expect(seen.findings).toBeGreaterThan(0)
-    expect(seen.checkouts).toBe(2) // one with a memory, one without
+    expect(seen.checkouts).toBe(3) // one with a memory, one without, and the opened folder
   }, 60_000)
 })

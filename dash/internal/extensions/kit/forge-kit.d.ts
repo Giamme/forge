@@ -105,7 +105,7 @@ export interface Forge {
   /** Runs a declared action: {name, fields}. A read answers {stdout, stderr, code} at once; a change asks the user in the confirm dialog first and answers the same once it ended, or cancelled. 4 MB of output at most: past it the program is stopped, and truncated is true. Needs the permission programs. */
   act(name: string, fields?: Record<string, string>): Promise<any>
   runs: {
-    /** Forge's runs, as the app's own panels read them. Needs the permission runs. */
+    /** Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in. Needs the permission runs. */
     list(params?: Params, options?: CallOptions): Promise<any>
     /** One run with its tasks: {run}. The parts of a task that was split are in its decomposition.tasks. Wherever else a task is named, a part is by its path: cart/cart-code. Needs the permission runs. */
     get(params?: Params, options?: CallOptions): Promise<any>

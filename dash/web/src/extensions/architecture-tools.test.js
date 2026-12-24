@@ -57,7 +57,7 @@ let sent
 let call
 let tools
 let open // what the open page answers: whether it shows what it was sent
-const RUN = { key: 'k1', run_id: 'r1', repo: '/shop', goal: 'Read the tax', status: 'done' }
+const RUN = { key: 'k1', run_id: 'r1', repo: '/shop/services/api', repo_root: '/shop', goal: 'Read the tax', status: 'done' }
 beforeEach(() => {
   project = fakeBridge({ 'map.json': `${JSON.stringify(MAP, null, 2)}\n` })
   sent = []

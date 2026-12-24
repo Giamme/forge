@@ -44,15 +44,18 @@ type notesWord struct {
 
 const notesMessage = "forge:notes:"
 
-// readNotes reads such a word: forge:notes:<key>:{...}. The key is the window's, and it tells the page alone: an extension's frame
-// has the bridge too, and nothing that it says is to stand under Forge's name.
+// readNotes reads such a word: forge:notes:<key>:{...}. Nothing that an extension says is to stand under Forge's name.
 func readNotes(message, key string) (w notesWord, ok bool) {
-	rest, ours := strings.CutPrefix(message, notesMessage)
+	words, ok := keyed(message, notesMessage, key)
+	return w, ok && json.Unmarshal([]byte(words), &w) == nil
+}
+
+// keyed is what the page says after its key, in a message that begins with kind. The key is the window's, which tells it to the
+// page alone: an extension's frame has the bridge too.
+func keyed(message, kind, key string) (words string, ok bool) {
+	rest, ours := strings.CutPrefix(message, kind)
 	said, words, whole := strings.Cut(rest, ":")
-	if !ours || !whole || key == "" || subtle.ConstantTimeCompare([]byte(said), []byte(key)) != 1 {
-		return w, false
-	}
-	return w, json.Unmarshal([]byte(words), &w) == nil
+	return words, ours && whole && key != "" && subtle.ConstantTimeCompare([]byte(said), []byte(key)) == 1
 }
 
 // heardNotes does what the page says.

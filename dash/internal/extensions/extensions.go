@@ -125,7 +125,7 @@ type Extension struct {
 	Manifest *Manifest       `json:"manifest,omitempty"`
 	Problems []Problem       `json:"problems"`
 	// Frame is the address its panels' pages are under while it is on: /ext/<id>/<key>/, where the key
-	// is 32 random bytes, new at each start of the app, that open this extension's files and nothing else.
+	// is 32 random bytes, new each time the extension comes on, that open its files and nothing else.
 	Frame string `json:"frame,omitempty"`
 	// Host is the name its pages may have for themselves, http://<host>.localhost with the app's port, while it is on:
 	// two extensions never share one (internal/server/names.go).
@@ -214,7 +214,7 @@ type Manager struct {
 	hashes  map[string]hashed
 	checks  map[string]*verdict // what each extension's check said, by its Key
 	last    []byte              // the last list published
-	// keys holds each extension's frame key (by its Key), and live the extensions that are on now by
+	// keys holds the frame key of each extension that is on (by its Key), and live those extensions by
 	// their frame key: the /ext/ routes serve only these.
 	keys map[string]string
 	live map[string]Extension
@@ -674,7 +674,9 @@ func (m *Manager) scan(project string) []Extension {
 }
 
 // track gives each extension that is on its frame address and keeps the frames' list current: an
-// extension that is off, gone or changed is no longer served. Called with mu held.
+// extension that is off, gone or changed is no longer served, and has another address once it is back. What
+// followed from its pages ended with it (their watches, their programs), so none of them may go on as if
+// nothing had been, however short the time. Called with mu held.
 func (m *Manager) track(found []Extension, project string) {
 	seen := map[string]bool{}
 	for i := range found {
@@ -683,6 +685,7 @@ func (m *Manager) track(found []Extension, project string) {
 		key, ok := m.keys[e.Key]
 		if !e.On() {
 			if ok {
+				delete(m.keys, e.Key)
 				delete(m.live, key)
 				m.local.leave(e.Key)
 			}
@@ -699,6 +702,7 @@ func (m *Manager) track(found []Extension, project string) {
 	for key, e := range m.live {
 		// A scan sees every place but the projects it was not asked about.
 		if !seen[e.Key] && (e.Source != SourceProject || e.Project == project) {
+			delete(m.keys, e.Key)
 			delete(m.live, key)
 			m.local.leave(e.Key)
 		}

@@ -26,7 +26,12 @@ export const worksIn = (command: ExtensionCommand, project: string) => command.n
 
 export function runExtensionCommand(store: WorkbenchStore, command: ExtensionCommand, place: CommandPlace, beside = false) {
   if (!worksIn(command, place.project)) {
-    toast.add({ title: `${command.title}: pick a project first`, description: `${command.extension} does it in the picked project.`, data: { lamp: 'hollow-amber' } })
+    toast.add({
+      title: `${command.title}: open a folder first`,
+      description: `${command.extension} does it in a project.`,
+      data: { lamp: 'hollow-amber' },
+      actionProps: { children: 'Open a folder', onClick: () => store.setOpeningFolder(true) },
+    })
     return
   }
   if (command.open) {

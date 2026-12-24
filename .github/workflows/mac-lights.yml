@@ -1,5 +1,5 @@
-# A throwaway probe: how the app's own window notifies on a Mac, and how it looks on macOS 27. The branch goes when it has answered.
-name: Mac notifications probe
+# A throwaway probe: where the app's own window opens on a Mac, and what becomes of typed text and of files dropped on it.
+name: Mac place and drop probe
 on:
   push:
     branches: [ci/mac-lights]
@@ -10,23 +10,31 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: Notifications of the app's window on ${{ matrix.on }}
+    name: The app's window on ${{ matrix.on }}
     strategy:
       fail-fast: false
       matrix:
-        on: [macos-26, macos-15, xcode-27]
+        on: [macos-26]
     runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          sparse-checkout: |
-            probe
-            dash/window
-            dash/web/src/theme
+          node-version: 22
+          cache: npm
+          cache-dependency-path: dash/web/package-lock.json
       - uses: actions/setup-go@v6
         with:
           go-version-file: dash/window/go.mod
-          cache-dependency-path: dash/window/go.sum
+          cache-dependency-path: dash/go.sum
+      - name: Build
+        run: |
+          build() { (cd "$1" && GOARCH=$(uname -m | sed s/x86_64/amd64/) CGO_ENABLED=0 go build -trimpath -tags 'purego production' -ldflags '-s -w -macsdk=26.6.0' -o "$RUNNER_TEMP/window-$2" .); }
+          build dash/window new & build base-window old &
+          (cd dash/web && npm ci --no-audit --no-fund > /dev/null && npm run -s build > /dev/null) || exit 1
+          (cd dash && go build -trimpath -o bin/forge-dash .) || exit 1
+          wait
+          ls -la "$RUNNER_TEMP"/window-* dash/bin
       - name: Ask
-        run: bash probe/probe.sh
+        run: bash probe/place.sh

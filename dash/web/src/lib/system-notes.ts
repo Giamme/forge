@@ -17,8 +17,8 @@ export const inFront = () => document.visibilityState === 'visible' && document.
 // back. A press on it brings the window to the front, and whoever uses useSystemPress hears of it. Of several windows that
 // tell the same note, one shows it.
 //
-// The person may want them and the system may not have asked yet: they said so in a browser, or an update has the system take
-// Forge for another program. The first note then has it ask.
+// The person may want them and the system may not have asked yet, when they said so in a browser. The first note then has it
+// ask.
 export function tellSystem(prefs: PrefsStore, note: { id: string; title: string; body?: string }): (() => void) | null {
   if (prefs.get(SYSTEM_KEY) !== true) return null
   const permission = systemPermission()

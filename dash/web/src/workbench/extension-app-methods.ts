@@ -75,12 +75,16 @@ export async function goTo(env: FrameEnv, call: CallContext, panel: string, titl
 }
 
 // askedOf puts a question of the extension's to the person, who may have pressed something in its page just before, and
-// answers what they said: nothing, false or null is a no. One that asks again and again has to wait.
+// answers what they said: nothing, false or null is a no. One that asks again and again has to wait. A yes that goes back
+// to a press of theirs is one in the page too, as an entry of its menu is: it may copy or save what they said yes to.
 export async function askedOf<T>(env: FrameEnv, call: CallContext, ask: (pressed: boolean) => Promise<T>): Promise<T> {
   const pressed = await call.here()
   if (!mayAsk(env.key)) throw new BridgeError('busy', 'the user said no several times in a row: ask again when they press something in the page')
   const said = await ask(pressed)
-  if (!call.signal.aborted) answered({ key: env.key, id: env.id, name: env.extension()?.name ?? env.id }, said !== undefined && said !== false && said !== null)
+  if (call.signal.aborted) return said
+  const yes = said !== undefined && said !== false && said !== null
+  answered({ key: env.key, id: env.id, name: env.extension()?.name ?? env.id }, yes)
+  if (yes && pressed) inputFor(env.frame())
   return said
 }
 

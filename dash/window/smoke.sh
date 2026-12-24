@@ -99,7 +99,7 @@ if (r.os === "darwin") {
   if (!(mac.corner && mac.corner.right > 20 && mac.corner.right <= 72 && mac.corner.bottom <= 28)) failed.push("corner " + JSON.stringify(mac.corner))
   if (mac.name !== "Forge") failed.push("name " + JSON.stringify(mac.name))
   if (String(mac.menus) !== "Forge,File,Edit,View,Go,Window,Help") failed.push("menus " + JSON.stringify(mac.menus))
-  failed.push(...["picked", "closed", "back"].filter((c) => mac[c] !== true))
+  failed.push(...["known", "picked", "closed", "back"].filter((c) => mac[c] !== true))
 }
 if (r.os === "windows") {
   const { name, icon, opens, id } = r.taskbar || {}

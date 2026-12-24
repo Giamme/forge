@@ -146,6 +146,7 @@ func TestTheCheckSaysWhatIsWrongAndHowToFixIt(t *testing.T) {
 		{"command does nothing", func(m map[string]any) { delete(command(m, 0), "open") }, "/commands/0", "neither opens", ""},
 		{"command context for no panel", func(m map[string]any) { command(m, 1)["context"] = map[string]any{"new": true} }, "/commands/1/context", "for the panel that opens", ""},
 		{"command context too deep", func(m map[string]any) { command(m, 0)["context"] = map[string]any{"new": []any{1}} }, "/commands/0/context/new", "", ""},
+		{"panel needs nothing known", func(m map[string]any) { panel(m, 0)["needs"] = "sun" }, "/panels/0/needs", "", ""},
 		{"command needs nothing known", func(m map[string]any) { command(m, 0)["needs"] = "sun" }, "/commands/0/needs", "", ""},
 		{"command field unknown", func(m map[string]any) { command(m, 1)["fields"] = map[string]any{"nope": "1"} }, "/commands/1/fields/nope", `has no field "nope"`, ""},
 		{"program not listed", func(m map[string]any) { action(m, "pr-view")["run"] = []any{"git", "log"} }, "/actions/pr-view/run/0", "not listed in permissions.programs", `add "git"`},
@@ -437,6 +438,33 @@ func TestConsentFollowsWhatTheExtensionAsks(t *testing.T) {
 	e = l.one("user:github", "")
 	if _, err := l.m.Allow(e.Key, "", e.Digest); !errors.Is(err, ErrProblems) || e.State != StateProblems {
 		t.Fatalf("allowed with problems: %v %s", err, e.State)
+	}
+}
+
+// What a page follows ends as its extension is turned off, so one that was off for a blink has other pages after it.
+func TestAnExtensionThatIsBackOnHasAnotherAddress(t *testing.T) {
+	l := newLab(t, nil)
+	writeExtension(t, filepath.Join(l.m.Folder(), "github"), good, goodFiles...)
+	e := l.one("user:github", "")
+	was, err := l.m.Allow(e.Key, "", e.Digest)
+	if err != nil || was.Frame == "" {
+		t.Fatalf("allowed: %v %q", err, was.Frame)
+	}
+	if e = l.one(e.Key, l.project); e.Frame != was.Frame {
+		t.Fatalf("on, it had %s, and then %s", was.Frame, e.Frame)
+	}
+	if e, err = l.m.SetOn(e.Key, "", false); err != nil || e.Frame != "" {
+		t.Fatalf("off: %v %q", err, e.Frame)
+	}
+	if e, err = l.m.SetOn(e.Key, "", true); err != nil || e.Frame == "" {
+		t.Fatalf("on again: %v %q", err, e.Frame)
+	}
+	served := func(frame string) bool {
+		_, ok := l.m.Frame(e.ID, strings.Split(frame, "/")[3])
+		return ok
+	}
+	if served(was.Frame) || !served(e.Frame) {
+		t.Fatalf("the address of before is served %v, the one of now %v", served(was.Frame), served(e.Frame))
 	}
 }
 

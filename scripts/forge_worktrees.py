@@ -9,7 +9,8 @@ logical `cd`, never read from the run's `wt_root` file. A worktree there is the 
   task         it has the branch forge/<run id>/<task> checked out, for a task of the run
   integration  it has the branch forge/<run id>-integration checked out
   candidate    it is detached, directly in the run's folder, and named `_candidate-<n>` (integrate's
-               scratch worktree, left behind when integrate stopped)
+               scratch worktree, left behind when integrate stopped) or `_group-<group id>` (what the review
+               of a group reads: there until the group has merged)
   attribute    it is detached, directly in the run's folder, and named `_attribute` or
                `_attribute-<n>` (the culprit search's scratch worktree), and no task has that name
 
@@ -21,14 +22,15 @@ import os
 import re
 
 RUN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
-_SCRATCH = (('candidate', re.compile(r'_candidate-[0-9]+')), ('attribute', re.compile(r'_attribute(?:-[0-9]+)?')))
+_SCRATCH = (('candidate', re.compile(r'_candidate-[0-9]+|_group-[a-z0-9][a-z0-9-]*')),
+            ('attribute', re.compile(r'_attribute(?:-[0-9]+)?')))
 KINDS = ('task', 'integration', 'candidate', 'attribute')
 
 
 def contains(parent, child):
     """True when `child` is `parent` or inside it (both real paths)."""
-    parent = parent.rstrip(os.sep) or os.sep
-    return child == parent or child.startswith(parent + os.sep)
+    parent, child = os.path.normcase(parent).rstrip(os.sep), os.path.normcase(child)     # Windows: one case, one slash
+    return (child.rstrip(os.sep) + os.sep).startswith(parent + os.sep)
 
 
 def wt_root(repo, run_id):

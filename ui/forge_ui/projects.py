@@ -6,6 +6,8 @@ A project is one repository root, as repos.py resolves it, and its id is the one
 
 Sources, run dirs first:
   runs       the catalog's run dirs, grouped by their identity's root
+  folders    what the person opened as a project before any run was in it: the file FOLDERS_ENV names, which the
+             dashboard app keeps ({"folders": [{"root": ..., "opened": <epoch seconds>}]}). It is only read here
   findings   every review of every run dir (each attempt, shadow reviews, final reviews), parsed by forge's
              contract module through findings.py; their state in `forge issues` (dismissed, filed, swept) from
              one offline listing per project; repeats within a task collapsed by `forge issues`' own
@@ -30,6 +32,7 @@ import functools
 import importlib.machinery
 import importlib.util
 import inspect
+import json
 import os
 from pathlib import Path
 import sys
@@ -44,6 +47,8 @@ CACHE_S = 300
 ONLINE_S = 60                    # the online listing may take this long before the offline one is read instead
 COUNT_S = 0.3                    # how long the page's project list waits for findings nobody has counted yet
 _MEMORY_MAX = 32 << 20           # a memory file over this is not read, as forge_memory_list has it
+FOLDERS_ENV = 'FORGE_UI_FOLDERS'
+_FOLDERS_MAX = 1 << 20
 _SEVERITIES = ('P0', 'P1', 'P2', 'P3')
 _STATE = {}
 _LOCK = threading.Lock()
@@ -215,16 +220,52 @@ def _memory_lines(root):
     return None if text is None else sum(1 for line in text.splitlines() if line.startswith('- '))
 
 
-def group(runs):
-    """{project id: project} for the catalog's runs."""
+def opened_folders():
+    """{root: when it was opened} of the folders the person made projects themselves. {} without such a file, or with one
+    that cannot be read."""
+    path = os.environ.get(FOLDERS_ENV)
+    text = repos._read_file(path, _FOLDERS_MAX) if path else None
+    try:
+        rows = [(row['root'], row.get('opened')) for row in json.loads(text)['folders']] if text else []
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return {}
+    return {root: when if isinstance(when, (int, float)) and not isinstance(when, bool) else 0
+            for root, when in rows if isinstance(root, str) and os.path.isabs(root)}
+
+
+def of_folder(folder):
+    """The project a folder is in, as one of the list: the main working tree of its repository, else the folder itself.
+    A home folder that is a repository keeps somebody's settings, and a bare one has no files to work in: what is below
+    them is a project of its own. Its path is written as git writes it, links resolved and with / on Windows too, so that
+    a folder is still the same project once it becomes a repository."""
+    found = repos._checkout_identity(folder)[1]
+    own = repos._real(folder).replace(os.sep, '/')
+    root = found['root'] if found else own
+    if found and root != own and (repos._real(root) == repos._real(os.path.expanduser('~')) or repos._git_dir_of(root) is None):
+        root = found['worktree'] or own
+    return dict(id=project_id(root), root=root, name=_name(root), git=repos._git_dir_of(root) is not None)
+
+
+def _name(root):
+    return os.path.basename(root.rstrip('/')) or root
+
+
+def group(runs, opened=None):
+    """{project id: project} for the catalog's runs, and for the folders `opened` as projects ({root: when})."""
     out = {}
+
+    def at(root):
+        pid = project_id(root)
+        return out.setdefault(pid, dict(id=pid, root=root, name=_name(root), runs=[], exists=_isdir(root), live=0,
+                                        last=None, path_only=0, opened=None))
+
+    for root, when in (opened or {}).items():
+        at(root)['opened'] = when
     for run in runs:
         root = reader.repo_root(dict(root=run.get('repo_root')), run.get('repo'))
         if not root:
             continue
-        pid = project_id(root)
-        p = out.setdefault(pid, dict(id=pid, root=root, name=os.path.basename(root.rstrip('/')) or root, runs=[],
-                                     exists=_isdir(root), live=0, last=None, path_only=0))
+        p = at(root)
         p['runs'].append(run)
         if (run.get('counts') or {}).get('RUNNING'):
             p['live'] += 1
@@ -237,8 +278,11 @@ def group(runs):
 
 
 def checkouts(project):
-    """[{path, exists, branch, runs}] of the checkouts the project's runs started in, the root first."""
+    """[{path, exists, branch, runs}] of the checkouts the project's runs started in, the root first. Before its first
+    run a project has its root."""
     seen = {}
+    if not project['runs']:
+        seen[project['root']] = dict(path=project['root'], exists=project['exists'], branch=None, runs=0, root=True)
     for run in project['runs']:
         path = run.get('repo_worktree') or project['root']
         c = seen.setdefault(path, dict(path=path, exists=_isdir(path), branch=run.get('repo_branch'), runs=0,
@@ -511,20 +555,20 @@ class Screen:
         return found
 
     def projects(self, catalog):
-        return group(_catalog_runs(catalog))
+        return group(_catalog_runs(catalog), opened_folders())
 
     def project(self, catalog, pid):
         return self.projects(catalog).get(pid)
 
     def listing(self, catalog, patience=None):
-        """The projects, the one with the newest run first.
+        """The projects, the one with the newest run, or that was opened last, first.
 
         A run's findings are read once and kept, but the first time that is every review of every run: seconds, with
         hundreds of runs or one of hundreds of tasks. With `patience` (seconds) a thread reads them and the list does
         not wait longer than that for it: a project with runs not read yet has `open_findings` null and the answer
         says `counting`, so that the list asked for again has them. None reads them all here."""
         with self.lock:
-            projects = sorted(self.projects(catalog).values(), key=lambda p: p['last'] or 0, reverse=True)
+            projects = sorted(self.projects(catalog).values(), key=lambda p: max(p['last'] or 0, p['opened'] or 0), reverse=True)
             if patience is not None and self.counting is None:
                 missing = [run for p in projects for run in p['runs'] if not self._counted(run)]
                 if missing:
@@ -558,8 +602,9 @@ class Screen:
             # Rows the finding record and the review rules call open (or to-file): not shadow, unlabelled,
             # superseded, nor closed in the record. The listing of issues needs GitHub, so filed and swept
             # findings are not known here: the Findings tab's own count can be lower still.
-            out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'], runs=len(p['runs']),
-                            live=p['live'], last=p['last'], path_only=p['path_only'],
+            out.append(dict(id=p['id'], name=p['name'], root=p['root'], exists=p['exists'],
+                            git=repos._git_dir_of(p['root']) is not None if p['exists'] else None, runs=len(p['runs']),
+                            live=p['live'], last=p['last'], path_only=p['path_only'], opened=p['opened'],
                             checkouts=len(checkouts(p)), memory_lines=_memory_lines(p['root']) if p['exists'] else None,
                             open_findings=self._open_findings(p, collapse(found)) if known else None))
         listed = {run['path'] for p in projects for run in p['runs']}

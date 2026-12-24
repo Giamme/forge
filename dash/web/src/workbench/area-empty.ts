@@ -8,7 +8,7 @@ import type { AreaId } from './pages'
 export interface AreaEmptyText {
   title: string
   text: string // what goes there, then how it gets there
-  actions: { label: string; href: string; icon: IconName }[] // the first is the main one
+  actions: ({ label: string; icon: IconName } & ({ href: string } | { opensFolder: true }))[] // the first is the main one
 }
 
 export const AREA_EMPTY: Partial<Record<AreaId, AreaEmptyText>> = {
@@ -22,8 +22,11 @@ export const AREA_EMPTY: Partial<Record<AreaId, AreaEmptyText>> = {
   },
   projects: {
     title: 'No projects yet',
-    text: 'A project is a repository forge has run in, with its runs, its findings, its memory and its worktrees. Start a run in a repository and it becomes one.',
-    actions: [{ label: 'New run', href: '#/new/describe', icon: 'plus' }],
+    text: 'A project is a folder of yours, such as a repository, with its runs, findings, memory and worktrees. Open one, or start a run in it.',
+    actions: [
+      { label: 'Open a folder', opensFolder: true, icon: 'folder' },
+      { label: 'New run', href: '#/new/describe', icon: 'plus' },
+    ],
   },
   extensions: {
     title: 'No extension shows a view yet',

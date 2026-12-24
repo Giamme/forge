@@ -19,9 +19,9 @@ func wentOn() bool {
 	return os.Getenv(bundledVariable) != ""
 }
 
-// makeKnown puts the bundle on the system's list of programs (Launch Services). The system does so by itself for one that is
-// opened by its icon, and this one is started from a terminal. Who is not on the list may not notify: the system refuses that at
-// once, and the person never hears a question.
+// makeKnown puts the bundle on the system's list of programs (Launch Services), by which it looks up who notifies. It does so
+// by itself for a program that is opened by its icon. For this one, which takes the place of another in a terminal, it did not
+// (macOS 15 to 27), and refused each notification at once: the person never saw the question whether Forge may.
 func makeKnown(app string) {
 	services, err := purego.Dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", purego.RTLD_LAZY|purego.RTLD_GLOBAL)
 	if err != nil {

@@ -1,0 +1,25 @@
+import { act, screen } from '@testing-library/react'
+import { expect, it } from 'vitest'
+import { renderPanel } from '@/test/panel'
+import { runSummary } from '@/test/runs'
+import { useRepos } from './repos'
+
+const List = ({ current = '' }) => <output>{useRepos(current).map(({ label }) => label).join(' ')}</output>
+
+it('a run may start where one worked last, and in a project that none worked in, if it is there and has a repository', async () => {
+  const row = (name: string, over = {}) => ({ id: name, name, root: `/w/${name}`, exists: true, runs: 0, live: 0, opened: 1, ...over })
+  const projects = [row('opened', { git: true }), row('notes', { git: false }), row('older'), row('gone', { exists: false, runs: 1 }), row('shop', { runs: 2, git: true })]
+  const h = await renderPanel(<List current="/w/typed" />, { routes: { '/api/projects': { projects } } })
+  const run = (name: string, updated: number) => runSummary({ key: `${name}${updated}`, repo: `/w/${name}`, repo_root: `/w/${name}`, updated })
+  h.send('runs', { runs: [run('gone', 9), run('shop', 5), run('site', 7)] })
+  await act(async () => {})
+  expect(await screen.findByText('typed site shop opened older')).toBeInTheDocument()
+})
+
+it('names a repository once on Windows, where git writes its folder with / and the system does not', async () => {
+  const projects = [{ id: 'shop', name: 'shop', root: 'C:/code/shop', exists: true, runs: 0, live: 0, git: true }]
+  const h = await renderPanel(<List current={'C:\\code\\shop'} />, { routes: { '/api/projects': { projects } } })
+  h.send('runs', { runs: [] })
+  await act(async () => {})
+  expect(await screen.findByText('shop')).toBeInTheDocument()
+})

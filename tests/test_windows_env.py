@@ -8,7 +8,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / 'scripts'
@@ -300,6 +302,49 @@ class WindowsEnvTests(unittest.TestCase):
             self.assertEqual(forge_registry._repo_of(run_dir), Path('C:/Users/dev/repo'))
         else:
             self.assertEqual(forge_posix.host_path('/tmp/repo'), '/tmp/repo')
+
+    def test_a_path_is_found_in_a_text_however_it_is_written(self) -> None:
+        place = forge_posix.path_pattern('C:\\Users\\Ann Lee\\my.app')
+        for text, want in (
+                ('cd C:\\Users\\Ann Lee\\my.app\\src', 'cd APP\\src'),
+                ("npm test --prefix 'c:/users/ann lee/my.app/src'", "npm test --prefix 'APP/src'"),
+                ('bash /c/Users/Ann\\ Lee/my.app/check.sh', 'bash APP/check.sh'),
+                ('{"cwd": "C:\\\\Users\\\\Ann Lee\\\\my.app\\\\src"}', '{"cwd": "APP\\\\src"}'),
+                ('D:/Users/Ann Lee/my.app and C:/Users/Ann Lee/my-app', None)):
+            self.assertEqual(place.sub('APP', text), want or text)
+        home = forge_posix.path_pattern('/home/ann lee')
+        self.assertEqual(home.sub('~', "/home/ann lee/a '/home/ann\\ lee/b' /HOME/ann lee"), "~/a '~/b' /HOME/ann lee")
+
+    def test_a_file_that_is_just_being_replaced_is_read_a_moment_later(self) -> None:
+        kept = self.tmp / 'status'
+        kept.write_text('PASS\n', encoding='utf-8')
+        real, refusals = open, iter((True, True, False))
+
+        def refuses(path, *more, **how):
+            if next(refusals, True):
+                raise PermissionError(13, 'Permission denied', str(path))
+            return real(path, *more, **how)
+
+        with mock.patch('builtins.open', refuses), mock.patch.object(forge_posix, 'IS_WINDOWS', True):
+            with forge_posix.open_read(kept, encoding='utf-8') as told:
+                self.assertEqual(told.read(), 'PASS\n')
+            with self.assertRaises(PermissionError):        # one that nobody lets go of
+                forge_posix.open_read(kept, wait=0.02)
+        with mock.patch('builtins.open', refuses), mock.patch.object(forge_posix, 'IS_WINDOWS', False):
+            began = time.monotonic()
+            with self.assertRaises(PermissionError):
+                forge_posix.open_read(kept, wait=5)
+            self.assertLess(time.monotonic() - began, 2)
+
+    @unittest.skipUnless(os.name == 'nt', 'only Windows has short names')
+    def test_a_path_is_found_by_its_short_names_too(self) -> None:
+        long = self.tmp / 'a folder with a long name' / 'the project in it'
+        long.mkdir(parents=True)
+        names = forge_posix._other_names(str(long))
+        self.assertEqual(len(names), 2)
+        for name in names:
+            self.assertEqual(forge_posix.path_pattern(long).sub('APP', name + '/src'), 'APP/src', name)
+            self.assertEqual(forge_posix.path_pattern(name).sub('APP', f'{long}/src'), 'APP/src', name)
 
 
 if __name__ == '__main__':

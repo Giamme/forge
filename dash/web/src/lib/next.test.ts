@@ -155,6 +155,7 @@ describe('what comes next on a run', () => {
     expect(of({ status: 'NEEDS_DECISION', decision: 'reasons: ambiguous', asks }, busy)).toMatchObject({ act: { do: 'settle' }, also: [] })
     // A review that broke off is done again, once the run has stopped.
     expect(of({ status: 'UNKNOWN' })).toMatchObject({ text: 'The review of “The cart” has no clear verdict.', act: { do: 'settle', group: 'w1' } })
+    expect(of({ status: 'ERROR', said: 'claude: command not found' })).toMatchObject({ text: 'The review of “The cart” stopped with an error.', words: 'claude: command not found' })
     expect(of({ status: 'ERROR' }, { at_work: { command: 'run', at: NOW }, scheduler: LIVE })?.act).toBeUndefined()
     // What forge goes on with by itself is nothing to say, nor is a group that is in.
     for (const status of ['REVIEWING', 'PASS', 'WAITING', 'INFRA']) expect(of({ status })?.text).toBe('The run stopped with 2 of 2 tasks to go.')

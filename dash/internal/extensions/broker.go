@@ -101,6 +101,8 @@ type CallError struct {
 	Message string `json:"message"`
 	// Off: the extension is not on, any more: the page that called goes a moment later, and hears nothing of this.
 	Off bool `json:"off,omitempty"`
+	// Gone: the folder of the project it was made in is not there: the page's list of projects is older than that.
+	Gone bool `json:"gone,omitempty"`
 	// field and fix make a refusal a problem its author can act on: where in the manifest, if there,
 	// and what to do. They stay in the Problems list, not in the frame's answer.
 	field, fix string

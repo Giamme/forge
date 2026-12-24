@@ -16,11 +16,26 @@ function carries(name: 'dragOver' | 'drop', element: Element, types: string[]) {
   return { kept: event.defaultPrevented, effect: dataTransfer.dropEffect }
 }
 
-describe('a file let go of beside what takes it', () => {
-  it('opens nothing in place of the page, and the pointer says so', () => {
+describe('a file or a link let go of beside what takes it', () => {
+  // The second is a file in WebKit on Linux, the third a link from another program.
+  it.each([[['Files']], [['text/uri-list', 'text/html']], [['text/plain', 'text/html', 'text/uri-list']]])('opens nothing in place of the page, and the pointer says so: %s', (types) => {
     render(<p>Runs</p>)
-    expect(carries('dragOver', screen.getByText('Runs'), ['Files'])).toEqual({ kept: true, effect: 'none' })
-    expect(carries('drop', screen.getByText('Runs'), ['Files'])).toEqual({ kept: true, effect: 'none' })
+    expect(carries('dragOver', screen.getByText('Runs'), types)).toEqual({ kept: true, effect: 'none' })
+    expect(carries('drop', screen.getByText('Runs'), types)).toEqual({ kept: true, effect: 'none' })
+  })
+
+  it('goes where words go, when it is a link', () => {
+    render(
+      <>
+        <input aria-label="Goal" />
+        <input aria-label="Pictures" type="file" />
+        <textarea aria-label="Prompt" readOnly />
+      </>,
+    )
+    const link = ['text/plain', 'text/uri-list']
+    expect(carries('drop', screen.getByLabelText('Goal'), link)).toEqual({ kept: false, effect: 'copy' })
+    expect(carries('drop', screen.getByLabelText('Goal'), ['Files'])).toEqual({ kept: true, effect: 'none' })
+    for (const other of ['Pictures', 'Prompt']) expect(carries('drop', screen.getByLabelText(other), link), other).toEqual({ kept: true, effect: 'none' })
   })
 
   it('leaves what is dragged within the page alone', () => {

@@ -36,6 +36,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import forge_posix  # noqa: E402
 
 GIT_TIMEOUT_S = 120
 ARCHIVE_TIMEOUT_S = 600
@@ -234,7 +238,7 @@ def extract(archive, dest: str) -> None:
                 os.symlink(linked, target)
                 links.append((member.name, target))
             elif member.isreg():
-                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+                fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | forge_posix.O_NOFOLLOW, 0o600)
                 with os.fdopen(fd, 'wb') as out:
                     shutil.copyfileobj(tar.extractfile(member), out)
                     os.fchmod(out.fileno(), member.mode & 0o777)

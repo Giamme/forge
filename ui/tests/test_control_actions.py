@@ -251,8 +251,9 @@ class AnswerTests(ActionCase):
         self.assertEqual(self.post({'text': 'again'}, self.path()),
                          (200, {'live': True, 'result': {'queued': True, 'request': 'r1'}}))
         self.assertEqual(self.calls()[-1]['argv'][:2], ['control', 'retry'])
-        (self.plan / 'scheduler.live').write_text(json.dumps({'pid': 2 ** 22 + 12345678}))
-        self.assertFalse(self.post({'text': 'x'}, self.path())[1]['live'])
+        for gone in ({'pid': 2 ** 22 + 12345678}, {'pid': os.getpid(), 'id': 'the one before it'}):
+            (self.plan / 'scheduler.live').write_text(json.dumps(gone))
+            self.assertFalse(self.post({'text': 'x'}, self.path())[1]['live'], gone)
 
     def test_bad_bodies_and_runs(self):
         bad = [{}, {'text': ''}, {'text': '   \n'}, {'text': 'x' * 8001}, {'text': 'a\x00b'}, {'text': 3},

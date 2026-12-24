@@ -325,6 +325,7 @@ export class WorkbenchStore {
   movedOpen = false // the "What moved" sheet, asked for again
   readonly search = new PageSearch()
   barDialog: { mode: 'add'; fromPage?: boolean } | { mode: 'edit'; id: string } | null = null // "Add a view to the bar"
+  openingFolder = false // "Open a folder" (OpenFolder.tsx)
 
   constructor(prefs: PrefsStore, saved: LayoutsStore = new LayoutsStore(), history: History = new History()) {
     this.prefs = prefs
@@ -3242,6 +3243,12 @@ export class WorkbenchStore {
     this.changed()
   }
 
+  setOpeningFolder(open: boolean) {
+    this.openingFolder = open
+    if (open) this.paletteOpen = this.keysOpen = false
+    this.changed()
+  }
+
   // viewName is the name a view of the page shown takes at first: its item's, else its title.
   viewName(): string {
     const r = this.resolved
@@ -3357,6 +3364,8 @@ export class WorkbenchStore {
         return this.toggleRegion(command.region)
       case 'new-run':
         return this.openPlan(null)
+      case 'open-folder':
+        return this.setOpeningFolder(true)
       case 'back':
         return this.back()
       case 'forward':

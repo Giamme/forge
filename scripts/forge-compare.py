@@ -26,6 +26,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,7 @@ SKILL = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL / 'scripts'))
 sys.path.insert(0, str(SKILL / 'ui'))
 import forge_legacy  # noqa: E402
+import forge_proc  # noqa: E402
 
 # Plan options that travel with a rerun, so it is judged the way the original was. Not the ones
 # `plan` writes itself (routing, Jev's frozen selection) or that a fresh plan decides (exploration).
@@ -291,8 +293,8 @@ def rerun_plan(args) -> int:
         # The source's frozen profile was copied and plan keeps it. A source that froze none must not
         # take the user's default now: it would replace the options just copied.
         profile = [] if (new['plan'] / 'profile.json').is_file() else ['--no-profile']
-        planned = subprocess.run(['bash', str(SKILL / 'scripts' / 'forge-parallel.sh'), 'plan', str(new['plan']),
-                                  '--explore', '0', *profile], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        planned = subprocess.run(forge_proc.bash_cmd(SKILL / 'scripts' / 'forge-parallel.sh', 'plan', new['plan'], '--explore', '0',
+                                                     *profile), capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if planned.returncode != 0:
             raise Refusal('forge-parallel.sh plan failed (%d):\n%s' % (planned.returncode, (planned.stdout + planned.stderr).strip()))
         changed = [r['id'] for r in table(new['plan'] / 'tasks.tsv') if r['dwarf'] != args.dwarf]
@@ -312,15 +314,16 @@ def rerun_plan(args) -> int:
         print(line)
     if not shown:
         print('(no forecast: the dataset has no matching history for %s yet)' % args.dwarf)
-    command = 'bash %s run %s --no-forecast%s' % (SKILL / 'scripts' / 'forge-parallel.sh', new['plan'],
-                                                  ' --max-parallel %d' % args.max_parallel if args.max_parallel else '')
+    run = [str(SKILL / 'scripts' / 'forge-parallel.sh'), 'run', str(new['plan']), '--no-forecast',
+           *(['--max-parallel', str(args.max_parallel)] if args.max_parallel else [])]
+    command = shlex.join(['bash', *run])
     if not args.run:
         print('start it:    %s     (or: forge runs rerun ... --run --yes)' % command)
         print('then compare: forge runs compare %s %s' % (src['plan'], new['plan']))
         return 0
     print('starting: %s' % command)
     sys.stdout.flush()
-    rc = subprocess.run(command.split(), stdin=subprocess.DEVNULL).returncode
+    rc = subprocess.run(forge_proc.bash_cmd(*run), stdin=subprocess.DEVNULL).returncode
     print('compare: forge runs compare %s %s' % (src['plan'], new['plan']))
     return rc
 

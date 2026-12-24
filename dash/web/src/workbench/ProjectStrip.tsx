@@ -19,11 +19,11 @@ import { terminalFor } from './terminal-for'
 export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string }) {
   const [list, again] = useProjects()
   const row = list.value?.projects.find((p) => p.id === id)
-  const [detail] = useProject(list.value ? id : null)
   // A project the list does not hold is newer than the list, which is read again then, or gone: its own
   // answer says which.
-  const newer = !!list.value && !row && !!detail.value
+  const [detail] = useProject(list.value ? id : null)
   const gone = !!list.value && !row && detail.error === 'not found'
+  const newer = !!list.value && !row && !gone && !!detail.value
   useEffect(() => {
     if (newer) again()
     else if (gone) store.projectGone(id)
@@ -61,10 +61,12 @@ export function ProjectStrip({ store, id }: { store: WorkbenchStore; id: string 
       {row.exists ? (
         <>
           <TerminalHere store={store} dir={row.root} />
-          <Button size="sm" variant="outline" onClick={here}>
-            <Icon name="plus" size={13} />
-            New run here
-          </Button>
+          <Tip label={row.git === false ? 'A run needs a git repository: run git init here first' : 'Start a run in this project'}>
+            <Button size="sm" variant="outline" disabled={row.git === false} onClick={here}>
+              <Icon name="plus" size={13} />
+              New run here
+            </Button>
+          </Tip>
         </>
       ) : (
         <p className="m-0 text-body text-alert-ink">This folder is gone. What ran in it can still be read.</p>

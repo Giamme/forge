@@ -1,13 +1,21 @@
-<!doctype html><meta charset="utf-8"><title>Forge</title><body style="margin:0;background:#f7f6f3;font:20px sans-serif"><div id="root"><header style="height:60px;background:#ddd"></header><main style="padding:40px;height:300px">A page</main></div>
+<!doctype html><meta charset="utf-8"><title>Forge</title><body style="margin:0;background:#f7f6f3;font:20px sans-serif"><div id="root"><header style="height:60px;background:#ddd"></header><main id="takes" style="padding:40px;height:220px;background:#dfe9df">takes</main><section id="not" style="padding:40px;height:220px">leaves</section></div>
 <script>
 const hear = (what) => fetch('/heard', { method: 'POST', body: what }).catch(() => {})
-let key = ''
-window.__forgeWindowState = (s) => { key = s.key || key; hear('state ' + JSON.stringify({ ...s, key: s.key ? 'a key' : 'none' })) }
-window.__forgeCommand = (c) => hear('command ' + JSON.stringify(c))
-const say = (w) => window._wails.invoke('forge:notes:' + key + ':' + JSON.stringify(w))
-const show = (id, title, body) => say({ show: { id, title, body } })
-setInterval(async () => { const t = await (await fetch('/todo')).text(); if (t) { hear('doing ' + t); try { eval(t) } catch (e) { hear('threw ' + e) } } }, 400)
-const ready = () => (window._wails?.invoke ? (hear('loaded'), window._wails.invoke('wails:event:emit:forge:window:ready'), window._wails.invoke('forge:menu:{"can":["app","page"],"waiting":1}')) : setTimeout(ready, 100))
+window.__forgeWindowState = () => {}
+let last = ''
+const tell = (event) => {
+  const d = event.dataTransfer
+  const line = `${event.type} in ${event.target.id || event.target.tagName} types=${JSON.stringify([...d.types])} items=${JSON.stringify([...d.items].map((i) => [i.kind, i.type]))} files=${d.files.length} allowed=${d.effectAllowed} effect=${d.dropEffect}`
+  if (line !== last) hear(line)
+  last = line
+}
+for (const type of ['dragenter', 'dragover', 'dragleave', 'drop']) addEventListener(type, (event) => {
+  tell(event)
+  if (event.target.id !== 'takes') return
+  if (type === 'dragover' || type === 'drop') event.preventDefault()
+  if (type === 'dragover') event.dataTransfer.dropEffect = 'copy'
+  if (type === 'drop') hear('drop: uri ' + JSON.stringify(event.dataTransfer.getData('text/uri-list')) + ' files ' + JSON.stringify([...event.dataTransfer.files].map((f) => f.name)))
+})
+const ready = () => (window._wails?.invoke ? (hear('loaded ' + navigator.userAgent), window._wails.invoke('wails:event:emit:forge:window:ready')) : setTimeout(ready, 100))
 ready()
-addEventListener('focus', () => hear('focus')); addEventListener('blur', () => hear('blur'))
 </script>

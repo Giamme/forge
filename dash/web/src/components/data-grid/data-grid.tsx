@@ -771,6 +771,7 @@ function FilterRow<T extends object>({ table, columns, rest }: { table: GridTabl
               <Input
                 size="sm"
                 type="search"
+                spellCheck={false}
                 aria-label={label}
                 placeholder="Filter"
                 value={value}

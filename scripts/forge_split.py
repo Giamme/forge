@@ -39,6 +39,7 @@ if str(_SCRIPTS) not in sys.path:
 import forge_decompose  # noqa: E402
 import forge_failure  # noqa: E402
 import forge_flock  # noqa: E402
+import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
 
 FILE, LOCK = 'split.json', 'split.lock'
@@ -69,7 +70,8 @@ def state_of(told) -> str | None:
 def read(run) -> dict | None:
     """What split.json tells, with `state`."""
     try:
-        told = json.loads((Path(run) / FILE).read_text(encoding='utf-8'))
+        with forge_posix.open_read(Path(run) / FILE, encoding='utf-8') as kept:
+            told = json.loads(kept.read())
     except (OSError, ValueError):
         return None
     state = state_of(told)
@@ -80,7 +82,7 @@ def write(run, told: dict) -> None:
     path = Path(run) / FILE
     kept = path.with_name(f'{FILE}.tmp-{os.getpid()}')
     kept.write_text(json.dumps({key: value for key, value in told.items() if value is not None}, indent=1) + '\n', encoding='utf-8')
-    os.replace(kept, path)
+    forge_posix.replace(kept, path)
 
 
 @contextlib.contextmanager
@@ -229,8 +231,8 @@ class Split:
 
     def ask(self) -> dict | None:
         """Asks the planner: how it ended when it gave no subtasks, else None and they are in planner.last."""
-        code, _, words = said(forge_proc.bash_cmd(_SCRIPTS / 'forge-parallel.sh', '_split_ask', self.plan, self.task,
-                                                  self.asked['start'], self.told['planner']))
+        code, _, words = said(forge_proc.held(forge_proc.bash_cmd(_SCRIPTS / 'forge-parallel.sh', '_split_ask', self.plan,
+                                                                  self.task, self.asked['start'], self.told['planner'])))
         if code:
             failure = forge_failure.of_split(self.folder, code, words, self.told['planner'])
             return dict(outcome='failed', text=failure['text'], failure=failure)

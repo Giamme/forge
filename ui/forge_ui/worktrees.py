@@ -604,7 +604,7 @@ def _unknown(rows, path, run_id, by_root):
         return
     run = by_root.get(_real(os.path.dirname(path))) if run_id else None
     name = os.path.basename(path)
-    kind = 'integration' if name == '_integration' else 'candidate' if name.startswith('_candidate-') else \
+    kind = 'integration' if name == '_integration' else 'candidate' if name.startswith(('_candidate-', '_group-')) else \
         'attribute' if name.startswith('_attribute') else 'task' if run_id else None
     rows[real] = dict(path=path, repo=run['root'] if run else None, git_dir=None, run=run['key'] if run else None,
                       run_id=run_id, run_path=run['path'] if run else None, task=name if kind == 'task' else None,
