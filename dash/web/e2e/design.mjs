@@ -5,7 +5,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { projectAt } from './asks.mjs'
+import { attachFrom, projectAt } from './asks.mjs'
 import { pressOn, runFacts, tabThrough, until } from './hands.mjs'
 
 // A font of the app's own, as somebody would drop one on the canvas.
@@ -606,8 +606,7 @@ export async function design({ page, app, step, fail, shots, bin, env, projectDi
 
   // ---- A frame goes with a message, as its picture and where its files are.
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
-  await newRun.locator('[data-piece="design/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="design/attach"]')
+  const picks = await attachFrom(newRun, 'design/attach')
   await picks.getByRole('searchbox').fill('Screen 7')
   await pressOn(page, picks.getByRole('button', { name: 'Attach Screen 7', exact: true })) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('Screen 7'))

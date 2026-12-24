@@ -383,7 +383,7 @@ as an issue" on a finding, a Checks section on a run's page.
 | `menu` | an entry of the row's right-click menu, doing the same |
 | `mark` | a lamp, up to 24 characters, or both |
 | `section` | a small page of the extension, up to 320 pixels high, with a heading that folds it |
-| `provider` | a key of a text box (New run, a chat): it opens a panel to pick something in, which goes with the message |
+| `provider` | a key of a text box (New run, a chat), or an entry of its one key for them where there are more than three: it opens a panel to pick something in, which goes with the message |
 
 [The slots](#the-slots) lists the twelve places, the kinds each takes, and what each tells the extension.
 `when` shows a piece only where those values hold. An action that changes something asks first, as
@@ -942,7 +942,8 @@ side pane give way there, and lie over the middle when a person asks for it.
 A few classes give a text the app's looks: `mono-code` for a path, a command or an id, `mono-value` for one that stands
 alone, and `mono-meta` for the quiet detail beside a name, such as an age or a count. What moves takes as long as things
 in the app do: `var(--fd-motion-fast)` for an answer to the pointer, `--fd-motion-base` for what opens and
-`--fd-motion-slow` for a pane that comes in.
+`--fd-motion-slow` for a pane that comes in. In a list of your own, a row under the pointer has `var(--fd-row-hover)`,
+and the one that is picked `var(--fd-module-2)` with an edge in `var(--fd-tile-line)`, as in the kit's and the app's.
 
 A page is often drawn anew while somebody types in it: an AI's tool has just changed the same document. The
 kit's number and colour fields keep what is being typed. A field of your own does with `typing`, which takes

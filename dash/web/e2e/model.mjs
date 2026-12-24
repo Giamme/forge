@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import validator from 'gltf-validator'
 import { rolldown } from 'rolldown'
-import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { attachFrom, caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
 import { drawn, pressOn, runFacts, still, tabThrough } from './hands.mjs'
 import { pageTabs } from './page-tabs.mjs'
 
@@ -943,8 +943,7 @@ async function inTheApp({ page, step, fail, app, picture, read, goTo, runDir, pr
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
   await newRun.getByRole('button', { name: /^Repository |^Pick a repository$/ }).click()
   await page.getByRole('dialog', { name: 'In the repository' }).getByRole('button', { name: 'dockyard', exact: true }).click()
-  await newRun.locator('[data-piece="model/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="model/attach"]')
+  const picks = await attachFrom(newRun, 'model/attach')
   await pressOn(page, picks.getByRole('button', { name: 'Crane', exact: true }))
   await picture('model-attach')
   await pressOn(page, picks.getByRole('button', { name: 'Attach 1 model', exact: true }))

@@ -6,7 +6,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { asGit, projectAt, worksIn } from './asks.mjs'
+import { asGit, attachFrom, projectAt, worksIn } from './asks.mjs'
 import { pace, pressOn, runFacts, still, tabThrough, until } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -634,8 +634,7 @@ export async function architecture({ page, app, step, fail, shots, bin, env, pro
 
   // ---- A part goes with a message: what it is, what it holds and what it uses.
   const goes = newRun.getByRole('list', { name: 'Goes with the message' })
-  await newRun.locator('[data-piece="architecture/attach"]').click()
-  const picks = page.frameLocator('iframe[data-piece="architecture/attach"]')
+  const picks = await attachFrom(newRun, 'architecture/attach')
   await picks.getByRole('searchbox').fill('order desk')
   await pressOn(page, picks.getByRole('button', { name: /Order desk/ }).first()) // which closes the list
   const attached = await until(async () => (await goes.count()) && (await goes.textContent()).includes('Order desk'))
