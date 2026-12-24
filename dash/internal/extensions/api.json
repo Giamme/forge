@@ -11,7 +11,7 @@
       "name": "runs.list",
       "permission": "runs",
       "answers": "page",
-      "about": "Forge's runs, as the app's own panels read them"
+      "about": "Forge's runs, as the app's own panels read them. One is of the project whose root is its repo_root, or its repo where it has none: repo alone is the folder it was started in"
     },
     {
       "name": "runs.get",
