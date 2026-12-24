@@ -101,7 +101,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain, d.files = d.lookAtWindow, application.InvokeSync, d.dropped
-	plainMenus()
+	keepPlain()
 	d.goByName()
 	d.notes, d.key = systemNotes(d), rand.Text()
 	d.app = application.New(application.Options{

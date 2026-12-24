@@ -375,6 +375,7 @@ function TextField({ token, value, onChange }: { token: SharedToken; value: stri
   return (
     <span className="flex items-center gap-1">
       <Input
+        code
         size="sm"
         aria-label={token.label}
         aria-invalid={!valid || undefined}
@@ -388,7 +389,7 @@ function TextField({ token, value, onChange }: { token: SharedToken; value: stri
           setText(e.target.value)
           if (validValue(token.name, next(e.target.value))) onChange(next(e.target.value))
         }}
-        className={cn('min-w-0 flex-1 text-[12px]', token.kind !== 'font' && 'font-mono')}
+        className="min-w-0 flex-1 text-[12px]"
         style={token.kind === 'font' ? { fontFamily: value } : undefined}
       />
       {px && <span className="mono-meta text-muted-foreground">px</span>}
@@ -439,6 +440,7 @@ function ColourRow({ token, value, base, own, onChange }: { token: string; value
         {words(token)}
       </span>
       <Input
+        code
         size="sm"
         aria-label={words(token)}
         aria-invalid={!valid || undefined}
@@ -447,7 +449,7 @@ function ColourRow({ token, value, base, own, onChange }: { token: string; value
           setText(e.target.value)
           if (validValue(token, e.target.value.trim())) onChange(e.target.value.trim())
         }}
-        className="w-[150px] font-mono text-[12px]"
+        className="w-[150px] text-[12px]"
       />
       <Tip label={own ? `Back to ${base}` : 'As the base theme has it'}>
         <Button variant="ghost" size="icon-sm" aria-label={`Reset ${words(token)}`} disabled={!own} onClick={() => onChange('')}>

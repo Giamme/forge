@@ -346,7 +346,7 @@ function SpecChoices({ picked, models, none, onPick }: { picked: string; models:
         <label htmlFor={`${id}-spec`} className="sr-only">
           Another model
         </label>
-        <Input id={`${id}-spec`} size="sm" className="flex-1 font-mono" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        <Input id={`${id}-spec`} code size="sm" className="flex-1" placeholder="alias:effort:harness" value={typed} onChange={(event) => setTyped(event.target.value)} />
         <Button type="submit" size="sm" variant="outline" disabled={!validSpec(typed)}>
           Use
         </Button>
@@ -530,8 +530,9 @@ export function RepoChip({ repo, onPick, fixed = false }: { repo: string; onPick
           </label>
           <Input
             id={`${id}-folder`}
+            code
             size="sm"
-            className="flex-1 font-mono"
+            className="flex-1"
             placeholder="/home/you/src/shop"
             value={typed}
             aria-invalid={problem ? true : undefined}

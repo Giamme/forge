@@ -150,11 +150,11 @@ function Browser({
           </label>
           <Input
             id={`${base}-path`}
+            code
             size="sm"
-            className="min-w-0 flex-1 font-mono text-[12px]"
+            className="min-w-0 flex-1"
             value={typed ?? listing?.path ?? ''}
             onChange={(event) => setTyped(event.target.value)}
-            spellCheck={false}
           />
           <Button type="submit" size="sm" variant="outline" disabled={!typed?.trim() || typed.trim() === listing?.path}>
             Go
