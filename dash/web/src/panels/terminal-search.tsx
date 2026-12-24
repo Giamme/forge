@@ -32,6 +32,12 @@ export function TerminalSearch({ field, search, matches, onChange, onStep, onClo
       data-slot="terminal-search"
       role="search"
       className="absolute top-1.5 right-4 z-10 flex w-80 max-w-[calc(100%-24px)] items-center gap-0.5 rounded-key border border-glass-off bg-glass py-1 pr-1 pl-2.5 shadow-pop"
+      // Before its keys: the tip of the one that has the focus would take the Escape for itself.
+      onKeyDownCapture={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
+        event.preventDefault()
+        onClose()
+      }}
     >
       <input
         ref={field}
@@ -43,13 +49,9 @@ export function TerminalSearch({ field, search, matches, onChange, onStep, onClo
         onChange={(event) => onChange({ ...search, text: event.target.value })}
         onKeyDown={(event) => {
           const to = { Enter: event.shiftKey ? 'newer' : 'older', ArrowUp: 'older', ArrowDown: 'newer' }[event.key] as 'older' | 'newer' | undefined
-          if (to) {
-            event.preventDefault()
-            if (text) onStep(to)
-          } else if (event.key === 'Escape') {
-            event.preventDefault()
-            onClose()
-          }
+          if (!to || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          if (text) onStep(to)
         }}
       />
       <span className={cn('flex-none px-1.5 mono-meta', none ? 'text-glass-amber' : 'text-glass-dim')} aria-live="polite">
