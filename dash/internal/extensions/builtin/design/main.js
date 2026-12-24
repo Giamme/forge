@@ -351,7 +351,7 @@ $('left').addEventListener('drop', (event) => {
 let beginning = 0 // how many times begin is under way: until it is done, no board is open yet, not none
 const keep = () => {
   const { board, project, tab, scheme, rulers, grids, follows } = studio
-  if (!project || beginning) return
+  if (!project || project.missing || beginning) return
   kept.boards[project.id] = board?.name ?? null
   if (board) kept.picks = { board: `${project.id}/${board.name}`, items: studio.words().slice(0, 20).map(({ frame, element }) => ({ frame, element })) }
   if (board) kept.views = Object.fromEntries([[`${project.id}/${board.name}`, canvas.stage.place], ...Object.entries(kept.views).filter(([key]) => key !== `${project.id}/${board.name}`)].slice(0, 40))

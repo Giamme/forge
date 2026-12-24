@@ -158,10 +158,14 @@ commands and workspaces with where it shows, and a switch hides any one of them.
 A panel that is about a project says so with `"needs": "project"`. While there is none to work in, the app says that in
 its place, with **Open a folder**; when the project's folder was moved away, it says so too, with **Look again** and a
 menu of the other projects. The page is loaded all the same and hears `project.changed`: draw nothing until
-`forge.project.get()` gives a project, and nothing while it says `missing`. A notice of an error of yours (`ui.toast` with
-`lamp: 'red'`) is not shown meanwhile: it would say the same again. The header of an extension that reads runs,
-files or folders, or runs a command in the project, names the project after the extension's name, with a menu that picks
-another one. It is one project for the whole app. A document's tab stays with the project it was opened in.
+`forge.project.get()` gives a project, and nothing while it says `missing`. Once the folder is back, the same project
+comes with the same `id` and without `missing`: begin then if you had not, and go on as you were if you had. Meanwhile
+the header has none of your keys, and a notice of an error of yours (`ui.toast` with `lamp: 'red'`) is not shown: it
+would say the same again.
+
+The header of an extension that reads runs, files or folders, or runs a command in the project, names the project after
+the extension's name, with a menu that picks another one. It is one project for the whole app. A document's tab stays
+with the project it was opened in.
 
 ### With your AI
 

@@ -286,13 +286,17 @@ describe('the tabs of the page', () => {
     await userEvent.click(tab('Kettle'))
     expect(front(m)).toBe('Kettle')
     // The extension's name before that of the document leads to its page, unless the document's own page has it lead back.
+    // The document's name is there before its page has said one.
     const { id } = m.store.frontPanel()!
     const press = vi.fn()
     const face = { title: 'Kettle', keys: [], commands: [], extension: 'Model', press, run: vi.fn(), focus: vi.fn() }
-    const name = () => within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('link', { name: 'Model' })
+    const trail = screen.getByRole('navigation', { name: 'Where you are' })
+    expect(trail).toHaveTextContent(/^Model.*Kettle$/)
+    const name = () => within(trail).getByRole('link', { name: 'Model' })
     act(() => setFace(id, face))
     await userEvent.click(name())
     expect(at(m)).toBe('#/extensions/model/studio')
+    expect(trail).toHaveTextContent(/^Model$/)
     await userEvent.click(tab('Kettle'))
     act(() => setFace(id, { ...face, home: true }))
     await userEvent.click(name())

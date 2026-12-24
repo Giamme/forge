@@ -139,7 +139,7 @@ const soon = (work, ms) => {
 // keepPlace notes where the person is: the list that shows, the order of each, and what is open in which project.
 function keepPlace() {
   const { picked: section, shown, tab, lists, project } = desk
-  if (!project) return
+  if (!project || project.missing) return
   const orders = Object.fromEntries(Object.entries(lists).map(([kind, { sort, group }]) => [kind, { sort, group }]))
   Object.assign(kept, { section, orders, at: { project: project.id, shown: shown?.form ? null : shown, tab } })
 }

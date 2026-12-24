@@ -1402,6 +1402,17 @@ describe('another project', () => {
     expect(shop.bridge.ui.openUrl).not.toHaveBeenCalled()
   })
 
+  it('comes back to what was open once the project’s folder is, which was away for a while', async () => {
+    await open()
+    const { project } = shop
+    await pull(31)
+    await emit('project.changed', { ...project, missing: true })
+    expect(window.desk.shown).toBeNull()
+    await emit('project.changed', project)
+    await quiet()
+    expect(window.desk.shown).toMatchObject({ kind: 'pr', number: 31 })
+  })
+
   it('begins at the overview when the place it was left at is one that this page does not know', async () => {
     await open()
     const { project } = shop

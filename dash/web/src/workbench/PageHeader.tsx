@@ -91,7 +91,10 @@ export function PageHeader() {
   const trail = r ? crumbs(r, name) : []
   const strip = r?.page.id === 'runs/run' || r?.page.id === 'projects/project'
   const { row, width } = useHeadRoom(strip ? 140 : 260) // a strip says the name once more, whole
-  if (face?.title) trail.push({ label: face.title, href: null })
+  // A document's tab has a name before its page says one, and where the page cannot say any.
+  const tab = front ? store.frontPanel() : undefined
+  const title = face?.title ?? (documentOf(tab) ? tab?.title : undefined)
+  if (title) trail.push({ label: title, href: null })
   const names = trail.map((crumb) => crumb.label).join('\n')
   useEffect(() => titlePage(names ? names.split('\n') : []), [names])
   return (

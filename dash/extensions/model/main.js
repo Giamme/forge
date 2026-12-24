@@ -427,7 +427,8 @@ async function inTab() {
 // context is what the page is opened with, by the app, by a piece of our own, or as somebody else wishes: from is then
 // <extension>/<page>, and nothing is made because of it.
 async function begin(project, context = null, from = '') {
-  if (project?.id !== studio.project?.id || studio.project === undefined) {
+  // Another project, or this one once its folder is there, if it was not when the page began.
+  if (project?.id !== studio.project?.id || studio.project === undefined || (studio.project?.missing && !project.missing)) {
     await studio.start(project ?? null)
     if (studio.loaded) await (studio.tab ? inTab() : onWall())
   }
