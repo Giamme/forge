@@ -1,0 +1,31 @@
+# A throwaway probe: how a Windows shows the app's window. The branch goes when it has answered.
+name: Windows window probe
+on:
+  push:
+    branches: [ci/windows-window]
+permissions:
+  contents: read
+concurrency:
+  group: windows-window
+  cancel-in-progress: true
+jobs:
+  probe:
+    name: The window on Windows
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            probe
+            dash/window
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: dash/window/go.mod
+          cache-dependency-path: dash/window/go.sum
+      - name: Build it
+        shell: bash
+        run: cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o "$RUNNER_TEMP/forge-dash-window.exe" .
+      - name: Ask it
+        shell: powershell
+        run: ./probe/win.ps1 -Exe "$env:RUNNER_TEMP\forge-dash-window.exe" -Out "$env:RUNNER_TEMP\out"
