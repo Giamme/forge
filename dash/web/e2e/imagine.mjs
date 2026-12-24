@@ -3,12 +3,11 @@
 // it does (comfy.mjs). A person draws, keeps a picture in the project and makes a heavy one light; a second window draws
 // through the first; and an AI draws from a terminal, straight into the project. Then what a run of forge changed, and
 // Imagine in the app's own pages.
-import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { caller, openIn, pageOf, projectAt, serious, shown, until, worksIn } from './asks.mjs'
+import { caller, changedBy, openIn, pageOf, projectAt, sectionOf, serious, shown, until } from './asks.mjs'
 import { comfy, png } from './comfy.mjs'
 import { drawn, pressOn, runFacts, tabThrough } from './hands.mjs'
 
@@ -233,46 +232,20 @@ export async function imagine({ page, app, step, fail, shots, bin, env, projectD
 // inTheApp looks at Imagine in the app's own pages, in a project of its own: a run shows the pictures it changed, and one
 // opens as it was and as it is; the project shows its own; and one of them goes with a message.
 async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDir, axe }) {
-  const dir = join(dirname(projectDir), 'gallery')
-  const at = (path) => join(dir, ...path.split('/'))
-  const git = (...args) => {
-    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8', timeout: 60_000 })
-    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr || got.error}`)
-    return got.stdout.trim()
-  }
-  const commits = (message) => {
-    git('add', '-A')
-    git('commit', '-q', '-m', message)
-    return git('rev-parse', 'HEAD')
-  }
-  const put = (files) => Object.entries(files).forEach(([path, file]) => writeFileSync(at(path), file))
-  mkdirSync(at('public'), { recursive: true })
-  put({ 'public/harbor.png': png(1200, 600, 5, { level: 0 }), 'public/header.png': png(900, 600, 6), 'public/old.png': png(300, 200, 7), 'public/kiln.png': png(600, 600, 8) })
-  git('init', '-q', '-b', 'main')
-  git('config', 'core.autocrlf', 'false')
-  const base = commits('A place to start')
-  const id = readFileSync(join(runDir, 'run_id'), 'utf8').trim()
-  git('checkout', '-q', '-b', `forge/${id}-integration`)
-  put({ 'public/harbor.png': png(1200, 600, 5), 'public/header.png': png(1200, 400, 6), 'public/lamp.png': png(640, 480, 9) })
-  rmSync(at('public/old.png'))
-  commits('forge: merge pictures')
-  git('checkout', '-q', 'main')
-  // The run works elsewhere for as long as this part lasts.
-  const own = ['repo', 'repo.identity', 'integration.base'].map((name) => join(runDir, name)).map((path) => [path, existsSync(path) ? readFileSync(path) : null])
-  worksIn(runDir, dir, 'main')
-  writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
-  const project = await until(() => projectAt(app, dir))
-  if (!project) throw new Error('the project with the pictures is not listed')
+  const { project, run, back } = await changedBy(runDir, {
+    app,
+    env,
+    dir: join(dirname(projectDir), 'gallery'),
+    begins: { 'public/harbor.png': png(1200, 600, 5, { level: 0 }), 'public/header.png': png(900, 600, 6), 'public/old.png': png(300, 200, 7), 'public/kiln.png': png(600, 600, 8) },
+    makes: { 'public/harbor.png': png(1200, 600, 5), 'public/header.png': png(1200, 400, 6), 'public/lamp.png': png(640, 480, 9), 'public/old.png': null },
+  })
   const goTo = (address) => page.evaluate((hash) => (location.hash = hash), address)
   await goTo(`#/projects/${encodeURIComponent(project.id)}/runs`)
   await page.locator('[data-slot=project-strip]').getByRole('heading', { name: 'gallery' }).waitFor({ timeout: 15_000 })
   await app('PUT', '/app/prefs/projects.picked', project.id)
-  // sectionOf is Imagine's part of a page of the app, once each picture in it is there.
-  const sectionOf = async (piece) => {
-    const section = page.locator(`[data-slot=piece-section][data-piece="imagine/${piece}"]`)
-    await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
-    const inner = await (await section.locator('iframe').elementHandle()).contentFrame()
-    await inner.waitForFunction(() => document.querySelectorAll('.shot').length > 0 && [...document.querySelectorAll('.looks > span')].every((one) => one.querySelector('img')?.naturalWidth), null, { timeout: 30_000, polling: 100 })
+  // picturesOf is Imagine's part of a page of the app, once each picture in it is there.
+  const picturesOf = async (piece) => {
+    const inner = await sectionOf(page, `imagine/${piece}`, () => document.querySelectorAll('.shot').length > 0 && [...document.querySelectorAll('.looks > span')].every((one) => one.querySelector('img')?.naturalWidth))
     const says = await inner.locator('.shot').evaluateAll((all) => all.map((one) => one.textContent.replace(/\s+/g, ' ').trim()))
     return { inner, says, axed: await serious(inner, axe) }
   }
@@ -281,17 +254,16 @@ async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDi
     return { frame, there: await until(() => frame.evaluate((one) => window.studio.one === one, key)) }
   }
 
-  const ofProject = await sectionOf('pictures')
+  const ofProject = await picturesOf('pictures')
   await picture('imagine-project')
   await pressOn(page, ofProject.inner.getByRole('button', { name: /^kiln\.png/ }))
   const its = await opened('public/kiln.png')
   if (ofProject.says.map((one) => one.split(' ')[0]).toSorted().join() !== 'harbor.png,header.png,kiln.png,old.png' || !its.there || ofProject.axed.length) fail(`a project's pictures: ${ofProject.says.join(' | ')}, opened ${its.there}, axe ${ofProject.axed.join('; ')}`)
   else step(`a project shows its ${ofProject.says.length} pictures on its page, and a press opens one`)
 
-  const key = ((await app('GET', '/api/runs')).body?.runs ?? []).find((one) => resolve(one.path) === resolve(runDir))?.key
-  await goTo(`#/runs/${encodeURIComponent(key)}`)
+  await goTo(`#/runs/${encodeURIComponent(run)}`)
   await runFacts(page)
-  const ofRun = await sectionOf('changed')
+  const ofRun = await picturesOf('changed')
   await picture('imagine-run-section')
   await pressOn(page, ofRun.inner.getByRole('button', { name: /^harbor\.png/ }))
   const { frame, there } = await opened('//public/harbor.png')
@@ -331,7 +303,7 @@ async function inTheApp({ page, app, step, fail, picture, env, projectDir, runDi
   if (!attached) fail(`pictures picked over a message are not on it: ${(await newRun.innerText()).replace(/\s+/g, ' ').slice(0, 300)}`)
   else step('a picture that was drawn here and one of the project, picked over a message, go with it')
   for (const name of [/^Leave out kiln\.png/, /^Leave out A red kettle/]) await goes.getByRole('button', { name }).first().click()
-  for (const [path, file] of own) file ? writeFileSync(path, file) : rmSync(path, { force: true })
+  back()
 }
 
 // imagineLocked is for an app that was started to look only: everything that was drawn is there, and neither a hand nor an

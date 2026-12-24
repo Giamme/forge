@@ -1,8 +1,9 @@
 // What the steps of the extensions share: waiting without a locator that waits by itself, an extension's page in a
-// project, the app's dialog before a command, an AI's call of a tool, and what axe finds in a frame.
+// project and its part of a page of the app, a run that has changed files, the app's dialog before a command, an AI's call
+// of a tool, and what axe finds in a frame.
 import { spawn, spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
-import { join, sep } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { onScreen, pressOn, still, until as tries } from './hands.mjs'
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -27,6 +28,51 @@ export function worksIn(runDir, dir, branch) {
 
 // projectAt is the project of the folder at dir, as the app lists it.
 export const projectAt = async (app, dir) => ((await app('GET', '/api/projects')).body?.projects ?? []).find((one) => one.root === asGit(dir))
+
+// changedBy makes a project of its own, at dir, some of whose files a run has changed: begins are the ones it began with,
+// and makes what is others on its branch, each by its path, null for one that went. It answers the project and the run as
+// the app has them, and back, with which the run works again where it did.
+export async function changedBy(runDir, { app, env, dir, begins, makes }) {
+  const git = (...args) => {
+    const got = spawnSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, env, encoding: 'utf8', timeout: 60_000 })
+    if (got.status !== 0) throw new Error(`git ${args.join(' ')}: ${got.stderr || got.error}`)
+    return got.stdout.trim()
+  }
+  const commit = (message, files) => {
+    for (const [path, file] of Object.entries(files)) {
+      const at = join(dir, ...path.split('/'))
+      mkdirSync(dirname(at), { recursive: true })
+      if (file === null) rmSync(at)
+      else writeFileSync(at, file)
+    }
+    git('add', '-A')
+    git('commit', '-q', '-m', message)
+    return git('rev-parse', 'HEAD')
+  }
+  mkdirSync(dir, { recursive: true })
+  git('init', '-q', '-b', 'main')
+  git('config', 'core.autocrlf', 'false')
+  const base = commit('A place to start', begins)
+  git('checkout', '-q', '-b', `forge/${readFileSync(join(runDir, 'run_id'), 'utf8').trim()}-integration`)
+  commit('forge: merge the work', makes)
+  git('checkout', '-q', 'main')
+  const own = ['repo', 'repo.identity', 'integration.base'].map((name) => join(runDir, name)).map((path) => [path, existsSync(path) ? readFileSync(path) : null])
+  worksIn(runDir, dir, 'main')
+  writeFileSync(join(runDir, 'integration.base'), `${base}\n`)
+  const project = await until(() => projectAt(app, dir))
+  if (!project) throw new Error(`the project in ${dir} is not listed`)
+  const { key } = (await app('GET', '/api/runs')).body.runs.find((one) => resolve(one.path) === resolve(runDir))
+  return { project, run: key, back: () => own.forEach(([path, file]) => (file ? writeFileSync(path, file) : rmSync(path, { force: true }))) }
+}
+
+// sectionOf is what an extension shows in a page of the app's own, once it is there and ready says so.
+export async function sectionOf(page, piece, ready) {
+  const section = page.locator(`[data-slot=piece-section][data-piece="${piece}"]`)
+  await section.scrollIntoViewIfNeeded({ timeout: 15_000 })
+  const frame = await (await section.locator('iframe').elementHandle()).contentFrame()
+  await frame.waitForFunction(ready, null, { timeout: 30_000, polling: 100 })
+  return frame
+}
 
 // pageOf is the page of an extension's panel in the app, once it is there and ready says so. The panel can be laid
 // out anew, with a new frame: ask again after each way there.
