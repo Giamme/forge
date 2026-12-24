@@ -81,7 +81,7 @@ export class Canvas {
     el.replaceChildren(this.world, this.surface, this.layer)
     this.shown = new Map() // frame id -> {frame, host, view}
     // The frames' names stand over them.
-    this.stage = stage(el, this.world, { least: 0.02, most: 32, padding: 64, head: NAME, about: () => this.around(), changed: () => this.moved() })
+    this.stage = stage(el, this.world, { least: 0.02, most: 32, padding: 64, head: NAME, about: () => this.around(), changed: (_, glides) => this.moved(glides) })
     this.surface.addEventListener('pointerdown', (event) => this.down(event))
     this.surface.addEventListener('pointermove', (event) => this.hover(event))
     this.surface.addEventListener('pointerleave', () => this.over(null))
@@ -96,12 +96,13 @@ export class Canvas {
   }
 
   // moved is told that the surface panned or zoomed. While it does, the frames move as pictures; at rest they
-  // are drawn sharp.
-  moved() {
+  // are drawn sharp. Where it goes somewhere by itself (glides) their names and outlines go along, picture by picture.
+  moved(glides) {
     this.world.style.willChange = 'transform'
     clearTimeout(this.resting)
     this.resting = setTimeout(() => (this.world.style.willChange = ''), 160)
-    this.studio.draw('canvas')
+    if (glides) this.studio.now()
+    else this.studio.draw('canvas')
     this.onmoved?.(this.stage.at)
   }
 

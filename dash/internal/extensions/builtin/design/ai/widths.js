@@ -37,10 +37,26 @@ export function reaching(board, view, frame, sizes) {
 
 // waysSay says what gave way where a page has too little room on a narrower frame, and how: ways are {how, n, name, ref}, in turn,
 // name the component that says so for all of its copies.
-const WAYS = { stack: 'one under another', wrap: 'on in the next line', closer: 'closer together', fill: 'as wide as the room there is', edges: 'with narrower edges', inset: 'with an edge at its end', type: 'in smaller type', grow: 'as high as what is in it' }
+const WAYS = {
+  stack: 'one under another',
+  wrap: 'on in the next line',
+  closer: 'closer together',
+  hug: 'with columns as wide as what is in them',
+  scroll: 'scrolls sideways',
+  fill: 'as wide as the room there is',
+  edges: 'with narrower edges',
+  inset: 'with an edge at its end',
+  type: 'in smaller type',
+  larger: 'in larger type',
+  text: 'with its words in fewer columns',
+  break: 'with its words on more lines',
+  whole: 'in one line',
+  flow: 'in the flow of the page',
+  grow: 'as high as what is in it',
+}
 export function waysSay(ways) {
   const last = new Map() // a row that gave way twice stands as it did the second time
-  for (const { how, n, name = null, ref } of ways) last.set(`${ref} ${how in WAYS && !/^(stack|wrap|closer)$/.test(how) ? how : 'row'}`, { ref, name, way: WAYS[how] ?? `in ${n} columns` })
+  for (const { how, n, name = null, ref } of ways) last.set(`${ref} ${how in WAYS && !/^(stack|wrap|closer|hug|scroll)$/.test(how) ? how : 'row'}`, { ref, name, way: WAYS[how] ?? `in ${n} columns` })
   const some = (refs) => (refs.length > 12 ? `${refs.slice(0, 12).join(', ')} and ${refs.length - 12} more` : list(refs))
   const said = (those) => [...Map.groupBy(those, ({ way }) => way)].map(([way, ones]) => `${some(ones.map(({ ref }) => ref))} ${way}`).join('; ')
   const parts = [...Map.groupBy(last.values(), ({ name }) => name)].sort(([a], [b]) => !!a - !!b)

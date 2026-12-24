@@ -11,6 +11,7 @@ export function drawsInJsdom() {
   Object.defineProperty(ShadowRoot.prototype, 'adoptedStyleSheets', { get() { return this.adopted ?? [] }, set(list) { this.adopted = list }, configurable: true })
   document.adoptedStyleSheets = []
   Range.prototype.getBoundingClientRect ??= () => document.head.getBoundingClientRect()
+  Range.prototype.getClientRects ??= () => []
 }
 
 // deskOf answers {project, call, tools, use, text, steps, sent, page}: use calls a tool as an AI does, text reads a file of

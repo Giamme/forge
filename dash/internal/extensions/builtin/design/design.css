@@ -1979,7 +1979,10 @@ input.plain:focus {
   display: none;
 }
 #nothing > fd-empty {
-  margin-top: 18vh;
+  align-items: center;
+  max-width: 460px;
+  margin: 18vh auto 0;
+  text-align: center;
 }
 .home {
   max-width: 1240px;
