@@ -54,16 +54,20 @@ func writeBundle(folder string, s starter) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	run := filepath.Join(contents, "MacOS", title)
+	run, info := filepath.Join(contents, "MacOS", title), infoPlist(s.Version)
+	named, notSigned := signed(program, bundleID, info)
+	if notSigned != nil {
+		named = program
+	}
 	for _, file := range []struct {
 		path string
 		data []byte
 		mode os.FileMode
 	}{
-		{filepath.Join(contents, "Info.plist"), infoPlist(s.Version), 0o600},
+		{filepath.Join(contents, "Info.plist"), info, 0o600},
 		{filepath.Join(contents, "Resources", iconFile), icns(icon), 0o600},
 		{filepath.Join(contents, "Resources", startFile), append(kept, '\n'), 0o600},
-		{run, program, 0o700},
+		{run, named, 0o700},
 	} {
 		// What is there already stays: the system reads a bundle anew when it changes. A new file takes the place of the old one
 		// whole, as another window may be running from it.
@@ -72,6 +76,13 @@ func writeBundle(folder string, s starter) (string, error) {
 		}
 		if err := writeFile(file.path, file.data, file.mode); err != nil {
 			return "", err
+		}
+		// A program whose signature the system does not take ends before its first line, and nobody would hear why there is no
+		// window. Then the one that the linker signed does it, without notifications.
+		if file.path == run && notSigned == nil && !starts(run) {
+			if err := writeFile(run, program, file.mode); err != nil {
+				return "", err
+			}
 		}
 	}
 	return run, nil

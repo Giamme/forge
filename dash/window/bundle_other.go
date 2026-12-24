@@ -8,4 +8,5 @@ import "io"
 
 func goOnAsApp(string, starter, io.Writer) {}
 func ownBundle() (string, bool)            { return "", false }
+func starts(string) bool                   { return true }
 func openFromDock(string) int              { return exitWindow }
