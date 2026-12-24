@@ -853,6 +853,7 @@ describe('the files events', () => {
     h.event('extension-files', { key: 'user:github', project: '/src/other', folder: 'design', paths: ['b.html'] }) // another project
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'src', paths: ['c.go'] }) // not its folder
     h.event('extension-files', { key: 'user:other', project: '', folder: '~own', paths: ['a.png'] }) // another's own files
+    h.event('extension-files', { key: 'user:github', project: '', folder: 'design', paths: ['d.html'] }) // of no project
     h.event('extension-files', { key: 'user:github', project: '/src/shop', folder: 'design', paths: ['board.json'] })
     h.event('extension-files', { key: 'user:github', project: '', folder: '~own', paths: ['made/a.png'] }) // its own, whatever the project
     await vi.waitFor(() => expect(heard.filter((m) => m.method === 'files.changed')).toHaveLength(2))

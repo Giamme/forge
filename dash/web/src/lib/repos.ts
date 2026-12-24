@@ -5,7 +5,7 @@ import { repoName, repoOf } from './forge'
 import { useRuns } from './live'
 import { leanOn } from './plans'
 import { usePrefsStore } from './prefs'
-import { usePickedProject, useProjects } from './projects'
+import { sameFolder, usePickedProject, useProjects } from './projects'
 
 // useRepos are those repositories, and current, the one that is picked.
 export function useRepos(current: string): { path: string; label: string }[] {
@@ -20,7 +20,7 @@ export function useRepos(current: string): { path: string; label: string }[] {
     if (!exists || git === false) latest.delete(root)
     else if (!latest.has(root)) latest.set(root, 0)
   }
-  if (current && !latest.has(current)) latest.set(current, Infinity)
+  if (current && ![...latest.keys()].some((path) => sameFolder(path, current))) latest.set(current, Infinity)
   const paths = [...latest.entries()].sort((a, b) => b[1] - a[1]).map(([path]) => path)
   const names = new Map<string, number>()
   for (const path of paths) names.set(repoName(path), (names.get(repoName(path)) ?? 0) + 1)

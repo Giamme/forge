@@ -489,9 +489,11 @@ type extensionActs struct{ m *extensions.Manager }
 
 func (x extensionActs) PrepareAct(key, project string, params json.RawMessage) (command.ExtensionAct, error) {
 	if project != "" {
-		if info, err := os.Stat(project); !filepath.IsAbs(project) || filepath.Clean(project) != project || err != nil || !info.IsDir() {
+		root, ok := paths.Project(project)
+		if info, err := os.Stat(root); !ok || err != nil || !info.IsDir() {
 			return command.ExtensionAct{}, &command.Invalid{Detail: "the project is its root folder's absolute path"}
 		}
+		project = root
 	}
 	act, cerr := x.m.PrepareAct(key, project, params)
 	if cerr != nil {

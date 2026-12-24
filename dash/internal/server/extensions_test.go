@@ -245,9 +245,14 @@ func TestTheBrokerAnswersThroughThePage(t *testing.T) {
 		return response.StatusCode, answer
 	}
 	// The store works in read-only mode too: it is the extension's own, as the app's settings are.
-	status, answer := call(`{"key": "user:hello", "project": ` + quoted(project) + `, "method": "store.set", "params": {"key": "a", "value": 1, "scope": "project"}}`)
+	// forge names a project as git writes its path, with / on Windows too, and a terminal as the system does: it is one.
+	status, answer := call(`{"key": "user:hello", "project": ` + quoted(filepath.ToSlash(project)) + `, "method": "store.set", "params": {"key": "a", "value": 1, "scope": "project"}}`)
 	if status != 200 || answer["error"] != nil {
 		t.Fatalf("store.set: %d %v", status, answer)
+	}
+	status, answer = call(`{"key": "user:hello", "project": ` + quoted(project) + `, "method": "store.get", "params": {"key": "a", "scope": "project"}}`)
+	if kept, _ := answer["result"].(map[string]any); status != 200 || kept["value"] != 1.0 {
+		t.Fatalf("store.get, the project written the other way: %d %v", status, answer)
 	}
 	status, answer = call(`{"key": "user:hello", "method": "runs.list"}`)
 	if status != 200 || answer["error"].(map[string]any)["kind"] != "permission" {

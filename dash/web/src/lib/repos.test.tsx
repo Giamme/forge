@@ -15,3 +15,11 @@ it('a run may start where one worked last, and in a project that none worked in,
   await act(async () => {})
   expect(await screen.findByText('typed site shop opened older')).toBeInTheDocument()
 })
+
+it('names a repository once on Windows, where git writes its folder with / and the system does not', async () => {
+  const projects = [{ id: 'shop', name: 'shop', root: 'C:/code/shop', exists: true, runs: 0, live: 0, git: true }]
+  const h = await renderPanel(<List current={'C:\\code\\shop'} />, { routes: { '/api/projects': { projects } } })
+  h.send('runs', { runs: [] })
+  await act(async () => {})
+  expect(await screen.findByText('shop')).toBeInTheDocument()
+})

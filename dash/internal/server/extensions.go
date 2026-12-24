@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/Giamme/forge/dash/internal/extensions"
+	"github.com/Giamme/forge/dash/internal/paths"
 )
 
 // The extensions (internal/extensions) over HTTP:
@@ -67,28 +68,30 @@ func (s *Server) listExtensions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"dir": list.Dir, "project": list.Project, "extensions": list.Extensions, "names": list.Names, "read_only": s.readOnly()})
 }
 
-// extensionProject checks a project's root as the page sends it: absolute, clean, and a folder.
-func extensionProject(w http.ResponseWriter, project string) (string, bool) {
-	if problem := projectProblem(project); problem != "" {
+// extensionProject is a project's root as the page or a terminal sends it, checked: absolute, clean, and a folder.
+func extensionProject(w http.ResponseWriter, named string) (string, bool) {
+	project, problem := projectOf(named)
+	if problem != "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad project", "detail": problem})
 		return "", false
 	}
 	return project, true
 }
 
-// projectProblem is what is wrong with a project's root as a call gives it, "" when nothing is, or no
-// project is named.
-func projectProblem(project string) string {
-	if project == "" {
-		return ""
+// projectOf is the root of the project that a call names, "" when it names none. problem is what is wrong with it, "" when
+// nothing is.
+func projectOf(named string) (project, problem string) {
+	if named == "" {
+		return "", ""
 	}
-	if !filepath.IsAbs(project) || filepath.Clean(project) != project {
-		return "the project is its root folder's absolute path"
+	project, ok := paths.Project(named)
+	if !ok {
+		return "", "the project is its root folder's absolute path"
 	}
 	if info, err := os.Stat(project); err != nil || !info.IsDir() {
-		return project + " is not a folder"
+		return "", named + " is not a folder"
 	}
-	return ""
+	return project, ""
 }
 
 func (s *Server) changeExtension(verb string) http.HandlerFunc {
@@ -321,9 +324,11 @@ func (s *Server) brokerAnswer(ctx context.Context, sent []byte) (status int, ans
 	if info, err := os.Stat(call.Project); call.Project != "" && filepath.IsAbs(call.Project) && (err != nil || !info.IsDir()) {
 		return http.StatusOK, map[string]any{"error": extensions.CallError{Kind: extensions.KindUnavailable, Message: "the project's folder is not there: " + call.Project, Gone: true}}
 	}
-	if problem := projectProblem(call.Project); problem != "" {
+	project, problem := projectOf(call.Project)
+	if problem != "" {
 		return http.StatusBadRequest, map[string]string{"error": "bad project", "detail": problem}
 	}
+	call.Project = project
 	call.Ctx = ctx
 	call.ReadOnly = s.readOnly()
 	result, cerr := s.opts.Extensions.Call(call)

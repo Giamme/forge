@@ -495,12 +495,12 @@ function useFileEvents(connection: RefObject<Connection | null>, latest: RefObje
   useEffect(
     () =>
       socket.subscribe(FILES_TOPIC, (message) => {
-        const change = (message ?? {}) as { key?: unknown; project?: unknown; folder?: unknown; paths?: unknown }
+        const change = (message ?? {}) as { key?: unknown; project?: string; folder?: unknown; paths?: unknown }
         const { entry, project } = latest.current
         if (typeof change.key !== 'string' || change.key !== entry?.key || typeof change.folder !== 'string') return
         if (change.folder !== '~own') {
           const { folders, files } = entry.manifest?.permissions ?? {}
-          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || change.project !== (project?.root ?? '')) return
+          if (!(change.folder === '.' ? files : folders?.includes(change.folder)) || !sameFolder(change.project, project?.root)) return
         }
         connection.current?.host.emit('files.changed', { folder: change.folder, paths: Array.isArray(change.paths) ? change.paths : [] })
       }),

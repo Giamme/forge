@@ -547,7 +547,8 @@ export function decided(p: Proposal): string | null {
   return typeof p.decided === 'string' ? p.decided : null
 }
 
-// sameFolder compares two folders as forge writes them, a trailing slash or a Windows case aside.
+// sameFolder compares two folders as forge writes them, a trailing slash aside, and on Windows the kind of slash
+// (git writes C:/code/shop, the system C:\code\shop) and the case.
 export function sameFolder(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false
   const norm = (p: string) => p.replace(/[\\/]+$/, '').replace(/\\/g, '/')
