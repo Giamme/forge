@@ -81,14 +81,45 @@ describe('the data server banner', () => {
   it('says the data server stopped, why, and counts down to the next start', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-12-16T20:00:00Z'))
-    const down = status({ data_server: { state: 'down', restarts: 1, error: 'the data server exited (exit status 1)', retry_in: 4, since: '2026-12-16T20:00:00Z' } })
+    const down = status({ data_server: { state: 'down', restarts: 3, error: 'the data server exited (exit status 1)', retry_in: 8, since: '2026-12-16T20:00:00Z' } })
     render(<DataBanner status={down} />)
     const banner = screen.getByRole('status')
+    act(() => vi.advanceTimersByTime(4000))
     expect(banner).toHaveTextContent("forge's data server stopped. The data server exited (exit status 1). Trying again in 4 s.")
     act(() => vi.advanceTimersByTime(2000))
     expect(banner).toHaveTextContent('Trying again in 2 s.')
     act(() => vi.advanceTimersByTime(3000))
     expect(banner).toHaveTextContent('Trying again now.')
+  })
+
+  // The banner moves every page down, under the pointer of whoever draws there.
+  it('says nothing of a server that is back within seconds, and tells of one that goes on failing', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-16T20:00:00Z'))
+    const at = (state: 'down' | 'starting' | 'up', restarts: number) =>
+      status({ data_server: { state, restarts, retry_in: state === 'down' ? 1 : undefined, since: new Date().toISOString() } })
+    const { rerender } = render(<DataBanner status={status()} />)
+    const banner = screen.getByRole('status')
+    const goesOn = (state: 'down' | 'starting' | 'up', restarts: number, ms: number) => {
+      rerender(<DataBanner status={at(state, restarts)} />)
+      act(() => vi.advanceTimersByTime(ms))
+    }
+    goesOn('down', 1, 1000)
+    goesOn('starting', 1, 2900)
+    expect(banner).toBeEmptyDOMElement()
+    goesOn('up', 1, 5000)
+    expect(banner).toBeEmptyDOMElement()
+
+    goesOn('down', 2, 1000)
+    goesOn('starting', 2, 1000)
+    goesOn('down', 3, 1000)
+    expect(banner).toBeEmptyDOMElement()
+    goesOn('starting', 3, 1000)
+    expect(banner).toHaveTextContent("Starting forge's data server again.")
+    goesOn('down', 4, 0)
+    expect(banner).toHaveTextContent("forge's data server stopped. Trying again in 1 s.")
+    goesOn('up', 4, 0)
+    expect(banner).toBeEmptyDOMElement()
   })
 
   it('says it is starting again, and goes once the data server is up', () => {
