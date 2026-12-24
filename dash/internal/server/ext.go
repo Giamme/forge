@@ -201,7 +201,9 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 		frames = self + "~project/ " + self + "~project-dark/ " + self + "~project-light/ " + self + "~projects/"
 	}
 	// WebAssembly compiles only where the policy says so. A worker starts from a blob the page makes
-	// (forge.worker in the kit): an opaque origin's page may start none from an address, its own neither.
+	// (forge.worker in the kit): an opaque origin's page may start none from an address, its own neither. What that
+	// worker imports comes from the page's own files, which Firefox asks of worker-src and every other browser of
+	// script-src.
 	scripts, workers := self, "'none'"
 	if base != "" {
 		scripts += " " + watchSource
@@ -210,7 +212,7 @@ func extensionHeaders(w http.ResponseWriter, r *http.Request, base string, m *ex
 		scripts += " 'wasm-unsafe-eval'"
 	}
 	if m.Can(extensions.CapWorkers) {
-		workers = "blob:"
+		workers = "blob: " + self
 	}
 	// A library puts the script of its threads together in the page.
 	if m.Can(extensions.CapThreads) {
