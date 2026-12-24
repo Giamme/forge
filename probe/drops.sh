@@ -71,25 +71,60 @@ open_; echo "opened at $(where)"
 api POST /app/terminals '{"command":["/bin/bash","--norc","-i"],"dir":"/tmp","title":"drop"}'
 keys j "using command down" 3
 corner; to_x=$((wx + ww / 3)) to_y=$((wy + wh - 90))
-for n in 1 2 3 4 5 6 7 8; do
-  rm -f "$out/paths"
-  "$hand" press $to_x $to_y; sleep 0.3
+
+right() { # NAME: whether the shell has the paths
+  python3 - "$out/paths" "$@" <<'PY'
+import sys, unicodedata
+try: got = open(sys.argv[1]).read()
+except OSError as e: got = str(e)
+want = ''.join(f'<{one}>\n' for one in sys.argv[3:])
+same = unicodedata.normalize('NFC', got) == unicodedata.normalize('NFC', want)
+print(sys.argv[2], 'right' if same else 'WRONG: ' + got.replace('\n', ' '))
+sys.exit(0 if same else 1)
+PY
+}
+# From Finder, with its own window in front.
+osascript > /dev/null 2>&1 <<SCRIPT
+tell application "Finder"
+  activate
+  open (POSIX file "$out/My files" as alias)
+  delay 1
+  set bounds of Finder window 1 to {0, 40, 380, 380}
+  set current view of Finder window 1 to icon view
+  select items of (POSIX file "$out/My files" as alias)
+end tell
+SCRIPT
+sleep 1.5
+place=$(osascript 2>&1 <<'SCRIPT'
+tell application "System Events" to tell process "Finder"
+  repeat with part in (get entire contents of window 1)
+    try
+      set said to (role of part) & " " & (name of part) & " " & (value of part)
+      if said contains "perch" then
+        set {x, y} to position of part
+        set {w, h} to size of part
+        if w > 4 and h > 4 then return ((x + w / 2) as integer as text) & " " & ((y + h / 2) as integer as text) & " " & said
+      end if
+    end try
+  end repeat
+end tell
+return "nowhere"
+SCRIPT
+)
+
+echo "in Finder at: $place"; read -r fx fy rest <<< "$place"
+for n in 1 2 3 4 5; do
+  rm -f "$out/paths"; "$hand" press $to_x $to_y; sleep 0.3; type_ "printf '<%s>\\n' "
+  osascript -e 'tell application "Finder" to activate'; sleep 0.6
+  "$hand" drag "$fx" "$fy" $to_x $to_y 900; sleep 1.5
+  echo "in front: $(front)"; type_ "> $out/paths"; enter
+  right "$n from Finder:" "$one" "$two" "$out/My files/picture.png" || shot "finder-$n"
+  rm -f "$out/paths"; corner; "$hand" press $to_x $to_y
   type_ "printf '<%s>\\n' "
-  said=$(drag_on $to_x $to_y "$one" "$two")
+  said=$(drag_on $to_x $to_y "$one" "$two"); echo "$said"
   type_ "> $out/paths"; enter
-  if [ "$(cat "$out/paths" 2>/dev/null)" = "$(printf '<%s>\n' "$one" "$two")" ]; then echo "drop $n: right; $said"
-  else echo "drop $n: WRONG; $said; $(cat "$out/paths" 2>&1 | tr '\n' ' ')"; shot "wrong-$n"; keys c "using control down"; fi
+  right "$n from the small program:" "$one" "$two" || { shot "small-$n"; sleep 1; right "$n a second later:" "$one" "$two"; keys c "using control down"; }
 done
-shot last
-keys j "using command down" 1
-echo "=== the line at the right of Home's sheets"
-for w in 752 753 754 755 756 757 758 759 760 761 762 763 764; do
-  osa -e "tell application \"System Events\" to tell process \"Forge\" to set position of window 1 to {100, 60}" -e "tell application \"System Events\" to tell process \"Forge\" to set size of window 1 to {$w, 560}" > /dev/null
-  sleep 0.8; corner
-  screencapture -x -R$((wx + ww - 40)),$((wy + 80)),40,20 "$out/line-$w.png"
-  echo "width $ww"; base64 -i "$out/line-$w.png" | tr -d '\n' | fold -w 4000 | sed "s/^/P:mac-line-$w:/"; echo; echo "P:mac-line-$w:end"
-done
-shot home
 grep -v "^$" "$state/window.log" | sed 's/token=[A-Za-z0-9_-]*/token=…/g' | tail -5
 "$app" stop > /dev/null 2>&1
 exit 0
