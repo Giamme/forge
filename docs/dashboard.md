@@ -154,6 +154,11 @@ it (in its menu, **Pin to taskbar**) to open the app without a terminal: a press
 options of your last `forge dash open`, or brings its window forward. On Windows and Linux a right click on the
 header brings the window's own menu, as on any title bar.
 
+The window behaves like a program and not like a web page. The pointer is an arrow, and a text cursor only over sentences,
+code and what a machine says. A right click brings a menu where words can be cut, copied or pasted: in a field, and on
+words that you marked (on a Mac also on a word of a sentence, to look it up); a row has its own menu there. A middle click
+on a row, or one with Ctrl or Cmd held, goes there in the same window.
+
 On Linux the window has round corners and a soft shadow, as GNOME's own programs have them; a desktop that cannot draw
 them gets plain corners. Forge goes dark and light with the desktop, also while it is open, unless you chose one of the
 two in Settings.
