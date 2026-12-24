@@ -381,9 +381,15 @@ function onDoubleClick(event: MouseEvent) {
 }
 
 // The webview's own right-click menu (Back, Reload) has no place in the app; it stays where it can cut,
-// copy or paste. A menu of the app's own has taken the event already. (Windows' window has none.)
+// copy or paste. A menu of the app's own has taken the event already. (Windows' window has none.) On the title bar the
+// window shows its own (Move, Minimise, Close), as every window does on Linux and Windows.
 function onContextMenu(event: MouseEvent) {
   if (event.defaultPrevented) return
+  if (current && current.os !== 'darwin' && titleBar(event)) {
+    event.preventDefault()
+    invoke?.('wails:event:emit:forge:window:menu')
+    return
+  }
   const target = event.target instanceof Element ? event.target : null
   const editable = target?.closest('input, textarea, [contenteditable=""], [contenteditable="true"]')
   const selected = (window.getSelection()?.toString() ?? '') !== ''

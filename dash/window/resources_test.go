@@ -108,7 +108,7 @@ func bitmap(p *image.NRGBA) []byte {
 // version is what Windows says of the program, in the Task Manager and in the menu of its button. Its number is nothing: the same
 // file is in each release, and the window knows Forge's from the launcher. Without a place for a number Windows reads none of it.
 func version() []byte {
-	const unicode = "040904b0" // American English, in UTF-16
+	const unicode = "040904b0"                                                       // American English, in UTF-16
 	numbers := longs(0xFEEF04BD, 1<<16, 0, 0, 0, 0, 0x3F, 0, 0x00040004, 1, 0, 0, 0) // a program for Windows
 	texts := block("StringFileInfo", true, nil, block(unicode, true, nil,
 		block("CompanyName", true, text("Giamme")),

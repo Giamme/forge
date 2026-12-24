@@ -28,8 +28,7 @@ jobs:
       - name: Build it
         shell: bash
         run: |
-          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o "$RUNNER_TEMP/now.exe" . && go build -o "$RUNNER_TEMP/forge-dash.exe" ../../probe/fake.go)
-          cd base-window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o "$RUNNER_TEMP/base.exe" .
+          (cd dash/window && CGO_ENABLED=0 go build -trimpath -tags production -ldflags '-s -w -H windowsgui' -o "$RUNNER_TEMP/forge-dash-window.exe" . && go build -o "$RUNNER_TEMP/forge-dash.exe" ../../probe/fake.go)
       - name: Ask it
         shell: powershell
-        run: ./probe/notes.ps1 -Exe "$env:RUNNER_TEMP\now.exe" -Base "$env:RUNNER_TEMP\base.exe" -Fake "$env:RUNNER_TEMP\forge-dash.exe" -Out "$env:RUNNER_TEMP\out"
+        run: ./probe/titlebar.ps1 -Exe "$env:RUNNER_TEMP\forge-dash-window.exe" -Fake "$env:RUNNER_TEMP\forge-dash.exe" -Out "$env:RUNNER_TEMP\out"

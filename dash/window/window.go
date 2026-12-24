@@ -193,6 +193,8 @@ func (d *desktop) wire() {
 			d.introduce()
 			watchFront(d.win, d.setBehind)
 			watchSideButtons(d.win, func(command string) { d.command(json.RawMessage(command)) })
+			showMenu := titleMenu(d.win)
+			d.app.Event.On(eventMenu, func(*application.CustomEvent) { showMenu() })
 		})
 		d.win.ExecJS(loadScript(origin(d.current()), d.goos))
 	})
