@@ -96,7 +96,7 @@ export function ModelsHere({
           onPick={(spec) => onChange(one ? [spec] : [...new Set([...specs, spec])])}
           finalFocus={one ? () => keysIn(home.current) : undefined}
           name={`${specs.length ? 'Add a model to' : 'Pick a model for'} ${label}`}
-          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-small px-1.5 text-[12px] text-ink-2 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-small px-1.5 text-[12px] text-ink-2 outline-none hover:bg-key-hover hover:text-ink-strong focus-visible:ring-2 focus-visible:ring-route disabled:cursor-default disabled:opacity-50"
         >
           <Icon name="plus" size={11} />
           {specs.length ? 'Add' : 'Pick'}

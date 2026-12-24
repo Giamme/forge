@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { chordFor, describe as describeChord, frameChords, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, words, written, type Command } from './keys'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { chordFor, commandsHere, describe as describeChord, frameChords, goesOn, heldByDialog, KEY_GROUPS, KEYMAP, macKeys, match, sameCommand, shortcut, words, written, type Command } from './keys'
 
 function press(code: string, mods: { alt?: boolean; shift?: boolean; ctrl?: boolean; meta?: boolean; key?: string } = {}, target?: HTMLElement | null, mac = false) {
   const event = new KeyboardEvent('keydown', {
@@ -225,15 +225,58 @@ describe('a terminal on a Mac', () => {
     expect(press('KeyJ', { ctrl: true }, inTerminal(), true)).toBeUndefined()
   })
 
-  it('has Cmd T, D, Shift D and Shift A in the app’s own window, where the browser keeps none of them', () => {
+  it('has the keys of a Mac’s programs in the app’s own window, where the browser keeps none of them', () => {
     expect(macKeys(true).map(([chord, command]) => [describeChord(chord, true), command])).toEqual([
+      ['⌘N', { kind: 'new-run' }],
       ['⌘T', { kind: 'terminal' }],
       ['⌘D', { kind: 'split', to: 'right' }],
-      ['⌘⇧D', { kind: 'split', to: 'below' }],
-      ['⌘⇧A', { kind: 'waiting' }], // in a field too, where Option writes
+      ['⇧⌘D', { kind: 'split', to: 'below' }],
+      ['⌘W', { kind: 'close-front' }],
+      ['⇧⌘A', { kind: 'waiting' }], // in a field too, where Option writes
+      ['⌘,', { kind: 'settings' }],
     ])
     expect(macKeys(false)).toEqual([])
     expect(press('KeyT', { meta: true }, null, true)).toBeUndefined() // this is a browser
+  })
+})
+
+// The tables are made as the page's first lines run, and the window's bridge comes once the page has loaded.
+describe('the keys that the app’s own window shows', () => {
+  const inWindow = async (webview: object, platform: string) => {
+    vi.resetModules()
+    for (const [name, value] of Object.entries(webview)) vi.stubGlobal(name, value)
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    const { shortcut: shown } = await import('./keys')
+    return [{ kind: 'area', index: 1 }, { kind: 'region', region: 'drawer' }, { kind: 'new-run' }, { kind: 'terminal' }].map((command) => shown(command as Command))
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('are the short ones, which a browser keeps for itself', async () => {
+    const webkit = { messageHandlers: { external: {} } }
+    expect(await inWindow({ webkit }, 'MacIntel')).toEqual(['⌘2', '⌘J', '⌘N', '⌘T'])
+    expect(await inWindow({ webkit }, 'Linux x86_64')).toEqual(['Ctrl 2', 'Ctrl J', 'Alt Shift N', 'Alt Shift T'])
+    vi.unstubAllGlobals()
+    expect(await inWindow({ chrome: { webview: {} } }, 'Win32')).toEqual(['Ctrl 2', 'Ctrl J', 'Alt Shift N', 'Alt Shift T'])
+    vi.unstubAllGlobals()
+    expect(await inWindow({ webkit: {}, chrome: {} }, 'MacIntel')).toEqual(['⌥⇧2', '⌥⇧J', '⌥⇧N', '⌥⇧T']) // Safari, Chrome
+  })
+})
+
+describe('the settings key', () => {
+  it('is Ctrl and a comma, wherever the keyboard has it, but in a browser on a Mac, whose key it is', () => {
+    expect(press('Comma', { ctrl: true, key: ',' })).toEqual({ kind: 'settings' })
+    expect(press('KeyM', { ctrl: true, key: ',' })).toEqual({ kind: 'settings' }) // a French keyboard
+    expect(press('Comma', { ctrl: true, key: ',' }, document.createElement('textarea'))).toEqual({ kind: 'settings' })
+    expect(press('Comma', { key: ',' })).toBeUndefined()
+    expect(press('Comma', { ctrl: true, alt: true, key: ',' })).toBeUndefined()
+    expect(press('Comma', { meta: true, key: ',' }, null, true)).toBeUndefined()
+    expect(press('Comma', { ctrl: true, key: ',' }, null, true)).toBeUndefined()
+    expect(shortcut({ kind: 'settings' })).toBe('Ctrl ,')
+    expect(commandsHere(false)).toContainEqual({ kind: 'settings' })
+    expect(commandsHere(true)).not.toContainEqual({ kind: 'settings' })
   })
 })
 
@@ -255,9 +298,10 @@ describe('the keys sheet key', () => {
 
 describe('the keyboard map', () => {
   it('names every command, and shows every kind in a group', () => {
-    for (const [, command] of KEYMAP) expect(words(command), JSON.stringify(command)).toMatch(/^[A-Z]/)
+    const all = [...commandsHere(false), ...macKeys(true).map(([, command]) => command)]
+    for (const command of all) expect(words(command), JSON.stringify(command)).toMatch(/^[A-Z]/)
     const grouped = new Set(KEY_GROUPS.flatMap((g) => g.kinds))
-    for (const [, command] of KEYMAP) expect(grouped.has(command.kind), command.kind).toBe(true)
+    for (const command of all) expect(grouped.has(command.kind), command.kind).toBe(true)
   })
 })
 
@@ -268,12 +312,14 @@ describe('describe', () => {
     expect(describeChord({ code: 'ArrowLeft', ctrl: true, alt: true, shift: true }, false)).toBe('Ctrl Alt Shift ←')
     expect(describeChord({ code: 'KeyM', alt: true, shift: true }, true)).toBe('⌥⇧M')
     expect(describeChord({ code: 'KeyK', ctrl: true }, true)).toBe('⌘K')
+    expect(describeChord({ code: 'ArrowLeft', ctrl: true, alt: true, shift: true }, true)).toBe('⌥⇧⌘←') // the order of a Mac
   })
 
   it('writes the keys of an extension’s menu in the same way', () => {
     const all = ['Ctrl D', 'Ctrl Alt Shift V', 'Shift F10', 'Del', 'Ctrl Backspace', 'Page up']
     expect(all.map((keys) => written(keys, false))).toEqual(all)
-    expect(all.map((keys) => written(keys, true))).toEqual(['⌘D', '⌘⌥⇧V', '⇧F10', '⌫', '⌘⌫', 'Page up'])
+    expect(all.map((keys) => written(keys, true))).toEqual(['⌘D', '⌥⇧⌘V', '⇧F10', '⌫', '⌘⌫', 'Page up'])
+    expect(written('Ctrl + and Ctrl − step through it, Ctrl 0 resets it.', true)).toBe('⌘+ and ⌘− step through it, ⌘0 resets it.')
   })
 
   it('names each command the same way the table does', () => {

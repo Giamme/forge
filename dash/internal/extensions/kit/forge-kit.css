@@ -384,7 +384,7 @@ fd-button[variant] > button:disabled {
   color: var(--fd-muted);
   box-shadow: none;
   filter: none;
-  cursor: not-allowed;
+  cursor: default;
 }
 
 /* ---- fd-field: a label over its input, select or textarea, and a line of help or error */

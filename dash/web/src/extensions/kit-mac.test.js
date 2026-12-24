@@ -21,7 +21,7 @@ it('Ctrl and the left button are the right one on a Mac, for a page that reads e
 
 it('keys have the signs of a Mac there, in a tooltip too', () => {
   expect(kit.onMac).toBe(true)
-  expect(kit.caps('Ctrl Shift G')).toEqual(['⌘', '⇧', 'G'])
+  expect(kit.caps('Ctrl Shift G')).toEqual(['⇧', '⌘', 'G'])
   const key = Object.assign(document.createElement('button'), { textContent: 'Group' })
   Object.assign(key.dataset, { tip: 'Group', keys: 'Ctrl G' })
   document.body.append(key)

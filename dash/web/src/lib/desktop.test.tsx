@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { CLOSE_NOTICED_KEY, setAsked, useAsked } from './quit'
 import { WindowControls as Controls } from '@/workbench/WindowControls'
-import { desktop, edgeAt, inDesktop, titleBar, watchDesktop, windowCommand } from './desktop'
+import { desktop, edgeAt, hearWindow, inDesktop, tellWindow, titleBar, watchDesktop, windowCommand } from './desktop'
 import { inAppWindow, watchOutsideLinks } from './outside'
 import tokens from '@/theme/tokens.json'
 import { FakeWebSocket, fakeSocket, Providers } from '@/test/fakes'
@@ -116,6 +116,46 @@ describe('the desktop window', () => {
       delete root.dataset.paletteRev
       document.body.removeAttribute('style')
     }
+  })
+
+  it('hears whether the window can start the app, and why it did not', () => {
+    open('darwin')
+    window.__forgeWindowState!({ fullscreen: true, canStart: true })
+    expect(desktop()).toMatchObject({ os: 'darwin', fullscreen: true, maximised: false, canStart: true })
+    expect(desktop()!.notStarted).toBeUndefined()
+    window.__forgeWindowState!({ canStart: true, notStarted: 'forge was not found' })
+    expect(desktop()).toMatchObject({ fullscreen: false, notStarted: 'forge was not found' })
+  })
+
+  it('says on the page that another window is in front, for its title bar', () => {
+    open('linux')
+    const { dataset } = document.documentElement
+    window.__forgeWindowState!({ behind: true })
+    expect(dataset.windowBehind).toBe('')
+    window.__forgeWindowState!({})
+    expect(dataset.windowBehind).toBeUndefined()
+    window.__forgeWindowState!({ behind: true })
+    stop?.()
+    expect(dataset.windowBehind).toBeUndefined()
+  })
+
+  it('passes on what the window asks, and says what becomes of the program', () => {
+    open('darwin')
+    const heard = vi.fn()
+    const quiet = hearWindow(heard)
+    window.__forgeCommand!({ kind: 'quit' })
+    expect(heard).toHaveBeenCalledExactlyOnceWith({ kind: 'quit' })
+    quiet()
+    window.__forgeCommand!({ kind: 'quit' })
+    expect(heard).toHaveBeenCalledTimes(1)
+    sent = []
+    tellWindow('took')
+    expect(sent).toEqual(['forge:took'])
+    stop?.()
+    stop = null
+    expect(window.__forgeCommand).toBeUndefined()
+    tellWindow('quit') // a browser
+    expect(sent).toHaveLength(1)
   })
 
   it('moves the window from the title bar on the first move with the button held, not on a click', () => {

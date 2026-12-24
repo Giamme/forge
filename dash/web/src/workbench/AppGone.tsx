@@ -1,17 +1,18 @@
 // When the app behind the page is gone: it stopped, or it started again with a new sign-in (each start
 // makes a new token, so the old page is refused). The socket alone only says "reconnecting", and the
 // page would go on showing what it last knew as if it were live. After a few seconds without the app,
-// this asks the app's health route why, and covers the page with one notice that says what happened
-// and what to run; the page behind is dimmed and out of reach. It goes when the app answers again.
-import { useEffect, useRef } from 'react'
+// the page asks the app's health route why (lib/app-gone.ts), and this covers it with one notice that says what happened
+// and how to go on; the page behind is dimmed and out of reach. The app's own window starts it again by a key. In a
+// browser, or when that does not work, a command does. The notice goes when the app answers again.
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CommandLine } from '@/components/command-line'
-import { inDesktop } from '@/lib/desktop'
-import { useAppGone } from '@/lib/app-gone'
-import type { SocketState } from '@/lib/socket'
+import { Problem } from '@/components/problem'
+import { Button } from '@/components/ui/button'
+import { tellWindow, useDesktop } from '@/lib/desktop'
+import type { Gone } from '@/lib/app-gone'
 
-export function AppGone({ connection }: { connection: SocketState }) {
-  const gone = useAppGone(connection)
+export function AppGone({ gone }: { gone: Gone | null }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!gone) return
@@ -37,18 +38,59 @@ export function AppGone({ connection }: { connection: SocketState }) {
         <h2 id="app-gone-title" className="m-0 text-[17px] leading-tight font-semibold text-ink-strong">
           {stopped ? 'The app stopped' : 'The app started again'}
         </h2>
-        <div id="app-gone-text" aria-live="polite" className="flex flex-col gap-2.5 text-body">
-          <p className="m-0">
-            {stopped
-              ? 'This window shows what was there before, and nothing in it changes any more.'
-              : 'This window shows what was there before, and the app no longer takes its sign-in.'}
-          </p>
-          <p className="m-0">{inDesktop() ? 'Run this in a terminal, and the app opens in this window again:' : 'Run this in a terminal for a new link, and close this page:'}</p>
-        </div>
-        <CommandLine command="forge dash open" />
-        {stopped && <p className="m-0 mono-meta text-muted-foreground">This notice goes by itself when the app answers again.</p>}
+        <p id="app-gone-text" aria-live="polite" className="m-0 text-body">
+          {stopped
+            ? 'This window shows what was there when it stopped.'
+            : 'This window is from before, and the app no longer takes its sign-in.'}
+        </p>
+        <GoOn stopped={stopped} />
       </div>
     </div>,
     document.body,
   )
+}
+
+// GoOn is how to go on: the key of a window that can start the app, or the command that does.
+function GoOn({ stopped }: { stopped: boolean }) {
+  const window = useDesktop()
+  const why = window?.notStarted
+  const [starting, setStarting] = useState(false)
+  // The window takes its last word back as it tries again, so the same word twice is news twice.
+  const [heard, setHeard] = useState(why)
+  if (heard !== why) {
+    setHeard(why)
+    if (why) setStarting(false)
+  }
+  if (window?.canStart && (starting || !why)) {
+    return (
+      <div className="pt-1">
+        <Button disabled={starting} aria-busy={starting || undefined} onClick={() => start(setStarting)}>
+          {starting ? (stopped ? 'Starting…' : 'Opening…') : stopped ? 'Start it again' : 'Open it again'}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <>
+      <Problem text={why && `It did not start: ${why}`} />
+      <p className="m-0 text-body">
+        {window ? 'Run this in a terminal, and the app opens in this window again:' : 'Run this in a terminal for a new link, and close this page:'}
+      </p>
+      <CommandLine command="forge dash open" />
+      {why ? (
+        <div className="pt-1">
+          <Button variant="outline" onClick={() => start(setStarting)}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        stopped && <p className="m-0 mono-meta text-muted-foreground">This notice goes by itself when the app answers again.</p>
+      )}
+    </>
+  )
+}
+
+function start(setStarting: (now: boolean) => void) {
+  setStarting(true)
+  tellWindow('start')
 }

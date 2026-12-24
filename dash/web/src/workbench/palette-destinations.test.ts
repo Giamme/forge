@@ -83,6 +83,14 @@ describe('the palette by destination', () => {
     expect(byId['workspace:w1'].title).toBe('Skills · workspace') // the Library's Skills keeps its name
   })
 
+  it('finds an extension that is off by its name, on the page that turns it on', () => {
+    const design = { id: 'design', name: 'Design', off: 'off', manage: '#/extensions/manage/design', panels: [] }
+    const items = destinations(data({ extensions: [...data().extensions, design] }), nav())
+    const byId = Object.fromEntries(items.map((i) => [i.id, i]))
+    expect(byId['extension:design']).toMatchObject({ title: 'Design', meta: 'extension · off', address: '#/extensions/manage/design' })
+    expect(byId['extension:ci'].meta).toBe('extension')
+  })
+
   it('shows a terminal where it is, or beside on Ctrl Enter, and says which one asks something', () => {
     const n = nav()
     const [claude, zsh] = destinations(data(), n).filter((i) => i.group === 'Terminals')

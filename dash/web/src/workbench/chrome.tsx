@@ -77,16 +77,18 @@ export function HeaderActions({ api, containerApi, activePanel }: IDockviewHeade
 }
 
 // PanelActions are a panel's own keys: what its extension puts there, its menu, maximise, and close (for those that
-// close). A group's head shows them for its active panel; the page header for the panel of the page's tab in front
-// (whose extension's keys an extension's page has in its first row).
+// close; in the drawer the last key puts the drawer away). A group's head shows them for its active panel; the page
+// header for the panel of the page's tab in front (whose extension's keys an extension's page has in its first row).
 export function PanelActions({ panel, tabsHere = true, keys = true }: { panel: IDockviewPanel; tabsHere?: boolean; keys?: boolean }) {
-  const name = useWorkbench().nameOf(panel.id)
+  const store = useWorkbench()
+  const name = store.nameOf(panel.id)
+  const inDrawer = store.inDrawer(panel.id)
   return (
     <div data-slot="panel-actions" className="flex h-full min-w-0 items-center gap-1 pr-1.5 pl-1">
       {keys && <HeaderKeys panel={panel.id} quiet />}
       <MoreKey panel={panel} name={name} tabsHere={tabsHere} />
       {panel.api.location.type === 'grid' && <MaximiseKey panel={panel} name={name} />}
-      {registry.get(panel.id)?.closable && <CloseKey panel={panel} label={`Close ${name}`} />}
+      {inDrawer ? <HideDrawerKey /> : registry.get(panel.id)?.closable && <CloseKey panel={panel} label={`Close ${name}`} />}
     </div>
   )
 }
@@ -141,6 +143,20 @@ function MaximiseKey({ panel, name }: { panel: IDockviewPanel; name: string }) {
     <Tip label={words} shortcut={shortcut({ kind: 'maximize' })}>
       <Button variant="ghost" size="icon-sm" aria-label={words} aria-pressed={filling} onClick={() => store.toggleMaximize(panel)}>
         <Icon name={filling ? 'restore' : 'max'} size={14} />
+      </Button>
+    </Tip>
+  )
+}
+
+// HideDrawerKey puts the drawer away with what is in it, whatever that is: the next time it opens as it was, and the page
+// counts as unchanged. One panel is taken off it in the panel's menu.
+function HideDrawerKey() {
+  const store = useWorkbench()
+  const words = 'Hide the drawer'
+  return (
+    <Tip label={words} shortcut={shortcut({ kind: 'region', region: 'drawer' })}>
+      <Button variant="ghost" size="icon-sm" aria-label={words} onClick={() => store.toggleRegion('drawer')}>
+        <Icon name="close" size={14} />
       </Button>
     </Tip>
   )
