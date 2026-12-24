@@ -6,7 +6,6 @@ logs and a stray dependency install. Compact and du run as subprocesses, as the
 forge command runs them.
 """
 import dataset_isolation  # noqa: F401  keeps forge's dataset and config out of the developer's home
-import fcntl
 import gzip
 import json
 import os
@@ -21,6 +20,7 @@ import test_runs_rm
 from test_runs_rm import ROOT, RmCase
 
 sys.path.insert(0, str(ROOT / 'scripts'))
+import forge_flock  # noqa: E402
 import forge_storage  # noqa: E402
 
 RUNS = ROOT / 'scripts' / 'forge-runs.py'
@@ -65,9 +65,12 @@ class StorageCase(RmCase):
         self.age(self.plan)
 
     def age(self, path):
+        follow = os.utime not in os.supports_follow_symlinks     # Windows cannot change a link's own time
         for directory, subdirs, files in os.walk(path):
             for name in subdirs + files:
-                os.utime(Path(directory) / name, (OLD, OLD), follow_symlinks=False)
+                item = Path(directory) / name
+                if not (follow and item.is_symlink()):
+                    os.utime(item, (OLD, OLD), follow_symlinks=follow)
         os.utime(path, (OLD, OLD))
 
     def compact(self, *args, env=None):
@@ -170,7 +173,7 @@ class CompactTests(StorageCase):
     def test_an_active_run_is_refused_alone_and_skipped_in_a_batch(self):
         before = self.tree(self.plan)
         with open(self.plan / 'schedule.lock', 'a') as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            forge_flock.flock(lock, forge_flock.LOCK_EX)
             done, result = self.compactj(self.plan, '--logs')
             self.assertEqual(done.returncode, 3, done.stderr)
             self.assertEqual(result['runs'][0]['status'], 'active')
@@ -250,6 +253,7 @@ class DuTests(StorageCase):
         self.assertEqual(result['removed'], [])
         self.assertNotIn('Fractal', text)
 
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'this system has no named pipes in folders')
     def test_du_does_not_wait_for_a_pipe_in_the_place_of_a_file(self):
         (self.plan / 'run_id').unlink()
         os.mkfifo(self.plan / 'run_id')
@@ -302,6 +306,9 @@ class DuTests(StorageCase):
         os.utime(live, (OLD, OLD))
         self.assertEqual(told(), ('active', 0, now, False))
         self.assertEqual([r['status'] for r in self.compactj('--repo', self.repo, '--logs', '--dry-run')[1]['runs']], ['active'])
+        live.write_text(json.dumps({'pid': os.getpid(), 'started': OLD, 'id': 'the one before it'}))   # its number went on
+        os.utime(live, (OLD, OLD))
+        self.assertEqual(told()[0], None)
         live.unlink()
         if hasattr(os, 'mkfifo'):
             os.mkfifo(live)     # in the place of the file: nobody waits for what never comes

@@ -44,6 +44,7 @@ if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 import forge_posix  # noqa: E402
 import forge_proc  # noqa: E402
+import forge_worktrees  # noqa: E402
 
 DEP_DIRS = frozenset('node_modules bower_components .venv venv vendor .bundle Pods deps _build .dart_tool elm-stuff .build'.split())
 LOG_MIN = 64 << 10                  # a smaller log gains next to nothing from gzip
@@ -235,11 +236,11 @@ def held(path) -> str | None:
     (it changed less than an hour ago); None when they would take it. No lock is probed: a probe could fail a run
     that starts, and one at work without a scheduler has just changed."""
     try:
-        pid = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')['pid']
-    except (ValueError, KeyError, TypeError):
-        pid = None
-    if forge_proc.pid_alive(pid):
-        return 'active'
+        live = json.loads(_first_line(os.path.join(path, 'scheduler.live')) or '')
+        if forge_proc.still_running(live['pid'], live.get('id')):
+            return 'active'
+    except (ValueError, KeyError, TypeError, AttributeError):
+        pass
     return 'recent' if time.time() - last_change(path) < RECENT_S else None
 
 
@@ -247,7 +248,7 @@ def remove_snapshot(path, run_dir) -> str | None:
     """Removes one review snapshot under `run_dir`. Returns None, or why it was not removed."""
     path, root = os.fspath(path), os.path.realpath(os.fspath(run_dir))
     real = os.path.realpath(path)
-    if real == root or not real.startswith(root.rstrip('/') + '/'):
+    if real == root or not forge_worktrees.contains(root, real):
         return 'outside the run dir'
     if not is_snapshot(path):
         return 'no longer a review snapshot'
@@ -373,7 +374,7 @@ def save_footprints(home: Path, updates: dict) -> None:
             data[str(repo)] = dict(entry, at=now)
         tmp = path.with_name('.footprint.%d.tmp' % os.getpid())
         tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + '\n', encoding='utf-8')
-        os.replace(tmp, path)
+        forge_posix.replace(tmp, path)
     except OSError:
         pass
 

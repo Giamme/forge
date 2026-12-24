@@ -29,8 +29,8 @@ KINDS = ('task', 'integration', 'candidate', 'attribute')
 
 def contains(parent, child):
     """True when `child` is `parent` or inside it (both real paths)."""
-    parent = parent.rstrip(os.sep) or os.sep
-    return child == parent or child.startswith(parent + os.sep)
+    parent, child = os.path.normcase(parent).rstrip(os.sep), os.path.normcase(child)     # Windows: one case, one slash
+    return (child.rstrip(os.sep) + os.sep).startswith(parent + os.sep)
 
 
 def wt_root(repo, run_id):

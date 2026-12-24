@@ -72,6 +72,7 @@ import forge_locations  # noqa: E402
 import forge_registry  # noqa: E402
 import forge_split  # noqa: E402
 import forge_worktrees  # noqa: E402
+from forge_worktrees import contains  # noqa: E402
 from forge_dataset import DatasetError, data_home, dataset_dir, enabled, harvest, importer, record, record_strict  # noqa: E402
 
 OK, REFUSED, BUSY, FAILED = 0, 2, 3, 4
@@ -168,10 +169,7 @@ class Report:
 
 
 def interactive():
-    try:
-        return bool(sys.stdin) and sys.stdin.isatty()
-    except (ValueError, OSError):
-        return False
+    return forge_posix.is_terminal(sys.stdin)
 
 
 def size_text(count):
@@ -183,11 +181,6 @@ def size_text(count):
 
 
 # ------------------------------------------------------------------------------ the run dir
-
-def contains(parent, child):
-    """Whether `child` is `parent` or below it (both real, absolute paths)."""
-    return child == parent or child.startswith(parent.rstrip('/') + '/')
-
 
 class Target:
     def __init__(self, path, info):
@@ -253,6 +246,7 @@ class Run:
         self.kind = self.run_id = self.repo = self.repo_real = self.lock_path = self.mode = None
         self.tasks = []
         self.ignored_tasks = []
+        self.lock = None         # the open descriptor of lock_path, while this command holds it
         # filled in under the lock
         self.size = self.estimate = self.left_out = 0
         self.uid = None
@@ -315,7 +309,7 @@ def identify(target):
             and os.path.isfile(os.path.join(path, 'parent.json')):
         raise Refused('%s holds the subtasks of a split task: it is deleted with the run it belongs to, not by itself'
                       % path)
-    if path == '/' or any(contains(path, home) for home in homes()):
+    if path == os.path.dirname(path) or any(contains(path, home) for home in homes()):
         raise Refused('refusing to delete %s: it is, or contains, the home directory' % path)
     if os.path.lexists(os.path.join(path, '.git')):
         raise Refused('refusing to delete %s: it has a .git at its top (a repository, not a run)' % path)
@@ -329,7 +323,7 @@ def identify(target):
     run.run_id = first_line(os.path.join(path, 'run_id')) or os.path.basename(path)
     if not RUN_ID.fullmatch(run.run_id):
         raise Refused('run id %r is not safe as a file name and a ref component (%s)' % (run.run_id, RUN_ID.pattern))
-    run.repo = first_line(os.path.join(path, 'repo'))
+    run.repo = forge_posix.host_path(first_line(os.path.join(path, 'repo')) or '')
     if not run.repo or not os.path.isabs(run.repo) or '\x00' in run.repo:
         raise Refused('%s has no usable repo file: cannot tell which repo the run belongs to' % path)
     run.repo_real = os.path.realpath(run.repo)
@@ -385,7 +379,7 @@ def split_at_work(run):
 
 
 def take_lock(run):
-    """The run's operation lock, non-blocking, as the runners take it. Returns the open fd."""
+    """The run's operation lock, non-blocking, as the runners take it. run.lock is its open descriptor."""
     try:
         fd = forge_posix.open_nofollow(
             run.lock_path,
@@ -410,7 +404,13 @@ def take_lock(run):
     except BaseException:
         os.close(fd)
         raise
-    return fd
+    run.lock = fd
+
+
+def let_go(run):
+    if run.lock is not None:
+        os.close(run.lock)
+        run.lock = None
 
 
 def pause_for_test():
@@ -643,10 +643,7 @@ def event(run, name, **values):
 
 def remove_entry(entry, errors):
     try:
-        if entry.is_dir(follow_symlinks=False):
-            shutil.rmtree(entry.path)   # never follows a symlink
-        else:
-            os.unlink(entry.path)
+        forge_proc.remove_tree(entry.path)   # never follows a symlink
     except OSError as error:
         errors.append('%s: %s' % (entry.path, error.strerror or error))
 
@@ -656,7 +653,8 @@ def remove_run_dir(run):
 
     The lock file stays until the dir is about to go, so a runner starting meanwhile finds
     the lock we hold instead of creating a fresh one. If anything fails the identity files
-    are still there and `forge runs rm` accepts the dir again.
+    are still there and `forge runs rm` accepts the dir again. Windows deletes no file that
+    is open, so there the lock is let go of first, when nothing is left that could be started.
     """
     with os.scandir(run.path) as listing:
         entries = list(listing)
@@ -668,6 +666,8 @@ def remove_run_dir(run):
     if errors:
         raise Failed('%d error(s), the run dir stays: %s' % (len(errors), '; '.join(errors[:3])))
     for entry in sorted((e for e in entries if e.name == lock or e.name in IDENTITY), key=lambda e: e.name == lock):
+        if entry.name == lock and forge_proc.IS_WINDOWS:
+            let_go(run)
         remove_entry(entry, errors)
     if errors:
         raise Failed('; '.join(errors[:3]))
@@ -865,12 +865,11 @@ def run_command(args, report):
         raise Refused('nothing asked for the delete and this is not a terminal: pass --yes to delete %s' % run.path)
     if not enabled():
         report.warn('FORGE_DATASET=off: the traces of %s will NOT be kept in the dataset' % run.path)
-    fd = None
     try:
         if args.dry_run:
             check_unchanged(run, 'while it was being inspected')   # never probes the lock: a probe could fail a starting run
         else:
-            fd = take_lock(run)
+            take_lock(run)
             pause_for_test()
         pid = scheduler_pid(run)
         if pid:
@@ -914,8 +913,7 @@ def run_command(args, report):
             confirm(run)
         return execute(run, args, report, dest, fallbacks, keep)
     finally:
-        if fd is not None:
-            os.close(fd)
+        let_go(run)
 
 
 def parser():
