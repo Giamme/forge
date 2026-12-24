@@ -5,8 +5,8 @@ import { working, type Execution, type RunDetail, type RunLanding, type RunSumma
 import type { Act, Next } from './next'
 import { foundIn, foundWords, sizeOf } from './results'
 import type { Stage, StageOf } from './stage'
-import { hintText, liftsAt, providerOf, stopText } from './stops'
-import { ended, joined, quoted, upper } from './words'
+import { hintText, liftsAt, providerOf, stopText, toldBy } from './stops'
+import { joined, upper } from './words'
 
 // No planner made a plan of it, and nobody had to approve one.
 export const SOLO_STAGES: readonly Stage[] = ['goal', 'work', 'review', 'shipped']
@@ -89,15 +89,13 @@ export function nextOfSolo(run: RunDetail, now: number, landing: Landing): Next 
       }
     case 'FAIL':
       return { lamp: 'red', text: 'The change failed its review.', why: joined(found && `The reviewer ${found}.`, whole), ...keys(FINDINGS, ...commit) }
-    case 'NOCHANGES': {
-      const said = task.stopped?.said
+    case 'NOCHANGES':
       return {
         lamp: 'hollow-green',
         text: 'Its dwarf ended without changing anything.',
-        why: said ? `It said: ${quoted(ended(said), 240)}` : 'Its work may be in the code already.',
+        why: toldBy('It', task.stopped ?? {}) ?? 'Its work may be in the code already.',
         ...keys(...read('Read all it said')),
       }
-    }
     case 'UNKNOWN':
       if (!review) return { lamp: 'hollow-amber', text: 'forge did not write down how the run ended.', why: whatThereIs(landing), ...keys(...changes) }
       return { lamp: 'hollow-amber', text: 'The review has no clear verdict.', why: whole, ...keys(...read('Read the review'), ...changes, ...commit) }

@@ -39,6 +39,9 @@ func (c *Center) soloNote(run summary, d *detail, at int64) *Note {
 		how += " and is in your files"
 	case "NOCHANGES":
 		n.Title, n.Lamp = "Nothing changed: ", "hollow-green"
+		if own.Stopped != nil && own.Stopped.Asks != "" {
+			how = "its dwarf asks: " + own.Stopped.Asks
+		}
 	case "FAIL", "TIMEOUT", "ERROR":
 		n.Title, n.Lamp = "Failed: ", "red"
 		if status == "FAIL" && own.Findings != nil {

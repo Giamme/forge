@@ -118,6 +118,16 @@ class WhyItStoppedTests(Solo):
         self.write('dwarf.last', '')
         self.assertEqual(self.task()['stopped'], {'why': 'empty', 'said': None})
 
+    def test_what_its_model_asked_when_it_changed_nothing(self):
+        self.write('status', 'NOCHANGES\n')
+        asks = lambda text: (self.write('dwarf.last', text), self.task()['stopped'].get('asks'))[1]
+        self.assertEqual(asks('I can write this in two ways.\n\nShould `total` be rounded for **each line**, or once? 0.335 twice is 0.68 or 0.67.\n'),
+                         'Should total be rounded for each line, or once?')
+        self.assertEqual(self.task()['stopped']['said'], 'I can write this in two ways.')
+        self.assertEqual(asks('1. Should it use a library, e.g. decimal, for this?\n2. And which one?\n'), 'Should it use a library, e.g. decimal, for this?')
+        self.assertEqual(asks('It said \u201cwhy?\u201d and went on.\n'), None)
+        self.assertEqual(asks('```\nwhat = ok ? 1 : 2\nreally?\n```\nIt is there already.\n'), None)
+
     def test_the_last_words_of_an_error(self):
         self.assertNotIn('stopped', self.task())
         self.write('status', 'ERROR\n')

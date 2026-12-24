@@ -312,7 +312,7 @@ const taskFields = {
   infra: optional(nullable(TaskInfra)),
   // What only the run's folder tells of why it stopped: the files in conflict, a last try that changed nothing at all
   // (empty) or nothing new (same) and what its model said of it, the last words of one that broke.
-  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)) })),
+  stopped: optional(obj('why it stopped', { why: literal('conflict', 'empty', 'same', 'error'), files: optional(arr(str)), tried: optional(bool), said: optional(nullable(str)), asks: optional(str) })),
   unchanged: optional(bool), // accepted, with nothing to change
   // A planner is asked now to split it (status SPLITTING), by you or by a run that splits its tasks by itself.
   splitting: optional(obj('the planner that splits it', { planner: nullable(str), at: nullable(num), waits: nullable(str) })),

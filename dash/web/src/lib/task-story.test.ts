@@ -51,6 +51,9 @@ describe('what happened to a task', () => {
       'It changed nothing new on the last of its 3 tries. Its model said: “The rounding is right as it is.”',
     )
     expect(storyOf(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty' } }), NOW).text).toBe('It ended without changing anything. Its work may be in the code already.')
+    expect(storyOf(task({ status: 'FAIL', attempts_total: 1, attempt: 1, stopped: { why: 'empty', said: 'I can do it in two ways.', asks: 'Round each line, or once?' } }), NOW).text).toBe(
+      'It ended without changing anything. Its model said: “I can do it in two ways.” It asked: “Round each line, or once?”',
+    )
     expect(storyOf(task({ status: 'CONFLICT', stopped: { why: 'conflict', files: ['a.py'] } }), NOW).text).toBe('It is ready, but work merged before it changed the same lines. In a.py.')
     expect(storyOf(task({ status: 'MERGED', attempt: 1, attempts_total: 1 }), NOW).text).toBe('It passed its review and is merged.')
     expect(storyOf(task({ status: 'MERGED', attempt: 3, attempts_total: 3 }), NOW).text).toBe('It passed its review on try 3, and is merged.')

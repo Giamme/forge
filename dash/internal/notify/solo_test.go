@@ -21,8 +21,10 @@ func TestARunOfOneTaskHasOneNoteThatSaysHowItEnded(t *testing.T) {
 		want   string
 	}{
 		"it passed": {"PASS", map[string]any{"executions": both}, "green | Finished: Add a search box | shop · the change passed its review and is in your files"},
-		"it changed nothing": {"NOCHANGES", map[string]any{"executions": dwarf, "stopped": map[string]any{"why": "empty", "said": "Which list?"}},
+		"it changed nothing": {"NOCHANGES", map[string]any{"executions": dwarf, "stopped": map[string]any{"why": "empty", "said": "It is there already."}},
 			"hollow-green | Nothing changed: Add a search box | shop · its dwarf ended without changing anything"},
+		"it asked something": {"NOCHANGES", map[string]any{"executions": dwarf, "stopped": map[string]any{"why": "empty", "said": "There are two lists.", "asks": "Which list?"}},
+			"hollow-green | Nothing changed: Add a search box | shop · its dwarf asks: Which list?"},
 		"it failed": {"FAIL", map[string]any{"executions": both, "findings": map[string]any{"confirmed": 2, "worst": "P1"}},
 			"red | Failed: Add a search box | shop · the change failed its review · 2 findings, the worst P1"},
 		"it broke": {"ERROR", map[string]any{"executions": append(dwarf[:1:1], ended("dwarf", 1)), "stopped": map[string]any{"why": "error", "said": "segmentation fault"}},

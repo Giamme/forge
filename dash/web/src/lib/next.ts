@@ -13,8 +13,8 @@ import { foundIn, foundWords, said, sizeOf } from './results'
 import { nextOfSolo } from './solo'
 import { splitSaid } from './splits'
 import { allDone, asksForChanges, countTasks, isDone } from './status'
-import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText } from './stops'
-import { counted, ended, joined, listed, quoted } from './words'
+import { HARNESSES, hintText, lastWord, liftsAt, providerOf, stopText, toldBy } from './stops'
+import { counted, joined, listed, quoted } from './words'
 
 // What a key does. go-on starts the run again (forge handoff resume), after each task of retry was made ready for
 // another try; see shows one of the run page's tabs, task one of its tasks, plan the plan in New run (of another run
@@ -95,7 +95,7 @@ export const whatHolds = (task: Task): string => ASKS[task.status] ?? OFF[task.s
 // stopped, the reason, and its last words.
 export function whatBroke(task: Task, many = false): { what: string; why?: string; words?: string } {
   const its = many ? 'their' : 'its'
-  const model = task.stopped?.said ? `Its model said: ${quoted(ended(task.stopped.said), 240)}` : undefined
+  const model = task.stopped && toldBy('Its model', task.stopped)
   switch (task.status) {
     case 'CONFLICT': {
       const { files = [], said } = task.stopped ?? {}

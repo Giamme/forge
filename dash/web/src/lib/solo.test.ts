@@ -75,13 +75,17 @@ describe('what comes next on a run of one task', () => {
   })
 
   it('has what a dwarf said that changed nothing', () => {
-    expect(nextOn('NOCHANGES', nothing, { steps: [{}], task: { stopped: { why: 'empty', said: 'Which module do you mean, prices or taxes?' } } })).toEqual({
+    const said = 'There are two of them.'
+    const asks = 'Which module do you mean, prices or taxes?'
+    expect(nextOn('NOCHANGES', nothing, { steps: [{}], task: { stopped: { why: 'empty', said, asks } } })).toEqual({
       lamp: 'hollow-green',
       text: 'Its dwarf ended without changing anything.',
-      why: 'It said: “Which module do you mean, prices or taxes?”',
+      why: 'It said: “There are two of them.” It asked: “Which module do you mean, prices or taxes?”',
       act: { do: 'read', task: 'solo', step: 'dwarf-1', label: 'Read all it said' },
       also: [],
     })
+    expect(nextOn('NOCHANGES', nothing, { steps: [{}], task: { stopped: { why: 'empty', said: `${said} ${asks}`, asks } } }).why).toBe(`It asked: “${asks}”`)
+    expect(nextOn('NOCHANGES', nothing, { steps: [{}], task: { stopped: { why: 'empty', said: 'It is there already' } } }).why).toBe('It said: “It is there already.”')
     expect(nextOn('NOCHANGES', nothing, { steps: [{}] }).why).toBe('Its work may be in the code already.')
   })
 

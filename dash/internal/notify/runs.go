@@ -249,6 +249,7 @@ type taskDetail struct {
 		Why   string   `json:"why"`   // conflict, empty, same or error
 		Files []string `json:"files"` // of a conflict: none when git did not merge it for another reason
 		Said  string   `json:"said"`  // that reason
+		Asks  string   `json:"asks"`  // what its model asked, that changed nothing
 	} `json:"stopped"`
 	Decomposition *struct {
 		Tasks []taskDetail `json:"tasks"` // its parts, each with its id among them

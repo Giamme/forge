@@ -908,7 +908,8 @@ Every RunSummary field, plus:
   and `said` is its reason, from `merge.out`), `{"why": "empty", "said"}` for a `FAIL` whose last attempt
   left no change at all (`noretry`, an empty `changes.diff`) and `{"why": "same", "said"}` for one that left what the
   attempt before it had (`said`: the first line of its implementer's last message, past a heading and without Markdown's
-  marks, `null` when no model worked on it), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
+  marks, `null` when no model worked on it; with `asks`, the first sentence of that message that ends with a question
+  mark, when one does), `{"why": "error", "said"}` for `ERROR`: the last line of its `task.out`, followed
   through each `see FILE` to the log of the task that has the reason, or `null`.
 - `waiting`: why a task that is not running waits, as far as the run dir says, or `null`:
   `{"kind": "stale", "status": "RUNNING", "command": "forge handoff resume <plan>"}` for a task a forge
@@ -983,7 +984,7 @@ in `attempts.tsv`, or `null`. `escalations`, `route` and `shadow` are empty. `ve
 false; `accepted_attempt` and `accepted_over` are `null`; `explored` is false; `waiting` and `sweep` are `null`, `swept` is `[]`.
 `decision` is `null`, `lateral`, `ledger` and `decisions` are `[]`, `attempt_cap` is `null`, and `attempts_total`
 counts the run dir's `attempts.tsv` rows that are not `INFRA`. `infra` comes from `qa.infra`, else `dwarf.infra`. `stopped`
-is `{"why": "empty", "said"}` for `NOCHANGES` (the first line of `dwarf.last`) and `{"why": "error", "said"}` for `ERROR` (the
+is `{"why": "empty", "said"}` for `NOCHANGES` (the first line of `dwarf.last`, with `asks` as above) and `{"why": "error", "said"}` for `ERROR` (the
 last line of `solo.out`, followed as a task's is, else of the log of what it started last). `request` on
 the detail is `request.md`. `header` and `trail` follow the same rules. `prompt.md`, `approach.md`
 and `retry_sources.tsv` are read from the run directory (next to `attempts.tsv`); `escalations` is

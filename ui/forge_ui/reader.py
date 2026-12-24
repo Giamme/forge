@@ -1669,22 +1669,48 @@ def _last_said(reader, prefix, name='task.out', base=None):
 
 
 _MARKS = re.compile(r'^(?:[>*+-]+\s+|\d+[.)]\s+)+')
+_SENTENCE = re.compile(r'''\S.*?(?:[.!?]+["'”’)*_`]*(?=\s|$)|$)''')
+_ASKS = re.compile(r'''\?["'”’)*_`]*$''')
 
 
-def _first_said(reader, prefix):
-    """How the implementer of a try that changed nothing explains it: the first line of its last message, past a heading
-    and without Markdown's marks. None when no model worked on that try: a script, or a task whose subtasks do its work."""
-    if not (reader.text(prefix + '/qa.last') or '').startswith(('The dwarf ', 'The retry ')):
-        return None
-    return reader.cap(_first_words(reader.text(prefix + '/dwarf.last')), prefix + '/stopped_said', _DETAIL_CAP)
+def _told(reader, name, prefix):
+    """How an implementer that changed nothing explains it in its last message, for task['stopped']: {said, asks}."""
+    text = reader.text(name)
+    asks = _first_question(text)
+    return dict(dict(asks=reader.cap(asks, prefix + '/stopped_asks', _DETAIL_CAP)) if asks else {},
+                said=reader.cap(_first_words(text), prefix + '/stopped_said', _DETAIL_CAP))
+
+
+def _unmarked(line):
+    """A line without Markdown's marks."""
+    return _MARKS.sub('', line).replace('**', '').replace('`', '').strip()
 
 
 def _first_words(text):
-    """The first line a message says something with, past a heading and without Markdown's marks, or None."""
+    """The first line a message says something with, past a heading, or None."""
     for line in map(str.strip, (text or '').splitlines()):
-        said = _MARKS.sub('', line).replace('**', '').replace('`', '').strip()
+        said = _unmarked(line)
         if any(char.isalnum() for char in said) and not line.startswith(('#', '```')):
             return said
+    return None
+
+
+def _first_question(text):
+    """The first sentence of a message that asks something, or None. A question mark in code asks nothing."""
+    code = False
+    for line in map(str.strip, (text or '').splitlines()):
+        if line.startswith(('```', '~~~')):
+            code = not code
+        elif not code:
+            sentences = []
+            for part in _SENTENCE.findall(line):
+                if sentences and part[0].islower():       # "Use a library, e.g. decimal, for this?" is one
+                    sentences[-1] += ' ' + part
+                else:
+                    sentences.append(part)
+            for sentence in sentences:
+                if _ASKS.search(sentence):
+                    return _unmarked(sentence)
     return None
 
 
@@ -1693,15 +1719,18 @@ def _stopped(reader, prefix, status):
     {why: 'conflict', files, tried} for a merge that conflicted (`tried`: its retry could not bring the two
     together either) and {why: 'conflict', files: [], tried, said} for one that git did not make for another reason,
     {why: 'empty', said} for a last attempt that left no change at all and {why: 'same', said} for one that left what the
-    one before it had (forge retries neither by itself; `said` is how its implementer explains it), {why: 'error', said}
-    for the last words of one that broke."""
+    one before it had (forge retries neither by itself; `said` is how its implementer explains it, with `asks` when it asks
+    something), {why: 'error', said} for the last words of one that broke."""
     if status == 'CONFLICT':
         files = [line.strip() for line in (reader.text(prefix + '/conflict.files') or '').splitlines() if line.strip()]
         said = None if files else _git_said(reader, prefix + '/merge.out')
         return dict(why='conflict', files=files[:50], tried=reader.exists(prefix + '/remerge.d/dwarf.cmd'),
                     **(dict(said=said) if said else {}))
     if status == 'FAIL' and reader.exists(prefix + '/noretry'):
-        return dict(why='same' if _nonempty(reader, prefix + '/changes.diff') else 'empty', said=_first_said(reader, prefix))
+        # Else no model worked on that try: a script, or a task whose subtasks do its work.
+        by_model = (reader.text(prefix + '/qa.last') or '').startswith(('The dwarf ', 'The retry '))
+        return dict(_told(reader, prefix + '/dwarf.last', prefix) if by_model else dict(said=None),
+                    why='same' if _nonempty(reader, prefix + '/changes.diff') else 'empty')
     if status == 'ERROR':
         return dict(why='error', said=_last_said(reader, prefix))
     return None
@@ -3241,8 +3270,7 @@ def _solo_infra(reader, status):
 def _solo_stopped(reader, status, execs):
     """_stopped of a solo run: what its dwarf said when it changed nothing, the last words of an error."""
     if status == 'NOCHANGES':
-        said = _first_words(reader.text('dwarf.last'))
-        return dict(why='empty', said=reader.cap(said, 'tasks/solo/stopped_said', _DETAIL_CAP))
+        return dict(_told(reader, 'dwarf.last', 'tasks/solo'), why='empty')
     if status != 'ERROR':
         return None
     # An older forge left its own last words in the terminal alone; the log of what it started last has the reason.
