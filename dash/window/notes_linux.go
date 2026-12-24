@@ -25,10 +25,16 @@ type busNotes struct {
 	icon    string   // a file, or the name of one that every desktop has
 
 	mu     sync.Mutex
-	at     dbus.BusObject    // nil until somebody shows them
+	at     shower            // nil until somebody shows them
 	markup bool              // what stands under the title is read as markup
 	shown  map[string]uint32 // the desktop's number of each one that it shows
 	token  map[uint32]string // its word that the window may come to the front (letForward)
+}
+
+// shower is whoever shows them, on the bus.
+type shower interface {
+	CallWithContext(ctx context.Context, method string, flags dbus.Flags, args ...any) *dbus.Call
+	Go(method string, flags dbus.Flags, ch chan *dbus.Call, args ...any) *dbus.Call
 }
 
 func systemNotes(d *desktop) notifier {
@@ -42,7 +48,7 @@ func (b *busNotes) may() string {
 	if b.at != nil {
 		return notesGranted
 	}
-	bus, err := dbus.ConnectSessionBus()
+	bus, err := sessionBus()
 	if err != nil {
 		return ""
 	}
@@ -64,8 +70,24 @@ func (b *busNotes) may() string {
 	return notesGranted
 }
 
+// sessionBus is the bus of the person's session. Where there is none, none is started.
+func sessionBus() (*dbus.Conn, error) {
+	bus, err := dbus.SessionBusPrivateNoAutoStartup()
+	if err != nil {
+		return nil, err
+	}
+	if err = bus.Auth(nil); err == nil {
+		err = bus.Hello()
+	}
+	if err != nil {
+		_ = bus.Close()
+		return nil, err
+	}
+	return bus, nil
+}
+
 // meet asks what they can show.
-func (b *busNotes) meet(at dbus.BusObject) error {
+func (b *busNotes) meet(at shower) error {
 	var can []string
 	ctx, done := context.WithTimeout(context.Background(), busWait)
 	defer done()

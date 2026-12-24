@@ -7,14 +7,26 @@ import { askForSystem, SYSTEM_KEY, systemPermission, windowNotifies, type System
 import { inAppWindow } from './outside'
 import { usePref, type PrefsStore } from './prefs'
 
+// Whether the system asked the person since this page is here.
+let asked = false
+
 // inFront says whether the person looks at this window now.
 export const inFront = () => document.visibilityState === 'visible' && document.hasFocus()
 
 // tellSystem shows a note as the system's own, when the user chose that and the browser allows it, and answers how to take it
 // back. A press on it brings the window to the front, and whoever uses useSystemPress hears of it. Of several windows that
 // tell the same note, one shows it.
+//
+// The person may want them and the system may not have asked yet: they said so in a browser, or an update has the system take
+// Forge for another program. The first note then has it ask.
 export function tellSystem(prefs: PrefsStore, note: { id: string; title: string; body?: string }): (() => void) | null {
-  if (prefs.get(SYSTEM_KEY) !== true || systemPermission() !== 'granted') return null
+  if (prefs.get(SYSTEM_KEY) !== true) return null
+  const permission = systemPermission()
+  if (permission === 'default' && windowNotifies() && !asked) {
+    asked = true
+    void askForSystem()
+  }
+  if (permission !== 'granted') return null
   if (windowNotifies()) {
     tellNotes({ show: note })
     return () => tellNotes({ gone: [note.id] })
@@ -63,15 +75,13 @@ export function useSystemPress(ready: boolean, open: (id: string) => void) {
 
 const isBool = (value: unknown): value is boolean => typeof value === 'boolean'
 
-// Whether the system asked the person since this page is here.
-let asked = false
-
 export interface SystemNotes {
   on: boolean
   off: boolean // it cannot be turned on here: says has why
   asks: boolean // the system asks the person now
   says: string | null
   choose(on: boolean): Promise<void>
+  settings: (() => void) | null // opens the system's settings, where the person said no and can say yes
 }
 
 export function useSystemNotes(): SystemNotes {
@@ -91,12 +101,23 @@ export function useSystemNotes(): SystemNotes {
     setSystem(answer === 'granted' || asked)
     again()
   }
-  return { on, off: permission === 'unsupported' || permission === 'denied', asks, says: saysOf(permission, on, asks), choose }
+  const settings = () => {
+    setSystem(true) // on once the system lets it
+    tellNotes({ settings: true })
+  }
+  return {
+    on,
+    off: permission === 'unsupported' || permission === 'denied',
+    asks,
+    says: saysOf(permission, on, asks),
+    choose,
+    settings: permission === 'denied' && windowNotifies() ? settings : null,
+  }
 }
 
 function saysOf(permission: SystemPermission, on: boolean, asks: boolean): string | null {
   if (permission === 'denied')
-    return windowNotifies() ? 'macOS blocks them for Forge: System Settings can allow them, under Notifications.' : 'The browser blocks them for this page: its site settings can allow them.'
+    return windowNotifies() ? 'macOS does not let Forge notify you.' : 'The browser blocks them for this page: its site settings can allow them.'
   if (permission === 'unsupported') {
     if (!inDesktop()) return 'This browser has no system notifications.'
     return desktop()?.os === 'linux' ? 'Nothing on this desktop shows notifications: the bell keeps them.' : 'The app’s window shows no system notifications here: the bell keeps them.'

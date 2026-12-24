@@ -7,7 +7,7 @@ window.__forgeCommand = (c) => hear('command ' + JSON.stringify(c))
 const say = (w) => window._wails.invoke('forge:notes:' + key + ':' + JSON.stringify(w))
 const show = (id, title, body) => say({ show: { id, title, body } })
 setInterval(async () => { const t = await (await fetch('/todo')).text(); if (t) { hear('doing ' + t); try { eval(t) } catch (e) { hear('threw ' + e) } } }, 400)
-const ready = () => (window._wails?.invoke ? (hear('loaded'), window._wails.invoke('wails:event:emit:forge:window:ready')) : setTimeout(ready, 100))
+const ready = () => (window._wails?.invoke ? (hear('loaded'), window._wails.invoke('wails:event:emit:forge:window:ready'), window._wails.invoke('forge:menu:{"can":["app","page"],"waiting":1}')) : setTimeout(ready, 100))
 ready()
 addEventListener('focus', () => hear('focus')); addEventListener('blur', () => hear('blur'))
 </script>

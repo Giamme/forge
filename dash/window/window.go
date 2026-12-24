@@ -57,6 +57,7 @@ type desktop struct {
 	unlisten func() // removes liveFile; nil until the page is up
 	// What the parts above do to the window, and ask of it; tests stand in for them.
 	forward func(*url.URL) // bringForward: what a second open asks for
+	allow   func(string)   // hands on the desktop's word that lets the window come forward (letForward)
 	tell    func(string)   // runs a script in the page
 	hide    func()         // closes the window alone
 	end     func()         // ends the program
@@ -87,6 +88,7 @@ func show(o options, link *url.URL, s starter, stderr io.Writer) int {
 		size: loadSize(o.stateDir), took: make(chan struct{}, 1), pageCheck: make(chan string, 1)}
 	d.size.Ground = d.size.Ground.opening(systemDark())
 	d.forward, d.hide, d.end = d.bringForward, d.closeAlone, d.finish
+	d.allow = func(token string) { letForward(d.win, token) }
 	d.tell = func(script string) { d.win.ExecJS(script) }
 	d.look, d.onMain = d.lookAtWindow, application.InvokeSync
 	plainMenus()

@@ -34,11 +34,13 @@ export interface WindowAsk {
   id?: string
 }
 
-// What the page says of the system's notifications: ask the person whether Forge may, show one, take some back.
+// What the page says of the system's notifications: ask the person whether Forge may, show one, take some back, open the
+// place where the person can change what they said.
 export interface NotesWord {
   ask?: true
   show?: { id: string; title: string; body?: string }
   gone?: string[]
+  settings?: true
 }
 
 // What the menu bar and the Dock of a Mac show of the page.

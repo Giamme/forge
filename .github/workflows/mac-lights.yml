@@ -30,27 +30,20 @@ jobs:
           cache-dependency-path: dash/window/go.sum
       - name: Ask
         run: bash probe/probe.sh
-  whole:
-    name: The app's window on macOS 27 whole-27
+  blank:
+    name: Who draws a page on macOS 27 blank-27
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: dash/web/package-lock.json
+          sparse-checkout: |
+            probe
+            dash/window
+            dash/web/src/theme
       - uses: actions/setup-go@v6
         with:
           go-version-file: dash/window/go.mod
-          cache-dependency-path: dash/go.sum
-      - name: The page and the binary
-        run: |
-          (cd dash/web && npm ci --no-audit --no-fund && npm run build) > "$RUNNER_TEMP/web.log" 2>&1 || { tail -20 "$RUNNER_TEMP/web.log"; exit 1; }
-          cd dash && go build -trimpath -ldflags "-X github.com/Giamme/forge/dash/internal/buildinfo.ForgeVersion=$(cat ../VERSION)" -o bin/forge-dash .
-      - name: Its window
-        run: |
-          sw_vers | tail -2
-          dash/window/smoke.sh "$RUNNER_TEMP/window"; echo "smoke.sh ended with $?"
-          base64 -i "$RUNNER_TEMP/window/window.png" | tr -d '\n' | fold -w 4000 | sed "s/^/P:mac-whole:/"; echo; echo "P:mac-whole:end"
+          cache-dependency-path: dash/window/go.sum
+      - name: Ask
+        run: bash probe/blank.sh

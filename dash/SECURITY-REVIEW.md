@@ -134,25 +134,37 @@ else of its own:
 - It loads only a link of the shape `launcher.Link` makes: `http` on `127.0.0.1`, path `/`, a token.
   Anything else, from its standard input, is refused (`TestReadLinkRefusesAnyOtherAddress`).
 - The page reaches the window only through Wails' bridge: with Wails' own window messages (move,
-  resize), with bare events (`window/page.go`: minimise, maximise, close, the window's menu, "back to
-  the app"), and with a few words that the window reads strictly (`hear` in `window/window.go`): the
-  colour of the page's ground, what the menu bar and the icon show of it, and what becomes of the
-  program. The bridge is in the frame of an extension too. On macOS, where the system says who
-  speaks, only the page is heard on the menu bar and on Quit; elsewhere the most that a frame can do
-  is close the window, which leaves the app and its runs as they are, or put a wrong number on its
-  button in the taskbar. The window binds no Go method for the page to call and serves no page of its
-  own (its asset server answers 404). A page of another site that gets into the window (a link the
-  page's own handling missed) is sent back to the app's address; outside links go to the user's
-  browser through `POST /app/open-url` as they do from the Chrome window.
+  resize), with bare events (`window/page.go`: minimise, maximise, close, the window's menu, "back
+  to the app"), and with a few words that the window reads strictly (`hear` in
+  `window/window.go`): the colour of the page's ground, what the menu bar and the icon show of it,
+  what the system is to notify, and what becomes of the program. The bridge is in the frame of an
+  extension too. On macOS, where the system says who speaks, only the page is heard on the menu
+  bar and on Quit; elsewhere the most that a frame can do is close the window, which leaves the
+  app and its runs as they are, or put a wrong number on its button in the taskbar. The window
+  binds no Go method for the page to call and serves no page of its own (its asset server answers
+  404). A page of another site that gets into the window (a link the page's own handling missed)
+  is sent back to the app's address; outside links go to the user's browser through `POST
+  /app/open-url` as they do from the Chrome window.
 - It can start the app itself: when the app has stopped, from the Dock of a Mac, and from a button
-  that is pinned to the Windows taskbar (`--start`). It runs the `forge-dash` that the last `forge
-  dash open` named, with that launch's settings, which it keeps in `start.json` (0600, in the state
-  folder, or in `Forge.app` there): paths, a port and the locale, no token and no key
-  (`TestTheStarterIsWhatTheLauncherSays`).
+  that is pinned to the Windows taskbar or by the entry of a Linux desktop (`--start`). It runs the
+  `forge-dash` that the last `forge dash open` named, with that launch's settings, which it keeps in
+  `start.json` (0600, in the state folder, or in `Forge.app` there): paths, a port and the locale, no
+  token and no key (`TestTheStarterIsWhatTheLauncherSays`).
+- Notifications of the system stand in Forge's name, so only the page may have the window show one: it
+  says each with a random key of 128 bits that the window tells the page of the app's own address
+  alone, and no frame in it (`window/notes.go`, `TestOnlyWhoHasTheKeyNotifies`). They are off until
+  the person turns them on, carry the titles that the bell has, and stay on this computer. Where a
+  Linux desktop reads them as markup, their words are escaped (`TestTheWordsOfANoteAreNoMarkup`).
+- On macOS the program in `Forge.app` has a signature that the window writes (`window/sign.go`), as the
+  system notifies in the name of no other. It is ad hoc, like the one that Go's linker writes: it says
+  that the program is as it was written, not who wrote it, and gives it no entitlement. The program
+  itself is the one of the release, whose file was checked as below.
+- On Linux the window writes one file outside the app's folders:
+  `applications/io.github.giamme.forge.desktop` in the person's data folder, which names Forge, its
+  icon and `forge-dash-window --start` for the desktop (`TestTheEntryNamesTheProgramAndHowItStarts`).
 - Built with `-tags production`: no web inspector. The web view's own sandbox stays on: the variable
   that turns WebKitGTK's off is used only in this review's container, which runs as root.
-- It grants the page no microphone, camera or location. System notifications only where the web view
-  can show them.
+- It grants the page no microphone, camera or location.
 - `POST /app/save-file` (exports, as the web view does not download): a name and text from the page,
   or an `/api/` address of the data server, whose answer the app fetches with its own token. The file
   goes in the user's Downloads folder only, under a name stripped of folders and of characters the
@@ -187,7 +199,8 @@ else of its own:
 - 307 packages since the end-to-end pass added two development tools (`playwright-core`, `axe-core`);
   neither ships in the page.
 - The desktop window links Wails 3.1.0, purego, go-ole, godbus and `golang.org/x/sys`; CI runs
-  `govulncheck` on it too.
+  `govulncheck` on it too. Its `go.mod` also names go-toast, which Wails has for notifications on
+  Windows: the window uses those on macOS alone, so it is in no binary.
 
 ### The downloaded program
 

@@ -311,6 +311,8 @@ function Sample({ size }: { size: number }) {
   )
 }
 
+const ALSO_SYSTEM = 'Also as system notifications'
+
 function Notifications() {
   const list = useNotifications()
   const system = useSystemNotes()
@@ -319,7 +321,22 @@ function Notifications() {
       {(list?.kinds ?? []).map((kind) => (
         <Kind key={kind.id} id={kind.id} on={kind.on} />
       ))}
-      <SwitchRow label="Also as system notifications" about={system.says ?? 'Shown by the system while you look at something else.'} setting={SYSTEM_KEY} checked={system.on} disabled={system.off} onChange={(on) => void system.choose(on)} />
+      {system.settings ? (
+        <SettingRow id="set-system-notes" label={ALSO_SYSTEM} about={system.says} setting={SYSTEM_KEY}>
+          <Button variant="outline" size="sm" onClick={system.settings}>
+            Open System Settings
+          </Button>
+        </SettingRow>
+      ) : (
+        <SwitchRow
+          label={ALSO_SYSTEM}
+          about={system.says ?? 'Shown by the system while you look at something else.'}
+          setting={SYSTEM_KEY}
+          checked={system.on}
+          disabled={system.off}
+          onChange={(on) => void system.choose(on)}
+        />
+      )}
     </Group>
   )
 }

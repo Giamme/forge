@@ -56,6 +56,39 @@ end run
 SCRIPT
   echo
 }
+# others: closes what the machine itself has to say, which stands before ours
+others() {
+  osascript 2>&1 <<'SCRIPT' | tr '\n' ' '
+set told to ""
+tell application "System Events" to tell process "NotificationCenter"
+  repeat 6 times
+    set closed_one to false
+    repeat with one in windows
+      repeat with part in (get entire contents of one)
+        try
+          if (subrole of part) starts with "AXNotificationCenter" then
+            repeat with one_act in actions of part
+              if (description of one_act) is in {"Close", "Clear All"} then
+                perform one_act
+                set closed_one to true
+                exit repeat
+              end if
+            end repeat
+          end if
+        end try
+        if closed_one then exit repeat
+      end repeat
+      if closed_one then exit repeat
+    end repeat
+    if not closed_one then exit repeat
+    set told to told & "closed one. "
+    delay 1
+  end repeat
+end tell
+return told & "done"
+SCRIPT
+  echo
+}
 front() { osascript -e 'tell application "System Events" to name of first process whose frontmost is true' 2>&1; }
 away() { osascript -e 'tell application "Finder" to activate'; sleep 1; echo "in front: $(front)"; }
 do_() { printf '%s' "$1" > "$out/todo"; sleep "${2:-2}"; }
@@ -68,11 +101,16 @@ open_() { # opens the window from a terminal, as `forge dash open` does
 up() { for _ in $(seq 60); do grep -q loaded "$log" && break; sleep 0.5; done; sleep 2; }
 quit() { pkill -f "$out/state/Forge.app/Contents/MacOS/Forge"; sleep 1; }
 
+echo "=== the signature, as the system takes it"
+(cd dash/window && CGO_ENABLED=0 go test -count=1 -v -tags 'purego production' -run TheSystemTakesTheSignature . 2>&1 | tail -12)
+echo "=== what the machine itself says is closed: $(sleep 2; others)"
 echo "=== asked and allowed"
 open_; news
 do_ "say({ ask: true })" 3
 shot 1-ask
-act Allow Forge; sleep 2; news
+said=$(act Allow Forge); echo "$said"
+case "$said" in not*) others; sleep 2; shot 1b-ask; act Allow Forge ;; esac
+sleep 2; news
 
 echo "=== shown while another app is in front, and pressed"
 away
