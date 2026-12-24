@@ -456,7 +456,7 @@ describe('the placement contract', () => {
       if (seen.has(shown)) expect(view, shown).toBe(seen.get(shown))
       else seen.set(shown, view)
     }
-  })
+  }, 30_000) // two seconds for the 200 pages, and more than vitest's five on a busy machine
 
   it('rule 8, Context stays on screen: the page says where the user is', () => {
     const m = mount()
