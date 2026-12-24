@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/Giamme/forge/dash/internal/command"
 	"github.com/Giamme/forge/dash/internal/opened"
@@ -55,8 +54,22 @@ func (p projectFolders) Close(root string) error {
 	return nil
 }
 
-// holdsHome says whether a folder is the user's home folder, or one above it.
+// holdsHome says whether a folder is the user's home folder, or one above it, by whatever path either is reached: through
+// a link, or in other letters where the disk takes them for the same.
 func (p projectFolders) holdsHome(folder string) bool {
-	below, err := filepath.Rel(folder, p.home)
-	return err == nil && below != ".." && !strings.HasPrefix(below, ".."+string(filepath.Separator))
+	it, err := os.Stat(folder)
+	if err != nil || p.home == "" {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(p.home)
+	return holds(it, p.home) || err == nil && holds(it, real)
+}
+
+// holds says whether a folder is the one at path, or one above it.
+func holds(folder os.FileInfo, path string) bool {
+	if at, err := os.Stat(path); err == nil && os.SameFile(at, folder) {
+		return true
+	}
+	above := filepath.Dir(path)
+	return above != path && holds(folder, above)
 }

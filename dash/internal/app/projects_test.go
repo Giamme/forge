@@ -74,6 +74,18 @@ func TestAFolderIsOpenedAsTheProjectItIsIn(t *testing.T) {
 			t.Errorf("%s: %v", folder, err)
 		}
 	}
+	if link := filepath.Join(t.TempDir(), "me"); os.Symlink(home, link) == nil { // Windows wants a right for it
+		if _, err := folders.Open(ctx, link); !errors.As(err, &bad) {
+			t.Errorf("a link to the home folder: %v", err)
+		}
+		linked := folders
+		linked.home = link
+		for _, folder := range []string{home, filepath.Dir(home), link} {
+			if _, err := linked.Open(ctx, folder); !errors.As(err, &bad) {
+				t.Errorf("%s, where the home folder is a link to %s: %v", folder, home, err)
+			}
+		}
+	}
 	answer["root"] = home // a home folder that is a repository, told by a forge that does not know better
 	if _, err := folders.Open(ctx, inside); !errors.As(err, &bad) {
 		t.Errorf("the home folder as the project of a folder: %v", err)
